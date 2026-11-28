@@ -507,6 +507,15 @@ declares 0.73 words a second of each section's `seconds`, measured on the
 long-form bench. It warns at validation and again in the job's `warnings`
 (`text_may_overrun`).
 
+`warn_if_default` warns, and never refuses, when a call leaves a value at the
+workflow's own default, quoting `reason` for what the default cannot do.
+`replace-performer` declares it on `prompt`: its default describes no pose, so
+the replaced performer can be cut along the mask. Where a `for_each` list's
+entries take a field of the same name, only the entries without it are named,
+and none warns once every entry has its own. It warns at validation when
+`arguments` are given, and again in the job's `warnings`
+(`value_left_at_default`).
+
 The rule is checked at validation (`POST /api/validate`, `validate_workflow` and
 the pre-queue check refuse a bad value at `arguments.<name>` or
 `variables.<name>`), again at run time before anything loads (for a value the

@@ -220,6 +220,10 @@
                     "type": "number",
                     "exclusiveMinimum": 0
                 },
+                "warn_if_default": {
+                    "description": "Warn (validation warning and the job's 'value_left_at_default'), never refuse, when a call leaves this value at the workflow's own default - for a default that serves but cannot do what the caller's own value can; say what in 'reason'. Where a for_each list's entries take a field of the same name, only the entries without it count, and are named. Checking the document with no arguments draws nothing.",
+                    "type": "boolean"
+                },
                 "seconds_from": {
                     "description": "With 'max_words_per_second': the number of seconds the value has, read from the same list entry for an entry field (a section's 'seconds'), else from the workflow's variables. Not a number yet (a reference), the value is not judged.",
                     "type": "string"
