@@ -1348,7 +1348,9 @@ A bare PSNR means little alone; these bands, measured on full frames, are a
 reading aid, not thresholds: about 44 dB is rerun noise (same settings,
 nondeterministic kernels); 23-27 dB means the numerics changed (a different
 cache, attention backend or quantization) but the shot is the same; about 19 dB
-means it was re-staged (the composition changed). Look at the grid before
+means it was re-staged (the composition changed). An H3 chain can fall as
+low as the last band between two reruns with nothing changed (the H3 guides
+section), so compare reruns of the baseline first. Look at the grid before
 trusting a number.
 
 #### Texture bands
@@ -2126,10 +2128,19 @@ only the frames the guides leave free; restyling a whole take needs a LoRA train
 guides.
 
 With no guides (or `guides: []`) the step runs the stock layout and draws the same noise
-from its seed as an unguided step. Repeat runs at one seed are bit-identical with the
-default `cudnn_deterministic: true` and `cudnn_benchmark: false` (`ACCELERATION.md`,
-*TF32 and cuDNN*). A server that turns benchmark on, or determinism off, can give two runs
-that match frame for frame by eye but whose audio levels differ by a few dB.
+from its seed as an unguided step.
+
+**An H3 chain is not guaranteed to repeat bit for bit**, even with the default
+`cudnn_deterministic: true` and `cudnn_benchmark: false` (`ACCELERATION.md`,
+*TF32 and cuDNN*). One two-segment guide chain from `templates/minimax/chained-segments`,
+run five times with the same arguments and seed on CUDA, gave three identical outputs and
+two others: one differed from frame 87 on, one from frame 0 (mean PSNR 26 dB against the
+others, segment audio levels a few dB apart). The cause is not known. So one A/B pair of
+chain jobs cannot show that a changed argument (`anchor`, `guides`, `guide_noise`) caused
+a difference, or that it had no effect: run the baseline at least twice first, and count
+only a difference well outside the gap between those reruns. Where this guide says an
+absent option leaves a step "unchanged bit for bit", it means the step is built the same
+way and draws the same noise, which two rendered outputs cannot confirm.
 
 #### Loosening a guide's hold: `guide_noise`
 

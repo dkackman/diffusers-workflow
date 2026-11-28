@@ -153,3 +153,25 @@ reproduced, but "any other load on the host while a worker meets a new cuDNN
 key" fits every case. Each case is consistent with the cause; only the
 two-card one was rerun. The fix does not depend on which load it is, because
 with the autotuner off, timing no longer selects algorithms.
+
+## Later: an H3 chain that still differs (#1831, 2026-11-28)
+
+The conclusion above does not hold as a guarantee. Under
+`cudnn benchmark=false deterministic=true, tf32=false` on lem, one two-segment
+guide chain (`templates/minimax/chained-segments`, seed 1823) ran five times:
+three identical outputs (56b81ddb1dec, b64ee3bda57a, 686b8940b01f), one that
+differed from frame 87 (dc737fbadff7) and one from frame 0 (5fd1b5ba40f6).
+All ran alone on the box.
+
+Checked in isolation on lem, none of these explains it:
+
+- the sparse attention kernel (`sol_attn`): 30 repeats, one output;
+- SDNQ int4 and int8 quantized matmul: 40 repeats per shape, one output;
+- Triton autotune: no cache writes during or between the compared jobs;
+- streamed block-level group offload on a toy stack with modules outside its
+  block list, as a transformer has: 25 repeats, one output. (With no such
+  modules diffusers installs no prefetch hook and the weights race the
+  compute; that shape is not an H3 transformer's.)
+
+The cause is open. The full H3 transformer, the VAEs and warm-worker state
+between jobs were not tested.

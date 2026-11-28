@@ -19,8 +19,10 @@ read under the noise floor in `bench/records/noise-floor.md`, *Correction
   the eye disagree, the eye's reading is recorded.
 - **Determinism.** Same-seed runs on a two-card server were not
   bit-identical until `cudnn_benchmark` was turned off
-  (`bench/records/determinism.md`). That is why the floor includes a rerun
-  gap.
+  (`bench/records/determinism.md`). Turning it off does not guarantee a
+  repeat: an H3 guide chain has since differed run to run on one seed with
+  the default settings (cause unknown). That is why the floor includes a
+  rerun gap.
 
 ## Defaults (built into `shot`)
 
