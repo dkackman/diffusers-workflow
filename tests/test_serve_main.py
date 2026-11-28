@@ -391,6 +391,41 @@ def test_build_dist_copies_the_tracked_catalog_into_the_package(tmp_path):
     assert "dw/examples/" in (repo / ".gitignore").read_text().splitlines()
 
 
+def test_build_dist_copies_the_catalog_where_there_is_no_git(tmp_path):
+    """The Docker wheel stage has no .git and no git (v0.23.0's image failed
+    to build on `git: command not found`): the step copies the three trees
+    from the files themselves, and still leaves generated media out."""
+    import re
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    repo = Path(__file__).resolve().parents[1]
+    script = (repo / "scripts" / "build_dist.sh").read_text()
+    step = re.search(r"^rm -rf dw/examples\n.*?^done\n", script, re.S | re.M)
+    assert step, "build_dist.sh lost its dw/examples step"
+    for tree in ("workflows/t/a.json", "prompts/p.json", "loras/l.json"):
+        (tmp_path / tree).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / tree).write_text("{}")
+    (tmp_path / "workflows/t/assets").mkdir()
+    (tmp_path / "workflows/t/assets/big.mp4").write_text("media")
+    # A PATH holding only what the step needs, so `git` is not found
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    for tool in ("bash", "rm", "mkdir", "cp", "find", "dirname"):
+        (bin_dir / tool).symlink_to(shutil.which(tool))
+    subprocess.run(
+        [str(bin_dir / "bash"), "-euo", "pipefail", "-c", step.group(0)],
+        cwd=tmp_path,
+        check=True,
+        env={"PATH": str(bin_dir)},
+    )
+    examples = tmp_path / "dw" / "examples"
+    assert sorted(
+        str(p.relative_to(examples)) for p in examples.rglob("*") if p.is_file()
+    ) == ["loras/l.json", "prompts/p.json", "workflows/t/a.json"]
+
+
 def _run_with_uvicorn_interrupted(serve, monkeypatch, restart_code):
     """dw.serve.main when uvicorn.run ends in the KeyboardInterrupt that a
     SIGINT leaves behind, with a restart asked for (or not)."""
