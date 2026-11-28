@@ -116,8 +116,9 @@ raises, as the owner's parse does. On a transformer the owner refuses
 (`transformer_refusal`: sparse attention, or another re-split installed) the
 attention is skipped with a warning and the rows ship alone.
 `"keystone_face"` (S6) is `"keystone"` with only the rows under her face: the
-finished first latent frame is decoded alone (`_decode_first_frame`), YuNet
-(dw/tasks/face_track.py's pinned detector) runs on that picture, the most
+finished first latent frame is decoded alone (h3_hold_steps'
+`decode_first_frame`, the stock decode's frame 0), YuNet runs on that picture
+(dw/tasks/face_track.py's pinned detector, `face_box_detector`), the most
 confident face's box is grown by `FACE_MARGIN` and put on the patch grid
 (h3_mask_cells.box_cells), and the keystone keeps those cells' rows in their
 packed order, at their frame-0 positions. Splice, drop, attention (K is the
@@ -144,7 +145,6 @@ import inspect
 import logging
 
 import torch
-from diffusers.models.modeling_utils import get_parameter_dtype
 from diffusers.modular_pipelines.minimax_h3.before_denoise import (
     MiniMaxH3PrepareLayoutStep,
 )
@@ -165,6 +165,7 @@ from .h3_hold_steps import (  # noqa: F401 - re-exported: the decode's and the w
     DwH3StreamedVideoDecodeStep,
     _video_decode_slots,
     clean_timesteps,
+    decode_first_frame,
     gated_out_rows,
     streamed_decode,
     video_decode_steps,
@@ -575,11 +576,11 @@ class DwH3WindowedLoopDenoiser(MiniMaxH3LoopDenoiser):
 
         height, width = block_state.latent_height, block_state.latent_width
         patch = tuple(components.patch_size)
-        picture = self._decode_first_frame(
+        picture = decode_first_frame(
             components, unpatchify(frame, 1, height, width, patch)
         )
         device = str(components._execution_device)
-        detect = face_track._detector(
+        detect = face_track.face_box_detector(
             face_track.DEFAULT_DETECTOR_REPO,
             face_track.DEFAULT_DETECTOR_FILE,
             FACE_MIN_CONFIDENCE,
@@ -607,31 +608,6 @@ class DwH3WindowedLoopDenoiser(MiniMaxH3LoopDenoiser):
             f"(score {face[4]:.2f}), {len(cells)} of {frame.shape[0]} keystone rows"
         )
         return torch.from_numpy(cells).long()
-
-    @staticmethod
-    def _decode_first_frame(components, latents):
-        """One latent frame, (1, C, 1, h, w) as the denoiser holds it, as an
-        RGB uint8 picture, scaled as the stock video decode step does. The
-        public `vae.decode` chunks by clips and has no chunk for a lone latent
-        frame, so this decodes it as one clip and keeps the frame past the
-        causal padding, running the offload hook `decode` would."""
-        vae = components.vae
-        device = components._execution_device
-
-        def stat(values):
-            return torch.tensor(values, device=device).view(1, -1, 1, 1, 1)
-
-        latents = latents.to(device) * stat(vae.config.latents_std) + stat(
-            vae.config.latents_mean
-        )
-        hook = getattr(vae, "_hf_hook", None)
-        if hook is not None and hasattr(hook, "pre_forward"):
-            hook.pre_forward(vae)
-        clip = vae._decode_clip(latents.to(get_parameter_dtype(vae.post_quant_conv)))
-        video = clip[:, :, vae.frame_pre_padding : vae.frame_pre_padding + 1]
-        video = video.float() * stat(components.pixel_std) + stat(components.pixel_mean)
-        picture = video.clamp(0, 1)[0, :, 0].permute(1, 2, 0)
-        return (picture * 255).round().to(torch.uint8).cpu().numpy()
 
     def _ordered_attention(self, components, settings, plan):
         """The keystone attention for the ordered phase's later windows
