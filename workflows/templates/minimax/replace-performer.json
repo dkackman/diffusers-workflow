@@ -38,8 +38,9 @@
       "height",
       "num_frames"
     ],
-    "reason": "regional-edit's estimate per cut - the swap step renders num_frames = the cut's render_frames, with its source and mask clips as guides (bytes_per_guide_voxel) - plus music-video's per-reference term, since ref2va keeps each reference's encoding resident (#1374). base_gb is the Ref2VA templates' 15.7, calibrated on reference-to-video against the 23.6 GB the card reports (#1586) and not measured separately here; regional-edit's 16.3 refused six references on a 124-frame cut by under 0.5 GB (#1796)",
-    "gb_per_reference": 1.0
+    "reason": "regional-edit's estimate per cut - the swap step renders num_frames = the cut's render_frames, with its source and mask clips as guides (bytes_per_guide_voxel) - plus music-video's per-reference term, since ref2va keeps each reference's encoding resident (#1374). base_gb is the Ref2VA templates' 15.7, calibrated on reference-to-video against the 23.6 GB the card reports (#1586) and not measured separately here; regional-edit's 16.3 refused six references on a 124-frame cut by under 0.5 GB (#1796). bytes_per_reference_voxel is the identity's video-reference term (frames x canvas), calibrated on reference-to-video (#1429, #1798).",
+    "gb_per_reference": 1.0,
+    "bytes_per_reference_voxel": 40
   },
   "variables": {
     "source_video": "asset:take.mp4",

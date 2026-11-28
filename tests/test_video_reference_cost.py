@@ -17,6 +17,7 @@ from dw.cost_scaling import declared_reference_exponent, reference_scaling
 from dw.plan_pricing import _own_price
 from dw.reference_limits import video_reference_frames
 from dw.vram_estimate import required_vram_gb, vram_estimate_errors
+from dw.vram_inheritance import build_index, inherited_vram_warnings
 
 pytest.importorskip("diffusers.modular_pipelines.minimax_h3")
 
@@ -310,3 +311,51 @@ class TestEveryH3TemplateWithAVideoReferenceDeclaresTheExponent:
 
         ratio = price("clip124.mp4")["minutes"] / price(None)["minutes"]
         assert ratio == pytest.approx(4.0, abs=0.2)
+
+
+class TestComposableReferencesVram:
+    """#1798: the template that takes a video reference declared no per-voxel
+    term for it, and it is also the ceiling an inline ref2va step inherits."""
+
+    PATH = TEMPLATE.parent / "composable-references.json"
+
+    def arguments(self, clip, width=1344, height=768):
+        return {"motion": clip, "width": width, "height": height}
+
+    def substituted(self, clip):
+        definition = json.loads(self.PATH.read_text())
+        definition["variables"].update(self.arguments(clip))
+        step = definition["steps"][0]["pipeline"]["arguments"]
+        step.update(width=1344, height=768, num_frames=124)
+        step["references"][1]["from_file"] = clip
+        return definition
+
+    def test_the_template_flags_a_whole_clip_at_the_big_canvas(self, readable_clips):
+        found = errors(self.substituted("clip124.mp4"), readable_clips)
+        assert found and "video reference 124 frames" in found[0]["message"]
+
+    def test_the_template_passes_a_22_frame_window(self, readable_clips):
+        assert not errors(self.substituted("clip22.mp4"), readable_clips)
+
+    def test_an_inline_step_inherits_the_term(self, readable_clips):
+        root = TEMPLATE.parents[2]
+        catalog = [
+            (str(p.relative_to(root).with_suffix("")), json.loads(p.read_text()))
+            for p in sorted((root / "templates").rglob("*.json"))
+        ]
+        index = build_index(catalog)
+
+        def warnings(clip):
+            inline = self.substituted(clip)
+            del inline["vram_estimate"], inline["cost"]
+            return inherited_vram_warnings(
+                inline,
+                index,
+                device_type="cuda",
+                capacity_gb=23.6,
+                probe=readable_clips,
+            )
+
+        (warning,) = warnings("clip124.mp4")
+        assert "video reference 124 frames" in warning
+        assert not warnings("clip22.mp4")

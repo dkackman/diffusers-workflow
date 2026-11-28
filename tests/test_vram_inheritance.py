@@ -332,6 +332,7 @@ _ESTIMATE_FIELDS = (
     "bytes_per_voxel",
     "bytes_per_guide_voxel",
     "gb_per_reference",
+    "bytes_per_reference_voxel",
     "voxel_variables",
 )
 
