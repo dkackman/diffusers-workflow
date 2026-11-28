@@ -10,9 +10,13 @@ Settings come from the Hugging Face card, MiniMax's
 [MiniMax-H3-Image](https://github.com/MiniMax-AI/MiniMax-H3-Image) repository, the
 [diffusers documentation](https://huggingface.co/docs/diffusers/main/en/api/pipelines/minimax_h3_image)
 and the diffusers pipeline source (`diffusers.modular_pipelines.minimax_h3_image`). The
-weights are under the MiniMax-H3-Image Community License Agreement
-([LICENSE](https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE)): read it
-before use, since its territory and commercial terms are narrower than an open licence's.
+weights are licensed under the MiniMax-H3-Image Community License
+([LICENSE](https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE), dated
+November 10, 2026), which grants use only outside the European Union, the United Kingdom,
+the Republic of Korea and the United States (its §V.4 covers Outputs too); commercial use
+above US$1M annualized revenue, or any hosted service, needs MiniMax's prior written
+authorization (§IV.1); read it before use. The text encoder comes from MiniMax-H3 and is
+under the MiniMax H3 Community License, which excludes the same territories.
 Audited against those sources on 2026-11-17.
 The timings are from `bench/records/h3-image.md`, on an RTX 3090 with 128 GB of host RAM. They are priced on the slower of lem's two 3090s, which sits on a PCIe x4 link; this offload is bus-bound, so a card on an x16 link runs it in about half the time. A price covers a run that has just loaded its models, less the load itself: the first text encode after a load is about 10 s slower than a fully warm one, and the job's start-up and save add about 10 s more.
 

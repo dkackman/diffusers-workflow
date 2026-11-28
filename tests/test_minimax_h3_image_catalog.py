@@ -155,3 +155,19 @@ def test_an_empty_images_list_is_refused_at_validate_with_the_reason():
 def test_one_reference_still_validates():
     errors = _edit_errors({"images": [{"location": "asset:cast/estela.jpg"}]})
     assert [e for e in errors if e["path"].startswith("arguments.images")] == []
+
+
+def test_the_description_names_the_licence_s_territory_and_threshold():
+    """#1825: the catalog entry states the territory exclusion (§V.4, Outputs
+    included) and the US$1M authorization threshold before anyone runs it."""
+    description = load(MODEL)["description"]
+    assert "MiniMax-H3-Image Community License" in description
+    for territory in (
+        "European Union",
+        "United Kingdom",
+        "Republic of Korea",
+        "United States",
+    ):
+        assert territory in description
+    assert "Outputs" in description
+    assert "US$1M" in description

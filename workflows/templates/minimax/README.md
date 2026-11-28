@@ -20,6 +20,15 @@ Music3 has the same kind of authority: the caption format is MiniMax's
 (a genre router, 18 family indexes and 1,000 example captions) and the tag
 vocabulary is on its model card; audited 2026-09-08.
 
+**Licence.** MiniMax-H3, and Pika H3 Flex (the `../pika-h3/` templates, an adapter
+under the same licence), are licensed under the MiniMax H3 Community License
+([LICENSE](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE), dated
+August 2, 2026), which grants use only outside the European Union, the United Kingdom,
+the Republic of Korea and the United States (its §V.4 covers Outputs too); commercial use
+above US$20M yearly revenue needs MiniMax's prior written authorization (§IV.1); read it
+before use. MiniMax-Music3's licence has no territory clause. See
+[docs/ATTRIBUTIONS.md](../../../docs/ATTRIBUTIONS.md).
+
 An agent driving this family from Claude Code has the `minimax-h3` and
 `minimax-music3` skills of the [dw plugin](../../../plugins/dw/README.md), which
 choose among these templates and point at the guides.
