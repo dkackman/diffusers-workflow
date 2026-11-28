@@ -4807,6 +4807,14 @@
             "title": "Cancel Requested",
             "type": "boolean"
           },
+          "components": {
+            "description": "The subfolders a `components` download fetches.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Components",
+            "type": "array"
+          },
           "downloaded": {
             "title": "Downloaded",
             "type": "integer"
@@ -4821,6 +4829,11 @@
               }
             ],
             "title": "Error"
+          },
+          "filename": {
+            "description": "The one file a `file` download fetches.",
+            "title": "Filename",
+            "type": "string"
           },
           "finished_at": {
             "anyOf": [
@@ -4840,8 +4853,23 @@
             "title": "Id",
             "type": "string"
           },
+          "kind": {
+            "description": "What is fetched: `repo` the whole repo (every file from POST /api/models/download, the diffusers file selection from the prefetch), `components` some subfolders, `file` one file.",
+            "enum": [
+              "repo",
+              "components",
+              "file"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "repo_id": {
             "title": "Repo Id",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The branch or commit fetched; absent means main. A commit writes no ref.",
+            "title": "Revision",
             "type": "string"
           },
           "started_at": {
@@ -6260,6 +6288,135 @@
         "title": "PreferencesRead",
         "type": "object"
       },
+      "PrefetchRequest": {
+        "description": "A workflow and its arguments, as /api/validate takes them, plus the\npreference tier its untiered `preference:` steps resolve at.",
+        "properties": {
+          "arguments": {
+            "additionalProperties": true,
+            "description": "Workflow variable overrides",
+            "title": "Arguments",
+            "type": "object"
+          },
+          "base_dir": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Directory relative paths in an inline workflow resolve against",
+            "title": "Base Dir"
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "enum": [
+                  "draft",
+                  "standard",
+                  "best"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The tier a `preference:` step that names none resolves at; the server's default tier when omitted.",
+            "title": "Tier"
+          },
+          "workflow": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Inline workflow definition",
+            "title": "Workflow"
+          },
+          "workflow_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Path to a workflow JSON file on the server",
+            "title": "Workflow Path"
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Which workspace to resolve in; the default when omitted",
+            "title": "Workspace"
+          }
+        },
+        "title": "PrefetchRequest",
+        "type": "object"
+      },
+      "PrefetchResult": {
+        "additionalProperties": false,
+        "properties": {
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/PrefetchSkip"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "started": {
+            "description": "One download per hub entry of the plan, in plan order; an entry already downloading is that download.",
+            "items": {
+              "$ref": "#/components/schemas/ModelDownload"
+            },
+            "title": "Started",
+            "type": "array"
+          }
+        },
+        "required": [
+          "started",
+          "skipped"
+        ],
+        "title": "PrefetchResult",
+        "type": "object"
+      },
+      "PrefetchSkip": {
+        "additionalProperties": false,
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/RequiredDownload"
+          },
+          "license_url": {
+            "description": "For `gated, no access`: the model page where access is requested.",
+            "title": "License Url",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it was not started: `fetched on first run` (a URL), `gated, no access`, `not_found`, or the manager's refusal.",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entry",
+          "reason"
+        ],
+        "title": "PrefetchSkip",
+        "type": "object"
+      },
       "PromptCard": {
         "additionalProperties": false,
         "properties": {
@@ -6598,9 +6755,22 @@
             "description": "The commit the file is read at; null means main.",
             "title": "Revision"
           },
+          "skip": {
+            "description": "A whole repo's components supplied elsewhere, which its `gb` leaves out and a prefetch does not fetch.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Skip",
+            "type": "array"
+          },
           "url": {
             "description": "A from_single_file URL, which has no repo.",
             "title": "Url",
+            "type": "string"
+          },
+          "variant": {
+            "description": "A whole repo's weight variant (`fp16`): the files its `gb` counts and a prefetch fetches.",
+            "title": "Variant",
             "type": "string"
           }
         },
@@ -11573,6 +11743,63 @@
           }
         },
         "summary": "Cancel Download"
+      }
+    },
+    "/api/models/prefetch": {
+      "post": {
+        "description": "Start downloading what a run of this workflow would fetch (#1781).\nValidates it as /api/validate does, sizes included; an invalid\nworkflow is a 400 and starts nothing. Otherwise each hub entry of the\nplan's `downloads_required` starts one download - the file, the\nsubfolders or the diffusers selection of the repo, at its revision -\nand `skipped` names the rest: a URL (fetched on first run), a gated\nrepo this token cannot read (with its license page), a repo the hub\ndoes not have. An entry already downloading is reported as that\ndownload. Nothing missing is `started: []`.",
+        "operationId": "prefetch_models_api_models_prefetch_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrefetchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrefetchResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Prefetch Models"
       }
     },
     "/api/notes": {

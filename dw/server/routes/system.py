@@ -10,7 +10,7 @@ State comes from `request.app.state`, never a closure: `downloads` and
 import json
 import logging
 from contextlib import contextmanager
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -34,10 +34,11 @@ from ..api_models import (
     ModelDeleted,
     ModelDownload,
     ModelDownloads,
+    PrefetchResult,
     ServerInfo,
 )
 from ... import disk_caches, model_use, preferences
-from ...hub_cache import delete_model, scan_models
+from ...hub_cache import DownloadInFlight, delete_model, scan_models
 from ...introspection import (
     describe_class,
     describe_pipeline,
@@ -49,7 +50,8 @@ from ...introspection import (
 from ...log_setup import log_storage_stats
 from ...preference_usage import preference_users
 from ...schema import SchemaSectionError, load_schema, schema_section
-from ...security import InvalidInputError, validate_commit_hash
+from ...schema import format_validation_errors
+from ...security import InvalidInputError, SecurityError, validate_commit_hash
 from ... import __version__
 from ...trust import workflows_are_trusted
 from ...workflow import workflow_from_definition
@@ -66,7 +68,9 @@ from ..api_models_library import (
     PreferencesRead,
 )
 from ..changes import MODELS, NO_CHANGE, WORKFLOWS, ChangeRoute, writes
-from ..deps import internal_error, selected_workspace, sources_for
+from ..admission import ValidatorFailure, admit_for, validation_plan
+from ..catalog import catalog_name_for, resolve_workflow_reference
+from ..deps import internal_error, selected_workspace, sources_for, workspace_for
 from ..preconditions import check_if_match, content_etag_of
 from ..guides import GuideError
 from ..jobs import JobsActive, WorkerBusy
@@ -231,6 +235,171 @@ def start_download(request: Request, body: DownloadRequest):
         return state.downloads.start(body.repo_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+class PrefetchRequest(BaseModel):
+    """A workflow and its arguments, as /api/validate takes them, plus the
+    preference tier its untiered `preference:` steps resolve at."""
+
+    workflow_path: Optional[str] = Field(
+        default=None, description="Path to a workflow JSON file on the server"
+    )
+    workflow: Optional[dict[str, Any]] = Field(
+        default=None, description="Inline workflow definition"
+    )
+    arguments: dict[str, Any] = Field(
+        default_factory=dict, description="Workflow variable overrides"
+    )
+    base_dir: Optional[str] = Field(
+        default=None,
+        description="Directory relative paths in an inline workflow resolve against",
+    )
+    workspace: Optional[str] = Field(
+        default=None,
+        description="Which workspace to resolve in; the default when omitted",
+    )
+    tier: Optional[Literal["draft", "standard", "best"]] = Field(
+        default=None,
+        description="The tier a `preference:` step that names none resolves "
+        "at; the server's default tier when omitted.",
+    )
+
+
+# Why a plan entry is not started (the prefetch's `skipped[].reason`)
+PREFETCH_URL = "fetched on first run"
+PREFETCH_GATED = "gated, no access"
+PREFETCH_NOT_FOUND = "not_found"
+
+
+def prefetch_spec(entry):
+    """The download spec for one `downloads_required` entry - the file, the
+    subfolders or the whole repo the plan sized, at its revision - or None
+    for an entry the prefetch does not start (`prefetch_skip`)."""
+    spec = {"repo_id": entry["repo"], "revision": entry.get("revision")}
+    if entry.get("filename"):
+        spec["filename"] = entry["filename"]
+    elif entry.get("components"):
+        spec["components"] = entry["components"]
+    else:
+        # The diffusers selection, with the plan's variant and skips: the
+        # files the entry's `gb` counts, not the whole repo
+        spec["selection"] = "diffusers"
+        spec["variant"] = entry.get("variant")
+        spec["skip"] = entry.get("skip")
+    return spec
+
+
+def prefetch_skip(entry):
+    """Why the prefetch leaves `entry` alone, as a `skipped` row, or None
+    when it starts it."""
+    if not entry.get("repo"):
+        return {"entry": entry, "reason": PREFETCH_URL}
+    if entry.get("not_found"):
+        return {"entry": entry, "reason": PREFETCH_NOT_FOUND}
+    if entry.get("access_blocked"):
+        return {
+            "entry": entry,
+            "reason": PREFETCH_GATED,
+            "license_url": f"https://huggingface.co/{entry['repo']}",
+        }
+    return None
+
+
+@router.post(
+    "/api/models/prefetch",
+    status_code=202,
+    response_model=PrefetchResult,
+    response_model_exclude_unset=True,
+)
+@writes(MODELS)
+def prefetch_models(
+    http_request: Request,
+    body: PrefetchRequest,
+    ws: Workspace = Depends(selected_workspace),
+):
+    """Start downloading what a run of this workflow would fetch (#1781).
+    Validates it as /api/validate does, sizes included; an invalid
+    workflow is a 400 and starts nothing. Otherwise each hub entry of the
+    plan's `downloads_required` starts one download - the file, the
+    subfolders or the diffusers selection of the repo, at its revision -
+    and `skipped` names the rest: a URL (fetched on first run), a gated
+    repo this token cannot read (with its license page), a repo the hub
+    does not have. An entry already downloading is reported as that
+    download. Nothing missing is `started: []`."""
+    state = http_request.app.state
+    if (body.workflow is None) == (body.workflow_path is None):
+        raise HTTPException(
+            status_code=400,
+            detail="Provide exactly one of workflow or workflow_path",
+        )
+    try:
+        workspace = workspace_for(state, body.workspace or ws.name)
+        resolved, source = resolve_workflow_reference(
+            body.workflow_path, sources_for(state, workspace)
+        )
+        catalog_name = catalog_name_for(resolved, source) if resolved else None
+        admission = admit_for(
+            state,
+            workspace,
+            workflow_path=resolved,
+            workflow=body.workflow,
+            arguments=body.arguments,
+            base_dir=body.base_dir,
+            output_dir=workspace.outputs,
+            workflow_dir=source.root if source else workspace.workflows,
+            supplied="arguments" in body.model_fields_set,
+            catalog_name=catalog_name,
+            history_workspace=(workspace.name if source and source.writable else None),
+            default_tier=body.tier,
+            plan_for=lambda candidate, vram_need: validation_plan(
+                state,
+                candidate,
+                vram_need,
+                body,
+                workspace,
+                source,
+                catalog_name,
+                True,
+            ),
+        )
+    except HTTPException:
+        raise
+    except ValidatorFailure:
+        raise HTTPException(
+            status_code=400,
+            detail="The workflow could not be validated - the server log has the detail",
+        )
+    except (SecurityError, preferences.PreferenceError) as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        logger.exception("Workflow could not be loaded for a prefetch")
+        raise HTTPException(
+            status_code=400,
+            detail="The workflow could not be loaded - the server log has the detail",
+        )
+    if not admission.ok:
+        raise HTTPException(
+            status_code=400, detail=format_validation_errors(admission.errors)
+        )
+    if admission.plan is None:
+        # Best effort upstream; without a plan there is no list to start
+        raise HTTPException(
+            status_code=400,
+            detail="No download plan could be built - the server log has the detail",
+        )
+    started, skipped = [], []
+    for entry in admission.plan.get("downloads_required") or []:
+        skip = prefetch_skip(entry)
+        if skip is not None:
+            skipped.append(skip)
+            continue
+        try:
+            started.append(state.downloads.start(prefetch_spec(entry)))
+        except DownloadInFlight as e:
+            started.append(e.download)
+        except ValueError as e:
+            skipped.append({"entry": entry, "reason": str(e)})
+    return {"started": started, "skipped": skipped}
 
 
 @router.get(
