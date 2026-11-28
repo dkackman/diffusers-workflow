@@ -42,6 +42,7 @@ BENCH_RECORDS = sorted(glob.glob(os.path.join(REPO_ROOT, "bench", "records", "*.
 # A bench record no index row cites, and why. Each serves neither an H3 nor an
 # LTX-2.5 result, or is the bench's own infrastructure.
 EXEMPT = {
+    "seam-flash.md": "an engine-question measurement with no template; its verdict settles #1833's plan (stage A, #1834)",
     "h3-image.md": "MiniMax H3-Image stills: a family with no intents index",
     "h3-image-ostris-vae.md": "MiniMax H3-Image stills (no intents index): a no-verdict VAE A/B; Don's look call gates #1782 stage 2",
     "longcat-avatar.md": "LongCat avatar: a family with no intents index",

@@ -1,0 +1,31 @@
+{
+  "id": "BenchSeamFlash",
+  "summary": "analyze_seams over a stored take with caller-given shot records (CPU only).",
+  "description": "#1833 stage A (#1834): the seam-flash measurement. 'video' is an existing joined take (an output: reference) and 'shots' the shot records analyze_seams measures it by, overriding the ones it carries. bench/seam_flash.py writes the arm with one one-frame record per frame, so each record's segment_looks entry is that frame's own lightness, contrast, saturation and detail, and bench/seam_flash.py record reads the k+1 spike, its local rate and the control windows off them. Runs on the CPU: no pipeline, no model.",
+  "variables": {
+    "video": "output:bench/seam-restore-control/20261114-181113-99c25c22/final/SeamRestoreControl-take.22-0.0.mp4",
+    "shots": [
+      {"start_frame": 0},
+      {"start_frame": 1}
+    ],
+    "seed": 0
+  },
+  "steps": [
+    {
+      "name": "seams",
+      "task": {
+        "command": "analyze_seams",
+        "arguments": {
+          "video": "variable:video",
+          "shots": "variable:shots",
+          "device": "cpu"
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "seams"
+      }
+    }
+  ]
+}
