@@ -1,6 +1,7 @@
 """The replace-performer templates (#1374): per-cut regional edit refusals and
 the step-level item seed."""
 
+import copy
 import json
 import re
 from pathlib import Path
@@ -8,7 +9,11 @@ from pathlib import Path
 import jsonschema
 import pytest
 
+from dw.events import RunContext, activate_context, deactivate_context
+from dw.validation import run_warning_check
+from dw.variable_constraints import constraint_warnings
 from dw.workflow import workflow_from_definition
+from dw.workflow_run import prepare_definition
 from tests.test_h3_mask import write_video
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -263,3 +268,82 @@ def test_cuts_template_validates(tmp_path):
     tpl = json.loads((TEMPLATES / "replace-performer-cuts.json").read_text())
     wf = workflow_from_definition(tpl, str(tmp_path), base_dir=str(tmp_path))
     assert wf is not None
+
+
+def _default_prompt_warnings(arguments):
+    tpl = json.loads((TEMPLATES / "replace-performer.json").read_text())
+    return [
+        w
+        for w in constraint_warnings(tpl, arguments)
+        if w.startswith("'prompt' is left")
+    ]
+
+
+def test_omitted_prompt_warns_and_names_the_cuts():
+    """A run without `prompt` may cut the performer along the mask, so say so
+    before the GPU is spent (#1810)."""
+    (warning,) = _default_prompt_warnings({"cuts": GOOD})
+    assert "cuts[0] 'cut-1', cuts[1] 'cut-2'" in warning
+    assert "cut along its edge" in warning
+    assert _default_prompt_warnings({"cuts": GOOD, "prompt": None})
+
+
+def test_only_the_cuts_left_on_the_default_are_named():
+    own = dict(GOOD[0], prompt="the person stands, full figure")
+    (warning,) = _default_prompt_warnings({"cuts": [own, GOOD[1]]})
+    assert "cut-2" in warning and "cut-1" not in warning
+
+
+def test_a_prompt_of_the_callers_own_draws_no_warning():
+    assert _default_prompt_warnings({"cuts": GOOD, "prompt": "mine"}) == []
+    every = [dict(c, prompt="mine") for c in GOOD]
+    assert _default_prompt_warnings({"cuts": every}) == []
+
+
+def test_checking_the_document_draws_no_default_warning():
+    assert _default_prompt_warnings(None) == []
+
+
+def test_validate_reports_the_omitted_prompt(tmp_path):
+    write_video(tmp_path / "src.mp4", frames=216, size=(960, 544), sample_rate=16000)
+    write_video(tmp_path / "mask.mp4", frames=216, size=(960, 544), value=255)
+    tpl = json.loads((TEMPLATES / "replace-performer.json").read_text())
+    wf = workflow_from_definition(tpl, str(tmp_path), base_dir=str(tmp_path))
+    args = {
+        "source_video": "src.mp4",
+        "mask_video": "mask.mp4",
+        "references": [{"reference_type": REF, "from_file": "src.mp4"}],
+        "cuts": GOOD,
+    }
+    assert wf.validation_errors(args) == []
+    warnings = run_warning_check(wf, "constraint_warnings", arguments=args)
+    assert any("'prompt' is left" in str(w) for w in warnings)
+
+
+@pytest.mark.parametrize(
+    "arguments,expected", [({}, 1), ({"prompt": "the person stands"}, 0)]
+)
+def test_the_run_reports_the_omitted_prompt(tmp_path, arguments, expected):
+    """The job's `warnings` carry it too, read before the fold writes the
+    arguments into the definition."""
+    tpl = json.loads((TEMPLATES / "replace-performer.json").read_text())
+    wf = workflow_from_definition(tpl, str(tmp_path), base_dir=str(tmp_path))
+    events = []
+    token = activate_context(RunContext(on_event=events.append))
+    try:
+        prepare_definition(
+            wf,
+            copy.deepcopy(tpl),
+            {
+                "cuts": GOOD,
+                "references": [],
+                "source_video": "src.mp4",
+                "mask_video": "mask.mp4",
+                **arguments,
+            },
+            str(tmp_path),
+        )
+    finally:
+        deactivate_context(token)
+    found = [e for e in events if e.get("kind") == "value_left_at_default"]
+    assert len(found) == expected

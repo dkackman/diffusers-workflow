@@ -79,6 +79,10 @@ REQUIRED = "required"
 # workflow measured (#1199 bench). A [bracketed] tag is markup, not a word
 MAX_WORDS_PER_SECOND = "max_words_per_second"
 SECONDS_FROM = "seconds_from"
+# A value left at the workflow's own default, warned and never refused: the
+# default serves, but the author knows what it cannot do that the caller's own
+# value can, and says so in `reason` (#1810)
+WARN_IF_DEFAULT = "warn_if_default"
 _TAG = re.compile(r"\[[^\]\n]*\]")
 
 
@@ -572,6 +576,7 @@ def constraint_warnings(definition, arguments=None):
     constraints = declared_constraints(definition)
     if not constraints:
         return []
+    defaulted = [message for message, _ in default_notices(definition, arguments)]
     # the chosen preset bundle's values round as a caller's would
     values = effective_variables(definition, arguments)
     notices = []
@@ -587,7 +592,66 @@ def constraint_warnings(definition, arguments=None):
         if notice is not None:
             notices.append(f"{variable}[{index}]: {notice}")
     notices.extend(message for message, _ in density_notices(definition, values))
-    return notices
+    return notices + defaulted
+
+
+def default_notices(definition, arguments):
+    """(message, variable) for every `warn_if_default` value a call with
+    `arguments` leaves at the workflow's own default. None checks the document
+    rather than a call, and draws nothing.
+
+    Where a `for_each` list's entries take a field by the same name, only the
+    entries without it use the default, so only they are named. Reads the
+    definition as written: once folded, a default and a caller's value look
+    the same.
+    """
+    from .for_each import list_fields
+
+    constraints = declared_constraints(definition)
+    declared = definition.get("variables")
+    flagged = sorted(
+        name
+        for name, constraint in constraints.items()
+        if isinstance(constraint, dict) and constraint.get(WARN_IF_DEFAULT)
+    )
+    if arguments is None or not flagged or not isinstance(declared, dict):
+        return []
+    values = effective_variables(definition, arguments)
+    found = []
+    for name in flagged:
+        if name not in declared or values.get(name) not in (None, declared[name]):
+            continue
+        lists = [
+            variable
+            for variable, spec in sorted(list_fields(definition).items())
+            if name in (spec["fields"] or ())
+        ]
+        without = [
+            f"{variable}[{index}]"
+            + (f" '{entry['name']}'" if entry.get("name") else "")
+            for variable in lists
+            if isinstance(values.get(variable), list)
+            for index, entry in enumerate(values[variable])
+            if isinstance(entry, dict) and name not in entry
+        ]
+        if lists and not without:
+            continue
+        where = f", which {', '.join(without)} will use" if without else ""
+        reason = constraints[name].get("reason")
+        because = f": {reason}" if reason else ""
+        found.append(
+            (f"'{name}' is left at this workflow's default{where}{because}", name)
+        )
+    return found
+
+
+def warn_defaults(definition, arguments):
+    """The run's half of `default_notices`, called before the arguments are
+    folded into the definition."""
+    from .events import emit_warning
+
+    for message, name in default_notices(definition, arguments or {}):
+        emit_warning(message, kind="value_left_at_default", variable=name)
 
 
 def density_notices(definition, values):

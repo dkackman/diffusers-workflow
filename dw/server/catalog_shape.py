@@ -411,13 +411,8 @@ def derive_catalog_metadata(definition):
                 len(variables[name]) if isinstance(variables.get(name), list) else None
             ),
             **(
-                {
-                    "constraints": {
-                        field: terse_constraint(rules[field])
-                        for field in entry_rules[name]
-                    }
-                }
-                if name in entry_rules
+                {"constraints": bounds}
+                if (bounds := _entry_bounds(rules, entry_rules.get(name, ())))
                 else {}
             ),
         }
@@ -449,6 +444,13 @@ COMPACT_FIELDS = (
 # `configures`, most workflows have no list-driven step, and most declare
 # no bound on a variable
 _COMPACT_WHEN_SET = frozenset({"configures", "lists", "constraints"})
+
+
+def _entry_bounds(rules, fields):
+    """{field: phrase} for the entry fields a rule bounds. A rule that bounds
+    nothing (`warn_if_default` alone) has no phrase and is left out."""
+    phrases = {field: terse_constraint(rules[field]) for field in fields}
+    return {field: phrase for field, phrase in phrases.items() if phrase != ""}
 
 
 def terse_constraint(rule):
@@ -529,9 +531,10 @@ def _compact_entry(detail, inputs):
         }
         declared = set(detail.get("variable_names") or ())
         slim["constraints"] = {
-            variable: terse_constraint(rule)
+            variable: phrase
             for variable, rule in slim["constraints"].items()
-            if variable in declared or variable not in in_lists
+            if (variable in declared or variable not in in_lists)
+            and (phrase := terse_constraint(rule)) != ""
         }
         if not slim["constraints"]:
             del slim["constraints"]

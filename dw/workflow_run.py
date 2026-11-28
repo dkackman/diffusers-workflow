@@ -78,7 +78,7 @@ from .step_cache import (
     step_definition_keys,
 )
 from .subfolders import step_subfolder
-from .variable_constraints import apply_constraints
+from .variable_constraints import apply_constraints, warn_defaults
 from .vram_estimate import apply_vram_estimate
 
 logger = logging.getLogger("dw")
@@ -283,7 +283,9 @@ def prepare_definition(workflow, workflow_def, arguments, base_dir):
     workflow_id = workflow_def["id"]
     logger.debug(f"Setting variables for workflow: {workflow_id}")
     # A value outside a declared rule is refused here, and one the rule
-    # rounds is rounded with a warning saying so (apply_constraints)
+    # rounds is rounded with a warning saying so (apply_constraints). A
+    # default the author flagged is judged first, while it still reads as one
+    warn_defaults(workflow_def, arguments)
     variables = workflow._fold(
         workflow_def, arguments, fold_arguments=True, constrain=apply_constraints
     )
