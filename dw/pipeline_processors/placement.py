@@ -66,6 +66,25 @@ def apply_on_demand_placement(
     # out from under the call that is still running
     state = {"depth": 0}
 
+    @contextlib.contextmanager
+    def hold():
+        if state["depth"] == 0:
+            component.to(device)
+        state["depth"] += 1
+        try:
+            yield
+        finally:
+            state["depth"] -= 1
+            if state["depth"] == 0:
+                component.to(offload_device)
+                # Hand the freed space back to the driver rather than leaving it
+                # reserved - the headroom is the entire point of doing this
+                empty_device_cache()
+
+    # For a caller that runs the component through something other than its
+    # entry points (a private method of it): held_on_device() reads this
+    component._dw_on_demand_hold = hold
+
     def wrap(entry_point):
         original = getattr(component, entry_point, None)
         if not callable(original):
@@ -73,18 +92,8 @@ def apply_on_demand_placement(
 
         @functools.wraps(original)
         def on_demand(*args, **kwargs):
-            if state["depth"] == 0:
-                component.to(device)
-            state["depth"] += 1
-            try:
+            with hold():
                 return original(*args, **kwargs)
-            finally:
-                state["depth"] -= 1
-                if state["depth"] == 0:
-                    component.to(offload_device)
-                    # Hand the freed space back to the driver rather than leaving it
-                    # reserved - the headroom is the entire point of doing this
-                    empty_device_cache()
 
         # functools.wraps carries __wrapped__, so inspect.signature() still reports
         # the real parameters. Callers introspect them: MiniMax H3's denoiser picks
@@ -103,6 +112,20 @@ def apply_on_demand_placement(
         f"Placing {component_name} on demand: resting on {offload_device}, "
         f"running on {device} around {', '.join(wrapped)}"
     )
+
+
+def held_on_device(component):
+    """A context that keeps `component` on its device while it is open.
+
+    For code that runs a component through something other than its
+    forward/encode/decode - the one-frame decode in h3_hold_steps calls the
+    VAE's private `_decode_clip` - which on-demand placement does not wrap, so
+    an on-demand component would still be resting in system memory. It shares
+    the wrappers' depth count, so an entry point called inside it does not
+    offload early. Any other component (resident, group offloaded, on the CPU)
+    is left where it is."""
+    hold = getattr(component, "_dw_on_demand_hold", None)
+    return hold() if callable(hold) else contextlib.nullcontext()
 
 
 def apply_mps_rope_precision(pipeline, device):

@@ -596,6 +596,48 @@ def test_the_lone_first_frame_decode_is_the_stock_decodes_frame_0(count):
     assert numpy.abs(lone.astype(int) - first.astype(int)).max() <= 1
 
 
+def test_the_lone_first_frame_decode_runs_inside_the_on_demand_hold():
+    """#1785's first real take failed with "Input type (CUDABFloat16Type) and
+    weight type (CPUBFloat16Type)": `_decode_clip` is not an entry point
+    on-demand placement wraps, so an on-demand VAE was still resting on the
+    host. The decode now runs inside `held_on_device`."""
+    import contextlib
+    from types import SimpleNamespace
+
+    from dw.pipeline_processors.h3_hold_steps import decode_first_frame
+
+    vae = tiny_vae()
+    held = {"open": False, "during": []}
+
+    @contextlib.contextmanager
+    def hold():
+        held["open"] = True
+        try:
+            yield
+        finally:
+            held["open"] = False
+
+    vae._dw_on_demand_hold = hold
+    decode_clip = vae._decode_clip
+
+    def recording(*args, **kwargs):
+        held["during"].append(held["open"])
+        return decode_clip(*args, **kwargs)
+
+    vae._decode_clip = recording
+    components = SimpleNamespace(
+        vae=vae,
+        pixel_mean=PIXEL_MEAN,
+        pixel_std=PIXEL_STD,
+        _execution_device=torch.device("cpu"),
+    )
+    latents = torch.randn(1, 24, 1, 2, 4, generator=torch.Generator().manual_seed(3))
+    with torch.no_grad():
+        decode_first_frame(components, latents)
+    assert held["during"] == [True]
+    assert held["open"] is False
+
+
 def test_the_stock_decode_has_no_chunk_for_a_lone_latent():
     """Why `decode_first_frame` reaches the clip decoder: `vae.decode` of one
     latent frame (with `token_drop`) decodes no chunk. If a diffusers update

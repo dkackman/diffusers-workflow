@@ -17,7 +17,10 @@ from dw.pipeline_processors.components import (
     load_component,
 )
 from dw.pipeline_processors.pipeline import Pipeline
-from dw.pipeline_processors.placement import has_component_group_offload
+from dw.pipeline_processors.placement import (
+    has_component_group_offload,
+    held_on_device,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -785,6 +788,26 @@ class TestOnDemandResidency:
         pipeline.vae.decode("latents")
         assert pipeline.vae.device_while_running == ["cuda", "cuda", "cuda"]
         assert pipeline.vae.device == "cpu"
+
+    def test_held_on_device_runs_a_private_call_on_the_device(self):
+        # The one-frame decode calls the VAE's private _decode_clip, which no
+        # wrapper moves: held_on_device keeps the VAE on the device around it
+        # (#1785: "Input type CUDA and weight type CPU" on the first real take)
+        vae = self.on_demand_vae()
+        with held_on_device(vae):
+            assert vae.device == "cuda"
+            # an entry point inside the hold does not offload early
+            vae.decode("latents")
+            assert vae.device == "cuda"
+        assert vae.device_while_running == ["cuda"]
+        assert vae.device == "cpu"
+        assert vae.moves == ["cpu", "cuda", "cpu"]
+
+    def test_held_on_device_leaves_any_other_component_where_it_is(self):
+        vae = FakeVae()
+        with held_on_device(vae):
+            assert vae.device == "cpu"
+        assert vae.moves == []
 
     def test_the_wrapped_signature_survives(self):
         # Callers introspect these: MiniMax H3's denoiser decides which arguments
