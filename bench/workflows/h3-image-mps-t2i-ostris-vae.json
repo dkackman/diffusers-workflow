@@ -1,0 +1,136 @@
+{
+  "id": "BenchH3ImageMpsT2IOstrisVae",
+  "summary": "#1782 A/B: the mps H3-Image t2i bench with the VAE swapped for the ostris decoder VAE (ostris/ostris_h3_image_vae).",
+  "description": "Stage 1 of #1782 (#1828). A sibling of bench/workflows/h3-image-mps-t2i.json, identical except in its 'generate' step's load_components: the vae comes from ostris/ostris_h3_image_vae, a third-party decoder-only fine-tune of MiniMax-H3-Image's VAE whose card claims sharper faces and small text, so the two files form a same-seed stock/ostris A/B on mini-ai. subfolder.vae is '' because the ostris weights sit at the repo root; without it diffusers looks for the base index's vae_diffusers inside the ostris repo, the component fails to create, and the run fails later with a misleading error. revision.vae pins the repo's main sha at build time (2026-11-28), since it is a third-party repo that may move. Safetensors only, no code, no gate. The ostris repo is a Model Derivative under the base MiniMax-H3-Image Community License (#1782 plan v1, Q1). The stock file stays byte-identical so the control arm is the workflow already benched. Host-specific (local int8 folders on mini-ai): bench only, never the catalog. Results: bench/records/h3-image-ostris-vae.md.",
+  "variables": {
+    "prompt": "A weathered lighthouse keeper in a wool coat stands on the gallery of a white lighthouse at dusk, a storm rolling in over a grey sea behind him, wind pulling at his coat. Photographic, natural skin texture, 50 mm, eye level.",
+    "width": 2048,
+    "height": 2048,
+    "min_generation_area": 4194304,
+    "seed": 1317
+  },
+  "variable_constraints": {
+    "width": {
+      "modulus": 32,
+      "remainder": 0,
+      "reason": "MiniMax-H3-Image's canvas is a multiple of 32 (VAE compression 16 x patch 2); refused here rather than after the weights load"
+    },
+    "height": {
+      "modulus": 32,
+      "remainder": 0,
+      "reason": "MiniMax-H3-Image's canvas is a multiple of 32 (VAE compression 16 x patch 2); refused here rather than after the weights load"
+    }
+  },
+  "seed": "variable:seed",
+  "steps": [
+    {
+      "name": "encode",
+      "release_pipeline": true,
+      "pipeline": {
+        "configuration": {
+          "component_type": "ModularPipeline",
+          "pre_load_modules": [
+            "sdnq"
+          ],
+          "load_components": {
+            "names": [
+              "text_encoder",
+              "tokenizer",
+              "processor"
+            ],
+            "dtype": "torch.bfloat16",
+            "pretrained_model_name_or_path": {
+              "text_encoder": "/Users/don/diffusers-workspace/bench/assets/h3-prequantized-int8"
+            },
+            "subfolder": {
+              "text_encoder": "text_encoder"
+            }
+          },
+          "remove_blocks": [
+            "vae_encoder",
+            "denoise",
+            "decode"
+          ],
+          "components": {
+            "text_encoder": {
+              "remove_modules": [
+                "lm_head"
+              ]
+            },
+            "text_encoder.model": {
+              "truncate_layers": {
+                "language_model.layers": 51
+              }
+            }
+          }
+        },
+        "from_pretrained_arguments": {
+          "model_name": "MiniMaxAI/MiniMax-H3-Image"
+        },
+        "arguments": {
+          "prompt": "variable:prompt",
+          "output": [
+            "prompt_embeds",
+            "text_token_tags"
+          ]
+        }
+      },
+      "result": {
+        "content_type": "application/octet-stream",
+        "save": false
+      }
+    },
+    {
+      "name": "generate",
+      "release_pipeline": true,
+      "pipeline": {
+        "configuration": {
+          "component_type": "ModularPipeline",
+          "pre_load_modules": [
+            "sdnq"
+          ],
+          "load_components": {
+            "names": [
+              "transformer",
+              "vae",
+              "scheduler",
+              "image_processor"
+            ],
+            "dtype": "torch.bfloat16",
+            "pretrained_model_name_or_path": {
+              "transformer": "/Users/don/diffusers-workspace/bench/assets/h3-prequantized-int8",
+              "vae": "ostris/ostris_h3_image_vae"
+            },
+            "subfolder": {
+              "transformer": "transformer",
+              "vae": ""
+            },
+            "revision": {
+              "vae": "98d01c458011fb20f48c27a81ec260729daf4a3f"
+            }
+          },
+          "remove_blocks": [
+            "before_encode",
+            "text_encoder",
+            "vae_encoder"
+          ]
+        },
+        "from_pretrained_arguments": {
+          "model_name": "MiniMaxAI/MiniMax-H3-Image"
+        },
+        "arguments": {
+          "prompt_embeds": "previous_result:encode.prompt_embeds",
+          "text_token_tags": "previous_result:encode.text_token_tags",
+          "width": "variable:width",
+          "height": "variable:height",
+          "min_generation_area": "variable:min_generation_area",
+          "output": "images"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "subfolder": "final"
+      }
+    }
+  ]
+}
