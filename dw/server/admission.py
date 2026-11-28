@@ -179,6 +179,7 @@ def admit(
     lora_index=None,
     preferences_pinned=None,
     smallest_card_gb=None,
+    default_tier=None,
 ):
     """Load the request's workflow once and check it once, with the
     workspace's asset library active for every check (the validate route
@@ -203,7 +204,9 @@ def admit(
     (`smallest_card_gb`, the pool's smallest card, else the process's own)
     with the gated-access probe on, replaying `preferences_pinned` - a
     rerun's pinned map - where it names a path and tier
-    (dw/preferences.py).
+    (dw/preferences.py). `default_tier` stands in for the store's own
+    default tier: a step or workflow that names its tier still wins
+    (the prefetch's `tier`, #1781).
 
     Raises what constructing the Workflow raises (ValueError, SecurityError,
     ...) and ValidatorFailure when building the context, validation_errors'
@@ -229,6 +232,11 @@ def admit(
         host.smallest_card_gb = smallest_card_gb
     host.gate_check = preferences.downloads_gate_check()
     session = preferences.Session(host=host, pinned=dict(preferences_pinned or {}))
+    if default_tier is not None:
+        session.store = {
+            **preferences.load_preferences(),
+            "default_tier": preferences.check_tier(default_tier),
+        }
     with workspace_roots(workspace), preferences.activated(session):
         try:
             # Checked against the caller's arguments, not the document alone:

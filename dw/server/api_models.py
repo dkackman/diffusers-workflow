@@ -280,6 +280,17 @@ class ModelDownload(ApiModel):
         description="A cancel was requested and the download has not yet "
         "stopped: it is stopping, not still pulling.",
     )
+    kind: Literal["repo", "components", "file"] = Field(
+        default=None,
+        description="What is fetched: `repo` the whole repo (every file from "
+        "POST /api/models/download, the diffusers file selection from the "
+        "prefetch), `components` some subfolders, `file` one file.",
+    )
+    components: list[str] = sometimes("The subfolders a `components` download fetches.")
+    filename: str = sometimes("The one file a `file` download fetches.")
+    revision: str = sometimes(
+        "The branch or commit fetched; absent means main. A commit writes no ref."
+    )
 
 
 class ModelDownloads(ApiModel):
@@ -810,6 +821,33 @@ class RequiredDownload(ApiModel):
         "True when the hub answered that the repo does not exist (or is "
         "private to this token); validation then fails on it."
     )
+    variant: str = sometimes(
+        "A whole repo's weight variant (`fp16`): the files its `gb` counts "
+        "and a prefetch fetches."
+    )
+    skip: list[str] = sometimes(
+        "A whole repo's components supplied elsewhere, which its `gb` leaves "
+        "out and a prefetch does not fetch."
+    )
+
+
+class PrefetchSkip(ApiModel):
+    entry: RequiredDownload
+    reason: str = Field(
+        description="Why it was not started: `fetched on first run` (a URL), "
+        "`gated, no access`, `not_found`, or the manager's refusal."
+    )
+    license_url: str = sometimes(
+        "For `gated, no access`: the model page where access is requested."
+    )
+
+
+class PrefetchResult(ApiModel):
+    started: list[ModelDownload] = Field(
+        description="One download per hub entry of the plan, in plan order; an "
+        "entry already downloading is that download."
+    )
+    skipped: list[PrefetchSkip]
 
 
 class PlanEstimate(ApiModel):

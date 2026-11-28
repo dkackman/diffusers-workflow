@@ -382,19 +382,124 @@ class DownloadCancelled(Exception):
     """Raised inside a download's progress callback to abort it."""
 
 
+class DownloadInFlight(ValueError):
+    """`start` was asked for a spec already downloading; `download` is that
+    download's status dict."""
+
+    def __init__(self, message, download):
+        super().__init__(message)
+        self.download = download
+
+
+# A revision or subfolder a spec names: hub-shaped, never a path escape
+_SPEC_PART = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._\-/]*$")
+# A ref this manager writes under the repo's refs/ folder: one plain name
+_REF_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._\-]*$")
+
+
+def _spec_part(value, what):
+    if (
+        not isinstance(value, str)
+        or not _SPEC_PART.match(value)
+        or ".." in value.split("/")
+        or value.endswith("/")
+    ):
+        raise ValueError(f"Invalid {what}: {value!r}")
+    return value
+
+
+def download_spec(spec):
+    """A download spec, checked and normalised: a repo id (a whole snapshot,
+    POST /api/models/download) or a dict `{repo_id, revision?, components?,
+    filename?, variant?, skip?, selection?}` (POST /api/models/prefetch,
+    #1781). Its `kind` is `file` with a filename, `components` with
+    components, else `repo`; a `repo` with `selection: "diffusers"` fetches
+    the file set a diffusers load selects (`plan_downloads.diffusers_selection`)
+    rather than every file. Raises ValueError for a spec that is none of
+    these."""
+    from huggingface_hub.utils import HFValidationError, validate_repo_id
+
+    if isinstance(spec, str):
+        spec = {"repo_id": spec}
+    if not isinstance(spec, dict):
+        raise ValueError("A download spec is a repo id or an object")
+    repo_id = spec.get("repo_id")
+    if not isinstance(repo_id, str):
+        raise ValueError("A download spec names its repo_id")
+    try:
+        validate_repo_id(repo_id)
+    except HFValidationError as e:
+        raise ValueError(str(e))
+    revision = spec.get("revision")
+    if revision is not None:
+        _spec_part(revision, "revision")
+    components = spec.get("components")
+    filename = spec.get("filename")
+    if components is not None and filename is not None:
+        raise ValueError("A download is components or a file, not both")
+    normal = {"repo_id": repo_id, "revision": revision}
+    if filename is not None:
+        normal["kind"] = "file"
+        normal["filename"] = _spec_part(filename, "filename")
+    elif components is not None:
+        if not isinstance(components, (list, tuple)) or not components:
+            raise ValueError("components is a non-empty list of subfolders")
+        normal["kind"] = "components"
+        normal["components"] = sorted({_spec_part(c, "component") for c in components})
+    else:
+        normal["kind"] = "repo"
+        normal["selection"] = (
+            "diffusers" if spec.get("selection") == "diffusers" else "snapshot"
+        )
+        variant = spec.get("variant")
+        if variant is not None:
+            normal["variant"] = _spec_part(variant, "variant")
+        skip = spec.get("skip")
+        if skip:
+            normal["skip"] = sorted({_spec_part(c, "component") for c in skip})
+    return normal
+
+
+def _spec_key(spec):
+    """What makes two downloads the same one: the repo, the revision (none
+    is main), and the subset or file. The selection is not part of it: a
+    snapshot and a diffusers pull of one repo are one download in flight."""
+    return (
+        spec["repo_id"],
+        spec.get("revision") or "main",
+        tuple(spec.get("components") or ()),
+        spec.get("filename"),
+    )
+
+
+def _spec_label(spec):
+    if spec.get("filename"):
+        return f"'{spec['repo_id']}/{spec['filename']}'"
+    if spec.get("components"):
+        return f"'{spec['repo_id']}' (components: {', '.join(spec['components'])})"
+    return f"'{spec['repo_id']}'"
+
+
 class DownloadManager:
-    """Background snapshot downloads into the hub cache, with progress.
+    """Background downloads into the hub cache, with progress.
 
     One thread per download; progress is fed by a tqdm-compatible tracker
-    that snapshot_download instantiates per file, so the counters aggregate
+    that hf_hub_download instantiates per file, so the counters aggregate
     across the file pool. Cancellation raises out of the next progress tick (and aborts the xet session);
     huggingface_hub's partial files remain resumable, so a cancelled or
     failed download picks up where it stopped when retried.
+
+    A download is one spec (`download_spec`): a whole snapshot (`kind`
+    `repo`, every file at main, `download_fn`), or, from the prefetch
+    (#1781), the diffusers selection of a repo, some of its component
+    subfolders, or one file, each at a revision - listed by `select_fn`
+    and fetched by `fetch_fn`. Every kind lives in this one manager, so the
+    `is_active()` guards see them all.
     """
 
     KEEP_FINISHED = 20
 
-    def __init__(self, download_fn=None, info_fn=None):
+    def __init__(self, download_fn=None, info_fn=None, select_fn=None, fetch_fn=None):
         # Injectable for tests - the defaults reach the network
         if download_fn is None or info_fn is None:
             from huggingface_hub import HfApi
@@ -405,29 +510,31 @@ class DownloadManager:
             )
         self._download_fn = download_fn
         self._info_fn = info_fn
+        self._select_fn = select_fn or _select_files
+        self._fetch_fn = fetch_fn or _fetch_files
         self._lock = threading.Lock()
         self._downloads = {}
         # The server's `Changes`, set by create_app; a terminal download bumps it
         self.changes = None
 
-    def start(self, repo_id):
-        """Begin downloading repo_id; returns the download's status dict.
-        Raises ValueError for an invalid repo id or one already in flight."""
-        from huggingface_hub.utils import HFValidationError, validate_repo_id
-
-        try:
-            validate_repo_id(repo_id)
-        except HFValidationError as e:
-            raise ValueError(str(e))
+    def start(self, spec):
+        """Begin downloading `spec` (a repo id or a `download_spec` dict);
+        returns the download's status dict. Raises ValueError for an invalid
+        spec and DownloadInFlight (a ValueError) for one already in flight."""
+        spec = download_spec(spec)
+        key = _spec_key(spec)
 
         cancel_event = threading.Event()
         with self._lock:
             for entry in self._downloads.values():
-                if entry["repo_id"] == repo_id and entry["status"] == "downloading":
-                    raise ValueError(f"'{repo_id}' is already downloading")
+                if entry["_key"] == key and entry["status"] == "downloading":
+                    raise DownloadInFlight(
+                        f"{_spec_label(spec)} is already downloading", _public(entry)
+                    )
             entry = {
                 "id": uuid.uuid4().hex[:12],
-                "repo_id": repo_id,
+                "repo_id": spec["repo_id"],
+                "kind": spec["kind"],
                 "status": "downloading",
                 "downloaded": 0,
                 "total": None,
@@ -441,7 +548,13 @@ class DownloadManager:
                 # the moment the id is visible, and assigning it after the
                 # lock left a window where cancelling raised KeyError
                 "_cancel": cancel_event,
+                "_spec": spec,
+                "_key": key,
             }
+            # Only what the spec names, so a snapshot's entry reads as before
+            for field in ("components", "filename", "revision"):
+                if spec.get(field) is not None:
+                    entry[field] = spec[field]
             self._downloads[entry["id"]] = entry
             self._prune()
 
@@ -452,19 +565,20 @@ class DownloadManager:
         return self.status(entry["id"])
 
     def _run(self, entry, cancel_event):
+        spec = entry["_spec"]
         try:
-            try:
-                info = self._info_fn(entry["repo_id"])
-                total = sum(sibling.size or 0 for sibling in (info.siblings or []))
+            tracker = _tracker_class(self, entry, cancel_event)
+            if spec["kind"] == "repo" and spec["selection"] == "snapshot":
+                self._run_snapshot(entry, tracker)
+            else:
+                # The listing is the download's own: a repo that cannot be
+                # listed, or a file it does not hold, fails the download
+                names, sizes, commit, ref = self._select_fn(spec)
                 with self._lock:
-                    entry["total"] = total or None
-            except Exception as e:
-                # Size is cosmetic; the download itself decides success
-                logger.debug(f"No size metadata for {entry['repo_id']}: {e}")
-
-            self._download_fn(
-                entry["repo_id"], tqdm_class=_tracker_class(self, entry, cancel_event)
-            )
+                    entry["total"] = sum(size or 0 for size in sizes) or None
+                if cancel_event.is_set():
+                    raise DownloadCancelled()
+                self._fetch_fn(spec["repo_id"], names, commit, ref, tracker)
             self._finish(entry, "completed")
         except DownloadCancelled:
             self._finish(entry, "cancelled")
@@ -475,6 +589,17 @@ class DownloadManager:
                 self._finish(entry, "cancelled")
             else:
                 self._finish(entry, "failed", str(e))
+
+    def _run_snapshot(self, entry, tracker):
+        try:
+            info = self._info_fn(entry["repo_id"])
+            total = sum(sibling.size or 0 for sibling in (info.siblings or []))
+            with self._lock:
+                entry["total"] = total or None
+        except Exception as e:
+            # Size is cosmetic; the download itself decides success
+            logger.debug(f"No size metadata for {entry['repo_id']}: {e}")
+        self._download_fn(entry["repo_id"], tqdm_class=tracker)
 
     def _finish(self, entry, status, error=None):
         with self._lock:
@@ -554,7 +679,57 @@ class DownloadManager:
 
 
 def _download_repo(repo_id, tqdm_class, max_workers=4, cache_dir=None):
-    """Fetch every file of repo_id, stopping promptly on a cancel (#899).
+    """Fetch every file of repo_id at `main`, through `_fetch_files`, which
+    writes `refs/main` once every file is in and no cancel came."""
+    from huggingface_hub import HfApi
+
+    # repo_info's default revision is `main` - the ref written after
+    info = HfApi().repo_info(repo_id)
+    files = [sibling.rfilename for sibling in info.siblings or []]
+    _fetch_files(repo_id, files, info.sha, "main", tqdm_class, max_workers, cache_dir)
+
+
+def _select_files(spec):
+    """What a prefetch spec fetches: `(names, sizes, commit, ref)` from the
+    repo's file list at the spec's revision. A `file` is that one file, a
+    `components` spec every file under those subfolders, a `repo` the file
+    set a diffusers load selects (`plan_downloads.diffusers_selection`, the
+    function the plan sizes it by), with the plan's variant and skips.
+    `ref` is the branch to point at `commit` once the files are in: none
+    for a pinned commit, which a load reads by hash (#1781). Raises
+    ValueError when the spec selects nothing."""
+    from huggingface_hub import HfApi
+
+    from .plan_downloads import MODEL_INDEX, _pipeline_components, diffusers_selection
+
+    repo_id = spec["repo_id"]
+    revision = spec.get("revision") or "main"
+    info = HfApi().repo_info(repo_id, revision=revision, files_metadata=True)
+    siblings = info.siblings or []
+    sizes = {s.rfilename: getattr(s, "size", None) or 0 for s in siblings}
+    if spec["kind"] == "file":
+        names = [spec["filename"]] if spec["filename"] in sizes else []
+    elif spec["kind"] == "components":
+        prefixes = tuple(f"{c}/" for c in spec["components"])
+        names = sorted(n for n in sizes if n.startswith(prefixes))
+    else:
+        components = (
+            _pipeline_components(repo_id, info.sha) if MODEL_INDEX in sizes else None
+        )
+        names = diffusers_selection(
+            siblings, spec.get("variant"), spec.get("skip"), components
+        )
+    if not names:
+        raise ValueError(f"{_spec_label(spec)} selects no file at {revision}")
+    ref = None if _COMMIT_HASH.match(revision) else revision
+    return names, [sizes[n] for n in names], info.sha, ref
+
+
+def _fetch_files(
+    repo_id, filenames, commit, ref, tqdm_class, max_workers=4, cache_dir=None
+):
+    """Fetch `filenames` of repo_id at `commit`, stopping promptly on a
+    cancel (#899), then point `ref` at the commit.
 
     Stands in for `snapshot_download`, whose file pool runs every queued file
     to the end after a cancel (its worker threads swallow the tracker's
@@ -562,19 +737,17 @@ def _download_repo(repo_id, tqdm_class, max_workers=4, cache_dir=None):
     Here each file checks the cancel event before it starts, so a cancel
     leaves at most the aborted in-flight files behind.
 
-    Every file is pinned to the commit `repo_info` resolved for `main`, and
-    hf_hub_download writes no ref for a commit-hash revision, so this writes
-    `refs/main` itself once every file is in and no cancel came - without it
+    Every file is pinned to `commit`, and hf_hub_download writes no ref for
+    a commit-hash revision, so this writes `refs/<ref>` itself once every
+    file is in and no cancel came - without `refs/main`
     `repo_download_incomplete` reads the pull as unfinished and an offline
-    load cannot resolve `main`. A cancelled pull writes no ref."""
+    load cannot resolve `main`. A cancelled pull writes no ref, and `ref`
+    None (a pinned commit, read by hash) writes none."""
     from concurrent.futures import ThreadPoolExecutor
 
-    from huggingface_hub import HfApi, hf_hub_download
+    from huggingface_hub import hf_hub_download
 
     cancel_event = tqdm_class._cancel_event
-    # repo_info's default revision is `main` - the ref written below
-    info = HfApi().repo_info(repo_id)
-    files = [sibling.rfilename for sibling in info.siblings or []]
 
     def fetch(filename):
         if cancel_event.is_set():
@@ -582,28 +755,38 @@ def _download_repo(repo_id, tqdm_class, max_workers=4, cache_dir=None):
         hf_hub_download(
             repo_id,
             filename=filename,
-            revision=info.sha,
+            revision=commit,
             tqdm_class=tqdm_class,
             cache_dir=cache_dir,
         )
 
     pool = ThreadPoolExecutor(max_workers=max_workers)
     try:
-        for future in [pool.submit(fetch, name) for name in files]:
+        for future in [pool.submit(fetch, name) for name in filenames]:
             future.result()
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
     if cancel_event.is_set():
         raise DownloadCancelled()
-    _write_main_ref(repo_id, info.sha, cache_dir)
+    if ref is not None:
+        _write_ref(repo_id, ref, commit, cache_dir)
 
 
 _COMMIT_HASH = re.compile(r"^[0-9a-f]{40}$")
 
 
 def _write_main_ref(repo_id, commit, cache_dir=None):
-    """Point repo_id's `refs/main` at `commit`, atomically: a temp file in
-    the refs folder, then os.replace over the ref."""
+    """Point repo_id's `refs/main` at `commit` (`_write_ref`)."""
+    _write_ref(repo_id, "main", commit, cache_dir)
+
+
+def _write_ref(repo_id, ref, commit, cache_dir=None):
+    """Point repo_id's `refs/<ref>` at `commit`, atomically: a temp file in
+    the refs folder, then os.replace over the ref. A ref that is not one
+    plain name (`refs/pr/1`) is left unwritten: a load by hash still works."""
+    if not isinstance(ref, str) or not _REF_NAME.match(ref):
+        logger.debug(f"Not writing ref {ref!r} for {repo_id}")
+        return
     if not isinstance(commit, str) or not _COMMIT_HASH.match(commit):
         # The ref names a snapshot folder; anything but a commit hash is
         # not a value to write into the cache
@@ -613,9 +796,9 @@ def _write_main_ref(repo_id, commit, cache_dir=None):
         os.path.join(resolved, _repo_folder_name(repo_id)), resolved
     )
     refs_dir = validate_path(os.path.join(repo_dir, "refs"), repo_dir)
-    ref_path = validate_path(os.path.join(refs_dir, "main"), refs_dir)
+    ref_path = validate_path(os.path.join(refs_dir, ref), refs_dir)
     os.makedirs(refs_dir, exist_ok=True)
-    fd, tmp_path = tempfile.mkstemp(dir=refs_dir, prefix=".main.", suffix=".tmp")
+    fd, tmp_path = tempfile.mkstemp(dir=refs_dir, prefix=f".{ref}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w") as f:
             f.write(commit)

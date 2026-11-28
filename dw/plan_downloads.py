@@ -125,6 +125,12 @@ def downloads_required(expanded, base_dir, workflow_dir, cache_dir, lookup_sizes
         ):
             continue
         entry = {"repo": name, "gb": None, "gated": None, "access_blocked": None}
+        # What the load selects by, so a prefetch fetches the file set the
+        # size was taken over (#1781, `diffusers_selection`)
+        if variants.get(name):
+            entry["variant"] = variants[name]
+        if skips.get(name):
+            entry["skip"] = sorted(skips[name])
         if lookup_sizes:
             try:
                 entry["gb"], entry["gated"], entry["access_blocked"] = _model_info(
@@ -774,11 +780,11 @@ def _fetch_index(repo, filename, revision=None):
     return json.loads(response.text)
 
 
-def _pipeline_components(repo):
+def _pipeline_components(repo, revision=None):
     """The component names `repo`'s `model_index.json` declares
     (`hub_cache.index_components`), or None when it can't be read."""
     try:
-        return set(index_components(_fetch_index(repo, MODEL_INDEX)))
+        return set(index_components(_fetch_index(repo, MODEL_INDEX, revision)))
     except Exception as e:
         logger.debug(f"No model index for {repo}: {e}")
         return None
@@ -843,10 +849,10 @@ def _repo_gb(name, siblings, variant=None, skip=None):
     return round(total / GIB, 1) or max(round(total / GIB, 2), 0.01)
 
 
-def _load_bytes(siblings, variant=None, skip=None, components=None):
-    """Bytes a diffusers `from_pretrained` of a repo fetches, from its file
-    list. A repo with a `model_index.json` is sized by the file set diffusers
-    itself selects (`variant_compatible_siblings` under `_get_ignore_patterns`,
+def diffusers_selection(siblings, variant=None, skip=None, components=None):
+    """The file names a diffusers `from_pretrained` of a repo fetches, from
+    its file list (only files with a known size are considered). A repo
+    with a `model_index.json` gives the file set diffusers itself selects (`variant_compatible_siblings` under `_get_ignore_patterns`,
     the calls `DiffusionPipeline.download` makes): one weight format per
     component, the requested `variant` with a plain-file fallback, root
     checkpoints left out, a component named in `skip` (passed as null) left
@@ -855,12 +861,11 @@ def _load_bytes(siblings, variant=None, skip=None, components=None):
     name (an ONNX or OpenVINO export) cannot push the selection to pickled
     weights (#1745); None takes every folder. A repo without a
     `model_index.json` (a modular or single-checkpoint
-    repo) is summed whole, an upper bound (#1580). Diffusers is imported
+    repo) is taken whole, an upper bound (#1580). Diffusers is imported
     here, not at module load, to keep it off the validate import path."""
-    sized = [s for s in siblings if getattr(s, "size", None)]
-    sizes = {getattr(s, "rfilename", None) or "": s.size for s in sized}
+    sizes = _sized(siblings)
     if "model_index.json" not in sizes:
-        return sum(s.size for s in sized)
+        return sorted(sizes)
     from diffusers.pipelines.pipeline_loading_utils import (
         _get_ignore_patterns,
         filter_model_files,
@@ -906,10 +911,31 @@ def _load_bytes(siblings, variant=None, skip=None, components=None):
     selected = set(chosen) | {"model_index.json"}
     selected |= {f for f in filenames if f.split("/")[0] in folders - model_folders}
     selected |= {f"{k}/config.json" for k in model_folders}
+    return sorted(
+        f for f in selected & filenames if f.split("/")[0] not in skip or "/" not in f
+    )
+
+
+def _sized(siblings):
+    """{rfilename: size} of the siblings whose size is known."""
+    return {
+        getattr(s, "rfilename", None) or "": s.size
+        for s in siblings
+        if getattr(s, "size", None)
+    }
+
+
+def _load_bytes(siblings, variant=None, skip=None, components=None):
+    """Bytes a diffusers `from_pretrained` of a repo fetches: the sizes of
+    `diffusers_selection`'s files, so the plan's size and a prefetch's file
+    set (dw/hub_cache.py) come from one function (#1781)."""
+    sizes = _sized(siblings)
+    if "model_index.json" not in sizes:
+        # Taken whole: sum every sized sibling, not the name-keyed map, so
+        # siblings without a name still count (the selection's upper bound).
+        return sum(s.size for s in siblings if getattr(s, "size", None))
     return sum(
-        sizes[f]
-        for f in selected & filenames
-        if f.split("/")[0] not in skip or "/" not in f
+        sizes[f] for f in diffusers_selection(siblings, variant, skip, components)
     )
 
 

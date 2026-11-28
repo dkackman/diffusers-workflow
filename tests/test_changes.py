@@ -385,6 +385,8 @@ CASES = {
 UNCASED = {
     "start_download": "reaches the network, and the thread it starts bumps again "
     "when the download ends: test_a_finished_download_moves_models",
+    "prefetch_models": "needs a plan with downloads and a download thread that "
+    "bumps again when it ends: test_a_prefetch_moves_models",
     "cancel_download": "needs a download in flight, which ends on a thread that "
     "bumps again: test_a_cancelled_download_moves_models",
     "delete_cache_entry": "needs a quantized entry on disk: the same route "
@@ -459,6 +461,43 @@ def test_a_finished_download_moves_models(tmp_path):
         started = http.post("/api/models/download", json={"repo_id": "acme/tiny"})
         assert started.status_code == 202
         _wait_download_ends(manager, started.json()["id"])
+        # The route's own bump, then the thread's when the download ended
+        wait_until(lambda: counters(http)["kinds"]["models"] == before + 2)
+
+
+def test_a_prefetch_moves_models(tmp_path, monkeypatch):
+    from dw.hub_cache import DownloadManager
+    from dw.server.app import create_app
+    from dw.server.routes import system
+
+    manager = DownloadManager(
+        download_fn=lambda repo_id, tqdm_class=None: None,
+        info_fn=lambda repo_id: None,
+        select_fn=lambda spec: (["m.safetensors"], [1], "0" * 40, "main"),
+        fetch_fn=lambda repo_id, names, commit, ref, tracker: None,
+    )
+    plan = {
+        "downloads_required": [
+            {
+                "repo": "acme/f",
+                "filename": "m.safetensors",
+                "gb": 1,
+                "gated": False,
+                "access_blocked": False,
+            }
+        ]
+    }
+    monkeypatch.setattr(system, "validation_plan", lambda *args, **kwargs: plan)
+    app = create_app(
+        workflow_dir=str(tmp_path),
+        output_dir=str(tmp_path / "outputs"),
+        download_manager=manager,
+    )
+    with TestClient(app, base_url="http://localhost") as http:
+        before = counters(http)["kinds"]["models"]
+        started = http.post("/api/models/prefetch", json={"workflow": valid_workflow()})
+        assert started.status_code == 202, started.text
+        _wait_download_ends(manager, started.json()["started"][0]["id"])
         # The route's own bump, then the thread's when the download ended
         wait_until(lambda: counters(http)["kinds"]["models"] == before + 2)
 

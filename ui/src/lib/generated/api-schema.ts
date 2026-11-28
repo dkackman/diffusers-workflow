@@ -1281,6 +1281,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/models/prefetch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prefetch Models
+         * @description Start downloading what a run of this workflow would fetch (#1781).
+         *     Validates it as /api/validate does, sizes included; an invalid
+         *     workflow is a 400 and starts nothing. Otherwise each hub entry of the
+         *     plan's `downloads_required` starts one download - the file, the
+         *     subfolders or the diffusers selection of the repo, at its revision -
+         *     and `skipped` names the rest: a URL (fetched on first run), a gated
+         *     repo this token cannot read (with its license page), a repo the hub
+         *     does not have. An entry already downloading is reported as that
+         *     download. Nothing missing is `started: []`.
+         */
+        post: operations["prefetch_models_api_models_prefetch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notes": {
         parameters: {
             query?: never;
@@ -4364,16 +4392,37 @@ export interface components {
              * @default false
              */
             cancel_requested: boolean;
+            /**
+             * Components
+             * @description The subfolders a `components` download fetches.
+             */
+            components?: string[];
             /** Downloaded */
             downloaded: number;
             /** Error */
             error: string | null;
+            /**
+             * Filename
+             * @description The one file a `file` download fetches.
+             */
+            filename?: string;
             /** Finished At */
             finished_at: number | null;
             /** Id */
             id: string;
+            /**
+             * Kind
+             * @description What is fetched: `repo` the whole repo (every file from POST /api/models/download, the diffusers file selection from the prefetch), `components` some subfolders, `file` one file.
+             * @enum {string}
+             */
+            kind?: "repo" | "components" | "file";
             /** Repo Id */
             repo_id: string;
+            /**
+             * Revision
+             * @description The branch or commit fetched; absent means main. A commit writes no ref.
+             */
+            revision?: string;
             /** Started At */
             started_at: number;
             /**
@@ -5067,6 +5116,71 @@ export interface components {
                 [key: string]: components["schemas"]["PreferenceEntry"];
             };
         };
+        /**
+         * PrefetchRequest
+         * @description A workflow and its arguments, as /api/validate takes them, plus the
+         *     preference tier its untiered `preference:` steps resolve at.
+         */
+        PrefetchRequest: {
+            /**
+             * Arguments
+             * @description Workflow variable overrides
+             */
+            arguments?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Base Dir
+             * @description Directory relative paths in an inline workflow resolve against
+             */
+            base_dir?: string | null;
+            /**
+             * Tier
+             * @description The tier a `preference:` step that names none resolves at; the server's default tier when omitted.
+             */
+            tier?: ("draft" | "standard" | "best") | null;
+            /**
+             * Workflow
+             * @description Inline workflow definition
+             */
+            workflow?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Workflow Path
+             * @description Path to a workflow JSON file on the server
+             */
+            workflow_path?: string | null;
+            /**
+             * Workspace
+             * @description Which workspace to resolve in; the default when omitted
+             */
+            workspace?: string | null;
+        };
+        /** PrefetchResult */
+        PrefetchResult: {
+            /** Skipped */
+            skipped: components["schemas"]["PrefetchSkip"][];
+            /**
+             * Started
+             * @description One download per hub entry of the plan, in plan order; an entry already downloading is that download.
+             */
+            started: components["schemas"]["ModelDownload"][];
+        };
+        /** PrefetchSkip */
+        PrefetchSkip: {
+            entry: components["schemas"]["RequiredDownload"];
+            /**
+             * License Url
+             * @description For `gated, no access`: the model page where access is requested.
+             */
+            license_url?: string;
+            /**
+             * Reason
+             * @description Why it was not started: `fetched on first run` (a URL), `gated, no access`, `not_found`, or the manager's refusal.
+             */
+            reason: string;
+        };
         /** PromptCard */
         PromptCard: {
             /**
@@ -5223,10 +5337,20 @@ export interface components {
              */
             revision?: string | null;
             /**
+             * Skip
+             * @description A whole repo's components supplied elsewhere, which its `gb` leaves out and a prefetch does not fetch.
+             */
+            skip?: string[];
+            /**
              * Url
              * @description A from_single_file URL, which has no repo.
              */
             url?: string;
+            /**
+             * Variant
+             * @description A whole repo's weight variant (`fp16`): the files its `gb` counts and a prefetch fetches.
+             */
+            variant?: string;
         };
         /** RerunRequest */
         RerunRequest: {
@@ -7755,6 +7879,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelDownload"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prefetch_models_api_models_prefetch_post: {
+        parameters: {
+            query?: {
+                workspace?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrefetchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrefetchResult"];
                 };
             };
             /** @description Validation Error */

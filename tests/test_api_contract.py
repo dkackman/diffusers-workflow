@@ -155,6 +155,7 @@ UI_READ_ROUTES = [
     ("delete", "/api/preferences/{key}"),
     ("put", "/api/preferences"),
     ("post", "/api/models/download"),
+    ("post", "/api/models/prefetch"),
     ("get", "/api/models/downloads"),
     ("post", "/api/models/downloads/{download_id}/cancel"),
     ("delete", "/api/models"),

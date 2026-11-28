@@ -1681,6 +1681,28 @@ blend toward, `minutes` is left alone and `low_confidence` is set instead.
 - `POST /api/models/download` (`{"repo_id": ...}`), `GET /api/models/downloads`,
   `POST /api/models/downloads/{id}/cancel` — background snapshot downloads
   with byte-level progress
+- `POST /api/models/prefetch` — start downloading what a run of a workflow
+  would fetch. The body is `/api/validate`'s workflow fields (`workflow_path`
+  or `workflow`, `arguments`, `workspace`, `base_dir`) plus an optional `tier`
+  (`draft`, `standard` or `best`: the tier an untiered `preference:` step
+  resolves at; a step or workflow that names its tier wins). The workflow is
+  validated with hub sizes looked up; an invalid one is a 400 and nothing
+  starts. Otherwise each hub entry of the plan's `downloads_required` starts
+  one download, and the answer is 202
+  `{started: [ModelDownload], skipped: [{entry, reason, license_url?}]}`.
+  A `reason` is `fetched on first run` (a URL entry), `gated, no access`
+  (with `license_url`, the repo's page) or `not_found`. An entry already
+  downloading is reported as that download in `started`; nothing missing is
+  `started: []`. A download's `kind` is `repo` (`POST /api/models/download`:
+  every file at main, unchanged; from the prefetch: the diffusers file
+  selection the plan sized, with its variant and skips), `components` (those
+  subfolders at the revision) or `file` (one file); a `ModelDownload` also
+  carries `components`, `filename` and `revision` when the spec names them.
+  A branch revision resolves to its commit and writes `refs/<branch>` once
+  every file is in; a pinned commit writes no ref. `total` is summed over the
+  selected files. A second start of the same spec (repo, revision,
+  components, filename) is the existing download, and every kind lives in one
+  manager, so the routes that refuse while a download is active see them all.
 - `GET /api/system/diffusers`, `POST /api/system/diffusers/update` —
   installed diffusers version/commit, and a background diffusers install/
   update (refused while a job is running or queued). The POST body is
