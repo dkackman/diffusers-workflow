@@ -374,3 +374,23 @@ it('the header and the tab count follow a delete', async () => {
   await screen.findByRole('link', { name: 'Downloaded · 1' })
   expect(screen.getByText(/1 cached/)).toBeTruthy()
 })
+
+it('a prefetched file and a component subset are labelled by what they fetch (#1781)', async () => {
+  cache.downloads = [
+    { ...running('org/repo'), id: 'f', kind: 'file', filename: 'weights.pth' },
+    {
+      ...running('org/repo'),
+      id: 'c',
+      kind: 'components',
+      components: ['scheduler', 'tokenizer'],
+    },
+  ]
+  render(ModelsPage, { tab: 'downloaded' })
+  await screen.findByText('org/repo/weights.pth')
+  expect(
+    screen.getByText('org/repo (components: scheduler, tokenizer)'),
+  ).toBeTruthy()
+  expect(
+    screen.getByLabelText('cancel downloading org/repo/weights.pth'),
+  ).toBeTruthy()
+})

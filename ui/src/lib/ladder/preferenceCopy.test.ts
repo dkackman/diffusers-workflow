@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   downloadNote,
   keyLabel,
+  prefetchSkipLines,
   reasonText,
   refusalLead,
 } from './preferenceCopy'
@@ -78,5 +79,39 @@ describe('refusalLead', () => {
     expect(refusalLead("names a target not in the catalog: 'x'", [])).toBe(
       "This tier is refused: names a target not in the catalog: 'x'",
     )
+  })
+})
+
+describe('prefetchSkipLines', () => {
+  const entry = (over = {}) => ({ repo: 'org/m', ...over })
+  it('counts URL checkpoints on one line, after the others', () => {
+    expect(
+      prefetchSkipLines([
+        { entry: entry({ repo: null }), reason: 'fetched on first run' },
+        { entry: entry({ repo: null }), reason: 'fetched on first run' },
+        { entry: entry({ repo: 'org/gone' }), reason: 'not_found' },
+      ]),
+    ).toEqual([
+      { text: 'org/gone is not on the Hub' },
+      { text: '2 checkpoint URLs are fetched by its first job' },
+    ])
+  })
+  it('a gated repo links its license page; another reason is given as is', () => {
+    expect(
+      prefetchSkipLines([
+        {
+          entry: entry(),
+          reason: 'gated, no access',
+          license_url: 'https://huggingface.co/org/m',
+        },
+        { entry: entry({ filename: 'a.pth' }), reason: 'bad filename' },
+      ]),
+    ).toEqual([
+      {
+        text: 'gated, no access to org/m: accept its license',
+        href: 'https://huggingface.co/org/m',
+      },
+      { text: 'org/m/a.pth: bad filename' },
+    ])
   })
 })

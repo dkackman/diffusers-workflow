@@ -40,6 +40,8 @@ import type {
   ModelDownload,
   ModelDownloads,
   OutputDeleted,
+  PrefetchRequest,
+  PrefetchResult,
   PipelineDescription,
   PipelineNames,
   PreferencesRead,
@@ -261,6 +263,15 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ repo_id: repoId }),
+    }),
+  /** Start downloading what a first run of this workflow would fetch, as its
+   * plan sizes it (#1781): each hub entry one download, the rest `skipped`
+   * with why. An invalid workflow is a 400 that starts nothing. */
+  prefetch: (body: PrefetchRequest) =>
+    request<PrefetchResult>('/api/models/prefetch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
     }),
   listDownloads: () => request<ModelDownloads>('/api/models/downloads'),
   cancelDownload: (id: string) =>

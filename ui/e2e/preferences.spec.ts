@@ -31,6 +31,16 @@ test('Models opens on Preferences and answers what runs here', async ({
       .getByText(/ready|before its first job|Nothing fits this machine/)
       .first(),
   ).toBeVisible({ timeout: 20_000 })
+  // Download now is offered on a tier that downloads first, and only there
+  // (#1781); clicking it would fetch real weights, so the smoke only looks
+  const tiers = card.locator('.tier')
+  for (let n = 0; n < (await tiers.count()); n++) {
+    const tier = tiers.nth(n)
+    const downloads = await tier.getByText('before its first job').count()
+    await expect(
+      tier.getByRole('button', { name: 'Download now' }),
+    ).toHaveCount(downloads ? 1 : 0)
+  }
 })
 
 test('editing a ladder re-checks it live and Discard restores it', async ({

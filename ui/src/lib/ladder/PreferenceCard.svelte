@@ -27,6 +27,7 @@
     staleEtag,
     targetName,
     type Ladder,
+    type Target,
   } from './ladderDraft'
 
   // One preference key on Server → Preferences (#1762): what each tier runs
@@ -77,6 +78,13 @@
     ((entry?.ladder[tier] as unknown[] | undefined) ?? []).map((t) =>
       targetName(t as Parameters<typeof targetName>[0]),
     )
+  /** The arguments the tier's ladder gives `name`, when it gives any */
+  const argumentsIn = (tier: string, name: string | null | undefined) => {
+    const found = ((entry?.ladder[tier] as Target[] | undefined) ?? []).find(
+      (t) => targetName(t) === name,
+    )
+    return found && typeof found !== 'string' ? found.arguments : undefined
+  }
   const usedHref = (name: string) =>
     readOnly(name)
       ? sharedHref('examples', ...name.split('/'))
@@ -332,11 +340,13 @@
   {:else}
     <div class="tiers">
       {#each tiers as tier (tier)}
+        {@const rung = rungs.find((r) => r.tier === tier)}
         <TierAnswer
           {tier}
           isDefault={tier === defaultTier}
-          rung={rungs.find((r) => r.tier === tier)}
+          {rung}
           names={namesIn(tier)}
+          targetArguments={argumentsIn(tier, rung?.target)}
         />
       {/each}
     </div>
