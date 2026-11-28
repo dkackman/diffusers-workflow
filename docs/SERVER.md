@@ -1700,7 +1700,11 @@ blend toward, `minutes` is left alone and `low_confidence` is set instead.
   carries `components`, `filename` and `revision` when the spec names them.
   A branch revision resolves to its commit and writes `refs/<branch>` once
   every file is in; a pinned commit writes no ref. `total` is summed over the
-  selected files. A second start of the same spec (repo, revision,
+  selected files, and `downloaded` counts the bytes of
+  them now in the cache: a file the cache already held (the hub's shared blob
+  store included) is counted as it is linked, with nothing transferred. A
+  download is `completed` only when every file is cached at its commit,
+  otherwise `failed`, naming the missing ones. A second start of the same spec (repo, revision,
   components, filename) is the existing download, and every kind lives in one
   manager, so the routes that refuse while a download is active see them all.
 - `GET /api/system/diffusers`, `POST /api/system/diffusers/update` —

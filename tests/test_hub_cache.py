@@ -331,6 +331,14 @@ class FakeInfo:
         self.siblings = [FakeSibling(size) for size in sizes]
 
 
+def bare_tracker(cancel):
+    """A real tracker class on a throwaway manager and entry."""
+    from dw.hub_cache import DownloadManager, _tracker_class
+
+    manager = DownloadManager(download_fn=object(), info_fn=object())
+    return _tracker_class(manager, {"downloaded": 0, "total": None}, cancel)
+
+
 def fake_download(chunks, gate=None):
     """A download_fn that feeds `chunks` byte counts through the tracker,
     pausing at `gate` (if given) so a test can cancel mid-flight."""
@@ -523,7 +531,7 @@ class TestDownloadRepoCancel:
             sha="abc",
             siblings=[SimpleNamespace(rfilename=f"f{i}") for i in range(20)],
         )
-        tracker = SimpleNamespace(_cancel_event=cancel)
+        tracker = bare_tracker(cancel)
         with (
             mock.patch("huggingface_hub.HfApi") as api,
             mock.patch("huggingface_hub.hf_hub_download", fake_hub_download),
@@ -557,7 +565,7 @@ class TestDownloadRepoMainRef:
             sha=self.SHA,
             siblings=[SimpleNamespace(rfilename=name) for name in ("a.bin", "b.bin")],
         )
-        tracker = SimpleNamespace(_cancel_event=cancel)
+        tracker = bare_tracker(cancel)
         with (
             mock.patch("huggingface_hub.HfApi") as api,
             mock.patch("huggingface_hub.hf_hub_download", fake_hub_download),
@@ -983,6 +991,74 @@ class TestSelectFiles:
         assert sum(sizes) == 78
 
 
+def put_file(cache_dir, filename, commit, data):
+    path = cache_dir / "models--acme--tiny" / "snapshots" / commit / filename
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+class TestDownloadedIsWhatTheCacheHolds:
+    """#1837: a file the cache already holds ticks no progress, and a
+    download is completed only with every selected file cached."""
+
+    def finished(self, tmp_path, sizes):
+        from functools import partial
+
+        from dw.hub_cache import DownloadManager, _fetch_files
+
+        manager = DownloadManager(
+            download_fn=object(),
+            info_fn=object(),
+            select_fn=lambda spec: (
+                list(sizes),
+                list(sizes.values()),
+                SPEC_SHA,
+                "main",
+            ),
+            fetch_fn=partial(_fetch_files, cache_dir=tmp_path),
+        )
+        started = manager.start({"repo_id": "acme/tiny", "selection": "diffusers"})
+        return TestDownloadManager().wait_status(
+            manager, started["id"], ["completed", "failed"]
+        )
+
+    def test_files_already_cached_are_counted(self, tmp_path):
+        """The real hf_hub_download: a cache hit returns with no tick."""
+        sizes = {"vae/a.bin": 30, "text_encoder/b.bin": 70}
+        for name, size in sizes.items():
+            put_file(tmp_path, name, SPEC_SHA, b"x" * size)
+        status = self.finished(tmp_path, sizes)
+        assert status["status"] == "completed", status["error"]
+        assert status["downloaded"] == status["total"] == 100
+
+    def test_ticked_bytes_are_not_counted_twice(self, tmp_path, monkeypatch):
+        import huggingface_hub
+
+        def partly_resumed(repo_id, filename, revision, tqdm_class, **kwargs):
+            tqdm_class(total=10).update(4)
+            put_file(tmp_path, filename, revision, b"x" * 10)
+
+        monkeypatch.setattr(huggingface_hub, "hf_hub_download", partly_resumed)
+        status = self.finished(tmp_path, {"a.bin": 10, "b.bin": 10})
+        assert status["downloaded"] == status["total"] == 20
+
+    def test_a_fetch_that_writes_nothing_fails_naming_the_file(
+        self, tmp_path, monkeypatch
+    ):
+        import huggingface_hub
+
+        def skips_one(repo_id, filename, revision, **kwargs):
+            if filename != "vae/b.bin":
+                put_file(tmp_path, filename, revision, b"x")
+
+        monkeypatch.setattr(huggingface_hub, "hf_hub_download", skips_one)
+        status = self.finished(tmp_path, {"a.bin": 1, "vae/b.bin": 1})
+        assert status["status"] == "failed"
+        assert "vae/b.bin" in status["error"]
+        assert "a.bin" not in status["error"]
+        assert not (tmp_path / "models--acme--tiny" / "refs" / "main").exists()
+
+
 class TestFetchFiles:
     COMMIT = SPEC_SHA
 
@@ -991,18 +1067,17 @@ class TestFetchFiles:
 
         import huggingface_hub
 
-        from dw.hub_cache import _fetch_files, _tracker_class
+        from dw.hub_cache import _fetch_files
 
         calls = []
 
         def recorder(repo_id, filename, revision=None, **kwargs):
             calls.append((repo_id, filename, revision, kwargs.get("cache_dir")))
+            put_file(tmp_path, filename, revision, b"x")
 
         monkeypatch.setattr(huggingface_hub, "hf_hub_download", recorder)
         cancel = cancel or threading.Event()
-        tracker = _tracker_class(
-            TestDownloadManager, {"downloaded": 0, "total": None}, cancel
-        )
+        tracker = bare_tracker(cancel)
         _fetch_files(
             "acme/tiny",
             list(names),
