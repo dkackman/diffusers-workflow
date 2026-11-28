@@ -10,10 +10,14 @@ import TierAnswer from './TierAnswer.svelte'
 import { ApiError } from '../apiErrors'
 import type { Rung } from '../preferences'
 import { api, resetApi } from '../test/apiMock'
+import { feed } from '../test/feedMock'
 
 // Download now on a tier that downloads first (#1781 stage B)
 
 vi.mock('../api', async () => (await import('../test/apiMock')).apiModule())
+vi.mock('../changes.svelte', async () => ({
+  changes: (await import('../test/feedMock')).feed.changes,
+}))
 vi.mock('../toast', () => ({ notify: { failure: vi.fn(), success: vi.fn() } }))
 
 const rung = (over: Partial<Rung> = {}): Rung => ({
@@ -52,7 +56,24 @@ const started = {
 }
 
 beforeEach(resetApi)
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+// Press Download now with the downloads list answering `listed`, and let the
+// 2 s follow read it once
+async function followed(...listed: object[]) {
+  vi.useFakeTimers()
+  api.prefetch.mockResolvedValue({ started: [started], skipped: [] })
+  api.listDownloads.mockResolvedValue({ downloads: listed })
+  const view = render(TierAnswer, props(rung()))
+  await fireEvent.click(button()!)
+  await vi.advanceTimersByTimeAsync(2100)
+  return view
+}
+const downloadingLink = () =>
+  screen.queryByRole('link', { name: 'downloading…' })
 
 it('a tier that downloads first offers Download now', () => {
   render(TierAnswer, props(rung()))
@@ -164,4 +185,82 @@ it('the re-check after the downloads reads ready', async () => {
   await view.rerender(props(rung({ notes: [] })))
   expect(screen.getByText('ready')).toBeTruthy()
   expect(screen.queryByText('downloading…')).toBeNull()
+})
+
+// What the followed download ends as (#1832)
+
+it('a failed download is named and the button comes back', async () => {
+  const view = await followed({
+    ...started,
+    status: 'failed',
+    error: 'disk full',
+  })
+  expect(screen.getByText('download failed: disk full')).toBeTruthy()
+  expect(screen.getByText('downloads 4.0 GB before its first job')).toBeTruthy()
+  expect(downloadingLink()).toBeNull()
+  expect(button()).toBeTruthy()
+  expect(view.container.querySelector('.dot.bad')).toBeTruthy()
+  // nothing is in flight, so nothing keeps polling
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(api.listDownloads).toHaveBeenCalledTimes(1)
+})
+
+it('a cancelled download says so and offers the button', async () => {
+  await followed({ ...started, status: 'cancelled' })
+  expect(screen.getByText('download cancelled')).toBeTruthy()
+  expect(downloadingLink()).toBeNull()
+  expect(button()).toBeTruthy()
+})
+
+it('a download still running reads downloading… and keeps polling', async () => {
+  await followed(started)
+  await vi.advanceTimersByTimeAsync(2100)
+  expect(api.listDownloads).toHaveBeenCalledTimes(2)
+  expect(downloadingLink()).toBeTruthy()
+  expect(button()).toBeNull()
+})
+
+it('a download the server no longer lists offers the button, no failure', async () => {
+  await followed()
+  expect(button()).toBeTruthy()
+  expect(downloadingLink()).toBeNull()
+  expect(screen.queryByText(/download (failed|cancelled)/)).toBeNull()
+})
+
+it('a completed download waits for the re-check', async () => {
+  await followed({ ...started, status: 'completed' })
+  expect(downloadingLink()).toBeTruthy()
+  expect(button()).toBeNull()
+})
+
+it('a models change reads the list again without waiting for the poll', async () => {
+  api.prefetch.mockResolvedValue({ started: [started], skipped: [] })
+  api.listDownloads.mockResolvedValue({
+    downloads: [{ ...started, status: 'failed', error: 'disk full' }],
+  })
+  render(TierAnswer, props(rung()))
+  await fireEvent.click(button()!)
+  await screen.findByRole('link', { name: 'downloading…' })
+  feed.move('default', 'models')
+  await screen.findByText('download failed: disk full')
+})
+
+it('a second click after a failure posts again and follows the new one', async () => {
+  await followed({ ...started, status: 'failed', error: 'disk full' })
+  api.prefetch.mockResolvedValue({
+    started: [{ ...started, id: 'd2' }],
+    skipped: [],
+  })
+  await fireEvent.click(button()!)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(api.prefetch).toHaveBeenCalledTimes(2)
+  // the list read for the first answer says nothing about d2
+  expect(downloadingLink()).toBeTruthy()
+  expect(button()).toBeNull()
+  expect(screen.queryByText(/download failed/)).toBeNull()
+  api.listDownloads.mockResolvedValue({
+    downloads: [{ ...started, id: 'd2', status: 'cancelled' }],
+  })
+  await vi.advanceTimersByTimeAsync(2100)
+  expect(screen.getByText('download cancelled')).toBeTruthy()
 })
