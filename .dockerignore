@@ -22,3 +22,5 @@ ui/test-results
 ui/playwright-report
 dw/server/ui
 dw/docs
+dw/examples
+workflows/*/assets
