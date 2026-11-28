@@ -67,7 +67,10 @@ class TestTheListingAgreesWithTheVariablesView:
             "templates/text-to-sound-effect",
         ],
     )
-    def test_a_task_only_template_reports_every_run(self, tmp_path, name):
+    def test_a_task_only_template_reports_every_run(self, tmp_path, name, monkeypatch):
+        # The rows name no card, so they count for the detected one: an
+        # override naming another device would drop them all (#1819)
+        monkeypatch.delenv("DW_DEVICE", raising=False)
         from dw.library import library_path
         from dw.server.catalog import (
             attach_observed,
