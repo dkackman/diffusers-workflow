@@ -51,6 +51,20 @@ A PyPI install gets released `diffusers`, which may lag the newest pipelines; in
 
 GitHub generates notes from commits at tag time. The sections below are the hand-written notes: the newest is drafted at release prep and pasted into the GitHub release body once the tag has published (`gh release edit v<version> --notes-file ...`). Items a branch's author wants the next note to name go in a new section at the top.
 
+### 0.23.1
+
+<!-- Drafted at release prep (2026-11-28). Paste into the GitHub release body once the tag has published: gh release edit v0.23.1 --notes-file ... -->
+
+A packaging fix for 0.23.0. The engine, server and UI are unchanged.
+
+- **The Docker image builds again.** 0.23.0 published no image:
+  `scripts/build_dist.sh` listed the example catalog with git, which the
+  image's build stage does not have. `dkackman/diffusers-workflow:0.23.1`
+  and `latest` are the first images of the 0.23 line.
+- The `.mcpb` packer's lockfile holds `tmp` at 0.2.7, past two path
+  advisories in 0.0.33. `tmp` is a build-time dependency of the packer and
+  is in nothing dw ships.
+
 ### 0.23.0
 
 <!-- Drafted from v0.22.0..develop at release prep (2026-11-28), with the feat/installer branch notes folded in. Paste into the GitHub release body once the tag has published: gh release edit v0.23.0 --notes-file ... -->
