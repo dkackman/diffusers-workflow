@@ -7,10 +7,10 @@
     ],
     "cost_drivers": ["num_frames", "width", "height"],
     "vram_estimate": {
-        "base_gb": 21.3,
+        "base_gb": 20.9,
         "bytes_per_voxel": 16.04,
         "voxel_variables": ["width", "height", "num_frames"],
-        "reason": "VAE decode's conv3d activation scales with the voxel count width * height * num_frames; bytes_per_voxel is calibrated from a real run that reported needing 2.69 GiB for decode with 557 MiB free at 960x544x345 frames (#265). base_gb is the tightest bound consistent with a confirmed pass at that same combination once the transformer offloads off VRAM before decode (#266) - so this ceiling is validated up to 345 frames at the default resolution and is deliberately conservative beyond it, pending a calibration run at a higher frame count"
+        "reason": "VAE decode's conv3d activation scales with the voxel count width * height * num_frames; bytes_per_voxel is calibrated from a real run that reported needing 2.69 GiB for decode with 557 MiB free at 960x544x345 frames (#265). base_gb is set so a confirmed pass at that same combination, once the transformer offloads off VRAM before decode (#266), sits under the 23.6 GB the card reports (the gate of #900; the catalog rounds it to 24) and 353 frames does not (21.3 put the confirmed 345 at 23.99 and refused it, #1802) - so this ceiling is validated up to 345 frames at the default resolution and is deliberately conservative beyond it, pending a calibration run at a higher frame count"
     },
     "variables": {
         "transformer_weights_dtype": "{uint4}",

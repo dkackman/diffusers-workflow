@@ -93,7 +93,8 @@ threshold 0.363); outside the mask the source holds (37.5 dB past 96 px).
      overlapping;
    - each cut's `render_frames` on 17n+5 inside 124-345 and ≥ its `num_frames`;
    - `references` within the ref2va class's limits: at most 9 images and
-     12 files in all;
+     12 files in all, and about 1 GB of VRAM each: a 24 GB card at 960x544
+     with 124-frame cuts takes six;
    - a cut with no `seed` of its own renders with the workflow `seed`.
 3. **The swap line.** In the prompt's description say it exactly: "Replace the man
    in the grey flannel shirt in `<Video 1>` with `<Picture 1>`, keep the

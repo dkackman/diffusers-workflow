@@ -12,6 +12,8 @@ import os
 import tempfile
 from unittest.mock import patch
 
+import pytest
+
 import dw.validation
 import dw.vram_estimate
 from dw.workflow import workflow_from_definition, workflow_from_file
@@ -22,10 +24,10 @@ MINIMAX_DIR = os.path.join(TEMPLATES_DIR, "minimax")
 
 
 @contextlib.contextmanager
-def cuda_24gb():
+def cuda_24gb(capacity_gb=24.0):
     with (
         patch.object(dw.validation, "get_device_type", return_value="cuda"),
-        patch.object(dw.validation, "device_capacity_gb", return_value=24.0),
+        patch.object(dw.validation, "device_capacity_gb", return_value=capacity_gb),
     ):
         yield
 
@@ -243,13 +245,6 @@ def test_every_template_with_vram_estimate_validates_clean_at_its_defaults():
     assert checked > 0, "expected at least one template declaring vram_estimate"
 
 
-def test_ltx2_text_to_video_refuses_361_frames():
-    with cuda_24gb():
-        workflow = _load(os.path.join(TEMPLATES_DIR, "ltx2", "text-to-video.json"))
-        errors = _vram_errors(workflow.validation_errors(arguments={"num_frames": 361}))
-        assert len(errors) == 1
-
-
 def test_ltx2_upscale_clip_projects_past_24gb_at_1080p_but_not_at_1344x768():
     """#1050: 1920x1088x129 OOMed on a 3090 while validate said clean."""
     import json
@@ -264,3 +259,69 @@ def test_ltx2_upscale_clip_projects_past_24gb_at_1080p_but_not_at_1344x768():
 
     assert projected(1344, 768, 129) <= 24
     assert projected(1920, 1088, 129) > 24
+
+
+# --- Edges that sit just under what a real 3090 reports (#1796, #1802) -------
+
+# What an RTX 3090 reports, under the "24" the catalog declares (#900)
+RTX_3090_GB = 23.6
+
+
+def _real_card_errors(template, arguments):
+    with cuda_24gb(RTX_3090_GB):
+        workflow = _load(os.path.join(TEMPLATES_DIR, *template.split("/")) + ".json")
+        return _vram_errors(workflow.validation_errors(arguments=arguments))
+
+
+def _performer_swap(references):
+    cut = {"num_frames": 124, "render_frames": 124}
+    return {
+        "cuts": [
+            {**cut, "name": "cut-1", "start_frame": 0},
+            {**cut, "name": "cut-2", "start_frame": 124},
+        ],
+        "references": [
+            {
+                "reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3ImageReference",
+                "from_file": f"asset:portrait-{index}.jpg",
+            }
+            for index in range(references)
+        ],
+    }
+
+
+@pytest.mark.parametrize("references,admitted", [(6, True), (7, False)])
+def test_replace_performer_on_a_3090_admits_six_references(references, admitted):
+    errors = _real_card_errors("minimax/replace-performer", _performer_swap(references))
+    assert (errors == []) is admitted, errors
+
+
+@pytest.mark.parametrize(
+    "num_frames,admitted", [(345, True), (353, False), (361, False)]
+)
+def test_ltx2_text_to_video_on_a_3090_stops_after_the_confirmed_345_frames(
+    num_frames, admitted
+):
+    errors = _real_card_errors("ltx2/text-to-video", {"num_frames": num_frames})
+    assert (errors == []) is admitted, errors
+
+
+@pytest.mark.parametrize(
+    "template,passes,refused",
+    [
+        # the measured brackets the 20.9 base has to keep: #1054, then #1052
+        ("ltx2/keyframes", (768, 768, 241), (768, 768, 321)),
+        ("ltx2/upscale-clip", (1344, 768, 129), (1632, 928, 129)),
+        ("ltx2/restore-deblur", (1344, 768, 129), (1632, 928, 129)),
+        ("ltx2/restore-decompression", (1344, 768, 129), (1632, 928, 129)),
+    ],
+)
+def test_ltx2_siblings_on_a_3090_keep_their_measured_brackets(
+    template, passes, refused
+):
+    def errors(shape):
+        arguments = dict(zip(("width", "height", "num_frames"), shape))
+        return _real_card_errors(template, arguments)
+
+    assert errors(passes) == []
+    assert errors(refused) != []
