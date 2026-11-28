@@ -28,6 +28,7 @@ from .h3_rules import (
     GUIDE_NOISE_INPUT,
     LATENT_ANCHOR_INPUT,
     LATENT_ANCHOR_STRENGTH_INPUT,
+    LATENT_ANCHOR_MODE_INPUT,
     HELD_AUDIO_OUTPUT,
     HELD_AUDIO_RATE_OUTPUT,
     HELD_VIDEO_OUTPUT,
@@ -44,6 +45,7 @@ from .h3_rules import (
     SOURCE_VIDEO_INPUT,
     edits_region,
     is_audio_pass,
+    anchor_mode_problem,
     anchor_strength_problem,
     guide_noise_problem,
     mask_problems,
@@ -294,17 +296,26 @@ class H3Arguments:
         """
         value = arguments.get(LATENT_ANCHOR_INPUT)
         strength = arguments.get(LATENT_ANCHOR_STRENGTH_INPUT)
+        mode = arguments.get(LATENT_ANCHOR_MODE_INPUT)
         if value is None:
-            if strength is None:
-                return arguments
-            raise ValueError(
-                f"{LATENT_ANCHOR_STRENGTH_INPUT} sets how far "
-                f"{LATENT_ANCHOR_INPUT} goes, and there is no {LATENT_ANCHOR_INPUT}"
-            )
+            if strength is not None:
+                raise ValueError(
+                    f"{LATENT_ANCHOR_STRENGTH_INPUT} sets how far "
+                    f"{LATENT_ANCHOR_INPUT} goes, and there is no {LATENT_ANCHOR_INPUT}"
+                )
+            if mode is not None:
+                raise ValueError(
+                    f"{LATENT_ANCHOR_MODE_INPUT} sets what {LATENT_ANCHOR_INPUT} "
+                    f"does, and there is no {LATENT_ANCHOR_INPUT}"
+                )
+            return arguments
         where = LATENT_ANCHOR_INPUT
         problem = None if strength is None else anchor_strength_problem(strength)
         if problem:
             raise ValueError(f"{LATENT_ANCHOR_STRENGTH_INPUT}: {problem}")
+        problem = None if mode is None else anchor_mode_problem(mode)
+        if problem:
+            raise ValueError(f"{LATENT_ANCHOR_MODE_INPUT}: {problem}")
         refusal = anchor_refusal(self.pipeline)
         if refusal:
             raise ValueError(f"{where}: {refusal}")
@@ -323,7 +334,10 @@ class H3Arguments:
         source = latent_anchor_source(
             getattr(self, "latent_anchor_source", None), value
         )
-        emit_log(f"{label}: latent anchor applied - latent statistics from {source}")
+        how = "" if mode is None else f", mode {mode}"
+        emit_log(
+            f"{label}: latent anchor applied - latent statistics from {source}{how}"
+        )
         return arguments
 
     def _with_mask(self, arguments):
