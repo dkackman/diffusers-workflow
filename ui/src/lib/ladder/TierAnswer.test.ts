@@ -7,6 +7,7 @@ import {
 } from '@testing-library/svelte'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import TierAnswer from './TierAnswer.svelte'
+import { resetPrefetchMemory } from './prefetchMemory'
 import { ApiError } from '../apiErrors'
 import type { Rung } from '../preferences'
 import { api, resetApi } from '../test/apiMock'
@@ -55,7 +56,11 @@ const started = {
   cancel_requested: false,
 }
 
-beforeEach(resetApi)
+beforeEach(() => {
+  resetApi()
+  sessionStorage.clear()
+  resetPrefetchMemory()
+})
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
@@ -263,4 +268,106 @@ it('a second click after a failure posts again and follows the new one', async (
   })
   await vi.advanceTimersByTimeAsync(2100)
   expect(screen.getByText('download cancelled')).toBeTruthy()
+})
+
+// A card rebuilt while its downloads run: the editor opening and closing,
+// or a reload of the tab, must not offer Download now again
+
+it('a rebuilt card still reads downloading… and asks for no second download', async () => {
+  vi.useFakeTimers()
+  api.prefetch.mockResolvedValue({ started: [started], skipped: [] })
+  api.listDownloads.mockResolvedValue({ downloads: [started] })
+  render(TierAnswer, props(rung()))
+  await fireEvent.click(button()!)
+  await vi.advanceTimersByTimeAsync(0)
+  cleanup()
+  render(TierAnswer, props(rung()))
+  expect(downloadingLink()).toBeTruthy()
+  expect(button()).toBeNull()
+  // and it keeps following the same download
+  await vi.advanceTimersByTimeAsync(2100)
+  expect(api.listDownloads).toHaveBeenCalled()
+  expect(api.prefetch).toHaveBeenCalledTimes(1)
+})
+
+it('a reload of the tab still follows the download, and names how it ended', async () => {
+  vi.useFakeTimers()
+  api.prefetch.mockResolvedValue({ started: [started], skipped: [] })
+  render(TierAnswer, props(rung()))
+  await fireEvent.click(button()!)
+  await vi.advanceTimersByTimeAsync(0)
+  cleanup()
+  resetPrefetchMemory() // a reload: only the tab's storage is left
+  api.listDownloads.mockResolvedValue({
+    downloads: [{ ...started, status: 'failed', error: 'disk full' }],
+  })
+  render(TierAnswer, props(rung()))
+  expect(downloadingLink()).toBeTruthy()
+  await vi.advanceTimersByTimeAsync(2100)
+  expect(screen.getByText('download failed: disk full')).toBeTruthy()
+  expect(button()).toBeTruthy()
+})
+
+it('another target in the same tier is not taken for the downloading one', async () => {
+  api.prefetch.mockResolvedValue({ started: [started], skipped: [] })
+  render(TierAnswer, props(rung()))
+  await fireEvent.click(button()!)
+  await screen.findByRole('link', { name: 'downloading…' })
+  cleanup()
+  render(
+    TierAnswer,
+    props(rung({ target: 'models/flux-krea' }), {
+      names: ['models/flux-krea'],
+    }),
+  )
+  expect(downloadingLink()).toBeNull()
+  expect(button()).toBeTruthy()
+})
+
+it('a pick that turns ready forgets its download, so a later delete starts over', async () => {
+  api.prefetch.mockResolvedValue({ started: [started], skipped: [] })
+  const view = render(TierAnswer, props(rung()))
+  await fireEvent.click(button()!)
+  await screen.findByRole('link', { name: 'downloading…' })
+  await view.rerender(props(rung({ notes: [] })))
+  expect(screen.getByText('ready')).toBeTruthy()
+  cleanup()
+  // the model was deleted: the read says it downloads first again
+  render(TierAnswer, props(rung()))
+  expect(downloadingLink()).toBeNull()
+  expect(button()).toBeTruthy()
+})
+
+it('the download size is a statement, not a link to another page', () => {
+  render(TierAnswer, props(rung()))
+  const line = screen.getByText('downloads 4.0 GB before its first job')
+  expect(line.closest('a')).toBeNull()
+})
+
+it('an answer that started nothing says why, and offers no button', async () => {
+  api.prefetch.mockResolvedValue({
+    started: [],
+    skipped: [
+      {
+        entry: entry({ repo: null, url: 'https://example.com/a.gguf' }),
+        reason: 'fetched on first run',
+      },
+    ],
+  })
+  render(TierAnswer, props(rung()))
+  await fireEvent.click(button()!)
+  await screen.findByText('nothing could be downloaded ahead:')
+  expect(
+    screen.getByText('1 checkpoint URL is fetched by its first job'),
+  ).toBeTruthy()
+  expect(button()).toBeNull()
+  expect(downloadingLink()).toBeNull()
+})
+
+it('an answer that started nothing and skipped nothing says nothing was left', async () => {
+  api.prefetch.mockResolvedValue({ started: [], skipped: [] })
+  render(TierAnswer, props(rung()))
+  await fireEvent.click(button()!)
+  await screen.findByText('nothing was left to download')
+  expect(button()).toBeNull()
 })

@@ -13,13 +13,17 @@
     reasonText,
     refusalLead,
   } from './preferenceCopy'
+  import { keepPrefetch, recallPrefetch } from './prefetchMemory'
 
   // One tier of a preference's read view: what this machine runs for it, the
   // models passed over and why, and the models after the pick, which are not
   // checked here (#1762). A pick that downloads first offers Download now,
   // which asks the server to fetch what its first job would (#1781). The
   // downloads it started are followed by id, so one that fails or is
-  // cancelled is named and the button offered again (#1832)
+  // cancelled is named and the button offered again (#1832). The answer is
+  // kept per target in prefetchMemory, not in this card: the card is rebuilt
+  // each time the editor opens and closes, and a rebuilt card that forgot
+  // would offer Download now for downloads still running
   let {
     tier,
     isDefault,
@@ -44,15 +48,25 @@
     return at === -1 ? [] : names.slice(at + 1)
   })
 
-  // The prefetch's answer for the target it was asked for, and its 400.
-  // A read that picks another target drops both: they were about that one
-  let prefetched = $state<{ target: string; result: PrefetchResult } | null>(
-    null,
-  )
+  // The prefetch's answer for the picked target, and its 400. A read that
+  // picks another target shows that one's: they are kept per target.
+  // `kept` moves when this card keeps an answer, so the read below is
+  // taken again
+  let kept = $state(0)
   let refused = $state<{ target: string; error: unknown } | null>(null)
-  const result = $derived(
-    prefetched && prefetched.target === rung?.target ? prefetched.result : null,
-  )
+  const result = $derived.by((): PrefetchResult | null => {
+    void kept
+    return rung?.target ? recallPrefetch(rung.target) : null
+  })
+  // A pick that no longer downloads first has nothing to follow: forget
+  // its answer, so a later delete of the model starts from the button
+  $effect(() => {
+    if (rung?.target && !rung.error && !download)
+      keepPrefetch(rung.target, null)
+  })
+  // Answered, and nothing was started: every entry was skipped (the lines
+  // below say why) or there was nothing left to fetch
+  const nothingStarted = $derived(!!result && result.started.length === 0)
   const refusal = $derived(
     refused && refused.target === rung?.target ? refused.error : null,
   )
@@ -108,7 +122,8 @@
           // a ladder's tiers are the server's: draft, standard, best
           tier: tier as PrefetchRequest['tier'],
         })
-        prefetched = { target, result: answer }
+        keepPrefetch(target, answer)
+        kept++
         return answer
       } catch (e) {
         // A 400 is the workflow refused: shown here, and the button stays
@@ -145,15 +160,19 @@
       {#if download && downloading}
         <a class="note" href={serverHref('activity')}>downloading…</a>
       {:else if download}
-        <a class="note" href={serverHref('models', 'downloaded')}>
-          {download.text}
-        </a>
+        <span class="note">{download.text}</span>
         {#if failed}
           <span class="failure">
             download failed{failed.error ? `: ${failed.error}` : ''}
           </span>
         {:else if cancelled}
           <span class="note">download cancelled</span>
+        {:else if nothingStarted}
+          <span class="note">
+            {skipLines.length
+              ? 'nothing could be downloaded ahead:'
+              : 'nothing was left to download'}
+          </span>
         {/if}
         {#if !result || retry}
           <button

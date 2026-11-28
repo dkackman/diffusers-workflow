@@ -61,7 +61,10 @@ it('a ready tier says ready, and the header names the key', () => {
   expect(screen.getByText('as shipped')).toBeTruthy()
 })
 
-it('a pick that downloads first links to the downloaded models', () => {
+// The size was once a link to Models → Downloaded, which lists what is
+// already on disk and so said nothing about this pick: it is a statement,
+// and Download now is what to do about it
+it('a pick that downloads first states its size and offers Download now', () => {
   const e = entry()
   e.resolutions.best = {
     target: 'models/flux-dev',
@@ -69,10 +72,13 @@ it('a pick that downloads first links to the downloaded models', () => {
     notes: ['will download 41.2 GB'],
   } as never
   render(PreferenceCard, props(e))
-  const link = within(tier('best')).getByRole('link', {
-    name: 'downloads 41.2 GB before its first job',
-  })
-  expect(link.getAttribute('href')).toBe('#/server/models/downloaded')
+  const line = within(tier('best')).getByText(
+    'downloads 41.2 GB before its first job',
+  )
+  expect(line.closest('a')).toBeNull()
+  expect(
+    within(tier('best')).getByRole('button', { name: 'Download now' }),
+  ).toBeTruthy()
 })
 
 it('a skipped target is struck with its reason', () => {
