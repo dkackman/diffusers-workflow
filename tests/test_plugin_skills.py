@@ -3340,3 +3340,29 @@ class TestContinuityNote:
                 for row in rows
             ), family
             assert not any("key light" in row for row in rows), family
+
+
+TERRITORIES = ("European Union", "United Kingdom", "Republic of Korea", "United States")
+
+
+class TestMiniMaxLicenceTerritory:
+    """#1825: both MiniMax skills say the licence grants use only outside the
+    EU, the UK, the Republic of Korea and the US, Outputs included (§V.4), with
+    each licence's own authorization threshold (§IV.1)."""
+
+    def test_the_h3_image_skill_names_the_territories_and_us_1m(self):
+        text = h3_image_text()
+        assert "MiniMax-H3-Image Community License" in text
+        for territory in TERRITORIES:
+            assert territory in text
+        assert "Outputs" in text and "§V.4" in text
+        assert "US$1M" in text and "hosted service" in text
+
+    def test_the_h3_skill_names_the_territories_and_us_20m_for_pika_too(self):
+        text = " ".join(skill_body(H3_SKILL).split())
+        assert "MiniMax H3 Community License" in text
+        assert "Pika H3 Flex" in text
+        for territory in TERRITORIES:
+            assert territory in text
+        assert "Outputs" in text and "§V.4" in text
+        assert "US$20M" in text

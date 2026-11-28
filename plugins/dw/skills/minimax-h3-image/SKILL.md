@@ -82,9 +82,13 @@ argument, or `output:` for an earlier run's file.
 - **The first download is about 64 GiB.** The text encoder comes from
   MiniMax-H3's repository at the commit the H3 templates pin, so a host that
   runs H3 already holds it.
-- **The license is MiniMax's own.** Its territory and commercial terms are
-  narrower than an open licence's, so point the user at the model card's
-  LICENSE before anything commercial.
+- **The licence excludes territories, for any use.** It is the
+  MiniMax-H3-Image Community License, which grants use only outside the
+  European Union, the United Kingdom, the Republic of Korea and the United
+  States (its §V.4 covers Outputs too), commercial or not. Commercial use
+  above US$1M annualized revenue, or any hosted service, needs MiniMax's
+  prior written authorization (§IV.1). Point the user at the model card's
+  LICENSE before use; it is not dw's to waive.
 
 ## Cost
 
