@@ -3,6 +3,7 @@
   import { api } from '../api'
   import { ApiError } from '../apiErrors'
   import type { Rung } from '../preferences'
+  import { resource } from '../resource.svelte'
   import { serverHref } from '../routes'
   import type { PrefetchRequest, PrefetchResult } from '../types'
   import ErrorLine from '../ui/ErrorLine.svelte'
@@ -16,7 +17,9 @@
   // One tier of a preference's read view: what this machine runs for it, the
   // models passed over and why, and the models after the pick, which are not
   // checked here (#1762). A pick that downloads first offers Download now,
-  // which asks the server to fetch what its first job would (#1781)
+  // which asks the server to fetch what its first job would (#1781). The
+  // downloads it started are followed by id, so one that fails or is
+  // cancelled is named and the button offered again (#1832)
   let {
     tier,
     isDefault,
@@ -54,6 +57,44 @@
     refused && refused.target === rung?.target ? refused.error : null,
   )
   const skipLines = $derived(result ? prefetchSkipLines(result.skipped) : [])
+
+  // The downloads list as read for one prefetch answer: a read made for an
+  // earlier answer says nothing about this one's ids. Lazy, as there is
+  // nothing to ask before a prefetch
+  const downloadsRead = resource(
+    async () => {
+      const answer = result
+      if (!answer?.started.length) return null
+      const { downloads } = await api.listDownloads()
+      return { answer, downloads }
+    },
+    {
+      watch: ['models'],
+      lazy: true,
+      alsoLive: (): number | null => (running ? 2000 : null),
+    },
+  )
+  // Each started download as last known; undefined for one the server no
+  // longer lists (it restarted)
+  const followed = $derived.by(() => {
+    if (!result) return []
+    const read = downloadsRead.data
+    if (read?.answer !== result) return result.started
+    return result.started.map((s) => read.downloads.find((d) => d.id === s.id))
+  })
+  const running = $derived(followed.some((d) => d?.status === 'downloading'))
+  const failed = $derived(
+    running ? undefined : followed.find((d) => d?.status === 'failed'),
+  )
+  const cancelled = $derived(
+    !running && followed.some((d) => d?.status === 'cancelled'),
+  )
+  // Ended short of the files: failed, cancelled or no longer listed. All
+  // completed is not: the page's next read says ready
+  const retry = $derived(
+    !running && (!!failed || cancelled || followed.some((d) => !d)),
+  )
+  const downloading = $derived(!!result?.started.length && !retry)
 
   const prefetch = action(
     async (target: string) => {
@@ -96,17 +137,25 @@
       <span
         class="dot"
         class:good={!download}
-        class:warn={!!download}
+        class:warn={!!download && !failed}
+        class:bad={!!download && !!failed}
         aria-hidden="true"
       ></span>
       <code>{rung.target}</code>
-      {#if download && result?.started.length}
+      {#if download && downloading}
         <a class="note" href={serverHref('activity')}>downloading…</a>
       {:else if download}
         <a class="note" href={serverHref('models', 'downloaded')}>
           {download.text}
         </a>
-        {#if !result}
+        {#if failed}
+          <span class="failure">
+            download failed{failed.error ? `: ${failed.error}` : ''}
+          </span>
+        {:else if cancelled}
+          <span class="note">download cancelled</span>
+        {/if}
+        {#if !result || retry}
           <button
             type="button"
             class="quiet prefetch"
@@ -201,6 +250,9 @@
   }
   .note {
     color: var(--muted);
+  }
+  .failure {
+    color: var(--bad);
   }
   .skipped,
   .prefetch-skipped {
