@@ -36,8 +36,8 @@ from huggingface_hub.utils import (
 from .hub_cache import (
     _component_incomplete,
     blob_cached,
-    folder_files,
     folder_held,
+    folder_selection,
     folder_source,
     index_components,
     repo_download_incomplete,
@@ -478,7 +478,7 @@ def _folder_plan(
     except Exception as e:
         logger.debug(f"No file list for {repo}: {e}")
         return [unlisted]
-    if not (selected := folder_files(info.siblings or [], subfolder, variant)):
+    if not (selected := folder_selection(info.siblings or [], subfolder, variant)):
         return [unlisted]
     missing = [s for s in selected if cached(s.rfilename) is None]
     gated = getattr(info, "gated", False) or False

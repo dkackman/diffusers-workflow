@@ -4187,3 +4187,81 @@ class TestAComponentFolderOfAnOverrideRepo:
         from dw.plan_downloads import repos_named
 
         assert repos_named(self.definition(), None, None) == [H3_VAE]
+
+
+class TestFolderSelectionMatchesDiffusersSelection:
+    """#1835: a component folder's files and a whole repo's come from one
+    selection."""
+
+    FOLDERS = {
+        "export_beside_it": ["config.json", *list(H3_VAE_FILES)[-2:]],
+        "variant": [
+            "config.json",
+            "diffusion_pytorch_model.safetensors",
+            "diffusion_pytorch_model.fp16.safetensors",
+        ],
+        "both_formats": [
+            "config.json",
+            "diffusion_pytorch_model.safetensors",
+            "diffusion_pytorch_model.bin",
+        ],
+        "pickle_only": ["config.json", "diffusion_pytorch_model.bin"],
+        "sharded": [
+            "config.json",
+            "diffusion_pytorch_model-00001-of-00002.safetensors",
+            "diffusion_pytorch_model-00002-of-00002.safetensors",
+            "diffusion_pytorch_model.safetensors.index.json",
+        ],
+    }
+
+    @pytest.mark.parametrize("subfolder", ["", "a/vae"])
+    @pytest.mark.parametrize(
+        "name,variant",
+        [(name, None) for name in FOLDERS] + [("variant", "fp16")],
+    )
+    def test_a_folder_is_selected_as_that_component_of_a_pipeline(
+        self, name, variant, subfolder
+    ):
+        from dw.hub_cache import folder_selection
+        from dw.plan_downloads import diffusers_selection
+
+        prefix = f"{subfolder}/" if subfolder else ""
+        folder = [_Sibling(f"{prefix}{f}", 1) for f in self.FOLDERS[name]]
+        pipeline = [_Sibling("model_index.json", 1)] + [
+            _Sibling(f"vae/{f}", 1) for f in self.FOLDERS[name]
+        ]
+        expected = [
+            f"{prefix}{f.partition('/')[2]}"
+            for f in diffusers_selection(pipeline, variant, None, {"vae"})
+            if f.startswith("vae/")
+        ]
+        got = [s.rfilename for s in folder_selection(folder, subfolder, variant)]
+        assert got == expected
+        assert any(f.endswith((".safetensors", ".bin")) for f in got)
+
+    def test_a_weightless_folder_is_taken_whole_whatever_the_variant(self):
+        from dw.hub_cache import folder_selection
+
+        files = [_Sibling("scheduler/scheduler_config.json", 1)]
+        assert folder_selection(files, "scheduler", "fp16") == files
+
+    def test_weights_under_no_known_name_are_taken_whole(self):
+        from dw.hub_cache import folder_selection
+
+        files = [_Sibling("config.json", 1), _Sibling("odd.safetensors", 1)]
+        assert folder_selection(files, "") == files
+
+    def test_a_variant_the_weights_lack_is_one_unsized_entry(
+        self, tmp_path, monkeypatch
+    ):
+        import dw.plan_downloads
+
+        monkeypatch.setattr(
+            dw.plan_downloads,
+            "model_info",
+            lambda *a, **k: _Info([_Sibling(n, s) for n, s in H3_VAE_FILES.items()]),
+        )
+        entries = dw.plan_downloads._folder_plan(
+            H3_VAE, "", H3_VAE_REV, "int8", "vae", str(tmp_path), True
+        )
+        assert [(e.get("filename"), e["gb"]) for e in entries] == [(None, None)]

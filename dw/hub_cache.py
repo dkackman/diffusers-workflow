@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 import uuid
+from types import SimpleNamespace
 
 from huggingface_hub import constants, scan_cache_dir
 from huggingface_hub.utils import CacheNotFound
@@ -211,11 +212,19 @@ def folder_held(cached, cache_root, subfolder, variant, component):
     return False
 
 
-def folder_files(siblings, subfolder, variant=None):
-    """The files a component load reads from `subfolder` (`""`: the root), of
-    a repo's file list: its own files, less the repo's prose. Where diffusers'
-    or transformers' weight name is there, no other weight file is - a
-    single-file export beside it is never loaded."""
+def folder_selection(siblings, subfolder, variant=None):
+    """The siblings a component load reads from `subfolder` (`""`: the root)
+    of a repo's file list: `plan_downloads.diffusers_selection` over that
+    folder standing in as a pipeline's one declared component, so a folder and
+    a whole repo are selected by one rule (#1835). Only the folder's own
+    files, less the repo's prose. A folder none of whose weights the selection
+    takes (no weight name diffusers knows) is taken whole, an upper bound.
+    Empty when there is nothing there, or diffusers would accept no file set
+    (a variant the folder's weights do not have)."""
+    from diffusers.pipelines.pipeline_loading_utils import filter_model_files
+
+    from .plan_downloads import MODEL_INDEX, diffusers_selection
+
     prefix = f"{subfolder}/" if subfolder else ""
     files = {}
     for sibling in siblings:
@@ -229,20 +238,26 @@ def folder_files(siblings, subfolder, variant=None):
             and rest != ".gitattributes"
         ):
             files[rest] = sibling
-
-    def canonical(tag):
-        pattern = (
-            rf"(diffusion_pytorch_model|model){tag}(-\d{{5}}-of-\d{{5}})?\.safetensors"
+    weights = set(filter_model_files(files))
+    # Names alone decide the selection; the 1s stand for the sizes it needs
+    stand_in = [SimpleNamespace(rfilename=MODEL_INDEX, size=1)] + [
+        SimpleNamespace(rfilename=f"component/{name}", size=1) for name in files
+    ]
+    try:
+        selected = diffusers_selection(
+            stand_in,
+            # A weightless folder (a scheduler) has no variant to ask for
+            variant if weights else None,
+            None,
+            {"component"},
         )
-        return [name for name in files if re.fullmatch(pattern, name)]
-
-    tagged = canonical(rf"\.{re.escape(variant)}") if variant else []
-    weights = tagged or canonical("")
-    if weights:
-        keep = weights + [name for name in files if name.endswith(".json")]
-    else:
-        keep = list(files)
-    return [files[name] for name in sorted(keep)]
+    except (EnvironmentError, ValueError) as e:
+        logger.debug(f"No file set for folder {subfolder!r}: {e}")
+        return []
+    chosen = {n.partition("/")[2] for n in selected if n.startswith("component/")}
+    if weights and not weights & chosen:
+        chosen = set(files)
+    return [files[name] for name in sorted(chosen)]
 
 
 def _is_component_spec(value):
