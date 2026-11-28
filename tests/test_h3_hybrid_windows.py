@@ -869,7 +869,7 @@ def fake_faces(monkeypatch):
 
         return detect
 
-    monkeypatch.setattr(face_track, "_detector", detector)
+    monkeypatch.setattr(face_track, "face_box_detector", detector)
     return found
 
 

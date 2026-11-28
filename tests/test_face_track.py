@@ -45,7 +45,7 @@ def stub_detect(rgb):
 
 @pytest.fixture
 def stub_detector(monkeypatch):
-    monkeypatch.setattr(ft, "_detector", lambda *a, **k: stub_detect)
+    monkeypatch.setattr(ft, "face_box_detector", lambda *a, **k: stub_detect)
 
 
 @pytest.fixture
@@ -319,7 +319,7 @@ def two_face_detector(monkeypatch):
                 found.append([x0, y0, w, h, score])
         return found
 
-    monkeypatch.setattr(ft, "_detector", lambda *a, **k: detect)
+    monkeypatch.setattr(ft, "face_box_detector", lambda *a, **k: detect)
 
 
 class TestSelectEndToEnd:
@@ -610,7 +610,7 @@ class TestCropFaceTrack:
     def test_no_face_succeeds_with_zero_strength_and_a_warning(
         self, monkeypatch, warnings_seen
     ):
-        monkeypatch.setattr(ft, "_detector", lambda *a, **k: lambda rgb: [])
+        monkeypatch.setattr(ft, "face_box_detector", lambda *a, **k: lambda rgb: [])
         result = ft.crop_face_track(clip_of([make_frame()] * 4), crop_size=64)
         track = result["track"]
         assert track["face_found"] is False
@@ -654,11 +654,13 @@ class TestDetectorSource:
 
     def test_traversing_repo_is_refused(self):
         with pytest.raises(SecurityError):
-            ft._detector("../evil", "x.onnx", 0.6, "cpu")
+            ft.face_box_detector("../evil", "x.onnx", 0.6, "cpu")
 
     def test_non_onnx_file_is_refused(self):
         with pytest.raises(SecurityError):
-            ft._detector("opencv/face_detection_yunet", "weights.bin", 0.6, "cpu")
+            ft.face_box_detector(
+                "opencv/face_detection_yunet", "weights.bin", 0.6, "cpu"
+            )
 
 
 def workflow(arguments):
@@ -1109,7 +1111,7 @@ def no_detector(monkeypatch):
     def fail(*a, **k):
         pytest.fail("the detector loaded before the clip was refused")
 
-    monkeypatch.setattr(ft, "_detector", fail)
+    monkeypatch.setattr(ft, "face_box_detector", fail)
 
 
 class TestPaddedAudio:

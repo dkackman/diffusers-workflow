@@ -561,6 +561,51 @@ def test_the_streamed_block_gives_the_stock_blocks_frames(output_type):
             assert numpy.array_equal(numpy.asarray(mine), numpy.asarray(theirs))
 
 
+@pytest.mark.parametrize("count", [3, 7, 12])
+def test_the_lone_first_frame_decode_is_the_stock_decodes_frame_0(count):
+    """#1784 (#1188 S6): `keystone_face` reads its face box off
+    `decode_first_frame`'s picture, so it must be frame 0 of the stock video
+    decode of a clip that begins with that latent. The clip decoder is causal
+    in time, so they agree to float rounding: at most one uint8 level."""
+    from types import SimpleNamespace
+
+    from diffusers.modular_pipelines.minimax_h3.decoders import (
+        MiniMaxH3VideoDecodeStep,
+    )
+
+    from dw.pipeline_processors.h3_hold_steps import decode_first_frame
+
+    vae = tiny_vae()
+    latents = torch.randn(
+        1, 24, count, 2, 4, generator=torch.Generator().manual_seed(11)
+    )
+    stock = _decode_pipeline(MiniMaxH3VideoDecodeStep(), vae)(
+        latents=latents, output_type="np", output="videos"
+    )
+    components = SimpleNamespace(
+        vae=vae,
+        pixel_mean=PIXEL_MEAN,
+        pixel_std=PIXEL_STD,
+        _execution_device=torch.device("cpu"),
+    )
+    with torch.no_grad():
+        lone = decode_first_frame(components, latents[:, :, :1])
+    first = (stock[0, 0] * 255).round().astype("uint8")
+    assert lone.dtype == numpy.uint8
+    assert lone.shape == first.shape == (32, 64, 3)
+    assert numpy.abs(lone.astype(int) - first.astype(int)).max() <= 1
+
+
+def test_the_stock_decode_has_no_chunk_for_a_lone_latent():
+    """Why `decode_first_frame` reaches the clip decoder: `vae.decode` of one
+    latent frame (with `token_drop`) decodes no chunk. If a diffusers update
+    makes this pass, the lone decode can go through `vae.decode` instead."""
+    vae = tiny_vae()
+    assert vae.config.token_drop > 0
+    with torch.no_grad(), pytest.raises(ValueError, match="non-empty"):
+        vae.decode(torch.randn(1, 24, 1, 2, 4), return_dict=False)
+
+
 def test_decode_h3_latents_decodes_through_the_streamed_block(monkeypatch):
     from dw.pipeline_processors.h3_windows import DwH3StreamedVideoDecodeStep
 
