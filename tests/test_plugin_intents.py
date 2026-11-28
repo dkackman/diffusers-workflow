@@ -44,7 +44,7 @@ BENCH_RECORDS = sorted(glob.glob(os.path.join(REPO_ROOT, "bench", "records", "*.
 EXEMPT = {
     "seam-flash.md": "an engine-question measurement with no template; its verdict settles #1833's plan (stage A, #1834)",
     "h3-image.md": "MiniMax H3-Image stills: a family with no intents index",
-    "h3-image-ostris-vae.md": "MiniMax H3-Image stills (no intents index): a no-verdict VAE A/B; Don's look call gates #1782 stage 2",
+    "h3-image-ostris-vae.md": "MiniMax H3-Image stills (no intents index): a VAE A/B Don judged no visible win, so #1782 shipped nothing",
     "longcat-avatar.md": "LongCat avatar: a family with no intents index",
     "face-encode-floor.md": "infrastructure: the face-score encode floor every face margin must clear",
     "noise-floor.md": "infrastructure: the bench's seed and rerun floors that verdicts are read against",

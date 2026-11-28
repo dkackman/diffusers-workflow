@@ -2,8 +2,13 @@
 
 A same-seed A/B of MiniMax-H3-Image's stock VAE (`MiniMaxAI/MiniMax-H3-Image`, `vae_diffusers`)
 against `ostris/ostris_h3_image_vae`, a third-party decoder-only fine-tune whose card says it
-gives sharper faces and small text. This page records what differs and **makes no verdict**. Don
-decides whether a swap is wanted; that is stage 2's gate.
+gives sharper faces and small text. This page records what differs; the measurements make no
+verdict.
+
+**Verdict (Don, by eye, 2026-11-28): no visible win.** Don viewed all 8 stills and found it very
+difficult to see any difference between the arms. Stage 2 (the catalog, template and skill swap)
+is not planned, and nothing is credited in ATTRIBUTIONS, since nothing ships. This file and
+`bench/workflows/h3-image-mps-t2i-ostris-vae.json` stay as the evidence (#1782).
 
 Run 2026-11-28 on mini-ai: an M5 Pro on mps, 64 GB unified memory, with dw at develop @ 9263769e.
 The work was done by claude-opus-5-5 via anthropic (lead, build session for #1828).
@@ -122,6 +127,7 @@ are a measurement, not a score.
 
 ## Not covered here
 
-- The negative check is the tester's: the ostris arm without `subfolder.vae: ""` should fail
-  visibly at component creation.
+- The negative check (the ostris arm without `subfolder.vae: ""`) was validated but not run:
+  `validate_workflow` still answers `valid: true`, so validation doesn't catch the trap. Reaching
+  the failure would cost a ~200 s transformer load first, so the tester skipped it (#1828).
 - These are mps timings. The plan's numbers were not measured on this host.
