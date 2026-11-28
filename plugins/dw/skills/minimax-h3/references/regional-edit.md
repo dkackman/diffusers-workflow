@@ -126,7 +126,9 @@ threshold 0.363); outside the mask the source holds (37.5 dB past 96 px).
    every cut. A cut carrying `prompt` renders with it, else the workflow `prompt`,
    so give each cut whose framing or cast differs its own (measured on ep62,
    #1374: with a two-shot prompt on a single-person push-in, the close-up came
-   back as a wide two-shot).
+   back as a wide two-shot). The template's default `prompt` is identity-neutral
+   ("the person in `<Picture 1>`", no pose or framing): a run without one takes
+   its identity from the portrait and leaves the performance to the model.
 4. **Run.** `replace-performer` takes `source_video`, `mask_video` (same size as
    the source, both 24 fps), `cuts` and the portrait. Each cut is trimmed from
    both, edited at `refine_strength` 1.0 with the cut's own audio held, cut back

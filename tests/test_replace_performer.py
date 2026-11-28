@@ -2,6 +2,7 @@
 the step-level item seed."""
 
 import json
+import re
 from pathlib import Path
 
 import jsonschema
@@ -93,6 +94,27 @@ def test_swap_prompt_falls_back_to_the_workflow_prompt():
     tpl = json.loads((TEMPLATES / "replace-performer.json").read_text())
     text_ = json.dumps(tpl["steps"])
     assert '{"item": "prompt", "default": "variable:prompt"}' in text_
+
+
+def test_default_prompt_leaves_identity_to_the_picture(tmp_path):
+    """A run without `prompt` renders the referenced person, not a person the
+    template wrote into its default (#1790). Read off the expanded swap steps."""
+    tpl = json.loads((TEMPLATES / "replace-performer.json").read_text())
+    wf = workflow_from_definition(tpl, str(tmp_path), base_dir=str(tmp_path))
+    steps = wf.expanded_definition({"cuts": GOOD})["steps"]
+    prompts = [
+        s["pipeline"]["arguments"]["prompt"]
+        for s in steps
+        if s["name"].startswith("swap@")
+    ]
+    assert len(prompts) == 2
+    described = {"man", "woman", "his", "her", "beard", "glasses", "grey"}
+    described |= {"jacket", "corduroy", "couch", "seated", "standing", "magazine"}
+    for prompt in prompts:
+        assert prompt.startswith("subject_definitions:")
+        assert "<Subject 1> is the person in <Picture 1>" in prompt
+        assert not set(re.findall(r"[a-z]+", prompt.lower())) & described
+        assert "<d>" not in prompt
 
 
 def test_render_frames_off_grid_refused(harness):
