@@ -599,6 +599,51 @@ class TestLoadEntry:
         assert kwargs["use_quantized_matmul"] is False
         assert qc.read_entry(str(tmp_path / KEY))["last_hit"] is not None
 
+    def test_hit_reads_every_weight_file_ahead_of_the_first_touch(
+        self, tmp_path, monkeypatch
+    ):
+        """#1807: sdnq maps the weights, so without this the first denoise pass
+        faults them in from disk."""
+        entry = tmp_path / KEY
+        entry_json(entry)
+        (entry / "part").mkdir()
+        weights = [
+            entry / "model-00001.safetensors",
+            entry / "model-00002.safetensors",
+            entry / "part" / "model.safetensors",
+        ]
+        for file in weights:
+            file.write_bytes(b"w" * 100)
+        read = []
+        real_open = open
+
+        def spy(path, mode="r", **kwargs):
+            handle = real_open(path, mode, **kwargs)
+            if str(path).endswith(".safetensors"):
+                read.append(os.path.realpath(path))
+            return handle
+
+        started = []
+        real_prefetch = qc.prefetch_entry
+        monkeypatch.setattr(qc, "open", spy, raising=False)
+        monkeypatch.setattr(
+            qc, "prefetch_entry", lambda p: started.append(real_prefetch(p))
+        )
+        monkeypatch.setattr(sdnq, "load_sdnq_model", lambda *a, **k: nn.Linear(2, 2))
+
+        qc.load_entry(str(tmp_path), KEY, nn.Linear, None, "cpu", {})
+
+        assert len(started) == 1
+        started[0].join(timeout=10)
+        assert not started[0].is_alive()
+        assert sorted(read) == sorted(os.path.realpath(f) for f in weights)
+
+    def test_read_ahead_of_an_unreadable_entry_is_silent(self, tmp_path):
+        (tmp_path / "model.safetensors").symlink_to(tmp_path / "gone")
+        thread = qc.prefetch_entry(str(tmp_path))
+        thread.join(timeout=10)
+        assert not thread.is_alive()
+
 
 # 8. The sweep
 

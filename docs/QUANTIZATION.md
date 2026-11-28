@@ -158,6 +158,7 @@ An on-the-fly load reads the bf16 weights and quantizes them on every cold load.
 The variables are read by the server and inherited by its workers, so set them in the server's environment (e.g. `.env`) and restart.
 
 - **Where**: `DW_QUANTIZED_CACHE_DIR`, default `<HF_HOME>/dw-quantized`. `dw.serve` resolves it to an absolute path at start and pins it for the workers. Each entry is `<root>/<sha256 key>/` with an `entry.json` (the key's inputs, size, created and last-hit times), written to a `.tmp-*` sibling and renamed into place
+- **Read-ahead**: a hit's safetensors are memory-mapped, so the load reads them into the page cache in order on a background thread. Without that, an offloaded component's first denoise pass faults them in from disk a page at a time (on a 3090 with a 32 GiB int8 transformer, 95 s against 17 s with the files already cached)
 - **The key**: repo, subfolder, snapshot commit, quantizer class and config (minus the devices, the quantized-matmul switches and `non_blocking`, which don't change the stored weights), `torch_dtype`, the sdnq, diffusers, transformers and torch versions, and `KEY_VERSION`. A key that can't pin the weights isn't cached
 - **Not cached** (a `skipped` event with the reason):
 
