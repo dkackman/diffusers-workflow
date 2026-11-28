@@ -4,7 +4,7 @@
   let { open = $bindable(false) }: { open?: boolean } = $props()
 </script>
 
-<Modal bind:open label="keyboard shortcuts" wide>
+<Modal bind:open label="keyboard shortcuts" size="wide">
   <h2>Keyboard shortcuts</h2>
   <dl>
     <dt><kbd>Ctrl/⌘</kbd> + <kbd>S</kbd></dt>
@@ -26,6 +26,8 @@
       move the item to the top / bottom of the plan (a request item's reorder
       handle)
     </dd>
+    <dt><kbd>/</kbd></dt>
+    <dd>search this page's list</dd>
     <dt><kbd>?</kbd></dt>
     <dd>show this help</dd>
   </dl>

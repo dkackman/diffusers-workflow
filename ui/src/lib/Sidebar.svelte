@@ -1,41 +1,31 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte'
+  import { untrack } from 'svelte'
   import {
-    BookCopy,
-    ClipboardList,
     ChevronDown,
     ChevronRight,
-    Database,
     Eye,
-    FolderOpen,
-    Images,
-    LayoutDashboard,
-    Layers,
-    ListTodo,
-    ListTree,
-    MessageSquareText,
     PanelLeftClose,
     PanelLeftOpen,
     Plus,
-    Server,
-    SquarePen,
   } from '@lucide/svelte'
   import { slide } from 'svelte/transition'
   import { prefersReducedMotion } from 'svelte/motion'
-  import { route } from './router.svelte'
+  import { liveQuery, route } from './router.svelte'
+  import { SERVER_ITEMS, SHARED_ITEMS, WS_ITEMS } from './navItems'
   import {
+    SECTION_LABELS,
     serverHref,
     sharedHref,
+    switchHref,
     wsHref,
-    type ServerSection,
     type SharedSection,
-    type WsSection,
   } from './routes'
-  import { loadWorkspaces, workspace } from './workspace.svelte'
-  import { createWorkspaceAndGo } from './workspaceActions'
+  import { resource } from './resource.svelte'
+  import { relistWorkspaces, workspace } from './workspace.svelte'
+  import NewWorkspace from './NewWorkspace.svelte'
   import { formatBytes } from './format'
   import { wsColor } from './wsColor'
-  import { groupWorkspaces } from './wsGroups'
+  import { groupWorkspaces, splitName } from './wsGroups'
   import { hiddenWorkspaces } from './hiddenWorkspaces.svelte'
   import { storageGet, storageSet } from './storage'
 
@@ -45,8 +35,11 @@
     inert = false,
   }: { collapsed: boolean; onToggle: () => void; inert?: boolean } = $props()
 
-  onMount(loadWorkspaces)
-
+  // A workspace an agent creates or deletes shows within one feed interval:
+  // the counter is server-wide, so the open workspace's feed carries it.
+  // What the listing holds is module state (workspace.svelte.ts), drawn
+  // from there; the resource is how it stays fresh
+  resource(() => relistWorkspaces(), { watch: ['workspaces'] })
   // The workspace whose sections are open: the route's when it names one,
   // else the one the UI is scoped to (a shared or server page still sits
   // inside a workspace's context)
@@ -78,34 +71,6 @@
     route.view.kind === 'server' ? route.view.section : null,
   )
 
-  const WS_ITEMS: { section: WsSection; label: string; icon: typeof Layers }[] =
-    [
-      { section: 'overview', label: 'Overview', icon: LayoutDashboard },
-      { section: 'workflows', label: 'Workflows', icon: Layers },
-      { section: 'jobs', label: 'Jobs', icon: ListTodo },
-      { section: 'requests', label: 'Requests', icon: ClipboardList },
-      { section: 'gallery', label: 'Gallery', icon: Images },
-      { section: 'assets', label: 'Assets', icon: FolderOpen },
-      { section: 'edit', label: 'Editor', icon: SquarePen },
-    ]
-  const SHARED_ITEMS: {
-    section: SharedSection
-    label: string
-    icon: typeof Layers
-  }[] = [
-    { section: 'prompts', label: 'Prompts', icon: MessageSquareText },
-    { section: 'assets', label: 'Assets', icon: FolderOpen },
-    { section: 'examples', label: 'Examples', icon: BookCopy },
-  ]
-  const SERVER_ITEMS: {
-    section: ServerSection
-    label: string
-    icon: typeof Layers
-  }[] = [
-    { section: 'models', label: 'Models', icon: Database },
-    { section: 'schema', label: 'Schema', icon: ListTree },
-    { section: 'status', label: 'Status', icon: Server },
-  ]
   // prompt-edit sits under Prompts in the nav
   const sharedActive = (s: SharedSection) =>
     sharedSection === s || (s === 'prompts' && sharedSection === 'prompt-edit')
@@ -126,25 +91,20 @@
   let showHidden = $state(false)
 
   let adding = $state(false)
-  let newName = $state('')
-  let addError = $state('')
-  let nameInput = $state<HTMLInputElement | null>(null)
-
-  function startAdd() {
-    adding = true
-    addError = ''
-    newName = ''
-    // the input mounts on the next tick
-    queueMicrotask(() => nameInput?.focus())
-  }
-  async function submitAdd() {
-    const failure = await createWorkspaceAndGo(newName.trim())
-    if (failure) addError = failure
-    else adding = false
-  }
+  // held here, not in the form, so collapsing the rail keeps a typed name
+  let draft = $state('')
 </script>
 
-{#snippet wsRow(name: string)}
+<!-- under a group header the shared prefix is read out, not drawn: it would
+     take the width that tells the rows apart -->
+{#snippet wsName(name: string, prefix?: string)}
+  {@const { said, own } = splitName(name, prefix)}
+  <span class="name">
+    {#if said}<span class="sr-only">{said}</span>{/if}{own}
+  </span>
+{/snippet}
+
+{#snippet wsRow(name: string, prefix?: string)}
   {#if name === expanded}
     <!-- The open workspace is one block: a --select rail and tint
                behind its name and sections, a guide line down its children,
@@ -156,7 +116,7 @@
         <span class="wsname" title={name}>
           <ChevronDown size={13} class="chev" />
           <span class="dot"></span>
-          <span class="name">{name}</span>
+          {@render wsName(name, prefix)}
           {#if workspace.usage[name]}
             <span
               class="num muted size"
@@ -182,16 +142,26 @@
         {/each}
       </div>
     </div>
-  {:else if !collapsed}
+  {:else if collapsed}
+    <a
+      class="plain dotlink"
+      href={switchHref(name, route.view, liveQuery.now)}
+      title={name}
+      aria-label="{name} workspace"
+      style:--ws-dot={wsColor(name)}
+    >
+      <span class="dot solo"></span>
+    </a>
+  {:else}
     <a
       class="plain ws shut"
-      href={wsHref(name, 'overview')}
+      href={switchHref(name, route.view, liveQuery.now)}
       title={name}
       style:--ws-dot={wsColor(name)}
     >
       <ChevronRight size={13} class="chev" />
       <span class="dot"></span>
-      <span class="name">{name}</span>
+      {@render wsName(name, prefix)}
       {#if workspace.usage[name]}
         <span class="num muted size">
           {formatBytes(workspace.usage[name].bytes)}
@@ -206,7 +176,10 @@
     <a class="brand plain" href={wsHref(workspace.current, 'overview')}>dw</a>
     <button
       class="bare icon"
-      onclick={onToggle}
+      onclick={(e) => {
+        e.currentTarget.focus() // re-expanding leaves the keyboard here
+        onToggle()
+      }}
       title={collapsed ? 'expand sidebar' : 'collapse sidebar'}
       aria-label={collapsed ? 'expand sidebar' : 'collapse sidebar'}
     >
@@ -244,7 +217,9 @@
             </button>
             {#if isOpen}
               <div class="groupkids">
-                {#each entry.names as name (name)}{@render wsRow(name)}{/each}
+                {#each entry.names as name (name)}
+                  {@render wsRow(name, entry.prefix)}
+                {/each}
               </div>
             {/if}
           {/if}
@@ -264,46 +239,37 @@
           </div>
         {/if}
       {/if}
-      {#if !collapsed && workspace.root}
-        {#if adding}
-          <form
-            class="newws"
-            onsubmit={(e) => {
-              e.preventDefault()
-              submitAdd()
-            }}
-          >
-            <input
-              bind:this={nameInput}
-              bind:value={newName}
-              placeholder="name"
-              aria-label="new workspace name"
-              onkeydown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  submitAdd()
-                }
-                if (e.key === 'Escape') adding = false
-              }}
-            />
-            {#if addError}<span class="muted err">{addError}</span>{/if}
-          </form>
-        {:else}
-          <button
-            class="bare item"
-            onclick={startAdd}
-            title="new workspace"
-            aria-label="new workspace"
-          >
-            <Plus size={15} /><span class="label">new</span>
-          </button>
-        {/if}
+      {#if collapsed}
+        <!-- the rail has no room for the form or the reason -->
+      {:else if adding}
+        <NewWorkspace bind:name={draft} onclose={() => (adding = false)} />
+      {:else if workspace.root}
+        <button
+          class="bare item"
+          onclick={() => {
+            draft = ''
+            adding = true
+          }}
+          title="new workspace"
+          aria-label="new workspace"
+        >
+          <Plus size={15} /><span class="label">new</span>
+        </button>
+      {:else if workspace.listed}
+        <span
+          class="muted noroot"
+          title="Start the server with --workspace <folder> to add workspaces."
+        >
+          New workspaces need a workspace folder
+        </span>
       {/if}
     </div>
 
     <div class="rule" aria-hidden="true"></div>
     <div class="group" role="group" aria-label="shared">
-      {#if !collapsed}<span class="grouplabel muted">Shared</span>{/if}
+      {#if !collapsed}<span class="grouplabel muted">
+          {SECTION_LABELS.groups.shared}
+        </span>{/if}
       {#each SHARED_ITEMS as item (item.section)}
         <a
           class="plain item"
@@ -320,7 +286,9 @@
 
     <div class="rule" aria-hidden="true"></div>
     <div class="group" role="group" aria-label="server">
-      {#if !collapsed}<span class="grouplabel muted">Server</span>{/if}
+      {#if !collapsed}<span class="grouplabel muted">
+          {SECTION_LABELS.groups.server}
+        </span>{/if}
       {#each SERVER_ITEMS as item (item.section)}
         <a
           class="plain item"
@@ -338,7 +306,16 @@
 </aside>
 
 <style>
+  /* The window's height, pinned while the page scrolls: the nav list is its
+     own scroller, so a link clicked low in it keeps its place when the page
+     goes back to the top. On a phone the shell's drawer rule (App.svelte)
+     makes it fixed instead, which also fills the window */
   aside {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+    height: 100vh;
+    height: 100dvh;
     display: flex;
     flex-direction: column;
     width: 236px;
@@ -377,7 +354,10 @@
     display: flex;
     flex-direction: column;
     padding: var(--space-2) 0;
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .group {
     display: flex;
@@ -524,18 +504,15 @@
     width: 100%;
     text-align: left;
   }
-  .newws {
+  .dotlink {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    padding: 0.2rem var(--space-4);
+    justify-content: center;
   }
-  .newws input {
-    width: 100%;
-    font-family: var(--font-mono);
-    font-size: var(--t-sm);
+  .dotlink:hover {
+    background: var(--panel-2);
   }
-  .err {
+  .noroot {
+    padding: 0.35rem var(--space-4);
     font-family: var(--font-sans);
     font-size: var(--t-xs);
   }

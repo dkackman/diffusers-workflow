@@ -14,8 +14,10 @@ from .events import (
 )
 from .variable_constraints import resolve_constraint_references, snap_constraints
 from .subfolders import step_subfolder
+from . import references
 from . import validation
 from . import workflow_run
+from .workflow_preferences import PreferenceResolution
 from .step_cache import borrowed_pipeline_keys
 from .runs import activate_output_root, deactivate_output_root
 from .schema import format_validation_errors
@@ -145,7 +147,32 @@ def workflow_from_snapshot(definition, output_dir, file_spec, workflow_dir=None)
     return Workflow(definition, validated_output, file_spec, workflow_dir)
 
 
-class Workflow:
+def hold_null_seed_arguments(definition, variables):
+    """Hand a composed child a null seed where its `workflow` step passes
+    `"seed": "variable:<name>"` and that variable is null - in place, before
+    substitution.
+
+    replace_variables drops a key whose reference resolves to null, so the
+    child would see no seed argument and run under the seed it declares
+    (z-image's 42) rather than the parent's. Handed null, the child's seed
+    resolves to None and prepare_definition falls back to the parent's run
+    seed (#1641), so one recorded seed reproduces the whole run (#1642). A
+    literal seed argument, and a step that passes no seed, are untouched.
+    """
+    steps = definition.get("steps")
+    if not isinstance(steps, list):
+        return
+    for step in steps:
+        reference = step.get("workflow") if isinstance(step, dict) else None
+        arguments = reference.get("arguments") if isinstance(reference, dict) else None
+        if not isinstance(arguments, dict):
+            continue
+        name = references.ref_name(references.VARIABLE, arguments.get("seed"))
+        if name is not None and name in variables and variables[name] is None:
+            arguments["seed"] = None
+
+
+class Workflow(PreferenceResolution):
     """
     Main class for managing and executing workflows defined in JSON format
     Handles variable substitution, step execution, and result management
@@ -206,11 +233,22 @@ class Workflow:
     # deep-copied them again; the child's one copy is _owned_arguments, on
     # entry. None for a workflow nothing composed
     _handed_arguments = None
+    # The seed of the parent run that composed this workflow, used when the
+    # child's own seed resolves to None - a declared `variable:seed` left at
+    # its null default (#1641). None for a workflow nothing composed
+    _inherited_seed = None
     # The pipeline keys the enclosing runs' steps hold, handed down when a
     # parent composes this workflow: a release_models task inside a child
     # must not evict a model a parent step loaded and a later parent step
     # still addresses (pipeline_reference, a reused key). Empty at top level
     _claimed_by_ancestors = frozenset()
+    # The preference tier of the workflow that composed this one, which a
+    # 'preference:' step here resolves at when neither it nor this
+    # workflow's folded `tier` variable names one (dw/preferences.py)
+    _inherited_tier = None
+    # The tier this workflow's own 'preference:' steps default to - its
+    # folded `tier` variable, else the inherited one; handed to a child
+    _effective_tier = None
 
     def __init__(self, workflow_definition, output_dir, file_spec, workflow_dir=None):
         self.workflow_definition = workflow_definition
@@ -222,6 +260,13 @@ class Workflow:
         self.workflow_dir = workflow_dir
         # expanded_definition's memo, keyed by the caller's arguments
         self._expansions = {}
+        # What each 'preference:' step resolved to (dw/preferences.py), by
+        # pin key, and the refusal for each path that could not resolve -
+        # resolve_sub_workflow_path raises it, so validate and the run report
+        # the same message at the step's workflow.path
+        self._preferences = {}
+        self._preference_errors = {}
+        self._preference_targets = {}
         # Which pipeline each step owns. run() replaces it per run; this one
         # serves a step action created outside run()
         self.pipeline_ownership = PipelineOwnership()
@@ -422,6 +467,10 @@ class Workflow:
                 "snaps to a count the pipeline accepts"
             )
         if variables is not None:
+            # A composed child's seed handed as a reference left null is
+            # handed as null, not dropped, so the child runs under the
+            # parent's seed rather than one it declares (#1642)
+            hold_null_seed_arguments(definition, variables)
             # replace_variables returns a new structure rather than mutating
             # in place, so the result must be captured here
             definition = replace_variables(definition, variables)
@@ -456,8 +505,12 @@ class Workflow:
             )
             source_indices = []
             expanded = self._expand(definition, variables, source_indices)
-            cache[key] = (expanded, source_indices, variables)
-        return cache[key]
+            expanded = self.resolve_preferences(expanded, variables)
+            cache[key] = (expanded, source_indices, variables, self._effective_tier)
+        # The tier a composed child inherits is this expansion's, cached or
+        # not - the last one asked for is the one its children are opened at
+        self._effective_tier = cache[key][3]
+        return cache[key][:3]
 
     def expanded_definition(self, arguments=None, source_indices=None):
         """The definition as the run will see it: constants realized,
@@ -488,6 +541,29 @@ class Workflow:
         realized workflow records - or None when none are declared."""
         return copy.deepcopy(self._folded_and_expanded(arguments)[2])
 
+    def _open_preference_target(self, name):
+        """(definition, Workflow) of one preference target, opened the way
+        this workflow opens a sub-workflow step - SubWorkflowNotFound when
+        the catalog no longer holds it."""
+        from . import preferences
+
+        if not isinstance(name, str) or references.is_ref(references.PREFERENCE, name):
+            raise preferences.PreferenceError(
+                f"A preference target is a workflow name, not {name!r}"
+            )
+        opened = self._preference_targets.get(name)
+        if opened is None:
+            # workflow_from_file validates the resolved path against its root
+            resolved, root = resolve_sub_workflow_reference(
+                name, os.path.dirname(self.file_spec), self.workflow_dir
+            )
+            child = workflow_from_file(resolved, self.output_dir, root)
+            opened = self._preference_targets[name] = (
+                child.workflow_definition,
+                child,
+            )
+        return opened
+
     def resolve_sub_workflow_path(self, path):
         """Where one sub-workflow step's `path` resolves to, as
         (path, root) - the same resolution create_step_action does, asked
@@ -495,8 +571,13 @@ class Workflow:
         a queued job to find out (#89).
 
         Raises SubWorkflowNotFound, SecurityError or InvalidInputError,
-        each carrying the message the run would have failed with.
+        each carrying the message the run would have failed with - for a
+        'preference:' path, why it did not resolve (resolve_preferences).
         """
+        if references.is_ref(references.PREFERENCE, path):
+            error = self._preference_errors.get(path)
+            if error is not None:
+                raise error
         return resolve_sub_workflow_reference(
             path, os.path.dirname(self.file_spec), self.workflow_dir
         )
@@ -510,7 +591,18 @@ class Workflow:
         (path, root); given, it is opened without resolving again. Raises
         what resolution or the load raises."""
         resolved, root = resolved or self.resolve_sub_workflow_path(path)
-        return workflow_from_file(resolved, self.output_dir, root), resolved
+        child = workflow_from_file(resolved, self.output_dir, root)
+        child._inherited_tier = self._effective_tier
+        return child, resolved
+
+    def composed_child(self, path, arguments=None):
+        """The child one composing step of the expansion for `arguments`
+        names, opened at the tier that expansion hands down - what a reader
+        of a nested composition (the plan's preference lines and pricing)
+        opens, so a 'preference:' one level down resolves at the tier the
+        run would give it. Raises what open_sub_workflow raises."""
+        self._folded_and_expanded(arguments)
+        return self.open_sub_workflow(path)[0]
 
     def validation_errors(self, arguments=None, composing=None, *, context=None):
         """Every schema violation in the definition, as [{path, message}];
@@ -595,6 +687,8 @@ class Workflow:
         # Workflow never serves load_key last run's table
         self.pipeline_ownership = PipelineOwnership(prior_step_keys)
         self.manifest = []
+        # The seed of the result a composing step is handed (#1765)
+        self.result_seed = None
         # What elision dropped this run, filled by prepare_definition and
         # read by the warning pass and the manifest (#122)
         self._elided_steps = []
@@ -636,6 +730,7 @@ class Workflow:
             # Return only the last step's results for child workflows
             record.status = "completed"
             last_result = loop.last_result
+            self.result_seed = getattr(last_result, "seed", None)
             return last_result.result_list if last_result is not None else []
 
         except WorkflowCancelled:
@@ -890,8 +985,14 @@ class Workflow:
         # A child left to itself draws its own random seed, which makes the
         # parent's seed stop short of the work it delegates. Inheriting it
         # keeps one seed reproducing the whole run; a child that names its
-        # own still wins, the same way a step overrides its workflow
+        # own still wins, the same way a step overrides its workflow.
+        # The key alone is not "naming one": every catalog template writes
+        # "seed": "variable:seed" with a null default, so the inherited
+        # seed also stands in when the child's own resolves to None
+        # (prepare_definition, #1641)
         workflow.workflow_definition.setdefault("seed", default_seed)
+        workflow._inherited_seed = default_seed
+        workflow._inherited_tier = self._effective_tier
         # A seedless parent injects a seed that is fresh every run, so no
         # step of the child can ever hit - the child must not pay the
         # cache's deepcopy and Result pinning for it

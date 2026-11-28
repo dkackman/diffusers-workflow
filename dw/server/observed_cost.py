@@ -42,6 +42,7 @@ import logging
 import time
 
 from ..cost_scaling import matched_chain
+from ..plan_pricing import ENTRY_FRAMES_KEY, list_entry_frames
 from ..presets import effective_variables
 
 logger = logging.getLogger("dw")
@@ -132,7 +133,7 @@ def _is_task_only(definition):
     Such a workflow never logs a `loading` phase, so every run of it lands
     in `had_load: False` and the cold/warm split below would bucket it all
     as warm forever - silently withholding `cold_minutes`, the only figure
-    `_observed` (dw/plan.py) will quote as `basis: "observed"` (#439). A
+    `_observed` (dw/plan_pricing.py) will quote as `basis: "observed"` (#439). A
     task-only run has no model-load component to separate from its wall
     clock, so its whole duration is what a curated `cost` figure would be
     measured against, and is reported as `cold` rather than `warm`.
@@ -179,6 +180,34 @@ def _was_partial(definition, row_arguments):
         for chain, _ in _chain_blocks(definition.get("steps"))
         for key in ("resume_from", "stop_after")
     )
+
+
+def seen_shapes(definition, rows, keys, *, since=None):
+    """The shapes (#1615) `rows` - runs of the workflow `definition` - ran
+    at, for `first_at_shape.keys` `keys`: each succeeded, full run's
+    `run_shapes` at its own stored arguments, presets resolved. A partial
+    chain (`_was_partial`) is left out: it may not have reached every shape
+    its arguments name. With `since` (the `triton` cache's last clear,
+    `disk_caches.last_cleared`), a row that finished at or before it is left
+    out too: the kernels it autotuned were cleared. No `since`, every row."""
+    from ..plan_pricing import run_shapes
+
+    shapes = set()
+    for row in rows:
+        if since is not None and (row.get("finished_at") or 0) <= since:
+            continue
+        try:
+            row_arguments = json.loads(row.get("arguments") or "{}")
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(row_arguments, dict):
+            continue
+        if _was_partial(definition, row_arguments):
+            continue
+        shapes |= run_shapes(
+            definition, effective_variables(definition, row_arguments), keys
+        )
+    return shapes
 
 
 def _rendered_segments(definition, row_arguments, manifest_text):
@@ -228,6 +257,18 @@ def _row_duration(definition, row, wanted, per_segment):
         return duration
     segments = _rendered_segments(definition, row_arguments, row["manifest"])
     return duration / segments if segments else None
+
+
+def _row_frames(definition, row):
+    """The frames one run's list drivers rendered (`list_entry_frames` at its
+    stored arguments), or None when its entries carry no `num_frames`."""
+    try:
+        row_arguments = json.loads(row["arguments"] or "{}")
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(row_arguments, dict):
+        return None
+    return list_entry_frames(definition, effective_variables(definition, row_arguments))
 
 
 def _median(values):
@@ -295,6 +336,7 @@ def observed_for(
     )
     task_only = _is_task_only(definition)
     cold, warm, unclassified, earliest = [], [], 0, None
+    cold_frames = []
     # Rows arrive unordered; the recent-runs median reads newest first
     for row in sorted(rows, key=lambda r: r["finished_at"] or 0, reverse=True):
         duration = _row_duration(definition, row, wanted, per_segment)
@@ -302,6 +344,7 @@ def observed_for(
             continue
         if task_only or row["had_load"]:
             cold.append(duration)
+            cold_frames.append(_row_frames(definition, row))
         elif row["events_at_cap"]:
             unclassified += 1
         else:
@@ -336,6 +379,14 @@ def observed_for(
             name: len(value) if isinstance(value, list) else value
             for name, value in effective.items()
         }
+    frames = cold_frames[:RECENT_RUNS]
+    if frames and not per_segment and all(value is not None for value in frames):
+        # The frames the cold median was measured at: a bucket matches a list
+        # on its length, so a plan for the same list with its shots at other
+        # frame counts rescales by this (#1696) rather than discarding the
+        # history (#796). Over the same newest runs as `cold_minutes`, and
+        # left out when any of them cannot say
+        observed[ENTRY_FRAMES_KEY] = _median(frames)
     if unclassified:
         # Says the numbers do not add up, and why, rather than letting a
         # reader assume a trimmed run was a warm one
@@ -489,6 +540,14 @@ class ObservedCosts:
                 rows.extend(workspace_rows)
         return rows
 
+    def rows_on_card(self, name, *, fresh=True, workspace=None, card=None):
+        """Every finished run of `name` (scoped as `rows_for` scopes it) that
+        ran on a card with this card's name, or `card`'s (`_on_this_card`) -
+        the rows #1615's "shapes this card has run" are read from."""
+        return self._on_this_card(
+            self.rows_for(name, fresh=fresh, workspace=workspace), card
+        )
+
     def observed(
         self,
         name,
@@ -503,9 +562,7 @@ class ObservedCosts:
         """`name`'s `observed` block. `card` ('cuda:1') prices it for that
         card - the one a plan's job would be dispatched to - rather than the
         server's own, and names that card in the block."""
-        rows = self._on_this_card(
-            self.rows_for(name, fresh=fresh, workspace=workspace), card
-        )
+        rows = self.rows_on_card(name, fresh=fresh, workspace=workspace, card=card)
         if not rows:
             return None
         if card is not None:

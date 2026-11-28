@@ -35,6 +35,18 @@ They share no step cache either: an arms file goes to one server (`bench/driver.
 
 lem's firewall passes 8765 but not 8766 (a rule needs sudo: `sudo ufw allow 8766/tcp`, if ufw is the filter). Until then, tunnel: `ssh -f -N -L 18766:127.0.0.1:8766 lem`, then use `http://127.0.0.1:18766`.
 
+## Records
+
+A new `records/*.md` owes its row in a family's `plugins/dw/skills/<family>/references/intents.md` in the same change, and the row's entry in `tests/intents_evidence.json`, which is where the record's path goes: an installed plugin has no `bench/records/` to open, so the shipped index carries the verdict and the test's file carries the citation. The session that lands the record adds both for the result its verdict settles. `tests/test_plugin_intents.py` fails on a record no row's entry cites, naming the file, unless the test's `EXEMPT` list holds it with a one-line reason (a record for a family with no index, or the bench's own infrastructure).
+
+`h3_audio_vae_probe.py <song>` measures how far a hard-cut held slice's H3 audio-VAE tokens drift from a continuous encode of the whole song, and whether pre- or post-context brings them back; its record is `records/h3-audio-encode-context.md` (#1516).
+
+`held_frames.py scan <workspace root>` lists every video in Don's workspaces (read-only; the JSON goes to `/tmp`), finds the H3 ones from each run's `workflow.json`, and counts held frames - a frame repeating its predecessor while the picture around it moves, the 12-shown-as-24 judder; `report` prints the tables and `file` measures loose clips. Its record is `records/held-frames.md` (#1527, #1551).
+
+`temporal_flicker.py run <clip> --out-dir <dir>` runs the flow-compensated temporal IIR over a clip on the CPU (DIS flow, forward-backward consistency mask, forward and backward passes averaged), measures flicker on the static region and gradient energy on what moves, before and after, and writes the before/after/side-by-side videos and a JSON record; `report` prints the table. Its record is `records/temporal-flicker.md` (#1747, #1749).
+
+`encode_cadence.py run --out-dir <dir> [--clip <clip> ...]` encodes a deterministic synthetic line-art pan, and any real clip given, four ways on the CPU: dw's audio path (`writers.encode_video`), its silent path (`export_to_video`), libx264 `bf=0` and libx264 crf 18. It decodes each and reports PSNR and SSIM against the source, B-frame against P-frame PSNR, the strongest short period in the per-frame PSNR, and file size; `report` prints the table. Its record is `records/encode-cadence.md` (#1748, #1752).
+
 ## Measures
 
 `python bench/driver.py measure <record>` re-measures a record's succeeded runs; `report` prints them as a table. Each run's `measures`:

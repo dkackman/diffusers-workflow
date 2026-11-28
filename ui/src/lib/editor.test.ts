@@ -10,6 +10,7 @@ import {
   optionsWith,
   isLongText,
   isReference,
+  isFreeText,
   widgetFor,
   QUANT_PRESETS,
   presetPlaceholder,
@@ -291,6 +292,17 @@ describe('constraintHints', () => {
     })
   })
 
+  it('draws no line of its own for warn_if_default', () => {
+    expect(
+      constraintHints({
+        variables: { prompt: 'x' },
+        variable_constraints: {
+          prompt: { warn_if_default: true, reason: 'says nothing of yours' },
+        },
+      }),
+    ).toEqual({})
+  })
+
   it('gives nothing for a workflow without constraints', () => {
     expect(constraintHints({ variables: { prompt: 'x' } })).toEqual({})
     expect(constraintHints(null)).toEqual({})
@@ -401,4 +413,14 @@ describe('presetView and presetPlaceholder', () => {
       ).toBe(String(bundles[other][name]))
     }
   })
+})
+
+it('free text is a string that is empty, holds whitespace or is a prompt reference', () => {
+  expect(['', ' ', 'a b', 'prompt:x'].map(isFreeText)).toEqual([
+    true,
+    true,
+    true,
+    true,
+  ])
+  expect(['nf4', 3, null].map(isFreeText)).toEqual([false, false, false])
 })

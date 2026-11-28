@@ -1,9 +1,10 @@
 // What the run dialog offers before anything is priced: which items a run
 // would queue, in plan order; which it would not and why; what becomes
-// ready once those finish; and what a plan's quote adds to a row.
+// ready once those finish; what a plan's quote adds to a row; and why a
+// row offered earlier no longer matches the plan as it is now.
 import { formatMinutes } from '../format'
-import { describePlan, type PlanLine } from '../plan'
-import type { LedgerReview, Plan } from '../types'
+import { describeEstimate, describePlan, type PlanLine } from '../plan'
+import type { LedgerReview, Plan, PlanEstimate } from '../types'
 import { CHIP, takesOf, type ItemState, type PlanState } from './itemState'
 import { clockTime } from './reviewText'
 
@@ -13,8 +14,13 @@ export type Candidate = {
   title: string
   workflow: string
   arguments: Record<string, unknown>
+  /** The item's jobs when it was offered: one beyond these is a run of it
+   * made since */
+  jobs: string[]
   /** The agent's own estimate for the item, to hold the quote against */
   planMinutes: number | null
+  /** A failed item offered again: listed apart and unticked to start */
+  optional?: boolean
 }
 /** An item left out, in words a row can show */
 export type Skip = { key: string; title: string; reason: string }
@@ -32,8 +38,10 @@ export type RunPlan = {
 const candidate = ({ item }: ItemState): Candidate => ({
   key: item.key,
   title: item.title,
-  workflow: item.workflow as string,
+  // "" only in `staleReason`, for a row that has lost its workflow
+  workflow: item.workflow ?? '',
   arguments: item.arguments ?? {},
+  jobs: item.attempts.map((attempt) => attempt.job),
   planMinutes: item.estimate_minutes,
 })
 
@@ -44,6 +52,8 @@ const waitsOn = (row: ItemState) =>
 
 /** Why "run what is ready" passes over a live item that is not done */
 function skipReason(row: ItemState): string {
+  if (row.display === 'revised' && !row.blockers.length && !row.item.workflow)
+    return 'no stored workflow: ask the agent to run it'
   if (row.display === 'queued') return 'already queued'
   if (row.display === 'running') return 'already running'
   if (row.blockers.length) return waitsOn(row)
@@ -51,15 +61,25 @@ function skipReason(row: ItemState): string {
   return `${CHIP[row.display].word}: run it again from its row`
 }
 
-/** The run of everything ready, in plan order. Done items are not listed:
- * there is nothing to say about them. */
+/** A failed item that can run again: `runnable` is the one rule the
+ * needs line counts it by (itemState.ts) */
+const retryable = (row: ItemState) => row.display === 'failed' && row.runnable
+
+/** The run of everything that can run now, in plan order: ready items, and
+ * revised ones whose dependencies are done; then the failed ones that can
+ * run again, offered unticked. Done items are not listed: there is nothing
+ * to say about them. */
 export function readyPlan(plan: PlanState): RunPlan {
-  const ready = plan.live.filter((row) => row.display === 'ready')
+  const ready = plan.live.filter((row) => row.runsNow)
+  const again = plan.live.filter(retryable)
   const rest = plan.live.filter(
-    (row) => row.display !== 'ready' && row.display !== 'done',
+    (row) => !row.runsNow && !retryable(row) && row.display !== 'done',
   )
   return {
-    candidates: ready.map(candidate),
+    candidates: [
+      ...ready.map(candidate),
+      ...again.map((row) => ({ ...candidate(row), optional: true })),
+    ],
     skipped: rest.map((row) => ({
       key: row.item.key,
       title: row.item.title,
@@ -74,7 +94,7 @@ export function readyPlan(plan: PlanState): RunPlan {
  * order, ticked as a run of what is ready is */
 export function heldPlan(plan: PlanState, keys: readonly string[]): RunPlan {
   const rows = plan.live.filter(
-    (row) => keys.includes(row.item.key) && row.display === 'ready',
+    (row) => keys.includes(row.item.key) && row.runsNow,
   )
   return {
     candidates: rows.map(candidate),
@@ -85,7 +105,7 @@ export function heldPlan(plan: PlanState, keys: readonly string[]): RunPlan {
 }
 
 /** The line a held item's row carries in the dialog: running it is the
- * user's go-ahead, or, with the review over and a session listening, the
+ * user's go-ahead, or, with the review over and the agent connected, the
  * agent may be starting it already */
 export function heldLine(
   review: LedgerReview | null,
@@ -94,18 +114,29 @@ export function heldLine(
   if (!review) return null
   if (review.state === 'due' && listening)
     return {
-      text: 'Review time is up and a session is listening: it may be starting this now.',
+      text: 'Review time is up and the agent is connected: it may be starting this now.',
       tone: 'warn',
     }
+  if (review.state === 'due')
+    return {
+      text: 'Review time has passed. Running it now is your go-ahead.',
+      tone: 'plain',
+    }
+  if (review.state === 'redirected')
+    return {
+      text: 'Held: it will not start on its own. Running it now is your go-ahead.',
+      tone: 'plain',
+    }
   return {
-    text: `Held for review until ${clockTime(review.until)}. Running it now is your go-ahead.`,
+    text: `Waiting for your OK until ${clockTime(review.until)}. Running it now is your go-ahead.`,
     tone: 'plain',
   }
 }
 
-/** What stands as a done item's result while another take is made */
+/** What stands as a done or revised item's result while another take is
+ * made */
 export function retakeLine(row: ItemState): string | null {
-  if (row.display !== 'done') return null
+  if (row.display !== 'done' && row.display !== 'revised') return null
   const accepted = takesOf(row.item).find((take) => take.mark === 'accepted')
   return accepted
     ? `Take ${accepted.n} stays the accepted result until you accept another.`
@@ -122,6 +153,37 @@ export function itemPlan(plan: PlanState, key: string): RunPlan {
     return { ...empty, candidates: [candidate(row)], retake: retakeLine(row) }
   const { title } = row.item
   return { ...empty, skipped: [{ key, title, reason: skipReason(row) }] }
+}
+
+/** A value as text whatever order its keys were written in */
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_key, held: unknown) =>
+    held && typeof held === 'object' && !Array.isArray(held)
+      ? Object.fromEntries(Object.entries(held).sort())
+      : held,
+  )
+
+/** Why a candidate offered earlier must not be queued from the plan as it
+ * is now: gone or dropped, run since, rewritten, or no longer something
+ * this page can run. Null while it still can. */
+export function staleReason(
+  offered: Candidate,
+  plan: PlanState,
+): string | null {
+  const row = plan.items.find((state) => state.item.key === offered.key)
+  if (!row) return 'It is no longer in the plan.'
+  const { item } = row
+  if (item.dropped) return 'It was dropped from the plan.'
+  if (item.attempts.some((attempt) => !offered.jobs.includes(attempt.job)))
+    return 'A job was queued for it after this opened.'
+  const now = candidate(row)
+  if (
+    now.workflow !== offered.workflow ||
+    canonical(now.arguments) !== canonical(offered.arguments)
+  )
+    return 'Its workflow or arguments changed after this opened. Close and open again to run it as it is now.'
+  if (row.runnable || row.canRetake) return null
+  return `It can no longer be run: ${skipReason(row)}.`
 }
 
 /** The items that become ready once `keys` have finished: waiting ones
@@ -158,10 +220,29 @@ export function afterwardsLine(
   return `When ${these}, ${next.length} more ${one ? 'becomes' : 'become'} ready: ${titles}. This page will not start ${one ? 'it' : 'them'} for you.`
 }
 
+/** A row's quote: the figure as `describeEstimate` reads it, or, with no
+ * figure, a plain line and the engine's reason behind it */
+export function quoteLine(estimate: PlanEstimate | null): {
+  text: string
+  tone: 'plain' | 'warn'
+  detail?: string
+} {
+  const line = describeEstimate(estimate)
+  if (estimate && estimate.basis !== 'unknown' && estimate.minutes !== null)
+    return line
+  const text = 'No time estimate for this workflow.'
+  if (!estimate) return { text, tone: 'plain' }
+  return {
+    text,
+    tone: 'plain',
+    detail: estimate.unpriced_reason || line.text,
+  }
+}
+
 /** A quote more than this far from the plan's own estimate is said */
 const DRIFT = 0.25
 
-/** "the plan said ~4 min" when the quote is not near what the agent
+/** "the plan said about 4 min" when the quote is not near what the agent
  * estimated for the item; null when it is, or either figure is missing */
 export function planSaid(
   planMinutes: number | null,

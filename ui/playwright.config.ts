@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from '@playwright/test'
+import { SERVERS, serverPort, serverScratch } from './e2e/serverPool'
 
 /** The interpreter the fixture server runs on: DW_E2E_PYTHON when set
  * (scripts/preflight.sh passes the one its pytest step used), else the
@@ -23,25 +24,25 @@ export default defineConfig({
   testDir: './e2e',
   timeout: 30_000,
   retries: 0,
-  // Serialized on purpose: the fixture server's first-time import of a
-  // diffusers pipeline module is not concurrency-safe (CPython import-lock
-  // deadlock) - two specs hitting introspection/validation/save at once
-  // (e.g. an editor page load racing another editor page's save) can wedge
-  // the server. A real fix belongs in the engine, not the test config; this
-  // is a recorded follow-up. Until then the suite runs on one worker so the
-  // gate is deterministic.
-  workers: 1,
+  // One fixture server per worker (e2e/serverPool.ts): the specs write to
+  // its scratch workspace, so two workers never share one. A file runs whole
+  // on one worker, in order (no fullyParallel). DW_E2E_WORKERS sets how many
+  workers: SERVERS,
   use: {
-    baseURL: 'http://127.0.0.1:8971',
+    baseURL: `http://127.0.0.1:${serverPort(0)}`,
   },
-  webServer: {
-    command: `${e2ePython()} ui/e2e/serve_fixture.py --port 8971`,
+  webServer: Array.from({ length: SERVERS }, (_, index) => ({
+    command: `${e2ePython()} ui/e2e/serve_fixture.py --port ${serverPort(index)}`,
     cwd: '..',
-    url: 'http://127.0.0.1:8971/api/health',
+    url: `http://127.0.0.1:${serverPort(index)}/api/health`,
     reuseExistingServer: false,
     timeout: 90_000,
     // The UI's response contract runs strict here too: a key a route emits
     // that its response model has not declared is a 500 (dw/server/api_models.py)
-    env: { ...process.env, DW_STRICT_RESPONSES: '1' },
-  },
+    env: {
+      ...process.env,
+      DW_STRICT_RESPONSES: '1',
+      DW_E2E_SCRATCH: serverScratch(index),
+    },
+  })),
 })

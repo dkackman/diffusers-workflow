@@ -1,7 +1,7 @@
 {
     "id": "MiniMaxH3Ref2VAGeneratedSubject",
-    "description": "Generating the subject and then referencing it. The first step draws a character with Z-Image and the second conditions MiniMax-H3's 'ref2va' on it, with 'from_previous_result' naming the step whose output the reference is built from instead of a file on disk - so nothing is written out and read back, and the whole thing is one workflow rather than two runs. An image reference takes the picture as it is; a video reference built the same way brings the frames and the soundtrack generated with them. 'release_pipeline' frees the drawing pipeline before the video model loads, since the two never need the device at once.",
-    "summary": "H3 video of a character Z-Image draws first, referenced in-workflow rather than from a file.",
+    "description": "Generating the subject and then referencing it. The first step draws a character through 'portrait_workflow' (default 'preference:text_to_image', pinned at tier standard on the step: models/z-image on the shipped ladder, at that workflow's own steps and guidance, one image under the run's seed; name a workflow such as 'models/qwen-image-2.1' to draw with it instead) and the second conditions MiniMax-H3's 'ref2va' on it, with 'from_previous_result' naming the step whose output the reference is built from instead of a file on disk - so nothing is written out and read back, and the whole thing is one workflow rather than two runs. An image reference takes the picture as it is; a video reference built the same way brings the frames and the soundtrack generated with them. 'release_pipeline' frees the drawing pipeline before the video model loads, since the two never need the device at once.",
+    "summary": "H3 video of a character drawn first, referenced in-workflow rather than from a file.",
     "cost_drivers": [
         "num_frames",
         "num_inference_steps",
@@ -10,18 +10,20 @@
         "weights_dtype",
         "lora_model_name",
         "attention_backend",
-        "cache"
+        "cache",
+        "portrait_workflow"
     ],
     "vram_estimate": {
-        "base_gb": 16.0,
+        "base_gb": 15.7,
         "bytes_per_voxel": 28.71,
         "gb_per_reference": 1.0,
+        "bytes_per_reference_voxel": 40,
         "voxel_variables": [
             "width",
             "height",
             "num_frames"
         ],
-        "reason": "Ref2VA holds every reference's encoding resident beside the video latents, so the ceiling is a fixed base, a per-voxel term for the VAE decode's conv3d activation (width * height * num_frames), and a per-reference term. Classified against the 24 GB entry from the #479 field report (lem, RTX 3090 24 GB, int4 + 768p turbo LoRA, 9 steps, 2026-09-25/26) at 1344x768: 175 frames x 2 refs, 209 x 2 and 175 x 3 ran (projected 22.83, 23.77 and 23.83 GB); 209 x 3 OOM'd in reference encode needing a further 5.1 GB and 260 x 1 OOM'd at denoise step 1 needing a further 4.8 GB (projected 24.77 and 24.18 GB). The refused allocations are lower bounds, not peaks, so this is a classification with about 0.2 GB of margin either side, not a fitted curve. bytes_per_voxel is unchanged from #324's calibration (job 282172105da1); base_gb drops 0.3 GB now the references are counted separately"
+        "reason": "Ref2VA holds every reference's encoding resident beside the video latents, so the ceiling is a fixed base, a per-voxel term for the VAE decode's conv3d activation (width * height * num_frames), and a per-reference term. Classified against the 23.6 GB the card reports (the gate of #900; the catalog rounds it to 24) from the #479 field report (lem, RTX 3090 24 GB, int4 + 768p turbo LoRA, 9 steps, 2026-09-25/26) at 1344x768: 175 frames x 2 refs, 209 x 2 and 175 x 3 ran (projected 22.53, 23.47 and 23.53 GB); 209 x 3 OOM'd in reference encode needing a further 5.1 GB and 260 x 1 OOM'd at denoise step 1 needing a further 4.8 GB (projected 24.47 and 23.88 GB). The refused allocations are lower bounds, not peaks, so this is a classification with a margin of under 0.1 GB on the admitted side and about 0.3 GB on the refused side, not a fitted curve. bytes_per_voxel is unchanged from #324's calibration (job 282172105da1); base_gb drops 0.6 GB: 0.3 now the references are counted separately and 0.3 more so the measured 175 x 3 and 209 x 2 runs sit under 23.6 (#1586). bytes_per_reference_voxel is the identity's video-reference term (frames x canvas), calibrated on reference-to-video (#1429, #1798)."
     },
     "variables": {
         "subject_prompt": "prompt:zimage/deep_sea_diver_portrait",
@@ -42,7 +44,8 @@
         "attention_backend": "sparse",
         "sparse_tau": 0.5,
         "sparse_topk": 0.15,
-        "cache": null
+        "cache": null,
+        "portrait_workflow": "preference:text_to_image"
     },
     "variable_constraints": {
         "num_frames": {
@@ -69,22 +72,15 @@
         {
             "name": "draw_subject",
             "release_pipeline": true,
-            "pipeline": {
-                "configuration": {
-                    "component_type": "ZImagePipeline",
-                    "offload": "model"
-                },
-                "from_pretrained_arguments": {
-                    "model_name": "Tongyi-MAI/Z-Image-Turbo",
-                    "torch_dtype": "torch.bfloat16",
-                    "low_cpu_mem_usage": true
-                },
+            "workflow": {
+                "path": "variable:portrait_workflow",
                 "arguments": {
                     "prompt": "variable:subject_prompt",
-                    "num_inference_steps": 9,
-                    "guidance_scale": 0.0,
+                    "seed": "variable:seed",
+                    "num_images_per_prompt": 1,
                     "width": 768,
-                    "height": 768
+                    "height": 768,
+                    "tier": "standard"
                 }
             },
             "result": {

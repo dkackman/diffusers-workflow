@@ -5,25 +5,26 @@ description: Use when a dw MCP server is connected and the request is longer tha
 
 # Long-form pieces on a dw server
 
-A model renders one clip at a time (the *One clip* row). A longer
-piece is planned per piece, then per scene, then per seam, then per run.
-This skill is that plan. The family skills
-(`minimax-h3`, `ltx-2.5`, `minimax-music3`) still own their templates'
-rules and prompt formats, and their rules win. `script-to-video`,
+This skill plans a piece longer than one clip (the *One clip* row) per
+piece, scene, seam and run. The family skills
+(`minimax-h3`, `ltx-2.5`, `minimax-music3`) own their templates' rules and
+prompt formats, and win. `script-to-video`,
 `storyboard` and `series-episodes` own the shot list, the boards and the
 episode cut.
 
 Each rule names its bench record (`bench/records/<name>.md` in the repo;
-`get_guide` serves the guides, not the records). A rule marked
-*community* is another user's report, not a dw measurement. A line marked
-*pending measurement* has no verdict yet. Don't quote a number for it.
+`get_guide` doesn't serve records). *community*
+marks another user's report, not a dw measurement; *pending measurement*
+has no verdict yet: quote no number for it.
 
 ## Before anything
 
+This skill is written for dw `0.23.0-alpha.4`; `get_server_info`'s `plugin` says whether that is current.
+
 1. `get_server_info`: the device. H3 is CUDA-first. On a 24 GB Mac,
    `templates/minimax/chained-segments` at its defaults is refused
-   (about 18.3 GB projected against about 17.8 GB; the device reports the real limit). Lower the
-   canvas to 768x448, which fits under guide continuity. `num_frames`
+   (about 18.3 GB projected against 17.8 GB; the device reports the real limit). Lower the
+   canvas to 768x448; it fits under guide continuity. `num_frames`
    cannot drop below 124 (`docs/ACCELERATION.md`, *MPS*).
 2. `list_workflows(shape="sequence")` and `list_workflows(traits="chained")`:
    the long-form templates with their `cost` rows.
@@ -32,13 +33,14 @@ Each rule names its bench record (`bench/records/<name>.md` in the repo;
 
 ## 1. Per piece: scenes first
 
-Split the piece into scenes the way a storyboard would. A scene is one place
-and one continuous moment. Give each scene a target length from the story,
-not from the model; the model ceiling only decides how the scene is rendered.
+Split the piece into scenes, as a storyboard does: one place and one
+continuous moment each. Give each scene a target length from the story;
+the model ceiling only decides how it is rendered.
 Record per scene `length_seconds` and `continuity` in the shot document's
 `<project>/scenes` (`script-to-video/references/shot-document.md`). Three or
 more jobs: open a request from the shot list
-(`script-to-video/references/request.md`).
+(`script-to-video/references/request.md`). A check or export job links to
+its own item (`check-NN`, `export`), not to what it reads.
 
 ## 2. Per scene: the rendering shape
 
@@ -115,7 +117,7 @@ Rules that bite:
   start the next shot from a fresh still of the subject. `last_frame`
   stays the LTX default (`bench/records/ltx.md`); `ltx-2.5` has the rest.
 
-Each move's class is the `class` column of
+A move's class is the `class` column of
 `cinematography/references/vocabulary.md`: `move: static` is `shot: static`
 (or `static_long`), and every `moving` id, `push-in` and `handheld` included,
 is `shot: moving`.
@@ -163,19 +165,20 @@ GPU-min per minute of it: `templates/minimax/h3-seam-pass`, not a burn fix.
 
 ## 5. Per piece: the soundtrack
 
-- Under cut scenes, use one bed: `templates/assemble-and-score`. For room
-  tone under dialogue gaps, `find_loop_bed` picks a window worth looping.
+- Cut scenes: one bed, `templates/assemble-and-score` (to grade in
+  the same job: `references/run-and-repair.md`, *Finish the cut in one
+  job*). Room tone under dialogue gaps: `find_loop_bed`.
 - Across chain seams, the voice carries in the guide.
-- For music longer than one Music 3 track (300 s practical), use
+- Music longer than one Music 3 track (300 s practical):
   `templates/minimax/music-long`. The lyric, not the ceiling, sets a
   track's length, so a score past about 90 s is `music-long` sections
   too: tag-only instrumental bodies asked for 280 s and 300 s came back
   91 s (13 tags) and 62 s (9 tags) (`bench/records/drill.md`).
-- For narration longer than one TTS take (about 40 s of speech), use
-  `templates/narration-long`, or `split_takes` and then
+- Narration longer than one TTS take (about 40 s of speech):
+  `templates/narration-long`, or `split_takes`, then
   `templates/narration-from-takes` to edit the takes first.
-- To put a track under a picture, use `pair_audio`.
-- To give a finished silent picture new sound, use the H3 audio pass.
+- A track under a picture: `pair_audio`.
+- New sound for a silent picture: the H3 audio pass.
 
 `references/audio.md` has each recipe.
 
@@ -193,26 +196,25 @@ from `validate_workflow`, never these.
    1 + (N - 1)(1 + `retries`).
    A saved copy has no `cost` row (`basis: unknown`): validate the template
    with the same arguments and scale by the worst case over N. For passages
-   joined as cuts, validate each passage and sum the `plan.estimate`s; the
-   H3 chain estimate runs high (18.3 min quoted, 7 run: `bench/records/drill.md`).
+   joined as cuts, sum the `plan.estimate`s; the H3 chain estimate
+   runs high (18.3 min quoted, 7 run: `bench/records/drill.md`).
    Get the go-ahead, then `run_workflow` with `acknowledged_cost`.
-2. `wait_for_job`, then `get_job`. Each entry carries `subfolder`: `final`
-   is the take or the cut, and `intermediate` is the scratch. Kept segment
-   files sit beside the take. Read the job's `warnings` for
-   `chain_check_failed`. A warning names the segment, the measures and the
-   kept attempt.
+2. `wait_for_job`, then `get_job`. `subfolder`: `final` is the take or
+   the cut, `intermediate` the scratch; kept segment files sit beside the
+   take. Read the job's `warnings` for
+   `chain_check_failed`, which names the segment, measures and kept attempt.
 3. Judge seams with `assess_output(probe="analyze_seams")` and
    `get_output_frames(seams=true)`. Judge drift with `get_output_frames(at=...)`
    late in the take, and `compare_outputs(texture_bands=true)` on a patch
-   the subject never enters, against segment 1. Listen with
+   the subject never enters, against segment 1. Listen:
    `get_output_audio`. Hand the user the gallery `url`.
+   Run `analyze_held_frames` on every take (`minimax-h3`).
 4. For an editor, `export_timeline` writes the cut as an OTIO `.otioz` that
    DaVinci Resolve 18.5+ imports with one clip per shot
    (`references/run-and-repair.md`).
 
 ## Sources
 
-The long-form design (`docs/proposals/long-form-media.md`, sections 1-2).
 The bench records `counters.md`, `check.md`, `repair.md`, `structural.md`,
 `noise-floor.md`, `determinism.md`, `words.md`, `for-don.md` and `narrated.md` under
 `bench/records/`.

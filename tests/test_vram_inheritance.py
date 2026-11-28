@@ -183,9 +183,11 @@ class TestIndex:
         step["pipeline"]["from_pretrained_arguments"]["model_name"] = "variable:model"
         assert pipeline_identity(step, {"model": H3}) == REF2VA
 
-    def test_the_real_catalog_indexes_ref2va_from_reference_to_video(self):
+    def test_the_real_catalog_indexes_ref2va_from_a_single_step_template(self):
+        """Two single-step templates declare it (reference-to-video and, since
+        #1537, composable-references); the name breaks the tie."""
         index = build_index(_real_catalog())
-        assert index[REF2VA]["template"] == "templates/minimax/reference-to-video"
+        assert index[REF2VA]["template"] == "templates/minimax/composable-references"
 
 
 # --- matching ------------------------------------------------------------------
@@ -330,6 +332,7 @@ _ESTIMATE_FIELDS = (
     "bytes_per_voxel",
     "bytes_per_guide_voxel",
     "gb_per_reference",
+    "bytes_per_reference_voxel",
     "voxel_variables",
 )
 
@@ -352,7 +355,8 @@ def _numbers(definition):
 # so it folds their frames into the identity's voxel rate (#1169)
 # minimax/replace-performer is not measured on its own: a ref2va regional
 # edit, it prices its source and mask clips as guides (regional-edit's
-# bytes_per_guide_voxel), which the ref2va identity's numbers do not (#1374)
+# bytes_per_guide_voxel), which the ref2va identity's numbers do not (#1374);
+# its base_gb and voxel and reference terms are the identity's (#1796)
 TEMPLATE_SPECIFIC = {
     "templates/ltx2/reference-sheet",
     "templates/minimax/repair-segment",

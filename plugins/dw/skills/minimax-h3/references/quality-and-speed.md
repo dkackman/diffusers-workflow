@@ -148,6 +148,11 @@ seed against the int4/int8 rule, which stands until it's measured further.
 - Face crops at native resolution, at fixed frames
   (`get_output_frames`), the same frames at both tiers.
 - A contact sheet (`get_output_frames(count=12)`) for staging.
+- Head counts on a wide or group shot: count on a few frames from
+  `get_output_frames` with `max_dimension` raised or a `crop` on the group,
+  not from the sheet. An outside band-video run reports small review frames
+  hid a doubled drummer (`references/staging.md` § Reported from outside,
+  not probed here).
 - `check-script` for the lines.
 - A 1-5 face score, recorded on the run with `set_note`.
 
@@ -223,13 +228,21 @@ block-level group offload: compute-bound, not PCIe-bound.
   on the ramp rungs and runnable without extra packages. `sage_hub` needs
   CUDA, the `kernels` package and `DIFFUSERS_TRUST_REMOTE_KERNELS=true`; on
   mps or cpu it passes validate and fails at run time, while `sparse` there
-  falls back to dense with a warning.
+  falls back to dense with a warning. Pick the backend before seed-hunting:
+  sparse and dense give different samples for one seed, so switching on a
+  kept seed (or changing `sparse_tau`/`sparse_topk`) re-rolls the motion.
 - **`first_block` 0.05**: -22% at 30 base steps with identical staging and
   faces (PSNR 27.5 dB against L5). It skips nothing at 12 steps or on a
   turbo schedule, yet still perturbs the result: use it at ~20 or more base
   steps only, never with the turbo LoRAs. It is the `cache` argument on every H3
   template, `{"type": "first_block", "threshold": 0.05}`; `null` (the default)
   is off.
+- **A new shape's first pass**: about +6 min (351 s at 226 frames, 374 s at
+  243 on a 3090) the first time a box runs a size, dtype, attention backend or
+  frame count, then nothing (0.8 s on the repeat, #1697). It is Triton
+  autotune, kept in the `triton` cache, so clearing that cache pays it again.
+  `dialogue-short`'s estimate adds it per unseen shape (`first_at_shape`);
+  other H3 templates' quotes don't yet, so budget it for a new shape there.
 - **`torch.compile`**: +289 s on the first pass, ~1% per pass after. A net
   loss for one job; it breaks even only across ~16 shots at one shape in one
   warm worker.

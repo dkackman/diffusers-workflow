@@ -4,6 +4,9 @@ import type { LedgerRequest } from '../types'
 import { fakeLedger } from './fakeLedger'
 import { attempt, doneItem, item, request } from './fixtures'
 import { MAX_RETRIES, PlanStore } from './planStore.svelte'
+import { quiet, useQuietClock } from '../test/quiet'
+
+useQuietClock()
 
 // a done with two takes; b ready after a; c waits on b; d has never run
 const plan = (): LedgerRequest =>
@@ -88,6 +91,22 @@ it('a refresh older than what a write returned does not put the old plan back', 
   store.take(old)
   expect(store.read?.revision).toBe(4)
   expect(store.view?.items[0].accepted?.job).toBe('j1')
+})
+
+it('an overtaken refresh is not taken', async () => {
+  const { ledger, store } = setup()
+  const next = { ...ledger.current, revision: ledger.current.revision + 1 }
+  ledger.current = next
+  let current = true
+  const refreshing = store.refresh(() => current)
+  // a later read overtook this one before it landed
+  current = false
+  await refreshing
+  expect(store.read?.revision).toBe(next.revision - 1)
+  // the one that is current is taken
+  current = true
+  await store.refresh(() => current)
+  expect(store.read?.revision).toBe(next.revision)
 })
 
 it('writes one at a time, each over what the one before it returned', async () => {
@@ -212,7 +231,7 @@ it('"keep it" writes nothing', async () => {
   )
   await store.drop('b')
   store.dismiss(store.conflicts[0].id)
-  await settled()
+  await quiet()
   expect(store.conflicts).toHaveLength(0)
   expect(ledger.puts).toHaveLength(1)
   expect(ledger.current.revision).toBe(4)
@@ -418,7 +437,7 @@ it('a reply for a request the page has left changes nothing', async () => {
   const other = request([item('z')], { id: 'r2', revision: 1 })
   store.take(other)
   release()
-  await settled()
+  await quiet()
   expect(store.read).toBe(other)
   expect(store.queue).toHaveLength(0)
 })
@@ -427,4 +446,104 @@ it('tells the page of each read it takes, with the one it replaced', async () =>
   const { store, reads } = setup()
   await store.push({ kind: 'accept', key: 'a', job: 'j1' })
   expect(reads).toEqual([3, 4])
+})
+
+it("retries past the user's own note write without calling it a change", async () => {
+  const { ledger, store } = setup()
+  ledger.elsewhere('note added')
+  const outcome = await store.push({ kind: 'accept', key: 'a', job: 'j1' })
+  expect(outcome.status).toBe('saved')
+  expect(ledger.puts).toHaveLength(2)
+  expect(store.notice).toBeNull()
+})
+
+it("names the agent's write, or any other, past a note of the user's", async () => {
+  const { ledger, store } = setup()
+  ledger.elsewhere('retitled elsewhere')
+  ledger.elsewhere('note added')
+  await store.push({ kind: 'accept', key: 'a', job: 'j1' })
+  expect(store.notice?.entry?.why).toBe('retitled elsewhere')
+})
+
+/** The server takes the write and the reply never arrives */
+const loseReply = (ledger: ReturnType<typeof fakeLedger>) => {
+  const put = ledger.put.bind(ledger)
+  vi.spyOn(ledger, 'put').mockImplementationOnce(async (body) => {
+    await put(body)
+    throw new TypeError('Failed to fetch')
+  })
+}
+
+it('can restore a drop that was written though its reply was lost', async () => {
+  const { ledger, store } = setup()
+  loseReply(ledger)
+  await expect(store.drop('d')).rejects.toThrow('Failed to fetch')
+  store.take(ledger.current)
+  expect(ledger.current.items.map((i) => i.key)).not.toContain('d')
+  expect(store.memory.d).toBeDefined()
+  expect((await store.restore('d')).status).toBe('saved')
+  expect(live(store)).toContain('d')
+})
+
+it('forgets a failed drop once a read shows the item live', async () => {
+  const { ledger, store } = setup()
+  vi.spyOn(ledger, 'put').mockRejectedValueOnce(new TypeError('offline'))
+  await expect(store.drop('d')).rejects.toThrow('offline')
+  expect(store.memory.d).toBeDefined()
+  store.take(structuredClone(ledger.current))
+  expect(store.memory.d).toBeUndefined()
+})
+
+it('forgets a drop the server refused', async () => {
+  const { ledger, store } = setup()
+  vi.spyOn(ledger, 'put').mockRejectedValueOnce(
+    new ApiError('no', 422, 'invalid'),
+  )
+  await expect(store.drop('d')).rejects.toThrow('no')
+  expect(store.memory.d).toBeUndefined()
+})
+
+it('forgets a drop once the agent has put the item back, keeping its edges as the agent has them', async () => {
+  const { ledger, store } = setup()
+  await store.drop('a')
+  expect(store.memory.a).toBeDefined()
+  // back, with b no longer depending on it
+  ledger.agent('a is back', (items) => [
+    doneItem('a'),
+    ...items
+      .filter((i) => i.key !== 'a')
+      .map((i) => (i.key === 'b' ? { ...i, depends_on: [] } : i)),
+  ])
+  store.take(ledger.current)
+  expect(store.memory.a).toBeUndefined()
+})
+
+it('writes what is queued and staged after the page has left, telling the page nothing', async () => {
+  const { ledger, store, reads } = setup()
+  const release = ledger.hold()
+  const first = store.push({ kind: 'accept', key: 'a', job: 'j1' })
+  const staged = store.stage({ kind: 'move', key: 'd', before: 'a' })
+  store.leave()
+  release()
+  expect((await first).status).toBe('saved')
+  expect((await staged).status).toBe('saved')
+  expect(ledger.puts.length).toBeGreaterThanOrEqual(2)
+  expect(ledger.current.items.map((i) => i.key)).toEqual(['d', 'a', 'b', 'c'])
+  expect(reads).toEqual([3])
+})
+
+it('says a conflict met after the page left, which no card will show', async () => {
+  const ledger = fakeLedger(plan())
+  const onunshown = vi.fn()
+  const store = new PlanStore({
+    get: () => ledger.get(),
+    put: (body) => ledger.put(body),
+    onunshown,
+  })
+  store.take(ledger.current)
+  ledger.agent('cut d', (items) => items.filter((i) => i.key !== 'd'))
+  const saving = store.push({ kind: 'drop', key: 'd' })
+  store.leave()
+  await saving
+  expect(onunshown).toHaveBeenCalledTimes(1)
 })

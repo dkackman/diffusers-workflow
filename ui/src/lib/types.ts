@@ -10,6 +10,14 @@ export type HealthInfo = Schemas['HealthInfo']
 export type WorkerInfo = Schemas['WorkerInfo']
 export type ServerAddress = Schemas['ServerAddress']
 export type ServerInfo = Schemas['ServerInfo']
+export type PreferencesRead = Schemas['PreferencesRead']
+export type PreferenceResolution = Schemas['PreferenceResolution']
+export type PreferenceEntry = Schemas['PreferenceEntry']
+export type PreferenceCheck = Schemas['PreferenceCheck']
+export type PreferenceTierCheck = Schemas['PreferenceTierCheck']
+export type PreferenceSet = Schemas['PreferenceSet']
+export type PreferenceReset = Schemas['PreferenceReset']
+export type DefaultTierSet = Schemas['DefaultTierSet']
 export type MemoryInfo = Schemas['MemoryStatus']
 export type ModelRevision = Schemas['ModelRevision']
 export type ModelRepo = Schemas['ModelRepo']
@@ -18,6 +26,7 @@ export type ModelDownload = Schemas['ModelDownload']
 export type ModelDownloads = Schemas['ModelDownloads']
 export type ModelDeleted = Schemas['ModelDeleted']
 export type DiffusersStatus = Schemas['DiffusersStatus']
+export type DwUpdateState = Schemas['DwUpdateState']
 export type DiskCacheInfo = Schemas['DiskCacheInfo']
 export type DiskCacheList = Schemas['DiskCacheList']
 export type DiskCacheCleared = Schemas['DiskCacheCleared']
@@ -31,6 +40,7 @@ export type JobProgress = Schemas['JobProgress']
 export type JobList = Schemas['JobList']
 export type JobWorkflow = Schemas['JobWorkflow']
 export type RestartBatchRerun = Schemas['RestartBatchRerun']
+export type RestartBatchSize = Schemas['RestartBatchSize']
 export type JobExport = Schemas['JobExport']
 export type JobMoved = Schemas['JobMoved']
 export type JobCancelled = Schemas['JobCancelled']
@@ -47,13 +57,18 @@ export type ShadowedEntry = Schemas['ShadowedEntry']
 export type PromptDetail = Schemas['PromptCard']
 export type EnhancerPreset = Schemas['EnhancerPreset']
 export type WorkflowCard = Schemas['WorkflowCard']
+/** What a variable that feeds a media argument takes. */
+export type InputKind = NonNullable<WorkflowCard['inputs']>[string]
 export type WorkflowList = Schemas['WorkflowList']
 export type WorkflowSaved = Schemas['WorkflowSaved']
 export type PromptList = Schemas['PromptList']
 export type WorkspaceInfo = Schemas['WorkspaceInfo']
 export type WorkspaceList = Schemas['WorkspaceList']
+export type WorkspaceChanges = Schemas['WorkspaceChanges']
+export type ChangeCounts = Schemas['ChangeCounts']
 export type WorkspaceDeleted = Schemas['WorkspaceDeleted']
 export type NoteSet = Schemas['NoteSet']
+export type NoteRead = Schemas['NoteRead']
 export type StarSet = Schemas['StarSet']
 export type Deleted = Schemas['Deleted']
 export type WorkflowDeleted = Schemas['WorkflowDeleted']
@@ -74,6 +89,9 @@ export type LevelFinding = Schemas['LevelFinding']
 export type OutputRole = NonNullable<GalleryFile['role']>
 export type OutputDeleted = Schemas['OutputDeleted']
 export type AssetFile = Schemas['AssetFile']
+/** The kinds of file the gallery and the asset library list */
+export type OutputKind = GalleryFile['kind']
+export type AssetKind = AssetFile['kind']
 export type AssetLibrary = Schemas['AssetLibraryRoot']
 export type ShadowedAsset = Schemas['ShadowedAsset']
 export type AssetList = Schemas['AssetList']
@@ -92,6 +110,9 @@ export type LedgerAttempt = Schemas['LedgerAttempt']
 export type LedgerOutput = Schemas['LedgerOutput']
 export type LedgerNote = Schemas['LedgerNote']
 export type LedgerNoteRef = Schemas['LedgerNoteRef']
+/** An agent's proposal to close a request, and the user's decline of one */
+export type LedgerCloseProposal = Schemas['LedgerCloseProposal']
+export type CloseDecline = Schemas['CloseDecline']
 // The request-notes routes: a new note, a new text, what they answer, and
 // whether a notes channel is polling the workspace
 export type NoteAdd = Schemas['NoteAdd']
@@ -162,10 +183,124 @@ export const WORKFLOW_TRAITS = [
 ] as const
 export type WorkflowTrait = (typeof WORKFLOW_TRAITS)[number]
 
+/** The nodes of a workflow document (dw/workflow_schema.json), as the editor
+ * reads them. Hand-written: the server publishes no TypeScript for them. A
+ * file on disk may omit what the schema requires and still open, so a block
+ * the UI does not itself create is optional - a read or a write through it
+ * has to say what happens when it is missing. Any value may be a `variable:`
+ * reference, and a key not named here is kept as `unknown`. */
+export type StepArguments = Record<string, unknown>
+
+export interface PipelineConfiguration {
+  component_type?: string
+  offload?: string
+  attention_backend?: string
+  prompt_weighting?: unknown
+  cache?: string | CacheBlock
+  [key: string]: unknown
+}
+
+export interface CacheBlock {
+  type?: string
+  threshold?: number | string
+  [key: string]: unknown
+}
+
+export interface FromPretrainedArguments {
+  model_name?: string
+  torch_dtype?: string
+  [key: string]: unknown
+}
+
+export interface QuantizationBlock {
+  configuration?: { config_type?: string; [key: string]: unknown }
+  arguments?: StepArguments
+}
+
+export interface PipelineComponent {
+  configuration?: { component_type?: string; [key: string]: unknown }
+  from_pretrained_arguments?: FromPretrainedArguments
+  quantization_config?: QuantizationBlock
+  group_offload?: {
+    offload_type?: string
+    use_stream?: boolean
+    [key: string]: unknown
+  }
+  [key: string]: unknown
+}
+
+export interface SchedulerBlock {
+  configuration?: { scheduler_type?: string; [key: string]: unknown }
+  from_config_args?: StepArguments
+  shift?: number | string
+}
+
+export interface LoraEntry {
+  model_name?: string
+  weight_name?: string
+  revision?: string
+  scale?: number | string
+  [key: string]: unknown
+}
+
+export interface PipelineBlock {
+  configuration?: PipelineConfiguration
+  from_pretrained_arguments?: FromPretrainedArguments
+  arguments?: StepArguments
+  scheduler?: SchedulerBlock
+  audio_scheduler?: SchedulerBlock
+  loras?: LoraEntry[]
+  chain?: Record<string, unknown>
+  /** Every other key: an option block, or a component by its slot name */
+  [key: string]: unknown
+}
+
+export interface TaskBlock {
+  command?: string
+  arguments?: StepArguments
+  inputs?: unknown
+  [key: string]: unknown
+}
+
+export interface SubWorkflowBlock {
+  path?: string
+  arguments?: StepArguments
+}
+
+export interface PipelineReferenceBlock {
+  reference_name?: string
+  arguments?: StepArguments
+  chain?: Record<string, unknown>
+}
+
+export interface StepResult {
+  content_type?: string
+  save?: unknown
+  file_base_name?: string
+  subfolder?: string
+  role?: string
+  [key: string]: unknown
+}
+
+export interface WorkflowStep {
+  name: string
+  seed?: unknown
+  for_each?: unknown
+  pipeline?: PipelineBlock
+  task?: TaskBlock
+  workflow?: SubWorkflowBlock
+  pipeline_reference?: PipelineReferenceBlock
+  result?: StepResult
+  [key: string]: unknown
+}
+
 export interface WorkflowDefinition {
-  id: string
+  /** Required by the schema; a draft or hand-written file may still lack it */
+  id?: string
+  description?: string
+  seed?: unknown
   variables?: Record<string, unknown>
-  steps?: Array<Record<string, unknown>>
+  steps?: WorkflowStep[]
   [key: string]: unknown
 }
 
@@ -180,6 +315,8 @@ export interface WorkflowWithOrigin {
   /** 'workspace' | 'examples' | 'builtin'. */
   origin: string
   writable: boolean
+  /** The ETag of the bytes read, for a save's `If-Match`; null without one */
+  etag: string | null
 }
 
 export interface PromptDefinition {
@@ -201,6 +338,8 @@ export interface StoredPrompt {
   /** 'workspace' | 'examples'. */
   origin: string
   writable: boolean
+  /** The ETag of the bytes read, for a save's `If-Match`; null without one */
+  etag: string | null
 }
 
 /** An asset a nearer library hides: same shape as `AssetFile` except there

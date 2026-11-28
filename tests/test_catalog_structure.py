@@ -13,7 +13,11 @@ import re
 
 import pytest
 
-from dw.server.catalog import attach_observed, workflow_details
+from dw.server.catalog import (
+    attach_observed,
+    listed_definitions,
+    workflow_details,
+)
 from dw.server.catalog_shape import (
     SUMMARY_LIMIT,
     derive_catalog_metadata,
@@ -73,9 +77,10 @@ EXPECTED_SHAPES = {
         "image-edit",
         ["needs-input-media"],
     ),
+    # #1722: its portraits compose portrait_workflow (preference:text_to_image)
     "workflows/templates/minimax/storyboard.json": (
         "shot",
-        ["has-audio", "identity-referenced"],
+        ["composes-workflows", "has-audio", "identity-referenced"],
     ),
     # #1078: the take it edits is input media, and its soundtrack is held
     "workflows/templates/minimax/regional-edit.json": (
@@ -88,13 +93,15 @@ EXPECTED_SHAPES = {
         "shot",
         ["has-audio", "needs-input-media"],
     ),
+    # #1722: its portraits compose portrait_workflow (preference:text_to_image)
     "workflows/templates/minimax/dialogue-short.json": (
         "sequence",
-        ["has-audio", "identity-referenced"],
+        ["composes-workflows", "has-audio", "identity-referenced"],
     ),
+    # #1722: its portraits compose portrait_workflow (preference:text_to_image)
     "workflows/templates/minimax/music-video.json": (
         "sequence",
-        ["has-audio", "identity-referenced"],
+        ["composes-workflows", "has-audio", "identity-referenced"],
     ),
     # #1374: the take it recasts is input media, and its soundtrack is paired back
     "workflows/templates/minimax/replace-performer.json": (
@@ -350,6 +357,8 @@ LEGITIMATE_MENTIONS = {
     "workflows/templates/generate-speech.json": {"sample_rate"},
     # arguments of the image_to_text step, edited into the file rather than passed
     "workflows/templates/image-to-text.json": {"model_name", "prompt"},
+    # recenter_crop's own 'fill' argument, written inline
+    "workflows/templates/recenter-crop.json": {"fill"},
     # a field of the step's 'chain' block, which this workflow writes inline
     "workflows/templates/minimax/chain-matched-and-aligned.json": {"prompts"},
     # a field of the step's 'chain' block
@@ -669,11 +678,35 @@ def test_no_stale_entry_in_the_allowlist():
 # `minimax-h3-image/multi-reference` (#1317, stage #1424): two new entries, the
 # catalog's only MiniMax-H3-Image family - a fixed 6-step image model at under
 # 6 GB of VRAM and 64 GB of host RAM - with measured cost blocks.
-COMPACT_BUDGET = 15_725
+# Then to 15_750 (measured 15_734) for `minimax/composable-references`'s new cost
+# block (#1537): the template took a whole-clip video reference with none, so its
+# estimate quoted ~4x low.
+# (A 15_950 raise for `minimax/reframe`, #1542, was taken back when #1585
+# withdrew the template.)
+# Then to 15_775 (measured 15_752) for `templates/text-to-image`'s mps cost row
+# (#1550, plan #1525 Q4): the measured Apple M4 Pro figure from the stage C walk,
+# so a first run on a Mac has a cost to quote.
+# Then to 15_875 (measured 15_850) for `qwen/transparent` (#1681, stage #1709):
+# one new entry, the catalog's only transparent (RGBA) image, on the
+# Qwen-Image-2.1 base, with no cost block until a run is measured.
+# Then to 15_975 (measured 15_951) for `templates/preferred/text-to-image`
+# (#1627 stage A, #1724): the one catalog entry that composes
+# `preference:text_to_image`, so a request naming no model has a name to run.
+# Then to 16_000 (measured 15_991) for #1626 stage C (#1722): four MiniMax
+# templates draw their portraits through `portrait_workflow`, so each now
+# carries the `composes-workflows` trait (summaries shortened to pay for part).
+# Then to 16_055 (measured 16_030, 2026-11-26) for #1642 stage A (#1725): the
+# composing templates hand their child's run-affecting values down as parent
+# variables (image_workflow, video_width, video_height, num_frames, ...), and
+# the compact listing carries every variable name.
+COMPACT_BUDGET = 16_055
 # The shape=sequence listing to 1_650 (measured 1_642) for
 # `minimax/replace-performer` (#1374), the catalog's only sequence that recasts
 # a take.
-FILTERED_BUDGET = 1_650
+# Then to 1_675 (measured 1_656) on 2026-11-26 for assemble-and-score's
+# bed_start_seconds/bed_seconds/bed_gain (#1719): three variables in the
+# sequence listing's variable names, the template's room-tone loop.
+FILTERED_BUDGET = 1_675
 
 
 def _tokens(payload):
@@ -726,7 +759,11 @@ def test_the_compact_listing_fits_the_budget():
     details = workflow_details(found)
     # As the server answers it: every workflow carrying the observed figures
     # it would carry on a box that had run them all
-    attach_observed(details, _every_workflow_observed(details))
+    attach_observed(
+        details,
+        _every_workflow_observed(details),
+        definitions=listed_definitions(found),
+    )
 
     compact = project_listing(details, view="compact")
     assert _tokens(compact) <= COMPACT_BUDGET, (
@@ -1282,3 +1319,28 @@ def test_cost_drivers_show_the_default_preset_bundle_value(tmp_path):
     )
     found, _ = library_path("workflows", None, primary=str(tmp_path)).entries()
     assert workflow_details(found)["w"]["cost_drivers"] == {"steps": 40}
+
+
+def test_the_qr_code_template_pairs_one_family():
+    """#1757: its SD 2.1 base left the Hub. The base and the ControlNet are
+    chosen together - an SD 1.5 base cannot take an SD 2.1 ControlNet."""
+    definition = load(os.path.join("workflows", "templates", "qr-code.json"))
+    pipeline = definition["steps"][-1]["pipeline"]
+    assert pipeline["from_pretrained_arguments"]["model_name"] == (
+        "stable-diffusion-v1-5/stable-diffusion-v1-5"
+    )
+    assert pipeline["controlnet"]["from_pretrained_arguments"]["model_name"] == (
+        "DionTimmer/controlnet_qrcode-control_v1p_sd15"
+    )
+
+
+@pytest.mark.parametrize("path", TEMPLATES + MODEL_CONFIGS)
+def test_a_cost_that_includes_steps_names_composing_steps(path):
+    """#1773: a renamed step would be priced twice again with no other sign."""
+    definition = load(path)
+    composing = {s["name"] for s in definition.get("steps", []) if "workflow" in s}
+    for entry in definition.get("cost") or []:
+        for child, steps in (entry.get("includes") or {}).items():
+            assert set(steps) <= composing, f"{path}: {steps} not composing steps"
+            child_file = os.path.join(REPO_ROOT, "workflows", f"{child}.json")
+            assert os.path.isfile(child_file), (path, child)

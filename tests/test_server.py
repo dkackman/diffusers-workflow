@@ -310,6 +310,21 @@ def test_a_running_job_carries_the_workers_device_and_a_queued_one_does_not(
         wait_for_status(client, running["id"], ["cancelled"])
 
 
+def test_worker_info_names_the_jobs_workspace(server):
+    with server(hanging_script) as client:
+        running = client.post("/api/jobs", json={"workflow": valid_workflow()}).json()
+        wait_for_status(client, running["id"], ["running"])
+
+        workers = client.get("/api/health").json()["workers"]
+        busy = [w for w in workers if w["current_job"] == running["id"]]
+        assert busy and busy[0]["workspace"]
+
+        client.post(f"/api/jobs/{running['id']}/cancel")
+        wait_for_status(client, running["id"], ["cancelled"])
+        idle = client.get("/api/health").json()["workers"]
+        assert all("workspace" not in w for w in idle)
+
+
 def test_a_finished_jobs_device_is_remembered_in_history(server, monkeypatch):
     label = "cuda:1 NVIDIA GeForce RTX 3090"
     monkeypatch.setattr(
@@ -1703,6 +1718,43 @@ def test_gallery_metadata_measures_an_image_and_can_omit_the_workflow(server, tm
         assert lean["media"]["width"] == 6
 
 
+def test_gallery_metadata_reports_alpha_coverage(server, tmp_path):
+    """#1735: `mode: RGBA` only says the channel exists; a transparent
+    ground and a painted white one must read differently."""
+    from PIL import Image
+
+    with server(success_script) as client:
+        outputs = tmp_path / "outputs"
+        cutout = Image.new("RGBA", (4, 4), (255, 255, 255, 0))
+        cutout.paste((200, 0, 0, 255), (0, 0, 2, 2))
+        cutout.putpixel((3, 3), (200, 0, 0, 128))
+        cutout.save(outputs / "cutout.0-0.0.png")
+        Image.new("RGBA", (4, 4), "white").save(outputs / "white.0-0.0.png")
+        palette = Image.new("P", (4, 4), 0)
+        palette.save(outputs / "key.0-0.0.png", transparency=0)
+
+        def metadata(name):
+            return client.get(f"/api/gallery/{name}/metadata").json()
+
+        body = metadata("cutout.0-0.0.png")
+        assert body["media"]["alpha"] == {
+            "min": 0,
+            "max": 255,
+            "transparent_fraction": 0.6875,
+            "partial_fraction": 0.0625,
+            "opaque_fraction": 0.25,
+        }
+        assert body["findings"] == []
+
+        opaque = metadata("white.0-0.0.png")
+        assert opaque["media"]["alpha"]["opaque_fraction"] == 1.0
+        assert opaque["media"]["alpha"]["min"] == 255
+        assert [f["rule"] for f in opaque["findings"]] == ["alpha_opaque"]
+        assert opaque["findings"][0]["severity"] == "info"
+
+        assert metadata("key.0-0.0.png")["media"]["alpha"]["max"] == 0
+
+
 def test_gallery_metadata_describes_audio_and_video(server, tmp_path):
     """A generated mp3 answered metadata: null and nothing else, so every
     duration and level check was ffprobe by hand. The route now says what
@@ -2576,25 +2628,30 @@ def test_gallery_metadata_hashes_the_decoded_audio(server, tmp_path):
 
 
 def test_gallery_listing_never_computes_the_pcm_hash(server, tmp_path, monkeypatch):
-    """list_gallery media=true probes every file on the page: it must not
-    pay for the hash only get_gallery_metadata reports (#1139)."""
-    from dw.server.routes import gallery
+    """list_gallery media=true reads every file on the page: it must not
+    pay for the hash only get_gallery_metadata reports (#1139) - nor for
+    any decode, since its length is the container header's."""
+    import av
+
+    from dw.server import outputs as outputs_module
     from tests.test_media_info import write_wav
 
     calls = []
-    real = gallery.probe_media
+    real_decode = av.container.InputContainer.decode
 
-    def spy(*args, **kwargs):
-        calls.append(kwargs)
-        return real(*args, **kwargs)
+    def counting_decode(self, *args, **kwargs):
+        calls.append(True)
+        yield from real_decode(self, *args, **kwargs)
 
-    monkeypatch.setattr(gallery, "probe_media", spy)
+    outputs_module._duration_at.cache_clear()
+    monkeypatch.setattr(av.container.InputContainer, "decode", counting_decode)
     with server(success_script) as client:
         write_wav(tmp_path / "outputs" / "score-gen.0-0.0.wav", seconds=1.0)
 
         listing = client.get("/api/gallery", params={"media": "true"}).json()
 
-        assert calls and not any(c.get("pcm_hash") for c in calls)
+        assert calls == []
+        assert listing["files"][0]["duration_seconds"] == pytest.approx(1.0)
         for entry in listing["files"]:
             assert "pcm_sha256" not in entry
 
@@ -3368,6 +3425,62 @@ def test_the_asset_library_lists_what_it_holds(asset_server, tmp_path):
     assert names["gyre/voice.wav"]["kind"] == "audio"
     assert names["notes.txt"]["kind"] == "text"
     assert body["folders"] == ["", "gyre"]
+
+
+def test_the_asset_listing_adds_durations_only_when_asked(
+    asset_server, tmp_path, monkeypatch
+):
+    """`media=true` probes the audio and video assets through the gallery's
+    memo; without it the payload is key for key what it was, so the MCP
+    tools that list assets see nothing new."""
+    from dw.server import outputs as outputs_module
+
+    library = tmp_path / "assets"
+    (library / "iris.png").write_bytes(b"png")
+    (library / "voice.wav").write_bytes(b"riff")
+    (library / "clip.mp4").write_bytes(b"mp4")
+    calls = []
+
+    def probe(path):
+        calls.append(os.path.basename(path))
+        return 2.5
+
+    outputs_module._duration_at.cache_clear()
+    monkeypatch.setattr(outputs_module, "media_duration", probe)
+
+    with asset_server(success_script) as client:
+        plain = client.get("/api/assets").json()
+        media = client.get("/api/assets", params={"media": "true"}).json()
+        client.get("/api/assets", params={"media": "true"})
+
+    assert set(plain) == {
+        "workspace",
+        "libraries",
+        "assets",
+        "folders",
+        "shadowed",
+        "total",
+        "shadowed_total",
+    }
+    for entry in plain["assets"]:
+        assert set(entry) == {
+            "name",
+            "reference",
+            "folder",
+            "kind",
+            "size",
+            "mtime",
+            "origin",
+            "writable",
+            "url",
+        }
+    durations = {e["name"]: e.get("duration_seconds") for e in media["assets"]}
+    assert durations == {"iris.png": None, "voice.wav": 2.5, "clip.mp4": 2.5}
+    assert "duration_seconds" not in next(
+        e for e in media["assets"] if e["name"] == "iris.png"
+    )
+    # The memo answers the second media listing; the plain one probed nothing
+    assert sorted(calls) == ["clip.mp4", "voice.wav"]
 
 
 def test_the_asset_listing_names_its_libraries(tmp_path):
@@ -4343,6 +4456,65 @@ class TestDiffusersUpdate:
             assert rejected.status_code == 400
         assert calls == []
 
+    @staticmethod
+    def without_git(monkeypatch):
+        """Overrides tests/conftest.py, which says git works everywhere."""
+        import dw.server.updater
+
+        monkeypatch.setattr(
+            dw.server.updater, "git_usable", lambda platform=None: False
+        )
+
+    @staticmethod
+    def recording_pip(calls):
+        from types import SimpleNamespace
+
+        def run_fn(**kwargs):
+            calls.append(kwargs)
+            return SimpleNamespace(returncode=0, stdout="ok", stderr="")
+
+        return run_fn
+
+    def test_a_short_commit_without_git_is_400_and_starts_nothing(
+        self, tmp_path, monkeypatch
+    ):
+        """Without git diffusers installs from an archive, which names a full
+        hash (#1771, Q5): refused up front, not 202 then failed in the thread."""
+        self.without_git(monkeypatch)
+        calls = []
+        with self.make_client(tmp_path, self.recording_pip(calls)) as client:
+            rejected = client.post(
+                "/api/system/diffusers/update", json={"commit": "abc1234"}
+            )
+            assert rejected.status_code == 400
+            assert "40-character" in rejected.json()["detail"]
+            assert client.get("/api/system/diffusers").json()["status"] != "running"
+        assert calls == []
+
+    def test_a_full_commit_without_git_is_202(self, tmp_path, monkeypatch):
+        self.without_git(monkeypatch)
+        calls = []
+        full = "abcdef0123456789abcdef0123456789abcdef01"
+        with self.make_client(tmp_path, self.recording_pip(calls)) as client:
+            started = client.post("/api/system/diffusers/update", json={"commit": full})
+            assert started.status_code == 202, started.text
+            self.wait_for_update(client, ["succeeded", "failed"])
+        assert calls == [{"commit": full, "revert": False}]
+
+    def test_an_uppercase_full_commit_reaches_the_updater_lowercase(
+        self, tmp_path, monkeypatch
+    ):
+        """The archive path matches lowercase only (#1771, Q10)."""
+        self.without_git(monkeypatch)
+        calls = []
+        full = "ABCDEF0123456789ABCDEF0123456789ABCDEF01"
+        with self.make_client(tmp_path, self.recording_pip(calls)) as client:
+            started = client.post("/api/system/diffusers/update", json={"commit": full})
+            assert started.status_code == 202, started.text
+            assert started.json()["requested_commit"] == full.lower()
+            self.wait_for_update(client, ["succeeded", "failed"])
+        assert calls == [{"commit": full.lower(), "revert": False}]
+
     def test_commit_and_revert_together_is_rejected(self, tmp_path):
         from types import SimpleNamespace
 
@@ -4372,6 +4544,249 @@ class TestDiffusersUpdate:
             assert body["requested_commit"] is None
             self.wait_for_update(client, ["succeeded", "failed"])
         assert calls == [{"commit": None, "revert": True}]
+
+
+class TestDwLatestLookup:
+    """#1743: GET /api/system/dw through the real latest_version, with only
+    the PyPI fetch stubbed. A slow upstream never makes a second read wait."""
+
+    @staticmethod
+    def make_client(tmp_path):
+        from dw.server.self_update import DwUpdater
+
+        app = create_app(
+            workflow_dir=str(tmp_path),
+            output_dir=str(tmp_path / "outputs"),
+            job_manager=JobManager(
+                str(tmp_path / "outputs"),
+                worker_manager=ScriptedWorkerManager(success_script),
+                history_path=str(tmp_path / "jobs.sqlite"),
+            ),
+            dw_updater=DwUpdater(run_fn=lambda: None, exit_fn=lambda c: None, delay=0),
+            managed=True,
+        )
+        return TestClient(app, base_url="http://localhost")
+
+    @pytest.fixture(autouse=True)
+    def fresh_cache(self):
+        from dw.server import self_update
+
+        self_update.forget_latest()
+        yield
+        self_update.forget_latest()
+
+    def test_a_second_read_does_not_wait_on_a_blocked_fetch(
+        self, tmp_path, monkeypatch
+    ):
+        import threading
+        import time
+
+        from dw.server import self_update
+
+        entered, release = threading.Event(), threading.Event()
+        calls = []
+
+        def fetch(url, timeout):
+            calls.append(url)
+            if len(calls) == 1:
+                entered.set()
+                release.wait(10)
+            return {"info": {"version": "7.0.0"}}
+
+        monkeypatch.setattr(self_update, "_fetch_pypi", fetch)
+        responses = {}
+        with self.make_client(tmp_path) as client:
+            first = threading.Thread(
+                target=lambda: responses.update(first=client.get("/api/system/dw"))
+            )
+            first.start()
+            try:
+                assert entered.wait(5)
+                started = time.monotonic()
+                second = client.get("/api/system/dw")
+                elapsed = time.monotonic() - started
+            finally:
+                release.set()
+                first.join(5)
+        assert second.status_code == 200 and elapsed < 1
+        assert second.json()["latest"] == "7.0.0"
+        assert responses["first"].status_code == 200
+        assert responses["first"].json()["latest"] == "7.0.0"
+
+    def test_offline_answers_latest_null(self, tmp_path, monkeypatch):
+        from dw.server import self_update
+
+        def offline(url, timeout):
+            raise OSError("offline")
+
+        monkeypatch.setattr(self_update, "_fetch_pypi", offline)
+        with self.make_client(tmp_path) as client:
+            r = client.get("/api/system/dw")
+        assert r.status_code == 200
+        body = r.json()
+        assert body["latest"] is None and body["version"]
+        assert body["newer"] is None
+        assert body["status"] == "idle"
+
+    def test_an_unparseable_latest_answers_newer_null(self, tmp_path, monkeypatch):
+        from dw.server import self_update
+
+        monkeypatch.setattr(
+            self_update,
+            "_fetch_pypi",
+            lambda url, timeout: {"info": {"version": "not a version"}},
+        )
+        with self.make_client(tmp_path) as client:
+            body = client.get("/api/system/dw").json()
+        assert body["latest"] == "not a version"
+        assert body["newer"] is None
+
+
+class TestDwNewer:
+    """#1770: `newer` is a PEP 440 compare of latest against the installed
+    version, not a string compare."""
+
+    @pytest.mark.parametrize(
+        "latest, installed, expected",
+        [
+            ("0.10.0", "0.9.0", True),
+            ("0.9.0", "0.10.0", False),
+            ("1.0.0", "1.0.0", False),
+            ("1.0.0rc1", "1.0.0", False),
+            ("1.0.0", "1.0.0rc1", True),
+            (None, "1.0.0", None),
+            ("garbage!", "1.0.0", None),
+            ("1.0.0", "garbage!", None),
+        ],
+    )
+    def test_is_newer(self, latest, installed, expected):
+        from dw.server.routes.system import _is_newer
+
+        assert _is_newer(latest, installed) is expected
+
+    def test_the_route_compares_against_the_installed_version(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr("dw.server.routes.system.__version__", "0.10.0")
+        monkeypatch.setattr("dw.server.routes.system.latest_version", lambda: "0.9.0")
+        with TestDwLatestLookup.make_client(tmp_path) as client:
+            body = client.get("/api/system/dw").json()
+        assert body["version"] == "0.10.0" and body["latest"] == "0.9.0"
+        assert body["newer"] is False
+
+
+class TestDwUpdate:
+    """The Update dw routes: managed servers update themselves, an unmanaged
+    one is told the install command. The exit is injected, so nothing stops."""
+
+    @pytest.fixture(autouse=True)
+    def offline(self, monkeypatch):
+        # No route test reaches pypi.org
+        monkeypatch.setattr("dw.server.routes.system.latest_version", lambda: "9.9.9")
+
+    def make_client(self, tmp_path, managed, busy=False, run_fn=lambda: None):
+        from dw.server.self_update import DwUpdater
+
+        manager = JobManager(
+            str(tmp_path / "outputs"),
+            worker_manager=ScriptedWorkerManager(success_script),
+            history_path=str(tmp_path / "jobs.sqlite"),
+        )
+        manager.is_busy = lambda: busy
+        self.exit_codes = []
+        app = create_app(
+            workflow_dir=str(tmp_path),
+            output_dir=str(tmp_path / "outputs"),
+            job_manager=manager,
+            dw_updater=DwUpdater(
+                run_fn=run_fn, exit_fn=self.exit_codes.append, delay=0
+            ),
+            managed=managed,
+        )
+        return TestClient(app, base_url="http://localhost")
+
+    def test_state_reports_version_command_and_managed(self, tmp_path, monkeypatch):
+        with self.make_client(tmp_path, managed=True) as client:
+            state = client.get("/api/system/dw").json()
+        assert state["latest"] == "9.9.9" and state["managed"] is True
+        assert state["newer"] is True
+        assert state["status"] == "idle" and "bootstrap" in state["command"]
+        assert state["version"]
+
+    def test_an_unmanaged_server_refuses_and_returns_the_command(self, tmp_path):
+        with self.make_client(tmp_path, managed=False) as client:
+            r = client.post("/api/system/dw/update")
+        assert r.status_code == 409
+        assert "bootstrap" in r.json()["detail"]
+        assert self.exit_codes == []
+
+    def test_a_queued_job_refuses_the_update(self, tmp_path):
+        with self.make_client(tmp_path, managed=True, busy=True) as client:
+            r = client.post("/api/system/dw/update")
+        assert r.status_code == 409
+        assert "running or queued" in r.json()["detail"]
+
+    def test_a_managed_update_runs_then_asks_for_a_restart(self, tmp_path):
+        with self.make_client(tmp_path, managed=True) as client:
+            r = client.post("/api/system/dw/update")
+            assert r.status_code == 202
+            assert r.json()["newer"] is True
+            deadline = time.time() + 5
+            while not self.exit_codes and time.time() < deadline:
+                time.sleep(0.02)
+            state = client.get("/api/system/dw").json()
+        assert self.exit_codes == [75]
+        assert state["status"] == "succeeded"
+
+    def test_a_job_submitted_during_the_update_is_refused(self, tmp_path):
+        import threading
+
+        gate = threading.Event()
+        with self.make_client(
+            tmp_path, managed=True, run_fn=lambda: gate.wait(5)
+        ) as client:
+            assert client.post("/api/system/dw/update").status_code == 202
+            r = client.post("/api/jobs", json={"workflow": valid_workflow()})
+            gate.set()
+        assert r.status_code == 409
+        assert "updating" in r.json()["detail"]
+
+    def test_the_restart_is_withheld_when_a_job_is_running(self, tmp_path):
+        with self.make_client(tmp_path, managed=True) as client:
+            app_busy = {"v": True}
+            client.app.state.dw_updater.is_busy = lambda: app_busy["v"]
+            assert client.post("/api/system/dw/update").status_code == 202
+            deadline = time.time() + 5
+            state = {}
+            while time.time() < deadline:
+                state = client.get("/api/system/dw").json()
+                if state["status"] != "running":
+                    break
+                time.sleep(0.02)
+        assert self.exit_codes == []
+        assert state["status"] == "failed"
+        assert state["error"] == "a job is running; restart dw-serve when it finishes"
+
+    def test_the_two_updaters_refuse_each_other(self, tmp_path):
+        import threading
+
+        gate = threading.Event()
+        with self.make_client(
+            tmp_path, managed=True, run_fn=lambda: gate.wait(5)
+        ) as client:
+            assert client.post("/api/system/dw/update").status_code == 202
+            r = client.post("/api/system/diffusers/update")
+            gate.set()
+        assert r.status_code == 409 and "dw update" in r.json()["detail"]
+
+        class Running:
+            def status(self):
+                return {"status": "running"}
+
+        with self.make_client(tmp_path, managed=True) as client:
+            client.app.state.updater = Running()
+            r = client.post("/api/system/dw/update")
+        assert r.status_code == 409 and "diffusers update" in r.json()["detail"]
 
 
 class TestPromptLibrary:
@@ -4777,6 +5192,22 @@ def test_event_log_pages_with_after_and_limit(server):
         ).json()
         assert rest["events"][0]["seq"] == 2
         assert rest["truncated"] is False
+
+
+def test_event_log_reads_the_same_as_journal(server):
+    """The web UI's name for the read, which content blockers let by (#1731)"""
+    with server(success_script) as client:
+        job_id = client.post("/api/jobs", json={"workflow": valid_workflow()}).json()[
+            "id"
+        ]
+        wait_for_status(client, job_id, TERMINAL_STATES)
+        query = "?after=0&limit=2"
+        journal = client.get(f"/api/jobs/{job_id}/journal{query}")
+        assert journal.status_code == 200
+        assert (
+            journal.json() == client.get(f"/api/jobs/{job_id}/event-log{query}").json()
+        )
+        assert client.get("/api/jobs/nope/journal").status_code == 404
 
 
 def test_event_log_filters_by_kinds(server):
@@ -5583,7 +6014,9 @@ class TestValidatePlan:
             ).json()
         assert result["valid"] is False
         assert result["plan"]["downloads_required"][0]["not_found"] is True
-        assert [e["path"] for e in result["errors"]] == ["model_name"]
+        assert [e["path"] for e in result["errors"]] == [
+            "steps[0].pipeline.from_pretrained_arguments.model_name"
+        ]
         assert "'m'" in result["error"]
 
     def test_the_estimate_quotes_this_box_s_own_history(self, server, monkeypatch):
@@ -7079,3 +7512,18 @@ def test_unrealized_job_workflow_folds_the_chosen_preset(server):
 
     assert body["realized"] is False
     assert body["definition"]["variables"]["steps"] == 4
+
+
+def test_an_unknown_workspace_is_a_named_404(server, tmp_path):
+    from dw.workspace import Workspace
+
+    with server(success_script) as client:
+        (tmp_path / "ws").mkdir()
+        client.app.state.workspace_root = Workspace(str(tmp_path / "ws"), "flag")
+        response = client.get("/api/jobs", params={"workspace": "ghost"})
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == {
+            "code": "no_workspace",
+            "message": "No such workspace: ghost",
+        }

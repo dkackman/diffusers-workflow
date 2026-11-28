@@ -98,14 +98,17 @@ from .step_value_checks import (
 )
 from .task_domains import task_argument_errors
 from .trust import pipeline_remote_code_errors, task_remote_code_errors
+from .type_helpers import one_import_at_a_time
 from .type_references import (
     component_name_errors,
     component_type_errors,
     unbraced_type_warnings,
 )
 from .presets import preset_errors
+from .plan_pricing import first_at_shape_errors
 from .variable_constraints import (
     ConstraintReferenceError,
+    composed_constraint_errors,
     constraint_errors,
     constraint_reference_errors,
     constraint_warnings,
@@ -275,6 +278,7 @@ def _internal(check, error, severity):
     return Finding(severity, INTERNAL, None, message)
 
 
+@one_import_at_a_time
 def run_checks(context, checks, severity, *, loud=True):
     """Every check's findings, in registry order. A check that raises is
     logged with its traceback and becomes one `internal` finding of the
@@ -514,7 +518,9 @@ ERROR_CHECKS = [
     # (dw/task_domains.py, #139, #140, #494)
     Check(
         "task_argument_domains",
-        lambda c: task_argument_errors(c.expanded, c.source_indices),
+        lambda c: task_argument_errors(
+            c.expanded, c.source_indices, written=c.definition
+        ),
     ),
     # A dissolve_videos overlap wider than a statically-resolvable input's
     # real frame count (dw/dissolve_frame_errors.py, #400)
@@ -657,6 +663,7 @@ ERROR_CHECKS = [
     # A `presets` block naming nothing declared, or a selector value that
     # is no bundle (dw/presets.py)
     Check("presets", lambda c: preset_errors(c.definition, c.arguments)),
+    Check("first_at_shape", lambda c: first_at_shape_errors(c.definition)),
     # An 'attn_processor_type' whose Hub kernel this machine has no build
     # variant for (dw/kernel_availability.py, #178)
     Check(
@@ -668,7 +675,7 @@ ERROR_CHECKS = [
     Check(
         "sub_workflows",
         lambda c: sub_workflow_errors(
-            c.workflow, c.expanded, c.source_indices, list(c.composing)
+            c.workflow, c.expanded, c.source_indices, list(c.composing), c.supplied
         ),
     ),
 ]
@@ -898,6 +905,7 @@ def workflow_context(
     )
 
 
+@one_import_at_a_time
 def workflow_errors(workflow, arguments=None, composing=None, context=None):
     """Every schema violation in the definition, as [{path, message}];
     empty when it validates. `arguments` are the caller's, so a
@@ -1032,10 +1040,12 @@ def undeclared_variable_errors(workflow, arguments=None):
     ]
 
 
-def sub_workflow_errors(workflow, expanded, source_indices=None, composing=None):
+def sub_workflow_errors(
+    workflow, expanded, source_indices=None, composing=None, supplied=()
+):
     """Every sub-workflow step whose `path` names nothing this server can
-    reach, composes a workflow already on the chain, or resolves to a
-    workflow that does not itself validate.
+    reach, composes a workflow already on the chain, resolves to a workflow
+    that does not itself validate, or passes it a value its rules refuse.
 
     `composing` is the resolved path of every workflow above this one,
     which is what makes a cycle an error here rather than a recursion
@@ -1083,4 +1093,5 @@ def sub_workflow_errors(workflow, expanded, source_indices=None, composing=None)
                     "message": f"Sub-workflow '{path}': {error['message']}",
                 }
             )
+        composed_constraint_errors(errors, workflow, source, child, reference, supplied)
     return errors

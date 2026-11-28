@@ -578,3 +578,73 @@ class TestReviewFixes:
         (tmp_path / REQUESTS_FILE_NAME).mkdir()
         error = refused(tmp_path, plan(), code="ledger_unreadable")
         assert str(tmp_path) not in str(error)
+
+
+class TestAcceptWithPlanEdit:
+    """An `accepted` sent in the write that edits the plan is not recorded as
+    current, and the reply says so per item (#1616)."""
+
+    def _first(self, tmp_path):
+        write(
+            tmp_path,
+            plan(items=[item("a", arguments={"x": 1})]),
+            linked_jobs=links("a"),
+        )
+
+    def test_same_write_accept_warns(self, tmp_path):
+        self._first(tmp_path)
+        view = write(
+            tmp_path,
+            plan(
+                revision=1,
+                items=[
+                    item(
+                        "a",
+                        arguments={"x": 2},
+                        accepted={"job": "job-a"},
+                    )
+                ],
+            ),
+            linked_jobs=links("a"),
+        )
+        assert len(view["warnings"]) == 1
+        assert "'a'" in view["warnings"][0] and "separate" in view["warnings"][0]
+
+    def test_a_plain_write_has_no_warnings(self, tmp_path):
+        self._first(tmp_path)
+        view = write(
+            tmp_path,
+            plan(revision=1, items=[item("a", arguments={"x": 1})]),
+            linked_jobs=links("a"),
+        )
+        assert "warnings" not in view
+
+
+def test_history_names_the_items_each_write_changed(tmp_path):
+    write(tmp_path, plan())
+    reseeded = item("a", arguments={"seed": 2})
+    write(tmp_path, plan(1, [reseeded, item("b", ["a"])], why="reseed"))
+    write(
+        tmp_path,
+        plan(2, [reseeded, item("b", dropped=True), item("c")], why="drop b"),
+        by="user",
+    )
+    write(tmp_path, plan(3, [reseeded, item("c", title="end")], why="rename"))
+    write(tmp_path, plan(4, [reseeded, item("c", title="end")], why="nothing"))
+    history = ledger.get_request(str(tmp_path), "cats")["history"]
+    assert [entry.get("changed") for entry in history] == [
+        None,  # the first write: nothing diffs against it
+        {"a": ["arguments"]},
+        {"b": ["dropped"], "c": ["added"]},  # b: unrun, so deleted
+        {"c": ["renamed"]},
+        None,
+    ]
+
+
+def test_only_the_newest_history_entries_keep_what_changed(tmp_path):
+    write(tmp_path, plan())
+    for n in range(1, ledger.MAX_CHANGED_HISTORY + 4):
+        write(tmp_path, plan(n, [item("a", title=f"take {n}"), item("b", ["a"])]))
+    history = ledger.get_request(str(tmp_path), "cats")["history"]
+    kept = [entry["revision"] for entry in history if "changed" in entry]
+    assert kept == [e["revision"] for e in history][-ledger.MAX_CHANGED_HISTORY :]

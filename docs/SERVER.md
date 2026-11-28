@@ -28,6 +28,68 @@ server uses, and in what order they are resolved, is in
 [WORKSPACES.md](WORKSPACES.md). Running it for other machines is
 [REMOTE.md](REMOTE.md); in a container, [DOCKER.md](DOCKER.md).
 
+The server gzips a response when the client sends `Accept-Encoding: gzip`
+and the body is at least 1 KB, except `/mcp` and what is already compressed
+or must stream (event streams, images, video, audio, zips, a `206` range).
+The body decodes to the same bytes. The web UI's `/assets/*` files carry
+content hashes and are cached as immutable for a year; `index.html` is
+`no-cache`, so a reload after an upgrade fetches the new build.
+
+## The service dw setup installs
+
+On an installed copy ([INSTALL.md](INSTALL.md)), `dw setup` runs the server as a
+per-user service that starts at login:
+`dw-serve --host 127.0.0.1 --port 8765 --mcp --managed`, from the venv of the
+`dw` that ran setup, in the install root as its working directory (so the
+workspace is never your home by accident: [WORKSPACES.md](WORKSPACES.md#an-installed-copy)).
+It binds loopback with no token, as a plain `dw-serve` does. With no
+`--examples-dir` it offers the example catalog the package carries. A re-run
+of `dw setup` rewrites the service and restarts it.
+
+| | macOS | Linux | Windows |
+| --- | --- | --- | --- |
+| Definition | launchd agent `~/Library/LaunchAgents/com.github.dkackman.dw-serve.plist` | systemd user unit `~/.config/systemd/user/dw-serve.service` | scheduled task `dw-serve`, at logon |
+| Restarts | always (`KeepAlive`) | always (`Restart=always`, after 5 s) | on a non-zero exit, 3 times a minute apart, per login |
+| Logs | `~/Library/Logs/diffusers-workflow/dw-serve.log`, `dw-serve.err.log` | `journalctl --user -u dw-serve` | none kept; run `dw-serve` by hand to see an error |
+| Restart | `launchctl kickstart -k gui/$(id -u)/com.github.dkackman.dw-serve` | `systemctl --user restart dw-serve` | `schtasks /End /TN dw-serve`, then `schtasks /Run /TN dw-serve` |
+| Stop | `launchctl bootout gui/$(id -u)/com.github.dkackman.dw-serve` | `systemctl --user stop dw-serve` | `schtasks /End /TN dw-serve` |
+| Start again | `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.github.dkackman.dw-serve.plist` | `systemctl --user start dw-serve` | `schtasks /Run /TN dw-serve` |
+
+On macOS a killed server comes straight back (`KeepAlive`); `bootout` is the way
+to stop it. It is started again at the next login either way.
+
+**Lingering on Linux.** A user unit stops at logout unless lingering is on for
+your user, which a headless box reached over ssh needs. Setup offers
+`sudo loginctl enable-linger <you>`; `dw setup --status` says whether the server
+stops at logout. `sudo loginctl disable-linger $USER` turns it off.
+
+`dw setup --uninstall` removes the service along with the registrations.
+
+### Update dw
+
+The Server → System page shows the installed dw version (`GET /api/system/dw`)
+in its Software panel. On a
+server setup's service started (`--managed`), when PyPI has a newer release
+(checked at most every ten minutes; the server's `newer` decides, a PEP 440
+compare, so `0.10.0` is newer than `0.9.0` and `1.0.0rc1` older than `1.0.0`;
+when it is `null` no update is offered), an **Update dw** button asks first, then
+(`POST /api/system/dw/update`) upgrades `diffusers-workflow[server,mcp]` in the
+server's venv with torch pinned to the installed build and the recorded torch
+index, moves diffusers to `main`, runs `dw setup --yes --no-open --no-service`
+to refresh the registrations (best effort: a failed refresh is logged and the
+restart still happens, since the new packages are installed), and exits with
+code 75 so the service manager
+restarts the server. The page reconnects when it is back.
+
+The update is refused (409) while a job is running or queued, while a model
+download is active, or while a diffusers update runs. If a job is queued after
+the packages are installed, the restart is withheld so the job is not killed,
+and the status says to restart `dw-serve` when it finishes.
+
+Any other server - a checkout, the `contrib/systemd` unit, a LaunchDaemon,
+Docker - has nobody to restart it, so the page shows the one-liner to run
+instead (the POST answers 409 with the same command).
+
 ## The HTTP API
 
 Everything the web UI and the MCP server do goes through one HTTP API, and a
@@ -49,6 +111,12 @@ use `/docs` on a running server. Neither document declares the bearer token;
 see [Authentication](#authentication). The sections below cover the
 [Jobs API](#jobs-api), the [Introspection API](#introspection-api) and
 [Files and models](#files-and-models) in prose.
+
+For route authors: every POST, PUT, PATCH and DELETE route is
+`@writes(kind, ...)` or `@NO_CHANGE(reason)` (`dw/server/changes.py`), which
+is what moves the change counters the UI's open pages reload from.
+`tests/test_changes.py` fails on a route with neither, and on a declaring
+route with no case.
 
 Each job runs in a persistent GPU worker ([WORKER_GUIDE.md](WORKER_GUIDE.md)):
 models stay loaded between runs, so re-running a workflow with a new prompt
@@ -85,6 +153,8 @@ The server reads these from its environment (e.g. `.env`) and its workers inheri
 | -------- | ------- | ------ |
 | `DW_API_TOKEN` | none | The bearer token, when `--token` is not given ([Authentication](#authentication)) |
 | `DW_WORKSPACE`, `DW_PROMPT_DIR`, `DW_OUTPUT_LAYOUT` | unset | The workspace, prompt library and output layout when no flag names them ([WORKSPACES.md](WORKSPACES.md)) |
+| `DW_DEVICE` | detected | The device when neither `--devices` nor the `devices` setting names one; ahead of the `device` setting and detection ([Choosing the card](#choosing-the-card)) |
+| `DIFFUSERS_HELPER_ROOT` | `~/.diffusers_helper` | Where `settings.json`, the job history (`jobs.sqlite`) and `model-use.json` live |
 | `DW_PUBLIC_URL` | unset | The origin absolute URLs in responses are built from ([REMOTE.md](REMOTE.md#urls-handed-to-a-person)) |
 | `DW_QUANTIZED_CACHE` | off | `1` caches SDNQ on-the-fly-quantized components on disk, so a later cold load skips the quantize. Anything else is off. See [QUANTIZATION.md](QUANTIZATION.md#cached-on-the-fly-dw_quantized_cache) |
 | `DW_QUANTIZED_CACHE_DIR` | `<HF_HOME>/dw-quantized` | Where the cache lives; resolved to an absolute path at start and pinned for the workers |
@@ -95,7 +165,7 @@ The server reads these from its environment (e.g. `.env`) and its workers inheri
 `--devices cuda:1` runs the worker on that card, pinned with
 `CUDA_VISIBLE_DEVICES` (and `DW_DEVICE=cuda`), so inside the worker it is the
 only card visible. A bare `cuda`, or no flag, pins nothing. The `devices`
-setting is the standing form of the flag; the flag wins. A list
+setting in `settings.json` is the standing form of the flag; the flag wins. A list
 (`--devices cuda:0,cuda:1`) runs one worker per card, each running one job at
 a time. Refused at startup: a card named twice, a bare `cuda` in a list, and
 a single card the machine lacks or a list none of whose cards is present -
@@ -120,17 +190,28 @@ it (`#/ws/studio/gallery`), so a link and a reload land where they say; a
 pre-workspace bookmark (`#/gallery`) redirects to the last workspace used.
 Below the workspaces, **Shared** holds what every workspace sees - Prompts,
 the `common` Assets library and the read-only Examples - and **Server**
-holds Models, Schema and Status. The header carries the breadcrumb, a VRAM
+holds Activity, Models, Connect and System. The header carries the breadcrumb, a VRAM
 meter per card with a status popover (workers, queue), the API-token key
 icon, a finish-alert toggle, the theme toggle, and links to these docs and
-`/docs`. `?` lists the keyboard shortcuts.
+`/docs`; the workflow schema is a top-bar icon beside the OpenAPI link
+(`#/server/schema`), not a sidebar row. `?` lists the keyboard shortcuts.
+
+The text filters on Jobs, Gallery, Assets, Prompts and Schema share one rule:
+every word typed must be somewhere in what the page searches, in any order,
+case aside. The Workflows and Examples search matches whole words and ranks
+them instead.
 
 - **Overview** - the workspace at a glance: its note, recent outputs, the
   running and last finished jobs, its workflows (ones with a proof image
   first, and a **New workflow** button), its asset count and disk usage. Each
   panel loads and fails on its own, so a slow gallery does not hold the jobs
   list back and an error shows in place of that panel. **Manage** deletes
-  the workspace (disabled for `default`).
+  the workspace (disabled for `default`). Until **Got it** is pressed in
+  this browser, a first-run card at the top says what dw is and links
+  `templates/text-to-image` (the Examples page, or the Workflows page, when
+  the listing lacks it) and points at **Make a better one** on the finished
+  job's page; storage that throws keeps the dismissal for the
+  session (`ui/src/lib/firstRun.ts`).
 - **Workflows** - every workflow on the workspace's own `--workflow-dir`, as
   cards with the last image it made, its summary, the server's observed run
   time, and `configures` / read-only marks. Shape buttons and trait chips
@@ -146,7 +227,13 @@ icon, a finish-alert toggle, the theme toggle, and links to these docs and
   naming the variables they set, and the fields a bundle sets show the
   chosen bundle's values as placeholders - only the selector is sent, so
   the server applies the bundle itself; in the editor the selector stays
-  a text field with that line and its bundle names), the raw JSON on request, **Edit**, **Duplicate**, **Run** and delete.
+  a text field with that line and its bundle names; a workflow that declares
+  `tier` and composes one `preference:` key lists under the `tier` dropdown
+  what each tier runs on this host, from `GET /api/preferences?key=<k>&resolve=true` -
+  the target, the targets skipped greyed with their reason, or the refusal a
+  tier would give - with the chosen tier marked and no per-tier figure, the run
+  check's being the chosen one's; the run check lists each `plan.preferences`
+  line; `ui/src/lib/preferences.ts`), the raw JSON on request, **Edit**, **Duplicate**, **Run** and delete.
   Under the title, the card's curated figure says whose it is and the
   settings it holds for - "a maintainer's figure: ~3 min · 22 GB VRAM,
   measured on RTX 4090 at num_frames=121" (the card's `cost_drivers`, a list
@@ -198,19 +285,13 @@ icon, a finish-alert toggle, the theme toggle, and links to these docs and
   ![The editor in split view: the variables as a form beside the workflow JSON](img/ui-editor.png)
 
 - **Jobs** - the workspace's queue and run history (history persists in
-  `~/.diffusers_helper/jobs.sqlite`; a job queued or running when the
-  server stopped is listed as `cancelled` with `error` starting
-  `server restart:`, and `rerun_job` resubmits it; `POST
-  /api/jobs/{id}/rerun-restart-batch` reruns every job that one restart closed
-  (the rows of the tombstone's `server_instance`), oldest first - without
-  `acknowledged_cost: true` it answers `would_queue` with each member's
-  estimate and queues nothing, and with it each member is admitted as a single
-  rerun would be and queued with `rerun_of`; a member already rerun, or whose
-  workspace was deleted, is listed in `skipped` with its reason. A job that is
-  not a restart tombstone, or one closed before #1245 recorded the instance, is
-  a 400, and a bound acknowledgement is refused; each server holds a
-  lock under `servers/` beside the database for its life, so a second server
-  sharing the database leaves a live sibling's jobs alone), filterable by status. A failed or cancelled row shows its `reason` on a muted line under the workflow name, cut to one line with the full text on hover. When loaded rows hold restart tombstones (`restart_batch`) that no loaded row's `rerun_of` names, a banner per batch, newest first, says "N jobs were cancelled by a server restart" with a **Rerun…** button (hidden under a status filter that hides cancelled rows). Only the click calls the batch route - the poll never does: its preview lists what would be queued with each estimate and a total, and what is skipped with why; confirming resends with `acknowledged_cost: true`, cancelling queues nothing, and a preview with nothing left to rerun says so and hides that banner for the session (`ui/src/lib/restartBatches.ts`). A waiting job
+  `~/.diffusers_helper/jobs.sqlite`), filterable by status. The list holds
+  every live job and the newest 50 finished ones; **Show older** loads the
+  next 50. The status filter and the search see only what is loaded, and
+  say so ("Searching the newest N of M jobs.") with a **Search all** button
+  that loads the rest (`ui/src/lib/jobsListing.ts`). A job queued or
+  running when the server stopped is listed as `cancelled` with `error`
+  starting `server restart:` ([After a restart](#after-a-restart)). A row's proof comes from the current workspace's gallery, so in the all-workspaces view another workspace's row has no proof slot. A failed or cancelled row shows its `reason` on a muted line under the workflow name, cut to one line with the full text on hover. A restart that cancelled jobs still to rerun gets a banner per batch (`restart_batch`), newest first, saying "N jobs were cancelled by a server restart" with a **Rerun…** button (hidden under a status filter that hides cancelled rows). N is the server's count (`GET /api/jobs/{id}/restart-batch`), so a batch partly beyond the loaded rows is counted whole, and one wholly beyond them is found among the newest 50 cancelled jobs. The size is asked once per batch, and again when the listing shows a new rerun or after the banner's own rerun; if it cannot be read, the banner counts the loaded tombstones no loaded row's `rerun_of` names. Only the click calls the rerun route - the poll never does: its preview lists what would be queued with each estimate and a total, and what is skipped with why; confirming resends with `acknowledged_cost: true`, cancelling queues nothing, and a preview with nothing left to rerun says so and hides that banner for the session (`ui/src/lib/restartBatches.ts`). Waiting jobs lead the list in queue order, the next to run on top; the rest follow newest first. A waiting job
   shows its place in line, can be moved (the place is in the whole queue, so a list narrowed to a workspace or a request asks the server how many jobs are queued rather than counting its own rows), and shows `waiting_for` while held
   (for host RAM, or because every card is busy): the jobs list adds a short reason (`· host RAM` / `· cards busy`) to the queued row with the full text on hover, and the job page's hover matches the hold. The job page also refetches on `queue_wait` and on a live `warning`, and shows a warn-tone stall line (`no event for 4m in loading`) from the latest `phase_stall` until another event arrives. A job's page streams step progress, denoise ticks, the phase
   between them (loading, decoding, saving; a model download shows its bytes and rate), its log, and its results as they
@@ -220,7 +301,12 @@ icon, a finish-alert toggle, the theme toggle, and links to these docs and
   variable with this run's values as placeholders; only the fields that differ
   are sent as the rerun's `arguments`), one button per other value of each
   `presets` selector the run declares (read from the workflow file as it is now;
-  an inline workflow has none), and **Export** (gathers the run into the workspace's `exports/` with
+  an inline workflow has none), **Make a better one** on a succeeded
+  `templates/text-to-image` job (opens `templates/preferred/text-to-image`
+  filled in with the job's prompt and seed, and no size or tier, so the
+  tier's size and the server's default tier apply; nothing is queued until
+  Run, so the run check shows any download first; `ui/src/lib/job/betterOne.ts`),
+  and **Export** (gathers the run into the workspace's `exports/` with
   `POST /api/jobs/{id}/export` and downloads the zip - the same bundle as
   MCP's `export_job`; replacing an existing export asks first). An `.otioz`
   among the results is drawn as a timeline strip (clips sized by duration, gaps
@@ -282,11 +368,16 @@ icon, a finish-alert toggle, the theme toggle, and links to these docs and
 - **Requests** - the workspace's requests ledger
   ([WORKSPACES.md](WORKSPACES.md#requests)): what was asked of an agent, as
   the plan it wrote. The list is one row a request - up to three thumbnails
-  of its latest results, the title, one line that is the first of *failed*,
-  *running*, *queued*, *idle* and *all done, still open*, a bar of its items
+  of its latest results, the title, one line that is the sentence the
+  request's page leads its needs with ("Needs you: 1 waiting for your OK, 2
+  ready to run.") or, with nothing for you, the first of *running*, *queued*,
+  *n planned, nothing running*, *all done, still open* and *nothing planned
+  yet* (a server older than the `needs` the list asks for gives the
+  status line, failed first), a bar of its items
   with done of those in the plan, minutes spent (measured, so no `~`) and
-  left (estimated), and when it was last written. Requests with something
-  for you to do come first, then those with a job in flight; closed ones
+  left (estimated), the notes waiting for the agent, and when it was last
+  written. Requests with items waiting for your OK come first, then those
+  with something else for you to do, then those with a job in flight; closed ones
   are hidden until the filter is set to **all** (`?show=all`).
 
   A request's page leads with where it stands in a sentence ("Rendering
@@ -306,7 +397,9 @@ icon, a finish-alert toggle, the theme toggle, and links to these docs and
   the plan on a wide window and fold under it on a narrow one.
 
   You edit the plan from its rows. Under each good take, **Accept** makes it
-  the item's result (**Accepted** pressed again clears the choice). The grip
+  the item's result and, once that is saved, stars the take's file
+  (**Accepted** pressed again clears the choice; its Undo takes back the
+  acceptance only, the star stays). The grip
   at the start of a row reorders it - drag it, or focus it and press
   ArrowUp/ArrowDown, Home or End; the order is written once, shortly after
   the last move. A row's **more actions** menu has the same four moves, a
@@ -317,6 +410,17 @@ icon, a finish-alert toggle, the theme toggle, and links to these docs and
   from them), nothing was run for it (the ledger deletes it outright, and
   the page can restore it only until you leave), or its job is queued or
   running (the drop does not cancel it).
+
+  **Closing is yours.** An agent cannot close a request; it proposes the
+  close, and the page shows a banner under the header: "The agent proposes
+  to mark this done: <reason>" ("abandon this" for an abandon), with
+  **Close** and **Keep open**. Close writes the proposed state as the
+  request's menu does (with the same Undo), which settles the proposal as
+  accepted. Keep open opens one optional line (up to 200 characters, Esc
+  cancels) for the agent, then declines the proposal with it; the page
+  then says "You kept this open: <note>" until the agent proposes again.
+  A request with a proposal waiting carries a **close proposed** tag on its
+  row in the Requests list and on the Overview.
 
   **Notes for the agent** go on the request or on an item (each up to 4000
   characters; Ctrl+Enter saves, Esc sets the draft aside, and an unsaved
@@ -347,32 +451,49 @@ icon, a finish-alert toggle, the theme toggle, and links to these docs and
   When the agent holds items for your review, a banner says how many are
   held, counts down to the deadline, and says whether an agent session is
   listening ([the notes channel](MCP.md#the-notes-channel)); with none, it
-  says nothing will run at the deadline. A note you leave redirects the hold,
-  and the banner then says the agent will revise. **Run now…** opens the
-  priced dialog below; the page never starts a held item itself.
+  says nothing will run at the deadline. A note you leave on the request
+  redirects every hold, and one on an item redirects only that item's; the
+  note box warns before you save how many held items it stops from starting
+  on their own. The banner then says so, and whether the agent is
+  connected to read the note. **Run now…** is offered in every state but due
+  with the agent connected; it opens the priced dialog below, and the page
+  never starts a held item itself.
 
   The page queues jobs only when you ask, and only after pricing them.
-  **Run {n} ready…** in the header takes every ready item; a ready row has
-  **Run…**, a failed or cancelled one whose dependencies are done **Run
-  again…**, and a done row's menu **Run another take…**. Each opens a dialog
-  that validates every item first (the spend button stays disabled until
-  each has its quote) and shows, per item, its workflow, the quote with what
-  it rests on, what the step cache would serve and what must be downloaded,
-  the plan's own estimate when the quote is more than a quarter off it, and
-  a warning when every step is cached - such a run reproduces the last take
-  rather than making a new one. **Will not run** lists the other items with
-  the reason each is left out (waits on another, no stored workflow, already
-  queued, would be refused), and **Afterwards** says which items become
-  ready once these finish - the page never starts them for you. On **Run
-  {n}** each item is submitted in plan order, linked to its item and with
-  the quoted plan as its cost acknowledgement; a row reads *queued* only
-  once the server has queued it, a price that moved since the quote is
-  re-priced on its row with **Run at this price**, and a refusal (the
-  request was closed, the item dropped) is said on its row.
+  **Run {n}…** in the header (*Run what can run now*) takes every ready
+  item, ticked, and offers each failed item that can run again (its
+  dependencies done, a stored workflow) unticked under *Failed before. Tick
+  one to run it again.*; the button shows whenever the dialog would offer
+  anything, so a request with only failed items has it, and {n} counts every
+  item offered, ticked or not; a ready row has **Run…**, a failed or cancelled one
+  whose dependencies are done **Run again…**, and a done row's menu **Run
+  another take…**. Each opens a dialog that validates every item first (the
+  spend button stays disabled until each has its quote) and shows, per
+  item, its workflow, the quote with what it rests on (*No time estimate
+  for this workflow.* when there is no figure, the engine's reason behind
+  *Why there's no estimate*), what the step cache would serve and what must
+  be downloaded, a gated or missing model in the workflow page's words (the
+  row stays tickable), the plan's own estimate when the quote is more than
+  a quarter off it, and a warning when every step is cached - such a run
+  reproduces the last take rather than making a new one. **Will not run**
+  lists the other items with the reason each is left out (waits on another,
+  no stored workflow, already queued, or the workflow page's refusal and
+  *Ask the agent to fix the item's workflow or arguments.*, the engine's
+  messages behind *Engine detail*), and **Afterwards** says which items
+  become ready once these finish - the page never starts them for you. On
+  **Run {n} job(s)** each ticked item is submitted in plan order, linked to
+  its item with its stored arguments as the ledger holds them and the
+  quoted plan as its cost acknowledgement; a row reads *queued* only once
+  the server has queued it, a price that moved since the quote is re-priced
+  on its row with **Run at this price**, and a refusal (the request was
+  closed, the item dropped) is said on its row.
 
   The header's **more actions** menu marks the request **done**, **abandons**
   or **reopens** it - nothing can be run on a closed request - and deletes a
-  closed one from the ledger after a confirm (its jobs and outputs stay).
+  closed one from the ledger after a confirm (its jobs and outputs stay). A
+  closed request shows its plan read-only: no grips, Accept, row actions or
+  note boxes, saved notes still readable, and a line above the plan with a
+  **Reopen** button that writes the same state change as the menu's.
 
   The agent may rewrite the plan while you edit it. The page never sends
   back a plan it read earlier: it reads the request again and makes your
@@ -385,6 +506,15 @@ icon, a finish-alert toggle, the theme toggle, and links to these docs and
   you to copy. The page refreshes itself while the request is open,
   announces what changed to a screen reader, and keeps the plan it has, with
   its age and a **Retry**, when a refresh fails.
+
+  The list pages (Requests, Gallery, Assets, Prompts, Workflows, the
+  overview and Compare) show a write they did not make - an agent over MCP,
+  `dw.run`, a job finishing - within about five seconds, from the
+  workspace's change feed (`GET /api/workspaces/{name}/changes`, below).
+  That reload is quiet: no spinner, the rows stay where they are, picks and
+  an open selection are kept, a note you are typing is never replaced, and a
+  reload that fails keeps what is on screen. The Jobs page polls on its own
+  every 3 s while the tab is visible.
 
 - **Gallery** - everything in the workspace's output directory
   (`<workflow>/<run id>/`, see [WORKSPACES.md](WORKSPACES.md#runs)), grouped
@@ -445,34 +575,89 @@ icon, a finish-alert toggle, the theme toggle, and links to these docs and
   `last_job_use` is `null` - a copy or backup bumps it and a noatime or
   relatime disk may never move it. Deleting a repo forgets its
   `last_job_use`. Download a repo by id with live progress (cancellable; partial files resume on retry), and delete
-  one to free disk (refused while a job runs). It also shows the installed
-  diffusers version (with its commit for a git install) and **Update from
-  GitHub** installs HEAD - new pipelines usually land there before a PyPI
-  release. Refused while a job is running or queued; on success the idle
-  worker restarts so the next job imports the new version. Pinning a commit
-  or reverting is the API's (`POST /api/system/diffusers/update`, below).
+  one to free disk (refused while a job is running or queued).
 
   ![The model manager: each cached repo with its size, file count and last use](img/ui-models.png)
 
+- **Preferences** (Server › Models › Preferences, `#/server/models/preferences`;
+  Models is a two-tab page, Preferences first, then Downloaded, the hub
+  cache above) - the `preference:` ladders, each answering what runs on this
+  machine. One card per key shows its tiers (`draft`, `standard`, `best`):
+  the model each tier picks with **ready**, or "downloads N GB before its
+  first job" (a link to Downloaded; there is no download button here), or
+  "Nothing fits this machine" with the reason. Models passed over are struck
+  through with a plain reason, and the ones after the pick read "fallback,
+  not checked here". It comes from
+  `GET /api/preferences?resolve=true&full=true`, which also carries each
+  key's `used_by` workflows and `contract`. A `shipped` or `changed on this
+  server` badge says where the ladder comes from. **Requests that don't name
+  a tier run at** is a selector that writes `PUT /api/preferences`.
+  **Edit** opens one key (one edit open at a time) as a chain editor: each
+  model a chip, in the order tried; drag a chip, press Alt+Left or
+  Alt+Right on it, use its arrows, or remove it with the x; **+ add** picks
+  from the catalog, optionally **Only on these devices**. After 300 ms the
+  unsaved ladder is dry-run (`POST /api/preferences/{key}/check`, below) and
+  each chip shows its state. The footer reads "Unsaved changes - Jobs already
+  queued keep the model they were given" with **Discard** and **Save**
+  (`PUT /api/preferences/{key}` with the key's etag as `If-Match`; a tier
+  emptied reads "No models: requests at this tier are refused" and cannot
+  be saved). **Reset to shipped** (`DELETE`) appears only on a server key.
+  **New preference** checks the name as the server would (a letter or `_`,
+  then letters, numbers, `_` and `-`) before adding an unsaved card. A 422
+  shows the server's refusal beside the key; a 412 (someone else wrote the
+  key, or the default tier, since the page read it) offers **Reload**, which
+  drops the edit for the server's copy, or **Overwrite**, which writes it
+  again over that copy.
 - **Schema** (Server) - the workflow JSON schema the server validates
   against, as a browsable tree: the root and every definition, with types,
   required markers, defaults, enums and descriptions. `$ref` labels jump to
   their definition; a filter narrows the list.
-- **Status** (Server) - what this server is and how to reach it: workers per
-  card (with its pid), per-card memory (free and reserved where the backend
-  reports them), a **Runtime** panel (Python, torch, CUDA, driver and package
-  versions, with a copy button), bind address and LAN addresses, whether a token is required, whether
-  `/mcp` is mounted, a **Connect from another machine** panel with the
-  browser URL and the `claude mcp add` line for a chosen address, the
-  resolved directories, and the Caches panel (below) - then the queue and
-  history across every workspace, with a workspace filter. A request filter
-  there (`req=`) is read in one workspace - the one picked, else the current
-  one, which the picker then shows - because a request id names a request
-  inside a workspace; picking every workspace drops the filter. On either
-  jobs list a filter the server refuses (a `req` that is not a request id)
-  shows the server's message over no rows.
+- **Activity** (Server, `#/server/activity`) - what the server is doing now:
+  health (workers per card with its pid, per-card memory where the backend
+  reports it), the downloads in progress, a line while an update is in
+  flight, then the queue and history across every workspace, with a workspace
+  filter. A request filter there (`req=`) is read in one workspace - the one
+  picked, else the current one, which the picker then shows - because a
+  request id names a request inside a workspace; picking every workspace
+  drops the filter. On either jobs list a filter the server refuses (a `req`
+  that is not a request id) shows the server's message over no rows.
+- **Connect** (Server, `#/server/connect`) - how to reach this server: bind
+  address and LAN addresses, whether a token is required, whether `/mcp` is
+  mounted, and the **Connect from another machine** panel with the browser
+  URL and the `claude mcp add` line (its token header only when a token is
+  required) for a chosen address (on a loopback bind: built from the page's
+  own address when it was reached through a reverse proxy or a tunnel, with
+  no rebind advice, only to keep the bind it has; read on the box itself -
+  which a plain `ssh -L` to `localhost` also looks like - the command that
+  restarts it bound to the network, with a token, in their place, and
+  `ssh -L` named as the safer way).
+- **System** (Server, `#/server/system`) - the **Runtime** panel (Python,
+  torch, CUDA, driver and package versions, with a copy button), the
+  resolved directories, **Software** (the dw and diffusers updates) and the
+  Caches panel (below). Software shows the installed diffusers version (with
+  its commit for a git install) and **Update from GitHub** installs HEAD -
+  new pipelines usually land there before a PyPI release. Refused while a job
+  is running or queued; on success the idle worker restarts so the next job
+  imports the new version. Pinning a commit or reverting is the API's
+  (`POST /api/system/diffusers/update`, below). Without git (an installed
+  copy) it installs the GitHub archive of `main`'s commit. Beside it, the dw
+  version, with **Update dw** on an installed copy ([Update dw](#update-dw)).
 
-  ![The Status page: host, version, a worker per RTX 3090 with its memory, the queue, and the bind address](img/ui-status-dark.png)
+  ![The Activity page: host, version, a worker per RTX 3090 with its memory, and the queue](img/ui-status-dark.png)
+
+The old `#/server/status`, `#/server/preferences`, `#/jobs`, `#/server` and
+`#/models` links redirect to these pages, keeping their query.
+
+The System page's Caches panel lists dw's disk caches (`GET /api/caches`:
+size, files, last used, the volume's free space; the quantized cache expands
+into a table of its entries, each with a delete button) with a Clear button
+per cache that asks first, quoting what clearing costs, and shows the
+server's refusal while a job is running or queued:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/ui-caches-dark.png">
+  <img alt="The Caches panel: the inductor, triton and quantized caches with size, file count, last use and free disk, each with a clear button" src="img/ui-caches.png">
+</picture>
 
 ## Workspaces
 
@@ -487,32 +672,22 @@ namespace, not a security boundary: the API token is all-or-nothing. The
 layout, the reserved names and how each client picks one are in
 [WORKSPACES.md](WORKSPACES.md#several-workspaces-on-one-server).
 
-The Status page's Caches panel lists dw's disk caches (`GET /api/caches`:
-size, files, last used, the volume's free space; the quantized cache expands
-into a table of its entries, each with a delete button) with a Clear button
-per cache that asks first, quoting what clearing costs, and shows the
-server's refusal when a job is running:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/ui-caches-dark.png">
-  <img alt="The Caches panel: the inductor, triton and quantized caches with size, file count, last use and free disk, each with a clear button" src="img/ui-caches.png">
-</picture>
-
 ## Jobs API
 
 | Route | What it does |
 | --- | --- |
-| `POST /api/jobs` | Queue a run: `{"workflow_path": ...}` or an inline `{"workflow": {...}, "base_dir": ...}`, plus `arguments` for variable overrides. `workflow_path` accepts a stored workflow name as listed by `/api/workflows` (with or without `.json`, nested names included), or a relative/absolute path that still resolves under `--workflow-dir` - confined the same way the `/api/workflows` CRUD routes are; a path that names a real file outside that directory is rejected with 400, not opened. Answers with argument warnings from signature checking. Takes an optional `acknowledged_cost`: `true` is recorded as `acknowledged: boolean`; the object `{fingerprint, minutes, downloads}` from a validate answer's `plan` is `bound` - the server re-plans the run for the arguments given and answers **409** when the fingerprint differs or a repo in `downloads_required` (pipeline `model_name`s and the repos task steps fetch) is not in `downloads` (a download that has since vanished is not a refusal); the body is `{"detail": {message, reason: "fingerprint" \| "downloads" \| "unplannable", acknowledged, plan, acknowledge}}` with the current plan, so the caller re-quotes from it, and `acknowledge` - the `{fingerprint, minutes, downloads}` to resend - whenever there is a plan. A `null` in `downloads` (a URL with no repo) is ignored. The validate `plan` sent unedited is bound too: when `downloads` is absent, its `downloads_required` repos (and `estimate.minutes`) are what was acknowledged; an explicit `downloads`, even `[]`, wins. `minutes` is recorded, never compared. Nothing is required: the web UI and every caller that sends nothing are `acknowledged: none`, and every job answer and history row carries `acknowledged` (and `acknowledged_cost` when bound). `POST /api/jobs/{id}/rerun` takes the same field and checks against the stored spec; a fresh seed does not change a fingerprint. Takes optional `request` and `item` (both or neither, each matching `^[a-z0-9][a-z0-9-]{0,63}$`) linking the job to an item of that workspace's requests ledger; a link the ledger cannot admit is refused **422** with `detail: {code, message}`, `code` one of `unknown_request` (no such request, or no workspace root), `request_closed` (done or abandoned), `unknown_item`, `item_dropped`. The job summary and detail carry `request` and `item` when set (absent otherwise). A rerun inherits the link; when it no longer admits, the rerun is queued unlinked with a `rerun_ledger_link_<code>` warning. |
-| `GET /api/jobs?workspace=&status=&request=&item=&limit=` | Queue + history summaries, oldest first, with `total` beside them. `request` keeps the jobs linked to that request, and `item` (with `request`) those linked to that item. `status` narrows to one state or a comma-separated set (`queued`, `running`, `succeeded`, `failed`, `cancelled`; anything else is a 400); `limit` keeps the newest N, and `total` still reports how many matched, so a bounded answer cannot be mistaken for a complete one. Each summary carries `device`, the card the job ran on (`"cuda:1 NVIDIA GeForce RTX 3090"`; null while queued and for older jobs), and `rerun_of`, present on a job started by rerun: the id of the job it reran; absent for a fresh submit. A failed or cancelled job with an error carries `reason`, the error's first line clipped to 160 characters with a trailing `…` (the full error stays on the detail); a restart tombstone also carries `restart_batch`, its dead server's `server_instance` - the key a restart batch groups by. Both are absent, never null, otherwise. No parameters means every job, which is what the web UI polls |
-| `GET /api/jobs/{id}` | Full detail: spec, events, manifest, error. A manifest entry for a step served from the step cache carries `reused: true`. Every entry carries `subfolder` - the in-run subfolder the step's `result.subfolder` chose, `''` for none. A `for_each` step appears in the manifest as its members (`shot@wide_open`, `shot@closeup`), because the manifest records what ran; the run's `workflow.json` keeps the `for_each` form, because it records what was asked Carries `output_kinds`: each manifest file mapped to its media kind (`image`, `video`, `audio`, `text`, or null), and each file-carrying run event (`step_end`) carries the same map for its own files. The entry of a pipeline step that ran carries `timing` (see [Step timing](WORKSPACES.md#step-timing)). Carries `rerun_of` - present on a job started by rerun: the id of the job it reran; absent for a fresh submit. Carries `host_memory_job_peak_committed_mb`, the job's peak committed host memory (anonymous + shared + device-mapped pages, the figure the host-RAM gate projects from), null until a reading lands (#1214). |
+| `POST /api/jobs` | Queue a run: `{"workflow_path": ...}` or an inline `{"workflow": {...}, "base_dir": ...}`, plus `arguments` for variable overrides. `workflow_path` accepts a stored workflow name as listed by `/api/workflows` (with or without `.json`, nested names included), or a relative/absolute path that still resolves under `--workflow-dir` - confined the same way the `/api/workflows` CRUD routes are; a path that names a real file outside that directory is rejected with 400, not opened. Answers with argument warnings from signature checking. Takes an optional `acknowledged_cost`: `true` is recorded as `acknowledged: boolean`; the object `{fingerprint, minutes, downloads}` from a validate answer's `plan` is `bound` - the server re-plans the run for the arguments given and answers **409** when the fingerprint differs or a repo in `downloads_required` (pipeline `model_name`s and the repos task steps fetch) is not in `downloads` (a download that has since vanished is not a refusal); the body is `{"detail": {message, reason: "fingerprint" \| "downloads" \| "unplannable", acknowledged, plan, acknowledge}}` with the current plan, so the caller re-quotes from it, and `acknowledge` - the `{fingerprint, minutes, downloads}` to resend - whenever there is a plan. A `null` in `downloads` (a URL with no repo) is ignored. The validate `plan` sent unedited is bound too: when `downloads` is absent, its `downloads_required` repos (and `estimate.minutes`) are what was acknowledged; an explicit `downloads`, even `[]`, wins. `minutes` is recorded, never compared. Nothing is required: the web UI and every caller that sends nothing are `acknowledged: none`, and every job answer and history row carries `acknowledged` (and `acknowledged_cost` when bound). `POST /api/jobs/{id}/rerun` takes the same field and checks against the stored spec; a fresh seed does not change a fingerprint. Takes optional `request` and `item` (both or neither, each matching `^[a-z0-9][a-z0-9-]{0,63}$`) linking the job to an item of that workspace's requests ledger; a link the ledger cannot admit is refused **422** with `detail: {code, message}`, `code` one of `unknown_request` (no such request, or no workspace root), `request_closed` (done or abandoned), `unknown_item`, `item_dropped`. The job summary and detail carry `request` and `item` when set (absent otherwise). A rerun inherits the link; when it no longer admits, the rerun still queues and keeps the link, with a `rerun_ledger_link_<code>` warning. |
+| `GET /api/jobs?workspace=&status=&request=&item=&limit=&prompts=` | Queue + history summaries, oldest first, with `total` beside them. `request` keeps the jobs linked to that request, and `item` (with `request`) those linked to that item. `status` narrows to one state or a comma-separated set (`queued`, `running`, `succeeded`, `failed`, `cancelled`; anything else is a 400); `limit` keeps the newest N, and `total` still reports how many matched, so a bounded answer cannot be mistaken for a complete one. Each summary carries `device`, the card the job ran on (`"cuda:1 NVIDIA GeForce RTX 3090"`; null while queued and for older jobs), and `rerun_of`, present on a job started by rerun: the id of the job it reran; absent for a fresh submit. A failed or cancelled job with an error carries `reason`, the error's first line clipped to 160 characters with a trailing `…` (the full error stays on the detail); a restart tombstone also carries `restart_batch`, its dead server's `server_instance` - the key a restart batch groups by. Both are absent, never null, otherwise. No parameters means every job; the web UI asks for every queued and running job and the newest finished ones with `limit`. `prompts=true` adds `prompts`: job id -> the `prompt` argument each listed job was submitted with (queued, running and historical alike; read the same way as the gallery's), absent unless asked |
+| `GET /api/jobs/{id}` | Full detail: spec, events, manifest, error. A manifest entry for a step served from the step cache carries `reused: true`. Every entry carries `subfolder` - the in-run subfolder the step's `result.subfolder` chose, `''` for none. A `for_each` step appears in the manifest as its members (`shot@wide_open`, `shot@closeup`), because the manifest records what ran; the run's `workflow.json` keeps the `for_each` form, because it records what was asked. Carries `output_kinds`: each manifest file mapped to its media kind (`image`, `video`, `audio`, `text`, or null), and each file-carrying run event (`step_end`) carries the same map for its own files. The entry of a pipeline step that ran carries `timing` (see [Step timing](WORKSPACES.md#step-timing)). Carries `rerun_of` - present on a job started by rerun: the id of the job it reran; absent for a fresh submit. Carries `host_memory_job_peak_committed_mb`, the job's peak committed host memory (anonymous + shared + device-mapped pages, the figure the host-RAM gate projects from), null until a reading lands. |
 | `DELETE /api/jobs/{id}/run` | Delete the run directory a finished job wrote, whole, from the output root the job ran against (no workspace selector applies): `{job_id, run_dir, deleted, run_swept}`. 404 for an unknown job or one with no run directory, 409 for one still queued or running |
 | `GET /api/jobs/{id}/workflow` | The workflow the job ran: `{id, definition, realized, seed_variable}`. `seed_variable` names the variable a `new_seed` rerun would draw into (null when the workflow has none), read from the workflow as written rather than the realized copy, whose seed is pinned. `realized: true` is the copy the run itself wrote (`workflow.json` in its run directory), with arguments, seed, prompts and `output:latest` pinned; `false` falls back to the submitted definition, which is what a job from before run tracking has. 404 means neither is readable - the job itself still is. The equivalent MCP tool is `get_job_workflow` (see [MCP.md](MCP.md#diagnose)) |
 | `POST /api/jobs/{id}/export?workspace=&overwrite=` | Gather one finished job into `<workspace>/exports/<job id>/`: `workflow.json`, `manifest.json`, `job.json`, `README.md`, `assets/`, `inputs/`, `outputs/`. 201 with the file list, total bytes, anything it could not find, a `zip_url`, and the three JSON files inline. 404 unknown job, 409 for a job still running or an existing export without `overwrite` |
 | `GET /exports/{id}.zip?workspace=` | The same tree as one archive, built on request rather than kept as a second copy. Entries are named `<job id>/<relative path>`. Ungated exactly as `/outputs` is |
 | `GET /api/jobs/{id}/events` | Server-sent events stream; `?after=N` / `Last-Event-ID` replay missed events, so reconnects are lossless. Every event carries `seq` and `at` - seconds since the job started (since it was queued, for the events before that) - so a step's cost is a subtraction: `step_start` to `generating` is what a reused pipeline still pays before it runs; `generating` is emitted when the pipeline call starts, so `generating` to the first `pipeline_step` is the prompt and reference encoding plus the first denoise pass (`timing.encode_s` in the manifest is the encoding alone; see [Step timing](WORKSPACES.md#step-timing)). A job in memory keeps every event; one served from history (after a restart, or once it is older than the 20 most recent finished jobs) keeps only its last 200 |
-| `GET /api/jobs/{id}/event-log?after=-1&limit=200&kinds=` | The same events as the SSE stream, as one JSON page: `{id, status, events, last_seq, truncated, note}`. `after` is exclusive; page by passing back the previous `last_seq`. `limit` is capped at 1000. `kinds` (repeatable) keeps events whose `event` or `kind` is one of those named (`log`, `warning`, `phase_stall`, ...). A job restored from history serves the bounded event tail persisted with it; a job that finished before events were retained returns an empty list and a `note` saying so. |
-| `POST /api/jobs/{id}/cancel` | Cooperative cancel: takes effect at the next step boundary or denoise step. During a model load or a task step, which cannot be interrupted, a `cancel_pending` event says it waits for that to finish |
+| `GET /api/jobs/{id}/event-log?after=-1&limit=200&kinds=` | The same events as the SSE stream, as one JSON page: `{id, status, events, last_seq, truncated, note}`. `after` is exclusive; page by passing back the previous `last_seq`. `limit` is capped at 1000. `kinds` (repeatable) keeps events whose `event` or `kind` is one of those named (`log`, `warning`, `phase_stall`, ...). A job restored from history serves the bounded event tail persisted with it; a job that finished before events were retained returns an empty list and a `note` saying so. The web UI reads it as `/api/jobs/{id}/journal`, the same route under a name content blockers leave alone (EasyPrivacy blocks `/event-log?`). |
+| `POST /api/jobs/{id}/cancel` | Cooperative cancel: takes effect at the next step boundary or denoise step. During a model load or a task step, which cannot be interrupted, a `cancel_pending` event says it waits for that to finish. The wait is bounded: a job still running 30 s after the cancel in a load or task step, or 300 s after it in any other phase (a denoise pass that does not end), has its worker terminated and ends `cancelled`, with a `log` event saying so and no manifest; the next job starts a new worker with a cold model cache |
 | `POST /api/jobs/{id}/rerun` | Re-queue a finished job's spec. Body `{"new_seed": true}` draws a fresh seed into the workflow's seed variable instead of repeating the original arguments; 400 when the workflow pins its seed to a literal or names none. Body `{"arguments": {...}}` merges variable overrides over the stored arguments before admission (shallow, by name; the one-call promotion of a draft is `{"arguments": {"tier": "standard"}}`, which keeps the draft's staging at the same seed - `best` re-stages, so it is a render of its own). A rerun with `arguments` keeps the original's seed unless `new_seed`: a seed the template drew at run time (a null seed variable) is read from the original's realized workflow, and when that is gone the job carries a `rerun_seed_unknown` warning and draws a fresh one. A variable the workflow does not declare is a 400, the seed variable together with `new_seed` is a 400, and a bound `acknowledged_cost` is checked against the plan of the merged arguments. The new job's detail carries `overrides` when any were given. A plain rerun of a seeded workflow is served whole from the step cache — the earlier run's files, republished with `reused: true`, generating nothing. The new job's summary and detail carry `rerun_of`: the id of the job it reran (absent on a fresh submit) |
+| `GET /api/jobs/{id}/restart-batch` | A restart batch's size, for the tombstone's `server_instance`: `{server_instance, size, pending}` - `size` is every job that restart cancelled, `pending` those not yet rerun and not in a deleted workspace. Spans every workspace; queues and estimates nothing. 404 unknown job, 400 not a tombstone |
 | `POST /api/jobs/{id}/move` | Reorder a queued job: `{"direction": "up"\|"down"\|"front"\|"back"}`. Job listings carry each waiting job's `queue_position`, and `waiting_for` while one is held (host RAM, or every card busy). |
 
 ### Dispatch
@@ -538,7 +713,7 @@ A card's size is its GiB rounded up (a 3090 counts as 24) when compared to a
 (a 3090's 23.6), the ceiling admission uses. Cancel reaches only the worker
 running that job, and a worker crash fails only its own job.
 
-**OOM ranking (#881).** With more than one worker, each dispatch sets its
+**OOM ranking.** With more than one worker, each dispatch sets its
 worker's Linux `oom_score_adj` to 1000 and every other live worker's back to
 its spawn-time value (the server's own, e.g. 200 under a systemd user unit;
 the kernel refuses an unprivileged write below that), so a host-RAM squeeze
@@ -546,7 +721,7 @@ kills the newest job. A refused write is a warning on the job. Under systemd
 the unit needs `OOMPolicy=continue` (`scripts/dw-serve.service` sets it): the
 default `stop` answers one worker's OOM kill by stopping the whole server.
 
-**Host-RAM hold (#869, #243).** A queued job may carry a projected host-RAM
+**Host-RAM hold.** A queued job may carry a projected host-RAM
 peak (`host_ram_need`; see
 [Host-memory history](WORKSPACES.md#host-memory-history)). When it fits a
 free card, dispatch also checks host RAM: available is `MemAvailable` less
@@ -560,7 +735,7 @@ mmaps, is page cache that `MemAvailable` already counts as free. Two workers
 loading different checkpoints evict and re-read each other's pages - a
 slowdown, not an OOM. Every peak is taken with a margin of 10%, at least 2 GB,
 since a peak recorded at phase boundaries is a lower bound. Backfill applies.
-Another `dw.serve` on the same machine counts too (#1227): each server
+Another `dw.serve` on the same machine counts too: each server
 publishes its running jobs' peaks to a shared claims directory
 (`DW_HOST_CLAIMS_DIR`, else a per-user folder in the system temp dir) under
 a file lock, and each dispatch adds the other live servers' claims to its own
@@ -592,6 +767,10 @@ its `plan.estimate` ask about the card the job would go to now, named in
 `priced_for`. `GET /api/memory` and `POST /api/memory/clear` take an
 optional `device`.
 
+### Host-RAM gate: mixed bases
+
+The RSS peak a job records (`host_memory_job_peak_rss_mb`) is job-scoped: where the job raised the worker's process-lifetime peak, the new peak minus the worker's resident size at the job's first phase boundary, and null where it raised nothing; the committed peak is an absolute reading of the whole worker process, a previous run's leftovers included. Nothing compares the two. The dispatcher reads a running worker's committed memory from `/proc/<pid>/status` alone (never smaps, which is slow for a large worker) and adds the driver-pinned term from the worker's last memory report.
+
 ### After a restart
 
 A server that dies uncleanly (a crash, `kill -9`, a power cut) leaves its
@@ -614,10 +793,20 @@ back:
 
 `new_seed` and `arguments` are refused with `restart_batch` (one override
 cannot fit every member), and so is a bound acknowledgement. A job that is
-not a tombstone, or one closed before #1245 recorded its server, is refused
-as `not a restart tombstone`. A member that was running redoes its finished
-steps: the step cache does not survive a restart. The REST form is `POST
-/api/jobs/{id}/rerun-restart-batch`.
+not a tombstone, or one closed before tombstones recorded their server, is
+refused (400) as `not a restart tombstone`. A member that was running redoes
+its finished steps: the step cache does not survive a restart. The REST form
+is `POST /api/jobs/{id}/rerun-restart-batch`, and
+`GET /api/jobs/{id}/restart-batch` counts a batch without queuing or
+estimating anything. While a dw update is running the server takes no jobs,
+and the batch says so before admitting any member: the acknowledged call
+answers 409 with the refusal as its `detail`, as a single rerun does, and the
+preview answers 200 with `would_queue: []` and `refusal` naming it. A preview
+carries `refusal: null` when the batch would be admitted.
+
+Each server holds a lock under `servers/` beside `jobs.sqlite` for its
+lifetime, so a second server sharing the database never closes a live
+sibling's jobs as tombstones.
 
 ### Step timing
 
@@ -637,7 +826,7 @@ Every event in the stream carries a `seq` and an `event` name:
 | `memory` | device memory after a run | `info` |
 | `run_start` | the run directory is chosen, before the first step | `run_id`, `identity`, `run_dir` |
 | `workflow_start` | the run begins | `workflow`, `total_steps`, `steps`, `seed` |
-| `step_start` / `step_end` | each step | `step`, `index`, `total_steps`; `files` and `subfolder` at the end. A step served from the step cache adds `reused: true` to `step_end`, and its `files` are the earlier run's files rather than newly written ones |
+| `step_start` / `step_end` | each step | `step`, `index`, `total_steps`; `files`, `subfolder` and, for a pipeline step that ran, `timing` at the end. A step served from the step cache adds `reused: true` to `step_end`, and its `files` are the earlier run's files rather than newly written ones |
 | `iteration_start` | each argument combination in a step | `step`, `iteration`, `total_iterations` |
 | `pipeline_step` | each denoise step | `step`, `total_steps`. Emitted for a pipeline that takes a `callback_on_step_end`, and for a `ModularPipeline` (H3, LTX-2, Qwen-Image), which takes none - there the denoise block's own progress bar is what reports |
 | `phase` | the step changes what it is doing | `phase`, `detail` |
@@ -724,7 +913,7 @@ The editor's forms come from these; they are just as usable from scripts:
 - `GET /api/guides/{name}?section=` — one section of a guide; section names
   match loosely. Without a `section` the answer is the guide's index - its
   opening, its first section, and `sections`/`withheld` naming the rest -
-  rather than the whole file (#101). Served by the engine, so an MCP client
+  rather than the whole file. Served by the engine, so an MCP client
   at another version reads the guides for the server it drives. A checkout
   serves the repo's `docs/`; an install the copy `build_dist.sh` puts under
   `dw/docs/`
@@ -754,11 +943,11 @@ The editor's forms come from these; they are just as usable from scripts:
   wrong checkpoint partition is an error for the opposite reason - the
   pipeline accepts it: MiniMax-H3's `ref2va` holds `transformer_ref` alone,
   so an FL2VA-trained adapter loads onto it, the run succeeds and only the
-  identity retention is worse (`dw/adapter_compatibility.py`, #155). A
+  identity retention is worse (`dw/adapter_compatibility.py`). A
   `weight_name` carrying neither `ref2v` nor `fl2v` cannot be placed, so it
   is a `warnings` entry naming the rule rather than a refusal - a
   reference-trained checkpoint nobody has named yet still gets through.
-  The LoRA catalog is read first (#870): a `proven` entry for that
+  The LoRA catalog is read first: a `proven` entry for that
   `model_name` and `weight_name` whose `workflow` sits in one partition
   decides it, so a `ref2va` step loading a file the catalog proves for
   `t2va`/`fl2va` is refused, whatever its name says. A `trial` or
@@ -767,118 +956,240 @@ The editor's forms come from these; they are just as usable from scripts:
   the file-name rule alone.
 
   A valid answer also carries `plan`, what the run will execute for those
-  arguments: `fingerprint` (`sha256:…` over the realized, expanded
-  definition with the seed and every key that cannot change the output
-  (cost, `cost_drivers`, `vram_estimate`, descriptions, a result's role,
-  subfolder and file name) removed and
-  `output:…/latest/…` left unpinned - the same work hashes the same, a
-  longer list or an edited stored prompt does not); `steps`, the expanded
-  member count; `list_entries`, `{variable: length}` for each `for_each`
-  over a list variable; `cached_steps`, how many of those steps the
-  worker's step cache would serve (`0` for an unseeded workflow, `null`
-  when the worker is busy or did not answer - a workflow with no `seed`
-  also gets a warning saying so, since `0` alone does not distinguish a
-  disabled cache from an empty one);
-  `downloads_required`, each `model_name` the hub cache does not hold, and each repo a task step fetches (`dw/tasks/weights.py`; a repo shared with a pipeline step is listed once, a reference or local-path argument gives none) as
-  `{repo, gb, gated, access_blocked}` (`gb` from the hub, `null` when it
-  could not be asked - `?sizes=false` skips the hub, and then `gated` and
-  `access_blocked` are `null` too); `gated` is the hub's own field for the
-  repo (`false`, `"auto"` or `"manual"`) or `null` when the lookup itself
-  failed for a reason other than the gate; `access_blocked` is `true`
-  when this box's Hugging Face token specifically has not been granted
-  access to a gated repo, `false` when the repo isn't gated or the token is
-  accepted, and `null` when it could not be determined either way. A gated
-  repo's own metadata is served by the hub regardless of this token's
-  access, so `model_info` succeeding proves nothing about the gate; a
-  gated entry gets a second, real check - a HEAD request against one of the
-  repo's own files - and it is *that* request's `GatedRepoError` that sets
-  `access_blocked: true` (the pre-flight signal for what would otherwise be
-  a 403 partway into a run, #186). `access_blocked` is `null` when there is
-  no file to probe or the probe itself fails for an unrelated reason (e.g.
-  offline) - "unknown" is not "not blocked". `validate_workflow`'s
-  `warnings` carries one line per entry with `access_blocked: true`. A repo
-  the hub answers does not exist (a misspelled `model_name`, or a private
-  repo this token cannot see) carries `not_found: true`, and validation
-  fails on it with an error at `model_name`; an unanswered lookup leaves the
-  key out. Each `from_single_file` URL is `{repo: null, url, gb: null, gated: null,
-  access_blocked: null}`, since a direct file URL is never gated.
-  A task that fetches one file rather than a whole repo is listed as a file
-  entry, `{repo, filename, revision, gb, gated, access_blocked}`: `revision`
-  is a 40-character commit pin or `null` for `main`; `gb` is that one file's
-  size, from a HEAD of the file (`null` offline or with `?sizes=false`);
-  `gated` is `null`, since the HEAD that sizes it does not say; and
-  `access_blocked` is `true` when that HEAD is refused by the gate, `false`
-  when it succeeds, `null` when unknown. It is listed when that file at that
-  revision is not in the hub cache (checked per file, so another cached file
-  of the same repo does not count), and a whole-repo entry for the same repo
-  subsumes it. A modular step whose `load_components` loads some
-  components from another repo (`pretrained_model_name_or_path`) lists
-  that repo whole and its own `model_name` by component (#1343):
-  `{repo, components, revision, gb, gated, access_blocked}`, where
-  `components` are the subfolders left on `model_name` by its
+  arguments - its fields and rules are under [Validate plan](#validate-plan)
+  below.
+
+#### Validate plan
+
+A valid `POST /api/validate` answer carries `plan`: what the run will execute
+for the arguments given, fingerprinted so an `acknowledged_cost` can be bound
+to it ([Jobs API](#jobs-api)). `plan` is `null` when it could not be built; an
+invalid answer carries no `plan` key.
+
+| Field | Meaning |
+|---|---|
+| `fingerprint` | `sha256:…` over the work the run does (*Fingerprint* below). Send it back in `acknowledged_cost` to bind the run to this plan |
+| `steps` | The expanded member count, after elision |
+| `elided_steps` | `[{step, reason, overridden_by?}]`, in written order: the steps that will not run because nothing after them reads their result and they save no file (the last step always runs). They are already left out of `steps`, the downloads and the fingerprint. `overridden_by` names the supplied variable (or `item:` field) that made the step unread - an elision on purpose; without it nothing ever read the step, so check for a misspelled reference. The run warns `step_elided` for each ([Progress events](#progress-events)) |
+| `list_entries` | `{variable: length}` for each `for_each` over a list variable |
+| `cached_steps` | How many of `steps` the step cache of the card the run would go to would serve: `0` for an unseeded workflow (which also gets a warning, since `0` alone does not tell a disabled cache from an empty one), `null` when that worker is busy or did not answer |
+| `workspace` | The name of the workspace whose step cache was probed, so a `cached_steps: 0` against the wrong workspace's outputs can be seen |
+| `downloads_required` | What the run must fetch first (*Downloads* below); `[]` when nothing |
+| `estimate` | The run's minutes and what they rest on (*Estimate* below) |
+| `host_memory` | `{projected_mb, basis, runs}` (plus `inherited_from` when `basis` is `inherited`), the run's projected host-RAM peak (*Host memory* below); absent when there is no figure |
+
+**Fingerprint.** Taken over the realized, expanded definition after elision,
+with each `prompt:` inlined, the seed and every key that cannot change the
+output (cost, `cost_drivers`, `vram_estimate`, descriptions, a result's role,
+subfolder and file name) removed, and `output:…/latest/…` left unpinned. The
+same work hashes the same; a longer list or an edited stored prompt does not.
+
+**Downloads.** `downloads_required` lists each `model_name` the hub cache does
+not hold and each repo a task step fetches (`dw/tasks/weights.py`; a repo
+shared with a pipeline step is listed once, a reference or local-path argument
+gives none). Acknowledgements compare entries by `repo`. An entry takes one of
+four shapes:
+
+- **Repo** - `{repo, gb, gated, access_blocked}`, a whole repo.
+- **File** - `{repo, filename, revision, gb, gated, access_blocked}`, a task
+  that fetches one file rather than a whole repo. `revision` is a
+  40-character commit pin or `null` for `main`; `gb` is that one file's size,
+  from a HEAD of the file; `gated` is `null`, since that HEAD does not say;
+  `access_blocked` is `true` when the HEAD is refused by the gate, `false`
+  when it succeeds. Listed when that file at that revision is not in the hub
+  cache (checked per file, so another cached file of the same repo does not
+  count); a whole-repo entry for the same repo subsumes it.
+- **Components** - `{repo, components, revision, gb, gated, access_blocked}`,
+  a modular step's own `model_name` when its `load_components` loads some
+  components from another repo (`pretrained_model_name_or_path`, which is
+  listed whole). `components` are the subfolders left on `model_name` by its
   `modular_model_index.json` with the overrides laid over it, `revision` the
   one `load_components` names for them (`null` for `main`), and `gb` only
   their files not cached. Nothing left to fetch gives no entry; an index that
   can't be read (offline, uncached) lists `model_name` whole instead. Its
-  adapter file is then a file entry of its own. Acknowledgements still
-  compare by `repo`. `restore_faces`
-  also lists facexlib's weights as URL entries (`detection_Resnet50_Final.pth`,
-  and `parsing_parsenet.pth` unless `use_parse` is false) while they are
-  missing from facexlib's weights directory; they download outside the
-  Hugging Face cache. And
-  `estimate`, `{minutes, basis,
-  device, measured_on, partial, runs}` from this box's own history when it
-  has one and otherwise from the workflow's `cost` block -
-  `basis` is `observed` (the cold median of this server's own finished runs
-  of this shape, with `runs` saying how many; preferred over a curated
-  figure, and quoted only for the bucket the caller's arguments fall in),
-  `catalog` (the stored total, for a run whose lists are the
-  ones it was measured with), `per_entry` (re-priced from a measured
-  per-entry rate, when the entry carries `per_entry`), `derived` (the
-  stored total extrapolated linearly over a list whose length the caller
-  changed, or scaled in proportion along `num_inference_steps`,
-  `width` x `height` and `num_frames` - per entry in a list, summed - that
-  the caller moved off the variable defaults a `cost` entry is measured at,
-  with `scaled` naming each moved axis; an estimate, not a measurement; a
-  non-numeric value of one of those is `unknown`). A driver a `cost` entry
-  names in `scales_with` scales the same way: Music 3's `audio_duration`,
-  or that field summed over `music-long`'s sections. The ceiling is what is
-  quoted, so a track that ends early costs less. Any other declared
-  driver moved off its default - H3's `weights_dtype` or LoRA - has no rule
-  to scale by: the (scaled) figure is kept
-  under whatever basis it has, with `low_confidence` true and `differs`
-  naming the drivers that moved, because it was measured at another setting
-  of them; `other_device` (no entry for
-  the serving backend; the first entry's figure, which is a warning rather
-  than a quote) or `unknown` (no cost block - a workflow of task steps alone says so in
-  `unpriced_reason`, since it has no pipeline to inherit from - or more than one list changed
-  so there is nothing honest to extrapolate along) or `inherited` (an
-  inline workflow has no catalog name, so its price is this server's
-  `observed` runs of the catalog template that loads the same pipeline -
-  `component_type` + `model_name` + `workflow`, as the VRAM ceiling is
-  inherited - with `inherited_from` naming it and `differs` listing what the
+  adapter file is then a file entry of its own.
+- **URL** - `{repo: null, url, gb: null, gated: null, access_blocked: null}`,
+  each `from_single_file` URL (a direct file URL is never gated).
+  `restore_faces` also lists facexlib's weights this way
+  (`detection_Resnet50_Final.pth`, and `parsing_parsenet.pth` unless
+  `use_parse` is false) while they are missing from facexlib's weights
+  directory; they download outside the Hugging Face cache.
+
+The fields, on every shape that has them:
+
+- `gb` - the size from the hub; `null` when it could not be asked.
+  `?sizes=false` skips the hub, and then `gated` and `access_blocked` are
+  `null` too.
+- `gated` - the hub's own field for the repo (`false`, `"auto"` or
+  `"manual"`), or `null` when the lookup itself failed for a reason other
+  than the gate.
+- `access_blocked` - `true` when this box's Hugging Face token has not been
+  granted access to a gated repo, `false` when the repo isn't gated or the
+  token is accepted, `null` when it could not be determined - "unknown" is
+  not "not blocked". A gated repo's own metadata is served by the hub
+  regardless of this token's access, so `model_info` succeeding proves
+  nothing about the gate: a gated entry gets a second, real check - a HEAD
+  request against one of the repo's own files - and it is *that* request's
+  `GatedRepoError` that sets `true` (the pre-flight signal for what would
+  otherwise be a 403 partway into a run). It is `null` when there is no file
+  to probe or the probe fails for an unrelated reason (e.g. offline).
+  `validate_workflow`'s `warnings` carries one line per entry with
+  `access_blocked: true`.
+- `not_found` - `true` when the hub answers that the repo does not exist (a
+  misspelled `model_name`, or a private repo this token cannot see);
+  validation then fails with an error at `model_name`. An unanswered lookup
+  leaves the key out.
+
+**Estimate.** `estimate` is the run's minutes from this box's own history when
+it has one, otherwise from the workflow's `cost` block. Quote `minutes`;
+`basis` says what it rests on, and the flags say how far to trust it.
+
+| Field | Meaning |
+|---|---|
+| `minutes` | The quote; `null` when there is no figure |
+| `basis` | Where the figure came from (*Bases* below) |
+| `device` | The serving backend (`cuda`, `mps`, `cpu`) the figure is asked for |
+| `measured_on` | The hardware name the figure was measured on - the `cost` entry's `name`, or this box's card for its own history; `null` when there is none, or the composed children it sums disagree |
+| `priced_for` | The card the run would be dispatched to, whose history the figure is ([Dispatch](#dispatch)) |
+| `runs` | How many cold runs an `observed` or `inherited` figure is read from (for `inherited`, the template's); `null` for a curated figure |
+| `partial` | `true` when part of the run added nothing to `minutes`: a composed child with no `cost` block or history, or the workflow's own steps unpriced while a child is priced. The figure then understates the run |
+| `unpriced` | What contributed nothing: the workflow's own id when its own steps went unpriced, else each composed child's path. With `minutes` `null` it still names the composed children that left it unpriced (`partial` is then `false`). `[]` when nothing did |
+| `cached_minutes` | The share of `minutes` the caller would actually wait for once the cached steps are subtracted: `minutes` × (`steps` − `cached_steps`) / `steps`. Equal to `minutes` when nothing is cached, `0.0` when everything is, `null` when either figure is `null` |
+| `tempered` | `true` when a thin `observed` history was blended toward a curated figure (*Thin history* below); absent otherwise |
+| `observed_minutes` | With `tempered`: the raw observed figure before the blend - the same number `list_workflows` reports as `observed_minutes` |
+| `curated_minutes` | With `tempered`: the figure it blended toward |
+| `low_confidence` | `true` when the figure is an approximation: scaled from another setting, measured at another setting of a driver nothing scales (`differs`), inherited from a template with differences, or thin history with nothing to blend toward. Validate warns when an `inherited` figure is, and never refuses; tell the user the figure is rough |
+| `scaled` | What the figure was re-priced along, in words: steps, canvas, frames or a `scales_with` driver moved off the defaults it was measured at; a checked chain's worst case; for `inherited`, more pipeline steps or frames than the template's run; for a task-only workflow priced from declared task rates, `task rates: ` and each step's fixed seconds plus seconds per input second over its input's length |
+| `per_segment` | `true` when an `observed` figure is a matched chain's, read per segment from this box's history |
+| `differs` | The drivers that moved with no rule to scale by, with `low_confidence` true; for `inherited`, what the workflow sets differently from the template (`[]` when nothing) |
+| `inherited_from` | With `inherited`, or a `withheld` figure: the catalog template whose runs priced it |
+| `withheld` | With basis `unknown`, `minutes` `null` and `inherited_from` set: why that template's runs could not be re-priced for this workflow (its size cannot be compared to the template's). Validate warns `cost estimate withheld: …`; the run has history, but no honest figure |
+| `unpriced_reason` | With basis `unknown`: why there is no price - `no declared rate: ` and the commands of a task-only workflow that declare no task rate, when there is no `withheld` (no pipeline to inherit from, no cost block, no runs of its own), or a step under the experimental `experimental_hybrid_windows`, whose minutes and every `*_minutes` are `null` because nothing measures its time |
+
+**Bases.** `basis` is one of:
+
+- `observed` - the cold median of this server's own finished runs of this
+  shape, with `runs` saying how many. Preferred over a curated figure, and
+  quoted only for the bucket the caller's arguments fall in. A composed child
+  is not added to it: an observed run already measured the whole run,
+  children included, so `partial` is `false`.
+- `catalog` - the stored total, for a run whose lists are the ones it was
+  measured with.
+- `per_entry` - re-priced from a measured per-entry rate, when the entry
+  carries `per_entry`.
+- `derived` - an estimate, not a measurement: the stored total extrapolated
+  linearly over a list whose length the caller changed, or scaled in
+  proportion along `num_inference_steps`, `width` x `height` and
+  `num_frames` (per entry in a list, summed) that the caller moved off the
+  variable defaults a `cost` entry is measured at, with `scaled` naming each
+  moved axis. A non-numeric value of one of those is `unknown`. A driver a
+  `cost` entry names in `scales_with` scales the same way: Music 3's
+  `audio_duration`, or that field summed over `music-long`'s sections. The
+  ceiling is what is quoted, so a track that ends early costs less.
+  A workflow of task steps alone, with no cost block and no runs here, is
+  `derived` from its commands' declared task rates (`register_command(cost=)`,
+  `docs/TASKS.md`): each step's fixed seconds plus seconds per second of its
+  input media's probed length, summed and rounded up to 0.1 minute, always
+  `low_confidence`. A step whose input is an earlier step's output takes the
+  longest length any step's inputs resolved to, and one with no input that
+  resolves is priced at its fixed seconds alone; each such step is named in
+  `differs`. One undeclared command leaves the whole workflow `unknown`.
+- `other_device` - no entry for the serving backend; the first entry's
+  figure, which is a warning rather than a quote.
+- `inherited` - an inline workflow has no catalog name, so its price is this
+  server's `observed` runs of the catalog template that loads the same
+  pipeline (`component_type` + `model_name` + `workflow`, as the VRAM
+  ceiling is inherited), named in `inherited_from`. `differs` lists what the
   workflow sets differently among offload, quantization, frame count,
-  attention backend, cache and LoRA; more pipeline steps, frames, inference
+  attention backend, cache, LoRA and reference count; more pipeline steps, frames, inference
   steps or canvas pixels than the template's run re-price it in proportion,
-  as the catalog figure is scaled, with `scaled` naming each axis; an
-  inherited figure has `low_confidence` true when `differs` lists anything
-  or the figure was scaled; validate warns when it does, and never
-  refuses); a composed child's
-  cost is added to a curated figure and `partial` is true when a child has
-  none - an `observed` figure already measured the whole run, children
-  included, so nothing is added to it and `partial` is false; and
-  `host_memory`, `{projected_mb, basis, runs}`, the run's projected host-RAM
-  peak - `basis` is `observed` (the largest committed job peak of this
-  machine's successful runs with the same memory key, or the largest job peak
-  RSS where none measured it), `fit` (the list-run projection from the
-  workflow's own history, on the same basis), `declared` (the workflow's
-  `host_ram_gb`, when it is larger than either or there is neither; `runs` is
-  0) or `inherited` (no run of its own memory key, no fit and no
-  declaration: the largest peak among this machine's successful runs of the
-  catalog templates that load the same single pipeline identity, each at its
-  default arguments; `runs` counts the runs of the template that gave it), and the key is absent when
-  there is no figure. `plan` is `null` when
-  it could not be built; an invalid answer carries no `plan` key.
+  as the catalog figure is scaled, with `scaled` naming each axis.
+  `low_confidence` is true when `differs` lists anything or the figure was
+  scaled.
+- `unknown` - no figure: no cost block, more than one list changed so there
+  is nothing honest to extrapolate along, or a `withheld` /
+  `unpriced_reason` case above.
+
+**How the figure is adjusted.**
+
+- *Undeclared drivers.* Any other declared driver moved off its default -
+  H3's `weights_dtype` or LoRA - has no rule to scale by: the (scaled) figure
+  is kept under whatever basis it has, with `low_confidence` true and
+  `differs` naming the drivers that moved, because it was measured at
+  another setting of them.
+- *History not used.* This box's history is passed over for the curated
+  figure when it was another backend's, when every comparable run was warm
+  (the weights already resident, which would under-quote the load), or when
+  a list entry's own cost field moved past what the history covered (a shot
+  lengthened) and the bucket does not say what frames its runs rendered,
+  since history buckets on the list's length.
+- *A shot lengthened.* When it does - the observed block's `entry_frames`,
+  the median of its newest cold runs' `num_frames` summed over the list
+  entries - the history is rescaled to this run's frames instead: cold and
+  warm minutes are each `fixed + (minutes - fixed) x run frames / bucket
+  frames`, the `fixed` share being the `cost` entry's `fixed_minutes` over
+  its `minutes`. The basis is `derived`, `scaled` reads "scaled from the
+  observed X min at N frames: num_frames M vs N", and `low_confidence` is
+  set only when the ratio falls outside 0.5-2.0. A thin bucket still
+  tempers, toward the curated figure scaled to the same frames. A block
+  with no `entry_frames` (older history, entries without `num_frames`, a
+  matched chain's per-segment figure, or an `inherited` one) keeps the
+  discard above.
+- *Drivers this box never ran.* A run whose drivers have no history of their
+  own (a preset tier, other steps, a bigger canvas) is priced from the same
+  run's history at the default preset, or failing that at the default drivers
+  too, scaled by how far they moved: `derived`, `low_confidence`, with
+  `scaled`.
+- *Checked chains.* A chain that may re-roll or words-check is quoted at its
+  worst case: this box's history is re-priced for the re-rolls and Whisper
+  passes it may pay (`derived`, `scaled` saying so), and the quote is never
+  below the same chain unchecked plus what checking adds (`scaled` says when
+  that floor was taken).
+- *A first pass at a new shape.* A `cost` entry's `first_at_shape`
+  (`{minutes, keys}`) adds `minutes` once for each distinct shape this run
+  has that this card has not run the workflow at yet: a shape is the
+  effective (presets-resolved) values of `keys`, plus each list-driver
+  entry's `num_frames`. Seen means a succeeded, full (no `resume_from` or
+  `stop_after`) run of the same workflow - an inline one's `inherited_from`
+  template - on a card of this card's name that finished after the `triton`
+  cache's newest clear (its `.dw-cleared` record; none, every run counts).
+  `templates/minimax/dialogue-short` declares 6.0 min on the 3090 row
+  (#1697's probe). The term is added last, after
+  the checked-chain floor, and `scaled` names up to three unseen shapes;
+  `basis`, `warm_minutes`, `cached_minutes` and `low_confidence` are not
+  moved, and the fixed share above does not include it. The fingerprint
+  does not cover the minutes, so a shape another job finishes first can
+  drop the term between a 409 and the re-run.
+- *Composed children.* A composed child's cost is added to a curated figure,
+  and `partial` is true when a child has none. A parent with no cost of its
+  own takes its priced children's basis; when every child's share was this
+  box's own history, the total is `observed`.
+
+**Thin history.** Below 3 cold runs an `observed` figure is not quoted at
+full authority. It is blended toward the curated figure scaled to the run
+(or toward this box's default-drivers history scaled to it, when a preset
+tier's or a changed driver's own bucket is the thin one): one run counts for a third of the blend, two for
+two thirds, three or more not at all. The blend is marked `tempered: true`
+and keeps `basis: observed`, with `observed_minutes` and `curated_minutes`
+beside it so `minutes` can be reconciled against either. With nothing to
+blend toward, `minutes` is left alone and `low_confidence` is set instead.
+
+**Host memory.** `host_memory` is the run's projected host-RAM peak,
+`{projected_mb, basis, runs}`, plus `inherited_from` when `basis` is
+`inherited`. `basis` is:
+
+- `observed` - the largest committed job peak of this machine's successful
+  runs with the same memory key, or the largest job peak RSS where none
+  measured it.
+- `fit` - the list-run projection from the workflow's own history, on the
+  same basis.
+- `declared` - the workflow's `host_ram_gb`, when it is larger than either or
+  there is neither; `runs` is 0.
+- `inherited` - no run of its own memory key, no fit and no declaration: the
+  largest peak among this machine's successful runs of the catalog templates
+  that load the same single pipeline identity, each at its default
+  arguments; `runs` counts the runs of the template that gave it, and
+  `inherited_from` names that template.
 
 ## Files and models
 
@@ -907,7 +1218,7 @@ The editor's forms come from these; they are just as usable from scripts:
   once and wrote into the workflow, never derived from this server's own job
   history, so `null` means nobody wrote one down rather than "this box has
   never run it". Beside it, `observed` is the derived figure the same
-  listing is allowed to carry (#93): what *this* box's own finished runs of
+  listing is allowed to carry: what *this* box's own finished runs of
   that workflow took, as `cold_minutes`/`cold_runs` (model load included,
   so comparable to a curated `cost`) and `warm_minutes`/`warm_runs` (model
   already resident), with the `drivers` the figure is for, `since`, and
@@ -938,11 +1249,26 @@ The editor's forms come from these; they are just as usable from scripts:
   `shape`, `traits`, `cost`, `kinds`, `variable_names` and `lists` (carried
   only when the workflow has a list-driven step, like `configures`), and
   lists templates only unless `include_models=true` or a `configures` asks
-  otherwise
+  otherwise. `inputs=true` adds to each full-view detail `inputs`: every
+  variable that feeds a media argument (`image`, `mask_image`, `video`,
+  `audio`, ...) or sits in a `location` object, and the kind it takes
+  (`image`, `video`, `audio` or `file`); without it the key is absent.
+  `times=true` adds to each detail `mtime` (epoch seconds, when its file last
+  changed) and `created` (when it was first written) where the filesystem
+  records a birth time (macOS, the BSDs; not Linux), never the mtime in its
+  place; without it neither key is sent, so MCP's listings are unchanged
 - `GET/PUT/DELETE /api/workflows/{name}` — read, save, delete workflow files
   (confined to `--workflow-dir`); `PATCH` applies a JSON merge patch (RFC 7396,
   `application/merge-patch+json` or JSON) to the stored version and saves the
   result as `PUT` would, under the same lock, so a save in between is not lost
+  `GET` sends an `ETag` (`"` + 32 hex characters of the file's SHA-256 + `"`) and
+  `PUT`/`PATCH` send the one for the file they wrote. A write is unconditional
+  unless it carries `If-None-Match: *` (409 `exists` when the writable file is
+  there) or `If-Match: <etag>` (409 `stale_write`, with the current `etag` or null,
+  when the writable file differs or is gone). A `GET` of a name that resolves to a
+  read-only source (an example, a builtin) sends that source's `ETag`, but a save
+  lands as a new copy in the writable source, so a client saving it sends
+  `If-None-Match: *` (create-only), not `If-Match` with that tag
 - `GET /api/workflows/{name:path}/download` — download a workflow file as JSON
 - `GET /api/workflows/{name:path}/variables` — a workflow's variables and what
   they default to, without the definition around them. Long string defaults are
@@ -955,7 +1281,11 @@ The editor's forms come from these; they are just as usable from scripts:
   reference can load); the listing carries `libraries`, `shadowed` and an
   `origin`/`writable` per entry in `details`; deleting a read-only entry is a
   403; saves are validated against the prompt schema,
-  served at `GET /api/prompt-schema`
+  served at `GET /api/prompt-schema`. `times=true` adds `mtime` and, where
+  the filesystem has one, `created` to each detail, as the workflow listing does
+  `GET` and `PUT /api/prompts/{name}` send the same `ETag`, and `PUT` honours
+  `If-None-Match: *` (409 `exists`) and `If-Match` (409 `stale_write`) as a workflow
+  save does; without either header it overwrites
 - `GET /api/prompts/{name:path}/download` — download a prompt file as text
 - `GET /api/loras?model=&workflow=&status=&tag=`, `GET/PUT/DELETE /api/loras/{name}` —
   the LoRA catalog (see [LORAS.md](LORAS.md#lora-catalog)): one JSON file per
@@ -995,10 +1325,21 @@ The editor's forms come from these; they are just as usable from scripts:
   the metadata route reports the file's `role` and the run's `inputs` too,
   and `findings`: each level problem the probed soundtrack shows
   (`full_scale`, `near_silent`), measured against `dw/audio_qc.py`'s
-  thresholds, in the assess route's finding shape. For an `.otioz` bundle
+  thresholds, in the assess route's finding shape. An image with an alpha
+  channel or a `transparency` chunk has `media.alpha` (`min`, `max`,
+  `transparent_fraction`, `partial_fraction`, `opaque_fraction`, over its
+  first frame), and `findings` says `alpha_opaque` (info) when every pixel is
+  opaque. For an `.otioz` bundle
   (`export_timeline`), the metadata's `media` is the timeline - `tracks`
   (clips in order with name, frames, seconds and media member),
-  `has_audio_track` and `members` (#1254)
+  `has_audio_track` and `members`. Two opt-ins add to the listing, and a
+  caller that sends neither gets exactly the keys above: `?media=true` adds
+  `duration_seconds` to each audio and video entry on the page (each file's
+  probe is memoised on its path, mtime and size, so a second listing
+  re-probes only what changed), and `?prompts=true` adds `prompts`, run id
+  -> the `prompt` argument its job was submitted with (a list's strings
+  joined by newlines, cut to 2000 characters), for the runs on the page; a
+  run whose job history no longer holds has no entry
 - `GET /api/gallery/{name:path}/download` — download an output file
 - `GET /api/builtin-workflows` — the packaged fragments a sub-workflow step
   names as `builtin:<name>.json` (`dw/workflows/`), which no workflow listing
@@ -1027,7 +1368,7 @@ The editor's forms come from these; they are just as usable from scripts:
   soundtrack (MCP `get_output_audio`)
 - `GET /api/gallery/{name}/assess?probe=&detail=` — every assessment probe
   that applies to a finished cut (`analyze_shots`, `analyze_seams`,
-  `analyze_sync_drift`), run in the server process on one decode: merged
+  `analyze_sync_drift`, `analyze_held_frames`), run in the server process on one decode: merged
   `findings`, `rules_applied`, `rules_skipped`, and `not_applicable` per probe
   the file cannot feed. `detail=true` adds each probe's answer under
   `probes`; `probe` names one and answers with its full body. Findings are
@@ -1078,46 +1419,98 @@ The editor's forms come from these; they are just as usable from scripts:
 - `GET /api/workspaces/{name}/requests[/{id}]`, `PUT
   /api/workspaces/{name}/requests/{id}`, `DELETE
   /api/workspaces/{name}/requests/{id}?revision=N` — the requests ledger
-  ([WORKSPACES.md](WORKSPACES.md#requests) has the rules). `PUT` takes one
-  request's whole plan: `title`, `goal`, `items`, `revision` (the one read,
-  0 to create) and `why`, and optionally `prompt` (create only), `state`
-  (`open`, `done`, `abandoned` - a user's write closes and reopens),
-  `purge` (keys of left-out items to remove for good) and `by`
-  (`user`, the default, or `agent`). A `notes` field, on the request or an
-  item, is ignored on write: notes have their own routes (below), and a
-  whole-plan write keeps the stored ones. `DELETE` removes the ledger entry at
-  that revision and answers `{id, workspace, deleted, revision,
-  linked_jobs}`; the linked jobs keep their rows, link and files. Reads
-  derive from the jobs linked through `POST /api/jobs` `request`/`item`.
-  An item also takes `review_until` on write, an ISO time with an offset 60
-  seconds to 24 hours ahead (422 `invalid_review_until`, `review_too_soon`
-  or `review_too_far` otherwise), and reads back `review_set_at` and a
-  derived `review` (`{until, state, seconds_left}`, `state` one of
-  `holding`, `redirected`, `due`; only while the item is `planned` on an
-  open request); the rules are under [WORKSPACES.md](WORKSPACES.md#requests).
-  `review_set_at` and `review` are ignored on write. The server never starts
-  a job at the deadline.
+  ([WORKSPACES.md](WORKSPACES.md#requests) has the rules). Reads derive from
+  the jobs linked through `POST /api/jobs` `request`/`item`.
+  `GET` and `PUT` of one request take `reasons=true` (the web page sends it):
+  a failed or cancelled attempt then carries `reason`, the first line of the
+  job's error. Without it no attempt does, so the agent's reads are unchanged.
+  `GET` of the list takes `needs=true` (the web page sends it): each row then
+  carries `needs`, how many items want the user by reason (`held`, `ready`,
+  `failed` - can run again - `revised`, `choose`, `accepted_missing`) and
+  `notes_waiting`, the request page's rule (`ledger_views.needs_counts`).
+  Without it no row does, and `GET /api/requests` never carries it.
+  Every list row carries `close_proposed: true` while an agent's close
+  proposal waits on the user (absent otherwise).
 
-  Each item carries `status` (`dropped`, `done`, `running`, `queued`,
-  `failed`, `planned`), `ready`, `attempts` (`[{job, status, note?,
-  minutes, output}]`, oldest first), `result` (`{job, run_id, output}` or
-  null), `accepted_missing` (only when true) and `spent_minutes`, where
-  `output` is `{name, kind}` - the gallery name of the one file that stands
-  for the job, and `image`, `video`, `audio` or `text` - or null. The
-  request view and each list row carry `spent_minutes` and
-  `remaining_minutes`; a list row also carries `status_counts`, `ready`
-  (items a job could be queued for now) and `cover` (up to three `output`s
-  of the latest results), and the list `unreadable` when the file is not a
-  ledger. An item's `accepted` on write takes `{"job": id}` or a bare job
-  id of a succeeded job linked to that request and item, stored as `{job,
-  run_id}`, or null to clear it. A refusal's `detail` is `{code, message}`:
-  400 `invalid_request`, 404 `unknown_request` (delete), 409
-  `stale_revision` (with `current_revision`), `ledger_full`,
-  `too_many_dropped_items`, `request_has_active_jobs` (with `jobs`),
-  `ledger_unreadable` and `no_workspace_root`, 413 `ledger_too_large`, 422
-  `prompt_is_write_once`, 503 `ledger_busy`. `GET
-  /api/gallery?request=<id>[&item=<key>]` lists only files of runs whose
-  jobs are linked to that request (or that item of it).
+  **Writing.** `PUT` takes one request's whole plan:
+
+  - `title`, `goal`, `items`, `revision` (the one read, 0 to create) and
+    `why`.
+  - Optionally `prompt` (create only), `state` (`open`, `done`, `abandoned`;
+    a write with `by: "agent"` may reopen, but a close from it is 422
+    `close_needs_user`), `close_proposal`, `purge` (keys of left-out items
+    to remove for good) and `by` (`user`, the default, or `agent`).
+  - `close_proposal` is `{state, reason}` or null from an agent (propose or
+    withdraw; 422 `request_closed` when the request is not open after the
+    write) and `{outcome: "declined", note?}` from the user (422
+    `no_close_proposal` when none is pending). A user write that closes the
+    request settles a pending proposal as accepted. Left out, the stored one
+    stays. `GET` of one request returns it when there is one; the write's
+    history entry carries `close`. The rules are in
+    [WORKSPACES.md](WORKSPACES.md#requests).
+  - A `notes` field, on the request or an item, is ignored on write: notes
+    have their own routes (below), and a whole-plan write keeps the stored
+    ones.
+  - An item's `accepted` takes `{"job": id}` or a bare job id of a succeeded
+    job linked to that request and item, stored as `{job, run_id}`, or null
+    to clear it.
+  - An item's `review_until` is an ISO time with an offset 60 seconds to 24
+    hours ahead (422 `invalid_review_until`, `review_too_soon` or
+    `review_too_far` otherwise); the hold's rules are under
+    [WORKSPACES.md](WORKSPACES.md#requests). `review_set_at` and `review` are
+    ignored on write. The server never starts a job at the deadline.
+
+  **Deleting.** `DELETE` removes the ledger entry at that revision and
+  answers `{id, workspace, deleted, revision, linked_jobs}`; the linked jobs
+  keep their rows, link and files, so the job and gallery `request` filters
+  still find them. A request later created under the same id starts with no
+  attempts: only jobs created since a request was are its takes (its
+  `attempts`, status, `spent_minutes`, `accepted`, note refs and a later
+  delete's `linked_jobs`).
+
+  **Reading an item.** Each item carries:
+
+  - `status` - `dropped`, `done`, `running`, `queued`, `failed`, `planned`
+    or `revised`; on a revised item `revised_because` says what moved
+    (`["arguments"]`, may include `workflow` or `prompt:<name>` when a
+    referenced prompt's text changed after the take).
+  - `ready` - a job could be queued for it now.
+  - `attempts` - `[{job, status, note?, reason?, minutes, output}]`, oldest
+    first; `reason` (why a take failed or was cancelled) only with `reasons=true`.
+    `note` is the take's run note as it stands now (an edit with `PUT /api/notes`
+    replaces the one submitted, a cleared one drops the key).
+  - `result` - `{job, run_id, output}` or null.
+  - `accepted_missing` - only when true.
+  - `spent_minutes`.
+  - `review_set_at` and a derived `review` (`{until, state, seconds_left}`,
+    `state` one of `holding`, `redirected`, `due`) - `review` only while the
+    item is `planned` or `revised` on an open request.
+
+  Wherever it appears, `output` is `{name, kind}` - the gallery name of the
+  one file that stands for the job, and `image`, `video`, `audio` or
+  `text` - or null. A job that wrote no image, video, audio or `.txt` gets
+  its JSON (or `.csv`, `.tsv`, `.md`, `.srt`, `.vtt`) file as `text`; the
+  gallery still does not list it. Any other file type leaves null.
+
+  **Reading a request and the list.** The request view and each list row
+  carry `spent_minutes` and `remaining_minutes`. A list row also carries
+  `status_counts` (with a `revised` key when any), `ready` (items a job could
+  be queued for now) and `cover` (up to three `output`s of the latest
+  results); the list carries `unreadable` when the file is not a ledger.
+  `GET /api/gallery?request=<id>[&item=<key>]` lists only files of runs
+  whose jobs are linked to that request (or that item of it).
+
+  **Refusals.** A refusal's `detail` is `{code, message}`:
+
+  | Status | `code` |
+  |---|---|
+  | 400 | `invalid_request` |
+  | 404 | `unknown_request` (delete) |
+  | 409 | `stale_revision` (with `current_revision`), `ledger_full`, `too_many_dropped_items`, `request_has_active_jobs` (with `jobs`), `ledger_unreadable`, `no_workspace_root` |
+  | 413 | `ledger_too_large` |
+  | 422 | `prompt_is_write_once`, and the `review_until` codes above |
+  | 503 | `ledger_busy` |
+
 - `POST`, `PUT` and `DELETE /api/workspaces/{name}/request-notes` — the
   user's notes for the agent ([WORKSPACES.md](WORKSPACES.md#requests) has the
   rules). `POST` takes `{request, item?, text, refs?}` (no `item`: the
@@ -1145,14 +1538,33 @@ The editor's forms come from these; they are just as usable from scripts:
   header, and the server keeps the time in memory only. It means a session
   has the channel set up, not that Claude Code is passing its events on
   ([MCP.md](MCP.md#is-a-session-listening)).
+- `GET /api/workspaces/{name}/changes` — `{epoch, workspaces, kinds}`: the
+  workspace's change counters, how the UI notices a write it did not make
+  (an agent over MCP, `dw.run`, a job finishing). `kinds` holds one counter
+  each for `requests`, `prompts`, `workflows`, `assets`, `gallery`, `jobs`, `models` and
+  `loras`; every server write that changes what a page lists bumps its kind after it
+  succeeds, and a failed write bumps nothing. The prompt library and the
+  shared asset library are shared, so a write to either moves that kind in
+  every workspace; `models` (a download ending, a delete, a cache clear, a
+  diffusers update) and `loras` (a catalog save or delete) belong to the
+  server, so they always do. `workspaces` is one server-wide counter (a workspace
+  created or deleted, or its note changed). Counters only grow and live in
+  memory: `epoch` is a random id that changes on a server restart, or when a
+  workspace is deleted and made again under the same name, so a client that
+  sees a new epoch reloads everything. An unknown workspace is 404. Not an
+  MCP tool: an agent reads what it changed from its own calls.
 - `GET /api/workspaces`, `POST /api/workspaces` (`{"name": ...}`),
   `DELETE /api/workspaces/{name}?acknowledged=true` — the workspaces on this
   server ([layout](WORKSPACES.md#several-workspaces-on-one-server)). Delete
   answers with what it would remove and refuses until acknowledged, refuses
-  `default`, and refuses a workspace with jobs still queued. Each listed
+  `default`, and refuses a workspace with jobs still queued or running. Each listed
   workspace carries `usage` (`{files, bytes}`), an approximate walk of its
   own folders at most once a minute; the shared prompt library counts
-  against `default` alone. `exports/` beside the workspace folders holds one
+  against `default` alone. `times=true` adds `mtime`, the newest mtime of
+  its own folders and the entries directly in them (a workflow saved, an
+  asset folder filled, a run landing in `outputs/<workflow>/`), and
+  `created`, its root's birth time where the filesystem records one.
+  `exports/` beside the workspace folders holds one
   directory per exported job and is never listed as a workspace
 - `POST /api/workspaces/{destination}/copy` (`{"source": ..., "runs": [...],
   "assets": [...]}`) — copy runs and assets from one workspace into another.
@@ -1181,7 +1593,9 @@ The editor's forms come from these; they are just as usable from scripts:
   `used_by` when any of the workspace's own (writable) workflows names it in
   an `asset:` string, variable defaults included - a reference a run passes
   as an argument is not seen; the web UI shows a workspace only the shared
-  assets its workflows use. The workflow and prompt
+  assets its workflows use. `?media=true` adds `duration_seconds` to each
+  audio and video asset returned, through the gallery's memoised probe; a
+  caller that does not send it gets the keys above. The workflow and prompt
   listings carry the same `libraries` and `shadowed` (`[{name, origin,
   shadowed_by}]`); a filter narrows `shadowed` with the entries. Upload, keep
   and delete answer 409 `This workspace has no asset library` when there is
@@ -1191,7 +1605,8 @@ The editor's forms come from these; they are just as usable from scripts:
   its `asset:` reference, which survives the run's outputs being pruned. The
   copy stays inside the workspace and is a hard link where the filesystem
   allows one. Refuses an
-  existing name unless `overwrite`. `asset_name` may name a folder and takes
+  existing name unless `overwrite`: an existing name without `overwrite` is a
+  409 whose `detail` is `{code: "exists", message}`. `asset_name` may name a folder and takes
   the kept file's extension when it carries none (a contradicting one is a
   400) — the same rule the upload route follows, and what keeps a kept asset
   from landing under an extensionless name the library listing never shows.
@@ -1217,13 +1632,15 @@ The editor's forms come from these; they are just as usable from scripts:
   body (no multipart). 200MB ceiling, checked from `Content-Length` before a
   byte is read and again on the body; the extension is held to the allowed
   image, video, audio and `.cube` list. Saved under the asset library's
-  `uploads/` - the shared library at `<root>/common/assets` when
+  `uploads/` - the shared asset library at `<root>/common/assets` when
   `shared=true`, else this workspace's own - with a generated name, or as
   `uploads/<asset_name>` (folders allowed, the file's extension assumed,
   confined the way `keep_output`'s name is). Answers 201 with `reference`
   (`asset:uploads/<name>`, which a saved workflow can carry and still resolve
   later) and `url`, the same file under `/inputs` for previews. 409 when the
-  workspace has no asset library. This is how the UI's file pickers get a
+  workspace has no asset library. With `If-None-Match: *` an `asset_name` already
+  taken is a 409 `exists` (answered from the file's existence, never by reading
+  it) and nothing is written; without it the upload replaces the file. This is how the UI's file pickers get a
   local file onto the machine that runs the workflow
 - `GET /api/models`, `DELETE /api/models?repo={repo_id}` — hub cache
   inventory and deletion
@@ -1253,10 +1670,13 @@ The editor's forms come from these; they are just as usable from scripts:
   its `.dw-cache` marker: children are renamed into
   `<root>/.clearing-<pid>-<rand>/`, then deleted. Clearing costs a recompile
   or re-autotune on the next first step of each shape (100-300 s per shape on
-  MiniMax-H3 for `triton`). A populated root that an environment variable
+  MiniMax-H3 for `triton`). A clear also writes its time to a `.dw-cleared`
+  file beside the marker; a `triton` clear makes estimates forget the shapes
+  run before it, so a template's `first_at_shape` term comes back for each
+  one (#1615). A populated root that an environment variable
   points away from its default has no marker and is not clearable until you
   create the `.dw-cache` file in it by hand (read per request, no restart);
-  see [SECURITY.md](SECURITY.md#disk-caches). The Server page's Caches panel
+  see [SECURITY.md](SECURITY.md#disk-caches). The System page's Caches panel
   drives all three. Behind the bearer token like every `/api/*` route
 - `POST /api/models/download` (`{"repo_id": ...}`), `GET /api/models/downloads`,
   `POST /api/models/downloads/{id}/cancel` — background snapshot downloads
@@ -1270,13 +1690,23 @@ The editor's forms come from these; they are just as usable from scripts:
   upgrade would keep an older commit, then a plain `pip install diffusers`
   for any dependency the new commit adds; `commit` (7-40 hex characters,
   validated before it reaches the command line) pins the git install to
-  that commit instead of HEAD; `revert: true` pins back to the known-good
+  that commit instead of HEAD. Without usable git (an installed copy, or no
+  `git` on the host) diffusers installs from a GitHub archive, which names a
+  full hash, so a `commit` shorter than 40 characters is refused there with
+  400; a 40-character one is lowercased before it reaches the updater; `revert: true` pins back to the known-good
   published release instead of installing from git - the diffusers floor
   version read from `pyproject.toml` (`pip install diffusers==<floor>`).
   `commit` and `revert` are mutually exclusive. The status response
   includes `before` (the version/commit that was installed when the update
   started) alongside the live `version`/`commit`, so a revert has a
   concrete before/after to compare
+- `GET /api/system/dw`, `POST /api/system/dw/update` — the installed dw
+  version, the newest release on PyPI (`latest`, `null` when it cannot be
+  read), `newer` (whether `latest` is a newer release than the installed
+  version, by PEP 440; `null` when `latest` is `null` or either version
+  can't be parsed), whether this server is `managed`, the `command` that updates it by
+  hand, and the state of a running update; the POST starts one
+  ([Update dw](#update-dw))
 - `GET /api/memory`, `GET /api/health` — worker VRAM/RAM stats and liveness;
   memory answers `live` (whether `info` was measured by this call), `stale`,
   `reason` (`job_running`, `worker_stopped`, `worker_busy`,
@@ -1286,30 +1716,40 @@ The editor's forms come from these; they are just as usable from scripts:
   the first card's reading is at the top level and `workers` has one entry per
   card, each naming its `device`; with it, that card's alone (400 for a card
   this server has no worker on). health also reports `hostname`,
-  `device` and whether `mcp` is mounted, so a remote client can tell which
-  machine answered. `current_job` is the longest-running job and `worker_alive`
+  `version`, `device`, the `queued` count, the `attention_backends` this
+  device can run, and whether `mcp` is mounted, so a remote client can tell
+  which machine answered. `current_job` is the longest-running job and `worker_alive`
   is true if any worker is alive; `workers` has one entry per card (one with a
   single device): `{device, name, vram_gb, current_job, alive,
-  host_memory_rss_mb, pid, oom_score_adj}` - `device` is the ordinal (`cuda:1`) and `name` the
-  GPU's own name, the two halves of a job's `device` - the last three absent when the worker process isn't running (`oom_score_adj` is read from `/proc` at call time, so it shows the kernel's value: 1000 for the latest dispatch's worker in a pool, the spawn-time value - the server's own - for the others)
-- `POST /api/memory/clear` (#221) — drops every loaded pipeline and the step
+  host_memory_rss_mb, pid, workspace, oom_score_adj}` - `device` is the ordinal (`cuda:1`) and `name` the
+  GPU's own name, the two halves of a job's `device` - the last three absent when the worker process isn't running, and `workspace` - the workspace of `current_job` - absent while the worker is idle (`oom_score_adj` is read from `/proc` at call time, so it shows the kernel's value: 1000 for the latest dispatch's worker in a pool, the spawn-time value - the server's own - for the others)
+- `POST /api/memory/clear` — drops every loaded pipeline and the step
   cache on each idle card (MCP `clear_memory`), and returns the memory
   reading taken right after. A card running a job is left alone: `workers`
   reports it `{device, cleared: false, reason: "job_running", job}`. With
   `?device=cuda:1` it clears that card alone and answers `{cleared, info,
   device}`. Refused with 409 when no card asked about is idle - the caller
   retries once the job finishes rather than this call blocking until it does
-- `GET /api/server` — connection details for the Server page: `hostname`,
+- `GET /api/server` — connection details for the Connect and System
+  pages: `hostname`,
   `version`, `device`, the `bind_host`/`port`/`wildcard_bind` the server was
   started with, `auth_required` (whether a token is configured - never the
-  token itself), `mcp` (`mounted` plus its `path`), the `directories` in use,
-  and `runtime` (#222) - Python version, torch version and the CUDA version
+  token itself), `trust_workflows` (whether `--trust-workflows` is on), `mcp` (`mounted` plus its `path`), the `directories` in use,
+  and `runtime` - Python version, torch version and the CUDA version
   torch was built against, the NVIDIA driver version (via `nvidia-smi`, when
   it's on PATH), and the installed versions of diffusers, transformers,
   accelerate, bitsandbytes, peft, safetensors and sentencepiece (`null` for
   one not installed) - for diagnosing an environment mismatch between boxes
   without shelling in; the machine's non-loopback `addresses`; a client
-  composes its URLs from an address, the port and the MCP path
+  composes its URLs from an address, the port and the MCP path; and
+  `storage`, read-only (#1457): `job_history` is `{path, size_bytes, rows,
+  oldest, newest}` - the SQLite file plus its `-wal`/`-shm` sidecars, a real
+  `COUNT(*)` of its runs, and the first and last `created_at` as epoch
+  seconds - and `logs` is `{path, size_bytes, backups, total_bytes}` - the
+  active log file, how many of its rotated backups (at most 7) are on disk,
+  and the bytes of all of them. A figure that can't be read is `null`, never
+  an error; `logs` is `null` when no log file is configured. The System page
+  shows both as a Storage panel beside Caches
 
 ## Notes
 
@@ -1340,6 +1780,15 @@ one that would leave its root is a 404 (a name a workspace cannot take, or
 an invalid asset name, a 400), and a write that fails a 500. Notes are free
 metadata and need no `acknowledged_cost`.
 
+`GET /api/notes?target=&workspace=` reads one target's **own** note
+(a file's, never the run's it falls back to) as `{target, note, etag}`, the
+etag in the `ETag` header too: a strong tag over the note's text, `""` for
+none. A PUT that sends `If-Match` with it writes only if the note is still
+that text, else answers 409 `stale_write` with the current `etag` and
+writes nothing, the way a workflow save does. `If-Match: *` always matches a
+note, since a note is never missing. The header is opt-in: without
+it a PUT is last-writer-wins, as MCP's `set_note` is.
+
 Notes are set at creation too:
 
 - `POST /api/jobs` takes `note`. It is kept on the job (`note` in every job
@@ -1364,6 +1813,60 @@ is stored in the run's `notes.json` (`"starred": [...]`) beside its notes, and
 the gallery listing carries `"starred": true` on a starred file. Only a file
 in a run directory can be starred: a flat-layout file has no run directory
 and answers 409, and a run, asset or workspace target is a 400.
+
+## Preferences
+
+A `preference:<key>` reference ([WORKFLOW_GUIDE.md](WORKFLOW_GUIDE.md))
+resolves through a ladder: tier (`draft`, `standard`, `best`) -> an ordered
+list of targets, the first that fits this host wins. A target is a catalog
+workflow name, or `{"workflow": ..., "arguments": {...}, "devices": [...]}`.
+dw ships ladders (`dw/preference_defaults.json`). This server's own
+overlay, `preferences.json` in the settings directory, replaces whole keys
+and is written only by these routes:
+
+- `GET /api/preferences?key=&resolve=` answers `{default_tier, etag,
+  preferences: {key: {source, etag, ladder}}}`. `source` is `shipped`, or
+  `server` when the overlay replaces the key. `resolve=true` adds
+  `resolutions`, this host's pick per tier (`target`, `skipped` with each
+  reason, `line`), or the `error` validate would give. Resolution here judges
+  the device and smallest card only: it makes no Hub calls, so a gated or
+  undownloaded target shows up only in a validate plan. `key=` reads one key
+  (an unknown one is a 404) and puts its etag in the `ETag` header. MCP's
+  `get_preferences` is this with `resolve=true`.
+  `resolve=true&full=true` (the Preferences page's read) resolves as
+  admission does: a gated or undownloaded target is skipped or noted
+  (`notes`, with the download size), and each key adds `used_by`, the
+  workflows that reference it, and `contract`, the variables every target
+  must take. Plain `resolve=true` is unchanged and Hub-free, and so is the
+  run form's and MCP's answer.
+- `POST /api/preferences/{key}/check` with `{ladder, full, known_blocked}`
+  dry-runs a ladder that is not saved: per tier `{target, skipped, notes,
+after, error, target_errors, warnings}` (the pick, what was passed over and
+  why, the notes such as a pending download, the targets after the pick, the
+  refusal when nothing fits, each target a PUT would refuse, and each
+  contract variable a target does not take). It never writes. `full=false`
+  makes no Hub calls (a name in `known_blocked` is skipped as gated);
+  `full=true` probes as admission does. A ladder of the wrong shape is a
+  422; a key not in the store is allowed.
+- `PUT /api/preferences/{key}` with the ladder as the body
+  (`{"best": ["models/z-image"]}`) replaces the key's ladder, or adds a key.
+  The answer is the key as GET gives it, with `resolutions`. It is a 422 when
+  the ladder is the wrong shape, names a workflow the catalog does not hold
+  (every one named), or gives a target arguments its workflow refuses. A
+  ladder nothing on this host fits is stored: its `resolutions` show the
+  refusal, and validate gives the same refusal.
+- `DELETE /api/preferences/{key}` resets a key to what ships
+  (`removed: false`, `source: shipped`). A key only the server had is gone
+  (`removed: true`), and an unknown key is a 404.
+- `PUT /api/preferences` with `{"default_tier": ...}` sets the tier a
+  reference without `tier` resolves at. Its etag is the top-level `etag` GET
+  answers.
+
+Every write takes an opt-in `If-Match`, checked under the overlay's lock. A
+stale one answers **412** `stale_write` with the current `etag` and writes
+nothing. (The note routes answer 409.) A write lands atomically. A job
+already queued keeps the target its admission pinned, and only a later
+submit or validate sees the change.
 
 ## Security model
 
@@ -1468,7 +1971,3 @@ more exposed than that.
 
 Running on another machine - token, firewall, systemd unit, the browser,
 `--mcp`, and beyond the LAN - is [REMOTE.md](REMOTE.md).
-
-### Host-RAM gate: mixed bases
-
-The RSS peak a job records is job-scoped growth over the run's baseline; the committed peak is an absolute reading of the whole worker process, a previous run's leftovers included. Nothing compares the two. The dispatcher reads a running worker's committed memory from `/proc/<pid>/status` alone (never smaps, which is slow for a large worker) and adds the driver-pinned term from the worker's last memory report.

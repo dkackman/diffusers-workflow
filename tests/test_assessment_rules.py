@@ -29,7 +29,12 @@ from dw.assessment_rules import (
 from dw.introspection import list_tasks
 from dw.media_types import AudioVideo
 from dw.shots import shot_record
-from dw.tasks.assess import analyze_seams, analyze_shots, analyze_sync_drift
+from dw.tasks.assess import (
+    analyze_seams,
+    analyze_shots,
+    analyze_sync_drift,
+)
+from dw.tasks.held_frames import analyze_held_frames
 from dw.tasks.joins import LEVEL_SPREAD_WARN_DB
 from dw.tasks.task import task_command_info
 
@@ -80,6 +85,7 @@ PROBES = {
     "analyze_shots": analyze_shots,
     "analyze_seams": analyze_seams,
     "analyze_sync_drift": analyze_sync_drift,
+    "analyze_held_frames": analyze_held_frames,
 }
 
 
@@ -106,9 +112,14 @@ class TestRuleProbesAreRealCommands:
             info = task_command_info(rule["probe"])
             assert info["returns"] == "json"
 
-    def test_assessment_is_exactly_the_three_probes(self):
+    def test_assessment_is_exactly_the_four_probes(self):
         assert list_tasks()["assessment"] == sorted(
-            ["analyze_shots", "analyze_seams", "analyze_sync_drift"]
+            [
+                "analyze_shots",
+                "analyze_seams",
+                "analyze_sync_drift",
+                "analyze_held_frames",
+            ]
         )
 
     def test_probes_stay_in_commands_too(self):
@@ -248,7 +259,9 @@ class TestDocsQuoteTheTable:
         assert wording in fires_when
         numbers = [float(n) for n in re.findall(NUMBER, fires_when)]
         assert numbers[0] == rule["threshold"]
-        if rule["name"] == "seam_hole":
+        # seam_hole's voiced guard and shot_bed_drop's quiet guard are both
+        # HOLE_VOICED_DBFS; the guide states it (#1718's bounce)
+        if rule["name"] in ("seam_hole", "shot_bed_drop"):
             assert numbers[1:] == [HOLE_VOICED_DBFS]
         else:
             assert numbers[1:] == []
@@ -291,3 +304,33 @@ class TestFindingSaysTheRemedy:
         )
         for command in ("find_loop_bed", "slice_audio", "loop_audio", "mix_audio"):
             assert command in says
+
+    def test_shot_bed_drop_names_the_bed_chain_and_the_scene_change(self):
+        """#1620: the hand-built bed chain, with find_loop_bed's thresholds
+        raised for a loud bed, and the deliberate scene change it may be."""
+        says = RULES_BY_NAME["shot_bed_drop"]["says"]
+        for name in (
+            "find_loop_bed",
+            "slice_audio",
+            "loop_audio",
+            "mix_audio",
+            "max_bin_dbfs",
+            "max_mean_dbfs",
+            "target_bed_dbfs",
+            "scene change",
+            # #1719: the template carries the chain, so the says names its knobs
+            "assemble-and-score",
+            "bed_start_seconds",
+            "bed_seconds",
+            "bed_gain",
+        ):
+            assert name in says
+
+
+class TestShotBedDropTable:
+    def test_threshold_and_severity(self):
+        rule = RULES_BY_NAME["shot_bed_drop"]
+        assert rule["probe"] == "analyze_shots"
+        assert rule["field"] == "floor_below_neighbours_db"
+        assert (rule["comparator"], rule["threshold"]) == (">", 20.0)
+        assert rule["severity"] == "warn"

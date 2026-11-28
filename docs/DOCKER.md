@@ -22,7 +22,12 @@ Check the GPU reaches a container:
 
 ## Start it
 
+The compose file and `init-env.sh` live in the repository, so start from a
+clone, even to run the published image:
+
 ```bash
+git clone https://github.com/dkackman/diffusers-workflow.git
+cd diffusers-workflow
 bash docker/init-env.sh                          # writes docker/.env
 docker compose -f docker/compose.yaml up -d --build
 docker compose -f docker/compose.yaml logs -f    # wait for the server to start
@@ -36,6 +41,24 @@ several GB), and the first start installs diffusers from GitHub main into
 its volume (see below), a few more minutes before the server answers.
 `login-url` prints `http://localhost:<DW_HOST_PORT>/?token=...`; opening it
 saves the token in the UI.
+
+### Connect Claude Code on the same host
+
+The container serves MCP over HTTP (`DW_SERVE_ARGS` defaults to `--mcp`).
+Register it with the token, the part of the `login-url` output after
+`?token=`, in place of `<token>`:
+
+```bash
+claude mcp add --scope user --transport http dw http://localhost:8765/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+That is the default `DW_HOST_PORT`. If 8765 is taken on the host (a native
+`dw.serve` already holds it), set `DW_HOST_PORT` in `docker/.env` to a free
+port before `up -d` (`init-env.sh` always writes 8765), then use that port
+here and in the browser; `login-url` prints it. Start a new
+Claude Code session, and `/mcp` lists `dw` as connected. From another
+machine, see [REMOTE.md](REMOTE.md).
 
 ## Where the data lives: shared with a native install
 
@@ -94,7 +117,8 @@ only diffusers and any dependency a new commit needs that the image lacks.
 
 - **The first start** installs main HEAD (or `DW_DIFFUSERS_REF`; see below).
 - **A restart changes nothing.** diffusers moves only when you ask it to.
-- **Update** to HEAD from the web UI's Models page, as on a native install,
+- **Update** to HEAD from the web UI's Server → System page, as on a native
+  install,
   or to HEAD, a commit or the release floor with
   `docker compose -f docker/compose.yaml exec dw python /opt/dw/entrypoint.py update-diffusers [--commit SHA | --revert]`,
   then restart the container (a running job keeps the old import).
@@ -103,7 +127,7 @@ only diffusers and any dependency a new commit needs that the image lacks.
 - **If the overlay doesn't import** (a broken HEAD, or no network on the
   first start), the server starts on the copy of diffusers built into the
   image and says so in the log. Pin a working commit with `update-diffusers
-  --commit SHA` (or `--revert`), then restart. An update from the Models
+  --commit SHA` (or `--revert`), then restart. An update from the System
   page in this state goes into the container rather than the volume, so it
   is lost when the container is re-created.
 

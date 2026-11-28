@@ -65,6 +65,32 @@
                         "exclusiveMinimum": 0,
                         "description": "How a video reference's length prices a pipeline step: the step costs (1 + reference frames / its num_frames) ** exponent times the same step without one, on the scaling part of 'minutes' only (fixed_minutes is not multiplied), a run the mean over its pipeline steps. A reference's frames are read as the 13-frame minimum reads them (a trim_video literal num_frames, or a probed from_file); one whose length is not known before the run is not priced. Image and audio references are not priced. Declared by the workflow from two measured runs; absent means a video reference is not priced."
                     },
+                    "first_at_shape": {
+                        "type": "object",
+                        "description": "A one-time cost the first run at a new shape pays on a card (a kernel autotune, a compile): 'minutes' is added once per distinct shape the run has that this card has not yet run this workflow at, where a shape is the effective values of 'keys' plus each list-driver entry's num_frames. Not part of 'minutes' or fixed_minutes, and not scaled. Declared by the workflow from a cold and a warm run at the same shape; absent means no first-pass cost is priced.",
+                        "required": ["minutes", "keys"],
+                        "properties": {
+                            "minutes": {"type": "number", "minimum": 0},
+                            "keys": {
+                                "type": "array",
+                                "description": "Variables this workflow declares whose values make a new shape.",
+                                "items": {"type": "string"},
+                                "minItems": 1,
+                                "uniqueItems": true
+                            }
+                        },
+                        "additionalProperties": false
+                    },
+                    "includes": {
+                        "type": "object",
+                        "description": "Composed steps whose time 'minutes' already holds, keyed by the child workflow that was measured ({\"models/z-image\": [\"draw_a\"]}). A named step resolving to that child adds nothing to the estimate; resolving to any other child it is priced on top, and the estimate's 'scaled' says the quote is high by the covered share. A for_each step is named as written.",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "minItems": 1,
+                            "uniqueItems": true
+                        }
+                    },
                     "per_entry": {
                         "type": "object",
                         "description": "For a list-driven workflow: the measured cost of one entry of 'variable' (every member it produces), and the length of the default list 'minutes' was measured with, so a run over N entries is (minutes - per_entry.minutes * entries) + per_entry.minutes * N.",
@@ -193,6 +219,10 @@
                     "description": "For a string value: the most words it may carry per second of the number 'seconds_from' names, warned (validation warning and the job's 'text_may_overrun') and never refused. A [bracketed] tag is markup, not a word. The rate is the workflow's own measurement - music-long cuts a section at its 'seconds', so a lyric longer than that fits loses its last lines; say where the rate was measured in 'reason'.",
                     "type": "number",
                     "exclusiveMinimum": 0
+                },
+                "warn_if_default": {
+                    "description": "Warn (validation warning and the job's 'value_left_at_default'), never refuse, when a call leaves this value at the workflow's own default - for a default that serves but cannot do what the caller's own value can; say what in 'reason'. Where a for_each list's entries take a field of the same name, only the entries without it count, and are named. Checking the document with no arguments draws nothing.",
+                    "type": "boolean"
                 },
                 "seconds_from": {
                     "description": "With 'max_words_per_second': the number of seconds the value has, read from the same list entry for an entry field (a section's 'seconds'), else from the workflow's variables. Not a number yet (a reference), the value is not judged.",
@@ -874,7 +904,8 @@
                 },
                 "component_type": {
                     "description": "The python type of pipeline to use in the format 'module.typename' module defaults to diffusers",
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1
                 },
                 "no_generator": {
                     "description": "Whether to use a generator for the pipeline. Some pipelines do not support generators.",
@@ -1125,7 +1156,7 @@
                             "type": "integer"
                         },
                         "is_guidance_distilled": {
-                            "description": "For faster cache: set true when the model is guidance-distilled (FLUX.1-dev, FLUX.1-Krea-dev), where guidance_scale is an embedding and the transformer sees a batch of 1, not a cond/uncond pair. Without it faster fails at the first step with 'tuple index out of range'. Default: false.",
+                            "description": "For faster cache: set true when the model is guidance-distilled (FLUX.1-dev, FLUX.1-Krea-dev), where guidance_scale is an embedding and the transformer sees a batch of 1, not a cond/uncond pair. Default: inferred - true when the transformer's config sets guidance_embeds, else false; set it explicitly only when that inference is wrong (an explicit value always wins). Left false on a distilled model, faster fails at the first step with 'tuple index out of range'.",
                             "type": "boolean"
                         }
                     },
@@ -1415,7 +1446,8 @@
             "properties": {
                 "model_name": {
                     "description": "The huggingface hub name of the pretrained model to load",
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1
                 },
                 "from_single_file": {
                     "description": "Location of a checkpoint model from a single file",
@@ -1539,7 +1571,7 @@
             "$comment": "Closed - see 'step'.",
             "properties": {
                 "path": {
-                    "description": "The workflow this step composes: a catalog name as list_workflows reports it (with or without '.json'), a path relative to the workflow that names it ('../models/x.json'), or 'builtin:name.json' for one of the packaged fragments. A name is resolved first beside the referencing file, then against this run's own workflows directory, then against each read-only source on the server's search path - so a stored template can be composed without copying it into the workspace. A path outside every source is refused. When the composing step declares a 'result', that is where the composed output is saved and the composed workflow's own last step does not save it again.",
+                    "description": "The workflow this step composes: a catalog name as list_workflows reports it (with or without '.json'), a path relative to the workflow that names it ('../models/x.json'), or 'builtin:name.json' for one of the packaged fragments. 'preference:<key>' (for example 'preference:text_to_image') names a model preference: the server picks the first catalog workflow in the tier that fits the host. A name is resolved first beside the referencing file, then against this run's own workflows directory, then against each read-only source on the server's search path - so a stored template can be composed without copying it into the workspace. A path outside every source is refused. When the composing step declares a 'result', that is where the composed output is saved and the composed workflow's own last step does not save it again.",
                     "type": "string"
                 },
                 "arguments": {

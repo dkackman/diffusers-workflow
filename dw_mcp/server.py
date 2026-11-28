@@ -78,7 +78,7 @@ INSTRUCTIONS = (
     "Generate images, video and audio on a real GPU: author, run "
     "and diagnose diffusers-workflow jobs on dw.serve. "
     "A workflow is JSON steps: each a "
-    "diffusers pipeline or a utility task.\n"
+    "diffusers pipeline or utility task.\n"
     "\n"
     "Start from `list_workflows(shape=...)`: run what the catalog "
     "holds, with `arguments` for its variables. "
@@ -86,18 +86,19 @@ INSTRUCTIONS = (
     "text, utility. Traits: has-audio, chained, image-conditioned, "
     "identity-referenced, needs-input-media, composes-workflows. An "
     "open-ended ask names a subject: decide the shape first. "
-    "`list_guides` indexes the docs, "
-    "`list_tasks` what a shape is composed from; author new JSON "
+    'No dw plugin? `get_guide("agent-rules")` '
+    "first. `list_guides` indexes the docs, "
+    "`list_tasks` a shape's parts; write JSON "
     "only when neither covers it.\n"
     "\n"
-    "`get_server_info` reports the accelerator and the "
+    "`get_server_info` reports the accelerator and "
     "session workspace (`use_workspace` picks it); CUDA-only "
     "choices fail on mps or cpu. One job runs per GPU; "
     "`get_health` lists each card's.\n"
     "\n"
     '`get_guide("workflows", section="Authoring a '
     'workflow from an agent")` before writing or fixing JSON -> '
-    "`validate_workflow` (free; repeat until clean) -> quote its "
+    "`validate_workflow` (free; until clean) -> quote its "
     "`plan.estimate`, get the user's go-ahead -> `run_workflow` "
     "-> `wait_for_job` -> `get_job` -> `get_output_image`, "
     "`get_output_frames`, `get_output_audio` to judge it "
@@ -107,19 +108,20 @@ INSTRUCTIONS = (
     '`run_workflow(request="<id>/<item>")` links each job; the '
     "item's `accepted` names the keeper, else `set_note` "
     "marks it. Tools "
-    "that spend GPU time or disk or delete need `acknowledged_cost`. "
+    "that spend GPU time, disk or delete need `acknowledged_cost`. "
     "A workflow you wrote has no "
     "cost: quote its pipeline's `models/` entry "
     "(`list_workflows(include_models=true)`) times the number of "
     "images. Validate warns (never refuses) past the VRAM ceiling "
-    "of the same-pipeline catalog template - your offload or "
-    "quantization may differ - but refuses templates past the card.\n"
+    "of the same-pipeline catalog template (setup may differ) but refuses templates "
+    "past the card.\n"
     "\n"
     "Arguments carry references: `variable:`, "
     "`previous_result:`, `prompt:` (saved prompts), "
     "`asset:` (server input media: `upload_asset`, "
-    "`keep_output`) and `output:` (a prior run's file). The "
-    "guide's References section defines each; a local path is not "
+    "`keep_output`), `output:` (a prior run's file), "
+    "`preference:`. The "
+    "guide's References section defines each; a local path isn't "
     "on the server."
 )
 
@@ -166,6 +168,7 @@ def build_server(client):
         cat.get_memory,
         cat.get_health,
         cat.get_server_info,
+        cat.get_preferences,
         cat.list_jobs,
         cat.list_gallery,
         cat.get_gallery_metadata,
@@ -260,13 +263,13 @@ NOTES_INSTRUCTIONS = (
     '`kind="review_due"` means a hold on planned items reached its '
     "deadline with no note from the user: run the named items under the "
     'usual cost gate, but `stale="1"` means the hold was set before this '
-    "session, so confirm with them first.\n"
+    "session, so confirm first.\n"
     "\n"
     "Before acting, read the plan with `get_request(request, workspace)`: "
-    "it may have been edited or cleared. Act through the dw tools "
+    "it may have changed. Act through the dw tools "
     "under their cost gate, then record what you did in the `why` of "
-    "`set_request`. That write is the answer: the user watches the page, "
-    "not this chat; don't reply here. This channel is one-way, with no "
+    "`set_request`, naming the note ids it answers. That write "
+    "is the answer: the user watches the page, not this chat. This channel is one-way, with no "
     "tools."
 )
 

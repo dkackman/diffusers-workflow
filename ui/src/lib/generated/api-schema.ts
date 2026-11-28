@@ -29,6 +29,10 @@ export interface paths {
          *     `used_by` names the workspace's own workflows that reference an asset
          *     (`asset_users`) - what lets a workspace show the shared assets it
          *     actually uses rather than the whole shared library.
+         *
+         *     `media=true` adds `duration_seconds` to the audio and video assets
+         *     returned (after `limit`), the gallery's probe and its memo; off, the
+         *     payload is unchanged.
          */
         get: operations["list_assets_api_assets_get"];
         put?: never;
@@ -338,7 +342,13 @@ export interface paths {
          *     by, since size and mtime are misleading proxies for length (#356).
          *     Off by default and bounded by `limit`: only the page actually
          *     returned is probed, not the whole listing, so the cost of asking
-         *     stays proportional to the page size rather than the library size.
+         *     stays proportional to the page size rather than the library size. A
+         *     file's answer is its header's duration, memoised on its mtime and
+         *     size (`probed_duration`).
+         *
+         *     `prompts=true` adds `prompts`: run id -> the `prompt` argument its job
+         *     was submitted with, for the runs on the page. A run whose job history
+         *     no longer holds has no entry.
          *
          *     Each entry carries `role`, `final` or `intermediate` (null for a
          *     flat-layout file or one no manifest lists); a file a later run read
@@ -448,16 +458,18 @@ export interface paths {
          * Gallery Assess
          * @description Measure a finished cut and say where to look (#388): every
          *     assessment probe that applies to the file, run here in the server
-         *     process on one decode - a sync route, so it runs beside a GPU job
+         *     process on one decode (a held-frames pass may decode the picture
+         *     again for its cut detector) - a sync route, so it runs beside a GPU job
          *     rather than queueing behind it. Findings are places to look, not
          *     verdicts; nothing acts on one (dw/assessment_rules.py).
          *
          *     The default answer merges the probes' `findings`, `rules_applied`
          *     and `rules_skipped`, and names each probe the file cannot feed in
-         *     `not_applicable` (a still, no soundtrack, no recorded shots);
+         *     `not_applicable` (a still, no soundtrack, no picture, no recorded
+         *     shots);
          *     `detail=true` adds each probe's full answer under `probes`.
-         *     `probe` names one - analyze_shots, analyze_seams or
-         *     analyze_sync_drift - and answers with its full body. It is checked
+         *     `probe` names one - analyze_shots, analyze_seams, analyze_sync_drift
+         *     or analyze_held_frames - and answers with its full body. It is checked
          *     before the name is resolved. `name` may be an `asset:` reference,
          *     and then the shots are the ones keep_output carried beside it.
          */
@@ -629,7 +641,11 @@ export interface paths {
          *
          *     An image's `media` is its measured `{kind, width, height, mode}`,
          *     read from the file header (#922) - not the width/height arguments
-         *     the pipeline was asked for. `include_workflow=false` drops the
+         *     the pipeline was asked for. One with transparency data (an alpha
+         *     channel, or a `transparency` chunk) is also decoded and carries
+         *     `alpha`: `{min, max, transparent_fraction, partial_fraction,
+         *     opaque_fraction}` over its pixels (alpha 0, in between, 255), and
+         *     `findings` says `alpha_opaque` when every pixel is 255 (#1735). `include_workflow=false` drops the
          *     embedded `metadata.workflow` (the whole definition, often 20 KB) and
          *     leaves the rest of `metadata` with `workflow_omitted: true`.
          *
@@ -767,7 +783,8 @@ export interface paths {
          *     `limit` keeps the newest N, and `total` always reports how many
          *     matched before the cut, so a caller can tell a bounded answer from a
          *     complete one. The default is still every matching job, oldest first -
-         *     what the web UI polls.
+         *     what the web UI polls. `prompts=true` adds `prompts`: each listed job's
+         *     submitted `prompt` argument by job id.
          */
         get: operations["list_jobs_api_jobs_get"];
         put?: never;
@@ -960,6 +977,28 @@ export interface paths {
          *     `would_queue` with each member's estimate.
          */
         post: operations["rerun_restart_batch_api_jobs__job_id__rerun_restart_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/restart-batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Restart Batch Size
+         * @description How many jobs a server restart cancelled along with `job_id`, and how
+         *     many of them are still to be rerun - whatever a listing's `limit` left
+         *     out (#1633). Read-only: nothing is admitted, priced or queued.
+         */
+        get: operations["restart_batch_size_api_jobs__job_id__restart_batch_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1249,7 +1288,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get Note
+         * @description The target's own note and its etag, for an editor that will replace
+         *     it only if it is still the note it read: `If-Match` on PUT /api/notes.
+         */
+        get: operations["get_note_api_notes_get"];
         /**
          * Put Note
          * @description Set or clear the note on a run, a file, an asset or a workspace.
@@ -1302,6 +1346,88 @@ export interface paths {
         get: operations["pipeline_description_api_pipelines__name__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Preferences
+         * @description The merged ladders - shipped, with this server's overlay replacing
+         *     whole keys - each with its `source` and etag, and `default_tier`.
+         */
+        get: operations["get_preferences_api_preferences_get"];
+        /**
+         * Put Default Tier
+         * @description Set the tier a `preference:` reference without `tier` resolves at.
+         *     `If-Match` names the etag GET /api/preferences answers beside it.
+         */
+        put: operations["put_default_tier_api_preferences_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preferences/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Preference
+         * @description Replace a key's ladder in this server's overlay (a new key adds one).
+         *
+         *     Refused with 422 when the ladder is the wrong shape, names a workflow
+         *     not in the catalog, or gives a target arguments it refuses; with 412
+         *     when `If-Match` no longer names the key as it stands. The answer carries
+         *     this host's pick per tier, so a ladder nothing on this host fits shows
+         *     validate's refusal now.
+         */
+        put: operations["put_preference_api_preferences__key__put"];
+        post?: never;
+        /**
+         * Delete Preference
+         * @description Reset a key to what ships: drop this server's ladder for it. A key
+         *     only the server had is gone after; one it never overrode is unchanged.
+         */
+        delete: operations["delete_preference_api_preferences__key__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preferences/{key}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Preference
+         * @description What saving `ladder` under `key` would give, without saving it: this
+         *     host's pick per tier, the targets after it, each target a PUT would
+         *     refuse and each argument of the key's shipped contract a target does not
+         *     take. A key not in the store is allowed; a ladder of the wrong shape is
+         *     a 422. `full=false` makes no Hub calls - a target in `known_blocked` is
+         *     skipped as gated - and `full=true` probes as admission does.
+         */
+        post: operations["check_preference_api_preferences__key__check_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1403,11 +1529,10 @@ export interface paths {
         };
         /**
          * List Open Requests
-         * @description Every workspace's open requests, without their items, newest change
-         *     first: the one read a notes channel makes when it watches the whole
-         *     server. Marked `X-DW-Notes-Channel: 1`, it counts as a poll of every
-         *     workspace. `unreadable` names a workspace whose requests.json is there
-         *     but is not a ledger, or that could not be resolved while it was listed;
+         * @description Every workspace's open requests, without items, newest change first:
+         *     the one read a notes channel makes to watch the whole server. Marked
+         *     `X-DW-Notes-Channel: 1`, it polls every workspace. `unreadable` names a
+         *     workspace whose requests.json is not a ledger or could not be resolved;
          *     the others still list, and a watcher keeps what it knew of the named
          *     ones rather than taking them for closed.
          */
@@ -1551,6 +1676,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/system/dw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dw State
+         * @description The installed dw version, the newest release, whether this server can
+         *     update itself, and the state of any update.
+         */
+        get: operations["dw_state_api_system_dw_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/system/dw/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update Dw
+         * @description Update dw in the background on an installed copy, then restart the
+         *     server through its service manager.
+         *
+         *     Refused on an unmanaged server (its `command` is the way), and while a
+         *     job is running or queued or a download is active: pip replacing package
+         *     files under a loaded pipeline is the diffusers update's hazard, and the
+         *     restart that follows would end the job.
+         */
+        post: operations["update_dw_api_system_dw_update_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tasks": {
         parameters: {
             query?: never;
@@ -1684,8 +1856,9 @@ export interface paths {
          *     `shape`, `traits` (comma-separated, all must match) and `configures`
          *     narrow the listing; `view=compact` is the agent's view - summaries
          *     rather than descriptions, templates rather than model configs
-         *     unless `include_models` asks for them. `workflows` always names
-         *     exactly the entries `details` holds.
+         *     unless `include_models` asks for them; `inputs` adds each media
+         *     input's kind; `times` when each file changed. `workflows` names exactly
+         *     the entries `details` holds.
          */
         get: operations["list_workflows_api_workflows_get"];
         put?: never;
@@ -1800,11 +1973,9 @@ export interface paths {
         };
         /**
          * List Workspaces
-         * @description Every workspace on this server, the default first.
-         *
-         *     A workspace is a namespace, not a security boundary: the API token
-         *     is all-or-nothing, so anything that can list these can reach all of
-         *     them.
+         * @description Every workspace on this server, the default first; `times` adds when
+         *     each last changed. A namespace, not a security boundary: the API token
+         *     is all-or-nothing, so anything that can list these can reach all of them.
          */
         get: operations["list_workspaces_api_workspaces_get"];
         put?: never;
@@ -1875,6 +2046,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/{name}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Workspace Changes
+         * @description This workspace's change counters, for a page to notice a write it
+         *     did not make: one counter per kind of data, each only growing, and
+         *     `epoch`, which changes when the counters start again. A page reloads
+         *     when the counter of what it shows moves. Read-only and cheap: one
+         *     lock, no disk. 404 for an unknown workspace.
+         */
+        get: operations["workspace_changes_api_workspaces__name__changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{name}/notes-channel": {
         parameters: {
             query?: never;
@@ -1914,10 +2109,10 @@ export interface paths {
         /**
          * Add Request Note
          * @description Add one of the user's notes for the agent, on an item or (no `item`)
-         *     on the request itself; answers the note and the request's new revision.
-         *     Each of `refs` names an item (the note's own, for an item note; any live
-         *     item, for a request note) and optionally a job linked to it and one file
-         *     of that job's manifest; the server adds the file's `kind`. 422
+         *     on the request; answers the note and the request's new revision. Each
+         *     of `refs` names an item (the note's own, or any live item for a request
+         *     note), optionally a job linked to it and one file of its manifest; the
+         *     server adds the file's `kind`. 422
          *     `invalid_note_ref` for a ref that does not hold, `too_many_refs`,
          *     `unknown_item`, `item_dropped` or `too_many_notes`; 404
          *     `unknown_request`.
@@ -1943,8 +2138,9 @@ export interface paths {
         };
         /**
          * List Requests
-         * @description A workspace's requests, newest change first, without their items.
-         *     `unreadable` says why when requests.json is there but is not a ledger.
+         * @description A workspace's requests, newest change first, without their items;
+         *     `needs=true` adds each row's `needs`. `unreadable` says why when
+         *     requests.json is there but is not a ledger.
          */
         get: operations["list_requests_api_workspaces__name__requests_get"];
         put?: never;
@@ -1964,17 +2160,18 @@ export interface paths {
         };
         /**
          * Get Request
-         * @description One request: its plan, every item with its derived status, and its
-         *     history. 409 `ledger_unreadable` when requests.json is not a ledger.
+         * @description One request: its plan, items with derived status, and its
+         *     history; `reasons=true` adds a failed take's `reason`. 409
+         *     `ledger_unreadable` when requests.json is no ledger.
          */
         get: operations["get_request_api_workspaces__name__requests__request_id__get"];
         /**
          * Put Request
          * @description Write one request's whole plan. `revision` is the revision it was
-         *     read at, or 0 to create it; a write against any other revision is 409
-         *     `stale_revision`, with `current_revision` in the detail. `prompt` is
-         *     set on create only (a later change is 422 `prompt_is_write_once`). An
-         *     item left out is deleted, or kept as dropped when jobs link to it.
+         *     read at, or 0 to create it; any other is 409 `stale_revision` with
+         *     `current_revision`. `prompt` is set on create only (422
+         *     `prompt_is_write_once`). An item left out is deleted, or kept as dropped
+         *     when jobs link to it. `reasons=true` adds a failed take's `reason`.
          */
         put: operations["put_request_api_workspaces__name__requests__request_id__put"];
         post?: never;
@@ -2113,6 +2310,11 @@ export interface components {
         AssetFile: {
             /** Absolute Url */
             absolute_url?: string;
+            /**
+             * Duration Seconds
+             * @description An audio or video asset's length, with `media=true`.
+             */
+            duration_seconds?: number | null;
             /** Folder */
             folder: string;
             /**
@@ -2188,7 +2390,7 @@ export interface components {
         BuiltinWorkflows: {
             /**
              * Workflows
-             * @description The packaged fragments a sub-workflow step names as `builtin:<name>.json`, each as what follows the prefix.
+             * @description Packaged fragments, each as a step names it after `builtin:`.
              */
             workflows: string[];
         };
@@ -2239,12 +2441,90 @@ export interface components {
              */
             stale: boolean;
         };
+        /**
+         * ChangeCounts
+         * @description One counter per kind of data a page lists; each only grows.
+         */
+        ChangeCounts: {
+            /**
+             * Assets
+             * @description Asset uploads, keeps, deletes and notes.
+             */
+            assets: number;
+            /**
+             * Gallery
+             * @description Outputs landing from a finished job, and star, note or delete of an output.
+             */
+            gallery: number;
+            /**
+             * Jobs
+             * @description Job queue, start, finish, cancel and move, and a run deleted.
+             */
+            jobs: number;
+            /**
+             * Loras
+             * @description LoRA catalog saves and deletes. Server-wide.
+             */
+            loras: number;
+            /**
+             * Models
+             * @description Model downloads, cancels and deletes, cache clears, and a diffusers update. Server-wide.
+             */
+            models: number;
+            /**
+             * Prompts
+             * @description Prompt library saves and deletes.
+             */
+            prompts: number;
+            /**
+             * Requests
+             * @description Request ledger writes: requests and notes.
+             */
+            requests: number;
+            /**
+             * Workflows
+             * @description Workflow saves, patches and deletes.
+             */
+            workflows: number;
+        };
         /** ClassList */
         ClassList: {
             /** Classes */
             classes: string[];
             /** Kind */
             kind: string;
+        };
+        /**
+         * CloseDecline
+         * @description The user's decline of a pending close proposal.
+         */
+        CloseDecline: {
+            /**
+             * Note
+             * @description Optional; one line, at most 200
+             */
+            note?: string | null;
+            /**
+             * Outcome
+             * @constant
+             */
+            outcome: "declined";
+        };
+        /**
+         * CloseProposalWrite
+         * @description The agent's proposal to close a request; the user accepts or declines it.
+         */
+        CloseProposalWrite: {
+            /**
+             * Reason
+             * @description One line, at most 200
+             */
+            reason: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "done" | "abandoned";
         };
         /** CompareRequest */
         CompareRequest: {
@@ -2298,6 +2578,24 @@ export interface components {
              * @description `<workflow>/<run id>` of each run copied.
              */
             runs: string[];
+        };
+        /** DefaultTierSet */
+        DefaultTierSet: {
+            /**
+             * Default Tier
+             * @enum {string}
+             */
+            default_tier: "draft" | "standard" | "best";
+            /** Etag */
+            etag: string;
+        };
+        /** DefaultTierWrite */
+        DefaultTierWrite: {
+            /**
+             * Default Tier
+             * @enum {string}
+             */
+            default_tier: "draft" | "standard" | "best";
         };
         /** Deleted */
         Deleted: {
@@ -2461,6 +2759,46 @@ export interface components {
              */
             repo_id: string;
         };
+        /** DwUpdateState */
+        DwUpdateState: {
+            /**
+             * Command
+             * @description The one-line install command for this OS: how an unmanaged copy updates.
+             */
+            command: string;
+            /** Error */
+            error: string | null;
+            /**
+             * Latest
+             * @description The newest release on PyPI; null when it could not be read.
+             */
+            latest: string | null;
+            /**
+             * Log
+             * @description The last lines of the update's output.
+             */
+            log: string | null;
+            /**
+             * Managed
+             * @description True when a service manager restarts this server, which is what lets it update itself.
+             */
+            managed: boolean;
+            /**
+             * Newer
+             * @description True when `latest` is a newer release than `version` (a PEP 440 compare); null when `latest` is null or either version can't be parsed.
+             */
+            newer: boolean | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "idle" | "running" | "succeeded" | "failed";
+            /**
+             * Version
+             * @description The installed dw version.
+             */
+            version: string;
+        };
         /** ElidedStep */
         ElidedStep: {
             /**
@@ -2622,6 +2960,13 @@ export interface components {
             limit: number;
             /** Offset */
             offset: number;
+            /**
+             * Prompts
+             * @description Run id -> the `prompt` argument its job was submitted with, with `prompts=true`.
+             */
+            prompts?: {
+                [key: string]: string;
+            };
             /** Subfolders */
             subfolders: string[];
             /** Total */
@@ -2646,7 +2991,7 @@ export interface components {
             linked_jobs: components["schemas"]["GalleryLinkedJob"][];
             /**
              * Media
-             * @description The probe of an audio or video file, or an image's kind, width, height and mode, or an .otioz's timeline (tracks, clips with durations, members); null for another file.
+             * @description The probe of an audio or video file, or an image's kind, width, height and mode (plus `alpha` coverage when it has transparency data), or an .otioz's timeline (tracks, clips with durations, members); null for another file.
              */
             media: {
                 [key: string]: unknown;
@@ -2822,6 +3167,13 @@ export interface components {
             overrides?: {
                 [key: string]: unknown;
             };
+            /**
+             * Preferences
+             * @description What each 'preference:<key>' sub-workflow step resolved to, keyed '<path>@<tier>': {target, arguments, skipped: [{workflow, reason}], source}. A rerun replays it; only on a job that resolved one.
+             */
+            preferences?: {
+                [key: string]: unknown;
+            };
             /** @description Where a running (or failed) job had got to; live jobs only. */
             progress?: components["schemas"]["JobProgress"] | null;
             /**
@@ -2927,6 +3279,34 @@ export interface components {
             /** Zip Url */
             zip_url: string;
         };
+        /** JobHistoryStorage */
+        JobHistoryStorage: {
+            /**
+             * Newest
+             * @description The newest row's created_at (epoch seconds).
+             */
+            newest: number | null;
+            /**
+             * Oldest
+             * @description The oldest row's created_at (epoch seconds).
+             */
+            oldest: number | null;
+            /**
+             * Path
+             * @description The job-history SQLite database.
+             */
+            path: string;
+            /**
+             * Rows
+             * @description Every row in the history, open jobs included: a real count, not the job listing's capped `total`.
+             */
+            rows: number | null;
+            /**
+             * Size Bytes
+             * @description The database file plus its WAL/SHM sidecars.
+             */
+            size_bytes: number | null;
+        };
         /** JobList */
         JobList: {
             /**
@@ -2934,6 +3314,13 @@ export interface components {
              * @description Oldest first.
              */
             jobs: components["schemas"]["JobSummary"][];
+            /**
+             * Prompts
+             * @description Job id -> the `prompt` argument it was submitted with, with `prompts=true`.
+             */
+            prompts?: {
+                [key: string]: string;
+            };
             /**
              * Total
              * @description How many matched before `limit` cut the list.
@@ -3220,6 +3607,21 @@ export interface components {
             /** Run Id */
             run_id: string | null;
         };
+        /** LedgerAcceptedBasis */
+        LedgerAcceptedBasis: {
+            /**
+             * At
+             * @description When the acceptance was recorded, an ISO time.
+             */
+            at: string;
+            /**
+             * Prompts
+             * @description The sha256 of each referenced prompt's text when the acceptance was recorded: it holds until that text changes again.
+             */
+            prompts?: {
+                [key: string]: string;
+            };
+        };
         /** LedgerAttempt */
         LedgerAttempt: {
             /** Job */
@@ -3237,10 +3639,54 @@ export interface components {
             /** @description The job's first final image or video, else its first sound or text; null when it wrote none or its run is gone. */
             output: components["schemas"]["LedgerOutput"] | null;
             /**
+             * Reason
+             * @description Only with reasons=true: why a failed or cancelled job ended, the first line of its error.
+             */
+            reason?: string;
+            /**
              * Status
              * @enum {string}
              */
             status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+        };
+        /** LedgerCloseProposal */
+        LedgerCloseProposal: {
+            /** At */
+            at: string;
+            /**
+             * By
+             * @constant
+             */
+            by: "agent";
+            /**
+             * Decided At
+             * @description When the user accepted or declined it.
+             */
+            decided_at?: string;
+            /**
+             * Note
+             * @description The user's note on a decline.
+             */
+            note?: string;
+            /**
+             * Outcome
+             * @description pending until the user closes the request (accepted) or keeps it open (declined).
+             * @enum {string}
+             */
+            outcome: "pending" | "accepted" | "declined";
+            /** Reason */
+            reason: string;
+            /**
+             * Revision
+             * @description The revision that proposed it.
+             */
+            revision: number;
+            /**
+             * State
+             * @description The state the agent proposes closing to.
+             * @enum {string}
+             */
+            state: "done" | "abandoned";
         };
         /** LedgerDeleted */
         LedgerDeleted: {
@@ -3271,6 +3717,19 @@ export interface components {
              */
             by: "agent" | "user";
             /**
+             * Changed
+             * @description What this revision changed, by item key. Kept on the newest few revisions that changed an item.
+             */
+            changed?: {
+                [key: string]: ("added" | "dropped" | "restored" | "renamed" | "workflow" | "arguments" | "depends_on")[];
+            };
+            /**
+             * Close
+             * @description What this revision did to the close proposal.
+             * @enum {string}
+             */
+            close?: "close_proposed" | "close_withdrawn" | "close_declined" | "close_accepted";
+            /**
              * Goal
              * @description The goal, when this revision changed it.
              */
@@ -3289,6 +3748,8 @@ export interface components {
         /** LedgerItem */
         LedgerItem: {
             accepted: components["schemas"]["LedgerAccepted"] | null;
+            /** @description When a take was last accepted while the item read revised, stamped by the server; the item reads done until its plan changes again. Null when none was. */
+            accepted_basis: components["schemas"]["LedgerAcceptedBasis"] | null;
             /**
              * Accepted Missing
              * @description True when an accepted job's run directory is gone; `result` then falls back to the latest succeeded attempt.
@@ -3303,6 +3764,11 @@ export interface components {
              * @description Every linked job, oldest first.
              */
             attempts: components["schemas"]["LedgerAttempt"][];
+            /**
+             * Changed At
+             * @description When the item was created or its workflow or arguments last changed, stamped by the server; null on an item stored before the stamp.
+             */
+            changed_at: string | null;
             /** Depends On */
             depends_on: string[];
             /** Dropped */
@@ -3318,12 +3784,12 @@ export interface components {
             notes: components["schemas"]["LedgerNote"][];
             /**
              * Ready
-             * @description A job could be queued for it now: planned, with a stored workflow and every dependency done, in an open request.
+             * @description A job could be queued for it now: planned or revised, with a stored workflow and every dependency done, in an open request.
              */
             ready: boolean;
             /** @description The accepted job's run, else the latest succeeded job's run whose directory still exists; null when neither. */
             result: components["schemas"]["LedgerResult"] | null;
-            /** @description The hold as read now; absent unless the item is planned, its request open and a deadline set. */
+            /** @description The hold as read now; absent unless the item is planned or revised, its request open and a deadline set. */
             review?: components["schemas"]["LedgerReview"];
             /**
              * Review Set At
@@ -3336,16 +3802,21 @@ export interface components {
              */
             review_until: string | null;
             /**
+             * Revised Because
+             * @description What moved on a revised item: `workflow`, `arguments`, `prompt:<name>` (a referenced prompt's text changed). Absent unless the item is revised.
+             */
+            revised_because?: string[];
+            /**
              * Spent Minutes
              * @description Minutes the item's linked jobs ran, summed.
              */
             spent_minutes: number;
             /**
              * Status
-             * @description Derived from the item's linked jobs, first that holds: dropped, done (a result exists), running, queued, failed (every linked job failed or was cancelled), planned.
+             * @description Derived from the item's linked jobs, first that holds: dropped, done (a result exists) - or revised when its workflow or arguments changed after every succeeded take and no take was accepted since - running, queued, failed (every linked job failed or was cancelled), planned.
              * @enum {string}
              */
-            status: "dropped" | "done" | "running" | "queued" | "failed" | "planned";
+            status: "dropped" | "done" | "revised" | "running" | "queued" | "failed" | "planned";
             /** Title */
             title: string;
             /** Workflow */
@@ -3365,8 +3836,7 @@ export interface components {
         };
         /**
          * LedgerNote
-         * @description One note the user wrote for the agent. Only the request-notes routes
-         *     write one.
+         * @description One note the user wrote for the agent; only request-notes routes write one.
          */
         LedgerNote: {
             /**
@@ -3454,6 +3924,8 @@ export interface components {
              * @description When the agent last wrote the plan; null when it never has.
              */
             agent_wrote_at: string | null;
+            /** @description The agent's latest proposal to close the request, and the user's answer; only the user closes. */
+            close_proposal?: components["schemas"]["LedgerCloseProposal"];
             /** Goal */
             goal: string;
             /** History */
@@ -3496,6 +3968,11 @@ export interface components {
             state: "open" | "done" | "abandoned";
             /** Title */
             title: string;
+            /**
+             * Warnings
+             * @description On a write only: what it did not do, e.g. an `accepted` sent with a plan edit, which is not recorded.
+             */
+            warnings?: string[] | null;
         };
         /** LedgerResult */
         LedgerResult: {
@@ -3527,6 +4004,11 @@ export interface components {
         /** LedgerSummary */
         LedgerSummary: {
             /**
+             * Close Proposed
+             * @description Only while the agent's proposal to close the request waits on the user.
+             */
+            close_proposed?: boolean;
+            /**
              * Cover
              * @description Up to three outputs of the latest results, newest first.
              */
@@ -3535,6 +4017,13 @@ export interface components {
             id: string;
             /** Items */
             items: number;
+            /**
+             * Needs
+             * @description Only with needs=true: how many items want the user, by reason - held, ready, failed (can run again), revised, choose, accepted_missing - and notes_waiting.
+             */
+            needs?: {
+                [key: string]: number;
+            };
             /**
              * Ready
              * @description Items a job could be queued for now.
@@ -3589,6 +4078,29 @@ export interface components {
             root: string;
             /** Writable */
             writable: boolean;
+        };
+        /** LogStorage */
+        LogStorage: {
+            /**
+             * Backups
+             * @description Rotated backups on disk (at most 7).
+             */
+            backups: number | null;
+            /**
+             * Path
+             * @description The active log file.
+             */
+            path: string;
+            /**
+             * Size Bytes
+             * @description The active log file's size.
+             */
+            size_bytes: number | null;
+            /**
+             * Total Bytes
+             * @description The active log plus its backups.
+             */
+            total_bytes: number | null;
         };
         /** LoraEvidence */
         LoraEvidence: {
@@ -3979,6 +4491,21 @@ export interface components {
              */
             text: string;
         };
+        /** NoteRead */
+        NoteRead: {
+            /**
+             * Etag
+             * @description What `If-Match` on PUT /api/notes names to replace only this note.
+             */
+            etag: string;
+            /**
+             * Note
+             * @description The target's own note, never the run's a file falls back to.
+             */
+            note: string | null;
+            /** Target */
+            target: string;
+        };
         /**
          * NoteRefWrite
          * @description One reference of a new note. `kind` is the server's to set.
@@ -4068,6 +4595,11 @@ export interface components {
         /** OpenRequestSummary */
         OpenRequestSummary: {
             /**
+             * Close Proposed
+             * @description Only while the agent's proposal to close the request waits on the user.
+             */
+            close_proposed?: boolean;
+            /**
              * Cover
              * @description Up to three outputs of the latest results, newest first.
              */
@@ -4076,6 +4608,13 @@ export interface components {
             id: string;
             /** Items */
             items: number;
+            /**
+             * Needs
+             * @description Only with needs=true: how many items want the user, by reason - held, ready, failed (can run again), revised, choose, accepted_missing - and notes_waiting.
+             */
+            needs?: {
+                [key: string]: number;
+            };
             /**
              * Ready
              * @description Items a job could be queued for now.
@@ -4198,6 +4737,11 @@ export interface components {
             list_entries: {
                 [key: string]: number;
             };
+            /**
+             * Preferences
+             * @description One line per 'preference:' step, a composed child's own included: 'preference:<key> (tier <tier>) -> <workflow>; source: <shipped|server>', then each target it skipped and why (dw/preferences.py); absent when the workflow composes no preference.
+             */
+            preferences?: string[];
             /** Steps */
             steps: number;
             /** Workspace */
@@ -4218,7 +4762,7 @@ export interface components {
             device: string;
             /**
              * Differs
-             * @description With basis `inherited`: what this workflow sets differently from `inherited_from` among offload, quantization and frame count; empty when nothing does. Otherwise: the cost drivers with no rule to scale by that moved off the default the figure was measured at, with `low_confidence` true.
+             * @description With basis `inherited`: what this workflow sets differently from `inherited_from` among offload, quantization, frame count, attention backend, cache, LoRA and reference count; empty when nothing does. Priced from declared task rates (`scaled` starts `task rates:`): the steps whose input length was not known, so were priced at the longest input resolved or at the fixed seconds alone. Otherwise: the cost drivers with no rule to scale by that moved off the default the figure was measured at, with `low_confidence` true.
              */
             differs?: string[];
             /**
@@ -4237,6 +4781,11 @@ export interface components {
             /** Partial */
             partial: boolean;
             /**
+             * Per Segment
+             * @description True when an `observed` figure is a matched chain's, read per segment from this box's history.
+             */
+            per_segment?: boolean;
+            /**
              * Priced For
              * @description The card the run would be dispatched to, whose history the figure is - as `cuda:1 NVIDIA GeForce RTX 3090`.
              */
@@ -4245,7 +4794,7 @@ export interface components {
             runs: number | null;
             /**
              * Scaled
-             * @description With basis `derived` (or `other_device`, or a tempered `observed`): what the curated figure was scaled along - steps, canvas or frames moved off the variable defaults it was measured at (#866). With basis `inherited`: why the template's minutes were re-priced linearly (more pipeline steps or frames than the template run measured) - an approximation, with `low_confidence` true.
+             * @description With basis `derived` (or `other_device`, or a tempered `observed`): what the curated figure was scaled along - steps, canvas or frames moved off the variable defaults it was measured at (#866) - or, for a task-only workflow priced from its commands' declared rates, `task rates: ` and each step's fixed seconds plus seconds per input second over its input media's length (#1619). With basis `inherited`: why the template's minutes were re-priced linearly (more pipeline steps or frames than the template run measured) - an approximation, with `low_confidence` true.
              */
             scaled?: string;
             /** Tempered */
@@ -4257,7 +4806,7 @@ export interface components {
             unpriced: string[];
             /**
              * Unpriced Reason
-             * @description With basis `unknown` and no `withheld`: why a workflow of task steps alone has no price - it has no pipeline to inherit one from, and its length follows its input media (#948).
+             * @description With basis `unknown` and no `withheld`: why a task-only workflow has no price - `no declared rate: ` and the commands with no declared task rate to price it from (no pipeline to inherit one from, no cost block and no run history of its own).
              */
             unpriced_reason?: string;
             /**
@@ -4275,6 +4824,11 @@ export interface components {
              */
             basis: "observed" | "fit" | "declared" | "inherited";
             /**
+             * Inherited From
+             * @description With basis `inherited`: the template's name.
+             */
+            inherited_from?: string;
+            /**
              * Projected Mb
              * @description The host RAM, in MB, this run is projected to hold at its peak.
              */
@@ -4285,12 +4839,250 @@ export interface components {
              */
             runs: number;
         };
+        /** PreferenceCheck */
+        PreferenceCheck: {
+            /**
+             * Tiers
+             * @description Per tier in the ladder, in tier order.
+             */
+            tiers: {
+                [key: string]: components["schemas"]["PreferenceTierCheck"];
+            };
+        };
+        /** PreferenceCheckRequest */
+        PreferenceCheckRequest: {
+            /**
+             * Full
+             * @description Probe gated access and downloads as admission does (Hub calls); false reads only what is on this box.
+             */
+            full?: boolean;
+            /**
+             * Known Blocked
+             * @description With `full=false`: targets the last full check found gated for this box, skipped without asking the Hub.
+             */
+            known_blocked?: string[];
+            /**
+             * Ladder
+             * @description The unsaved ladder: tier -> an ordered list of targets.
+             */
+            ladder: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * PreferenceContract
+         * @description The arguments every target of a key takes, from the shipped file.
+         */
+        PreferenceContract: {
+            /**
+             * Optional
+             * @description Arguments a target may take.
+             */
+            optional: string[];
+            /**
+             * Required
+             * @description Arguments each target must take.
+             */
+            required: string[];
+        };
+        /** PreferenceEntry */
+        PreferenceEntry: {
+            /** @description With `resolve=true&full=true`, when the shipped file has one: the arguments the key's targets take. */
+            contract?: components["schemas"]["PreferenceContract"];
+            /**
+             * Etag
+             * @description What `If-Match` on PUT or DELETE /api/preferences/{key} names.
+             */
+            etag: string;
+            /**
+             * Ladder
+             * @description Tier -> the ordered targets, first that fits this host wins.
+             */
+            ladder: {
+                [key: string]: unknown;
+            };
+            /**
+             * Resolutions
+             * @description With `resolve=true`: this host's pick per tier.
+             */
+            resolutions?: {
+                [key: string]: components["schemas"]["PreferenceResolution"];
+            };
+            /**
+             * Source
+             * @description `server` when this server's overlay replaces the shipped key.
+             * @enum {string}
+             */
+            source: "shipped" | "server";
+            /**
+             * Used By
+             * @description With `resolve=true&full=true`: the catalog workflows that reach this key, directly or through composed workflows, sorted.
+             */
+            used_by?: string[];
+        };
+        /** PreferenceReset */
+        PreferenceReset: {
+            /** Etag */
+            etag?: string;
+            /** Key */
+            key: string;
+            /** Ladder */
+            ladder?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Removed
+             * @description True when the key was the server's own and is now gone.
+             */
+            removed: boolean;
+            /** Resolutions */
+            resolutions?: {
+                [key: string]: components["schemas"]["PreferenceResolution"];
+            };
+            /**
+             * Source
+             * @enum {string}
+             */
+            source?: "shipped" | "server";
+        };
+        /**
+         * PreferenceResolution
+         * @description This host's pick at one tier, or why there is none.
+         */
+        PreferenceResolution: {
+            /**
+             * Error
+             * @description The refusal validate would give at this tier.
+             */
+            error?: string;
+            /**
+             * Line
+             * @description The line a validate plan prints for this pick.
+             */
+            line?: string;
+            /** Notes */
+            notes?: string[];
+            /**
+             * Skipped
+             * @description Each earlier target passed over, with the reason (mps-only, ...). With `error`, when no target fits this host: every target, each with why it was passed over.
+             */
+            skipped?: unknown[];
+            /**
+             * Target
+             * @description The workflow this host resolves the tier to.
+             */
+            target?: string;
+        };
+        /**
+         * PreferenceSet
+         * @description The key as PUT stored it. Its own model, not a PreferenceEntry: PUT
+         *     never sets `used_by` or `contract`.
+         */
+        PreferenceSet: {
+            /**
+             * Etag
+             * @description What `If-Match` on PUT or DELETE /api/preferences/{key} names.
+             */
+            etag: string;
+            /** Key */
+            key: string;
+            /**
+             * Ladder
+             * @description Tier -> the ordered targets, first that fits this host wins.
+             */
+            ladder: {
+                [key: string]: unknown;
+            };
+            /**
+             * Resolutions
+             * @description This host's pick per tier.
+             */
+            resolutions?: {
+                [key: string]: components["schemas"]["PreferenceResolution"];
+            };
+            /**
+             * Source
+             * @description `server` when this server's overlay replaces the shipped key.
+             * @enum {string}
+             */
+            source: "shipped" | "server";
+        };
+        /**
+         * PreferenceTierCheck
+         * @description What saving the ladder would give at one tier.
+         */
+        PreferenceTierCheck: {
+            /**
+             * After
+             * @description The targets after the pick: fallbacks, not checked here.
+             */
+            after?: string[];
+            /**
+             * Error
+             * @description The refusal validate would give at this tier.
+             */
+            error?: string;
+            /** Notes */
+            notes?: string[];
+            /**
+             * Skipped
+             * @description Each earlier target passed over, with the reason. With `error`, when no target fits this host: every target, each with why.
+             */
+            skipped?: unknown[];
+            /**
+             * Target
+             * @description The workflow this host would resolve the tier to.
+             */
+            target?: string;
+            /**
+             * Target Errors
+             * @description Target -> why saving the ladder would refuse it.
+             */
+            target_errors?: {
+                [key: string]: string;
+            };
+            /**
+             * Warnings
+             * @description Target -> each argument the key's contract requires that it does not take.
+             */
+            warnings?: {
+                [key: string]: string[];
+            };
+        };
+        /** PreferencesRead */
+        PreferencesRead: {
+            /**
+             * Default Tier
+             * @description The tier a `preference:` reference without `tier` resolves at.
+             * @enum {string}
+             */
+            default_tier: "draft" | "standard" | "best";
+            /**
+             * Etag
+             * @description What `If-Match` on PUT /api/preferences names, over `default_tier`.
+             */
+            etag: string;
+            /** Preferences */
+            preferences: {
+                [key: string]: components["schemas"]["PreferenceEntry"];
+            };
+        };
         /** PromptCard */
         PromptCard: {
+            /**
+             * Created
+             * @description Birth time, if the filesystem has it; times=true only.
+             */
+            created?: number;
             /** Description */
             description: string;
             /** Intended Model */
             intended_model: string;
+            /**
+             * Mtime
+             * @description Epoch seconds its file last changed; times=true only.
+             */
+            mtime?: number;
             /**
              * Origin
              * @description Which library the prompt came from, and whether a save can reach it.
@@ -4353,6 +5145,11 @@ export interface components {
              */
             by: "agent" | "user";
             /**
+             * Close Proposal
+             * @description Only the user closes a request. The agent proposes a close with {state, reason}, or withdraws one pending with null; the user declines one pending with {outcome: "declined", note} (422 `no_close_proposal` when none is), and a user's state done or abandoned accepts it. Left out, the stored proposal is kept
+             */
+            close_proposal?: (components["schemas"]["CloseProposalWrite"] | components["schemas"]["CloseDecline"]) | null;
+            /**
              * Goal
              * @description What done looks like
              */
@@ -4396,6 +5193,11 @@ export interface components {
         RequiredDownload: {
             /** Access Blocked */
             access_blocked: boolean | null;
+            /**
+             * Components
+             * @description A modular step's own `model_name` when its `load_components` moves some components to another repo: the subfolders still fetched from `repo`, counting only those not cached.
+             */
+            components?: string[];
             /**
              * Filename
              * @description A single weight file within `repo`, for a task that fetches one file rather than the whole repo.
@@ -4465,6 +5267,11 @@ export interface components {
             id: string;
             /** Workflow */
             workflow: string | null;
+            /**
+             * Workflow Name
+             * @description The catalog name it ran by.
+             */
+            workflow_name?: string | null;
             /** Workspace */
             workspace: string;
         };
@@ -4501,6 +5308,11 @@ export interface components {
              */
             queued: components["schemas"]["RestartBatchQueued"][];
             /**
+             * Refusal
+             * @description A preview only: why the server is refusing jobs right now (a dw update is running), in which case `would_queue` is empty and `acknowledged_cost: true` answers 409; null when it would admit them.
+             */
+            refusal?: string | null;
+            /**
              * Server Instance
              * @description The dead server whose batch this is.
              */
@@ -4512,6 +5324,24 @@ export interface components {
              * @description A preview only: what `acknowledged_cost: true` would queue, oldest first.
              */
             would_queue?: components["schemas"]["RestartBatchCandidate"][];
+        };
+        /** RestartBatchSize */
+        RestartBatchSize: {
+            /**
+             * Pending
+             * @description Those not yet rerun and not in a deleted workspace.
+             */
+            pending: number;
+            /**
+             * Server Instance
+             * @description The dead server whose batch this is.
+             */
+            server_instance: string;
+            /**
+             * Size
+             * @description Every job that restart cancelled.
+             */
+            size: number;
         };
         /** RestartBatchSkipped */
         RestartBatchSkipped: {
@@ -4579,6 +5409,7 @@ export interface components {
             /** Port */
             port: number;
             runtime: components["schemas"]["ServerRuntime"];
+            storage: components["schemas"]["ServerStorage"];
             /**
              * Trust Workflows
              * @description With this off, a workflow file is untrusted input: no arbitrary imports, no remote code, no location outside the workspace's roots.
@@ -4606,6 +5437,17 @@ export interface components {
             python_version: string;
             /** Torch Version */
             torch_version: string | null;
+        };
+        /**
+         * ServerStorage
+         * @description What the server's own records take on disk. Read-only: a figure that
+         *     can't be read is null, never an error on this route.
+         */
+        ServerStorage: {
+            /** @description Null when the history database is not open. */
+            job_history: components["schemas"]["JobHistoryStorage"] | null;
+            /** @description Null when no log file is configured. */
+            logs: components["schemas"]["LogStorage"] | null;
         };
         /** ShadowedAsset */
         ShadowedAsset: {
@@ -4942,7 +5784,7 @@ export interface components {
             name: string | null;
             /**
              * Oom Score Adj
-             * @description The worker's kernel oom_score_adj, read from /proc at call time (1000 for the latest dispatch's worker in a pool, else the value it was spawned with); absent where unreadable.
+             * @description The kernel oom_score_adj read from /proc at call time: 1000 for a pool's latest-dispatch worker, else its spawn value; absent where unreadable.
              */
             oom_score_adj?: number;
             /**
@@ -4955,12 +5797,15 @@ export interface components {
              * @description What the card holds, in the GB a catalog cost entry is written in.
              */
             vram_gb: number | null;
+            /**
+             * Workspace
+             * @description The workspace of `current_job`; absent while idle.
+             */
+            workspace?: string;
         };
         /**
          * WorkflowCard
-         * @description One workflow's entry in the full listing (the agent's
-         *     `view=compact` answer is a different, smaller shape outside this
-         *     model).
+         * @description One workflow in the full listing; `view=compact` answers a smaller shape.
          */
         WorkflowCard: {
             /**
@@ -4979,21 +5824,38 @@ export interface components {
             };
             /**
              * Cost
-             * @description Measured runs, one per device the maintainer measured on. Null means unknown - never derived.
+             * @description Measured runs, one per device the maintainer measured on; null means unknown, never derived.
              */
             cost: components["schemas"]["WorkflowCost"][] | null;
             /** Cost Drivers */
             cost_drivers: {
                 [key: string]: unknown;
             };
+            /**
+             * Created
+             * @description Birth time, if the filesystem has it; times=true only.
+             */
+            created?: number;
             /** Description */
             description: string;
+            /**
+             * Inputs
+             * @description Each variable feeding a media argument, and its kind; inputs=true only.
+             */
+            inputs?: {
+                [key: string]: "image" | "video" | "audio" | "file";
+            };
             /** Kinds */
             kinds: string[];
             /** Lists */
             lists: {
                 [key: string]: unknown;
             };
+            /**
+             * Mtime
+             * @description Epoch seconds its file last changed; times=true only.
+             */
+            mtime?: number;
             /**
              * Observed
              * @description This box's own history for it.
@@ -5023,7 +5885,7 @@ export interface components {
             summary: string;
             /**
              * Traits
-             * @description Sorted, independent facts about how the output is made or what it needs.
+             * @description Sorted facts about how the output is made or what it needs.
              */
             traits: ("has-audio" | "chained" | "image-conditioned" | "identity-referenced" | "needs-input-media" | "composes-workflows")[];
             /** Variable Names */
@@ -5109,6 +5971,21 @@ export interface components {
             /** Workspace */
             workspace: string;
         };
+        /** WorkspaceChanges */
+        WorkspaceChanges: {
+            /**
+             * Epoch
+             * @description Random id of this workspace's counters: new on a server restart and when the workspace is created again. A different epoch means everything changed.
+             */
+            epoch: string;
+            /** @description This workspace's counters, by kind. */
+            kinds: components["schemas"]["ChangeCounts"];
+            /**
+             * Workspaces
+             * @description Server-wide counter of workspace create, delete and note writes.
+             */
+            workspaces: number;
+        };
         /**
          * WorkspaceCopied
          * @description What a copy between workspaces did (`POST /api/workspaces/{name}/copy`).
@@ -5128,7 +6005,7 @@ export interface components {
             destination: string;
             /**
              * Renumbered
-             * @description Copied runs whose `vN` changed, keyed `<workflow>/<run id>`: `{from, to}`.
+             * @description Runs whose `vN` changed, `<workflow>/<run id>` to `{from, to}`.
              */
             renumbered: {
                 [key: string]: {
@@ -5139,7 +6016,7 @@ export interface components {
             source: string;
             /**
              * Warnings
-             * @description `unresolved_output_refs`, `absolute_paths` and `no_jobs`, each only when it applies.
+             * @description `unresolved_output_refs`, `absolute_paths`, `no_jobs`: where each applies.
              */
             warnings: {
                 [key: string]: unknown;
@@ -5183,8 +6060,18 @@ export interface components {
             assets: string | null;
             /** Common Assets */
             common_assets: string | null;
+            /**
+             * Created
+             * @description Birth time, if the filesystem has it; times=true only.
+             */
+            created?: number;
             /** Default */
             default: boolean;
+            /**
+             * Mtime
+             * @description The newest mtime of its folders and their direct entries; times=true only.
+             */
+            mtime?: number;
             /** Name */
             name: string;
             /**
@@ -5236,6 +6123,8 @@ export interface operations {
                 limit?: number | null;
                 /** @description Only assets whose name starts with this, e.g. a folder such as 'cast/' */
                 prefix?: string | null;
+                /** @description Add `duration_seconds` to each audio and video asset listed, probed and memoised as the gallery's `media=true` is */
+                media?: boolean;
                 workspace?: string | null;
             };
             header?: never;
@@ -5599,6 +6488,7 @@ export interface operations {
                 only_orphans?: boolean;
                 version?: number | null;
                 media?: boolean;
+                prompts?: boolean;
                 role?: string[] | null;
                 /** @description Only the files of runs whose job is linked to this requests-ledger request in this workspace */
                 request?: string | null;
@@ -6068,6 +6958,7 @@ export interface operations {
                 request?: string | null;
                 /** @description With `request`: only the jobs linked to this item of it */
                 item?: string | null;
+                prompts?: boolean;
             };
             header?: never;
             path?: never;
@@ -6386,6 +7277,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RestartBatchRerun"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restart_batch_size_api_jobs__job_id__restart_batch_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestartBatchSize"];
                 };
             };
             /** @description Validation Error */
@@ -6846,6 +7768,39 @@ export interface operations {
             };
         };
     };
+    get_note_api_notes_get: {
+        parameters: {
+            query: {
+                /** @description A target as PUT /api/notes takes it */
+                target: string;
+                workspace?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     put_note_api_notes_put: {
         parameters: {
             query?: {
@@ -6932,6 +7887,185 @@ export interface operations {
             };
         };
     };
+    get_preferences_api_preferences_get: {
+        parameters: {
+            query?: {
+                /** @description One key only */
+                key?: string | null;
+                /** @description Add this host's pick per tier to each key */
+                resolve?: boolean;
+                /** @description With resolve: resolve as admission does (gated access, download notes) and add used_by and contract */
+                full?: boolean;
+                workspace?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreferencesRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_default_tier_api_preferences_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefaultTierWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefaultTierSet"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_preference_api_preferences__key__put: {
+        parameters: {
+            query?: {
+                workspace?: string | null;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreferenceSet"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_preference_api_preferences__key__delete: {
+        parameters: {
+            query?: {
+                workspace?: string | null;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreferenceReset"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_preference_api_preferences__key__check_post: {
+        parameters: {
+            query?: {
+                workspace?: string | null;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferenceCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreferenceCheck"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_prompt_schema_api_prompt_schema_get: {
         parameters: {
             query?: never;
@@ -6958,6 +8092,7 @@ export interface operations {
                 tag?: string | null;
                 intended_model?: string | null;
                 include_text?: boolean;
+                times?: boolean;
             };
             header?: never;
             path?: never;
@@ -7283,6 +8418,46 @@ export interface operations {
             };
         };
     };
+    dw_state_api_system_dw_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DwUpdateState"];
+                };
+            };
+        };
+    };
+    update_dw_api_system_dw_update_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DwUpdateState"];
+                };
+            };
+        };
+    };
     tasks_api_tasks_get: {
         parameters: {
             query?: never;
@@ -7415,6 +8590,8 @@ export interface operations {
                 configures?: string | null;
                 include_models?: boolean;
                 view?: string | null;
+                inputs?: boolean;
+                times?: boolean;
                 workspace?: string | null;
             };
             header?: never;
@@ -7654,7 +8831,9 @@ export interface operations {
     };
     list_workspaces_api_workspaces_get: {
         parameters: {
-            query?: never;
+            query?: {
+                times?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7668,6 +8847,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -7760,6 +8948,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkspaceDeleted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    workspace_changes_api_workspaces__name__changes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceChanges"];
                 };
             };
             /** @description Validation Error */
@@ -7912,7 +9131,9 @@ export interface operations {
     };
     list_requests_api_workspaces__name__requests_get: {
         parameters: {
-            query?: never;
+            query?: {
+                needs?: boolean;
+            };
             header?: never;
             path: {
                 name: string;
@@ -7943,7 +9164,9 @@ export interface operations {
     };
     get_request_api_workspaces__name__requests__request_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                reasons?: boolean;
+            };
             header?: never;
             path: {
                 name: string;
@@ -7975,7 +9198,9 @@ export interface operations {
     };
     put_request_api_workspaces__name__requests__request_id__put: {
         parameters: {
-            query?: never;
+            query?: {
+                reasons?: boolean;
+            };
             header?: never;
             path: {
                 name: string;

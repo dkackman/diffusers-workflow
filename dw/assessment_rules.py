@@ -20,16 +20,17 @@ the problem. `shot_level_spread` shares its threshold with the run-time
 (concat_videos' warning for a multi-shot input), so the join-time warning
 and the after-the-fact probe cannot disagree about the same cut.
 
-Three rules carry a guard the table alone cannot express, applied by the
+Four rules carry a guard the table alone cannot express, applied by the
 probe and named here in `unless` so it is written down beside the number:
 `seam_hole` holds only while both sides of the seam are voiced,
 `seam_frame_jump` does not fire at a seam whose incoming shot is marked
-`hard_cut: true` - a cut meant as a cut - and `shot_dead_air` does not fire
-inside a shot whose own level is already at or below `HOLE_VOICED_DBFS` - a
-shot that is quiet throughout, on purpose, rather than one holding a gap.
+`hard_cut: true` - a cut meant as a cut - and `shot_dead_air` and
+`shot_bed_drop` do not fire inside a shot whose own level is already at or
+below `HOLE_VOICED_DBFS` - a shot that is quiet throughout, on purpose,
+rather than one holding a gap.
 
 The thresholds were settled against real runs on the server in stage D
-(#386); `docs/WORKFLOW_GUIDE.md` and `docs/TASKS.md` quote every one, and
+(#386), and `held_frames`'s against stage A of #1527; `docs/WORKFLOW_GUIDE.md` and `docs/TASKS.md` quote every one, and
 `tests/test_assessment_rules.py` pins those quotes to this table.
 """
 
@@ -124,6 +125,31 @@ RULES = (
         "unless": f"the shot's own rms is at or below {HOLE_VOICED_DBFS} dBFS",
     },
     {
+        # One field case (#1620): a storm set's bed near -25 dBFS in the
+        # shots either side, and a voiced shot's gaps between lines at -52 -
+        # above DEAD_AIR_FLOOR_DBFS, so shot_dead_air never saw it. Against
+        # the louder neighbour, so one quiet neighbour does not hide the drop
+        "name": "shot_bed_drop",
+        "probe": "analyze_shots",
+        "field": "floor_below_neighbours_db",
+        "comparator": ">",
+        "threshold": 20.0,
+        "severity": "warn",
+        "says": (
+            "the shot's floor sits this far below the louder neighbouring shot's -"
+            " the bed the shots around it carry drops out between its lines. Lay"
+            " the bed under it: run find_loop_bed on the cut with max_bin_dbfs,"
+            " max_mean_dbfs and target_bed_dbfs raised to find a loud bed, then"
+            " rerun assemble-and-score with its pick's start_seconds,"
+            " duration_seconds and gain as bed_start_seconds, bed_seconds and"
+            " bed_gain - the template cuts that stretch with slice_audio, loops"
+            " it with loop_audio and mixes it under the cut with mix_audio (a"
+            " hand-built cut lays the same chain itself). Leave it at a"
+            " deliberate scene change, where the set itself goes quiet"
+        ),
+        "unless": f"the shot's own rms is at or below {HOLE_VOICED_DBFS} dBFS",
+    },
+    {
         "name": "sync_drift",
         "probe": "analyze_sync_drift",
         "field": "end_offset_ms",
@@ -142,6 +168,22 @@ RULES = (
         "severity": "warn",
         "magnitude": True,
         "says": "the soundtrack and the picture differ in length by this much",
+    },
+    {
+        # The lowest held count among the takes #1527 stage A's record
+        # (bench/records/held-frames.md) flags with a cluster, at the
+        # probe's HELD_EPSILON of 1.0
+        "name": "held_frames",
+        "probe": "analyze_held_frames",
+        "field": "held_frames",
+        "comparator": ">=",
+        "threshold": 13,
+        "severity": "warn",
+        "says": (
+            "the take repeats this many frames while its picture moves - it"
+            " stutters; the clusters say where. Reroll the take or re-plan"
+            " the shot"
+        ),
     },
 )
 

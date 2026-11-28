@@ -110,6 +110,18 @@ GUIDES = {
         "How a run's workflows, prompts, assets and outputs are rooted, and "
         "what changes when a workspace is named.",
     ),
+    "install": (
+        "INSTALL.md",
+        "The installed copy: the one-line bootstrap, dw setup's flags and what "
+        "it writes per OS and client, --status --json, updating, and "
+        "troubleshooting a broken setup.",
+    ),
+    "agent-rules": (
+        "AGENT_RULES.md",
+        "Hard rules per model family, for pieces longer than one clip and for "
+        "choosing a model when the user names none, for a client without the "
+        "dw plugin.",
+    ),
 }
 
 # Only the top level. Sub-headings would triple the index for detail that is
@@ -235,10 +247,24 @@ def _extract_subsection(text, section):
 
     A `####` heading is tried only after no `###` matched, and runs to the
     next `###` or `####` heading (or the end of its `##` section).
+
+    An exact heading anywhere wins over containment: "References" names the
+    `### References` subsection, not an earlier "Default preferences" whose
+    normalized text happens to contain it (#1721).
     """
     wanted = _normalized(section)
     if not wanted:
         return None
+    for exact in (True, False):
+        found = _find_subsection(text, wanted, exact)
+        if found is not None:
+            return found
+    return None
+
+
+def _find_subsection(text, wanted, exact):
+    """The first subsection whose normalized heading equals `wanted` (or,
+    when not `exact`, contains it), as `_extract_subsection` returns it."""
     section_matches = list(SECTION_PATTERN.finditer(text))
     for pattern, heading_group in (
         (SUBSECTION_PATTERN, 1),
@@ -257,7 +283,10 @@ def _extract_subsection(text, section):
                     continue
                 heading = sub_match.group(heading_group)
                 normalized_heading = _normalized(heading)
-                if wanted != normalized_heading and wanted not in normalized_heading:
+                if exact:
+                    if wanted != normalized_heading:
+                        continue
+                elif wanted not in normalized_heading:
                     continue
                 sub_end = (
                     sub_matches[sub_index + 1].start()
@@ -301,7 +330,7 @@ def get_guide(name, section=None):
     Without a `section` the answer is the *index*: the guide's preamble,
     its first section, and the headings of the rest - not the whole file.
     A full WORKFLOW_GUIDE.md is ~19.6k tokens and TASKS.md ~16k, which is
-    more in one call than the entire 68-tool MCP surface costs to connect,
+    more in one call than the entire 69-tool MCP surface costs to connect,
     and an agent can make that call twice before noticing (#101). Every
     withheld section is named in `sections` and fetched by name, so
     nothing is unreachable - only unspent by accident.

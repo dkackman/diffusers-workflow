@@ -1,8 +1,14 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './test'
+import type {
+  EventLogReply,
+  JobDetail,
+  JobEvent,
+  JobWorkflow,
+} from '../src/lib/types'
 
 // The job page's Event log (#1478), on a mocked finished job whose history
 // kept only the tail of its log: the section opens on a click, reads the
-// event-log route once, and shows the server's note above the rows.
+// journal route once, and shows the server's note above the rows.
 // Screenshots of the section in both themes land in this spec's
 // test-results folder.
 
@@ -10,7 +16,7 @@ const ID = 'j-eventlog'
 const NOTE =
   'Only the last 200 events of this job were retained; everything before seq 37 was dropped when the job was recorded.'
 
-const job = {
+const job: JobDetail = {
   id: ID,
   status: 'succeeded',
   workflow: 'text-to-image',
@@ -33,7 +39,7 @@ const job = {
   historical: true,
 }
 
-const events = [
+const events: JobEvent[] = [
   { seq: 37, event: 'step_start', at: 1.2, step: 'generate' },
   {
     seq: 38,
@@ -66,11 +72,11 @@ async function mockJob(page: Page) {
           definition: { id: 'text-to-image', steps: [] },
           realized: true,
           seed_variable: null,
-        },
+        } satisfies JobWorkflow,
       }),
   )
   await page.route(
-    (url) => url.pathname === `/api/jobs/${ID}/event-log`,
+    (url) => url.pathname === `/api/jobs/${ID}/journal`,
     (route) => {
       logCalls.push(new URL(route.request().url()).search)
       return route.fulfill({
@@ -81,12 +87,42 @@ async function mockJob(page: Page) {
           last_seq: 40,
           truncated: false,
           note: NOTE,
-        },
+        } satisfies EventLogReply,
       })
     },
   )
   return logCalls
 }
+
+// EasyPrivacy's generic rule `/event-log?`, which uBlock Origin, AdGuard and
+// the like apply to this server's own requests (#1731)
+test('the log reads past a content blocker that drops /event-log?', async ({
+  page,
+}) => {
+  await mockJob(page)
+  await page.route(/\/event-log\?/, (route) => route.abort('blockedbyclient'))
+  await page.goto(`/#/ws/default/jobs/${ID}`)
+  const section = page.getByRole('region', { name: 'Event log' })
+  await section.getByRole('button', { name: /Event log/ }).click()
+  await expect(section.locator('tbody tr')).toHaveCount(4)
+})
+
+// The same read lost on its own: the server answers, so it is not an outage
+test('one lost read is not reported as the server being down', async ({
+  page,
+}) => {
+  await mockJob(page)
+  await page.route(
+    (url) => url.pathname === `/api/jobs/${ID}/journal`,
+    (route) => route.abort('blockedbyclient'),
+  )
+  await page.goto(`/#/ws/default/jobs/${ID}`)
+  const section = page.getByRole('region', { name: 'Event log' })
+  await section.getByRole('button', { name: /Event log/ }).click()
+  await expect(section).toContainText("This request didn't get through")
+  await expect(section.getByRole('button', { name: 'Retry' })).toBeVisible()
+  await expect(page.getByText("Can't reach the server")).toHaveCount(0)
+})
 
 for (const theme of ['light', 'dark'] as const) {
   test(`event log on a finished job with a trimmed log (${theme})`, async ({
@@ -159,7 +195,7 @@ const step = (i: number) => ({
   step: i,
   total_steps: 26,
 })
-const liveEvents: { seq: number }[] = [
+const liveEvents: JobEvent[] = [
   { seq: 0, at: 0, event: 'job_status', status: 'queued' },
   { seq: 1, at: 0, event: 'job_status', status: 'running' },
   memory(2),
@@ -244,7 +280,7 @@ test("a running job's log shows every row and grows on Refresh", async ({
           finished_at: null,
           event_count: served.length,
           historical: false,
-        },
+        } satisfies JobDetail,
       }),
   )
   await page.route(
@@ -256,7 +292,7 @@ test("a running job's log shows every row and grows on Refresh", async ({
           definition: { id: 'text-to-image', steps: [] },
           realized: true,
           seed_variable: null,
-        },
+        } satisfies JobWorkflow,
       }),
   )
   // The live stream is held open with nothing on it: the log reads its own route
@@ -269,7 +305,7 @@ test("a running job's log shows every row and grows on Refresh", async ({
       }),
   )
   await page.route(
-    (url) => url.pathname === `/api/jobs/${LIVE}/event-log`,
+    (url) => url.pathname === `/api/jobs/${LIVE}/journal`,
     (route) => {
       const after = new URL(route.request().url()).searchParams.get('after')!
       afters.push(after)
@@ -282,7 +318,7 @@ test("a running job's log shows every row and grows on Refresh", async ({
           last_seq: rows.length ? rows[rows.length - 1].seq : Number(after),
           truncated: false,
           note: null,
-        },
+        } satisfies EventLogReply,
       })
     },
   )
@@ -295,11 +331,13 @@ test("a running job's log shows every row and grows on Refresh", async ({
   // The newest row is in view, not below the box's fold
   await expect(rows.last()).toContainText('pipeline_step')
   expect(await inBox(rows.last())).toBe(true)
-  // A memory reading takes one line like any other row
+  // A row for an event with no sentence of its own is its name and the
+  // Event data disclosure: two lines at most, never a tall block
   const heights = await rows.evaluateAll((trs) =>
     trs.map((tr) => tr.getBoundingClientRect().height),
   )
-  expect(Math.max(...heights)).toBeLessThan(Math.min(...heights) * 1.5)
+  // Measured tallest/shortest row: 1.85 (25 rows); the bound is that + 10%
+  expect(Math.max(...heights)).toBeLessThan(Math.min(...heights) * 2.03)
 
   served.push(step(13), step(14))
   await section.getByRole('button', { name: 'Refresh event log' }).click()

@@ -55,7 +55,8 @@ A shot is a dict:
   carries only what it measured; check off, or a resumed shot, has no key (#1474)
 
 Every other `AudioVideo` constructor either carries the list (same frames),
-rescales it (`interpolate_frames`), re-measures the sample side for a new
+rescales it (`interpolate_frames`; its `refill: "held"` carries it, the
+frame count unchanged), re-measures the sample side for a new
 track (`pair_audio`, and `join_windows`, which builds its frame side from the
 windows and puts the source's track back whole, #601), or builds a video with
 no shots at all (a decode, a face-track crop, or `window_video`'s one window
@@ -65,7 +66,8 @@ cleared; a clip with no shots carries one spanning the kept frames, #627).
 `chain_repair_splice` builds its list from the take's: the repaired span
 becomes one `(repaired)` shot and the shot after it starts where the take
 resumes (#1169). `replace_cuts` carries the take's list: its frame count is
-the take's. `tests/test_shots.py` fails on a constructor site nobody decided for.
+the take's. `paste_into_box` carries the generated clip's: it changes
+pixels inside a box, never the frame count (#1066). `tests/test_shots.py` fails on a constructor site nobody decided for.
 
 `Result.save` keeps each file's shots as plain data in `saved_shots` (path ->
 shots), so a step cache hit's stripped copy still reports them. The manifest
@@ -483,20 +485,38 @@ def duplicate_shot_names(shots):
     return duplicates or None
 
 
-def warn_shot_collisions(step_data, step_name, shots):
-    """Joined shots that share a name, said where the join made them."""
+def warn_shot_collisions(step_data, step_name, result, shots):
+    """Joined shots that share a name, said where the join made them.
+
+    `shots` is `step_shots`' answer, None for a step that wrote no file. A
+    join with no `result` block still made its collision, and the saving step
+    downstream only carries it, so its artifacts are read instead (#1794).
+    """
     # Only the step that joined made the collision; a step
     # that carries an input's shots over (pair_audio,
-    # interpolate_frames) repeats what the caller can only
-    # act on at the join (#568)
-    command = step_data.get("task", {}).get("command")
-    duplicates = None if carries_shots(command) else duplicate_shot_names(shots)
-    if not duplicates:
+    # interpolate_frames, a composing step over its child's
+    # join) repeats what the caller can only act on at the
+    # join (#568)
+    task = step_data.get("task", {})
+    if "workflow" in step_data or carries_shots(task.get("command")):
+        return
+    if shots:
+        duplicates = duplicate_shot_names(shots)
+        found = list((duplicates or {}).items())
+    elif shot_references(task.get("arguments")) is not None:
+        found = [
+            item
+            for artifact in result.get_artifacts()
+            for item in (
+                duplicate_shot_names(getattr(artifact, "shots", None)) or {}
+            ).items()
+        ]
+    else:
         return
     # Frames and samples stay exact either way - only a
     # name-based lookup (a `shots=` argument, a finding)
     # can no longer tell the collided shots apart (#508)
-    for file, names in duplicates.items():
+    for file, names in found:
         extra = {"file": file} if file is not None else {}
         emit_warning(
             "joined shots share a name ("

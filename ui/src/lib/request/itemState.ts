@@ -3,6 +3,7 @@
 // is read off one LedgerRequest: what a planned item waits on, whether a
 // failure was a cancel, which items want the user, which take is the result.
 import { formatMinutes, formatSpent } from '../format'
+import { PROMPT } from '../references'
 import type {
   LedgerAttempt,
   LedgerItem,
@@ -17,13 +18,18 @@ export type ItemDisplay =
   | 'queued'
   | 'running'
   | 'done'
+  | 'revised'
   | 'failed'
   | 'cancelled'
   | 'dropped'
 
-/** Why an item wants the user: it can be run, it failed, it has two or
- * more good takes and none accepted, or its accepted take's files are gone */
-export type NeedsReason = 'ready' | 'failed' | 'choose' | 'accepted_missing'
+/** Why an item wants the user, only ever for what the user can act on: it
+ * waits for their OK (held, in place of ready or revised), it can be run, its
+ * result was made for a plan or prompt that has changed since, it failed and
+ * can run again, it has two or more good takes and none accepted, or its
+ * accepted take's files are gone */
+export type NeedsReason =
+  'held' | 'ready' | 'revised' | 'failed' | 'choose' | 'accepted_missing'
 
 /** Another item as a row names it: a dependency, or one that depends on it */
 export type ItemRef = { key: string; title: string; display: ItemDisplay }
@@ -46,6 +52,8 @@ export type ItemState = {
   runnable: boolean
   /** Done, and another take could be queued (from its menu only) */
   canRetake: boolean
+  /** "Run what can run now" would queue it: ready, or revised and runnable */
+  runsNow: boolean
   needs: NeedsReason[]
   /** The server's review hold on it, while one applies; null otherwise.
    * Its `state` is the one shown: the page never derives its own */
@@ -58,7 +66,10 @@ export type PlanState = {
   dropped: ItemState[]
   counts: Record<ItemDisplay, number>
   needs: Record<NeedsReason, number>
-  /** The live items held for the user's review, in plan order */
+  /** How many live items "Run what can run now" would queue (`runsNow`) */
+  toRun: number
+  /** The live items held for the user's review that need them (`needs`
+   * says 'held'), in plan order */
   held: ItemState[]
 }
 
@@ -70,8 +81,11 @@ export const CHIP: Record<ItemDisplay, { word: string; tone: string }> = {
   queued: { word: 'queued', tone: 'queued' },
   running: { word: 'running', tone: 'running' },
   done: { word: 'done', tone: 'succeeded' },
+  // has a result but its plan changed since: outlined like ready, it waits on the user
+  revised: { word: 'revised', tone: 'ready' },
   failed: { word: 'failed', tone: 'failed' },
-  // not .chip.cancelled: its --warn text is the --live hex
+  // grey, not .chip.cancelled: an item's chip is kept apart from a job's
+  // status (ARCHITECTURE, UI status and grouping)
   cancelled: { word: 'cancelled', tone: 'idle' },
   dropped: { word: 'dropped', tone: 'idle' },
 }
@@ -91,25 +105,48 @@ function failedDisplay(item: LedgerItem): ItemDisplay {
   return cancelled ? 'cancelled' : 'failed'
 }
 
+const inFlight = (item: LedgerItem) =>
+  [...item.attempts]
+    .reverse()
+    .find((a) => a.status === 'running' || a.status === 'queued')
+
 export function displayOf(item: LedgerItem, depsDone: boolean): ItemDisplay {
   if (item.status === 'failed') return failedDisplay(item)
+  // The server keeps a revised item revised while its new take is out: the
+  // page shows the take in flight, so it is not offered a second time
+  if (item.status === 'revised') {
+    const active = inFlight(item)
+    if (active) return active.status as 'queued' | 'running'
+  }
   if (item.status !== 'planned') return item.status
   if (item.ready) return 'ready'
   return depsDone ? 'planned' : 'waiting'
 }
 
+/** The displays a review hold stands in for: what would otherwise ask */
+const ASKS: Partial<Record<ItemDisplay, NeedsReason>> = {
+  ready: 'ready',
+  revised: 'revised',
+}
+
+/** The same rule as `needs_counts` in dw/ledger_views.py, pinned by
+ * tests/fixtures/request_needs_cases.json */
 function needsOf(
   item: LedgerItem,
   display: ItemDisplay,
   open: boolean,
+  runnable: boolean,
+  held: boolean,
 ): NeedsReason[] {
   if (!open || item.dropped) return []
-  const needs: NeedsReason[] = []
-  if (display === 'ready') needs.push('ready')
-  if (display === 'failed') needs.push('failed')
-  if (unchosen(item)) needs.push('choose')
-  if (item.accepted_missing) needs.push('accepted_missing')
-  return needs
+  const ask = ASKS[display]
+  const needs: (NeedsReason | false | undefined)[] = [
+    ask && (held ? 'held' : ask),
+    display === 'failed' && runnable && 'failed',
+    unchosen(item) && 'choose',
+    item.accepted_missing && 'accepted_missing',
+  ]
+  return needs.filter((reason): reason is NeedsReason => !!reason)
 }
 
 function runnableNow(
@@ -119,24 +156,34 @@ function runnableNow(
   open: boolean,
 ): boolean {
   if (display === 'ready') return true
-  const retry = display === 'failed' || display === 'cancelled'
-  return retry && open && depsDone && item.workflow !== null
+  const again =
+    display === 'failed' || display === 'cancelled' || display === 'revised'
+  return again && open && depsDone && !!item.workflow
 }
 
 const zero = <K extends string>(keys: readonly K[]) =>
   Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>
 const DISPLAYS = Object.keys(CHIP) as ItemDisplay[]
-const REASONS = ['ready', 'failed', 'choose', 'accepted_missing'] as const
+const REASONS = [
+  'held',
+  'ready',
+  'failed',
+  'revised',
+  'choose',
+  'accepted_missing',
+] as const
 
 function tally(live: ItemState[], dropped: number) {
   const counts = zero(DISPLAYS)
   const needs = zero(REASONS)
+  let toRun = 0
   for (const state of live) {
     counts[state.display]++
     for (const reason of state.needs) needs[reason]++
+    if (state.runsNow) toRun++
   }
   counts.dropped = dropped
-  return { counts, needs }
+  return { counts, needs, toRun }
 }
 
 /** Every item of `request` as the page shows it, in plan order. */
@@ -158,6 +205,7 @@ export function planState(request: LedgerRequest): PlanState {
   const items = request.items.map((item): ItemState => {
     const display = displays.get(item.key) ?? 'dropped'
     const after = item.depends_on.map(ref)
+    const runnable = runnableNow(item, display, depsDone(item), open)
     return {
       item,
       display,
@@ -167,26 +215,29 @@ export function planState(request: LedgerRequest): PlanState {
       neededBy: request.items
         .filter((o) => !o.dropped && o.depends_on.includes(item.key))
         .map((o) => ref(o.key)),
-      noWorkflow: item.workflow === null && display !== 'done',
-      runnable: runnableNow(item, display, depsDone(item), open),
-      canRetake: display === 'done' && open && item.workflow !== null,
-      needs: needsOf(item, display, open),
+      noWorkflow: !item.workflow && display !== 'done' && display !== 'revised',
+      runnable,
+      canRetake: display === 'done' && open && !!item.workflow,
+      runsNow: display === 'ready' || (display === 'revised' && runnable),
+      needs: needsOf(item, display, open, runnable, !!item.review),
       review: (!item.dropped && item.review) || null,
     }
   })
   const live = items.filter((state) => !state.item.dropped)
   const dropped = items.filter((state) => state.item.dropped)
-  const held = live.filter((state) => state.review !== null)
+  const held = live.filter((state) => state.needs.includes('held'))
   return { items, live, dropped, held, ...tally(live, dropped.length) }
 }
 
 /** Whether a row starts expanded: something is happening to it, it went
- * wrong, its takes want the user (none chosen, or the chosen one's files
- * gone), or it holds a note the agent has not had the chance to read. The
- * user's own toggle wins over this (RequestItem). */
+ * wrong, its plan changed since its take, its takes want the user (none
+ * chosen, or the chosen one's files gone), or it holds a note the agent has
+ * not had the chance to read. The user's own toggle wins over this
+ * (RequestItem). */
+const OPENS: ItemDisplay[] = ['running', 'failed', 'revised']
 export function opensByDefault(state: ItemState, noteWaiting: boolean) {
   if (state.item.dropped) return false
-  if (state.display === 'running' || state.display === 'failed') return true
+  if (OPENS.includes(state.display)) return true
   const takes =
     state.needs.includes('choose') || state.needs.includes('accepted_missing')
   return takes || noteWaiting
@@ -228,16 +279,43 @@ const count = (n: number, one: string, many: string) =>
  * item with more than one, and that none worked for a failed one. */
 export function takesLine(state: ItemState): string | null {
   const n = state.item.attempts.length
-  if (state.display === 'done') return n > 1 ? count(n, 'take', 'takes') : null
+  if (state.display === 'done' || state.display === 'revised')
+    return n > 1 ? count(n, 'take', 'takes') : null
   if (state.display === 'failed' || state.display === 'cancelled')
-    return `${count(n, 'attempt', 'attempts')}, none succeeded`
+    return `${count(n, 'take', 'takes')}, none succeeded`
   return null
 }
 
-const inFlight = (item: LedgerItem) =>
-  [...item.attempts]
+/** A failed row's line while it cannot run again: what it waits on. A
+ * dependency that can never be done (dropped, or gone from the plan) says
+ * so. Null for any other row, for one with no stored workflow (only the
+ * agent can run it), and on a closed request, where nothing runs again. */
+export function blockedLine(state: ItemState, open = true): string | null {
+  if (!open || state.noWorkflow) return null
+  if (state.display !== 'failed' || state.runnable) return null
+  if (!state.blockers.length) return null
+  const titles = state.blockers.map((dep) =>
+    dep.display === 'dropped' ? `${dep.title} (dropped)` : dep.title,
+  )
+  const verb = titles.length === 1 ? 'is' : 'are'
+  return `Failed. It can run again once ${listed(titles)} ${verb} done.`
+}
+
+/** A failed or cancelled row's why: its newest failed or cancelled take
+ * that has a reason, as "Take 2 failed: <reason>". Null when none has one
+ * (a server older than the reasons, or a take the engine gave no error). */
+export function failedLine(item: LedgerItem): string | null {
+  const take = takesOf(item)
     .reverse()
-    .find((a) => a.status === 'running' || a.status === 'queued')
+    .find(
+      (t) =>
+        (t.attempt.status === 'failed' || t.attempt.status === 'cancelled') &&
+        t.attempt.reason,
+    )
+  if (!take) return null
+  const verb = take.attempt.status === 'failed' ? 'failed' : 'was cancelled'
+  return `Take ${take.n} ${verb}: ${take.attempt.reason}`
+}
 
 /** The job a queued or running row's "Open job" leads to */
 export const activeJob = (item: LedgerItem): string | null =>
@@ -259,9 +337,52 @@ export function figureOf(state: ItemState): string {
   return item.spent_minutes > 0 ? formatSpent(item.spent_minutes) : ''
 }
 
+/** The number the next take of an item gets: takes count from 1 */
+export const nextTake = (item: LedgerItem) => item.attempts.length + 1
+
+/** The take a revised row shows as its result, the one "Keep this take"
+ * accepts again: null when its result has no take among its attempts */
+export function shownTake(item: LedgerItem): Take | null {
+  const job = item.result?.job
+  return takesOf(item).find((take) => take.attempt.job === job) ?? null
+}
+
+const MOVED: Record<string, string> = {
+  workflow: 'its workflow',
+  arguments: 'its arguments',
+}
+
+/** One server reason in words: `prompt:<name>` is that saved prompt */
+function moved(reason: string): string {
+  if (reason.startsWith(PROMPT))
+    return `the prompt ${reason.slice(PROMPT.length)}`
+  return MOVED[reason] ?? reason
+}
+
+export const listed = (parts: string[]) =>
+  parts.length <= 1
+    ? (parts[0] ?? '')
+    : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`
+
+/** What a revised item's `revised_because` says, as a sentence: "The
+ * prompt board-01 changed since take 1." Null for an item not revised. */
+export function revisedLine(
+  item: LedgerItem,
+  take: Take | null,
+): string | null {
+  if (item.status !== 'revised') return null
+  const parts = (item.revised_because ?? []).map(moved)
+  const what = parts.length ? listed(parts) : 'its plan'
+  const subject = what.charAt(0).toUpperCase() + what.slice(1)
+  const since = take ? `take ${take.n}` : 'its result was made'
+  return `${subject} changed since ${since}.`
+}
+
 /** The DOM id of a row's title button: what a dependency name, a progress
  * segment or an announcement's follow-up focuses. */
 export const titleId = (key: string) => `req-item-${key}-title`
+/** The DOM id of a row's open half (ItemMore), which its title controls */
+export const moreId = (key: string) => `req-item-${key}-more`
 
 /** A progress segment's colour class (RequestProgress) */
 export type ProgressTone = 'done' | 'running' | 'failed' | 'queued' | 'rest'

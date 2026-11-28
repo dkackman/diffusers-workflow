@@ -56,20 +56,21 @@ _EDIT_PIPELINE = re.compile(r"inpaint|img2img|edit|upscale|outpaint", re.I)
 _CHAIN_ARGUMENTS = frozenset(
     {"last_frame", "last_segment", "last_image", "match_audio"}
 )
-_MEDIA_ARGUMENTS = frozenset(
-    {
-        "image",
-        "video",
-        "audio",
-        "mask_image",
-        # An H3 step's take to edit or sound (#1192: add-sound has no other)
-        "source_video",
-        "urls",
-        "videos",
-        "clip",
-        "reference_audio",
-    }
-)
+# The arguments a caller's file reaches a step through, and the kind each
+# takes: what the `needs-input-media` trait reads, and what `input_kinds`
+# says a variable feeding one is
+_MEDIA_ARGUMENT_KINDS = {
+    "image": "image",
+    "mask_image": "image",
+    "urls": "image",
+    "video": "video",
+    # An H3 step's take to edit or sound (#1192: add-sound has no other)
+    "source_video": "video",
+    "videos": "video",
+    "clip": "video",
+    "audio": "audio",
+    "reference_audio": "audio",
+}
 # A task that cuts shots together, and the argument holding the shots.
 # replace_cuts puts re-rendered cuts back into a take: as much an edit of
 # several shots as a concat of them
@@ -173,7 +174,7 @@ def _needs_input_media(steps, variables=None):
     for step in steps:
         arguments = _arguments(step)
         for name, value in arguments.items():
-            if name not in _MEDIA_ARGUMENTS:
+            if name not in _MEDIA_ARGUMENT_KINDS:
                 continue
             # A list argument (gather_images' `urls`) carries the same fact
             # one level in.
@@ -190,6 +191,46 @@ def _needs_input_media(steps, variables=None):
             if isinstance(value, dict) and "location" in value:
                 return True
     return False
+
+
+def _location_kind(value, argument_kind):
+    """The kind a `{"location": ...}` object's `media_type` names
+    (`image/png` and `image` alike); an object that names none takes the
+    kind of the argument holding it, else it is a file."""
+    media_type = value.get("media_type")
+    if isinstance(media_type, str):
+        kind = media_type.split("/")[0]
+        if kind in _MEDIA_ARGUMENT_KINDS.values():
+            return kind
+    return argument_kind or "file"
+
+
+def input_kinds(steps, variables=None):
+    """Each variable a caller's file arrives through, and the kind it takes.
+
+    A `variable:` reference an argument of `_MEDIA_ARGUMENT_KINDS` names (one
+    level into a list), or one inside a `{"location": ...}` object, and not
+    one whose default is a step of this workflow's own. The first kind a
+    variable is given wins; sorted by name.
+    """
+    variables = variables or {}
+    found = {}
+
+    def add(item, kind):
+        name = references.ref_name(references.VARIABLE, item)
+        if name is not None and not _filled_inside(item, variables):
+            found.setdefault(name, kind)
+
+    for step in steps:
+        for name, value in _arguments(step).items():
+            kind = _MEDIA_ARGUMENT_KINDS.get(name)
+            for item in value if isinstance(value, list) else [value]:
+                if kind:
+                    add(item, kind)
+            for inner in _walk(value):
+                if isinstance(inner, dict) and "location" in inner:
+                    add(inner["location"], _location_kind(inner, kind))
+    return dict(sorted(found.items()))
 
 
 def _cuts_together(steps):
@@ -370,13 +411,8 @@ def derive_catalog_metadata(definition):
                 len(variables[name]) if isinstance(variables.get(name), list) else None
             ),
             **(
-                {
-                    "constraints": {
-                        field: terse_constraint(rules[field])
-                        for field in entry_rules[name]
-                    }
-                }
-                if name in entry_rules
+                {"constraints": bounds}
+                if (bounds := _entry_bounds(rules, entry_rules.get(name, ())))
                 else {}
             ),
         }
@@ -408,6 +444,13 @@ COMPACT_FIELDS = (
 # `configures`, most workflows have no list-driven step, and most declare
 # no bound on a variable
 _COMPACT_WHEN_SET = frozenset({"configures", "lists", "constraints"})
+
+
+def _entry_bounds(rules, fields):
+    """{field: phrase} for the entry fields a rule bounds. A rule that bounds
+    nothing (`warn_if_default` alone) has no phrase and is left out."""
+    phrases = {field: terse_constraint(rules[field]) for field in fields}
+    return {field: phrase for field, phrase in phrases.items() if phrase != ""}
 
 
 def terse_constraint(rule):
@@ -444,6 +487,73 @@ def terse_constraint(rule):
     return ", ".join(parts)
 
 
+def _compact_entry(detail, inputs):
+    """One workflow's compact listing entry: what choosing a template needs."""
+    slim = {
+        key: detail.get(key)
+        for key in COMPACT_FIELDS
+        if key not in _COMPACT_WHEN_SET or detail.get(key)
+    }
+    if isinstance(slim.get("cost"), list):
+        # `scales_with` is how `plan.estimate` prices a run off the
+        # defaults; the quote carries the answer, so the compact
+        # listing spends no tokens on the rule (#1199); the
+        # reference exponent (#1429) and the first-pass-at-shape
+        # term (#1615) and the composed steps already inside
+        # `minutes` (#1773) are pricing rules alike
+        slim["cost"] = [
+            {
+                k: v
+                for k, v in entry.items()
+                if k
+                not in (
+                    "scales_with",
+                    "video_reference_exponent",
+                    "first_at_shape",
+                    "includes",
+                )
+            }
+            if isinstance(entry, dict)
+            else entry
+            for entry in slim["cost"]
+        ]
+    if slim.get("constraints"):
+        # A rule that reaches only a list-entry field is reported
+        # beside that field under `lists`, so repeating it here
+        # would state it twice in one answer - and next to
+        # `variable_names`, which does not carry the name (#145).
+        # The full listing and `get_workflow` keep the block as the
+        # author wrote it
+        in_lists = {
+            field
+            for entry in (slim.get("lists") or {}).values()
+            for field in (entry.get("constraints") or {})
+        }
+        declared = set(detail.get("variable_names") or ())
+        slim["constraints"] = {
+            variable: phrase
+            for variable, rule in slim["constraints"].items()
+            if (variable in declared or variable not in in_lists)
+            and (phrase := terse_constraint(rule)) != ""
+        }
+        if not slim["constraints"]:
+            del slim["constraints"]
+    # This box's own history, at its two-key budget (#93/#101): the
+    # cold median, which is the one comparable to a curated `cost`,
+    # and how many runs stand behind it. The block with the
+    # cold/warm split, the drivers and `since` is in the full
+    # listing and in `get_workflow`
+    observed = detail.get("observed") or {}
+    if observed.get("cold_minutes") is not None:
+        slim["observed_minutes"] = observed["cold_minutes"]
+        slim["observed_runs"] = observed["cold_runs"]
+    if detail.get("configures_missing"):
+        slim["configures_missing"] = detail["configures_missing"]
+    if inputs and "inputs" in detail:
+        slim["inputs"] = detail["inputs"]
+    return slim
+
+
 def project_listing(
     details,
     *,
@@ -452,6 +562,7 @@ def project_listing(
     configures=None,
     include_models=False,
     view=None,
+    inputs=False,
 ):
     """The listing an agent asked for: filtered by shape and traits, and in
     the compact view stripped to what choosing a template needs.
@@ -489,58 +600,12 @@ def project_listing(
         if is_model and not keep_models:
             continue
         if compact:
-            slim = {
-                key: detail.get(key)
-                for key in COMPACT_FIELDS
-                if key not in _COMPACT_WHEN_SET or detail.get(key)
-            }
-            if isinstance(slim.get("cost"), list):
-                # `scales_with` is how `plan.estimate` prices a run off the
-                # defaults; the quote carries the answer, so the compact
-                # listing spends no tokens on the rule (#1199); the
-                # reference exponent (#1429) is a pricing rule alike
-                slim["cost"] = [
-                    {
-                        k: v
-                        for k, v in entry.items()
-                        if k not in ("scales_with", "video_reference_exponent")
-                    }
-                    if isinstance(entry, dict)
-                    else entry
-                    for entry in slim["cost"]
-                ]
-            if slim.get("constraints"):
-                # A rule that reaches only a list-entry field is reported
-                # beside that field under `lists`, so repeating it here
-                # would state it twice in one answer - and next to
-                # `variable_names`, which does not carry the name (#145).
-                # The full listing and `get_workflow` keep the block as the
-                # author wrote it
-                in_lists = {
-                    field
-                    for entry in (slim.get("lists") or {}).values()
-                    for field in (entry.get("constraints") or {})
-                }
-                declared = set(detail.get("variable_names") or ())
-                slim["constraints"] = {
-                    variable: terse_constraint(rule)
-                    for variable, rule in slim["constraints"].items()
-                    if variable in declared or variable not in in_lists
-                }
-                if not slim["constraints"]:
-                    del slim["constraints"]
-            # This box's own history, at its two-key budget (#93/#101): the
-            # cold median, which is the one comparable to a curated `cost`,
-            # and how many runs stand behind it. The block with the
-            # cold/warm split, the drivers and `since` is in the full
-            # listing and in `get_workflow`
-            observed = detail.get("observed") or {}
-            if observed.get("cold_minutes") is not None:
-                slim["observed_minutes"] = observed["cold_minutes"]
-                slim["observed_runs"] = observed["cold_runs"]
-            if detail.get("configures_missing"):
-                slim["configures_missing"] = detail["configures_missing"]
-            projected[name] = slim
+            projected[name] = _compact_entry(detail, inputs)
         else:
-            projected[name] = detail
+            # `inputs` is cached on every detail but listed only when asked
+            projected[name] = (
+                detail
+                if inputs
+                else {key: value for key, value in detail.items() if key != "inputs"}
+            )
     return projected

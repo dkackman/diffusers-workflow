@@ -1,91 +1,86 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/svelte'
 import { afterEach, expect, it, vi } from 'vitest'
 import ModelsPage from './ModelsPage.svelte'
-import { formatDay } from '../format'
-import type { ModelCache, ModelRepo } from '../types'
+import { api } from '../test/apiMock'
 
-// The "last used" column (#1445 stage B): a dw job's start time when the
-// server has one, else the files' atime marked "(disk)", else a dash
+vi.mock('../api', async () => (await import('../test/apiMock')).apiModule())
+vi.mock('../changes.svelte', async () => ({
+  changes: (await import('../test/feedMock')).feed.changes,
+}))
+vi.mock('../toast', () => ({ notify: { error: vi.fn(), success: vi.fn() } }))
 
-const DW_USE = 1_763_000_000
-const ATIME = 1_760_000_000
-
-const repo = (
-  repo_id: string,
-  last_job_use: number | null,
-  last_accessed: number | null,
-): ModelRepo => ({
+const repo = (repo_id: string) => ({
   repo_id,
   repo_type: 'model',
   size_on_disk: 1024,
   nb_files: 3,
-  last_accessed,
-  last_job_use,
+  last_accessed: null,
+  last_job_use: null,
   last_modified: null,
   revisions: [],
 })
-
-const cache = vi.hoisted(() => ({ repos: [] as ModelRepo[] }))
-
-vi.mock('../api', () => ({
-  api: {
-    listModels: () =>
-      Promise.resolve({
-        cache_dir: '/hub',
-        disk_free: null,
-        disk_total: null,
-        size_on_disk: 0,
-        warnings: [],
-        repos: cache.repos,
-      } satisfies ModelCache),
-    listDownloads: () => Promise.resolve({ downloads: [] }),
-    diffusersStatus: () => new Promise(() => {}),
+api.listModels.mockResolvedValue({
+  cache_dir: '/hub',
+  disk_free: null,
+  disk_total: null,
+  size_on_disk: 0,
+  warnings: [],
+  repos: [repo('org/a'), repo('org/b')],
+})
+api.listDownloads.mockResolvedValue({ downloads: [] })
+api.getPreferences.mockResolvedValue({
+  default_tier: 'best',
+  etag: '"t1"',
+  preferences: {
+    text_to_image: {
+      source: 'shipped',
+      etag: '"k1"',
+      ladder: { best: ['models/flux-dev'] },
+      resolutions: { best: { target: 'models/flux-dev', skipped: [] } },
+    },
   },
-}))
-vi.mock('../toast', () => ({ notify: { error: vi.fn(), success: vi.fn() } }))
+})
+api.listWorkflows.mockResolvedValue({ workflows: [] })
 
 afterEach(() => {
   cleanup()
-  cache.repos = []
+  api.getPreferences.mockClear()
 })
 
-async function lastUsedCell(repoId: string): Promise<HTMLElement> {
-  render(ModelsPage)
-  const name = await waitFor(() => screen.getByText(repoId))
-  const row = name.closest('tr') as HTMLElement
-  return row.querySelector('td.lastused') as HTMLElement
-}
-
-it('shows the dw job date with no disk mark when last_job_use is set', async () => {
-  cache.repos = [repo('org/used', DW_USE, ATIME)]
-  const cell = await lastUsedCell('org/used')
-  expect(cell.textContent?.trim()).toBe(formatDay(DW_USE))
-  expect(cell.textContent).not.toContain('(disk)')
-  expect(cell.classList.contains('muted')).toBe(false)
-})
-
-it('falls back to the atime, muted and labelled "(disk)" with its tooltip', async () => {
-  cache.repos = [repo('org/copied', null, ATIME)]
-  const cell = await lastUsedCell('org/copied')
-  expect(cell.textContent?.trim()).toBe(`${formatDay(ATIME)} (disk)`)
-  expect(cell.classList.contains('muted')).toBe(true)
-  expect(cell.getAttribute('title')).toBe(
-    'No dw job has used this repo since tracking began. ' +
-      "Date is the files' last access time, which copies and backups also bump.",
+it('Preferences tab is current, links both tabs and shows the preferences', async () => {
+  render(ModelsPage, { tab: 'preferences' })
+  const prefs = screen.getByRole('link', { name: 'Preferences' })
+  expect(prefs.getAttribute('aria-current')).toBe('page')
+  expect(prefs.getAttribute('href')).toBe('#/server/models/preferences')
+  const downloaded = await screen.findByRole('link', {
+    name: 'Downloaded · 2',
+  })
+  expect(downloaded.getAttribute('href')).toBe('#/server/models/downloaded')
+  expect(downloaded.getAttribute('aria-current')).toBeNull()
+  await waitFor(() =>
+    expect(api.getPreferences).toHaveBeenCalledWith({
+      resolve: true,
+      full: true,
+    }),
   )
+  expect(
+    await screen.findByRole('region', { name: 'preference text_to_image' }),
+  ).toBeTruthy()
+  expect(screen.queryByLabelText('Hugging Face repo to download')).toBeNull()
 })
 
-it('shows a dash when neither date is known', async () => {
-  cache.repos = [repo('org/unknown', null, null)]
-  const cell = await lastUsedCell('org/unknown')
-  expect(cell.textContent?.trim()).toBe('—')
-  expect(cell.textContent).not.toContain('(disk)')
-})
-
-it('explains the column in the header tooltip', async () => {
-  cache.repos = [repo('org/used', DW_USE, ATIME)]
-  await lastUsedCell('org/used')
-  const header = screen.getByText('last used')
-  expect(header.getAttribute('title')).toMatch(/dw job/)
-  expect(header.getAttribute('title')).toMatch(/\(disk\)/)
+it('Downloaded tab is current and shows the download form', async () => {
+  render(ModelsPage, { tab: 'downloaded' })
+  expect(screen.getByLabelText('Hugging Face repo to download')).toBeTruthy()
+  const downloaded = await screen.findByRole('link', {
+    name: 'Downloaded · 2',
+  })
+  expect(downloaded.getAttribute('aria-current')).toBe('page')
+  expect(
+    screen.queryByRole('region', { name: 'preference text_to_image' }),
+  ).toBeNull()
+  expect(api.getPreferences).not.toHaveBeenCalled()
+  expect(
+    screen.getByRole('link', { name: 'Preferences' }).getAttribute('href'),
+  ).toBe('#/server/models/preferences')
 })

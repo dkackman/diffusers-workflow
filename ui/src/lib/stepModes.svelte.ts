@@ -3,6 +3,7 @@
 // just added opens full without that being remembered, so reopening the
 // file shows it the way every other step opens.
 import { storageGet, storageSet } from './storage'
+import type { WorkflowStep } from './types'
 
 export type StepMode = 'collapsed' | 'compact' | 'full'
 
@@ -16,11 +17,11 @@ export class StepModes {
     this.#key = key
   }
 
-  of(step: Record<string, any>): StepMode {
+  of(step: WorkflowStep): StepMode {
     return this.#modes[step.name] ?? 'compact'
   }
 
-  set(step: Record<string, any>, mode: StepMode) {
+  set(step: WorkflowStep, mode: StepMode) {
     this.#modes[step.name] = mode
     this.#persist()
   }
@@ -30,7 +31,21 @@ export class StepModes {
     this.#modes[name] = mode
   }
 
-  setAll(steps: Record<string, any>[], mode: StepMode) {
+  /** A renamed step keeps its mode. One the person picked stays
+   * remembered; one only marked for this session stays unstored. */
+  rename(from: string, to: string) {
+    if (from in this.#modes) {
+      this.#modes[to] = this.#modes[from]
+      delete this.#modes[from]
+    }
+    const stored = storageGet<Record<string, StepMode>>(this.#key(), {})
+    if (!(from in stored)) return
+    stored[to] = stored[from]
+    delete stored[from]
+    storageSet(this.#key(), stored)
+  }
+
+  setAll(steps: WorkflowStep[], mode: StepMode) {
     for (const step of steps) this.#modes[step.name] = mode
     this.#persist()
   }
@@ -38,6 +53,18 @@ export class StepModes {
   /** Take up the modes stored for the workflow now being edited. */
   restore() {
     this.#modes = storageGet(this.#key(), {})
+  }
+
+  /** The steps are now `names` (the server's copy replaced them): each
+   * keeps its mode by name, and one that left is forgotten, so a step of
+   * that name coming back opens as any new one does. */
+  retain(names: string[]) {
+    const kept = (modes: Record<string, StepMode>) =>
+      Object.fromEntries(
+        Object.entries(modes).filter(([n]) => names.includes(n)),
+      )
+    this.#modes = kept(this.#modes)
+    storageSet(this.#key(), kept(storageGet(this.#key(), {})))
   }
 
   reset(modes: Record<string, StepMode>) {

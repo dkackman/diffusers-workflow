@@ -3,6 +3,8 @@ line clipped to 160 characters, on failed and cancelled rows that have an
 error, and `restart_batch` on a restart tombstone - the same helper fills
 both for live jobs and history rows."""
 
+import time
+
 import pytest
 
 from dw.server.job_record import (
@@ -114,6 +116,12 @@ def test_a_running_job_with_a_cancel_request_lists_under_strict_responses(server
         running = client.post("/api/jobs", json={"workflow": valid_workflow()}).json()
         wait_for_status(client, running["id"], ["running"])
         manager = client.app.state.job_manager
+        # Once the worker's first event is in, the dispatcher has read the
+        # flag for the last time: set any earlier, it cancels the job (#1818)
+        deadline = time.time() + 5.0
+        while manager.jobs[running["id"]].step_name is None:
+            assert time.time() < deadline, "the worker never started the step"
+            time.sleep(0.02)
         # Held as the window between a cancel request and the job stopping
         manager.jobs[running["id"]].cancel_requested = True
         response = client.get("/api/jobs")

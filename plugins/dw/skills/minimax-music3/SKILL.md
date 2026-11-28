@@ -12,6 +12,8 @@ shapes; do not author a new workflow until the shape decision below fails.
 
 ## Before anything
 
+This skill is written for dw `0.23.0-alpha.4`; `get_server_info`'s `plugin` says whether that is current.
+
 1. `get_server_info`: the device. On `mps` the `music` template runs, slower
    than the CUDA `cost` says; `music-video` (it also runs H3) hasn't been
    run there. On `cpu` stop and say so.
@@ -192,5 +194,4 @@ https://github.com/MiniMax-AI/MiniMax-Music3 (2026-09-08): the caption
 contract. The diffusers `minimax_music3` modular pipeline and its docs page
 (diffusers 0.41, 2026-09-08): the ceiling semantics, the 9000-frame and
 5,000-token caps, the 200-frame window, the guider, the 44.1 kHz output, the
-drift-instrumental tip. The repo's audit of all of it is
-`docs/proposals/audits/2026-09-08-minimax-music3-audit.md`.
+drift-instrumental tip.

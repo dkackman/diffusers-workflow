@@ -1,9 +1,4 @@
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from '@playwright/test'
+import { expect, test, type APIRequestContext, type Page } from './test'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
@@ -154,6 +149,19 @@ test.afterAll(async ({ request }) => {
   await request.delete(`/api/workspaces/${WS}?acknowledged=true`)
 })
 
+/** Wait for a broken image made now to report its error. Error events queue in
+ * order, so any a planted image was owed have run by then. */
+async function brokenImageReported(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const probe = new Image()
+        probe.onload = probe.onerror = () => resolve()
+        probe.src = '/e2e-no-such-image'
+      }),
+  )
+}
+
 /** Open a page and fail if anything planted ran. `visible` is text the
  * page must show first, so an empty page is a failure, not a pass. */
 async function assertInert(page: Page, hash: string, visible: RegExp) {
@@ -168,7 +176,7 @@ async function assertInert(page: Page, hash: string, visible: RegExp) {
   })
   // give onerror/onload handlers of broken images a chance to fire
   await page.waitForLoadState('networkidle')
-  await page.waitForTimeout(300)
+  await brokenImageReported(page)
   const fired = await page.evaluate(
     () => document.documentElement.dataset.xss ?? null,
   )
@@ -208,9 +216,10 @@ test('hostile content in the workflow editor stays text', async ({ page }) => {
   await assertInert(page, `/#/ws/${WS}/edit/hostile`, /hostile/)
 })
 
-test('the job page lists the output as an inert link', async ({ page }) => {
+test('the job page lists the output as an inert tile', async ({ page }) => {
   await assertInert(page, `/#/ws/${WS}/jobs/${htmlJobId}`, /hostile-html/)
-  await expect(page.locator('a.filelink').first()).toBeVisible()
+  // a text output is a tile whose excerpt is the file's text, never markup
+  await expect(page.getByLabel(/^Open .*hostile-html.*\.txt$/)).toBeVisible()
 })
 
 test('a gallery file with a hostile name opens inert', async ({ page }) => {
@@ -219,7 +228,9 @@ test('a gallery file with a hostile name opens inert', async ({ page }) => {
     .getByText(/onerror=/)
     .first()
     .click()
-  await page.waitForTimeout(500)
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  await brokenImageReported(page)
   expect(
     await page.evaluate(() => document.documentElement.dataset.xss ?? null),
   ).toBeNull()
@@ -235,7 +246,8 @@ test.describe('an html file in outputs', () => {
     await page.getByRole('button', { name: 'API token' }).click()
     await page.getByPlaceholder('API token').fill('secret-probe')
     await page.getByRole('button', { name: 'Save' }).click()
-    await expect(page.getByRole('button', { name: 'Saved' })).toBeVisible()
+    // the fixture server runs without a token, so it accepts any
+    await expect(page.getByText('Token accepted')).toBeVisible()
     await page.goto(`/outputs/${htmlOutput}?workspace=${WS}`)
     await page.waitForLoadState('load')
     const title = await page.title()

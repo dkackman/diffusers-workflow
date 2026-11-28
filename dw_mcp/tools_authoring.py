@@ -1,8 +1,32 @@
 """Tool classes for workspaces, workflow authoring and the prompt library."""
 
-from typing import Optional
+from typing import Annotated, Optional
+
+from pydantic import Field, WithJsonSchema
 
 from dw_mcp import authoring, ledger, loras, prompts, workspaces
+
+
+# `{state, reason} | null` as the client sees it; the server checks the shape
+# (422 naming close_proposal). The `{}` default is a sentinel: nothing is sent
+PROPOSE_CLOSE = {
+    "anyOf": [
+        {
+            "type": "object",
+            "properties": {
+                "state": {"enum": ["done", "abandoned"]},
+                "reason": {"type": "string"},
+            },
+            "required": ["state", "reason"],
+        },
+        {"type": "null"},
+    ]
+}
+
+
+def _bare(schema):
+    """Drop the `{}` sentinel default from the parameter's schema."""
+    schema.pop("default", None)
 
 
 class WorkspaceTools:
@@ -70,15 +94,16 @@ class WorkspaceTools:
     def get_request(
         self, request: str | None = None, workspace: str | None = None
     ) -> dict:
-        """Read a request's plan from the workspace's ledger: items with
-        derived status, revision and history. Omit request to list them."""
+        """Read a request's plan: items with derived status
+        (revised: plan changed since its take), revision, history. No
+        request lists them."""
         return ledger.get_request(self.client, request, workspace)
 
     def delete_request(
         self, request: str, revision: int, workspace: str | None = None
     ) -> dict:
-        """Delete a request from the ledger at the `revision` read. Its jobs
-        keep their link and files; refused while one is queued or running."""
+        """Delete a request at the `revision` read. Its jobs keep link and
+        files; a reused id starts empty. Refused while one is queued or running."""
         return ledger.delete_request(self.client, request, revision, workspace)
 
     def set_request(
@@ -93,16 +118,17 @@ class WorkspaceTools:
         state: str | None = None,
         workspace: str | None = None,
         purge: list[str] | None = None,
+        propose_close: Annotated[
+            object, WithJsonSchema(PROPOSE_CLOSE), Field(json_schema_extra=_bare)
+        ] = {},
     ) -> dict:
-        """Write the whole plan for the user's ask; it outlives this session.
-        revision: the one you read, 0 to create; stale refused.
-        prompt: the user's ask, on create. items: ordered {key, title,
-        depends_on, estimate_minutes, workflow, arguments, accepted,
-        review_until}; one left out is dropped. accepted: {job}, the keeper.
-        review_until: an ISO time until which a planned item is held for the
-        user's review. Act on the user's `notes` (request and items, with
-        `refs`); never write them. why: one line. state: open, done or
-        abandoned. purge: dropped keys to delete. get_guide("workspaces", section="Requests")."""
+        """Write a request's whole plan at the revision read (0
+        creates; prompt: the ask). items: ordered {key, title, workflow,
+        arguments, accepted: {job} the keeper, ...}; one left out is
+        dropped, purge deletes it. Act on `notes`; never write them. state:
+        `open` reopens; only the user closes: propose_close (null
+        withdraws), read close_proposal.outcome.
+        get_guide("workspaces", section="Requests")."""
         return ledger.set_request(
             self.client,
             request,
@@ -115,6 +141,7 @@ class WorkspaceTools:
             state,
             workspace,
             purge,
+            ... if propose_close == {} else propose_close,
         )
 
 
@@ -133,13 +160,13 @@ class AuthoringTools:
         workspace: str | None = None,
         arguments: dict | None = None,
     ) -> dict:
-        """Check a workflow against the schema and against real pipeline
-        signatures. Free and instant - run it before run_workflow.
+        """Check a workflow against the schema and real pipeline
+        signatures. Free: run before run_workflow.
         Give exactly one of `workflow` or `name` (a stored workflow as
         `list_workflows` reports it); `run_workflow`'s `inline_workflow`
-        and `workflow_path` spellings are accepted here too. `workflow` may
-        be a JSON-encoded string. Every error comes back at once, each with
-        its JSON path. `workspace` pins this one call to another workspace
+        and `workflow_path` work too. `workflow` may
+        be a JSON-encoded string. Errors come with
+        JSON paths (VRAM ceiling: a list's largest member only). `workspace` pins this one call to another workspace
         without switching the session.
 
         A valid answer carries `plan`: what will execute for these
@@ -155,7 +182,7 @@ class AuthoringTools:
         and an `asset:`/`prompt:`/`output:` reference naming nothing this
         workspace can reach, each at `arguments.<name>`.
         `checked_arguments` says whether your values or only the stored
-        defaults were checked. A value outside a bound the workflow
+        defaults were checked. Pass every `required` variable. A value outside a bound the workflow
         declares, or the pipeline publishes, is an error here rather than a
         failed run; one the workflow rounds up comes back as a warning naming
         what it becomes.

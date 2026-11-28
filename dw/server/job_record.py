@@ -86,6 +86,9 @@ RERUN_SPEC_KEYS = (
     # the requests-ledger link (#1458): a rerun serves the same item
     "request",
     "item",
+    # what each 'preference:' step resolved to: a rerun replays it, so it
+    # runs the same target unless it asks for another tier (#1626)
+    "preferences",
 )
 
 RERUN_SEED_UNKNOWN = "rerun_seed_unknown"
@@ -207,7 +210,8 @@ class Job:
         # has no split
         self.host_memory_job_peak_committed_mb = None
         # The host RAM it was projected to hold at its peak when admitted,
-        # (mb, basis, runs) or None (dw/server/host_ram_need.py, #869)
+        # (mb, basis, runs) - plus inherited_from when basis is inherited -
+        # or None (host_ram_need.py, #869)
         self.host_ram_need = None
         # The Hub repos admission found the job names (Admission.repos_named),
         # stamped into dw/model_use.py when its run starts (#1445). Not
@@ -215,7 +219,8 @@ class Job:
         self.repos_named = []
         # Why dispatch is holding it while it is queued - "waiting for host
         # RAM: ..." - or None; a live state, never a warning (#869)
-        self.waiting_for = None
+        self.wait_render = None
+        self._waiting_for = None
         # "host_ram" | "gpu_busy" | None: which wait waiting_for describes
         self.wait_kind = None
         self.events = []
@@ -398,6 +403,18 @@ class Job:
                 return
             self.condition.wait(timeout)
 
+    @property
+    def waiting_for(self):
+        """Why dispatch holds the job. A wait that changes with the clock
+        (`wait_render`) is rendered on each read (#1618)."""
+        render = self.wait_render
+        return render() if render is not None else self._waiting_for
+
+    @waiting_for.setter
+    def waiting_for(self, message):
+        self.wait_render = None
+        self._waiting_for = message
+
     def summary(self):
         return {
             "id": self.id,
@@ -446,6 +463,13 @@ class Job:
             **(
                 {"overrides": self.spec["overrides"]}
                 if self.spec.get("overrides")
+                else {}
+            ),
+            # What each 'preference:' step resolved to, as admission pinned
+            # it (dw/preferences.py) - absent for a job with none
+            **(
+                {"preferences": self.spec["preferences"]}
+                if self.spec.get("preferences")
                 else {}
             ),
             "warnings": self.warnings,

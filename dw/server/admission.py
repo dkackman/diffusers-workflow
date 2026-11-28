@@ -18,6 +18,7 @@ the same plan is what a bound acknowledgement is checked against
 import copy
 import logging
 import os
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Union
@@ -38,6 +39,7 @@ from ..notes import MAX_NOTE_LENGTH, NoteTooLong, clean_note
 from ..plan import build_plan
 from ..plan_pricing import list_entries
 from ..plan_downloads import repos_named
+from .. import preferences
 from ..prompts import resolve_prompt_reference
 from ..runs import (
     activate_output_root,
@@ -46,6 +48,7 @@ from ..runs import (
     resolve_output_reference,
 )
 from ..validation import WARNING, run_checks, to_warnings
+from ..variable_constraints import omitted_required_errors
 from ..vram_estimate import required_vram_gb
 from ..workflow import Workflow, workflow_from_definition, workflow_from_file
 from ..host_memory import host_memory_stats
@@ -55,8 +58,10 @@ from .deps import (
     ceiling_index,
     inherited_host_ram,
     inherited_observed,
+    inherited_seen_shapes,
     lora_index,
     observed_for_name,
+    seen_shapes_for_name,
     server_prompt_library,
 )
 from .job_record import ACK_BOOLEAN, ACK_BOUND, ACK_NONE
@@ -75,6 +80,32 @@ class ValidatorFailure(Exception):
     invalid workflow whose detail is in the server log; a submit answers
     400 with the message, which names the failure's exception type only -
     its text can carry internals (a path, a value), so the log keeps it."""
+
+
+@contextmanager
+def workspace_roots(workspace):
+    """Make `workspace`'s asset library and output root the active ones for
+    the checks run inside. Every route that validates a definition for a
+    workspace (admit, and a workflow save) does so in this scope.
+
+    The checks resolve 'asset:' references and judge which paths may be read
+    through dw.assets' default discovery, which a real deployment's
+    DW_ASSET_DIR pins to the default workspace - so the request's own
+    workspace is made active, the same ContextVar the worker activates before
+    it runs. Its outputs are the active root for the same reason: an
+    'output:' source a check probes otherwise resolves under the default
+    workspace's outputs, misses, and the check stays silent (#666, #1739)."""
+    token = activate_asset_dir(workspace.assets) if workspace.assets else None
+    output_token = (
+        activate_output_root(workspace.outputs) if workspace.outputs else None
+    )
+    try:
+        yield
+    finally:
+        if output_token is not None:
+            deactivate_output_root(output_token)
+        if token is not None:
+            deactivate_asset_dir(token)
 
 
 def _validator_failure(error):
@@ -102,14 +133,18 @@ class Admission:
     # What a card must hold to run it, (gb, hard) or None - the worker pool
     # dispatches on it (dw/vram_estimate.py required_vram_gb, #462)
     vram_need: Optional[tuple] = None
-    # The host RAM it is projected to hold at its peak, (mb, basis, runs) or
-    # None for no figure (dw/server/host_ram_need.py, #869). Set by
-    # admit_for, which has the server's history; nothing dispatches on it yet
+    # The host RAM it is projected to hold at its peak, (mb, basis, runs) -
+    # plus inherited_from when basis is inherited - or None for no figure
+    # (dw/server/host_ram_need.py, #869). Set by admit_for, which has the server's history; nothing dispatches on it yet
     host_ram_need: Optional[tuple] = None
     # The Hub repos the run names (dw.plan_downloads.repos_named) - a
     # submit hands them to the job, which stamps them in dw/model_use.py
     # when its run starts (#1445). Empty for a refused request
     repos_named: list = field(default_factory=list)
+    # What each 'preference:' step resolved to, by pin key
+    # (dw/preferences.py) - a submit hands the map to the job, whose worker
+    # and reruns replay it rather than resolve again. Empty when none
+    preferences: dict = field(default_factory=dict)
 
     @property
     def ok(self):
@@ -142,6 +177,8 @@ def admit(
     capacity_gb=None,
     capacity_label=None,
     lora_index=None,
+    preferences_pinned=None,
+    smallest_card_gb=None,
 ):
     """Load the request's workflow once and check it once, with the
     workspace's asset library active for every check (the validate route
@@ -162,6 +199,12 @@ def admit(
     invalid verdict for an error check, one `internal:` warning for a
     warning source, which never refuses (B10).
 
+    A 'preference:' step resolves inside the same scope, against this host
+    (`smallest_card_gb`, the pool's smallest card, else the process's own)
+    with the gated-access probe on, replaying `preferences_pinned` - a
+    rerun's pinned map - where it names a path and tier
+    (dw/preferences.py).
+
     Raises what constructing the Workflow raises (ValueError, SecurityError,
     ...) and ValidatorFailure when building the context, validation_errors'
     gates or the argument checks themselves fail.
@@ -181,20 +224,12 @@ def admit(
     checked = arguments if supplied else None
     admission = Admission(candidate, arguments, supplied)
 
-    # validation_errors() and the warnings resolve 'asset:' references
-    # themselves (dissolve_frame_errors, video_size_errors,
-    # window_count_errors, slice_past_end_warnings, shot_span_warnings) through dw.assets' default
-    # discovery, which a real deployment's DW_ASSET_DIR pins to the default
-    # workspace - so this request's own workspace is the active library for
-    # every check, the same ContextVar the worker activates before it runs.
-    # Its outputs are the active root for the same reason: an 'output:' source
-    # a check probes otherwise resolves under the default workspace's outputs,
-    # misses, and the check stays silent (#666)
-    token = activate_asset_dir(workspace.assets) if workspace.assets else None
-    output_token = (
-        activate_output_root(workspace.outputs) if workspace.outputs else None
-    )
-    try:
+    host = preferences.default_host()
+    if smallest_card_gb:
+        host.smallest_card_gb = smallest_card_gb
+    host.gate_check = preferences.downloads_gate_check()
+    session = preferences.Session(host=host, pinned=dict(preferences_pinned or {}))
+    with workspace_roots(workspace), preferences.activated(session):
         try:
             # Checked against the caller's arguments, not the document alone:
             # a content_type (or reference_name, ...) that only becomes
@@ -211,6 +246,13 @@ def admit(
                 capacity_label=capacity_label,
             )
             admission.errors = candidate.validation_errors(context=context)
+            # A stored workflow with `arguments` omitted is still asked about
+            # as something to run, and no such run supplies a required
+            # variable (#1758). An inline definition stays a document check
+            if workflow_path is not None and not supplied:
+                admission.errors += omitted_required_errors(
+                    candidate.workflow_definition
+                )
             # validation_errors reports the caller's own bad arguments (an
             # unknown name, a value that will not coerce) beside the
             # document's errors (#976), so validate and submit refuse alike;
@@ -256,14 +298,10 @@ def admit(
         )
         if admission.ok:
             admission.repos_named = _repos_named(candidate, context)
+            admission.preferences = dict(session.resolved)
         if plan_for is not None and admission.ok:
             admission.plan = plan_for(candidate, admission.vram_need)
         return admission
-    finally:
-        if output_token is not None:
-            deactivate_output_root(output_token)
-        if token is not None:
-            deactivate_asset_dir(token)
 
 
 def _repos_named(candidate, context):
@@ -365,6 +403,13 @@ def _effective_values(definition, supplied):
         for index, step in enumerate(steps):
             effective.append((f"steps[{index}]", step))
     return effective
+
+
+def value_paths(definition, supplied):
+    """(path, string) for every string a run would use, in
+    `_effective_values` order - what an error about one points at."""
+    for path, value in _effective_values(definition, supplied):
+        yield from _string_leaves(value, path)
 
 
 def _string_leaves(value, path):
@@ -544,6 +589,8 @@ def admit_for(
     `catalog_name` and `history_workspace` say whose runs the fit reads, as
     `ObservedCosts.rows_for` takes them; None for an inline definition."""
     capacity_gb, capacity_label = pool_capacity(state)
+    manager = getattr(state, "job_manager", None)
+    smallest = getattr(manager, "smallest_card_gb", None)
     admission = admit(
         workspace=workspace,
         ceiling_index=ceiling_index(state, workspace),
@@ -552,6 +599,7 @@ def admit_for(
         capacity_label=capacity_label,
         asset_library=resolution_library(state, workspace),
         prompt_library=server_prompt_library(state),
+        smallest_card_gb=smallest() if callable(smallest) else None,
         **request,
     )
     if admission.ok:
@@ -630,6 +678,11 @@ def check_bound_acknowledgement(current, acknowledged, workspace):
     carries the current plan so the agent re-quotes from it without a
     second validate call. A plan that could not be built (None) is a
     refusal too - never a silent pass (#85).
+
+    The fingerprint does not cover `estimate.minutes`, so a quote can move
+    between the 409 and the re-run without a second refusal: a run at a
+    shape another job finishes first loses its `first_at_shape` term
+    (#1615), and the minutes recorded are the quote that was acknowledged.
     """
     record = acknowledged.model_dump()
 
@@ -804,6 +857,30 @@ def validation_plan(
                 )
             ),
             observed_for_child=observed_for_child,
+            # The shapes this card has run this workflow at, from the same
+            # rows (#1615): a first pass at any other pays an autotune the
+            # estimate adds when the cost row declares `first_at_shape`
+            seen_shapes=(
+                (
+                    lambda keys: seen_shapes_for_name(
+                        state,
+                        catalog_name,
+                        definition,
+                        keys,
+                        workspace=workspace.name if source.writable else None,
+                        card=card.ordinal(),
+                    )
+                )
+                if catalog_name
+                else lambda keys: inherited_seen_shapes(
+                    state,
+                    workspace,
+                    definition,
+                    request.arguments,
+                    keys,
+                    card=card.ordinal(),
+                )
+            ),
         )
         # Which card the estimate is for - with several, the figure is
         # that card's, and another card's may differ

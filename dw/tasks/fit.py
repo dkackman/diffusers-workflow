@@ -18,6 +18,18 @@ from the output's size, so no `scale` argument is needed.
 `mode: "crop"` also reframes a clip to another aspect (16:9 to 9:16); see
 "Reframe to another aspect" in docs/TASKS.md.
 
+Letterbox mode also returns a `mask` (#1066): a canvas-size "L" image, white
+on the bars and black on the picture, drawn from the same `content_box`, so a
+masked edit can fill the bars. `align` snaps that box to a pixel grid - a
+model's mask-cell size, passed by the template, never known here - by scaling
+the source to fill the snapped box and centre-cropping the few pixels that no
+longer fit; the record's `source_box` says what was kept. `paste_into_box`
+puts the source back inside the box afterwards. `fill` says what the bars
+start as - black, the picture's edges extended and blurred more with distance
+(`edge`), or the picture scaled to fill the canvas and heavily blurred
+(`blur`) - so a masked edit refining them starts from something like the
+scene rather than from black. Only the pixels outside the box change.
+
 Neither task touches a soundtrack. The fitted video has none (its length is
 the model's), and the restored one has none either - a template pairs the
 source's track with `pair_audio` after the restore.
@@ -29,16 +41,19 @@ validation's 32n and 8n+1 rules and the cost quote still see them.
 import logging
 
 import numpy
+import scipy.ndimage
 import torch
 import torch.nn.functional as F
 
 from ..media_types import AudioVideo, FittedVideo, JsonRecord
 from ..task_domains import (
     SOURCE_FPS,
-    as_number,
     check_arguments,
+    fit_align_problem,
     fit_downscale_problem,
+    fit_fill_problem,
     fit_mode_problem,
+    fit_record_problem,
     real_number,
     source_fps_problem,
     whole_number,
@@ -47,18 +62,8 @@ from .video_utils import frames_of, frames_as_array, load_audio_video
 
 logger = logging.getLogger("dw")
 
-_BOX_KEYS = ("x", "y", "w", "h")
-_RECORD_INTS = (
-    "source_width",
-    "source_height",
-    "source_frames",
-    "model_width",
-    "model_height",
-    "model_frames",
-)
 
-
-def _float_frames(video, command):
+def float_frames(video, command):
     """The video's frames as one float32 (frames, height, width, 3) array in
     [0, 1], without a round trip through uint8 for frames already float."""
     try:
@@ -79,7 +84,7 @@ def _float_frames(video, command):
     return frames_as_array(frames).astype(numpy.float32) / 255.0
 
 
-def _resize(frames, width, height):
+def resize_frames(frames, width, height):
     """Bicubic, antialiased resize of a (frames, h, w, 3) float array."""
     if frames.shape[1:3] == (height, width):
         return frames
@@ -98,7 +103,113 @@ def _centred(outer, inner):
     return (outer - inner) // 2
 
 
-def fit_to_model(video, width, height, num_frames, mode="letterbox", downscale=1):
+def fill_crop(source_width, source_height, width, height):
+    """The centred part of a source_width x source_height frame that, scaled to
+    fill width x height, covers it exactly - {x, y, w, h} in source pixels.
+    Shared by crop mode, an aligned letterbox and paste_into_box, so the three
+    cut the same pixels."""
+    scale = max(width / source_width, height / source_height)
+    kept_w = min(source_width, max(1, round(width / scale)))
+    kept_h = min(source_height, max(1, round(height / scale)))
+    x, y = _centred(source_width, kept_w), _centred(source_height, kept_h)
+    return {"x": x, "y": y, "w": kept_w, "h": kept_h}
+
+
+def _snap(length, align, limit):
+    """`length` rounded to the nearest multiple of `align`, kept within one
+    `align` and `limit` (itself a multiple)."""
+    return min(limit, max(align, round(length / align) * align))
+
+
+def _letterbox_mask(width, height, box):
+    """The canvas-size "L" mask of a letterbox: 255 outside `box`, 0 inside."""
+    from PIL import Image
+
+    mask = numpy.full((height, width), 255, dtype=numpy.uint8)
+    mask[box["y"] : box["y"] + box["h"], box["x"] : box["x"] + box["w"]] = 0
+    return Image.fromarray(mask, mode="L")
+
+
+# The edge fill's blur radius per pixel of distance from the box: the first
+# row or column outside the box is the picture's own edge, and the bar
+# softens as it runs away from it
+EDGE_BLUR_PER_PIXEL = 0.5
+# The blur fill works at 1/BLUR_FILL_FACTOR of the canvas, which is its blur
+BLUR_FILL_FACTOR = 16
+
+
+def _box_blur_rows(rows, radius):
+    """`rows` (frames, n, 3) box-blurred along n with `radius`, edges held."""
+    if radius < 1:
+        return rows
+    return scipy.ndimage.uniform_filter1d(
+        rows, 2 * radius + 1, axis=1, mode="nearest"
+    ).astype(numpy.float32)
+
+
+def _paint_edge(fitted, box):
+    """Paint the bars of `fitted` with the box's outermost rows and columns
+    extended outward, each line box-blurred along itself with a radius that
+    grows with its distance from the box. Pixels inside `box` are untouched."""
+    x, y, w, h = box["x"], box["y"], box["w"], box["h"]
+    height, width = fitted.shape[1:3]
+    # Left and right first, on the box's rows, so the top and bottom bars
+    # extend full canvas-width rows that already carry the corners
+    for column, edge, step in ((x - 1, x, -1), (x + w, x + w - 1, 1)):
+        source = fitted[:, y : y + h, edge]
+        distance = 1
+        while 0 <= column < width:
+            radius = int((distance - 1) * EDGE_BLUR_PER_PIXEL)
+            fitted[:, y : y + h, column] = _box_blur_rows(source, radius)
+            column += step
+            distance += 1
+    for row, edge, step in ((y - 1, y, -1), (y + h, y + h - 1, 1)):
+        source = fitted[:, edge].copy()
+        distance = 1
+        while 0 <= row < height:
+            radius = int((distance - 1) * EDGE_BLUR_PER_PIXEL)
+            fitted[:, row] = _box_blur_rows(source, radius)
+            row += step
+            distance += 1
+
+
+def _paint_blur(fitted, frames, box):
+    """Paint `fitted` with `frames` scaled to fill the canvas, centre-cropped
+    and heavily blurred, keeping the picture inside `box` as it is."""
+    count, height, width = fitted.shape[:3]
+    small_w = max(1, width // BLUR_FILL_FACTOR)
+    small_h = max(1, height // BLUR_FILL_FACTOR)
+    source_h, source_w = frames.shape[1:3]
+    small = resize_frames(
+        cut_box(frames, fill_crop(source_w, source_h, small_w, small_h)),
+        small_w,
+        small_h,
+    )
+    # A box blur along both axes of the small copy, then a smooth upscale
+    small = scipy.ndimage.uniform_filter(
+        small, size=(1, 5, 5, 1), mode="nearest"
+    ).astype(numpy.float32)
+    tensor = torch.from_numpy(numpy.ascontiguousarray(small)).permute(0, 3, 1, 2)
+    backdrop = F.interpolate(
+        tensor, size=(height, width), mode="bilinear", align_corners=False
+    )
+    rows = slice(box["y"], box["y"] + box["h"])
+    columns = slice(box["x"], box["x"] + box["w"])
+    inside = fitted[:, rows, columns].copy()
+    fitted[:] = backdrop.clamp(0.0, 1.0).permute(0, 2, 3, 1).numpy()
+    fitted[:, rows, columns] = inside
+
+
+def fit_to_model(
+    video,
+    width,
+    height,
+    num_frames,
+    mode="letterbox",
+    downscale=1,
+    align=1,
+    fill="black",
+):
     """Task command: fit a video into a model's working size and frame count.
 
     Every frame is resized into `width`x`height` (bicubic, antialiased) and the
@@ -126,6 +237,17 @@ def fit_to_model(video, width, height, num_frames, mode="letterbox", downscale=1
             to another aspect")
         downscale: Divides `width` and `height` before fitting - 2 for a 2x
             model whose output size they are. Both must be divisible by it
+        align: Letterbox only - snap the content box's position and size to
+            multiples of this many pixels (a model's mask-cell size), filling
+            the snapped box and centre-cropping the few source pixels past it.
+            1 (the default) does not snap. The fitted size must be divisible
+            by it
+        fill: Letterbox only - what the bars start as: "black" (the
+            default), "edge" (the picture's outermost rows and columns
+            extended across the bars, blurred more the further they run from
+            the box) or "blur" (the picture scaled to fill the canvas,
+            centre-cropped and heavily blurred). The box, `mask` and `align`
+            are the same for every fill; only pixels outside the box change
 
     Returns:
         {"video": the fitted frames as a FittedVideo - one float32 array in
@@ -135,19 +257,22 @@ def fit_to_model(video, width, height, num_frames, mode="letterbox", downscale=1
         (where the source sits in the model frame) and source_box (the part
         of the source kept; all of it unless mode is "crop"), each box
         {x, y, w, h}, and source_fps (the source's frame rate, null when it
-        carries none)}
+        carries none), and in letterbox mode "mask": a width x height PIL "L"
+        image, white (255) outside content_box and black (0) inside it}
     """
     command = "fit_to_model"
     width = whole_number(width, "width", command, required=True)
     height = whole_number(height, "height", command, required=True)
     num_frames = whole_number(num_frames, "num_frames", command, required=True)
     downscale = whole_number(downscale, "downscale", command, required=True)
+    align = whole_number(align, "align", command, required=True)
     check_arguments(
         command,
         width=width,
         height=height,
         num_frames=num_frames,
         downscale=downscale,
+        align=align,
     )
     for problem in (
         fit_mode_problem(mode),
@@ -156,11 +281,17 @@ def fit_to_model(video, width, height, num_frames, mode="letterbox", downscale=1
         if problem is not None:
             raise ValueError(problem)
     width, height = width // downscale, height // downscale
+    for problem in (
+        fit_align_problem(mode, width, height, align),
+        fit_fill_problem(mode, fill),
+    ):
+        if problem is not None:
+            raise ValueError(problem)
 
     if isinstance(video, str):
         video = load_audio_video(video)
     fps = getattr(video, "fps", None)
-    frames = _float_frames(video, command)
+    frames = float_frames(video, command)
     total, source_height, source_width = frames.shape[:3]
 
     # Frames first, so only the kept ones are resized
@@ -170,22 +301,31 @@ def fit_to_model(video, width, height, num_frames, mode="letterbox", downscale=1
     source_box = {"x": 0, "y": 0, "w": source_width, "h": source_height}
     content_box = {"x": 0, "y": 0, "w": width, "h": height}
     if mode == "stretch":
-        fitted = _resize(frames, width, height)
+        fitted = resize_frames(frames, width, height)
     elif mode == "crop":
-        scale = max(width / source_width, height / source_height)
-        kept_w = min(source_width, max(1, round(width / scale)))
-        kept_h = min(source_height, max(1, round(height / scale)))
-        x, y = _centred(source_width, kept_w), _centred(source_height, kept_h)
-        source_box = {"x": x, "y": y, "w": kept_w, "h": kept_h}
-        fitted = _resize(frames[:, y : y + kept_h, x : x + kept_w], width, height)
+        source_box = fill_crop(source_width, source_height, width, height)
+        fitted = resize_frames(cut_box(frames, source_box), width, height)
     else:
         scale = min(width / source_width, height / source_height)
         inner_w = min(width, max(1, round(source_width * scale)))
         inner_h = min(height, max(1, round(source_height * scale)))
-        x, y = _centred(width, inner_w), _centred(height, inner_h)
+        if align > 1:
+            inner_w = _snap(inner_w, align, width)
+            inner_h = _snap(inner_h, align, height)
+            source_box = fill_crop(source_width, source_height, inner_w, inner_h)
+            x = _centred(width, inner_w) // align * align
+            y = _centred(height, inner_h) // align * align
+        else:
+            x, y = _centred(width, inner_w), _centred(height, inner_h)
         content_box = {"x": x, "y": y, "w": inner_w, "h": inner_h}
         fitted = numpy.zeros((num_frames, height, width, 3), dtype=numpy.float32)
-        fitted[:, y : y + inner_h, x : x + inner_w] = _resize(frames, inner_w, inner_h)
+        fitted[:, y : y + inner_h, x : x + inner_w] = resize_frames(
+            cut_box(frames, source_box), inner_w, inner_h
+        )
+        if fill == "edge":
+            _paint_edge(fitted, content_box)
+        elif fill == "blur":
+            _paint_blur(fitted, cut_box(frames, source_box), content_box)
 
     record = JsonRecord(
         {
@@ -204,59 +344,34 @@ def fit_to_model(video, width, height, num_frames, mode="letterbox", downscale=1
     )
     logger.info(
         f"fit_to_model: {source_width}x{source_height}x{total} -> "
-        f"{width}x{height}x{num_frames} ({mode}, content {content_box}, "
-        f"{max(0, num_frames - total)} held frames)"
+        f"{width}x{height}x{num_frames} ({mode}, fill {fill}, content {content_box}, "
+        f"source {source_box}, {max(0, num_frames - total)} held frames)"
     )
-    return {"video": FittedVideo(fitted, fps=fps), "fit": record}
+    result = {"video": FittedVideo(fitted, fps=fps), "fit": record}
+    if mode == "letterbox":
+        result["mask"] = _letterbox_mask(width, height, content_box)
+    return result
 
 
-def _read_fit(fit):
+def cut_box(frames, box):
+    """`frames` cut to `box`, a view when the box is the whole frame."""
+    return frames[:, box["y"] : box["y"] + box["h"], box["x"] : box["x"] + box["w"]]
+
+
+def read_fit_record(fit, command="restore_to_source", argument="fit"):
     """The fit record, from the dict a step handed on or its saved .json,
-    checked field by field."""
+    checked by `task_domains.fit_record_problem` - the one rule every reader
+    of the record shares (#1066)."""
     if isinstance(fit, str):
         from ..locations import load_json_record
 
-        fit = load_json_record(fit, None, "a fit argument")
-
-    def refuse(detail):
-        return ValueError(
-            f"restore_to_source needs 'fit' as the record fit_to_model returned "
-            f"(previous_result:<step>.fit, or its saved .json): {detail}"
-        )
-
-    if not isinstance(fit, dict):
-        raise refuse(f"got a {type(fit).__name__}")
-    problem = fit_mode_problem(fit.get("mode"))
+        fit = load_json_record(fit, None, f"a {argument} argument")
+    problem = fit_record_problem(fit)
     if problem is not None:
-        raise refuse(f"its 'mode' is {fit.get('mode')!r}")
-    for key in _RECORD_INTS:
-        value = fit.get(key)
-        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-            raise refuse(f"its '{key}' is {value!r}, not a whole number above zero")
-    box_name = "source_box" if fit["mode"] == "crop" else "content_box"
-    box = fit.get(box_name)
-    if not isinstance(box, dict) or any(
-        isinstance(box.get(k), bool) or not isinstance(box.get(k), int)
-        for k in _BOX_KEYS
-    ):
-        raise refuse(f"its '{box_name}' is {box!r}, not a box of whole x, y, w, h")
-    if box["x"] < 0 or box["y"] < 0 or box["w"] < 1 or box["h"] < 1:
-        raise refuse(f"its '{box_name}' {box} is not a box inside the frame")
-    bound_w, bound_h = (
-        (fit["source_width"], fit["source_height"])
-        if box_name == "source_box"
-        else (fit["model_width"], fit["model_height"])
-    )
-    if box["x"] + box["w"] > bound_w or box["y"] + box["h"] > bound_h:
-        raise refuse(
-            f"its '{box_name}' {box} runs outside the {bound_w}x{bound_h} frame"
+        raise ValueError(
+            f"{command} needs '{argument}' as the record fit_to_model returned "
+            f"(previous_result:<step>.fit, or its saved .json): {problem}"
         )
-    # Absent from a record saved before #1079, which still restores
-    source_fps = fit.get("source_fps")
-    if source_fps is not None:
-        number = as_number(source_fps)
-        if isinstance(source_fps, str) or number is None or number <= 0:
-            raise refuse(f"its 'source_fps' is {source_fps!r}, not a rate above zero")
     return fit
 
 
@@ -296,7 +411,7 @@ def restore_to_source(video, fit, fps=None):
     problem = source_fps_problem(fps)
     if problem is not None:
         raise ValueError(problem)
-    fit = _read_fit(fit)
+    fit = read_fit_record(fit)
     if isinstance(video, str):
         video = load_audio_video(video)
     carried = getattr(video, "fps", None)
@@ -306,7 +421,7 @@ def restore_to_source(video, fit, fps=None):
         fps = fit.get("source_fps") or carried
     else:
         fps = real_number(fps, "fps", command)
-    frames = _float_frames(video, command)
+    frames = float_frames(video, command)
     count, video_height, video_width = frames.shape[:3]
 
     model_width, model_height = fit["model_width"], fit["model_height"]
@@ -330,16 +445,20 @@ def restore_to_source(video, fit, fps=None):
     if mode == "crop":
         box = fit["source_box"]
         out_w, out_h = scaled(box["w"]), scaled(box["h"])
-        restored = _resize(frames, out_w, out_h)
+        restored = resize_frames(frames, out_w, out_h)
     else:
         out_w, out_h = scaled(fit["source_width"]), scaled(fit["source_height"])
+        kept = fit.get("source_box")
+        if mode == "letterbox" and kept is not None:
+            # An aligned letterbox kept a few px less than the whole source
+            out_w, out_h = scaled(kept["w"]), scaled(kept["h"])
         if mode == "letterbox":
             box = fit["content_box"]
             x0, y0 = round(box["x"] * scale), round(box["y"] * scale)
             x1 = min(video_width, round((box["x"] + box["w"]) * scale))
             y1 = min(video_height, round((box["y"] + box["h"]) * scale))
             frames = frames[:, y0:y1, x0:x1]
-        restored = _resize(frames, out_w, out_h)
+        restored = resize_frames(frames, out_w, out_h)
 
     logger.info(
         f"restore_to_source: {video_width}x{video_height}x{count} -> "

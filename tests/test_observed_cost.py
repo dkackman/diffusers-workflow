@@ -53,6 +53,63 @@ def workflow(drivers=None, **variables):
     return definition
 
 
+class TestTheListingAgreesWithTheVariablesView:
+    """#1789: the listing aggregated over a stand-in definition with no
+    `steps`, so a task-only workflow's runs all read as warm and its
+    `observed_minutes` went missing, or counted only the runs that logged a
+    load, while `get_workflow` and the plan reported them all."""
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "templates/generate-speech",
+            "templates/voice-clone",
+            "templates/text-to-sound-effect",
+        ],
+    )
+    def test_a_task_only_template_reports_every_run(self, tmp_path, name, monkeypatch):
+        # The rows name no card, so they count for the detected one: an
+        # override naming another device would drop them all (#1819)
+        monkeypatch.delenv("DW_DEVICE", raising=False)
+        from dw.library import library_path
+        from dw.server.catalog import (
+            attach_observed,
+            listed_definitions,
+            workflow_details,
+        )
+        from dw.server.catalog_shape import project_listing
+
+        history = JobHistory(tmp_path / "jobs.sqlite")
+        loading = json.dumps([{"type": "log", "message": "loading"}])
+        with history._connect() as connection:
+            for job_id, seconds, events in (
+                ("a", 6.0, "[]"),
+                ("b", 18.0, "[]"),
+                ("c", 30.0, loading),
+            ):
+                connection.execute(
+                    "INSERT INTO jobs (id, status, started_at, finished_at,"
+                    " arguments, manifest, events, workflow_name)"
+                    " VALUES (?,?,?,?,?,?,?,?)",
+                    (job_id, "succeeded", 100.0, 100.0 + seconds, "{}", "[]")
+                    + (events, name),
+                )
+        costs = ObservedCosts(history)
+        found, _shadowed = library_path(
+            "workflows", None, primary=os.path.join(REPO_ROOT, "workflows")
+        ).entries()
+        details = workflow_details(found)
+        attach_observed(details, costs, definitions=listed_definitions(found))
+        with open(os.path.join(REPO_ROOT, "workflows", f"{name}.json")) as file:
+            whole = costs.observed(name, json.load(file))
+
+        assert whole["cold_runs"] == 3
+        assert details[name]["observed"] == whole
+        entry = project_listing(details, view="compact", shape="audio")[name]
+        assert entry["observed_runs"] == 3
+        assert entry["observed_minutes"] == whole["cold_minutes"]
+
+
 class TestResumedChainRows:
     def test_a_resumed_chain_run_is_not_a_full_run_s_basis(self):
         definition = workflow(["num_frames"], num_frames=124, resume=None)
@@ -526,7 +583,8 @@ class TestOffTheJobRow:
             name: {"cost_drivers": {}, "variable_names": []}
             for name in ("templates/x", "templates/y", "templates/z")
         }
-        attach_observed(details, costs)
+        definitions = {name: {"steps": []} for name in details}
+        attach_observed(details, costs, definitions=definitions)
 
         assert len(reads) == 1
 
@@ -673,6 +731,9 @@ NO_DRIVERS = {
     # `dilate` grows the mask, not the work, so nothing moves the run (#974).
     "workflows/templates/remove-object.json": "cost follows the input image",
     "workflows/templates/segment-and-remove.json": "cost follows the input image",
+    # Size, steps and batch are fixed in the step; only prompt and seed are
+    # variables, and neither moves the run (#1711).
+    "workflows/models/krea2.json": "no variable moves the cost",
 }
 
 
@@ -697,8 +758,30 @@ TEXT_DRIVER_EXTRAS = {
 }
 
 
-def _text_drivers_allowed(relative):
+def _composed_path_variables(steps):
+    """The variables a composed step's `workflow.path` names, at any depth
+    (a `for_each` or chain block nests its steps)."""
+    names = set()
+    for step in steps if isinstance(steps, list) else []:
+        if not isinstance(step, dict):
+            continue
+        composed = step.get("workflow")
+        path = composed.get("path") if isinstance(composed, dict) else None
+        if isinstance(path, str) and path.startswith("variable:"):
+            names.add(path[len("variable:") :])
+        for value in step.values():
+            if isinstance(value, dict) and isinstance(value.get("steps"), list):
+                names |= _composed_path_variables(value["steps"])
+        if isinstance(step.get("steps"), list):
+            names |= _composed_path_variables(step["steps"])
+    return names
+
+
+def _text_drivers_allowed(relative, definition=None):
     allowed = set(TEXT_DRIVER_EXTRAS.get(relative, ()))
+    # Which workflow a step composes is a choice of model, and moves the wall
+    # clock like one: `portrait_workflow=models/qwen-image-2.1` (#1722)
+    allowed |= _composed_path_variables((definition or {}).get("steps"))
     # Pika H3 Flex runs MiniMax-H3's weights, so H3's knobs move it alike (#1316)
     if relative.startswith(
         ("workflows/templates/minimax/", "workflows/templates/pika-h3/")
@@ -755,7 +838,7 @@ class TestTheCatalogsDriversAreReal:
             where = os.path.relpath(path, REPO_ROOT)
             for name in definition.get("cost_drivers") or []:
                 assert name not in never, f"{where} buckets on '{name}'"
-                allowed = _text_drivers_allowed(where.replace(os.sep, "/"))
+                allowed = _text_drivers_allowed(where.replace(os.sep, "/"), definition)
                 assert name in allowed or not isinstance(variables.get(name), str), (
                     f"{where} buckets on '{name}', whose default is text"
                 )
@@ -820,6 +903,56 @@ class TestTheCatalogsDriversAreReal:
         ]
         assert observed_for(definition, rows, arguments={"windows": [{}] * 3})
         assert observed_for(definition, rows, arguments={"windows": [{}] * 5}) is None
+
+    def test_a_composed_workflow_variable_is_a_driver(self):
+        """#1722's bounce: `portrait_workflow=models/qwen-image-2.1` bucketed
+        with the z-image runs, so the plan quoted their observed minutes for
+        another model and named no Qwen. A workflow that declares drivers
+        and lets a variable choose a composed child must bucket on it; one
+        with no drivers already treats any override as not comparable."""
+        missing = []
+        for path in sorted(
+            glob.glob(
+                os.path.join(REPO_ROOT, "workflows", "**", "*.json"), recursive=True
+            )
+        ):
+            with open(path, encoding="utf-8") as handle:
+                definition = json.load(handle)
+            drivers = definition.get("cost_drivers")
+            if not drivers:
+                continue
+            for name in _composed_path_variables(definition.get("steps")):
+                if name not in drivers:
+                    missing.append(f"{os.path.relpath(path, REPO_ROOT)}: {name}")
+        assert missing == []
+
+    def test_an_overridden_portrait_workflow_is_not_the_default_bucket(self):
+        from dw.server.observed_cost import observed_for
+
+        path = os.path.join(
+            REPO_ROOT, "workflows", "templates", "minimax", "dialogue-short.json"
+        )
+        with open(path, encoding="utf-8") as handle:
+            definition = json.load(handle)
+        rows = [
+            {
+                "manifest": "[]",
+                "arguments": "{}",
+                "duration": 2316,
+                "had_load": True,
+                "events_at_cap": False,
+                "finished_at": 1,
+            }
+        ]
+        assert observed_for(definition, rows, arguments={})
+        assert (
+            observed_for(
+                definition,
+                rows,
+                arguments={"portrait_workflow": "models/qwen-image-2.1"},
+            )
+            is None
+        )
 
     def test_the_minimax_templates_declare_drivers(self):
         """#91's report was about these specifically."""
@@ -1142,3 +1275,68 @@ class TestRecentRuns:
         assert observed["cold_range_minutes"] == [4.0, 8.0]
         shuffled = observed_for(definition, old + new, arguments={})
         assert shuffled["cold_minutes"] == 4.0
+
+
+def shots(*frames):
+    return [{"prompt": "p", "num_frames": value} for value in frames]
+
+
+class TestEntryFrames:
+    """A bucket reports the frames its cold figure was measured at (#1696).
+
+    A list driver buckets on its length, so a run whose entries ran longer
+    lands in the same bucket; the plan rescales by these frames rather than
+    discarding the history (#796).
+    """
+
+    def test_the_block_carries_the_median_of_its_cold_runs_summed_frames(self):
+        definition = workflow(["shots"], shots=shots(124, 124))
+        rows = [
+            run(
+                8 * MINUTE,
+                arguments={"shots": shots(124, 124)},
+                finished_at=1_700_000_001.0,
+            ),
+            run(
+                9 * MINUTE,
+                arguments={"shots": shots(124, 345)},
+                finished_at=1_700_000_002.0,
+            ),
+            run(
+                10 * MINUTE,
+                arguments={"shots": shots(345, 345)},
+                finished_at=1_700_000_003.0,
+            ),
+        ]
+        observed = observed_for(definition, rows, arguments={})
+        assert observed["cold_runs"] == 3
+        assert observed["entry_frames"] == 469.0
+
+    def test_a_run_s_defaults_count_toward_its_frames(self):
+        definition = workflow(["shots"], shots=shots(124, 124))
+        observed = observed_for(definition, [run(8 * MINUTE)], arguments={})
+        assert observed["entry_frames"] == 248.0
+
+    def test_warm_runs_do_not_move_the_cold_frames(self):
+        definition = workflow(["shots"], shots=shots(124, 124))
+        rows = [
+            run(8 * MINUTE, finished_at=1_700_000_001.0),
+            run(
+                2 * MINUTE,
+                arguments={"shots": shots(345, 345)},
+                had_load=False,
+                finished_at=1_700_000_002.0,
+            ),
+        ]
+        observed = observed_for(definition, rows, arguments={})
+        assert observed["entry_frames"] == 248.0
+
+    def test_entries_without_frames_report_none(self):
+        definition = workflow(["shots"], shots=[{"prompt": "a"}, {"prompt": "b"}])
+        observed = observed_for(definition, [run(8 * MINUTE)], arguments={})
+        assert "entry_frames" not in observed
+
+    def test_a_scalar_driver_reports_none(self):
+        definition = workflow(["num_frames"], num_frames=124)
+        observed = observed_for(definition, [run(8 * MINUTE)], arguments={})
+        assert "entry_frames" not in observed

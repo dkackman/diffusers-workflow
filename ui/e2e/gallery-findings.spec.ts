@@ -1,9 +1,10 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './test'
 
-// The gallery detail's Findings and Assess (#1477), on a mocked gallery: one
-// video whose metadata carries a level finding, and an Assess reply with one
-// warn and one info finding and a probe that did not apply. Screenshots of
-// the detail in both themes land in this spec's test-results folder.
+// The Findings and Assess beside the Gallery's open file (#1477), on a
+// mocked gallery: one video whose metadata carries a level finding, and an
+// Assess reply with one warn and one info finding and a probe that did not
+// apply. Screenshots of the viewer in both themes land in this spec's
+// test-results folder.
 
 const NAME = 'clip/run-1/final/clip.mp4'
 
@@ -46,7 +47,12 @@ const assessReply = {
       says: 'the picture jumps at the cut',
     },
   ],
-  rules_applied: ['full_scale', 'near_silent', 'shot_dead_air'],
+  rules_applied: [
+    'full_scale',
+    'near_silent',
+    'shot_dead_air',
+    'shot_bed_drop',
+  ],
   rules_skipped: [],
   not_applicable: {
     analyze_seams:
@@ -89,19 +95,24 @@ async function mockGallery(page: Page) {
     assessCalls.push(route.request().method())
     return route.fulfill({ json: assessReply })
   })
-  // No media is served: the panel is what is being looked at
-  await page.route('**/outputs/**', (route) => route.fulfill({ status: 404 }))
+  // No media is served (the aside is what is being looked at), but the file
+  // is not gone: a HEAD finds it, so a failed draw is not called missing
+  await page.route('**/outputs/**', (route) =>
+    route.fulfill({
+      status: route.request().method() === 'HEAD' ? 200 : 404,
+    }),
+  )
   return assessCalls
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`findings and Assess in the gallery detail (${theme})`, async ({
+  test(`findings and Assess in the gallery viewer (${theme})`, async ({
     page,
   }, testInfo) => {
     await page.emulateMedia({ colorScheme: theme })
     const assessCalls = await mockGallery(page)
     await page.goto('/#/ws/default/gallery')
-    await page.locator('button.cell').first().click()
+    await page.locator('button.filetile').first().click()
 
     const findings = page.getByRole('region', { name: 'Findings' })
     // The metadata's level finding shows without a click
@@ -116,8 +127,35 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(findings).toContainText('analyze_seams not applicable')
     expect(assessCalls).toEqual(['GET'])
 
-    await page.locator('.detail').screenshot({
+    await page.getByRole('dialog', { name: 'clip.mp4' }).screenshot({
       path: testInfo.outputPath(`gallery-findings-${theme}.png`),
     })
   })
 }
+
+// The fixture's e2e-find job: two stills it made, on its own page
+const JOB = '/#/ws/default/jobs/e2efind00001'
+
+test('Back closes the job page viewer', async ({ page }) => {
+  await page.goto(JOB)
+  await page.getByRole('button', { name: /^Open .*lighthouse\.png$/ }).click()
+  const viewer = page.getByRole('dialog')
+  await expect(viewer).toBeVisible()
+  await expect(page).toHaveURL(/open=/)
+  await page.goBack()
+  await expect(viewer).toHaveCount(0)
+  await expect(page).toHaveURL(/jobs\/e2efind00001$/)
+})
+
+test('Back from Compare returns to the job it was opened on', async ({
+  page,
+}) => {
+  await page.goto(JOB)
+  await page.getByRole('button', { name: 'Compare', exact: true }).click()
+  await expect(page).toHaveURL(/\/compare/)
+  await page.goBack()
+  await expect(page).toHaveURL(/jobs\/e2efind00001$/)
+  await expect(
+    page.getByRole('button', { name: /^Open .*lighthouse\.png$/ }),
+  ).toBeVisible()
+})

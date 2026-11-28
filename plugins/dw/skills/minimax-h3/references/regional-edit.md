@@ -93,7 +93,8 @@ threshold 0.363); outside the mask the source holds (37.5 dB past 96 px).
      overlapping;
    - each cut's `render_frames` on 17n+5 inside 124-345 and ≥ its `num_frames`;
    - `references` within the ref2va class's limits: at most 9 images and
-     12 files in all;
+     12 files in all, and about 1 GB of VRAM each: a 24 GB card at 960x544
+     with 124-frame cuts takes six;
    - a cut with no `seed` of its own renders with the workflow `seed`.
 3. **The swap line.** In the prompt's description say it exactly: "Replace the man
    in the grey flannel shirt in `<Video 1>` with `<Picture 1>`, keep the
@@ -126,7 +127,12 @@ threshold 0.363); outside the mask the source holds (37.5 dB past 96 px).
    every cut. A cut carrying `prompt` renders with it, else the workflow `prompt`,
    so give each cut whose framing or cast differs its own (measured on ep62,
    #1374: with a two-shot prompt on a single-person push-in, the close-up came
-   back as a wide two-shot).
+   back as a wide two-shot). The template's default `prompt` is identity-neutral
+   ("the person in `<Picture 1>`", no pose or framing): a run without one takes
+   its identity from the portrait and leaves the performance to the model, and
+   the redrawn figure may not fit the mask: it can be cut along the mask's edge,
+   headless, say (#1810). `validate_workflow` and the run warn, naming each cut
+   left on the default.
 4. **Run.** `replace-performer` takes `source_video`, `mask_video` (same size as
    the source, both 24 fps), `cuts` and the portrait. Each cut is trimmed from
    both, edited at `refine_strength` 1.0 with the cut's own audio held, cut back

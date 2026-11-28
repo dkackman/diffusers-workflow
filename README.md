@@ -6,12 +6,12 @@ Your GPU, as something an agent can drive.
 
 diffusers-workflow runs [Hugging Face Diffusers](https://github.com/huggingface/diffusers)
 image, video and audio generation as jobs on your own GPU. **An agent does the work.**
-Claude Code, or any MCP client, picks or writes the workflow, checks what it will
+Claude Code, or [any MCP client](docs/MCP.md#clients), picks or writes the workflow, checks what it will
 cost, runs it, and looks at what came back. **You steer from the browser.** Every
 workflow, run and output the agent made is in the web UI, where you can change a
 variable, run it again, compare takes and keep the one you like.
 
-**Python 3.12-3.14 | CUDA (NVIDIA) | MPS (Apple Silicon) | CPU**
+**Python 3.12-3.14 | CUDA (NVIDIA) | MPS (Apple Silicon) | CPU** ([what runs where](docs/ACCELERATION.md#what-runs-where))
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/ui-overview-dark.jpg">
@@ -51,37 +51,138 @@ agent starts, not a limit. The full list is in [workflows/](workflows/) and the
 
 ## Getting started
 
-**1. Install.** The script picks the right torch build for your platform, creates a
-virtual environment and installs everything, MCP server included.
+**What you need first.** A GPU driver (an NVIDIA driver **580 or newer** gets the
+CUDA 13 torch build; an older one gets PyPI's CUDA 12 build, and no working driver
+gets CPU-only torch, which runs everything slowly; Apple Silicon needs nothing
+extra), and disk: torch and the venv take several GB, the first run downloads
+SD 1.5, a few GB more, and most other models are tens of GB each. To drive it,
+[Claude Code](https://code.claude.com/docs/en/setup) or Claude Desktop. The
+installer brings its own Python; you need no git, Python or Node.
+
+**1. Install.** Paste one line. It installs uv, Python, dw with the right torch
+build for your machine and diffusers from GitHub, then runs `dw setup`, which
+starts the server at login and connects Claude Desktop and Claude Code if you have
+them. The torch download takes a while.
 
 ```bash
+curl -LsSf https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.sh | bash
+```
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1 | iex"
+```
+
+Re-running the same line upgrades dw. Where everything goes, every `dw setup`
+flag, checking the script's SHA-256 first, and troubleshooting are in
+[Installing dw](docs/INSTALL.md).
+
+**2. Open the UI.** Setup opens `http://127.0.0.1:8765`. The server runs in the
+background from now on and starts again at login.
+
+**3. Start your agent.** In a terminal, start Claude Code with
+[the notes channel](docs/MCP.md#the-notes-channel), so a note you save in the UI
+reaches the session as you save it. `dw` is not on your `PATH`, so run it from
+the install's venv
+([INSTALL.md](docs/INSTALL.md#what-the-bootstrap-installs-and-where)):
+
+```bash
+~/.local/share/diffusers-workflow/venv/bin/dw agent
+```
+
+```powershell
+& "$env:LOCALAPPDATA\diffusers-workflow\venv\Scripts\dw.exe" agent
+```
+
+Or open
+Claude Desktop, which lists dw as connected. Start a new session either way: a
+session that was already open does not see the registration.
+
+**4. Check it works.** Ask the agent: *"Run `templates/text-to-image` with the
+prompt 'a lighthouse at dusk'."* That is the smoke test: SD 1.5, the smallest and
+fastest model in the catalog, there to prove the install generates, not to show what
+dw can draw. The example catalog ships with dw, so an
+installed copy and a checkout both have it. The agent quotes the cost, and a direct ask like this one counts as the go-ahead, so it
+may run straight away. The first run downloads SD 1.5 (about 4 GB), so it takes
+about a minute on a fast connection and longer on a slow one; later runs reuse it.
+The agent shows you the image, and it is in the web UI's gallery and under the
+workspace's `outputs/` folder ([Workspaces](docs/WORKSPACES.md#which-directory-is-used)).
+
+**5. Make a real picture.** Ask for one without naming a model (*"a lighthouse at
+dusk, the best you can do"*). The plugin's `choosing-a-model` skill runs
+`templates/preferred/text-to-image`, which asks the server for its preferred
+text-to-image model at a `tier` of `draft`, `standard` or `best`; the server picks the
+first one in that tier that fits this machine, and the agent tells you which before it
+spends. Those models are larger downloads than SD 1.5. Name a model or workflow and
+that one runs instead.
+
+The [dw plugin](plugins/dw/README.md) gives Claude Code its skills and its `dw`
+tools; setup installs it. To update it by hand later (`get_server_info` tells the
+agent when the installed skills are older than the server), refresh the
+marketplace and reinstall, then `/reload-plugins` or start a new session:
+
+```
+/plugin marketplace update diffusers-workflow
+/plugin uninstall dw@diffusers-workflow
+/plugin install dw@diffusers-workflow
+```
+
+Most of the shipped models (Flux, LTX, MiniMax, ...) are **gated**. Request access on
+the model's Hugging Face page and run `hf auth login` once (setup offers to). Without it a run fails
+partway through with a 401/403 from the Hub. `templates/text-to-image` uses a small,
+ungated model, so it makes a good smoke test.
+
+### From a checkout (development)
+
+To work on dw itself, install from a clone instead.
+
+- **Everywhere:** git; Python 3.12-3.14; [Node.js](https://nodejs.org) 24.20 or
+  newer, which brings npm (`install.sh` uses it to build the web UI, and without it
+  there is no page at `/`); and Claude Code, the `claude` command.
+- **macOS:** the system `python3` is too old. Install Python from
+  [Homebrew](https://brew.sh) (`brew install python@3.13`) or
+  [python.org](https://www.python.org/downloads/macos/), and git with the Xcode
+  Command Line Tools (`xcode-select --install`). Node also comes from Homebrew
+  (`brew install node`).
+- **Debian / Ubuntu:** the venv module is a separate package: `sudo apt install git
+  curl python3.12-venv` (match your Python version, for example `python3.13-venv`).
+  apt's `nodejs` is older than 24.20, so take Node from
+  [nodejs.org](https://nodejs.org/en/download) (its nvm line needs that `curl`). On
+  Ubuntu, `install.sh` may ask for your `sudo` password once, to `apt install bc`
+  when it is missing.
+
+Clone the repository and run the install script. It picks the torch build the same
+way, creates `venv/` and installs the server, the MCP server and the web UI:
+
+```bash
+git clone https://github.com/dkackman/diffusers-workflow.git
+cd diffusers-workflow
 bash ./install.sh && source ./activate      # Linux / macOS
 .\install.ps1; .\venv\scripts\activate      # Windows
 ```
 
-**2. Start the engine.** Leave it running; the agent and the browser both talk to it.
+Start the engine from the checkout and leave it running (it uses the checkout as
+its workspace):
 
 ```bash
 dw-serve        # web UI on http://127.0.0.1:8765
 ```
 
-**3. Connect your agent.** Register the MCP server with the absolute path to `dw-mcp`
-in the venv you just made (a relative path is the setup detail that most often goes
-wrong). Then add the [dw plugin](plugins/dw/README.md):
+In a second terminal, from the checkout, connect Claude Code without installing a
+service:
 
 ```bash
-claude mcp add dw -- "$(pwd)/venv/bin/dw-mcp"
+venv/bin/dw setup --no-service --no-desktop
 ```
+
+That installs the dw plugin and points its `dw` tool server at this venv, and adds
+the notes channel. To add the plugin by hand instead, type these lines
+**inside Claude Code**, not in the shell; the plugin's `dw` server then starts only
+once `dw setup` has written its launcher ([INSTALL.md](docs/INSTALL.md#the-plugin-without-dw-setup)):
 
 ```
 /plugin marketplace add dkackman/diffusers-workflow
 /plugin install dw@diffusers-workflow
 ```
-
-Most of the shipped models (Flux, LTX, MiniMax, ...) are **gated**. Request access on
-the model's Hugging Face page and run `hf auth login` once. Without it a run fails
-partway through with a 401/403 from the Hub. `templates/text-to-image` uses a small,
-ungated model, so it makes a good first run.
 
 <details>
 <summary><b>GPU on another machine, or in Docker?</b></summary>
@@ -98,7 +199,7 @@ claude mcp add --transport http dw http://gpu-box:8765/mcp \
   --header "Authorization: Bearer $DW_API_TOKEN"
 ```
 
-The server's **Status** page writes that line for you. The whole setup is in
+The server's **Connect** page writes that line for you. The whole setup is in
 [Remote GPU server](docs/REMOTE.md).
 
 On Linux with an NVIDIA GPU, the
@@ -111,7 +212,7 @@ model cache and workspace with a native install on the same box. See
 
 ## Ask the agent
 
-Describe what you want. The agent has 68 tools covering the workflow catalog, the
+Describe what you want. The agent has 69 tools covering the workflow catalog, the
 real diffusers pipeline signatures, the job queue, the gallery and the model cache,
 and it stays with a long render until it finishes:
 
@@ -137,8 +238,9 @@ A session sounds like this:
   it as `asset:hero-frame.png`.
 
 The [dw plugin](plugins/dw/README.md) adds what a general-purpose agent can't know
-on its own: one skill per model family (MiniMax H3 and Music 3, LTX-2.5, Kandinsky 6,
-FLUX 3 Klein) that picks the template for a request and states the rules that bite.
+on its own: one skill per model family (MiniMax H3, MiniMax-H3-Image and Music 3,
+LTX-2.5, Kandinsky 6, FLUX 3 Klein) that picks the template for a request and states
+the rules that bite.
 Cross-cutting skills cover script-to-video, series with a consistent cast,
 storyboards and animatics, pieces longer than one clip, and a shared
 camera-and-look vocabulary.
@@ -150,20 +252,19 @@ outputs. Two agents, or an agent and you in the browser, can share one GPU witho
 saving over each other's work.
 
 An ask of more than a couple of jobs gets a **request**: the agent writes its plan
-into the workspace's ledger - the goal and the items it will make - links each job
-to its item, and records which take it kept. The plan outlives the session. The
-Requests page says where each request stands and what needs you, and shows each
-item's result, takes and minutes spent; the notes you leave on an item, or on the
-request, are read by the agent before it writes the plan again. A note can point at a
-take or a file, and you can write it from the request page, a job page or the gallery. See [Requests](docs/WORKSPACES.md#requests).
+(the goal and the items it will make) into the workspace, links each job to its
+item, and records which take it kept, so the plan outlives the session. The
+Requests page shows where each request stands, what needs you, and each item's
+takes and minutes spent. Notes you leave on an item, a take or a file (from the
+request page, a job page or the gallery) are read by the agent before it plans
+again. See [Requests](docs/WORKSPACES.md#requests).
 
-With the **notes channel**, a note reaches the agent as you save it. `dw-mcp
---notes-channel` runs beside an open Claude Code session and tells it "the user
-left this note on Shot 3, take 2, this file": the agent reads the plan, acts - a retake, then the cut
-again - and the page shows what it did. Review on the page, direct in notes, and
-the session does the rest. It rides on Claude Code's channels research preview, so
-it needs an interactive session started with the development-channels flag, and
-its contract may change. Setup: [the notes channel](docs/MCP.md#the-notes-channel).
+With the **notes channel**, a note reaches the agent as you save it: `dw-mcp
+--notes-channel` runs beside an open Claude Code session and tells it which item,
+take or file the note is on, and the agent acts (a retake, then the cut again).
+It uses Claude Code's channels research preview, so it needs an interactive
+session started with the development-channels flag, and may change. Setup:
+[the notes channel](docs/MCP.md#the-notes-channel).
 
 The tool reference, setup for other MCP hosts and the troubleshooting table are in
 [MCP Server](docs/MCP.md).
@@ -266,8 +367,8 @@ templates add the device placement, quantization and size rules each model needs
 
 The engine also covers:
 
-- **Quantization:** BitsAndBytes, TorchAO, GGUF, SDNQ and optimum-quanto, set per
-  component.
+- **Quantization:** BitsAndBytes, TorchAO, GGUF and SDNQ, set per component, and
+  any other backend with a config class (optimum-quanto, say) by import.
 - **Acceleration:** FirstBlockCache, FasterCache, MagCache, TaylorSeerCache,
   `torch.compile` and attention backends.
 - **Adapters and prompts:** LoRA, IP-Adapter and A1111-style prompt weighting.
@@ -291,7 +392,8 @@ acts on it.
 
 **Using it**
 
-- [MCP Server](docs/MCP.md) - the agent's tool surface (Claude Code, Claude Desktop, other MCP hosts)
+- [Installing dw](docs/INSTALL.md) - the one-line install, `dw setup`, `dw agent`, updating and troubleshooting
+- [MCP Server](docs/MCP.md) - the agent's tool surface (Claude Code, Claude Desktop, [other MCP hosts](docs/MCP.md#clients))
 - [dw plugin](plugins/dw/README.md) - the model-family and composition skills
 - [Server & Web UI](docs/SERVER.md) - the web UI, the command line, and the [HTTP API](docs/SERVER.md#the-http-api) with its OpenAPI spec
 - [Workspaces](docs/WORKSPACES.md) - where your content lives, run directories, several workspaces on one server

@@ -1,11 +1,13 @@
 import type {
   AssetDeleted,
+  NoteRead,
   NoteSet,
   StarSet,
   AssetList,
   ClassList,
   Deleted,
   DiffusersStatus,
+  DwUpdateState,
   DiskCacheCleared,
   DiskCacheEntryDeleted,
   DiskCacheList,
@@ -40,12 +42,11 @@ import type {
   OutputDeleted,
   PipelineDescription,
   PipelineNames,
-  PromptDefinition,
+  PreferencesRead,
   PromptList,
-  PromptSaved,
   RestartBatchRerun,
+  RestartBatchSize,
   ServerInfo,
-  StoredPrompt,
   TaskList,
   BuiltinWorkflows,
   Uploaded,
@@ -53,95 +54,100 @@ import type {
   WorkflowDefinition,
   WorkflowDeleted,
   WorkflowList,
-  WorkflowSaved,
-  WorkflowWithOrigin,
   WorkspaceDeleted,
   WorkspaceInfo,
+  WorkspaceChanges,
   WorkspaceList,
+  PreferenceCheck,
+  PreferenceSet,
+  PreferenceReset,
+  DefaultTierSet,
 } from './types'
 import { ApiError, errorDetail } from './apiErrors'
 import {
   archiveFrom,
-  fetchJson,
+  fetchText,
   isValidateRequest,
   jsonInit,
+  preconditionHeaders,
   request,
   type JobSubmitBody,
   type RequestWriteBody,
   type ValidateRequest,
+  type WritePreconditions,
 } from './apiRequest'
 import {
   addToken,
   appendQuery,
   encodePath,
+  linked,
   outputUrl,
+  queryOf,
   scopeTo,
+  segment,
   withToken,
-  galleryThumbnailUrl,
 } from './apiUrls'
+import { documentRoutes } from './apiDocuments'
+import { adoptJob } from './jobWatch'
+
+/** A job the server accepted is watched from now, so one that ends before
+ * the next status poll still raises its finish toast (jobWatch.ts). */
+function adopting(job: JobDetail): JobDetail {
+  if (job.id) adoptJob(job.id)
+  return job
+}
 
 // Pages and their test mocks import these from here
 export { ApiError, errorDetail, outputUrl }
 
-export type { JobSubmitBody, RequestWriteBody, ValidateRequest }
+export type {
+  JobSubmitBody,
+  RequestWriteBody,
+  ValidateRequest,
+  WritePreconditions,
+}
 
-// The request-notes routes; like the rest of the ledger, the workspace is
-// in the path
+// The ledger's routes (request notes, the change counters): workspace in the path
 const UNSCOPED = { scope: false }
-const notesUrl = (workspace: string) =>
-  `/api/workspaces/${encodeURIComponent(workspace)}/request-notes`
+const ws = encodeURIComponent
+const notesUrl = (w: string) => `/api/workspaces/${ws(w)}/request-notes`
+const ledgerRead = <T>(url: string) => request<T>(url, undefined, UNSCOPED)
 
 export const api = {
-  listWorkflows: () => request<WorkflowList>('/api/workflows'),
-  /** The workflow plus where it came from, read off the response headers
-   * rather than a separate `listWorkflows` lookup. Beside the definition,
-   * the way `getPrompt` keeps a prompt's: the object the caller holds is
-   * what validate, save and run send back, and the schema refuses unknown
-   * root keys, so the transport metadata must not ride inside it. */
-  getWorkflow: (name: string) =>
-    fetchJson<WorkflowDefinition>(`/api/workflows/${encodePath(name)}`).then(
-      ({ body, response }): WorkflowWithOrigin => ({
-        definition: body,
-        origin: response.headers.get('X-Workflow-Origin') ?? '',
-        writable: response.headers.get('X-Workflow-Writable') !== 'false',
-      }),
-    ),
+  // getWorkflow, saveWorkflow, getPrompt, savePrompt
+  ...documentRoutes,
+  // The three library listings ask for each entry's times (`times=true`)
+  listWorkflows: (o?: { inputs?: boolean }) =>
+    request<WorkflowList>(`/api/workflows?inputs=${!!o?.inputs}&times=true`),
   // Unscoped on purpose: `workspace` is explicit so Status can span every
   // workspace and a workspace's Jobs page can name its own. `status` is one
-  // state or a comma-separated set ('succeeded,failed,cancelled'); `limit`
-  // keeps the newest N of what matched.
+  // state or a set ('succeeded,failed,cancelled'); `limit` keeps the newest N.
   // `requestId` (with `item`) narrows to the jobs linked to a requests-ledger
-  // request, or one item of it
+  // request, or one item of it; `opts.prompts` adds each job's prompt
   listJobs: (
     workspace?: string,
     limit?: number,
     status?: string,
     requestId?: string,
     item?: string,
+    opts?: { prompts?: boolean },
   ) => {
-    const query = new URLSearchParams()
-    if (workspace) query.set('workspace', workspace)
-    if (status) query.set('status', status)
-    if (requestId) query.set('request', requestId)
-    if (requestId && item) query.set('item', item)
-    if (limit) query.set('limit', String(limit))
-    const qs = query.toString()
-    return request<JobList>(qs ? `/api/jobs?${qs}` : '/api/jobs', undefined, {
-      scope: false,
-    })
+    const link = linked(requestId, item)
+    const qs = queryOf({ workspace, status, ...link, limit, ...opts })
+    const url = qs ? `/api/jobs?${qs}` : '/api/jobs'
+    return request<JobList>(url, undefined, UNSCOPED)
   },
-  getJob: (id: string) => request<JobDetail>(`/api/jobs/${id}`),
+  getJob: (id: string) => request<JobDetail>(`/api/jobs/${segment(id)}`),
   /** The definition a job ran, for the job page's read-only flow view.
    * `realized` true means `definition` is the realized copy the run itself
    * wrote - every mutable input pinned - rather than the definition as
    * submitted. 404s when the job named a workflow file that is no longer
    * readable. */
   getJobWorkflow: (id: string) =>
-    request<JobWorkflow>(`/api/jobs/${id}/workflow`),
-  /** One JSON page of a job's events, after `after` (exclusive). `kinds`
-   * goes as repeated parameters and keeps events whose `event` or `kind`
-   * is one of them. A finished job answers from the tail history kept,
-   * with a `note` on what was dropped; an unknown job is a 404. */
+    request<JobWorkflow>(`/api/jobs/${segment(id)}/workflow`),
+  /** A JSON page of job events after `after` (exclusive); `kinds` keeps those
+   * whose `event` or `kind` matches. A finished job answers from the kept
+   * tail, with a `note`; unknown: 404. Content blockers cancel `event-log?`. */
   eventLog: (
     id: string,
     {
@@ -155,39 +161,43 @@ export const api = {
     if (limit !== undefined) query.set('limit', String(limit))
     for (const kind of kinds ?? []) query.append('kinds', kind)
     const qs = query.toString()
-    const path = `/api/jobs/${id}/event-log`
+    const path = `/api/jobs/${segment(id)}/journal`
     return request<EventLogReply>(qs ? `${path}?${qs}` : path)
   },
-  /** Queue the job again. `newSeed` draws a fresh seed into the workflow's
-   * seed variable; without it the arguments repeat exactly, which the step
-   * cache serves from the earlier run rather than generating anything.
-   * `arguments` override the run's own, and are sent only when there are
-   * some - the server stores them as the rerun's `overrides` exactly as
+  /** Queue the job again. `newSeed` draws a fresh seed; without it the
+   * arguments repeat exactly, which the step cache serves. `arguments`
+   * override the run's own and are stored as the rerun's `overrides` as
    * sent, so they must be only what changed. */
-  rerunJob: (
+  rerunJob: async (
     id: string,
     {
       newSeed = false,
       arguments: overrides,
     }: { newSeed?: boolean; arguments?: Record<string, unknown> } = {},
   ) =>
-    request<JobDetail>(`/api/jobs/${id}/rerun`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(
-        overrides && Object.keys(overrides).length
-          ? { new_seed: newSeed, arguments: overrides }
-          : { new_seed: newSeed },
-      ),
-    }),
-  /** Rerun every job one dead server's restart cancelled, naming any one of
-   * them. Without `acknowledged` it is a priced preview - `would_queue` and
-   * `skipped` - and queues nothing; with it the batch is queued. Every
-   * member is priced, so only a click calls this, never a poll. Unscoped:
-   * a batch can span workspaces and the route needs no workspace. */
+    adopting(
+      await request<JobDetail>(`/api/jobs/${segment(id)}/rerun`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          overrides && Object.keys(overrides).length
+            ? { new_seed: newSeed, arguments: overrides }
+            : { new_seed: newSeed },
+        ),
+      }),
+    ),
+  /** `id`'s restart batch size, whatever page holds it. Unscoped. */
+  restartBatch: (id: string) =>
+    request<RestartBatchSize>(
+      `/api/jobs/${segment(id)}/restart-batch`,
+      undefined,
+      { scope: false },
+    ),
+  /** Rerun `id`'s whole batch; without `acknowledged`, a priced preview
+   * that queues nothing. It prices every member: a click's, never a poll's. */
   rerunRestartBatch: (id: string, acknowledged = false) =>
     request<RestartBatchRerun>(
-      `/api/jobs/${id}/rerun-restart-batch`,
+      `/api/jobs/${segment(id)}/rerun-restart-batch`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -201,7 +211,7 @@ export const api = {
   describeTask: (command: string) =>
     request<PipelineDescription>(`/api/tasks/${encodeURIComponent(command)}`),
   moveJob: (id: string, direction: 'up' | 'down' | 'front' | 'back') =>
-    request<JobMoved>(`/api/jobs/${id}/move`, {
+    request<JobMoved>(`/api/jobs/${segment(id)}/move`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ direction }),
@@ -216,7 +226,7 @@ export const api = {
   exportJob: (id: string, workspace: string, overwrite = false) =>
     request<JobExport>(
       appendQuery(
-        scopeTo(`/api/jobs/${id}/export`, workspace),
+        scopeTo(`/api/jobs/${segment(id)}/export`, workspace),
         'overwrite',
         overwrite ? 'true' : 'false',
       ),
@@ -228,7 +238,7 @@ export const api = {
    * token is added - `withToken` would scope it a second time. */
   exportZipUrl: (zipUrl: string) => addToken(zipUrl),
   cancelJob: (id: string) =>
-    request<JobCancelled>(`/api/jobs/${id}/cancel`, {
+    request<JobCancelled>(`/api/jobs/${segment(id)}/cancel`, {
       method: 'POST',
     }),
   /** Queue a run. With `request` and `item` it is linked to that item of
@@ -236,12 +246,14 @@ export const api = {
    * `unknown_request`, `unknown_item` before anything queues); with
    * `acknowledged_cost` bound to a validate plan, a run whose plan has
    * moved is a 409 carrying the current plan and what to resend. */
-  submitJob: (body: JobSubmitBody) =>
-    request<JobDetail>('/api/jobs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }),
+  submitJob: async (body: JobSubmitBody) =>
+    adopting(
+      await request<JobDetail>('/api/jobs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    ),
   memory: () => request<MemoryInfo>('/api/memory'),
   listModels: () => request<ModelCache>('/api/models'),
   startDownload: (repoId: string) =>
@@ -252,7 +264,7 @@ export const api = {
     }),
   listDownloads: () => request<ModelDownloads>('/api/models/downloads'),
   cancelDownload: (id: string) =>
-    request<ModelDownload>(`/api/models/downloads/${id}/cancel`, {
+    request<ModelDownload>(`/api/models/downloads/${segment(id)}/cancel`, {
       method: 'POST',
     }),
   deleteModel: (repo: string) =>
@@ -264,6 +276,9 @@ export const api = {
     request<DiffusersStatus>('/api/system/diffusers/update', {
       method: 'POST',
     }),
+  dwStatus: () => request<DwUpdateState>('/api/system/dw'),
+  updateDw: () =>
+    request<DwUpdateState>('/api/system/dw/update', { method: 'POST' }),
   health: () => request<HealthInfo>('/api/health'),
   server: () => request<ServerInfo>('/api/server'),
   /** dw's own disk caches (dw/disk_caches.py) - Inductor's and Triton's
@@ -282,20 +297,36 @@ export const api = {
       `/api/caches/${encodeURIComponent(name)}/entries/${encodeURIComponent(entry)}`,
       { method: 'DELETE' },
     ),
-  // Loads the whole gallery in one request, like listWorkflows/listPrompts -
-  // the limit just needs to exceed any real output directory's file count
-  // `roles` narrows to those roles server-side (repeated `role` parameters;
-  // a null role counts as final there). The page filters on the client, so
-  // it asks for none
-  // `requestId` narrows to the runs whose job is linked to that
-  // requests-ledger request (in the selected workspace), and `item` to one
-  // item of it
-  gallery: (roles?: string[], requestId?: string, item?: string) => {
-    const params = new URLSearchParams({ limit: '100000' })
-    for (const role of roles ?? []) params.append('role', role)
-    if (requestId) params.set('request', requestId)
-    if (requestId && item) params.set('item', item)
-    return request<GalleryList>(`/api/gallery?${params}`)
+  // With no `limit`, loads the whole gallery in one request, like
+  // listWorkflows/listPrompts - 100000 just needs to exceed any real output
+  // directory's file count. `roles` narrows server-side (repeated `role`
+  // parameters; a null role counts as final there); the page filters on the
+  // client, so asks for none. `requestId` narrows to the runs whose job is
+  // linked to that requests-ledger request (in the selected workspace), and
+  // `item` to one item of it. `opts`: `prompts` (by run id), `media`
+  // (durations), `folder` (one workflow identity's files, exactly - the
+  // gallery's `folder`, see `folderOf`) and `limit` (the newest that many).
+  // A page that needs one folder's files (WorkflowPage's proofs, Compare's
+  // lookups) asks for that folder rather than filtering the whole listing
+  gallery: (
+    roles?: string[],
+    requestId?: string,
+    item?: string,
+    opts?: {
+      prompts?: boolean
+      media?: boolean
+      folder?: string
+      limit?: number
+    },
+  ) => {
+    const link = linked(requestId, item)
+    const { limit = 100000, folder, ...flags } = opts ?? {}
+    // `folder` is sent even when '' (the root's flat files), which queryOf
+    // would drop as falsy, so it leads the query on its own
+    const rest = queryOf({ limit, role: roles, ...link, ...flags })
+    const qs =
+      folder === undefined ? rest : `${new URLSearchParams({ folder })}&${rest}`
+    return request<GalleryList>(`/api/gallery?${qs}`)
   },
   // `workspace`, when given, names the file's own workspace and wins over
   // whatever is currently selected in the picker - mirrors `outputUrl`, since
@@ -308,12 +339,14 @@ export const api = {
       undefined,
       { scope: workspace === undefined },
     ),
+  /** A gallery text file's contents, from the `url` its listing gave -
+   * which names its workspace already */
+  fileText: (url: string) => fetchText(url, { scope: false }),
   /** Run every assessment probe that applies to one output, in the
    * server's threadpool: a GET, scoped to the picker's workspace. It decodes
    * the whole file, so only a click calls it, never a poll. */
   assess: (name: string) =>
     request<AssessReply>(`/api/gallery/${encodePath(name)}/assess`),
-  galleryThumbnailUrl,
   deleteOutput: (name: string) =>
     request<OutputDeleted>(`/api/gallery/${encodePath(name)}`, {
       method: 'DELETE',
@@ -336,17 +369,24 @@ export const api = {
    *
    * `assetName` stores it under a name of the caller's choosing rather
    * than the random one a browser upload gets, and `shared` puts it in the
-   * library every workspace under this root shares. */
-  uploadMedia: (file: File, assetName?: string, shared = false) =>
+   * library every workspace under this root shares. `createOnly` refuses
+   * (409 `exists`) to replace an asset already under that name. */
+  uploadMedia: (
+    file: File,
+    assetName?: string,
+    shared = false,
+    pre?: WritePreconditions,
+  ) =>
     request<Uploaded>(
       `/api/uploads?filename=${encodeURIComponent(file.name)}` +
         (assetName ? `&asset_name=${encodeURIComponent(assetName)}` : '') +
         (shared ? '&shared=true' : ''),
-      { method: 'POST', body: file },
+      { method: 'POST', body: file, headers: preconditionHeaders(pre) },
     ),
-  /** The asset library, spanning the workspace's own, the shared `common`
-   * one and any example library - each entry tagged with which. */
-  listAssets: () => request<AssetList>('/api/assets'),
+  /** The asset library: the workspace's own, the shared `common` one and any
+   * example library, each entry tagged with which; `media` adds A/V lengths */
+  listAssets: (opts?: { media?: boolean; limit?: number }) =>
+    request<AssetList>(opts ? `/api/assets?${queryOf(opts)}` : '/api/assets'),
   /** Download a multi-file asset selection as one zip - the gallery's bulk
    * download, for the input side. Spans every library on the search path,
    * since the grid does. */
@@ -360,13 +400,13 @@ export const api = {
   // The requests ledger. Unscoped: the workspace is in the path
   listRequests: (workspace: string) =>
     request<LedgerList>(
-      `/api/workspaces/${encodeURIComponent(workspace)}/requests`,
+      `/api/workspaces/${encodeURIComponent(workspace)}/requests?needs=true`,
       undefined,
       { scope: false },
     ),
   getRequest: (workspace: string, id: string) =>
     request<LedgerRequest>(
-      `/api/workspaces/${encodeURIComponent(workspace)}/requests/${encodeURIComponent(id)}`,
+      `/api/workspaces/${encodeURIComponent(workspace)}/requests/${encodeURIComponent(id)}?reasons=true`,
       undefined,
       { scope: false },
     ),
@@ -374,7 +414,7 @@ export const api = {
    * by the user. A stale revision is a 409 ApiError. */
   putRequest: (workspace: string, id: string, body: RequestWriteBody) =>
     request<LedgerRequest>(
-      `/api/workspaces/${encodeURIComponent(workspace)}/requests/${encodeURIComponent(id)}`,
+      `/api/workspaces/${encodeURIComponent(workspace)}/requests/${encodeURIComponent(id)}?reasons=true`,
       {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -406,13 +446,24 @@ export const api = {
       UNSCOPED,
     ),
   /** Whether an agent session's notes channel polled the workspace lately */
-  notesChannel: (workspace: string) =>
-    request<NotesChannelState>(
-      `/api/workspaces/${encodeURIComponent(workspace)}/notes-channel`,
-      undefined,
-      UNSCOPED,
+  notesChannel: (w: string) =>
+    ledgerRead<NotesChannelState>(`/api/workspaces/${ws(w)}/notes-channel`),
+  /** What moved: the change counters the change feed reads (changes.svelte.ts) */
+  workspaceChanges: (w: string) =>
+    ledgerRead<WorkspaceChanges>(`/api/workspaces/${ws(w)}/changes`),
+  listWorkspaces: () => request<WorkspaceList>('/api/workspaces?times=true'),
+  /** The target's own note and the etag `setNote`'s `ifMatch` names: the
+   * precondition a save reads, not a view (the page's resource is that).
+   * Scoped like `setNote`. */
+  noteForSave: (target: string, workspace?: string) =>
+    noteRequest<NoteRead>(
+      appendQuery('/api/notes', 'target', target),
+      workspace,
     ),
-  listWorkspaces: () => request<WorkspaceList>('/api/workspaces'),
+  /** Whether the server lets the saved token in: a read any token opens */
+  checkToken: async (): Promise<void> => {
+    await request<unknown>('/api/workspaces', undefined, UNSCOPED)
+  },
   createWorkspace: (name: string) =>
     request<WorkspaceInfo>('/api/workspaces', {
       method: 'POST',
@@ -442,9 +493,9 @@ export const api = {
     }),
   listPipelines: () => request<PipelineNames>('/api/pipelines'),
   describePipeline: (name: string) =>
-    request<PipelineDescription>(`/api/pipelines/${name}`),
+    request<PipelineDescription>(`/api/pipelines/${segment(name)}`),
   listClasses: (kind: string) =>
-    request<ClassList>(`/api/classes?kind=${kind}`),
+    request<ClassList>(`/api/classes?kind=${encodeURIComponent(kind)}`),
   describeClass: (name: string, target: 'call' | 'init' | 'load') =>
     request<PipelineDescription>(
       `/api/classes/${encodeURIComponent(name)}?target=${target}`,
@@ -478,13 +529,67 @@ export const api = {
     }),
   workflowDownloadUrl: (name: string) =>
     withToken(`/api/workflows/${encodePath(name)}/download`),
-  saveWorkflow: (name: string, workflow: WorkflowDefinition) =>
-    request<WorkflowSaved>(`/api/workflows/${encodePath(name)}`, {
+  listPrompts: () => request<PromptList>('/api/prompts?times=true'),
+  /** The model preference ladders (#1626); `key` narrows to one, and
+   * `resolve` adds this host's pick per tier - its target, the targets it
+   * skipped and why, or the error validate would give at that tier; `full`
+   * adds what the pages show: each key's `used_by` and contract */
+  getPreferences: ({
+    key,
+    resolve,
+    full,
+  }: { key?: string; resolve?: boolean; full?: boolean } = {}) => {
+    const query = new URLSearchParams()
+    if (key) query.set('key', key)
+    if (resolve) query.set('resolve', 'true')
+    if (full) query.set('full', 'true')
+    return request<PreferencesRead>(`/api/preferences?${query}`)
+  },
+  /** Dry-run a ladder the user has not saved: each tier's pick on this host,
+   * the way a save would resolve it. `full` also checks gated access;
+   * `known_blocked` names targets a last full check found closed, which a
+   * check skips. Nothing is written. */
+  checkPreference: (
+    key: string,
+    body: { ladder: unknown; full?: boolean; known_blocked?: string[] },
+  ) =>
+    request<PreferenceCheck>(
+      `/api/preferences/${encodeURIComponent(key)}/check`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ full: false, ...body }),
+      },
+    ),
+  /** Replace (or add) a key's ladder in this server's overlay; `ifMatch`
+   * the key's etag as read. 422 for a ladder the server refuses, 412
+   * `stale_write` when the key changed since. The answer carries this
+   * host's pick per tier */
+  setPreference: (key: string, ladder: unknown, ifMatch?: string) =>
+    request<PreferenceSet>(`/api/preferences/${encodeURIComponent(key)}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ workflow }),
+      headers: {
+        'Content-Type': 'application/json',
+        ...preconditionHeaders({ ifMatch }),
+      },
+      body: JSON.stringify(ladder),
     }),
-  listPrompts: () => request<PromptList>('/api/prompts'),
+  /** Drop this server's ladder for a key, back to what ships */
+  resetPreference: (key: string, ifMatch?: string) =>
+    request<PreferenceReset>(`/api/preferences/${encodeURIComponent(key)}`, {
+      method: 'DELETE',
+      headers: preconditionHeaders({ ifMatch }),
+    }),
+  /** The tier a `preference:` reference without one resolves at */
+  setDefaultTier: (defaultTier: string, ifMatch?: string) =>
+    request<DefaultTierSet>('/api/preferences', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        ...preconditionHeaders({ ifMatch }),
+      },
+      body: JSON.stringify({ default_tier: defaultTier }),
+    }),
   /** Catalog LoRA entries for one base: `model` a Hub repo id (or a saved
    * workflow's name), `workflow` an optional partition. Catalog-only - the
    * Hub is searched by /api/loras/recommend, which the UI never calls.
@@ -494,55 +599,28 @@ export const api = {
     if (workflow) query.set('workflow', workflow)
     return request<LoraList>(`/api/loras?${query}`)
   },
-  /** The prompt plus which library it came from, read off the response
-   * headers rather than a separate `listPrompts` lookup. */
-  getPrompt: (name: string) =>
-    fetchJson<PromptDefinition>(`/api/prompts/${encodePath(name)}`).then(
-      ({ body, response }): StoredPrompt => ({
-        prompt: body,
-        origin: response.headers.get('X-Prompt-Origin') ?? '',
-        writable: response.headers.get('X-Prompt-Writable') !== 'false',
-      }),
-    ),
-  savePrompt: (name: string, prompt: PromptDefinition) =>
-    request<PromptSaved>(`/api/prompts/${encodePath(name)}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt }),
-    }),
   deletePrompt: (name: string) =>
     request<Deleted>(`/api/prompts/${encodePath(name)}`, { method: 'DELETE' }),
   promptDownloadUrl: (name: string) =>
     withToken(`/api/prompts/${encodePath(name)}/download`),
   getPromptSchema: () => request<Record<string, unknown>>('/api/prompt-schema'),
   listEnhancers: () => request<EnhancerPresets>('/api/enhancers'),
-  enhance: (body: {
+  enhance: async (body: {
     idea: string
     preset: string
     model_name?: string
     device?: string
   }) =>
-    request<JobDetail>('/api/enhance', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }),
+    adopting(
+      await request<JobDetail>('/api/enhance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    ),
 }
 
-/** Fetch the text of a saved output file - how an enhancement's result
- * comes back, since the manifest only names files. `workspace` names the
- * job's own workspace, for the same reason `outputUrl` takes one: the file
- * has to be read from where the job wrote it, not from whatever the picker
- * says now. */
-export async function fetchOutputText(
-  path: string,
-  workspace?: string,
-): Promise<string> {
-  const name = path.split('/').pop() ?? ''
-  const response = await fetch(outputUrl(path, undefined, workspace))
-  if (!response.ok) throw new Error(`Could not read ${name}`)
-  return response.text()
-}
+export { fetchOutputText } from './apiRequest'
 
 /** Set (or, with null, clear) the note on a workspace, asset, run or file.
  * A file name or run directory is read in the picked workspace, unless
@@ -552,18 +630,21 @@ export function setNote(
   target: string,
   note: string | null,
   workspace?: string,
+  ifMatch?: string,
 ): Promise<NoteSet> {
-  const path = '/api/notes'
-  return request<NoteSet>(
-    workspace === undefined ? path : scopeTo(path, workspace),
-    {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target, note }),
-    },
-    { scope: workspace === undefined },
+  const init = jsonInit(
+    'PUT',
+    { target, note },
+    preconditionHeaders({ ifMatch }),
   )
+  return noteRequest<NoteSet>('/api/notes', workspace, init)
 }
+
+/** A notes route, in `workspace` or else the picker's */
+const noteRequest = <T>(path: string, workspace?: string, init?: RequestInit) =>
+  request<T>(workspace === undefined ? path : scopeTo(path, workspace), init, {
+    scope: workspace === undefined,
+  })
 
 export const TERMINAL_STATUSES = ['succeeded', 'failed', 'cancelled']
 
@@ -575,11 +656,12 @@ export function streamJobEvents(
   after: number,
   onEvent: (event: JobEvent) => void,
   onEnd: () => void,
+  onDrop?: () => void,
 ): () => void {
   // EventSource cannot set custom headers, so a configured token rides
   // along as a query parameter for this one route - see docs/SERVER.md.
   const source = new EventSource(
-    withToken(`/api/jobs/${jobId}/events?after=${after}`),
+    withToken(`/api/jobs/${segment(jobId)}/events?after=${after}`),
   )
   source.onmessage = (message) => {
     const event: JobEvent = JSON.parse(message.data)
@@ -592,7 +674,10 @@ export function streamJobEvents(
       onEnd()
     }
   }
-  // No onerror handling: a dropped connection is EventSource's own job to
-  // repair. Closing here froze live progress on any transient hiccup.
+  // A dropped connection is EventSource's own to repair, so it is not closed
+  // here - closing froze live progress on any transient hiccup. `onDrop`
+  // lets the caller read the job again: after a restart it may have ended,
+  // or be gone, and no event will ever say so.
+  source.onerror = () => onDrop?.()
   return () => source.close()
 }

@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest'
-import { attempt, doneItem, item, request } from './fixtures'
+import {
+  attempt,
+  doneItem,
+  item,
+  proposal,
+  request,
+  revisedItem,
+} from './fixtures'
 import {
   apply,
   fold,
@@ -222,9 +229,57 @@ it('a change of state says why in words the history can show', () => {
   })
   expect(body({ kind: 'state', state: 'abandoned' }).why).toBe('abandoned')
   expect(refusal({ kind: 'state', state: 'open' })).toBe('no_change')
+  // An Undo's write expects the state it took away: over another, it stops
+  const closed = { ...plan(), state: 'abandoned' as const }
+  expect(refusal({ kind: 'state', state: 'open', from: 'done' }, closed)).toBe(
+    'moved_on',
+  )
+  expect(
+    body({ kind: 'state', state: 'open', from: 'abandoned' }, closed).state,
+  ).toBe('open')
   expect(
     body({ kind: 'state', state: 'open' }, { ...plan(), state: 'done' }).why,
   ).toBe('reopened')
+})
+
+it('a decline keeps the request open and answers the proposal it saw', () => {
+  const proposed = { ...plan(), close_proposal: proposal() }
+  const sent = body(
+    { kind: 'decline', revision: 3, note: ' the second  shot\nflickers ' },
+    proposed,
+  )
+  expect(sent).toMatchObject({
+    state: 'open',
+    why: 'kept open',
+    revision: 3,
+    close_proposal: { outcome: 'declined', note: 'the second shot flickers' },
+  })
+  // With no note, the decline carries none
+  expect(
+    body({ kind: 'decline', revision: 3 }, proposed).close_proposal,
+  ).toEqual({ outcome: 'declined' })
+  expect(
+    body({ kind: 'decline', revision: 3, note: '  ' }, proposed).close_proposal,
+  ).toEqual({ outcome: 'declined' })
+  // Every other write leaves the proposal to the server
+  expect(body({ kind: 'drop', key: 'd' }, proposed)).not.toHaveProperty(
+    'close_proposal',
+  )
+})
+
+it('a decline of a proposal that is gone or replaced is refused', () => {
+  expect(refusal({ kind: 'decline', revision: 3 })).toBe('proposal_gone')
+  const replaced = { ...plan(), close_proposal: proposal({ revision: 5 }) }
+  expect(refusal({ kind: 'decline', revision: 3 }, replaced)).toBe(
+    'proposal_gone',
+  )
+  const settled = {
+    ...plan(),
+    close_proposal: proposal({ outcome: 'declined' }),
+  }
+  expect(refusal({ kind: 'decline', revision: 3 }, settled)).toBe(
+    'proposal_gone',
+  )
 })
 
 it('folds the waiting edits over a read, passing over one that no longer applies', () => {
@@ -235,6 +290,7 @@ it('folds the waiting edits over a read, passing over one that no longer applies
     { kind: 'accept', key: 'a', job: 'j1' },
     // not shown before the server has it
     { kind: 'state', state: 'done' },
+    { kind: 'decline', revision: 3 },
   ])
   expect(keys(view)).toEqual(['d', 'a', 'c'])
   expect(view.items[1].accepted?.job).toBe('j1')
@@ -326,4 +382,31 @@ it('every page write sends a held item hold back exactly as read', () => {
     { ...heldPlan(), state: 'done' },
   )
   expect(reopened.items[0].review_until).toBe(HELD)
+})
+
+it("keeps a revised item's take: the same job accepted again, and the item done", () => {
+  const kept = request([
+    revisedItem('a', { workflow: 'board', arguments: { seed: 1 } }),
+    item('b', { depends_on: ['a'], workflow: 'shot' }),
+  ])
+  const applied = apply({ kind: 'accept', key: 'a', job: 'job-a' }, kept)
+  if (isRefused(applied)) throw new Error(applied.refusal)
+  expect(applied.body.why).toBe('keep job-a for a')
+  const a = applied.body.items.find((i) => i.key === 'a')
+  // what the server compares is written as it was: only the take is named
+  expect(a).toMatchObject({
+    accepted: { job: 'job-a', run_id: null },
+    workflow: 'board',
+    arguments: { seed: 1 },
+  })
+  const shown = fold(kept, [{ kind: 'accept', key: 'a', job: 'job-a' }])
+  expect(shown.items[0].status).toBe('done')
+  expect(shown.items[1].ready).toBe(true)
+  // a done item's accepted take accepted again is still no change
+  expect(
+    refusal(
+      { kind: 'accept', key: 'a', job: 'job-a' },
+      request([doneItem('a', { accepted: { job: 'job-a', run_id: 'r' } })]),
+    ),
+  ).toBe('no_change')
 })

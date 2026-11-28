@@ -31,6 +31,41 @@ and carries a `configures` naming the template it is an instance of:
 }
 ```
 
+## Default preferences
+
+`dw/preference_defaults.json` ranks catalog workflows per task, for a caller
+that names a task rather than a model: it is the shipped store the
+`preference:` resolver reads (*Model preferences* below). It ships with the package and is beside
+`dw/workflows/`, not in a workflow library, because every `*.json` in one is
+listed as a workflow. It has one key today, `text_to_image`, with three
+tiers:
+
+| Tier | Targets, in order |
+| --- | --- |
+| `draft` | `templates/text-to-image` (SD 1.5) |
+| `standard` | `models/z-image`, `models/z-image-sdnq` |
+| `best` | `models/minimax-h3-image` (cuda only), `models/qwen-image-2.1` |
+
+`default_tier` (`standard`) is the tier a step that names none gets. A target
+is a catalog name, or `{"workflow": <name>, "arguments": {...}, "devices":
+[...]}` when it needs a preset passed or runs only on some device types. Its
+arguments must be variables the workflow declares.
+
+Swapping one target for another is safe only if each takes the same
+variables, so every key has a **contract**. For `text_to_image` it is:
+- required: `prompt`, `seed`, `width`, `height`;
+- optional: `num_images_per_prompt`, `num_inference_steps`, `guidance_scale`.
+
+Every target declares each required variable. An optional variable a target
+doesn't take goes in `declines`, under the target's name, with the reason (H3-Image's
+fixed 6-step sampler takes no `num_inference_steps`).
+
+**A new model entry that `configures: templates/text-to-image` must be placed.**
+Put it in the `text_to_image` ladder, or in `left_out.text_to_image` with a
+one-line reason (`models/krea2` takes no `width`/`height`). It can't go in
+both. `tests/test_preference_defaults.py` refuses an entry that is in neither,
+a target that lacks a required variable, and an undeclined gap.
+
 ## Structure
 
 Every workflow is a JSON file with an `id`, optional `variables`, and a list of `steps`.
@@ -249,7 +284,8 @@ media is instead of relying on its argument name:
 ```
 
 `media_type` is `"image"` or `"video"`. `location` is a path relative to the workflow
-file, or a URL, exactly like the plain `image`/`video` forms.
+file, a URL, or an `asset:`/`output:` reference, exactly like the plain `image`/`video`
+forms.
 
 ## Authoring a workflow from an agent
 
@@ -258,19 +294,15 @@ produces the shape it needs, and is about to write JSON. `get_schema` says what
 is *well-formed*; this section says what the engine *does* with a well-formed
 document, which is where a draft that validates still fails.
 
-H3 literal `num_frames`, `width` and `height` are checked against the
-pipeline's own limits (5-15 s on the 17n + 5 grid, so 124-345 frames;
-multiples of 32), and `variable_constraints` is still how a template refuses a
-value before substitution.
-
 When exploring variations, pass `note` to `run_workflow` saying what each run
 tests ("video_shift 5 against 3"), and call `set_note` to mark the keeper: the
 note is shown with every file the run made. Each file carries a `role`
 (`final` or `intermediate`) inferred from how a step's output is used - a file
 a later run reads (`output:`, or an `asset:` kept from it) lists as
 intermediate too; set `result.role` on a step to override it when the default
-is wrong, and set `"role": "intermediate"` on a workflow whose deliverable is an
-ingredient a later assembly consumes.
+is wrong - `"role": "intermediate"` on the saving step of a workflow whose
+deliverable is an ingredient a later assembly consumes. `role` belongs in
+`result`; the workflow object has no such key.
 
 ### References
 
@@ -318,6 +350,13 @@ for existence.
   `v<N>` (`list_gallery`'s `version`), and only that run. A run id is not stable
   against pruning: to depend on a generated file, promote it with `keep_output`
   and reference the `asset:` name instead.
+- `preference:` - `preference:<key>` (`preference:text_to_image`) is a `workflow`
+  step's `path` only, never an argument value: it resolves by key and tier from
+  the server's preference ladder to the catalog workflow the server prefers for
+  that job on this host. A `variable:` may hold one, and overriding that
+  variable with a catalog name runs that workflow with no preference consulted.
+  It is resolved right after expansion and is never left for realization. See
+  *Model preferences*.
 - `prompt:` - `prompt:name` or `prompt:folder/name` is a stored prompt's
   `text`, rooted at the prompt library. That text may not itself begin with any
   of these prefixes. A template's default prompt is usually a `prompt:`
@@ -361,10 +400,11 @@ keys are exempt and always stay strings: `content_type` and `offload_type`
 (braces are accepted there too).
 
 On a server without `--trust-workflows`, a dotted name must sit in one of the
-packages `dw/trust.py` allows (`diffusers`, `torch`, `transformers`, `sdnq`,
-`torchao` and the other quantization backends, `dw`), and must resolve to a
-class defined there, or to a `torch.dtype` under a `dtype` key. Anything else is
-refused at load.
+packages `dw/trust.py` allows (`diffusers`, `torch`, `torchvision`,
+`transformers`, `accelerate`, `peft`, `dw`, and the quantization backends
+`sdnq`, `torchao`, `optimum`, `gguf`, `bitsandbytes`), and must resolve to a
+class of a kind it allows (a checkpoint-loading component or plain data), or to
+a `torch.dtype` under a `dtype` key. Anything else is refused at load.
 
 ### Presets
 
@@ -446,10 +486,11 @@ is refused at validate rather than at the pipeline, so
 `arguments.images`. A list with no `min_length` is not judged by its length.
 
 `"required": true` marks a variable that has no default. Declare it `null` in
-`variables` and set the flag: a run, or a validation given `arguments`, refuses
+`variables` and set the flag: a run, a validation given `arguments`, or a
+validation of a stored workflow by name (with or without `arguments`) refuses
 it while it is still null, with `'<name>' is required and has no default` and
-the `reason`; a document check with no `arguments` does not judge the stored
-null. Pair it with `min_length: 1` so an empty string is refused too. It is for
+the `reason`; only a check of the document itself (an inline definition with no
+`arguments`, or a save) does not judge the stored null. Pair it with `min_length: 1` so an empty string is refused too. It is for
 a value a placeholder default would quietly fill with something the caller did
 not choose: `voice-clone`, `narration-long` and `narration-from-takes` use it
 for `reference_audio`, so a stray `voice.wav` asset can never be cloned by
@@ -465,6 +506,15 @@ the workflow's variables, and a `[bracketed]` tag is not a word. `music-long`
 declares 0.73 words a second of each section's `seconds`, measured on the
 long-form bench. It warns at validation and again in the job's `warnings`
 (`text_may_overrun`).
+
+`warn_if_default` warns, and never refuses, when a call leaves a value at the
+workflow's own default, quoting `reason` for what the default cannot do.
+`replace-performer` declares it on `prompt`: its default describes no pose, so
+the replaced performer can be cut along the mask. Where a `for_each` list's
+entries take a field of the same name, only the entries without it are named,
+and none warns once every entry has its own. It warns at validation when
+`arguments` are given, and again in the job's `warnings`
+(`value_left_at_default`).
 
 The rule is checked at validation (`POST /api/validate`, `validate_workflow` and
 the pre-queue check refuse a bad value at `arguments.<name>` or
@@ -571,16 +621,23 @@ clip is probed at validate, at admission and at run; one that cannot be
 probed before the run (a `previous_result:` clip) is charged at the step's
 `num_frames`, and the message says it was charged at the worst case. H3's
 `t2va` and `fl2va` templates declare the guide term, so a guided step is
-judged by what its guides add rather than passing on the clip alone.
+judged by what its guides add rather than passing on the clip alone. The one
+exception is `templates/minimax/repair-segment`: its two guides are cut at run
+time, so that charge would price each at `num_frames`. It has no guide term and
+folds their frames into a higher `bytes_per_voxel` instead (its `reason` gives
+the arithmetic).
 
 ### Remote code is refused by default
 
 A server started without `--trust-workflows` refuses any
-`from_pretrained_arguments` that sets `trust_remote_code` or
-`custom_pipeline`, at load time, after validation has passed. Use a
-pipeline diffusers ships: no bundled catalog entry carries either key, and a
-workflow that does runs only on a server whose operator turned trust on,
-which `get_server_info` reports as `trust_workflows`.
+`from_pretrained_arguments` or `load_components` block that sets
+`trust_remote_code` or `custom_pipeline` or redirects the download
+(`cache_dir`, `local_dir`, `proxies`, `mirror`), and a task argument that sets
+`trust_remote_code`, `custom_pipeline` or `custom_generate`. `validate_workflow` reports it at the
+step's path, and the worker refuses it again before loading. Use a pipeline
+diffusers ships: no bundled catalog entry carries those keys, and a workflow
+that does runs only on a server whose operator turned trust on, which
+`get_server_info` reports as `trust_workflows`.
 
 ### Several `previous_result` references multiply
 
@@ -730,9 +787,11 @@ by the source, and `validate_workflow` names the entries to add or drop.
    nothing in this workspace each come back at `arguments.<name>`. Without them
    the verdict is about the stored definition and its defaults;
    `checked_arguments` in the answer says which it was. A literal H3
-   `num_frames`, `width` or `height` the pipeline would refuse is an error too
+   `num_frames`, `width` or `height` the pipeline would refuse (5-15 s on the
+   17n + 5 grid, so 124-345 frames; multiples of 32) is an error too
    (`dw/pipeline_limits.py`), beside the reference-set check
-   (`dw/reference_limits.py`).
+   (`dw/reference_limits.py`); `variable_constraints` is how a template refuses
+   a value before substitution.
 2. Fix everything reported, including the warnings: a typo against a real
    `__call__` shows up only as a warning. Signature warnings are computed only
    for a schema-valid draft (while schema errors remain, `warnings` is `[]`),
@@ -751,10 +810,12 @@ by the source, and `validate_workflow` names the entries to add or drop.
    - `per_entry` - a measured per-entry rate re-priced for your list.
    - `catalog` - a measured total for a run whose lists are the ones it was
      measured with.
-   - `derived` - (a `cost` entry's `fixed_minutes`, the share that does not scale,
-     is held out of the scaling) that total extrapolated over a list of another length, or
+   - `derived` - that total extrapolated over a list of another length, or
      scaled along the steps, canvas or frames you moved off its defaults
-     (`scaled` names each axis): say it is an estimate.
+     (`scaled` names each axis; a `cost` entry's `fixed_minutes`, the share
+     that does not scale, is held out): say it is an estimate. On any basis,
+     `scaled` naming a "first pass at N shape(s)" means a one-time term
+     (`first_at_shape`) is in the minutes for shapes this card has not run.
    - `inherited` - an inline workflow priced from this box's runs of the
      catalog template with the same pipeline (`inherited_from`): say it is an
      approximation, and relay the warning if offload, quantization or frame
@@ -912,7 +973,7 @@ prompt.
 - **Put something new inside a mask** → a prompted inpainter,
   `models/z-image-inpaint` or `templates/inpaint.json`. The prompt names what
   to paint. Do not use one to erase: given a prompt for "empty background" it
-  paints a new object or a patch that does not match (#946).
+  paints a new object or a patch that does not match.
 
 `docs/TASKS.md` *Object Removal* has the task's arguments and its mask rules.
 
@@ -1033,6 +1094,9 @@ resolves beside the referencing file first, then in this workspace's
 `workflows/`, then in each read-only source the server lists, so a stored
 template is composed by its catalog name rather than copied (a copy stops
 tracking the original). A path that lands outside every source is refused.
+The `path` may also be `preference:<key>`, which lets the server pick the
+workflow by key and tier; to let a caller override that pick per run, put it in
+a variable (*Model preferences* below).
 
 Declare a `result` (with a `content_type`) on the composing step and the
 composed output is saved there, once, under that step's name and subfolder;
@@ -1044,6 +1108,76 @@ directory, prefixed with the composing step's name.
 error at `steps[N].workflow.path` before anything is queued; it also validates
 the workflow named, refuses a composition cycle, and warns about an argument
 the composed workflow declares no variable for.
+
+A composition should leave its caller the reach the child gives a direct
+caller. Pass each of the child's run-affecting values (size, frames, steps,
+image count, model) through a parent variable whose default equals the
+child's, as `"num_frames": "variable:num_frames"`, so a default run makes what
+the child makes alone and a run's `name=value` still reaches the child. Pass
+`"seed": "variable:seed"` when the child declares a non-null seed: an
+explicit parent seed then reaches the child, and a seedless run hands down the
+seed it drew rather than leaving the child at its own. A literal argument is
+for a value the composition fixes on purpose, such as one image per run when
+the next step takes one; say so in the description.
+`tests/test_composition_passthrough.py` holds the catalog to this: a literal
+passed for a variable the child declares must be listed there with its reason.
+
+### Model preferences
+
+A `workflow` step's `path` may be `preference:<key>` instead of a catalog name,
+so the step asks for a job and the server picks the model:
+
+```json
+{ "name": "base", "workflow": { "path": "preference:text_to_image",
+  "arguments": { "prompt": "variable:prompt", "tier": "best" } } }
+```
+
+`dw/preference_defaults.json` (shipped; *Default preferences* above) maps a key to the tiers `draft`,
+`standard` and `best`; each tier is an ordered list of catalog workflows, each a
+name or `{workflow, devices, arguments}`. A server overlays it key by key with
+`~/.diffusers_helper/preferences.json`; an overlay key replaces the whole
+shipped key.
+
+- **Tier**: the step's `tier` argument, else the workflow's folded `tier`
+  variable (inherited from a parent that composes it), else `default_tier`
+  (shipped `standard`). The step's `tier` argument is dropped unless the
+  resolved target declares a `tier` variable.
+- **Fit**: the first target that fits the host runs. A target is skipped when
+  its `devices` exclude the host, its declared `host_ram_gb` plus the host-RAM
+  gate's margin exceeds the host's RAM (the verdict admission refuses on), its
+  declared `vram_estimate` on this device type exceeds the smallest card, or it
+  is a gated repo the server has no access to. A model not yet downloaded is
+  only a note. So is a `cost` entry measured on a bigger card than this one
+  (`cuda:0` counting as `cuda`): it says where the catalog was measured, not
+  what the target needs, so the target still runs and the note says the fit is
+  not checked.
+- **Arguments**: the step's arguments over the target entry's `arguments` over
+  the child's defaults.
+- **Where it resolves**: right after expansion, so validation, the plan,
+  pricing, downloads, pipeline ownership, argument warnings and the run all see
+  the resolved child. `validate_workflow`'s plan carries a `preferences` line
+  per step: `preference:text_to_image (tier best) -> models/qwen-image-2.1;
+  skipped models/minimax-h3-image: cuda-only; source: shipped`.
+- **Refused**: an unknown key (named), a tier naming a target no longer in the
+  catalog (every stale one named), no target
+  fitting (every skip named), a bad key or tier, a resolved path that fails
+  validation, a bad target argument.
+- **Pin**: admission pins the resolution. The run manifest and `get_job` carry
+  a `preferences` map, `{"preference:text_to_image@best": {target, arguments,
+  skipped, source}}`. The worker and a rerun replay the pin; a different tier
+  resolves fresh.
+- **Per-run override**: declare a variable whose default is the preference and
+  compose `variable:` it, so a caller can name the model for one run:
+
+  ```json
+  "variables": { "picture_workflow": "preference:text_to_image" },
+  "steps": [{ "name": "picture",
+    "workflow": { "path": "variable:picture_workflow" } }]
+  ```
+
+  Left alone, it resolves exactly as the literal `preference:` would.
+  `picture_workflow=models/z-image` runs z-image: no preference is consulted,
+  and the plan and `get_job` carry no `preferences` entry for that step.
 
 ### Being found next time
 
@@ -1073,12 +1207,28 @@ scalar variable, or a field of a list driver's entries summed over them
 held out of the scaling: a moved run is quoted `fixed_minutes + (minutes -
 fixed_minutes) x factor`, so a long chain is not charged its load once per
 segment (`minimax/chained-segments` declares 10). Absent, the whole figure
-scales. Its
-`guide_factor` is what a pipeline step that lays in a `guides` clip costs
+scales. Its `guide_factor` is what a pipeline step that lays in a `guides` clip costs
 against the same step without one, on the scaling part: a ref2va guide
 appends a second copy of the target's video rows, so every pass denoises
 twice the rows (`minimax/reference-to-video` declares 2, from a 3.8 and a 7.4
-min run of the same shot). Absent, a guide is not priced. An entry carrying `cost` has been run to completion on the device it names; one
+min run of the same shot). Absent, a guide is not priced. Its
+`first_at_shape` (`{"minutes": 4, "keys": ["width", "height"]}`) is a
+one-time cost the first run at a shape pays on a card (a kernel autotune, a
+compile), measured as a cold minus a warm run at the same shape: the quote
+adds `minutes` once per distinct shape this card has not yet run the
+workflow at, where a shape is the effective values of `keys` (each a
+variable the workflow declares) plus each list-driver entry's `num_frames`.
+It is not part of `minutes` or `fixed_minutes` and is never scaled. Absent,
+no first pass is priced. Its `includes`
+(`{"models/z-image": ["draw_character_a"]}`) names the composed steps whose
+time `minutes` already holds, keyed by the child that was measured: a named
+step resolving to that child adds nothing to the estimate, one resolving to
+any other child (an override, another `preference:`) is priced on top and
+`scaled` says the quote comes out high by the covered share, and a step not
+named is added as any composed child is. Declare it when the row was measured
+as a whole run, composed steps and all.
+
+An entry carrying `cost` has been run to completion on the device it names; one
 without has only been authored, and its first run is the one that finds out
 what its description could not check.
 
@@ -1102,7 +1252,8 @@ A cut joined from shots can succeed and still be wrong at a seam, and the
 whole-file numbers `get_gallery_metadata` reports cannot see inside a join.
 `assess_output(name)` (`GET /api/gallery/{name}/assess`) measures that
 file on the server. It decodes the file once, runs every assessment probe
-that applies to it (`analyze_shots`, `analyze_seams`, `analyze_sync_drift`),
+that applies to it (`analyze_shots`, `analyze_seams`, `analyze_sync_drift`,
+`analyze_held_frames`),
 and returns where to look. It queues nothing: the probes use only the CPU
 and run in the server process, beside whatever job holds the GPU. `name` is
 a gallery name, `output:` or `asset:`. The shot boundaries come from what
@@ -1126,11 +1277,11 @@ Video Processing section for why.
    For a shot, look at that shot's span. Judge it against the request.
 4. Fix what you confirmed (see the table below), then assess the new cut.
 
-Pass `probe="analyze_seams"` (or either of the other two probe names) to
+Pass `probe="analyze_seams"` (or any of the other three probe names) to
 get that one probe's full body: every seam's or shot's measurements, not
 just the ones that crossed a rule. `detail=true` adds every applicable
 probe's full body under `probes`. An unknown probe is refused before
-anything is read, and the error names the three probes. Each seam's full
+anything is read, and the error names the four probes. Each seam's full
 record also carries look measures - saturation, lightness and contrast
 steps, `look_ratio` and `detail_ratio` - that catch a colour or brightness
 shift `jump_ratio` misses; no rule reads them (the tasks guide's
@@ -1143,7 +1294,7 @@ shift `jump_ratio` misses; no rule reads them (the tasks guide's
 | `findings` | Every rule a measurement crossed, each `{rule, severity, at, value, threshold, says}`. `severity` is `warn` or `info`. `at` names the shot or seam. |
 | `rules_applied` | The rules that were checked, so an empty `findings` list says which checks came back clean. |
 | `rules_skipped` | `{probe, rule, reason}` for each rule that could not be measured on this file. |
-| `not_applicable` | `{probe: why}` for each probe that does not apply to this file. A still has no shots, seams or soundtrack. A mute file has no levels. A file with no recorded shots has no seams. |
+| `not_applicable` | `{probe: why}` for each probe that does not apply to this file. A still has no shots, seams, soundtrack or held frames. A mute file has no levels. A file with no recorded shots has no seams. |
 | `shots_source` | Where the boundaries came from: `manifest` (the run's manifest, or an asset's sidecar), or `none`. |
 
 The thresholds live in one table, `dw/assessment_rules.py`:
@@ -1156,13 +1307,15 @@ The thresholds live in one table, `dw/assessment_rules.py`:
 | `seam_hole` | `analyze_seams` | the join's floor drops below -50 dBFS while both sides are voiced (above -30 dBFS) |
 | `seam_frame_jump` | `analyze_seams` | the picture changes more than 25x as much across the seam as inside either shot (`info`, and skipped at a shot marked `hard_cut: true`) |
 | `shot_dead_air` | `analyze_shots` | the shot holds a gap more than 0.4 seconds long below its dead-air floor (skipped inside a shot that is quiet throughout) |
+| `shot_bed_drop` | `analyze_shots` | the shot's `noise_floor_dbfs` sits more than 20 dB below the louder neighbouring shot's: the bed the shots around it carry drops out between its lines (`warn`; skipped inside a shot whose RMS is at or below -30 dBFS, and in a shot marked `silent_by_design`; a deliberate scene change can trip it too) |
 | `sync_drift` | `analyze_sync_drift` | by a shot's end, the audio sits more than 40 ms off the picture |
 | `sync_length` | `analyze_sync_drift` | the soundtrack and the picture differ in length by more than 40 ms |
+| `held_frames` | `analyze_held_frames` | the picture holds a repeated frame, 13 or more times in the file (a few are normal; a static shot holds none) |
 
 A `shots` record whose `start_frame`/`num_frames` already reaches past the
 file's own length is not measured against a threshold - it is clipped to the
 file before any of the above run, and that clip is itself a `shot_span_overrun`
-finding on all three probes (`analyze_shots`, `analyze_seams`,
+finding on the three shot probes (`analyze_shots`, `analyze_seams`,
 `analyze_sync_drift`), with `value` naming how far past the end it reached.
 `validate_workflow` catches the same mistake before the run for a `shots`
 argument and an `asset:`/literal video whose length is knowable ahead of
@@ -1237,8 +1390,10 @@ already made: each entry in `videos` is `output:` + the run's
 | `seam_hole` | `audio_bleed_ms` on the join, so the outgoing tail rings on across the seam | recut |
 | `seam_frame_jump` | a `dissolve_videos` join, or regenerate the incoming shot from the outgoing shot's last frame. If the cut was meant, leave it alone | recut, or regenerate |
 | `shot_dead_air` | `find_loop_bed` on the cut names a quiet stretch inside one shot and its gain; cut that bed with `slice_audio`, `loop_audio` it to the gap's length, and `mix_audio` it under the line rather than leaving the drop silent | recut |
+| `shot_bed_drop` | `find_loop_bed` on the cut with `max_bin_dbfs`, `max_mean_dbfs` and `target_bed_dbfs` raised to find the loud bed; rerun `assemble-and-score` with its pick as `bed_start_seconds`, `bed_seconds` and `bed_gain`, which cuts it with `slice_audio`, `loop_audio`s it under the cut and `mix_audio`s it in. At a deliberate scene change, leave it alone | recut |
 | `sync_drift` | regenerate the shot. Drift inside a shot is the model's, not the join's | regenerate |
 | `sync_length` | rerun the mux through `pair_audio` with `fit: "video"`, which cuts or pads the track to the picture | recut |
+| `held_frames` | look at each cluster's time with `get_output_frames`; if the stutter shows, run `interpolate_frames` with `refill: "held"` on the take, which interpolates over the held frames at the same length and keeps the soundtrack. Reroll or re-plan the shot (less fast motion) when the holds sit against a cut or the motion itself is wrong | recut, or regenerate |
 
 ## Result Configuration
 
@@ -1252,6 +1407,8 @@ already made: each entry in `videos` is `output:` + the run's
 ```
 
 Supported content types: `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `video/mp4`, `audio/wav`, `audio/flac`, `audio/mpeg` (mp3), `audio/ogg`, `audio/opus`, `audio/aiff`, `application/json`, `text/plain` (plus the aliases `audio/x-wav`, `audio/x-flac`, `audio/mp3`, `audio/vorbis`). Any other `audio/` or `video/` type is a validation error, and so is a type a browser runs as a page (`text/html`, `image/svg+xml`, `application/xml` and the like) (`dw/content_types.py`).
+
+A step that answers a list of images (`gather_images`) saves one file per image, whatever the content type. Under `video/mp4` or `image/gif` each of those files holds a single frame (an mp4 says so with a `still_written_as_video` warning); `stills_to_video` is the task that makes one video from stills. A run of frames (`loop_frames`, a video) is one artifact and saves as one `video/mp4` or `image/gif`.
 
 A task command's implementation declares what it hands back - most answer an
 `artifact` (a file `result` saves in one of the media content types above),
@@ -1538,7 +1695,7 @@ later step needing one of them reloads it.
 Before the first step executes, the engine drops any step whose result no later step
 reads and which writes no file, and warns once per dropped step saying which and why.
 That is how a template whose portraits can be supplied as `asset:` files skips the steps
-that would have drawn them (#122). Elision follows from the definition, never from a
+that would have drawn them. Elision follows from the definition, never from a
 value produced during the run, so it is decided at validate time too.
 
 Four things keep a step:
@@ -1854,9 +2011,9 @@ fits audio it is not allowed to change:
     "arguments": {
         "prompt": "a drummer in a lit rehearsal room",
         "num_frames": 125,
-        "hold_audio": "asset:track.wav"
-    },
-    "output": ["videos", "audio", "sampling_rate"]
+        "hold_audio": "asset:track.wav",
+        "output": ["videos", "audio", "sampling_rate"]
+    }
 }
 ```
 
@@ -1881,14 +2038,14 @@ as a `MiniMaxH3AudioReference` and its `hold_audio` variable defaults to
 since a chain has no per-shot slice to name; set it to an audio file to hold. What was
 measured:
 
-- **Reference plus hold keeps the audio in sync** (#808, `music-video`, 4 shots of 124
+- **Reference plus hold keeps the audio in sync** (`music-video`, 4 shots of 124
   frames at two seeds, `measure_sync` against each source slice): 0.00 s offset on all
   eight shots, correlation 0.95 to 1.00. The reference alone put one shot 1.37 s late and
   another 0.18 s early, correlation 0.35 to 0.96. That measured the audio, not the mouth.
 - **Hold with image-only references** keeps the soundtrack exact but weakens the singing
-  (#619, a 10 s sung track): the mouth was open at about 3 of 6 sung-word onsets against 6
+  (a 10 s sung track): the mouth was open at about 3 of 6 sung-word onsets against 6
   of 6 with the audio reference alone, and read as speech to camera.
-- **On `fl2va`, hold is the locked-frame lip-sync route** (#985, a first frame plus a held
+- **On `fl2va`, hold is the locked-frame lip-sync route** (a first frame plus a held
   5.17 s song): frame 0 kept the picture's pixels and the mouth followed the song as in an
   audio-referenced Ref2VA shot, at about a fifth of the denoise time of Ref2VA
   `[keyframe completion + audio reuse]`, which keeps only the framing.
@@ -1964,9 +2121,9 @@ footage, as its frames are.
 A guide holds its span's look as well as its composition and motion: the frames under it
 come out close to a copy of the clip, whatever the prompt says about style. A full-length
 guide at frame 0 reproduces the take rather than restyling it (a 124-frame guide prompted
-as "a hand-painted watercolour animation" came back photoreal, #648). The prompt steers
+as "a hand-painted watercolour animation" came back photoreal). The prompt steers
 only the frames the guides leave free; restyling a whole take needs a LoRA trained on
-guides (#612).
+guides.
 
 With no guides (or `guides: []`) the step runs the stock layout and draws the same noise
 from its seed as an unguided step. Repeat runs at one seed are bit-identical with the
@@ -2025,12 +2182,11 @@ logs one job event: `turbo lead-in: evaluations 1..N with adapter 'turbo' at 0 o
 lead-in call and nothing after it ([ACCELERATION.md](ACCELERATION.md#torchcompile)).
 
 No template turns it on. Measured on 8-segment `chained-segments` and
-`chain-video-continuity` chains (#1326), every lead-in made the per-cut lightness step
+`chain-video-continuity` chains, every lead-in made the per-cut lightness step
 larger, not smaller; on `chain-video-continuity` it held the subject's pose and texture
-better but darkened the chain and raised saturation faster
-(`docs/proposals/complete/h3-turbo-lead-in-complete.md`).
+better but darkened the chain and raised saturation faster.
 
-**Experimental**, refused unless `DW_EXPERIMENTAL_REFINE_WINDOWS=1`: `experimental_keystone_attention: {"balance": 20, "blocks": "31-33,36-44,47"}`, an H3 `fl2va` call argument with `image` and `guides`, re-splits on the named blocks the attention each query pays to the keyframe rows (from `image`) against the guide rows (from `guides`), keeping their sum. A `balance` above 1 moves it toward the keyframe and 1 is no change; `blocks` are comma-separated whole numbers and inclusive `a-b` ranges, numbered 0..N-1 down diffusers' `transformer_blocks` (0-49 on H3), the same numbering as ComfyUI's (checked on lem with a brightened keystone, #1394). On the narrated bench chain it visibly changed the take but gave no clear win, so no template uses it (`docs/proposals/complete/h3-keystone-attention-complete.md`). Refused with `experimental_tst`, sparse attention, a capstone or gated guide rows; CUDA needs cuDNN or native flash attention (`dw/pipeline_processors/h3_keystone_attention.py`).
+**Experimental**, refused unless `DW_EXPERIMENTAL_REFINE_WINDOWS=1`: `experimental_keystone_attention: {"balance": 20, "blocks": "31-33,36-44,47"}`, an H3 `fl2va` call argument with `image` and `guides`, re-splits on the named blocks the attention each query pays to the keyframe rows (from `image`) against the guide rows (from `guides`), keeping their sum. A `balance` above 1 moves it toward the keyframe and 1 is no change; `blocks` are comma-separated whole numbers and inclusive `a-b` ranges, numbered 0..N-1 down diffusers' `transformer_blocks` (0-49 on H3), the same numbering as ComfyUI's. On the narrated bench chain it visibly changed the take but gave no clear win, so no template uses it. Refused with `experimental_tst`, sparse attention, a capstone or gated guide rows; CUDA needs cuDNN or native flash attention (`dw/pipeline_processors/h3_keystone_attention.py`).
 
 #### Chaining with a guide: `continuity: "guide"`
 
@@ -2052,7 +2208,7 @@ head: N segments of F frames give F + (N - 1)(F - P) frames - 3 x 124 at P = 22 
 | `guide_backoff` | 0 (default) or a multiple of 17: the carry is the `guide_frames` frames that many before the segment's end (audio sliced the same span), and every segment but the last loses that tail at assembly, so the join lands inside the held copy and each segment's least-constrained tail is replaced by the next take. Frames drop by the back-off per seam (3 x 124 at P = 22 and 17 is 294). Needs `num_frames` above P + back-off. Refused off `guide` continuity and with `match_audio` or `duration_seconds` |
 | `keystone` | `none` (default) or `segment_1`: on `fl2va`, every later segment's keyframe is segment 1's frame 0 instead of the guide's first frame, so each segment is pulled back toward the clean start of the chain. The guide stays the carried tail, and the keyframe region is trimmed at assembly, so segment 1's frame never reaches the output. Refused on `last_frame` (there the keyframe is the only carry), and any other value is refused naming the two |
 | `keystone_slot` | with `keystone: "segment_1"`, where segment 1's frame 0 sits in each later segment. `first` (or null, the default) is plain keystone, the keyframe above. `last` makes it the fl2va `last_image` instead and the keyframe is the guide's first frame again: on a static two-minute take it held the backdrop and the face with no reset pop, and the subject eases back to the opening pose at each segment's end (`bench/records/structural.md`, *Keystone slot*). `last` needs a step `image` and refuses a step `last_image` of its own. `{"frame": 17j}` is a one-frame guide at that frame, past the guide's frames and inside the segment (a `match_audio` or `duration_seconds` plan's shortened last segment included); its `enter_below_sigma` gate is refused unless `DW_EXPERIMENTAL_REFINE_WINDOWS=1`. The name `experimental_keystone_slot` is refused naming this one. `templates/minimax/chained-segments` sets `last` under `shot: static_long`; under `last`, `keystone_images` replaces segment 1's frame 0 with each segment's own picture (the next row). **Experimental**, refused unless `DW_EXPERIMENTAL_REFINE_WINDOWS=1`: `latent` writes segment 1's frame-0 latent (its own output latent; on a resume, its decoded frame 0 encoded again) over each later segment's guide latent 0 for the whole denoise, with segment 1's frame 0 as the keyframe too, so the two condition rows at time 0 agree; the guide's own latent 0 is put back after the loop, before decode. It combines with `experimental_latent_carry`, a held track and `experimental_capstone` |
-| `keystone_images` | the moving keystone (`docs/proposals/complete/narrated-long-take-complete.md`, *Amendment 1*): with `keystone: "segment_1"` at `keystone_slot: "last"`, one image per segment, in order, and segment k's fl2va `last_image` is entry k - 1 in place of segment 1's frame 0 - segment 1 included - so each segment ends on its own picture, such as a keyframe drawn along a walk, rather than being pulled back to the opening still. A list of image paths, `asset:`/`output:` references, URLs or `previous_result:` references (each its first image), or one `previous_result:<step>.<key>` naming a list of images: an image step's `images`, one per `for_each` entry, the first image of each (resolved like `prompts` and `lines`). With `anchor_every`, a later segment off the cadence gets no last image; on a probe (`stop_after`) and a `resume_from`, entry k stays segment k's. Refused, naming the key: without `keystone: "segment_1"` and `keystone_slot: "last"`; an entry that is not an image; off an H3 `fl2va` step; with a step `last_image` of its own; and fewer entries than the planned segments (the `match_audio` plan, `segments` or `duration_seconds`; the full plan's even for a probe, which is continued), naming both counts - at validate when the count can be told there, else before segment 1 renders. A held narration (`match_audio` with a step `hold_audio`) places them the same way, its guides carrying picture only. `templates/minimax/narrated-take` takes them as `keyframes` under `shot: walk_keyframed` |
+| `keystone_images` | the moving keystone: with `keystone: "segment_1"` at `keystone_slot: "last"`, one image per segment, in order, and segment k's fl2va `last_image` is entry k - 1 in place of segment 1's frame 0 - segment 1 included - so each segment ends on its own picture, such as a keyframe on a lateral camera arc, rather than being pulled back to the opening still. A list of image paths, `asset:`/`output:` references, URLs or `previous_result:` references (each its first image), or one `previous_result:<step>.<key>` naming a list of images: an image step's `images`, one per `for_each` entry, the first image of each (resolved like `prompts` and `lines`). With `anchor_every`, a later segment off the cadence gets no last image; on a probe (`stop_after`) and a `resume_from`, entry k stays segment k's. Refused, naming the key: without `keystone: "segment_1"` and `keystone_slot: "last"`; an entry that is not an image; off an H3 `fl2va` step; with a step `last_image` of its own; and fewer entries than the planned segments (the `match_audio` plan, `segments` or `duration_seconds`; the full plan's even for a probe, which is continued), naming both counts - at validate when the count can be told there, else before segment 1 renders. A held narration (`match_audio` with a step `hold_audio`) places them the same way, its guides carrying picture only. `templates/minimax/narrated-take` takes them as `keyframes` under `shot: walk_keyframed` |
 | `anchor_every` | **Experimental**, refused unless `DW_EXPERIMENTAL_REFINE_WINDOWS=1`: the keystone and `experimental_capstone` apply only on later segments whose 0-based index `i` has `i % anchor_every == 0` - `3` anchors segments 3, 6, 9 (by index) and leaves the rest a plain guide chain. A whole number from 1, default 1 (every later segment); refused on a chain with neither `keystone: "segment_1"` nor `experimental_capstone` |
 | `carry_pick` | `{"sharpest": N}`, N from 1 to 8, with `last_frame` continuity on any model family: the next segment's keyframe is the sharpest of the segment's last N frames (variance of a 3x3 Laplacian on luma, ties to the latest) instead of the last, so a motion-blurred final frame does not pass its softness on. The segment is trimmed after the picked frame so motion continues from it (the last segment keeps its tail), and the job log names the pick per seam. Absent = the last frame; other continuities or other values are refused naming the allowed ones; `match_audio` and `duration_seconds` are refused (the plan covers the length up front and the pick drops frames per seam, so the video would fall short - use `segments`); and when `num_frames` is known N must be less than `num_frames` minus `trim_frames`, or the pick could empty a segment |
 | `look_hold` | `true` or `{"pickup", "creep", "texture", "precompensate"}` booleans, any model family: pixel corrections on each later segment's frames before its carry is taken (below). On a guide chain `pickup` and `precompensate` do not apply (the carried guide is a whole clip, left alone); an explicit `true` for either there is refused, and `true` alone runs `creep` and `texture` only |
@@ -2126,8 +2282,9 @@ without flattening a deliberate change in light.
 
 `workflows/templates/minimax/chained-segments.json` takes `continuity` (default
 `guide`, measured best for every shot type; `last_frame` is the uncommon case) and
-`guide_frames` as variables. The `ref2va` chains (`chain-video-continuity` and the
-`match_audio` chains) keep `last_segment`.
+`guide_frames` as variables. The `ref2va` chains cannot take a guide chain:
+`chain-video-continuity` and `chain-matched-and-aligned` carry `last_segment`,
+`chain-matched-to-audio` carries `last_frame`.
 
 ### Promoting an H3 take to 768p in latent space: upscale_h3_latents and decode_h3_latents
 
@@ -2382,7 +2539,7 @@ Refine re-denoises the video only. The audio rows have to be held, so pass the b
 pass's track as `hold_audio` (`previous_result:base.audio`) and the step's `audio` is that
 track. This is a different use of hold from the one above: it keeps the audio the base pass
 generated jointly with that video, rather than fitting picture to supplied audio. For lip
-sync to supplied audio see the hold section above (#619, #795).
+sync to supplied audio see the hold section above.
 
 The workflow is the one above with `decode` and `mux` replaced by a `refine` step.
 `refine` carries a copy of the `base` step's whole `pipeline` block - the same
@@ -2472,14 +2629,32 @@ mask and a `hold_audio`, the whole source is refined under that soundtrack. With
 and no `hold_audio`, the call is not a refine at all: it is the audio pass (see [Audio over
 a finished picture](#audio-over-a-finished-picture)).
 
+The complete workflow is the `templates/minimax/regional-edit` template: one `edit` step.
+Its `pipeline` block carries the whole setup - `configuration`, `from_pretrained_arguments`
+(`"workflow": "t2va"`), `loras`, `scheduler` (`video_shift` 6) and `audio_scheduler` - and
+these `arguments`, and the step saves the result. The step below shows the `arguments` and
+`result` with literal values. Its `pipeline` is not complete on its own: copy the setup
+blocks from the template's step into it.
+
 ```json
 {
-    "source_video": "asset:fox_dawn.mp4",
-    "mask_image": "asset:fox_mask.png",
-    "mask_grow": 1,
-    "refine_strength": 0.9,
-    "hold_audio": "asset:fox_dawn.mp4",
-    "prompt": "the fox holds a pine cone in its mouth, same light and motion"
+    "name": "edit",
+    "pipeline": {
+        "arguments": {
+            "prompt": "the fox holds a pine cone in its mouth, same light and motion",
+            "source_video": "asset:fox_dawn.mp4",
+            "mask_image": "asset:fox_mask.png",
+            "mask_grow": 1,
+            "refine_strength": 0.9,
+            "hold_audio": "asset:fox_dawn.mp4",
+            "num_frames": 124,
+            "width": 960,
+            "height": 544,
+            "num_inference_steps": 5,
+            "output": ["videos", "audio", "sampling_rate"]
+        }
+    },
+    "result": { "content_type": "video/mp4", "fps": 24, "subfolder": "final" }
 }
 ```
 
@@ -2575,7 +2750,7 @@ round trip of them, under the new track. A silent source is the usual case and i
 
 Run it without a distillation LoRA, on the dialogue schedule (`num_inference_steps` 12,
 `video_shift` 12, `audio_shift` 3): the turbo LoRA is what makes H3 voices sound
-digital (#984). `listen_scale` (1, 0.5 or 0.25, default 1) encodes the source at that
+digital. `listen_scale` (1, 0.5 or 0.25, default 1) encodes the source at that
 fraction of its canvas, area-resampled and snapped to 32 px, which is cheaper per step.
 The scale keeps the source's aspect: the shorter side is snapped and the longer derived from
 it. The audio's length still follows the source's duration, and the picture returned is the
@@ -2595,7 +2770,7 @@ instead), a `listen_scale` other than those three, a `listen_scale` on a step th
 an audio pass (on any pipeline, H3 or not), and an audio pass on a chained step or beside `latents`. The template
 is `templates/minimax/add-sound`.
 
-What it is for, by ear (Don, 2026-11-06, `bench/records/audio.md`): at `listen_scale` 1 a
+What it is for, judged by ear (`bench/records/audio.md`): at `listen_scale` 1 a
 line the source's picture was generated with lands on the mouth ("very good lip sync").
 At 0.5 lip sync is still acceptable, about 23% faster: the fastest scale that holds it.
 At 0.25 lip sync is lost, so use it only for a clip with no on-screen speech. It is not a
@@ -3025,9 +3200,7 @@ drift it exists to catch. A static segment's own
 motion is ~0, so the jump is divided by the floor rather than by ~0. Segment 1 has no seam
 and is checked for `audio_dbfs`, when the floor is not null and the audio is
 generated, and for `words`, when `words_similarity_min` is not null and the segment has a
-line. (`check_segment` has a `hard_cut` exemption that skips every measure, audio
-included, but `run_chain` does not pass it: a chain's own seams are never cuts, so every
-later segment is checked.)
+line. A chain's own seams are never treated as cuts, so every later segment is checked.
 A re-roll renders a whole segment again, so re-rolls count in the step's timing segments.
 
 A segment that fails is rendered again from the same carry and the same arguments, at a
@@ -3062,11 +3235,11 @@ may be in the carry, which a fresh seed inherits. A shot of a words-checked chai
 records `words` (`similarity`, `heard`, `findings`, `passed`, `seam_head_dropped`, `first_word_start`) for
 the kept attempt, or `null` with no line. A failed `words` on a segment with a head trim
 (a guide chain's 22 guide frames) also transcribes the audio the trim cut off; if the
-line's first heard word starts inside that span the findings carry `line_clipped_at_head`
-(#1300): the opening words are cut from the delivered video and a fresh seed starts the
+line's first heard word starts inside that span the findings carry `line_clipped_at_head`:
+the opening words are cut from the delivered video and a fresh seed starts the
 line at the same place, so move the line later in the prompt instead of re-rolling. A segment that *passed*
 but whose kept audio opens past the line's first words (a carried segment, or one with a
-head trim) carries a `line_opening_missing` finding (#1308: `missing` names the words,
+head trim) carries a `line_opening_missing` finding (`missing` names the words,
 `at` the first heard one) and fails `words_opening` without failing `words`, so it
 re-rolls while `retries` remain; when every attempt carries it the job gets a
 `chain_check_failed` warning naming the finding, with `every_attempt_failed: true`. For
@@ -3180,8 +3353,6 @@ Gettysburg Address*). The recipe:
    at the passage cuts and `get_output_audio` across each cut before calling
    the piece done. Then `export_timeline` if an editor is wanted.
 
-The design is `docs/proposals/complete/narrated-long-take-complete.md`.
-
 ## Schedulers
 
 Override the default scheduler:
@@ -3232,6 +3403,11 @@ Omit `seed` entirely to let the workflow draw a random one at run time. The seed
 actually used - drawn or named - is recorded in its `manifest.json`, so a run you liked
 can be reproduced after the fact.
 
+An image saved with `embed_metadata` carries as `seed` the one it was rendered under: a
+`pipeline.seed`, a step's, or the one a composed child ran with. Where that differs from
+the run's own seed, `workflow_seed` holds the run's: pin that one on the embedded
+workflow to reproduce the image.
+
 Beside that manifest the run also writes `workflow.json` — the *realized*
 workflow, meaning the one that actually ran. Every mutable input is pinned into
 it: the caller's `arguments` folded into the `variables` defaults, the seed the
@@ -3241,7 +3417,8 @@ run used, each `prompt:` reference replaced by the stored text, and each
 each already names something pinned by the asset library or by the manifest's
 `dw_version` — and a sub-workflow named by local path is kept with its file's
 SHA-256 recorded in the manifest. The manifest also lists which stored prompts
-were inlined, since inlining loses the name.
+were inlined, since inlining loses the name. A `preference:` path is kept too;
+the manifest's `preferences` map records the target that ran.
 
 The file is a valid workflow: `python -m dw.run workflow.json`, or its contents as
 `run_workflow`'s `inline_workflow`, runs it again. Its `asset:` and `output:` names
@@ -3313,7 +3490,13 @@ arrives as a string and is converted to the declared type. A string that is not 
 `variable:` reference is rejected by the schema.
 
 The seed also reaches sub-workflows: a delegated `workflow` step runs the child under
-the parent's seed unless the child names its own. Without that a child draws its own
+the parent's seed unless the child names its own. Declaring `"seed": "variable:seed"`
+with a `null` default, as every catalog template does, is not naming one: the parent's
+seed stands in until the child's seed variable is set, by its own default or by `seed`
+in the step's `arguments`, and either of those wins. A step that passes
+`"seed": "variable:seed"` while the parent's seed is null hands the child null, not
+nothing, so the parent's drawn seed beats a seed the child declares (z-image's `42`
+under `compose-workflows`) and the run's recorded seed reproduces it. Without that a child draws its own
 random seed, and a workflow whose real generation happens inside a sub-workflow would
 not reproduce from the seed it was given.
 
@@ -3334,6 +3517,8 @@ identity on a card empties that card's step cache (the worker's `_cleanup_all`),
   single card it happens every time.
 - a renamed copy, a new inline `id`, or switching between a stored workflow and its
   inline copy also starts cold.
+
+A rerun replays the pinned `preference:` target, so it runs the same model.
 
 To reuse cached upstream steps, rerun the same workflow (same name, or the same inline
 `id`), for example with `rerun_job` or changed arguments. Only arguments that reach
@@ -3678,7 +3863,7 @@ two and emits a warning saying it did.
 `"fit": "video"` makes the track fit the frames: it is cut to exactly the frames it is
 laid over, or padded with silence and warned about when it is shorter. Use it for a
 soundtrack under a cut whose length is an argument (a `shots` list), since nothing in a
-workflow can multiply a list's length by a frame count (#142). Left unset, the track is
+workflow can multiply a list's length by a frame count. Left unset, the track is
 used as it is and a length mismatch is warned about.
 
 Which shape a pipeline argument wants is the pipeline's business, and the two LTX-2

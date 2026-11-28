@@ -13,14 +13,12 @@ and MiniMax publishes them as an agent skill, `skills/h3-prompt-writing`, in the
 [MiniMax-H3 GitHub repository](https://github.com/MiniMax-AI/MiniMax-H3). The
 [built-in enhancer](enhance-prompt.json) writes the same format from those guides;
 for hand-written prompts, read them rather than reverse-engineering the examples.
-Audited against those sources on 2026-09-07
-([the audit](../../../docs/proposals/audits/2026-09-07-minimax-h3-audit.md)).
+Audited against those sources on 2026-09-07.
 Music3 has the same kind of authority: the caption format is MiniMax's
 `skills/music-caption-rewriter` in the
 [MiniMax-Music3 GitHub repository](https://github.com/MiniMax-AI/MiniMax-Music3)
 (a genre router, 18 family indexes and 1,000 example captions) and the tag
-vocabulary is on its model card; audited 2026-09-08
-([the audit](../../../docs/proposals/audits/2026-09-08-minimax-music3-audit.md)).
+vocabulary is on its model card; audited 2026-09-08.
 
 An agent driving this family from Claude Code has the `minimax-h3` and
 `minimax-music3` skills of the [dw plugin](../../../plugins/dw/README.md), which
@@ -128,7 +126,7 @@ the hosted API accept 4. Output audio is 32 kHz stereo.
 | [add-sound.json](add-sound.json) | A new soundtrack under a finished clip's own picture: `source_video` with no mask and no `hold_audio` is an audio pass, so every video row stays the clip's and only the audio is generated, on the base model's dialogue schedule (no turbo LoRA, 12 steps). For a silent clip whose speech, if any, was generated with that picture; it is not a re-voice, since a new line over an on-screen speaker has no mouth to match and plays as voice-over. `listen_scale` 0.5 is about 23% faster and the fastest that keeps lip sync; 0.25 loses it |
 | [face-repair.json](face-repair.json) | Repairing a good take's small, soft face: `crop_face_track` cuts the face out on H3's `17n + 5` grid (24 fps, 124 to 345 padded frames, refused before H3 loads), a t2va refine at `refine_strength` 0.6 redraws it with `hold_audio` holding the take's own soundtrack so the mouth stays on the speech, and `paste_face_track` puts it back. `select` (default `largest`; `left`, `right`, `centre` or `confident`) picks which face to follow when several are visible. The gate is 0.2/0.3 of the frame width, for H3's smaller faces. A ref2va refine with the cast picture holds identity slightly better, at about 4x the denoise time |
 | [replace-performer-cuts.json](replace-performer-cuts.json) | Prepares a take for `replace-performer.json` without generating anything: `detect_cuts` lists the take's shots as `cuts` (`name`, `start_frame`, `num_frames`, `render_frames` on H3's `17n + 5` grid at 124 frames or more, and `detail`; a shot longer than `max_frames` is split), and `segment` with a text `prompt` (default `person`) masks every frame into one black-and-white video the take's size, white where a person is. Pass the mask video on, and of `cuts` only the ones to re-render, in the take's order: `replace-performer.json` puts each back over the take's own frames and returns the whole take, so a cut left out of the list (one with nobody to replace in it) stays as the take has it, is not rendered and costs nothing, and the picture stays under its own sound. Cuts out of order or overlapping are refused before the run. The take must be 24 fps. For a shot with several people set `track` to how many: `track_people` then writes `people-0.0-person-1.mp4`, `people-0.0-person-2.mp4`, ... (one mask per person, numbered by size per cut, largest first) and `people-0.0-contact_sheet.png` showing who is which number; pass the chosen person's mask as `mask_video`. `track` 0 (the default) tracks nobody and loads no model |
-| [replace-performer.json](replace-performer.json) | Replacing one performer across a multi-cut take with a referenced identity: each cut is trimmed from `source_video` and `mask_video`, held to its `render_frames`, regenerated inside the mask by a ref2va regional edit at `refine_strength` 1.0 with the cut's own audio held, cut back to its `num_frames` and put back over the take's own frames at its `start_frame` (`replace_cuts`, a hard cut each side), so background, camera, performance and soundtrack stay the take's. The result is always the whole take at its full length: `cuts` lists only the cuts to re-render, and one left out stays as the take has it, unrendered and unpriced. A cut may carry its own `seed` to re-roll just that cut; up to 32 cuts, in the take's order, none overlapping (refused before the run otherwise). Source and mask must be the same size and 24 fps, and a cut past the source's end or a mask of another size is refused before the run |
+| [replace-performer.json](replace-performer.json) | Replacing one performer across a multi-cut take with a referenced identity: each cut is trimmed from `source_video` and `mask_video`, held to its `render_frames`, regenerated inside the mask by a ref2va regional edit at `refine_strength` 1.0 with the cut's own audio held, cut back to its `num_frames` and put back over the take's own frames at its `start_frame` (`replace_cuts`, a hard cut each side), so background, camera, performance and soundtrack stay the take's. The result is always the whole take at its full length: `cuts` lists only the cuts to re-render, and one left out stays as the take has it, unrendered and unpriced. The default `prompt` names the person in `<Picture 1>` and no appearance, pose or framing, so write your own for the performance: a cut left on the default may come back cut along the mask (headless, say), and `validate_workflow` and the run warn, naming each such cut. A cut may carry its own `seed` to re-roll just that cut; up to 32 cuts, in the take's order, none overlapping (refused before the run otherwise). Source and mask must be the same size and 24 fps, and a cut past the source's end or a mask of another size is refused before the run |
 
 ## Writing the prompt with a model
 
@@ -192,8 +190,9 @@ as clean as the first and the piece can run as long as the script does - which i
 how television gets away with it too. This is the pattern for digital shorts:
 write shots, not takes. What a cut gives up is audio: H3 carries nothing between
 generations except what is passed as a reference, so each shot generates its own
-sound and a score would restart at every cut. Write `non_diegetic_music: N/A` in
-every shot and lay one track under the finished edit, as `music-video.json` does
+sound and a score would restart at every cut. When a track is laid under the cut,
+write `non_diegetic_music: N/A` in every shot it runs under, and lay that one track
+under the finished edit, as `music-video.json` does
 with `pair_audio` and [assemble-and-score.json](../assemble-and-score.json) shows
 on its own; a character who speaks in several shots keeps one voice by passing the
 same clip as an audio reference in each shot, as

@@ -7,32 +7,33 @@ import {
 } from '@testing-library/svelte'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Sidebar from './Sidebar.svelte'
+import { setHashQuery } from './router.svelte'
 import { invalidateWorkspaces, workspace } from './workspace.svelte'
+import { api } from './test/apiMock'
+import { feed } from './test/feedMock'
+import { quiet, useQuietClock } from './test/quiet'
 
-const listWorkspaces = vi.hoisted(() =>
-  vi.fn(() =>
-    Promise.resolve({
-      workspace_root: '/ws',
-      default: 'default',
-      workspaces: [
-        { name: 'default', default: true, usage: { files: 2, bytes: 2048 } },
-        { name: 'studio', default: false },
-      ],
-    }),
-  ),
+useQuietClock()
+
+vi.mock('./api', async () => (await import('./test/apiMock')).apiModule())
+api.listWorkspaces.mockImplementation(() =>
+  Promise.resolve({
+    workspace_root: '/ws',
+    default: 'default',
+    workspaces: [
+      { name: 'default', default: true, usage: { files: 2, bytes: 2048 } },
+      { name: 'studio', default: false },
+    ],
+  }),
 )
-const createWorkspace = vi.hoisted(() => vi.fn())
-vi.mock('./api', () => ({
-  api: {
-    listWorkspaces: () => listWorkspaces(),
-    createWorkspace: (n: string) => createWorkspace(n),
-  },
+vi.mock('./changes.svelte', async () => ({
+  changes: (await import('./test/feedMock')).feed.changes,
 }))
 vi.mock('./toast', () => ({ notify: { error: vi.fn(), success: vi.fn() } }))
 
 beforeEach(() => {
   localStorage.clear()
-  createWorkspace.mockReset()
+  api.createWorkspace.mockReset()
   // The one router instance the component imported parsed the hash at load;
   // drive it the way the browser does rather than resetting modules, which
   // would hand the component a second Svelte runtime. jsdom fires its own
@@ -45,6 +46,7 @@ beforeEach(() => {
   invalidateWorkspaces()
   workspace.names = undefined
   workspace.root = null
+  workspace.listed = false
   workspace.usage = {}
 })
 afterEach(cleanup)
@@ -63,13 +65,14 @@ it('lists workspaces, expands the current one and marks its section', async () =
   expect(screen.getByText('2 KB')).toBeTruthy()
 })
 
-it('a collapsed workspace links to its overview', async () => {
+it('a shut workspace links to the same section', async () => {
   render(Sidebar, { collapsed: false, onToggle: () => {} })
   await waitFor(() => expect(screen.getByText('default')).toBeTruthy())
+  // the route is studio's gallery, so default's row opens default's gallery;
   // the link's accessible name carries its usage figure too
   expect(
     screen.getByRole('link', { name: /^default/ }).getAttribute('href'),
-  ).toBe('#/ws/default/overview')
+  ).toBe('#/ws/default/gallery')
 })
 
 it('shared and server groups link to their sections', async () => {
@@ -84,34 +87,124 @@ it('shared and server groups link to their sections', async () => {
     screen.getByRole('link', { name: /models/i }).getAttribute('href'),
   ).toBe('#/server/models')
   expect(
-    screen.getByRole('link', { name: /status/i }).getAttribute('href'),
-  ).toBe('#/server/status')
+    screen.getByRole('link', { name: /activity/i }).getAttribute('href'),
+  ).toBe('#/server/activity')
 })
 
-it('+ new refuses a reserved name without calling the server', async () => {
+it('the server rows run Activity, Models, Connect, System', () => {
   render(Sidebar, { collapsed: false, onToggle: () => {} })
-  // 'studio' is the route's and renders before the listing lands; 'default'
-  // only the listing can supply
+  const group = screen.getByRole('group', { name: 'server' })
+  expect(
+    [...group.querySelectorAll('a')].map((a) => a.textContent?.trim()),
+  ).toEqual(['Activity', 'Models', 'Connect', 'System'])
+})
+
+it('a Models tab keeps the Models row current', () => {
+  location.hash = '#/server/models/downloaded'
+  window.dispatchEvent(new HashChangeEvent('hashchange'))
+  render(Sidebar, { collapsed: false, onToggle: () => {} })
+  expect(
+    screen.getByRole('link', { name: /models/i }).getAttribute('aria-current'),
+  ).toBe('page')
+})
+
+it('the server group has no schema row', async () => {
+  render(Sidebar, { collapsed: false, onToggle: () => {} })
+  const nav = screen.getByRole('navigation')
+  expect(nav.querySelector('a[href="#/server/schema"]')).toBeNull()
+})
+
+it('new opens the form in its place, and closing it brings new back empty', async () => {
+  render(Sidebar, { collapsed: false, onToggle: () => {} })
   await waitFor(() => expect(screen.getByText('default')).toBeTruthy())
-  await fireEvent.click(screen.getByRole('button', { name: /new workspace/i }))
+  await fireEvent.click(screen.getByRole('button', { name: 'new workspace' }))
+  expect(screen.queryByRole('button', { name: 'new workspace' })).toBeNull()
   const input = screen.getByPlaceholderText('name')
   await fireEvent.input(input, { target: { value: 'assets' } })
   await fireEvent.keyDown(input, { key: 'Enter' })
   await waitFor(() => expect(screen.getByText(/reserved/)).toBeTruthy())
-  expect(createWorkspace).not.toHaveBeenCalled()
+  await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByPlaceholderText('name')).toBeNull()
+  // a reopened form starts over: no draft, no old refusal
+  await fireEvent.click(screen.getByRole('button', { name: 'new workspace' }))
+  expect((screen.getByPlaceholderText('name') as HTMLInputElement).value).toBe(
+    '',
+  )
+  expect(screen.queryByText(/reserved/)).toBeNull()
 })
 
 it('+ new creates and lands on the new overview', async () => {
-  createWorkspace.mockResolvedValue({ name: 'fresh' })
+  api.createWorkspace.mockResolvedValue({ name: 'fresh' })
   render(Sidebar, { collapsed: false, onToggle: () => {} })
-  // 'studio' is the route's and renders before the listing lands; 'default'
-  // only the listing can supply
   await waitFor(() => expect(screen.getByText('default')).toBeTruthy())
   await fireEvent.click(screen.getByRole('button', { name: /new workspace/i }))
   const input = screen.getByPlaceholderText('name')
   await fireEvent.input(input, { target: { value: 'fresh' } })
   await fireEvent.keyDown(input, { key: 'Enter' })
   await waitFor(() => expect(location.hash).toBe('#/ws/fresh/overview'))
+  // the form closed: new is back
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'new workspace' })).toBeTruthy(),
+  )
+})
+
+it('no workspace root says why there is no new', async () => {
+  api.listWorkspaces.mockResolvedValueOnce({
+    workspace_root: null as unknown as string,
+    default: 'default',
+    workspaces: [{ name: 'default', default: true }],
+  })
+  render(Sidebar, { collapsed: false, onToggle: () => {} })
+  const why = await screen.findByText('New workspaces need a workspace folder')
+  expect(why.getAttribute('title')).toBe(
+    'Start the server with --workspace <folder> to add workspaces.',
+  )
+  expect(screen.queryByRole('button', { name: 'new workspace' })).toBeNull()
+})
+
+it('a failed listing does not claim there is no workspace folder', async () => {
+  api.listWorkspaces.mockRejectedValueOnce(new Error('down'))
+  render(Sidebar, { collapsed: false, onToggle: () => {} })
+  await waitFor(() => expect(screen.getByText('default')).toBeTruthy())
+  expect(workspace.listed).toBe(false)
+  expect(
+    screen.queryByText('New workspaces need a workspace folder'),
+  ).toBeNull()
+})
+
+it('collapsing the sidebar keeps a typed workspace name', async () => {
+  const view = render(Sidebar, { collapsed: false, onToggle: () => {} })
+  await fireEvent.click(
+    await screen.findByRole('button', { name: 'new workspace' }),
+  )
+  await fireEvent.input(screen.getByPlaceholderText('name'), {
+    target: { value: 'half-typed' },
+  })
+  await view.rerender({ collapsed: true, onToggle: () => {} })
+  expect(screen.queryByPlaceholderText('name')).toBeNull()
+  await view.rerender({ collapsed: false, onToggle: () => {} })
+  expect((screen.getByPlaceholderText('name') as HTMLInputElement).value).toBe(
+    'half-typed',
+  )
+})
+
+it('a server with a workspace root offers new, not the reason', async () => {
+  render(Sidebar, { collapsed: false, onToggle: () => {} })
+  await screen.findByRole('button', { name: 'new workspace' })
+  expect(
+    screen.queryByText('New workspaces need a workspace folder'),
+  ).toBeNull()
+})
+
+it('collapsed, every workspace can be chosen', async () => {
+  render(Sidebar, { collapsed: true, onToggle: () => {} })
+  const dot = await screen.findByRole('link', { name: 'default workspace' })
+  expect(dot.getAttribute('title')).toBe('default')
+  // the switch keeps the section here too
+  expect(dot.getAttribute('href')).toBe('#/ws/default/gallery')
+  expect(dot.querySelector('.dot.solo')).not.toBeNull()
+  // the open workspace's dot is drawn, not linked: its sections are the links
+  expect(screen.queryByRole('link', { name: 'studio workspace' })).toBeNull()
 })
 
 it('collapsed shows icons only and the toggle reports', async () => {
@@ -165,7 +258,7 @@ it('marks the open workspace apart from its siblings', async () => {
 })
 
 it('folds a run of same-prefix workspaces into one group row', async () => {
-  listWorkspaces.mockResolvedValueOnce({
+  api.listWorkspaces.mockResolvedValueOnce({
     workspace_root: '/ws',
     default: 'main',
     workspaces: ['regression-a', 'regression-b', 'regression-c', 'main'].map(
@@ -179,5 +272,116 @@ it('folds a run of same-prefix workspaces into one group row', async () => {
   expect(group.getAttribute('aria-expanded')).toBe('false')
   expect(screen.queryByText('regression-a')).toBeNull()
   await fireEvent.click(group)
-  expect(screen.getByText('regression-a')).toBeTruthy()
+  // #1732: a child draws only what its group header does not say; the full
+  // name stays in the row for hover and a screen reader
+  const name = screen.getByTitle('regression-a').querySelector('.name')!
+  expect(name.textContent).toBe('regression-a')
+  expect(name.querySelector('.sr-only')?.textContent).toBe('regression-')
+  // the open workspace's own block, inside its group, does the same
+  location.hash = '#/ws/regression-b/overview'
+  window.dispatchEvent(new HashChangeEvent('hashchange'))
+  await waitFor(() =>
+    expect(
+      document.querySelector('.ws.open .wsname .sr-only')?.textContent,
+    ).toBe('regression-'),
+  )
+})
+
+it('a workspace made or deleted elsewhere shows when the workspaces counter moves', async () => {
+  render(Sidebar, { collapsed: false, onToggle: () => {} })
+  await waitFor(() => expect(screen.getByText('default')).toBeTruthy())
+  expect(feed.watched(workspace.current)).toContain('workspaces')
+  const calls = api.listWorkspaces.mock.calls.length
+  api.listWorkspaces.mockImplementationOnce(() =>
+    Promise.resolve({
+      workspace_root: '/ws',
+      default: 'default',
+      workspaces: [
+        { name: 'default', default: true, usage: { files: 2, bytes: 2048 } },
+        { name: 'studio', default: false },
+        { name: 'agent-made', default: false },
+      ],
+    }),
+  )
+  feed.move(workspace.current, 'workspaces')
+  // the cached listing is dropped and read again, once
+  await waitFor(() => expect(screen.getByText('agent-made')).toBeTruthy())
+  expect(api.listWorkspaces.mock.calls.length).toBe(calls + 1)
+  // another kind moving reads nothing
+  feed.move(workspace.current, 'requests')
+  expect(api.listWorkspaces.mock.calls.length).toBe(calls + 1)
+})
+
+it('a workspace made elsewhere appears', async () => {
+  // Another view read the listing first: the cache holds it
+  const { loadWorkspaces } = await import('./workspace.svelte')
+  await loadWorkspaces()
+  render(Sidebar, { collapsed: false, onToggle: () => {} })
+  await waitFor(() => expect(screen.getByText('default')).toBeTruthy())
+  api.listWorkspaces.mockImplementationOnce(() =>
+    Promise.resolve({
+      workspace_root: '/ws',
+      default: 'default',
+      workspaces: [
+        { name: 'default', default: true },
+        { name: 'studio', default: false },
+        { name: 'agent-made', default: false },
+      ],
+    }),
+  )
+  // the move drops that cached listing, so the sidebar reads the server's
+  feed.move(workspace.current, 'workspaces')
+  await waitFor(() => expect(screen.getByText('agent-made')).toBeTruthy())
+})
+
+it('one feed poll that moves the workspaces and a content kind lists them once', async () => {
+  render(Sidebar, { collapsed: false, onToggle: () => {} })
+  await waitFor(() => expect(screen.getByText('default')).toBeTruthy())
+  const calls = api.listWorkspaces.mock.calls.length
+  // a copy into the open workspace: one poll, both counters moved, each
+  // watcher called in turn (changes.svelte.ts)
+  feed.move(workspace.current, 'workspaces')
+  feed.move(workspace.current, 'assets')
+  await quiet()
+  // only the workspaces move lists them; a content move reads nothing
+  expect(api.listWorkspaces.mock.calls.length).toBe(calls + 1)
+})
+
+it('a folded group while collapsed shows each of its workspaces', async () => {
+  api.listWorkspaces.mockResolvedValueOnce({
+    workspace_root: '/ws',
+    default: 'main',
+    workspaces: ['regression-a', 'regression-b', 'regression-c', 'main'].map(
+      (name) => ({ name, default: name === 'main' }),
+    ),
+  })
+  location.hash = '#/ws/main/overview'
+  window.dispatchEvent(new HashChangeEvent('hashchange'))
+  render(Sidebar, { collapsed: true, onToggle: () => {} })
+  for (const name of ['regression-a', 'regression-b', 'regression-c'])
+    expect(
+      await screen.findByRole('link', { name: `${name} workspace` }),
+    ).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /regression/ })).toBeNull()
+})
+
+it('re-expand returns focus to the collapse button', async () => {
+  const onToggle = vi.fn()
+  const { rerender } = render(Sidebar, { collapsed: true, onToggle })
+  // jsdom, like Safari, does not focus a button on click
+  await fireEvent.click(screen.getByRole('button', { name: 'expand sidebar' }))
+  await rerender({ collapsed: false, onToggle })
+  expect(onToggle).toHaveBeenCalledOnce()
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'collapse sidebar' }),
+  )
+})
+
+it("a shut workspace's link follows a filter typed after it was drawn", async () => {
+  render(Sidebar, { collapsed: false, onToggle: () => {} })
+  const shut = await screen.findByRole('link', { name: /default/ })
+  setHashQuery({ q: 'cat', open: 'a.png' })
+  await waitFor(() =>
+    expect(shut.getAttribute('href')).toBe('#/ws/default/gallery?q=cat'),
+  )
 })

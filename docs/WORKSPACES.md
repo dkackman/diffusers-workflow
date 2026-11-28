@@ -33,12 +33,35 @@ folders. Rules 1-3 are *explicit*; rules 4 and 5 are inferred, which matters
 for the prompt library (below).
 
 Resolving creates nothing. `dw.serve` creates the workspace's `workflows/`
-(unless `--workflow-dir` was given) and `assets/` at start, and a run creates
-its output directory.
+(unless `--workflow-dir` was given), `assets/` and the shared
+`common/assets/` at start, and a run creates its output directory.
 
 `dw.run --workspace NAME` is a different thing: it names one of the server's
 workspaces (the `default` one, or a named one beside it), not a directory. A
 path there is refused as a workspace name rather than resolved.
+
+## An installed copy
+
+An installed copy ([INSTALL.md](INSTALL.md)) has no checkout, so rule 4 never
+applies. Its server is started by the service `dw setup` installs, and on
+every OS (launchd `WorkingDirectory`, systemd `WorkingDirectory=`, the Windows
+task's working directory) that service runs in the install root, which never
+looks like a workspace. So the workspace is `~/diffusers-workspace`, even when
+your home holds `workflows/`, `prompts/` or `outputs/`. The service does not
+see your shell's `DW_WORKSPACE`; to put the workspace elsewhere, set
+`"workspace"` in `~/.diffusers_helper/settings.json` and restart the service
+([SERVER.md](SERVER.md#the-service-dw-setup-installs)). Outputs, prompts and
+assets live under the workspace as on any other server; the models are in the
+Hugging Face cache as usual.
+
+The package carries the repository's example catalog: `workflows/`, `prompts/`
+and `loras/`, inside the installed `dw` package as `dw/examples/`. With no
+`--examples-dir` the server offers it read-only beside the workspace's own,
+under the names a checkout uses (`templates/text-to-image`), as the Docker
+image does with `/opt/dw/examples` (the `--examples-dir` rules in
+[SERVER.md](SERVER.md) apply). A workspace workflow of the same name shadows an
+example. To change an example, edit it and save: the save lands as your own
+copy in the workspace (the web UI's **Edit**, or the `save_workflow` tool).
 
 ## Overriding one folder
 
@@ -77,7 +100,8 @@ A file the server cannot read is sent to it inline, and its relative paths
 then resolve against the server's `workflows/`.
 
 The server reports what it resolved at `GET /api/server`, under
-`directories.workspace` alongside the three folder paths.
+`directories`: `workspace` alongside the `workflows`, `prompts`, `assets`
+and `outputs` paths.
 
 ## The prompt library
 
@@ -200,7 +224,10 @@ counter rather than sharing a directory.
 
 `workflow.json` is the realized workflow — the definition with this run's
 arguments, seed and stored prompts pinned into it, so the directory reproduces
-itself. `manifest.json` points at it and lists which prompts were inlined.
+itself. `manifest.json` points at it and lists which prompts were inlined, with
+`workflow.prompt_digests` beside them: `{prompt name: sha256 of the text it
+inlined}`, the text actually run even if the prompt was saved again while the job
+waited in the queue.
 
 `manifest.json` records the run beside what it made — status, seed, arguments,
 device, dw version, and each step's files, named relative to the directory so
@@ -208,6 +235,13 @@ it keeps describing itself if you move or copy it. It is written even when a
 run fails part way, since the files it did write are on disk either way. A
 sub-workflow is part of its parent's run: it writes into the same directory and
 rolls up into the same manifest.
+
+Its `torch` block records the numerics the run's process used:
+`{version, diffusers_version, enable_tf32, cudnn_benchmark,
+cudnn_deterministic}`. These are read live from `torch.backends` rather than
+from settings, so a dependency that changed one shows up. Off CUDA the
+cuDNN/TF32 flags are recorded as they read, though nothing applies them there.
+A manifest written before the block existed has no `torch` key.
 
 A pipeline step that ran also carries `timing` in its `manifest.json` entry
 (and in the same entry of the job's manifest from the API or MCP `get_job`):
@@ -230,11 +264,9 @@ lost run.
 For the same reason, two `dw.serve` processes on the same workspace share no
 cache entries: a run on one server is a cache miss on the other, even though
 both read the same `outputs/`. To avoid recomputing, either use one server
-with `--devices cuda:0,cuda:1`, whose identity affinity sends a rerun back to
-the card that holds it warm (see [SERVER.md](SERVER.md) *Choosing the card*),
-or, with two servers, split the work so each server only reruns what it ran
-itself: submit each arms file (or job set) to one server, and never resubmit
-another server's arms expecting hits.
+with `--devices cuda:0,cuda:1`, whose affinity sends a rerun back to the
+card that holds it warm ([Dispatch](SERVER.md#dispatch)), or, with two
+servers, rerun each job on the server that ran it.
 
 A later workflow names what an earlier run made with an `output:` reference —
 `output:ltx2/Gyre/latest/Gyre-still.0-0.0.png` — so a multi-stage pipeline no
@@ -261,8 +293,8 @@ are the reason to.
 A manifest entry for a pipeline step that ran - in `GET /api/jobs/{id}`, in
 MCP `get_job`, and on that step's `step_end` event - carries `timing`: where
 the step's time went. It is measured in the worker on its monotonic clock, not
-taken from event timestamps, because the job keeps only the last 200 events and
-the load and encode events are gone from a long job. Every `_s` is seconds to
+taken from event timestamps, because a job served from history keeps only its
+last 200 events, and a long job's load and encode events are gone by then. Every `_s` is seconds to
 0.1. A field whose mark never happened is null, never guessed.
 
 | Field | Meaning |
@@ -317,16 +349,46 @@ Read it with `get_request(request=None)` (MCP) or `GET
 `set_request` or `PUT /api/workspaces/{name}/requests/{id}`; remove one with
 `delete_request` or `DELETE /api/workspaces/{name}/requests/{id}?revision=N`:
 
+- **Deleting and reusing an id.** A delete removes the ledger entry only; the
+  jobs linked to it keep their `request`, `item` and files. A request created
+  later under the same id starts with no attempts: a job older than the
+  request is not a take of it, though the `request` filters of the job list
+  and gallery, which go by id, still return it.
 - **Revisions.** Every write names the `revision` it was read at, or 0 to
   create. A write against any other revision is refused with 409
   `stale_revision`, carrying `current_revision`: read again, merge, write.
   Each write adds a history entry with `by` (`agent` over MCP, `user` from
   the UI), its `why` (one line, at most 200 characters) and the time, plus
-  the `goal` and the `state` when that write set or changed them.
-- **State.** Any write may set `state`, the user's as well as the agent's:
-  `open` to `done` or `abandoned`, one closed state to the other, and back
-  to `open`. Closing changes nothing else. A closed request takes no new
-  job (422 `request_closed`) until it is reopened, and stays writable.
+  the `goal` and the `state` when that write set or changed them, and a
+  `close` when it touched a close proposal (`close_proposed`,
+  `close_withdrawn`, `close_declined` or `close_accepted`). A plan
+  write after the first also carries `changed`: by item key, which of
+  `added`, `dropped`, `restored`, `renamed`, `workflow`, `arguments` and
+  `depends_on` it changed. Only the newest 10 entries that changed an item
+  keep it.
+- **State.** Only a user write closes a request. An agent write (`by:
+  "agent"`, every MCP `set_request`) that moves `state` to `done` or
+  `abandoned`, from `open` or from the other closed state, is refused with
+  422 `close_needs_user`; the agent may reopen (`state: "open"`). A write
+  that leaves `state` out or keeps the stored one passes, so an agent can
+  still write a plan on a closed request. Closing changes nothing else. A
+  closed request takes no new job (422 `request_closed`) until it is
+  reopened, and stays writable.
+- **Close proposal.** An agent proposes a close with `close_proposal:
+  {state, reason}`: `state` is `done` or `abandoned`, `reason` one line of
+  at most 200 characters. It is stored with `by: "agent"`, `at`, the
+  `revision` and `outcome: "pending"`. A new proposal replaces the earlier
+  one, a declined one too; the server does not gate a re-proposal. The
+  agent's `close_proposal: null` withdraws a pending proposal. A proposal
+  on a request that is not open after the write is refused with 422
+  `request_closed`. The user declines with `close_proposal: {outcome:
+  "declined", note}` (`note` optional, one line of at most 200
+  characters), or 422 `no_close_proposal` when none is pending; it is kept
+  with `outcome: "declined"`, `decided_at` and `note`. A user write that
+  closes the request while a proposal is pending settles it as
+  `outcome: "accepted"` with `decided_at`. A write that leaves
+  `close_proposal` out keeps the stored one. `GET` of one request returns
+  it when there is one.
 - **Items** are `{key, title, depends_on, estimate_minutes, workflow,
   arguments, accepted, notes, review_until}`, matched across writes by `key`;
   the order written is the order kept. An item left out of a write is deleted,
@@ -375,7 +437,7 @@ Read it with `get_request(request=None)` (MCP) or `GET
   with [the notes channel](MCP.md#the-notes-channel), which tells that
   session about each note as it is saved, with its references.
 - **Review hold.** An agent can hold a planned item for the user to look at
-  before it runs. An item carries three fields: `review_until`, an ISO time
+  before it runs (a `revised` item can be held too). An item carries three fields: `review_until`, an ISO time
   with an offset that the agent writes; `review_set_at`, the time the server
   stamped when that value was set (ignored on write; writing the same
   `review_until` back keeps it, so a plan the UI reads and writes unchanged
@@ -385,7 +447,7 @@ Read it with `get_request(request=None)` (MCP) or `GET
   or the write is refused with 422 `review_too_soon` or `review_too_far`;
   a value that is not an ISO time with an offset is 422
   `invalid_review_until`. `review` is `{until, state, seconds_left}` and is
-  present only while the item's `status` is `planned`, the request is `open`
+  present only while the item's `status` is `planned` or `revised`, the request is `open`
   and `review_until` is set. `state` is the first that holds: `redirected`
   (a note on the item, or one of the request's own notes, was saved at or
   after `review_set_at`), `due` (the deadline has passed), else `holding`.
@@ -407,7 +469,8 @@ Read it with `get_request(request=None)` (MCP) or `GET
   Closed requests have their own cap of 1000 and a request's dropped items
   theirs of 200 (409 `too_many_dropped_items`), and the whole file about
   2 MB (413 `ledger_too_large`). Each refusal says what frees room: close
-  or delete a request (409 `ledger_full`), `purge` dropped items. A request
+  or delete a request (409 `ledger_full`; an agent's says propose a close
+  or delete one), `purge` dropped items. A request
   already open, or already closed, stays writable at its cap.
 - **Deleting** removes only the ledger entry, at the `revision` read (409
   `stale_revision` otherwise; 404 `unknown_request`). Every linked job keeps
@@ -436,10 +499,46 @@ acknowledgement is checked against the plan `validate` answered.
 **Derived, never stored.** Each read works the item out from its linked
 jobs. `status` is the first that applies: `dropped`, `done` (a linked job
 succeeded), `running`, `queued`, `failed` (every linked job failed or was
-cancelled), `planned` (none). `ready` is true when a job could be queued
-for the item now: it is `planned`, stores a `workflow`, every item it
+cancelled), `planned` (none). `revised` replaces `done` when the plan moved
+after the take: no succeeded take is current and no acceptance was recorded
+since. A take is current when the item's `changed_at` is not later than the
+take's `created_at`, or the item's `workflow` and `arguments` equal the
+take's as submitted, and every `prompt:` reference in the item's current
+`arguments` resolves to text whose digest equals the take's recorded
+`workflow.prompt_digests` entry. Only a prompt's text counts: saving the same
+text, or changing only its description or tags, changes nothing. A take from
+before digests were recorded is never revised by a prompt edit, a prompt that no
+longer resolves counts as unchanged, and references inside the saved workflow's
+definition do not count. A revised item keeps its `result` and `attempts`,
+derives `revised_because` (`["arguments"]`, may include `workflow`, or
+`prompt:<name>`), counts in
+`remaining_minutes` again, and is held and run like a planned one; its
+dependents are not ready, since revised is not done. A dropped item is never
+revised, and a take run with other arguments but no plan write does not
+revise the item. The server stamps `changed_at` (when the item is created or
+its `workflow` or `arguments` differ from the stored ones; title, estimate,
+`depends_on` and review edits do not move it) and `accepted_basis` `{at}`;
+both are ignored on write, so a GET then PUT changes nothing, and an item
+stored before the stamp (null `changed_at`) is never revised until its plan
+changes. A write that names an `accepted` take (any linked succeeded take,
+the accepted one included) while the stored item reads revised, leaving
+`workflow` and `arguments` as they were, records `accepted_basis`: the item
+reads `done` again, keeping that take as its result, until the plan changes
+again. Because writes are whole plans, writing back a revised item that
+already carries `accepted` counts as re-accepting it. The other ways back
+to `done`: a new take that succeeds, or writing the arguments (and workflow)
+back to equal a take's. A re-accept also records `prompts: {name: digest}` in
+`accepted_basis`, and holds until a prompt's text changes again; that basis
+judges the accepted take only, so a newer take run on the current text still
+makes the item `done` (the accepted take stays its result). A prompt-driven
+revision is no ledger write: `save_prompt` adds no revision or history entry
+and wakes no notes-channel event, so an agent sees it on its next
+`get_request`. The server reads each distinct prompt once per view, memoized
+by (path, mtime). `ready` is true when a job could be queued
+for the item now: it is `planned` or `revised`, stores a `workflow`, every item it
 depends on is `done`, and the request is open. `attempts` lists the jobs
-oldest first as `{job, status, note?, minutes, output}`; `result` is the
+oldest first as `{job, status, note?, minutes, output}` (`note` is the run's
+current note, so a later `set_note` on the take shows here); `result` is the
 accepted job's `{job, run_id, output}`, else the latest succeeded job whose
 run still exists, else null; `accepted_missing: true` appears when the
 accepted job's run is gone. `output` is the one file that stands for the
@@ -451,7 +550,7 @@ takes) and `kind` is `image`, `video`, `audio` or `text`. It is null for a
 job that wrote nothing the gallery shows, or whose run directory is gone.
 `spent_minutes` sums the attempts' minutes, per item and per request, and
 the request's `remaining_minutes` sums the estimates of items neither done
-nor dropped. A list row carries the counts by status, `ready` (how many
+nor dropped (a revised item counts). A list row carries the counts by status (`revised` appears when any), `ready` (how many
 items are), and `cover`: up to three `output`s of the latest results,
 newest first. To keep a take, read `get_request`, then write the plan back
 with `set_request` and that item's `accepted: {"job": "<id>"}`.
@@ -539,7 +638,7 @@ workspace unless one is named.
 
 | Client | How |
 | --- | --- |
-| Web UI | The sidebar lists every workspace; the selected one is named in the hash (`#/ws/<name>/...`), so a link and a reload both land where they say. The choice is remembered in `localStorage` as a fallback for a route that names none (Shared, Server), and Server → Status adds a filter over the all-workspaces queue — job history spans every workspace there and says which one each job ran in |
+| Web UI | The sidebar lists every workspace; the selected one is named in the hash (`#/ws/<name>/...`), so a link and a reload both land where they say. The choice is remembered in `localStorage` as a fallback for a route that names none (Shared, Server), and Server → Activity adds a filter over the all-workspaces queue — job history spans every workspace there and says which one each job ran in |
 | MCP | `list_workspaces`, then `use_workspace(name)`: a session default, so switching is one visible step in the transcript. Most tools also take `workspace=` per call; over a shared `/mcp` mount see [REMOTE.md](REMOTE.md#claude-code-no-local-install) |
 | HTTP | `?workspace=` on the route, or `"workspace"` in a `POST /api/jobs` body |
 | Web UI (create/delete) | The sidebar's `+ new` creates one; a workspace's own Overview page deletes it (disabled for `default`) |
@@ -555,7 +654,7 @@ MCP) makes one; creating does not switch to it (over MCP, unless
 it, so it refuses until acknowledged and answers first with what it would
 remove — file counts and bytes per folder. The default workspace cannot be
 deleted (it holds the shared prompt library, and there has to be somewhere to
-work), nor can one with jobs still queued.
+work), nor can one with jobs still queued or running.
 
 A workspace is a **namespace, not a security boundary**. The API token is
 all-or-nothing: anything that can reach the server can name any workspace on
@@ -646,7 +745,7 @@ dw already has.
    that clips notes still shows which variant is which. Call `wait_for_job`
    until the variant finishes before submitting the next. The server holds a
    second large variant until the host can hold it beside the first (see
-   [SERVER.md](SERVER.md#jobs-api)), so waiting is for ordering, not for memory.
+   [Dispatch](SERVER.md#dispatch)), so waiting is for ordering, not for memory.
 
 5. **Only the latest run of a step is cached.** The step cache holds one
    entry per workflow step: its most recent run. A variant whose step and

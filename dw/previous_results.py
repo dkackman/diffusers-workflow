@@ -1,6 +1,9 @@
 import copy
 import logging
+from collections.abc import Mapping
 from itertools import product
+
+import torch
 
 from . import references
 from .arguments import (
@@ -13,6 +16,20 @@ logger = logging.getLogger("dw")
 
 # Maximum number of iterations to prevent resource exhaustion
 MAX_ITERATIONS = 10000
+
+
+def argument_seed(arguments, default=None):
+    """The seed one call runs under: its generator's (the pipeline's own
+    'seed' over the step's), else a `seed` argument, else `default`."""
+    if not isinstance(arguments, Mapping):
+        return default
+    generator = arguments.get("generator")
+    if isinstance(generator, torch.Generator):
+        return generator.initial_seed()
+    seed = arguments.get("seed")
+    if isinstance(seed, int) and not isinstance(seed, bool):
+        return seed
+    return default
 
 
 def get_iterations(argument_template, previous_results):
@@ -182,7 +199,7 @@ def _as_frame_lists(artifacts):
     never decodes, and Result.retainable still sees what it was built from.
     """
     from .media_types import AudioVideo
-    from .pipeline_processors.chain import SavedFrames
+    from .pipeline_processors.chain_spill import SavedFrames
 
     handed = []
     for artifact in artifacts:
@@ -270,9 +287,10 @@ def _resolve_chain_list(step_action, key, value, previous_results):
         )
         found = artifacts[0] if artifacts else None
         if not isinstance(found, list) or not all(isinstance(e, str) for e in found):
+            # No step label here: run_step is the one labeller, and
+            # step_action.name is the model's name, not the step's
             raise ValueError(
-                f"Step {getattr(step_action, 'name', '?')!r}: chain '{key}' "
-                f"reference '{value}' must name a list of strings, "
+                f"Chain '{key}' reference '{value}' must name a list of strings, "
                 f"got {found!r}"
             )
         return list(found)
@@ -317,8 +335,7 @@ def _resolve_image_list(step_action, value, previous_results):
             artifacts = artifacts[0]
         if not artifacts:
             raise ValueError(
-                f"Step {getattr(step_action, 'name', '?')!r}: chain "
-                f"'keystone_images' reference '{value}' produced no images"
+                f"Chain 'keystone_images' reference '{value}' produced no images"
             )
         return [_first_image(artifact) for artifact in artifacts]
     resolved = _resolve_chain_list(

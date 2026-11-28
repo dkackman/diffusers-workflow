@@ -20,8 +20,8 @@ from dw.shots import shot_record
 from dw.tasks.assess import (
     THUMB_HEIGHT,
     THUMB_WIDTH,
-    _dead_air,
-    _window_levels,
+    measure_dead_air,
+    window_levels,
     analyze_seams,
     analyze_shots,
     analyze_sync_drift,
@@ -29,6 +29,7 @@ from dw.tasks.assess import (
     resolve_shots,
 )
 from dw.tasks.concat_videos import concat_videos
+from dw.tasks.held_frames import analyze_held_frames
 from dw.tasks.dissolve_videos import dissolve_videos
 
 
@@ -269,6 +270,151 @@ class TestShotDeadAir:
 
 
 # ---------------------------------------------------------------------------
+# 1b'. A voiced shot whose floor falls 20 dB+ below a neighbour's bed flags
+# shot_bed_drop - the storm set whose gaps sat above the dead-air floor (#1620)
+# ---------------------------------------------------------------------------
+
+
+def _noise(dbfs, samples, seed):
+    rng = numpy.random.default_rng(seed)
+    return (10 ** (dbfs / 20) * rng.standard_normal((2, samples))).astype(numpy.float32)
+
+
+def _bed_shot(bed_dbfs, samples, seed):
+    """A shot of steady white noise at `bed_dbfs` - a set's bed alone."""
+    return _noise(bed_dbfs, samples, seed)
+
+
+def _voiced_shot(gap_dbfs, samples, seed, line_dbfs=-19.0, sample_rate=48000):
+    """A voiced shot: 0.5 s lines of `line_dbfs` tone alternating with 0.5 s
+    gaps whose floor is `gap_dbfs` of noise - the bed falling out between
+    lines."""
+    floor = _noise(gap_dbfs, samples, seed)
+    tone = make_tone(
+        samples, sample_rate, amplitude=math.sqrt(2) * 10 ** (line_dbfs / 20)
+    )
+    gate = (numpy.arange(samples) // (sample_rate // 2)) % 2 == 0
+    return floor + tone * gate
+
+
+def _cut(tracks, sample_rate=48000, fps=24):
+    samples = tracks[0].shape[1]
+    frames_per_shot = samples * fps // sample_rate
+    frames = []
+    for index in range(len(tracks)):
+        frames.extend(make_frames(frames_per_shot, 120, noise=3.0, seed=index))
+    shots = cut_shots(
+        [f"s{index}" for index in range(len(tracks))], frames_per_shot, samples
+    )
+    audio = numpy.concatenate(tracks, axis=1)
+    return AudioVideo(frames, audio, sample_rate, fps=fps, shots=shots)
+
+
+SHOT_SAMPLES = 3 * 48000
+
+
+def _bed_drops(answer):
+    return [f for f in answer["findings"] if f["rule"] == "shot_bed_drop"]
+
+
+class TestShotBedDrop:
+    def test_a_one_shot_cut_has_no_neighbours(self):
+        answer = analyze_shots(_cut([_voiced_shot(-52.0, SHOT_SAMPLES, 1)]))
+        assert answer["shots"][0]["floor_below_neighbours_db"] is None
+        assert not _bed_drops(answer)
+        assert "shot_bed_drop" in answer["rules_applied"]
+
+    def test_the_field_is_the_louder_neighbour_minus_this_shot_unclamped(self):
+        answer = analyze_shots(
+            _cut(
+                [
+                    _bed_shot(-25.0, SHOT_SAMPLES, 1),
+                    _voiced_shot(-52.0, SHOT_SAMPLES, 2),
+                    _bed_shot(-40.0, SHOT_SAMPLES, 3),
+                ]
+            )
+        )
+        shots = answer["shots"]
+        floors = [shot["noise_floor_dbfs"] for shot in shots]
+        assert floors[0] == pytest.approx(-25.0, abs=2.0)
+        assert floors[1] == pytest.approx(-52.0, abs=2.0)
+        below = [shot["floor_below_neighbours_db"] for shot in shots]
+        # Shot 0 has one neighbour (shot 1), shot 2 likewise; shot 1 is read
+        # against the louder of its two (shot 0), not shot 2
+        assert below[0] == pytest.approx(floors[1] - floors[0], abs=0.02)
+        assert below[1] == pytest.approx(floors[0] - floors[1], abs=0.02)
+        assert below[2] == pytest.approx(floors[1] - floors[2], abs=0.02)
+        assert below[0] < 0 and below[2] < 0
+        json.dumps(answer, allow_nan=False)
+
+    def test_a_hole_in_a_loud_bed_fires_once_on_the_voiced_shot(self):
+        answer = analyze_shots(
+            _cut(
+                [
+                    _bed_shot(-25.0, SHOT_SAMPLES, 1),
+                    _voiced_shot(-52.0, SHOT_SAMPLES, 2),
+                    _bed_shot(-25.0, SHOT_SAMPLES, 3),
+                ]
+            )
+        )
+        drops = _bed_drops(answer)
+        assert len(drops) == 1
+        assert drops[0]["at"]["shot"] == "s1"
+        assert drops[0]["at"]["index"] == 1
+        assert drops[0]["value"] > 20.0
+        assert drops[0]["severity"] == "warn"
+        for command in ("find_loop_bed", "slice_audio", "loop_audio", "mix_audio"):
+            assert command in drops[0]["says"]
+        # The gaps sit at -52, above the -65 dead-air floor: shot_dead_air
+        # never saw this hole, which is why the relative rule exists
+        assert not [f for f in answer["findings"] if f["rule"] == "shot_dead_air"]
+
+    def test_a_quiet_room_throughout_does_not_fire(self):
+        answer = analyze_shots(
+            _cut(
+                [
+                    _bed_shot(-55.0, SHOT_SAMPLES, 1),
+                    _voiced_shot(-55.0, SHOT_SAMPLES, 2),
+                    _bed_shot(-55.0, SHOT_SAMPLES, 3),
+                ]
+            )
+        )
+        assert all(
+            abs(shot["floor_below_neighbours_db"]) < 5.0 for shot in answer["shots"]
+        )
+        assert not _bed_drops(answer)
+
+    def test_a_shot_quiet_throughout_is_skipped(self):
+        # The middle shot's floor sits 30 dB under its neighbours', but the
+        # shot itself is quiet (rms at or below -30): its low floor is its own
+        # level, not a hole in a bed
+        answer = analyze_shots(
+            _cut(
+                [
+                    _bed_shot(-25.0, SHOT_SAMPLES, 1),
+                    _bed_shot(-55.0, SHOT_SAMPLES, 2),
+                    _bed_shot(-25.0, SHOT_SAMPLES, 3),
+                ]
+            )
+        )
+        shot = answer["shots"][1]
+        assert shot["rms_dbfs"] <= -30.0
+        assert shot["floor_below_neighbours_db"] > 20.0
+        assert not _bed_drops(answer)
+
+    def test_a_silent_by_design_shot_is_skipped(self):
+        video = _cut(
+            [
+                _bed_shot(-25.0, SHOT_SAMPLES, 1),
+                _voiced_shot(-52.0, SHOT_SAMPLES, 2),
+                _bed_shot(-25.0, SHOT_SAMPLES, 3),
+            ]
+        )
+        video.shots[1]["silent_by_design"] = True
+        assert not _bed_drops(analyze_shots(video))
+
+
+# ---------------------------------------------------------------------------
 # 1c. Per-shot high_share and noise_floor_dbfs (#1442 stage 1, #1464)
 # ---------------------------------------------------------------------------
 
@@ -351,20 +497,20 @@ class TestNoiseFloor:
 
 
 class TestDeadAirSharesTheWindows:
-    """`_dead_air` reads `_window_levels` now; its answers on the same
+    """`measure_dead_air` reads `window_levels` now; its answers on the same
     signals are pinned here (#1464)."""
 
     def test_dead_air_values_are_unchanged(self):
         video = TestShotDeadAir._shot(gap_dbfs=-80.0)
-        assert _dead_air(video, 0, video.audio.shape[1]) == (1.0, 1.0, -80.0)
+        assert measure_dead_air(video, 0, video.audio.shape[1]) == (1.0, 1.0, -80.0)
         shallow = TestShotDeadAir._shot(gap_dbfs=-58.0)
-        assert _dead_air(shallow, 0, shallow.audio.shape[1]) == (0.0, None, None)
+        assert measure_dead_air(shallow, 0, shallow.audio.shape[1]) == (0.0, None, None)
 
     def test_dead_air_needs_two_windows(self):
         video = _one_shot(make_tone(48000))
-        assert _dead_air(video, 0, 4799) == (None, None, None)
-        assert _dead_air(video, 0, 4800) == (0.0, None, None)
-        assert _dead_air(video, None, None) == (None, None, None)
+        assert measure_dead_air(video, 0, 4799) == (None, None, None)
+        assert measure_dead_air(video, 0, 4800) == (0.0, None, None)
+        assert measure_dead_air(video, None, None) == (None, None, None)
 
     def test_dead_air_digital_silence_has_no_floor(self):
         audio = numpy.concatenate(
@@ -376,11 +522,11 @@ class TestDeadAirSharesTheWindows:
             axis=1,
         )
         video = _one_shot(audio)
-        assert _dead_air(video, 0, audio.shape[1]) == (1.0, 1.0, None)
+        assert measure_dead_air(video, 0, audio.shape[1]) == (1.0, 1.0, None)
 
     def test_both_read_the_same_windows(self):
         video = TestShotDeadAir._shot(gap_dbfs=-80.0)
-        levels, window_samples = _window_levels(video, 0, video.audio.shape[1])
+        levels, window_samples = window_levels(video, 0, video.audio.shape[1])
         assert window_samples == 2400
         assert len(levels) == 60
         assert min(level for level in levels if level is not None) == pytest.approx(
@@ -823,11 +969,15 @@ class TestRealFile:
 
         shots_answer = analyze_shots(str(path))
         assert shots_answer["shots_source"] == "none"
-        assert "shot_level_spread" not in shots_answer["rules_applied"]
+        assert shots_answer["rules_applied"] == ["shot_dead_air"]
         assert shots_answer["rules_skipped"] == [
-            {"rule": "shot_level_spread", "reason": "no shot boundaries"}
+            {"rule": name, "reason": "no shot boundaries"}
+            for name in ("shot_level_spread", "shot_bed_drop")
         ]
-        assert any("no shot boundaries" in w[0].lower() for w in warnings)
+        assert any(
+            "shot_bed_drop, shot_level_spread could not be measured" in w[0]
+            for w in warnings
+        )
 
         json.dumps(seams_answer)
         json.dumps(shots_answer)
@@ -1182,3 +1332,265 @@ class TestMediaFromFrameArray:
 
         with pytest.raises(ValueError, match="video_frames"):
             media_from(object())
+
+
+# ---------------------------------------------------------------------------
+# analyze_held_frames
+# ---------------------------------------------------------------------------
+
+HELD_H, HELD_W = 72, 128
+
+
+def _texture(seed):
+    """A smooth, textured grey field twice the frame size, so a shift of a few
+    pixels moves every thumbnail pixel by well over the 2.0 floor."""
+    rng = numpy.random.default_rng(seed)
+    field = rng.normal(0, 1, (HELD_H * 2, HELD_W * 2))
+    ky = numpy.fft.fftfreq(HELD_H * 2)[:, None]
+    kx = numpy.fft.fftfreq(HELD_W * 2)[None, :]
+    field = numpy.real(
+        numpy.fft.ifft2(numpy.fft.fft2(field) * numpy.exp(-(kx**2 + ky**2) * 300))
+    )
+    return 128 + 50 * (field - field.mean()) / field.std()
+
+
+def moving_grey(frames, seed=0, speed=3):
+    """`frames` grey frames of a texture panning `speed` pixels a frame."""
+    texture = _texture(seed)
+    return numpy.array(
+        [
+            numpy.roll(texture, -i * speed, axis=1)[:HELD_H, :HELD_W]
+            for i in range(frames)
+        ]
+    )
+
+
+def with_repeats(grey, every=4, offset=2):
+    """Frame i repeats frame i-1 for every `every`th frame, as an H3 take at
+    half rate does."""
+    out = grey.copy()
+    for i in range(offset, len(out), every):
+        out[i] = out[i - 1]
+    return out
+
+
+def held_video(grey, noise=0.0, seed=5):
+    grey = numpy.asarray(grey, dtype=float)
+    if noise:
+        grey = grey + numpy.random.default_rng(seed).normal(0, noise, grey.shape)
+    grey = numpy.clip(grey, 0, 255).astype(numpy.uint8)
+    frames = [Image.fromarray(numpy.stack([g] * 3, -1)) for g in grey]
+    return AudioVideo(frames, None, None, fps=24)
+
+
+def write_grey_mp4(path, grey, fps=24):
+    import av
+
+    container = av.open(str(path), "w")
+    video = container.add_stream(
+        "libx264", rate=fps, options={"crf": "8", "preset": "ultrafast"}
+    )
+    video.width, video.height, video.pix_fmt = HELD_W, HELD_H, "yuv420p"
+    for g in numpy.clip(grey, 0, 255).astype(numpy.uint8):
+        frame = av.VideoFrame.from_ndarray(numpy.stack([g] * 3, -1), "rgb24")
+        for packet in video.encode(frame):
+            container.mux(packet)
+    for packet in video.encode():
+        container.mux(packet)
+    container.close()
+
+
+def held_findings(answer):
+    return [f for f in answer["findings"] if f["rule"] == "held_frames"]
+
+
+class TestHeldFrames:
+    def test_repeats_in_moving_content_are_held_and_clustered(self):
+        answer = analyze_held_frames(held_video(with_repeats(moving_grey(96))))
+
+        # one repeat every 4th frame from frame 2: 24 of 96
+        assert answer["held_frames"] == 24
+        assert answer["frames"] == 96
+        assert answer["clusters"]
+        for cluster in answer["clusters"]:
+            assert cluster["start"] <= cluster["end"]
+        assert answer["clusters"][0]["held"] == 24
+        json.dumps(answer)
+
+    def test_a_clip_on_threes_reports_its_holds(self):
+        """8 fps content in a 24 fps file: most neighbours are held, so the
+        cut detector's median is 0 and every new picture looked like a cut."""
+        grey = numpy.repeat(moving_grey(20, speed=20), 3, axis=0)
+        answer = analyze_held_frames(held_video(grey))
+
+        assert answer["frames"] == 60
+        # 40 repeats, less frame 1 and frame 59: an end frame has no moving
+        # neighbour to be held against
+        assert answer["held_frames"] == 38
+
+    def test_a_half_rate_clip_reports_holds_at_head_and_tail(self):
+        grey = numpy.repeat(moving_grey(30, speed=20), 2, axis=0)
+        answer = analyze_held_frames(held_video(grey))
+
+        assert answer["held_frames"] == 30
+
+    def test_a_real_cut_between_two_moving_shots_is_still_excused(self):
+        from dw.tasks.assess import media_from
+        from dw.tasks.held_frames import held_measure
+
+        second = moving_grey(30, seed=1, speed=1)
+        grey = numpy.concatenate([moving_grey(30, speed=1), second[:1], second])
+        _d, held, cuts = held_measure(media_from(held_video(grey)))
+
+        assert 30 in cuts
+        assert 31 not in held  # the cut's own repeat
+
+    def test_clusters_without_a_frame_rate_are_in_frames_only(self):
+        """No fps, no seconds: a time at an assumed 24 fps is a wrong time."""
+        grey = with_repeats(moving_grey(96))
+        frames = [
+            Image.fromarray(numpy.stack([g] * 3, -1)) for g in grey.astype("uint8")
+        ]
+        bare = analyze_held_frames(AudioVideo(frames, None, None, fps=None))
+        timed = analyze_held_frames(AudioVideo(frames, None, None, fps=12))
+
+        assert bare["held_frames"] == timed["held_frames"] == 24
+        cluster = bare["clusters"][0]
+        assert (cluster["first_frame"], cluster["last_frame"]) == (2, 94)
+        assert "start" not in cluster and "end" not in cluster
+        assert [f["at"] for f in held_findings(bare)] == [{"file": True}]
+        assert timed["clusters"][0]["start"] == round(2 / 12, 3)
+        assert timed["clusters"][0]["first_frame"] == 2
+
+    def test_a_cut_between_two_quiet_shots_stands(self):
+        """Two near-still shots (an animatic, a locked-off take): no neighbour
+        moved, so there is nothing to hold the cut against, and it stands. Its
+        neighbours are the cut's own, not holds for a refill to morph across."""
+        from dw.tasks.assess import frames_media
+        from dw.tasks.held_frames import held_measure
+
+        rng = numpy.random.default_rng(0)
+        first = rng.integers(0, 255, (64, 64, 3), dtype=numpy.uint8)
+        second = rng.integers(0, 255, (64, 64, 3), dtype=numpy.uint8)
+        frames = []
+        for i in range(24):
+            frame = (first if i < 12 else second).copy()
+            frame[i % 64, :8] = 255 - frame[i % 64, :8]  # one row changes
+            frames.append(frame)
+        _d, held, cuts = held_measure(frames_media(numpy.stack(frames)))
+
+        assert cuts == [12]
+        assert held == []
+
+    def test_a_count_at_the_threshold_raises_a_file_and_cluster_finding(self):
+        answer = analyze_held_frames(held_video(with_repeats(moving_grey(96))))
+
+        assert "held_frames" in answer["rules_applied"]
+        findings = held_findings(answer)
+        file_level = [f for f in findings if f["at"] == {"file": True}]
+        assert len(file_level) == 1
+        assert file_level[0]["severity"] == "warn"
+        assert file_level[0]["value"] == 24
+        per_cluster = [f for f in findings if f["at"] != {"file": True}]
+        assert len(per_cluster) == len(answer["clusters"])
+        for finding in per_cluster:
+            assert isinstance(finding["at"], float)
+            start, end = finding["range"]
+            assert start <= finding["at"] <= end
+
+    def test_exactly_thirteen_holds_still_warns(self):
+        answer = analyze_held_frames(held_video(with_repeats(moving_grey(96))[:52]))
+
+        assert answer["held_frames"] == 13
+        assert held_findings(answer)
+
+    def test_a_count_below_the_threshold_raises_nothing(self):
+        answer = analyze_held_frames(held_video(with_repeats(moving_grey(96))[:48]))
+
+        assert answer["held_frames"] == 12
+        assert answer["clusters"]
+        assert held_findings(answer) == []
+        assert "held_frames" in answer["rules_applied"]
+
+    def test_a_clean_moving_take_holds_nothing(self):
+        answer = analyze_held_frames(held_video(moving_grey(96)))
+
+        assert answer["held_frames"] == 0
+        assert answer["held_ratio"] == 0.0
+        assert answer["clusters"] == []
+        assert held_findings(answer) == []
+
+    def test_a_static_shot_holds_nothing(self):
+        grey = numpy.repeat(moving_grey(1), 96, axis=0)
+        answer = analyze_held_frames(held_video(grey))
+
+        assert answer["held_frames"] == 0
+        assert held_findings(answer) == []
+
+    def test_a_hard_cut_is_not_a_hold(self):
+        # two low-contrast moving shots, one dark and one bright: a cut the
+        # detector sees (grey frames share a hue histogram, so the change
+        # itself must be large)
+        dark = 0.4 * moving_grey(48, seed=0) - 12.8
+        bright = 0.4 * moving_grey(48, seed=9) + 130
+        grey = numpy.concatenate([dark, bright])
+        # the incoming frame is followed by a near-identical one: without the
+        # cut guard frame 49 reads as a hold
+        grey[49] = grey[48]
+        video = held_video(grey)
+
+        from dw.tasks.assess import media_from
+        from dw.tasks.held_frames import _frame_deltas, _held_frames
+
+        unguarded = _held_frames(_frame_deltas(media_from(video).thumbs), {0})
+        assert unguarded == [49]
+
+        answer = analyze_held_frames(video)
+        assert answer["held_frames"] == 0
+        assert held_findings(answer) == []
+
+    def test_codec_style_noise_does_not_hide_the_repeats(self):
+        grey = with_repeats(moving_grey(96))
+        answer = analyze_held_frames(held_video(grey, noise=0.7))
+
+        assert answer["held_frames"] == 24
+
+    def test_noise_alone_on_a_clean_take_finds_none(self):
+        answer = analyze_held_frames(held_video(moving_grey(96), noise=0.7))
+
+        assert answer["held_frames"] == 0
+        assert held_findings(answer) == []
+
+    def test_detail_adds_a_bounded_series(self):
+        from dw.tasks.held_frames import HELD_SERIES_POINTS
+
+        grey = with_repeats(moving_grey(1000))
+        plain = analyze_held_frames(held_video(grey))
+        detailed = analyze_held_frames(held_video(grey), detail=True)
+
+        assert "series" not in plain
+        assert 0 < len(detailed["series"]) <= HELD_SERIES_POINTS
+        assert set(detailed["series"][0]) == {"frame", "d"}
+        # the smallest d of each stretch is kept, so holds stay visible
+        assert min(point["d"] for point in detailed["series"]) < 1.0
+
+    def test_held_ratio_is_held_over_frames(self):
+        answer = analyze_held_frames(held_video(with_repeats(moving_grey(96))))
+
+        assert answer["held_ratio"] == answer["held_frames"] / answer["frames"]
+        assert answer["held_ratio"] == 0.25
+
+    def test_a_real_mp4_with_repeats_is_read_through_the_file_path(self, tmp_path):
+        held = tmp_path / "held.mp4"
+        clean = tmp_path / "clean.mp4"
+        grey = moving_grey(96)
+        write_grey_mp4(held, with_repeats(grey))
+        write_grey_mp4(clean, grey)
+
+        answer = analyze_held_frames(str(held))
+        assert answer["frames"] == 96
+        assert answer["held_frames"] == 24
+        assert answer["clusters"]
+        assert held_findings(answer)
+
+        assert analyze_held_frames(str(clean))["held_frames"] == 0

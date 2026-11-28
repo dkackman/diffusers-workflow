@@ -13,6 +13,8 @@ says not to run it without one: a short prompt gives a generic picture.
 
 ## Before anything
 
+This skill is written for dw `0.23.0-alpha.4`; `get_server_info`'s `plugin` says whether that is current.
+
 1. `get_server_info`: the device. The templates place every component on
    `cuda`. Apple Silicon is unmeasured (the same 19 GB of weights in unified
    memory, plus activations); on `mps` say so before spending, and
@@ -109,6 +111,8 @@ The upsampler writes English only.
 A shot size, camera move or look in film words: the `cinematography`
 skill's Klein table. A still has no move; it becomes framing.
 
+Starting from a result rather than a template: `references/intents.md`.
+
 ## Run and judge
 
 1. `validate_workflow` first - free, and catches an off-grid size.
@@ -153,5 +157,4 @@ What goes wrong, and where to look:
 
 The flux-3-image-klein and flux-3-image-klein-pup model cards (Hugging Face),
 BFL's flux-3-image-klein GitHub repository (commit bbfe317d), docs.bfl.ml,
-and `diffusers.modular_pipelines.flux3`. Read 2026-10-15; audit
-`docs/proposals/audits/2026-10-15-flux-3-klein-audit.md`.
+and `diffusers.modular_pipelines.flux3`. Read 2026-10-15.

@@ -1,16 +1,18 @@
 <script lang="ts">
   import Suggest from '../ui/Suggest.svelte'
+  import { SvelteMap } from 'svelte/reactivity'
   import { PROMPT, reference } from '../references'
   import { Plus, Trash2 } from '@lucide/svelte'
   import ExpandingText from './ExpandingText.svelte'
-  import MediaArgumentInput from './MediaArgumentInput.svelte'
+  import ReferenceField from '../ui/ReferenceField.svelte'
+  import type { FieldKind } from '../referenceField'
   import {
     classDescription,
-    coerce,
     displayValue,
     isReference,
     widgetFor,
   } from '../editor'
+  import { addedArgument, commitArgument, keepsNull } from './commit'
   import {
     mediaKindFor,
     mediaLocation,
@@ -19,9 +21,11 @@
   import { promptLibrary } from '../promptlib.svelte'
   import { promptTooltip } from '../prompts'
   import { referenceCompletions } from '../refcomplete.svelte'
-  import BrowseButton from '../assets/BrowseButton.svelte'
   import ClampedText from '../ui/ClampedText.svelte'
-  import type { PipelineDescription } from '../types'
+  import { latestOnly } from '../latest'
+  import { sleep } from '../poll'
+  import type { PipelineDescription, StepArguments } from '../types'
+  import { resource } from '../resource.svelte'
 
   let {
     args = $bindable(),
@@ -29,12 +33,16 @@
     target = 'call',
     hide = [],
     suggestions = [],
+    earlier = () => [],
   }: {
-    args: Record<string, unknown>
+    // Absent on a step that sets none; the first one added creates it
+    args?: StepArguments
     componentType: string
     target?: 'call' | 'init' | 'load' | 'task'
     hide?: string[]
     suggestions?: readonly string[]
+    // The earlier steps' results a media argument of `kind` can take
+    earlier?: (kind?: FieldKind) => string[]
   } = $props()
 
   // Element ids are per instance: two steps both taking 'prompt' would
@@ -42,37 +50,92 @@
   // wrong step's field
   const uid = $props.id()
 
-  let description = $state<PipelineDescription | null>(null)
   let showAll = $state(false)
 
   // Debounced: the class name arrives keystroke by keystroke, and every
-  // prefix would otherwise fire (and cache) a doomed lookup
-  $effect(() => {
-    description = null
-    if (!componentType) return
-    const wanted = componentType
-    const timer = setTimeout(() => {
-      classDescription(wanted, target).then((d) => {
-        if (wanted === componentType) description = d
-      })
-    }, 300)
-    return () => clearTimeout(timer)
-  })
+  // prefix would otherwise fire (and cache) a doomed lookup. A class's
+  // description never changes while the server runs, so it watches nothing
+  const typing = latestOnly()
+  const lookup = resource(
+    async () => {
+      const [wanted, kind] = [componentType, target]
+      const current = typing()
+      if (!wanted) return null
+      await sleep(300)
+      if (!current()) return null
+      const found = await classDescription(wanted, kind)
+      if (found && current()) recommit(found)
+      return found
+    },
+    { watch: [] },
+  )
+  const description = $derived(
+    lookup.status === 'ready' ? (lookup.data ?? null) : null,
+  )
 
   const parameters = $derived(
     new Map((description?.parameters ?? []).map((p) => [p.name, p])),
   )
   const unused = $derived(
     (description?.parameters ?? []).filter(
-      (p) => !(p.name in args) && !hide.includes(p.name),
+      (p) => !(p.name in (args ?? {})) && !hide.includes(p.name),
     ),
   )
   const shownKeys = $derived(
-    Object.keys(args).filter((key) => !hide.includes(key)),
+    Object.keys(args ?? {}).filter((key) => !hide.includes(key)),
   )
 
+  /** Writes on the person's edit only: a mount that wrote an empty object
+   * would mark the document unsaved */
+  function write(key: string, value: unknown) {
+    if (args) args[key] = value
+    else args = { [key]: value }
+  }
+
   function update(key: string, raw: string) {
-    args[key] = coerce(widgetFor(parameters.get(key), args[key]), raw)
+    const previous = args?.[key]
+    write(key, commitArgument(parameters.get(key), raw, previous, key))
+    if (!description) holdEarly(key, raw, previous)
+  }
+
+  // Edits typed before the signature arrived, committed again by the lookup
+  // once it does (#1708). Each holds the arguments object, so it still lands
+  // if the editor has closed
+  type Early = {
+    held: StepArguments
+    raw: string
+    written: unknown
+    original: unknown
+  }
+  const early = new SvelteMap<string, Early>()
+
+  function holdEarly(key: string, raw: string, previous: unknown) {
+    const held = args!
+    // a second edit of early text still answers to the value first replaced
+    const prior = early.get(key)
+    const original =
+      prior && prior.written === previous ? prior.original : previous
+    early.set(key, { held, raw, written: held[key], original })
+  }
+
+  /** A value changed since its edit is left alone */
+  function recommit(found: PipelineDescription) {
+    for (const [key, { held, raw, written, original }] of early) {
+      const parameter = found.parameters.find((p) => p.name === key)
+      if (parameter && held[key] === written) {
+        held[key] = commitArgument(parameter, raw, original, key)
+      }
+    }
+    early.clear()
+  }
+
+  /** A ReferenceField's commit: a media argument holds a location, anything
+   * else showing there is a reference being replaced */
+  function updateReference(key: string, raw: string, media: boolean) {
+    const previous = args?.[key]
+    if (media && !keepsNull(raw, previous)) {
+      write(key, withMediaLocation(previous, raw))
+    } else update(key, raw)
   }
 
   // Free-form additions belong wherever the schema is open-ended: the
@@ -82,42 +145,44 @@
 
   function addCustom() {
     const name = customName.trim()
-    if (!name || name in args) return
-    args[name] = parameters.get(name)?.default ?? ''
+    if (!name || name in (args ?? {})) return
+    write(name, addedArgument(name, parameters.get(name)))
     customName = ''
   }
 
   function remove(key: string) {
-    delete args[key]
+    if (args) delete args[key]
   }
 </script>
 
 <div class="args">
   {#each shownKeys as key (key)}
     {@const parameter = parameters.get(key)}
-    {@const widget = widgetFor(parameter, args[key])}
-    {@const mediaKind =
-      !isReference(args[key]) && !Array.isArray(args[key])
-        ? mediaKindFor(parameter, key)
-        : null}
-    <div class="row">
+    {@const widget = widgetFor(parameter, args?.[key])}
+    {@const mediaKind = Array.isArray(args?.[key])
+      ? null
+      : mediaKindFor(parameter, key)}
+    <div class="formgrid withaction top row">
       <label for={`${uid}-${key}`} title={parameter?.description ?? ''}>
         {key}{#if parameter?.required}<span class="req">*</span>{/if}
       </label>
       <div class="field">
-        {#if mediaKind}
-          <MediaArgumentInput
+        {#if mediaKind || isReference(args?.[key])}
+          <ReferenceField
             id={`${uid}-${key}`}
-            location={mediaLocation(args[key])}
-            kind={mediaKind}
+            value={mediaLocation(args?.[key])}
+            kind={mediaKind ?? undefined}
+            earlier={earlier(mediaKind ?? undefined)}
+            {suggestions}
+            title={promptTooltip(args?.[key], promptLibrary.texts)}
             onchange={(location) => {
-              args[key] = withMediaLocation(args[key], location)
+              updateReference(key, location, !!mediaKind)
             }}
           />
-        {:else if widget === 'boolean' && !isReference(args[key])}
+        {:else if widget === 'boolean'}
           <select
             id={`${uid}-${key}`}
-            value={String(args[key])}
+            value={String(args?.[key])}
             onchange={(e) => update(key, e.currentTarget.value)}
           >
             <option value="true">true</option>
@@ -128,38 +193,30 @@
             id={`${uid}-${key}`}
             spellcheck="false"
             rows="3"
-            value={displayValue(args[key], true)}
+            value={displayValue(args?.[key], true)}
             onchange={(e) => update(key, e.currentTarget.value)}></textarea>
         {:else if widget === 'textarea'}
-          <!-- A reference is never a textarea: widgetFor routes it to the
-               input branch below, which carries the suggestions and tooltip.
-               Prose fields collapse to one line until asked to be a
+          <!-- Prose fields collapse to one line until asked to be a
                document; the picker can swap in a stored prompt. -->
           <ExpandingText
             id={`${uid}-${key}`}
-            value={displayValue(args[key])}
+            value={displayValue(args?.[key])}
             alwaysExpandable
+            title={promptTooltip(args?.[key], promptLibrary.texts)}
             onchange={(raw) => update(key, raw)}
             onpromptpick={(name) => {
-              args[key] = reference(PROMPT, name)
+              write(key, reference(PROMPT, name))
             }}
           />
         {:else}
-          <div class="withbrowse">
-            <Suggest
-              id={`${uid}-${key}`}
-              class={isReference(args[key]) ? 'ref' : ''}
-              {suggestions}
-              complete={(text) => referenceCompletions(text)}
-              title={promptTooltip(args[key], promptLibrary.texts)}
-              value={displayValue(args[key])}
-              onchange={(value) => update(key, value)}
-            />
-            <BrowseButton
-              value={args[key]}
-              onpick={(value) => update(key, value)}
-            />
-          </div>
+          <Suggest
+            id={`${uid}-${key}`}
+            {suggestions}
+            complete={(text) => referenceCompletions(text)}
+            title={promptTooltip(args?.[key], promptLibrary.texts)}
+            value={displayValue(args?.[key])}
+            onchange={(value) => update(key, value)}
+          />
         {/if}
         {#if parameter?.description}
           <div class="hint muted">
@@ -193,7 +250,7 @@
             <button
               class="quiet icon"
               onclick={() => {
-                args[parameter.name] = parameter.default ?? ''
+                write(parameter.name, addedArgument(parameter.name, parameter))
               }}
               title={`add ${parameter.name}`}
               aria-label={`add ${parameter.name}`}
@@ -242,55 +299,20 @@
 </div>
 
 <style>
-  /* A value field, and beside it the asset browser when it holds asset: */
-  .withbrowse {
-    display: flex;
-    gap: var(--space-1);
-    align-items: center;
-  }
-  .withbrowse > :global(input) {
-    flex: 1;
-    min-width: 0;
-  }
   .args {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
   }
-  .row {
-    display: grid;
-    grid-template-columns: 170px minmax(0, 1fr) auto;
-    gap: 0.7rem;
-    align-items: start;
-  }
-  /* The 170px label track plus an input's intrinsic width needs ~400px;
-     under that the label takes its own line above the field */
-  @container (max-width: 400px) {
-    .row {
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 0.2rem 0.5rem;
-    }
-    .row > label {
-      grid-column: 1 / -1;
-      padding-top: 0;
-    }
-  }
   .row.add {
     grid-template-columns: 1fr auto;
     max-width: 340px;
-  }
-  label {
-    padding-top: 0.42rem;
-    font-weight: 600;
-    color: var(--muted);
-    overflow-wrap: anywhere;
   }
   .req {
     color: var(--warn);
     margin-left: 2px;
   }
   .hint {
-    font-size: 0.75rem;
     margin-top: 0.15rem;
     max-width: 60ch;
   }

@@ -37,6 +37,8 @@ One `set_request` call, `revision=0`:
 | a cast sheet (portrait, voice) | `cast-<name>` | `prompt:<project>/<name>` |
 | the score or bed | `score` | the score's saved caption |
 | the cut | `cut` | none; `depends_on` every shot |
+| a shot's check | `check-NN` | `templates/check-script` (or `check-narration`, `face-drift-check`) on shot `NN`; `depends_on: ["shot-NN"]`, `estimate_minutes` from its plan |
+| the export | `export` | the packaging workflow; `depends_on: ["cut"]` |
 
 Each item carries `key`, `title`, `workflow` (the template it runs, such as
 `templates/minimax/dialogue-short`), `arguments` (what the run passes, each
@@ -57,6 +59,29 @@ with its `note` as before. A rerun (`rerun_job`) keeps the link by itself.
 `attempts` (job, status, note, minutes), its `result` and the request's
 `spent_minutes` and `remaining_minutes`. Quote what is left from
 `remaining_minutes` when the user asks.
+
+Link a check to its own `check-NN` item, never to the shot it checks, and an
+export to `export`, never to `cut`. Every succeeded job linked to an item is
+a take of it, and with nothing accepted the latest one is the item's
+`result`: a check linked to `shot-NN` becomes the shot's result and raises a
+false `choose`. After a new take of `shot-NN`, rerun `check-NN`: its result
+is still the check of the old take. If the plan has no check or export item
+yet, add it with `set_request` first (see "Changing the plan"): the server
+refuses a link to an item that does not exist (`has no item 'export'`).
+
+An item reading `revised` had its plan (workflow or arguments, see
+`revised_because`) change after its take. Its `result` is still the old take.
+Run a new take, or re-accept the old one with `accepted` in `set_request` to
+keep it (the old take stays the result). Send the `accepted` in a write *after*
+the one that edited the plan: one sent in the same write is not recorded (the
+reply's `warnings` says so). A revised item is `ready` again and
+counts in `remaining_minutes`. Do not animate dependents from a revised
+item's result: they are not ready until it reads `done`.
+
+If you edit a saved prompt with `save_prompt`, items whose arguments use it
+(`prompt:<name>`) go `revised` with `prompt:<name>` in `revised_because`. Re-run
+them, or re-accept the old take if the edit does not matter. Saving the same
+text, or changing only the description or tags, revises nothing.
 
 ## Hold items for the user's review
 
@@ -115,14 +140,18 @@ a user's `notes` are kept whether you send them back or leave them out. A
 `stale_revision` refusal means someone wrote since your read: read again,
 merge, write.
 
-With nothing accepted, an item's result is its latest succeeded job.
+With nothing accepted, an item's result is its latest succeeded job, so link
+only takes of that item to it.
 
 ## Before a revision pass
 
 `get_request("<request>")` first, and read each item's `notes` and
 their `at`: they are what the user typed on the request page, job page or
 gallery, and they are the brief for that item's next attempt, beside the beat
-review. A note's `refs` say which take (`attempt`, `job`) and file (`output`,
+review. Your own past rejections are on the takes, not in these notes:
+`get_job` each of the item's `attempts[].job` and read the `rejected:` lines
+in its `note` (`beat-review.md`; `attempts[].note` is only the note the take
+was submitted with). A note's `refs` say which take (`attempt`, `job`) and file (`output`,
 `kind`) it is about; one with only an item is about a shot not yet rendered,
 and the request's own notes may name several items. A note newer than the
 agent's last `set_request` is not yet answered.
@@ -140,7 +169,8 @@ look), it is about more than the item it was written on: say in the `why`
 which other items it affects, and carry it over to them in the same plan
 write unless that would change what is already accepted; then ask in chat
 before rendering them. Finish with a `set_request`
-whose `why` says what you did - the user watches the request page, not this
+whose `why` names the note id you answer and says what you did
+(`n3: rerolled shot3 as take 3`) - the user watches the request page, not this
 session, and that write is what marks the note answered. A
 `kind="notes_waiting"` event lists notes from before the session: say what
 is waiting and confirm before spending on them. A `kind="review_due"` event
@@ -156,6 +186,9 @@ it alone.
 
 A shot added, split or cut changes the shot document first, then the
 request: `set_request` with the new item list and a `why`. An item with jobs
-that is left out is kept as `dropped`; one with none is removed. Close the
-request with `state="done"` once the cut is delivered, or `"abandoned"` when
-the user drops the ask.
+that is left out is kept as `dropped`; one with none is removed. Only the
+user closes a request: once the cut is delivered, propose it with
+`set_request(propose_close={"state": "done", "reason": ...})`, or
+`"abandoned"` when the user drops the ask. The user accepts it by closing
+the request, or declines it; after a decline, don't propose again unless the
+plan or its takes changed.

@@ -1,18 +1,20 @@
 """The server's own routes: what diffusers and the engine offer (pipelines,
 tasks, classes, the workflow schema, the guides), the model cache and its
-downloads, the diffusers updater, memory, health, and how this server is
-reachable.
+downloads, the diffusers updater, memory, health, how this server is
+reachable, and the preferences store (below).
 
 State comes from `request.app.state`, never a closure: `downloads` and
 `updater` are per app, so two apps in one process keep their own.
 """
 
+import json
 import logging
 from contextlib import contextmanager
-from typing import Optional
+from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
+from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel, Field
 
 from ..api_models import (
@@ -21,6 +23,7 @@ from ..api_models import (
     PipelineNames,
     TaskList,
     DiffusersStatus,
+    DwUpdateState,
     DiskCacheCleared,
     DiskCacheEntryDeleted,
     DiskCacheList,
@@ -33,7 +36,7 @@ from ..api_models import (
     ModelDownloads,
     ServerInfo,
 )
-from ... import disk_caches, model_use
+from ... import disk_caches, model_use, preferences
 from ...hub_cache import delete_model, scan_models
 from ...introspection import (
     describe_class,
@@ -43,20 +46,37 @@ from ...introspection import (
     list_pipelines,
     list_tasks,
 )
+from ...log_setup import log_storage_stats
+from ...preference_usage import preference_users
 from ...schema import SchemaSectionError, load_schema, schema_section
 from ...security import InvalidInputError, validate_commit_hash
+from ... import __version__
 from ...trust import workflows_are_trusted
+from ...workflow import workflow_from_definition
 from ...workspace import Workspace
 from .. import guides
-from ..deps import selected_workspace
+from .. import updater as updater_module
+from ..api_models_library import (
+    DefaultTierSet,
+    DefaultTierWrite,
+    PreferenceCheck,
+    PreferenceCheckRequest,
+    PreferenceReset,
+    PreferenceSet,
+    PreferencesRead,
+)
+from ..changes import MODELS, NO_CHANGE, WORKFLOWS, ChangeRoute, writes
+from ..deps import internal_error, selected_workspace, sources_for
+from ..preconditions import check_if_match, content_etag_of
 from ..guides import GuideError
 from ..jobs import JobsActive, WorkerBusy
 from ..netinfo import local_addresses
+from ..self_update import install_command, latest_version
 from ..sysinfo import runtime_info
 
 logger = logging.getLogger("dw")
 
-router = APIRouter()
+router = APIRouter(route_class=ChangeRoute)
 
 # Where the MCP endpoint is mounted when --mcp is given (see `_mount_mcp`
 # in dw/server/app.py) - the Server page quotes it in the command it tells you to
@@ -203,6 +223,7 @@ class DownloadRequest(BaseModel):
     response_model=ModelDownload,
     response_model_exclude_unset=True,
 )
+@writes(MODELS)
 def start_download(request: Request, body: DownloadRequest):
     """Start a background snapshot download into the hub cache."""
     state = request.app.state
@@ -227,6 +248,7 @@ def list_downloads(request: Request):
     response_model=ModelDownload,
     response_model_exclude_unset=True,
 )
+@writes(MODELS)
 def cancel_download(request: Request, download_id: str):
     """Request cancellation; `cancel_requested` shows until it is terminal.
     Partial files stay in the cache and resume on a retry."""
@@ -240,6 +262,7 @@ def cancel_download(request: Request, download_id: str):
 @router.delete(
     "/api/models", response_model=ModelDeleted, response_model_exclude_unset=True
 )
+@writes(MODELS)
 def delete_cached_model(request: Request, repo: str):
     """Delete every cached revision of one repo from the hub cache.
 
@@ -286,6 +309,7 @@ def list_caches():
     response_model=DiskCacheCleared,
     response_model_exclude_unset=True,
 )
+@writes(MODELS)
 def clear_cache(request: Request, name: str):
     """Empty one cache's root, keeping the root and its marker. Refused
     while anything may be writing into it (`_hold_writers_off`)."""
@@ -306,6 +330,7 @@ def clear_cache(request: Request, name: str):
     response_model=DiskCacheEntryDeleted,
     response_model_exclude_unset=True,
 )
+@writes(MODELS)
 def delete_cache_entry(request: Request, name: str, entry: str):
     """Delete one entry of a cache that has entries (quantized). The id is
     checked to be 64 hex before any path is built from it."""
@@ -392,6 +417,7 @@ class UpdateDiffusersRequest(BaseModel):
     response_model=DiffusersStatus,
     response_model_exclude_unset=True,
 )
+@writes(MODELS)
 def update_diffusers(
     request: Request, body: UpdateDiffusersRequest = UpdateDiffusersRequest()
 ):
@@ -416,6 +442,18 @@ def update_diffusers(
             commit = validate_commit_hash(body.commit)
         except InvalidInputError as e:
             raise HTTPException(status_code=400, detail=str(e))
+        if len(commit) == 40:
+            # The archive path matches lowercase only; git takes either
+            commit = commit.lower()
+        elif not updater_module.git_usable():
+            # Without git pip installs a GitHub archive, which names a full
+            # hash: refuse here rather than 202 and fail in the worker thread
+            raise HTTPException(
+                status_code=400,
+                detail="git is not usable on this server, so diffusers "
+                "installs from a GitHub archive, which needs the full "
+                "40-character commit hash, not a short one",
+            )
     if manager.is_busy():
         raise HTTPException(
             status_code=409,
@@ -428,6 +466,12 @@ def update_diffusers(
             detail="A model download is in progress - replacing package "
             "files while it runs could corrupt the download",
         )
+    if state.dw_updater.status()["status"] == "running":
+        raise HTTPException(
+            status_code=409,
+            detail="A dw update is running - two pip runs in one "
+            "environment could corrupt it",
+        )
     try:
         return state.updater.start(
             on_success=manager.restart_worker_if_idle,
@@ -436,6 +480,82 @@ def update_diffusers(
         )
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
+
+
+# ------------------------------------------------------------ dw update
+
+
+def _is_newer(latest, installed):
+    """PEP 440: is `latest` a newer release than `installed`? None when
+    `latest` is unknown or either string isn't a version."""
+    if latest is None:
+        return None
+    try:
+        return Version(latest) > Version(installed)
+    except InvalidVersion:
+        return None
+
+
+def _dw_state(request):
+    state = request.app.state
+    latest = latest_version()
+    return {
+        "version": __version__,
+        "latest": latest,
+        "newer": _is_newer(latest, __version__),
+        "managed": bool(state.managed),
+        "command": install_command(),
+        **state.dw_updater.status(),
+    }
+
+
+@router.get("/api/system/dw", response_model=DwUpdateState)
+def dw_state(request: Request):
+    """The installed dw version, the newest release, whether this server can
+    update itself, and the state of any update."""
+    return _dw_state(request)
+
+
+@router.post("/api/system/dw/update", status_code=202, response_model=DwUpdateState)
+@writes(MODELS)
+def update_dw(request: Request):
+    """Update dw in the background on an installed copy, then restart the
+    server through its service manager.
+
+    Refused on an unmanaged server (its `command` is the way), and while a
+    job is running or queued or a download is active: pip replacing package
+    files under a loaded pipeline is the diffusers update's hazard, and the
+    restart that follows would end the job."""
+    state = request.app.state
+    if not state.managed:
+        raise HTTPException(
+            status_code=409,
+            detail="This server is not managed by a service, so it cannot "
+            f"restart itself - update it by running: {install_command()}",
+        )
+    if state.job_manager.is_busy():
+        raise HTTPException(
+            status_code=409,
+            detail="A job is running or queued - updating dw would restart "
+            "the server underneath it",
+        )
+    if state.downloads.is_active():
+        raise HTTPException(
+            status_code=409,
+            detail="A model download is in progress - the restart that "
+            "follows the update would cut it off",
+        )
+    if state.updater.status()["status"] == "running":
+        raise HTTPException(
+            status_code=409,
+            detail="A diffusers update is running - two pip runs in one "
+            "environment could corrupt it",
+        )
+    try:
+        state.dw_updater.start()
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    return _dw_state(request)
 
 
 # --------------------------------------------------------- memory/health
@@ -466,6 +586,7 @@ def memory(request: Request, device: Optional[str] = DEVICE_QUERY):
 @router.post(
     "/api/memory/clear", response_model=MemoryCleared, response_model_exclude_unset=True
 )
+@NO_CHANGE("memory is live state on the status poll")
 def clear_memory(request: Request, device: Optional[str] = DEVICE_QUERY):
     """Drop every loaded pipeline and the step cache on each idle card -
     `device`'s alone when named - freeing VRAM/RAM without waiting for
@@ -588,4 +709,338 @@ def server_info(request: Request, ws: Workspace = Depends(selected_workspace)):
             "outputs": ws.outputs,
             "prompts": ws.prompts,
         },
+        # What the history and the log take on disk (#1457). Read-only, and
+        # never a failure of this route: an unreadable figure is null
+        "storage": _storage(request.app.state),
     }
+
+
+def _storage(state):
+    history = getattr(getattr(state, "job_manager", None), "history", None)
+    job_history = None
+    if history is not None:
+        try:
+            job_history = history.storage_stats()
+        except Exception:
+            logger.debug("Could not read job-history storage", exc_info=True)
+    try:
+        logs = log_storage_stats()
+    except Exception:
+        logger.debug("Could not read log storage", exc_info=True)
+        logs = None
+    return {"job_history": job_history, "logs": logs}
+
+
+# --- The preferences store over HTTP: GET, PUT and DELETE /api/preferences.
+#
+# The store is `dw/preferences.py`'s: the shipped ladders, with this server's
+# overlay (the settings directory's preferences.json) replacing whole keys.
+# These routes are the overlay's only writer. A PUT is refused with 422 when
+# its ladder is the wrong shape, names a workflow the catalog does not hold,
+# or gives a target arguments its workflow refuses; whether a target fits
+# this host is not a refusal here - that is validate's, which names every skip.
+# `If-Match` is opt-in, as on the note routes, and a stale one is a 412.
+#
+# Resolutions answered here use the host's device and smallest card, without
+# the gated-access and download probe admission adds, so a read makes no Hub
+# calls. The exception is the full read (`resolve=true&full=true`, the
+# Preferences page's): it resolves as admission does, probe included - a
+# probe that fails is logged and skips nothing - and adds which catalog
+# workflows use each key and the key's shipped contract. PUT and DELETE
+# answer as the plain resolve does. A job already queued keeps the target
+# admission pinned into it.
+
+# A stale If-Match: 412 Precondition Failed (the note routes predate this and
+# answer 409)
+STALE = 412
+
+# The inline workflow targets are opened from: no steps of its own, only a
+# place in the workspace for resolve_sub_workflow_reference to search from
+_OPENER = {
+    "id": "preferences",
+    "steps": [
+        {
+            "name": "noop",
+            "pipeline": {"configuration": {}},
+        }
+    ],
+}
+
+
+def _key_bytes(store, key):
+    ladders = store.get("preferences") or {}
+    if key not in ladders:
+        return b"null"
+    return json.dumps(
+        {"source": store["sources"].get(key), "ladder": ladders[key]},
+        sort_keys=True,
+    ).encode("utf-8")
+
+
+def _key_etag(store, key):
+    return content_etag_of(_key_bytes(store, key))
+
+
+def _tier_etag(store):
+    return content_etag_of(store["default_tier"].encode("utf-8"))
+
+
+def _host(request):
+    host = preferences.default_host()
+    manager = getattr(request.app.state, "job_manager", None)
+    smallest = getattr(manager, "smallest_card_gb", None)
+    if callable(smallest):
+        try:
+            card = smallest()
+        except Exception:  # noqa: BLE001 - the host's own figure stands
+            card = None
+        if card:
+            host.smallest_card_gb = card
+    return host
+
+
+def _full_host(request):
+    """`_host`, with the gated-access and download probe admission adds
+    (dw/server/admission.py)."""
+    host = _host(request)
+    host.gate_check = preferences.downloads_gate_check()
+    return host
+
+
+def _opener(ws: Workspace):
+    """`open_target(name)` the way a workflow in `ws` opens a preference
+    target, opening each name once."""
+    workflow = workflow_from_definition(
+        json.loads(json.dumps(_OPENER)), ws.outputs, None, ws.workflows
+    )
+    return workflow._open_preference_target
+
+
+def _entry(request, ws, store, key, resolve, full=None):
+    """One key's answer. `full`, the full read's per-request facts
+    ({"host", "used_by"}), resolves on its host and adds `used_by` and the
+    shipped `contract`."""
+    entry = {
+        "source": store["sources"][key],
+        "etag": _key_etag(store, key),
+        "ladder": store["preferences"][key],
+    }
+    if resolve:
+        host = full["host"] if full else _host(request)
+        entry["resolutions"] = preferences.resolutions(key, store, host, _opener(ws))
+    if resolve and full:
+        entry["used_by"] = full["used_by"].get(key, [])
+        contract = (store.get("contracts") or {}).get(key)
+        if isinstance(contract, dict):
+            entry["contract"] = {
+                "required": list(contract.get("required") or []),
+                "optional": list(contract.get("optional") or []),
+            }
+    return entry
+
+
+def _unknown(store, key):
+    known = ", ".join(sorted(store.get("preferences") or {})) or "<none>"
+    return HTTPException(
+        status_code=404,
+        detail=f"Unknown preference '{key}'; known keys: {known}",
+    )
+
+
+def _key_expectation(request, key):
+    if request.headers.get("if-match") is None:
+        return None
+    label = f"Preference '{key}'"
+    return lambda store: check_if_match(
+        request, _key_bytes(store, key), label, status_code=STALE
+    )
+
+
+def _checked_key(key):
+    try:
+        return preferences.check_key(key)
+    except preferences.PreferenceError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@router.get(
+    "/api/preferences",
+    response_model=PreferencesRead,
+    response_model_exclude_unset=True,
+)
+def get_preferences(
+    request: Request,
+    response: Response,
+    key: Optional[str] = Query(None, description="One key only"),
+    resolve: bool = Query(
+        False, description="Add this host's pick per tier to each key"
+    ),
+    full: bool = Query(
+        False,
+        description="With resolve: resolve as admission does (gated access, "
+        "download notes) and add used_by and contract",
+    ),
+    ws: Workspace = Depends(selected_workspace),
+):
+    """The merged ladders - shipped, with this server's overlay replacing
+    whole keys - each with its `source` and etag, and `default_tier`."""
+    store = preferences.load_preferences()
+    if key is not None:
+        _checked_key(key)
+        if key not in store["preferences"]:
+            raise _unknown(store, key)
+        response.headers["ETag"] = _key_etag(store, key)
+    keys = [key] if key is not None else sorted(store["preferences"])
+    facts = None
+    if resolve and full:
+        # Once per request, not per key
+        facts = {
+            "host": _full_host(request),
+            "used_by": preference_users(sources_for(request.app.state, ws)),
+        }
+    return {
+        "default_tier": store["default_tier"],
+        "etag": _tier_etag(store),
+        "preferences": {k: _entry(request, ws, store, k, resolve, facts) for k in keys},
+    }
+
+
+@router.post(
+    "/api/preferences/{key}/check",
+    response_model=PreferenceCheck,
+    response_model_exclude_unset=True,
+)
+@NO_CHANGE("a dry run of an unsaved ladder; writes nothing")
+def check_preference(
+    request: Request,
+    key: str,
+    body: PreferenceCheckRequest = Body(),
+    ws: Workspace = Depends(selected_workspace),
+):
+    """What saving `ladder` under `key` would give, without saving it: this
+    host's pick per tier, the targets after it, each target a PUT would
+    refuse and each argument of the key's shipped contract a target does not
+    take. A key not in the store is allowed; a ladder of the wrong shape is
+    a 422. `full=false` makes no Hub calls - a target in `known_blocked` is
+    skipped as gated - and `full=true` probes as admission does."""
+    _checked_key(key)
+    if body.full:
+        host = _full_host(request)
+    else:
+        host = _host(request)
+        host.gate_check = preferences.skip_known_blocked(
+            preferences.downloads_gate_check(lookup_sizes=False),
+            body.known_blocked,
+        )
+    store = preferences.load_preferences()
+    contract = (store.get("contracts") or {}).get(key)
+    try:
+        tiers = preferences.check_draft(
+            key,
+            body.ladder,
+            store,
+            host,
+            _opener(ws),
+            contract if isinstance(contract, dict) else None,
+        )
+    except preferences.PreferenceError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return {"tiers": tiers}
+
+
+@router.put(
+    "/api/preferences/{key}",
+    response_model=PreferenceSet,
+    response_model_exclude_unset=True,
+)
+@writes(WORKFLOWS, shared=True)
+def put_preference(
+    request: Request,
+    key: str,
+    ladder: dict[str, Any] = Body(
+        description="Tier -> an ordered list of targets: a workflow name, or "
+        "{workflow, arguments?, devices?}"
+    ),
+    ws: Workspace = Depends(selected_workspace),
+):
+    """Replace a key's ladder in this server's overlay (a new key adds one).
+
+    Refused with 422 when the ladder is the wrong shape, names a workflow
+    not in the catalog, or gives a target arguments it refuses; with 412
+    when `If-Match` no longer names the key as it stands. The answer carries
+    this host's pick per tier, so a ladder nothing on this host fits shows
+    validate's refusal now."""
+    _checked_key(key)
+    try:
+        preferences.check_ladder(key, ladder, _opener(ws))
+    except preferences.PreferenceError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    expect = _key_expectation(request, key)
+
+    def change(merged, document):
+        if expect:
+            expect(merged)
+        document["preferences"][key] = ladder
+
+    try:
+        store = preferences.update_overlay(change)
+    except OSError:
+        raise internal_error(f"Could not write preference '{key}'")
+    return {"key": key, **_entry(request, ws, store, key, True)}
+
+
+@router.delete(
+    "/api/preferences/{key}",
+    response_model=PreferenceReset,
+    response_model_exclude_unset=True,
+)
+@writes(WORKFLOWS, shared=True)
+def delete_preference(
+    request: Request,
+    key: str,
+    ws: Workspace = Depends(selected_workspace),
+):
+    """Reset a key to what ships: drop this server's ladder for it. A key
+    only the server had is gone after; one it never overrode is unchanged."""
+    _checked_key(key)
+    expect = _key_expectation(request, key)
+
+    def change(merged, document):
+        if key not in merged["preferences"]:
+            raise _unknown(merged, key)
+        if expect:
+            expect(merged)
+        document["preferences"].pop(key, None)
+
+    try:
+        store = preferences.update_overlay(change)
+    except OSError:
+        raise internal_error(f"Could not reset preference '{key}'")
+    if key not in store["preferences"]:
+        return {"key": key, "removed": True}
+    return {"key": key, "removed": False, **_entry(request, ws, store, key, True)}
+
+
+@router.put("/api/preferences", response_model=DefaultTierSet)
+@writes(WORKFLOWS, shared=True)
+def put_default_tier(request: Request, body: DefaultTierWrite = Body()):
+    """Set the tier a `preference:` reference without `tier` resolves at.
+    `If-Match` names the etag GET /api/preferences answers beside it."""
+    tier = body.default_tier
+    expecting = request.headers.get("if-match") is not None
+
+    def change(merged, document):
+        if expecting:
+            check_if_match(
+                request,
+                merged["default_tier"].encode("utf-8"),
+                "The default tier",
+                status_code=STALE,
+            )
+        document["default_tier"] = tier
+
+    try:
+        store = preferences.update_overlay(change)
+    except OSError:
+        raise internal_error("Could not write the default tier")
+    return {"default_tier": store["default_tier"], "etag": _tier_etag(store)}

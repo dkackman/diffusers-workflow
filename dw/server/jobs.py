@@ -16,12 +16,13 @@ the identity changes. A cache probe and a plan's estimate ask about the card
 `route` names, the one the job would be dispatched to now. Memory is per
 card too: each slot keeps its own last reading.
 
-This module owns the queue, the dispatcher and the job history readers. The
+This module owns the queue and the job history readers. The
 rest lives beside it, and JobManager keeps a thin delegator for every name a
 route or test calls:
 - `dw/server/pool.py`: WorkerSlot and the lock-free fit and affinity policy;
 - `dw/server/dispatch.py`: the queue scan picking the next job and card,
-  with the host-RAM hold (`Dispatcher`, a mixin of JobManager);
+  with the host-RAM hold, and the loop that runs it (`Dispatcher`, a mixin
+  of JobManager);
 - `dw/server/reruns.py`: a rerun of one job, and of a dead server's restart
   batch (`Reruns`, a mixin of JobManager);
 - `dw/server/job_results.py`: folding a run's worker messages into its Job;
@@ -46,7 +47,7 @@ from collections import OrderedDict
 from contextlib import contextmanager
 
 from ..events import NON_INTERRUPTIBLE_PHASES
-from ..worker_protocol import Execute, workflow_identity
+from ..worker_protocol import workflow_identity
 from ..worker_manager import WorkerManager
 from ..security import (
     SecurityError,
@@ -56,10 +57,13 @@ from ..security import (
     validate_workflow_path,
 )
 from .. import model_use
-from ..runs import REALIZED_FILE_NAME
+from ..runs import MANIFEST_FILE_NAME, REALIZED_FILE_NAME
 from ..settings import resolve_path
 from ..workspace import DEFAULT_WORKSPACE_NAME
-from . import dispatch, job_results, pool, worker_memory
+from . import pool, worker_memory
+from .changes import GALLERY as GALLERY_KIND
+from .changes import JOBS as JOBS_KIND
+from .changes import REQUESTS as REQUESTS_KIND
 from .dispatch import Dispatcher
 from .job_history import JobHistory, close_dead_servers
 from .job_history import hold_server_lock
@@ -68,11 +72,11 @@ from .outputs import job_run_directory, proof_output, with_run_note, with_run_st
 from .job_record import (
     ACK_NONE,
     CANCELLED,
-    FAILED,
     QUEUED,
     RUNNING,
     TERMINAL_STATES,
     Job,
+    row_reason_fields,
 )
 from .pool import WorkerSlot
 from .reruns import Reruns
@@ -93,10 +97,46 @@ PROOFS_KEPT = 4096
 # How long a cancel waits for a worker in a phase with no checkpoint (a model
 # load, a task) before the worker is terminated (#892)
 CANCEL_GRACE_SECONDS = 30.0
+# And in any other phase, whose checkpoint is the next step boundary: a video
+# denoise pass runs minutes, so this waits far longer than a load before a
+# pass that never ends costs the worker (#1746)
+CANCEL_STEP_GRACE_SECONDS = 300.0
+
+
+def _submitted(arguments):
+    """A linked job's arguments as a dict: a history row's stored JSON text
+    parsed, a live job's dict as is; {} when there are none or the text
+    does not parse to an object."""
+    if isinstance(arguments, str):
+        try:
+            arguments = json.loads(arguments)
+        except ValueError:
+            return {}
+    return arguments if isinstance(arguments, dict) else {}
 
 
 class JobsActive(Exception):
     """A job is running or queued."""
+
+
+class SubmissionRefused(Exception):
+    """The server is not taking jobs right now (a dw update is replacing the
+    engine); a route answers it with 409."""
+
+
+def _request_spec(workflow_path, workflow, base_dir, admitted):
+    """The request as its caller made it, the start of a job's spec: kept
+    for a rerun (which admits afresh) and for `definition()`."""
+    if workflow_path is not None:
+        return {"workflow_path": workflow_path, "source": "path"}
+    # Without one, the directory admission resolved relative paths against -
+    # the synthetic file_spec's own - kept so a rerun admits against the same
+    # directory
+    return {
+        "workflow": workflow,
+        "base_dir": base_dir or os.path.dirname(admitted.file_spec),
+        "source": "inline",
+    }
 
 
 class JobManager(Dispatcher, Reruns):
@@ -120,6 +160,8 @@ class JobManager(Dispatcher, Reruns):
         # Confines workflow_path/base_dir/sub-workflow resolution for every
         # job this manager submits - the server's configured workflow_dir
         self.workflow_dir = workflow_dir
+        # Set by the app: returns why jobs are refused right now, or None
+        self.submission_refusal = None
         os.makedirs(self.output_dir, exist_ok=True)
         self.log_level = log_level
         if worker_managers is None:
@@ -141,6 +183,7 @@ class JobManager(Dispatcher, Reruns):
         close_dead_servers(self.history, self.instance)
         self.jobs = {}
         self._proofs = OrderedDict()
+        self._digests = OrderedDict()
         # Reentrant: cancel() finishes a queued job while holding it, and
         # _finish's terminal-job trim needs it again on the same thread
         self._lock = threading.RLock()  # guards job state transitions
@@ -151,6 +194,9 @@ class JobManager(Dispatcher, Reruns):
         # set by the app, which knows the workspaces. Unset, a rerun does
         # not check the link it inherits
         self.ledger_root_for = None
+        # The app's workspace change counters (dw/server/changes.py), or
+        # None for a manager built without an app
+        self.changes = None
         # Pending job ids in run order - a list, not a Queue, so the queue
         # can be reordered while jobs wait
         self._pending = []
@@ -251,6 +297,10 @@ class JobManager(Dispatcher, Reruns):
         """(GB, label) of the largest card here (pool.largest_ceiling)."""
         return pool.largest_ceiling(self.slots)
 
+    def smallest_card_gb(self):
+        """The smallest card here, in GB, or None (pool.smallest_card_gb)."""
+        return pool.smallest_card_gb(self.slots)
+
     def largest_ceiling_gb(self):
         """The most VRAM any card here can be held to, or None
         (pool.largest_ceiling_gb)."""
@@ -267,6 +317,15 @@ class JobManager(Dispatcher, Reruns):
         pool.check_fits(self.slots, admission)
 
     # ------------------------------------------------------------- submission
+
+    def _check_submission(self, workflow_path, workflow):
+        """Refuse a submission while jobs are refused (SubmissionRefused) or
+        one naming neither or both of a path and a definition (ValueError)."""
+        refusal = self.submission_refusal() if self.submission_refusal else None
+        if refusal:
+            raise SubmissionRefused(refusal)
+        if (workflow_path is None) == (workflow is None):
+            raise ValueError("Provide exactly one of workflow_path or workflow")
 
     def submit(
         self,
@@ -287,6 +346,7 @@ class JobManager(Dispatcher, Reruns):
         vram_need=None,
         host_ram_need=None,
         repos_named=None,
+        preferences=None,
         preferred_device=None,
         note=None,
         rerun_of=None,
@@ -338,6 +398,10 @@ class JobManager(Dispatcher, Reruns):
         repos the run names, stamped in dw/model_use.py when its run starts
         (`_run_on`, #1445). A job cancelled while queued stamps none.
 
+        `preferences` is the admission's (`Admission.preferences`): what each
+        'preference:' step resolved to, by pin key. The worker replays it
+        rather than resolving again, and a rerun carries it (dw/preferences.py).
+
         `preferred_device` is the card ('cuda:1') the job goes to when that
         card is free and fits it - a rerun's original card (`rerun`).
 
@@ -352,9 +416,8 @@ class JobManager(Dispatcher, Reruns):
         caller made it, kept for a rerun (which admits afresh) and for
         `definition()`; the snapshot is not persisted.
         """
+        self._check_submission(workflow_path, workflow)
         arguments = arguments or {}
-        if (workflow_path is None) == (workflow is None):
-            raise ValueError("Provide exactly one of workflow_path or workflow")
 
         confinement = workflow_dir or self.workflow_dir
         job_output_dir = (
@@ -362,17 +425,7 @@ class JobManager(Dispatcher, Reruns):
         )
         os.makedirs(job_output_dir, exist_ok=True)
 
-        if workflow_path is not None:
-            spec = {"workflow_path": workflow_path, "source": "path"}
-        else:
-            # Without one, the directory admission resolved relative paths
-            # against - the synthetic file_spec's own - kept so a rerun
-            # admits against the same directory
-            spec = {
-                "workflow": workflow,
-                "base_dir": base_dir or os.path.dirname(admitted.file_spec),
-                "source": "inline",
-            }
+        spec = _request_spec(workflow_path, workflow, base_dir, admitted)
         # The snapshot admission checked: what the worker builds and runs
         spec["definition"] = admitted.workflow_definition
         spec["file_spec"] = admitted.file_spec
@@ -395,6 +448,7 @@ class JobManager(Dispatcher, Reruns):
         # Each recorded only when given
         optional = dict(asset_dir=asset_dir, note=note, rerun_of=rerun_of)
         optional["overrides"] = overrides
+        optional["preferences"] = preferences
         if request and item:  # admission checked it; a rerun's, `rerun` warns on
             optional.update(request=request, item=item)
         spec.update({key: value for key, value in optional.items() if value})
@@ -417,7 +471,22 @@ class JobManager(Dispatcher, Reruns):
             self._pending.append(job.id)
             self._wake.notify()
         logger.info(f"Queued job {job.id} for workflow {job.workflow_name}")
+        self._changed(job)
         return job
+
+    def _changed(self, job, *kinds):
+        """A job's status moved: bump `jobs` (and `kinds`) in its workspace,
+        and `requests` too when it is linked to a request item, since the
+        ledger shows each item's jobs. Never raises: a counter is a hint."""
+        if self.changes is None:
+            return
+        try:
+            kinds = (JOBS_KIND, *kinds)
+            if getattr(job, "request", None):
+                kinds = (*kinds, REQUESTS_KIND)
+            self.changes.bump(job.spec.get("workspace"), *kinds)
+        except Exception as e:
+            logger.warning(f"Could not bump change counters for job {job.id}: {e}")
 
     def get(self, job_id):
         """A live Job, or a historical detail dict for a finished past run."""
@@ -519,19 +588,22 @@ class JobManager(Dispatcher, Reruns):
         historical = self.history.get(job_id)
         return (historical or {}).get("arguments") or {}
 
-    def request_jobs(self, workspace, request_id):
+    def request_jobs(self, workspace, request_id, current_notes=False):
         """Every job linked to `request_id` in `workspace`, live queue and
         history, oldest first, as `{job, item, status, run_id, run_dir,
-        run_exists, started_at, finished_at, created_at, note, output}`.
-
-        `run_exists` is whether the job's run directory is still on disk -
-        the directory `delete_job_run` removes. `output` is a callable
-        answering the job's `proof_output`, so no manifest is read for a
-        job nobody shows. One indexed history query."""
+        run_exists, started_at, finished_at, created_at, note, reason,
+        workflow, arguments, output, prompt_digests}` - `reason` a failed or
+        cancelled job's first error line, `workflow` the catalog name (None
+        for an inline one), `arguments` as submitted, `output` and
+        `prompt_digests` callables (no manifest is read for a job nobody
+        shows), `run_exists` whether the run directory `delete_job_run`
+        removes is still on disk. One indexed history query. `note` is as
+        submitted unless `current_notes`, which reads each run's notes.json:
+        for a single request's view, never a polled list."""
         found = {}
         for row in self.history.request_jobs(workspace, request_id):
             found[row["id"]] = self._linked(
-                row["id"], row, row["run_dir"], row["output_dir"]
+                row["id"], row, row["run_dir"], row["output_dir"], current_notes
             )
         with self._lock:
             live = [
@@ -548,24 +620,29 @@ class JobManager(Dispatcher, Reruns):
                     "status": job.status,
                     "run_id": job.run_id,
                     "note": job.note,
+                    "error": job.error,
                     "created_at": job.created_at,
                     "started_at": job.started_at,
                     "finished_at": job.finished_at,
+                    "workflow_name": job.catalog_name,
+                    "arguments": job.spec.get("arguments"),
                 },
                 job.run_dir,
                 job.spec.get("output_dir"),
+                current_notes,
             )
         return sorted(found.values(), key=lambda entry: entry["created_at"] or 0)
 
-    def _linked(self, job_id, row, run_dir, output_dir):
-        exists = False
+    def _linked(self, job_id, row, run_dir, output_dir, current_notes):
+        directory = None
         if run_dir:
             try:
                 root = validate_output_path(output_dir or self.output_dir, None)
-                exists = job_run_directory(root, run_dir) is not None
+                directory = job_run_directory(root, run_dir)
             except SecurityError:
-                exists = False
-        return {
+                directory = None
+        exists = directory is not None
+        entry = {
             "job": job_id,
             "item": row["item"],
             "status": row["status"],
@@ -576,8 +653,52 @@ class JobManager(Dispatcher, Reruns):
             "finished_at": row["finished_at"],
             "created_at": row["created_at"],
             "note": row["note"],
+            "reason": row_reason_fields(row["status"], row.get("error")).get("reason"),
+            # The take's plan as submitted (`ledger_views._current` compares)
+            "workflow": row.get("workflow_name"),
+            "arguments": _submitted(row.get("arguments")),
             "output": lambda: self._proof(job_id),
+            # {prompt name: sha256 of the text the run inlined}, from its
+            # run manifest - None for a run that recorded none (one from
+            # before #1558, or one whose directory is gone). A callable, so
+            # only a take the status rule reaches is read
+            "prompt_digests": lambda: self._prompt_digests(job_id, directory),
         }
+        return with_run_note(entry, directory) if current_notes else entry
+
+    def _prompt_digests(self, job_id, directory):
+        """A take's recorded prompt digests (`workflow.prompt_digests` in its
+        manifest.json), read once per job and kept (`PROOFS_KEPT` of them):
+        the status rule only asks a succeeded take, whose manifest is final.
+        None when the run recorded none."""
+        with self._lock:
+            if job_id in self._digests:
+                self._digests.move_to_end(job_id)
+                return self._digests[job_id]
+        digests = None
+        if directory is not None:
+            try:
+                with open(
+                    os.path.join(directory, MANIFEST_FILE_NAME), "r", encoding="utf-8"
+                ) as file:
+                    recorded = (json.load(file).get("workflow") or {}).get(
+                        "prompt_digests"
+                    )
+                if isinstance(recorded, dict):
+                    digests = {
+                        str(name): value
+                        for name, value in recorded.items()
+                        if isinstance(value, str)
+                    }
+            except (OSError, ValueError, AttributeError):
+                digests = None
+        with self._lock:
+            live = self.jobs.get(job_id)
+            if live is None or live.status == "succeeded":
+                self._digests[job_id] = digests
+                while len(self._digests) > PROOFS_KEPT:
+                    self._digests.popitem(last=False)
+        return digests
 
     def _proof(self, job_id):
         """A linked job's `proof_output`: a live job's from the manifest it
@@ -720,31 +841,42 @@ class JobManager(Dispatcher, Reruns):
         return job.status
 
     def _escalate_cancel(self, slot, job):
-        """A model load or a task step never reaches the checkpoint that
-        honors a cancel, and a cold download can last hours. Once the grace
-        period has passed and the job is still in such a phase, the worker
-        is terminated and the job ends cancelled (#892); it respawns for the
-        next job."""
-        timer = threading.Timer(
-            CANCEL_GRACE_SECONDS, self._terminate_if_stuck, args=(slot, job)
-        )
+        """A cancel is honored only at a checkpoint, and none is promised: a
+        model load or a task step has none (#892), and a denoise pass may
+        never end (#1746). A job still running when its phase's grace is up
+        has its worker terminated and ends cancelled; the worker respawns
+        for the next job."""
+        self._after(CANCEL_GRACE_SECONDS, self._terminate_if_stuck, slot, job)
+
+    @staticmethod
+    def _after(seconds, action, *args):
+        timer = threading.Timer(seconds, action, args=args)
         timer.daemon = True
         timer.start()
 
-    def _terminate_if_stuck(self, slot, job):
+    def _terminate_if_stuck(self, slot, job, waited=None):
+        """`waited` is None at the first look, which spares an interruptible
+        phase until CANCEL_STEP_GRACE_SECONDS; the second look spares none."""
         with self._lock:
-            stuck = (
-                job.status == RUNNING
-                and slot.current_job_id == job.id
-                and job.phase in NON_INTERRUPTIBLE_PHASES
-            )
-        if not stuck:
-            return
+            if job.status != RUNNING or slot.current_job_id != job.id:
+                return
+            phase = job.phase
+        if waited is None:
+            if phase not in NON_INTERRUPTIBLE_PHASES:
+                self._after(
+                    max(0.0, CANCEL_STEP_GRACE_SECONDS - CANCEL_GRACE_SECONDS),
+                    self._terminate_if_stuck,
+                    slot,
+                    job,
+                    CANCEL_STEP_GRACE_SECONDS,
+                )
+                return
+            waited = CANCEL_GRACE_SECONDS
         job.add_event(
             {
                 "event": "log",
-                "message": f"Cancel still pending in phase '{job.phase}' after "
-                f"{CANCEL_GRACE_SECONDS:g}s: terminating the worker",
+                "message": f"Cancel still pending in phase '{phase}' after "
+                f"{waited:g}s: terminating the worker",
             }
         )
         try:
@@ -777,7 +909,9 @@ class JobManager(Dispatcher, Reruns):
             # The order decides which job the next pass tries first, a held
             # one included (#869)
             self._wake.notify()
-            return list(self._pending)
+            order = list(self._pending)
+        self._changed(self.jobs[job_id])
+        return order
 
     def shutdown(self):
         self._stop.set()
@@ -799,45 +933,6 @@ class JobManager(Dispatcher, Reruns):
 
     # ---------------------------------------------------------------- runner
 
-    def _run_loop(self):
-        """The dispatcher: hand each free card the first queued job that
-        fits it, and start that job on its own thread."""
-        while True:
-            with self._wake:
-                while True:
-                    if self._stop.is_set():
-                        return
-                    picked = self._next_dispatch()
-                    if picked is not None:
-                        break
-                    if self._release_idle:
-                        self._release_idle_workers()
-                        continue
-                    # Host RAM frees outside dw too, so a job held for it is
-                    # looked at again on a timer, not only on a wake (#869)
-                    held = any(self._held_for_host_ram())
-                    self._wake.wait(dispatch.HOST_RAM_RECHECK_SECONDS if held else None)
-                slot, job = picked
-                job.status = RUNNING
-                job.started_at = time.time()
-                job.device_ordinal, job.device_card = slot.device_fields()
-                slot.current_job_id = job.id
-                slot.started_at = job.started_at
-                # The worker switches to this identity for the run
-                slot.last_identity = self._job_identity(job)
-            job.add_event({"event": "job_status", "status": RUNNING})
-            # Before the job's thread exists, so _finish always writes last
-            self._record_open(job)
-            thread = threading.Thread(
-                target=self._run_job,
-                args=(slot, job),
-                daemon=True,
-                name=f"job-{job.id}",
-            )
-            with self._lock:
-                self._job_threads.add(thread)
-            thread.start()
-
     def _slot_running(self, job_id):
         """The slot whose worker is running `job_id`, or None."""
         with self._lock:
@@ -854,6 +949,10 @@ class JobManager(Dispatcher, Reruns):
         except Exception as e:
             logger.warning(f"Could not persist job {job.id}: {e}")
         self._trim_terminal_jobs()
+        if job.manifest:
+            self._changed(job, GALLERY_KIND)
+        else:
+            self._changed(job)
 
     def _stamp_roles(self, job):
         """Put each manifest entry's role on the job while its run directory
@@ -892,70 +991,6 @@ class JobManager(Dispatcher, Reruns):
             ]
             for job in terminal[:-TERMINAL_JOBS_KEPT]:
                 del self.jobs[job.id]
-
-    def _run_job(self, slot, job):
-        """A dispatched job's thread: run it, then leave the set shutdown()
-        joins."""
-        try:
-            self._run_on(slot, job)
-        finally:
-            with self._lock:
-                self._job_threads.discard(threading.current_thread())
-
-    def _run_on(self, slot, job):
-        """Run one dispatched job on its slot's worker. The dispatcher has
-        already marked it RUNNING and the slot busy."""
-        manager = slot.manager
-        with slot.lock:
-            try:
-                if job.status != RUNNING or job.cancel_requested:
-                    # Cancelled between dispatch and here: nothing was sent,
-                    # so the outcome is the cancel itself
-                    outcome = (CANCELLED, None, None)
-                else:
-                    self._start_worker(slot, job)
-                    self._rank_for_oom(slot, job)
-                    command = Execute(
-                        # The snapshot admission checked, which the worker runs
-                        # as it is rather than reading the file again
-                        definition=job.spec.get("definition"),
-                        file_spec=job.spec.get("file_spec"),
-                        source=job.spec.get("source"),
-                        workflow_dir=job.spec.get("workflow_dir"),
-                        # The job's own roots, so a job queued for one workspace
-                        # still runs in it after the manager has served another
-                        output_dir=job.spec.get("output_dir") or self.output_dir,
-                        arguments=job.spec["arguments"],
-                        log_level=self.log_level,
-                        asset_dir=job.spec.get("asset_dir") or None,
-                    )
-                    manager.send_command(command.to_wire())
-                    if job.cancel_requested:
-                        # Asked while the worker was still idle; now it has
-                        # the job, and a second cancel lands behind it
-                        manager.cancel()
-                    outcome = job_results.consume_results(
-                        job,
-                        manager,
-                        slot,
-                        job.spec.get("output_dir") or self.output_dir,
-                        worker_memory.record_memory,
-                        on_run_start=lambda: self._on_run_start(job),
-                    )
-            except Exception as e:
-                logger.error(f"Job {job.id} failed: {e}", exc_info=True)
-                outcome = (FAILED, str(e), None)
-            finally:
-                # Cleared BEFORE the terminal status becomes visible - a
-                # client seeing "succeeded" must find the card idle - and
-                # the dispatcher woken, since the card is free again
-                with self._wake:
-                    slot.current_job_id = None
-                    slot.started_at = None
-                    self._wake.notify_all()
-        if job.status not in TERMINAL_STATES:
-            status, error, traceback_text = outcome
-            self._finish(job, status, error=error, traceback_text=traceback_text)
 
     def is_busy(self):
         """True while a job is running on any card or queued - the window in
@@ -1012,7 +1047,12 @@ class JobManager(Dispatcher, Reruns):
         job it is running, whether its worker process is alive, and that
         process's resident host memory - the pool shares one machine's RAM.
         """
-        return worker_memory.describe_workers(self.slots, self._lock)
+
+        def workspace_of(job_id):
+            job = self.jobs.get(job_id)
+            return job.spec.get("workspace") if job else None
+
+        return worker_memory.describe_workers(self.slots, self._lock, workspace_of)
 
     # ---------------------------------------------------------------- memory
 

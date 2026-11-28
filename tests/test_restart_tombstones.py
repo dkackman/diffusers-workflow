@@ -265,6 +265,7 @@ def fake_admit(manager, delay=0.0):
             host_ram_need=None,
             repos_named=[],
             plan=None,
+            preferences={},
         )
         return arguments, admission
 
@@ -399,6 +400,35 @@ def test_two_concurrent_calls_queue_each_member_once(tmp_path):
         manager.shutdown()
 
 
+def test_the_batch_size_counts_every_member_and_those_still_to_rerun(tmp_path):
+    ids = a_dead_server_with_three_jobs(tmp_path)
+    with restarted_client(tmp_path) as (client, manager):
+        url = f"/api/jobs/{ids[2]}/restart-batch"
+        answer = client.get(url).json()
+        instance = manager.history.restart_batch(ids[0])[0]
+        assert answer == {"server_instance": instance, "size": 3, "pending": 3}
+        assert reruns(manager) == []
+
+        assert client.post(f"/api/jobs/{ids[0]}/rerun").status_code == 201
+        assert client.get(url).json()["pending"] == 2
+        set_column(tmp_path, ids[1], "workspace", "gone" + DELETED_SUFFIX)
+        assert client.get(url).json() == {
+            "server_instance": instance,
+            "size": 3,
+            "pending": 1,
+        }
+
+
+def test_the_batch_size_of_a_non_tombstone_or_unknown_job_is_refused(tmp_path):
+    ids = a_dead_server_with_three_jobs(tmp_path)
+    with restarted_client(tmp_path) as (client, manager):
+        job = client.post(f"/api/jobs/{ids[0]}/rerun").json()
+        response = client.get(f"/api/jobs/{job['id']}/restart-batch")
+        assert response.status_code == 400
+        assert "not a restart tombstone" in response.json()["detail"]
+        assert client.get("/api/jobs/nope/restart-batch").status_code == 404
+
+
 def test_a_member_in_a_deleted_workspace_is_skipped_and_the_rest_queue(tmp_path):
     ids = a_dead_server_with_three_jobs(tmp_path)
     set_column(tmp_path, ids[1], "workspace", f"gone{DELETED_SUFFIX}")
@@ -481,6 +511,28 @@ def test_without_acknowledgement_the_preview_queues_nothing(tmp_path):
             assert answer["skipped"] == []
         assert set(manager.jobs) == before
         assert reruns(manager) == []
+
+
+def test_would_queue_names_the_workflow(tmp_path):
+    workflow_dir = tmp_path / "workflows"
+    workflow_dir.mkdir()
+    dead = manager_on(tmp_path, StuckWorkerManager(stuck_script))
+    job = dead.submit(
+        admitted=admitted_for(dead, valid_workflow()),
+        workflow=valid_workflow(),
+        arguments={"prompt": "hi"},
+        base_dir=str(workflow_dir),
+        workflow_dir=str(workflow_dir),
+        catalog_name="templates/named-here",
+    )
+    wait_until(lambda: job.run_dir == RUN_DIR)
+    kill(dead)
+
+    with restarted_client(tmp_path) as (client, _):
+        response = client.post(f"/api/jobs/{job.id}/rerun-restart-batch", json={})
+        assert response.status_code == 200, response.text
+        [entry] = response.json()["would_queue"]
+        assert entry["workflow_name"] == "templates/named-here"
 
 
 def test_a_bound_acknowledgement_is_refused(tmp_path):
@@ -596,3 +648,48 @@ def test_list_rows_of_a_swept_batch_carry_restart_batch_and_reason(tmp_path):
         # The detail keeps the full error the reason summarises
         detail = client.get(f"/api/jobs/{ids[0]}").json()
         assert detail["error"].startswith(detail["reason"].rstrip("…"))
+
+
+UPDATING = "dw is updating and the server will restart - submit this job again"
+
+
+def test_a_refused_batch_rerun_answers_409_and_queues_nothing(tmp_path):
+    """During a dw update the real call is refused outright (#1771, Q4),
+    as a single rerun is, instead of 200 with every member skipped."""
+    ids = a_dead_server_with_three_jobs(tmp_path)
+    with restarted_client(tmp_path) as (client, manager):
+        manager.submission_refusal = lambda: UPDATING
+        before = set(manager.jobs)
+        response = client.post(
+            f"/api/jobs/{ids[0]}/rerun-restart-batch",
+            json={"acknowledged_cost": True},
+        )
+        assert response.status_code == 409, response.text
+        assert response.json()["detail"] == UPDATING
+        assert set(manager.jobs) == before
+        assert reruns(manager) == []
+
+
+def test_a_refused_batch_preview_names_the_refusal_and_would_queue_nothing(
+    tmp_path,
+):
+    ids = a_dead_server_with_three_jobs(tmp_path)
+    with restarted_client(tmp_path) as (client, manager):
+        manager.submission_refusal = lambda: UPDATING
+        response = client.post(f"/api/jobs/{ids[0]}/rerun-restart-batch", json={})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["refusal"] == UPDATING
+        assert body["would_queue"] == []
+        assert body["queued"] == []
+        assert reruns(manager) == []
+
+
+def test_an_unrefused_batch_preview_carries_a_null_refusal(tmp_path):
+    ids = a_dead_server_with_three_jobs(tmp_path)
+    with restarted_client(tmp_path) as (client, manager):
+        response = client.post(f"/api/jobs/{ids[0]}/rerun-restart-batch", json={})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert "refusal" in body and body["refusal"] is None
+        assert [entry["id"] for entry in body["would_queue"]] == ids

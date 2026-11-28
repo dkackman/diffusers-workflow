@@ -1,7 +1,9 @@
 // Ledger records for the request tests: every field the server sends, so
 // a test names only what it is about.
+import { PROMPT } from '../references'
 import type {
   LedgerAttempt,
+  LedgerCloseProposal,
   LedgerHistoryEntry,
   LedgerItem,
   LedgerRequest,
@@ -26,6 +28,8 @@ export const item = (
   arguments: {},
   dropped: false,
   accepted: null,
+  accepted_basis: null,
+  changed_at: null,
   notes: [],
   status: 'planned',
   ready: false,
@@ -50,6 +54,20 @@ export const doneItem = (
     ...over,
   })
 
+/** A revised item: done once, its take kept, then its prompt
+ * `prompt:board-01` changed - the result stands, a new take is ready */
+export const revisedItem = (
+  key: string,
+  over: Partial<LedgerItem> = {},
+): LedgerItem =>
+  doneItem(key, {
+    status: 'revised',
+    ready: true,
+    accepted: { job: `job-${key}`, run_id: `run-${key}` },
+    revised_because: [`${PROMPT}board-01`],
+    ...over,
+  })
+
 export const entry = (
   revision: number,
   by: LedgerHistoryEntry['by'],
@@ -60,6 +78,19 @@ export const entry = (
   by,
   why,
   at: `2026-01-01T00:${String(revision).padStart(2, '0')}:00+00:00`,
+  ...over,
+})
+
+/** The agent's pending proposal to mark the request done, made at r3 */
+export const proposal = (
+  over: Partial<LedgerCloseProposal> = {},
+): LedgerCloseProposal => ({
+  state: 'done',
+  reason: 'every poster has a keeper',
+  by: 'agent',
+  at: '2026-01-01T00:03:00+00:00',
+  revision: 3,
+  outcome: 'pending',
   ...over,
 })
 

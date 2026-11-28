@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
-import type { Plan } from '../types'
-import { attempt, doneItem, item, request } from './fixtures'
+import { describeEstimate } from '../plan'
+import type { Plan, PlanEstimate } from '../types'
+import { attempt, doneItem, item, request, revisedItem } from './fixtures'
 import { planState } from './itemState'
 import { clockTime } from './reviewText'
 import {
@@ -12,7 +13,9 @@ import {
   itemPlan,
   planNotes,
   planSaid,
+  quoteLine,
   readyPlan,
+  staleReason,
 } from './runPlan'
 
 // cast done; s3 running; s4 and title ready; s5 waits on s4; cut waits on
@@ -54,12 +57,13 @@ const plan = () =>
 it('runs what is ready, in plan order, with what each job would run', () => {
   const run = readyPlan(plan())
   expect(run.single).toBe(false)
-  expect(run.candidates).toEqual([
+  expect(run.candidates.filter((c) => !c.optional)).toEqual([
     {
       key: 's4',
       title: 'Shot 4',
       workflow: 'shot',
       arguments: { seed: 4 },
+      jobs: [],
       planMinutes: 6,
     },
     {
@@ -67,6 +71,7 @@ it('runs what is ready, in plan order, with what each job would run', () => {
       title: 'Title card',
       workflow: 'card',
       arguments: {},
+      jobs: [],
       planMinutes: null,
     },
   ])
@@ -81,9 +86,81 @@ it('says why each other item will not run, and nothing of done or dropped ones',
     'Shot 5': 'waits on Shot 4 (ready)',
     'The cut': 'waits on Shot 3 (running), Shot 4 (ready)',
     Score: 'no stored workflow: ask the agent to run it',
-    Poster: 'failed: run it again from its row',
     'Queued one': 'already queued',
   })
+})
+
+it('failed items that can run join the ready plan, optional', () => {
+  const run = readyPlan(plan())
+  // after the others, as Task 2's "can run again" rule says
+  expect(run.candidates.map((c) => [c.key, c.optional ?? false])).toEqual([
+    ['s4', false],
+    ['title', false],
+    ['poster', true],
+  ])
+  expect(run.candidates[2]).toMatchObject({ workflow: 'shot', arguments: {} })
+  expect(run.skipped.map((s) => s.key)).not.toContain('poster')
+})
+
+it('a failed item that cannot run stays skipped', () => {
+  const req = request([
+    item('s3', { title: 'Shot 3', status: 'running' }),
+    item('f', {
+      title: 'Again',
+      status: 'failed',
+      depends_on: ['s3'],
+      attempts: [attempt('jf', 'failed')],
+    }),
+    item('g', {
+      title: 'Nothing stored',
+      status: 'failed',
+      workflow: null,
+      attempts: [attempt('jg', 'failed')],
+    }),
+  ])
+  const run = readyPlan(planState(req))
+  expect(run.candidates).toEqual([])
+  expect(run.skipped.map((s) => [s.key, s.reason])).toEqual([
+    ['s3', 'already running'],
+    ['f', 'waits on Shot 3 (running)'],
+    ['g', 'no stored workflow: ask the agent to run it'],
+  ])
+})
+
+it('no figure reads no time estimate with the reason as detail', () => {
+  const unknown = (over: Partial<PlanEstimate>) =>
+    ({
+      minutes: null,
+      basis: 'unknown',
+      device: 'cuda',
+      ...over,
+    }) as PlanEstimate
+  expect(
+    quoteLine(
+      unknown({ unpriced_reason: 'task-only workflow (compose_text)' }),
+    ),
+  ).toEqual({
+    text: 'No time estimate for this workflow.',
+    tone: 'plain',
+    detail: 'task-only workflow (compose_text)',
+  })
+  expect(quoteLine(unknown({}))).toEqual({
+    text: 'No time estimate for this workflow.',
+    tone: 'plain',
+    detail: 'no measured cost',
+  })
+  expect(quoteLine(null)).toEqual({
+    text: 'No time estimate for this workflow.',
+    tone: 'plain',
+  })
+  // a figure reads as describeEstimate gives it
+  const priced = {
+    minutes: 5,
+    basis: 'observed',
+    device: 'cuda',
+    measured_on: 'cuda',
+  } as PlanEstimate
+  expect(quoteLine(priced)).toEqual(describeEstimate(priced))
 })
 
 it('says what becomes ready when the chosen items finish, one step on only', () => {
@@ -139,8 +216,8 @@ it('another take of a done item says what stands as the result meanwhile', () =>
 })
 
 it('says what the plan estimated only when the quote is far from it', () => {
-  expect(planSaid(4, 9)).toBe('the plan said ~4 min')
-  expect(planSaid(4, 2.9)).toBe('the plan said ~4 min')
+  expect(planSaid(4, 9)).toBe('the plan said about 4 min')
+  expect(planSaid(4, 2.9)).toBe('the plan said about 4 min')
   expect(planSaid(4, 5)).toBeNull()
   expect(planSaid(4, 3)).toBeNull()
   expect(planSaid(null, 9)).toBeNull()
@@ -218,15 +295,87 @@ it('runs the held rows named that are ready, and none that is not', () => {
 
 it("gives a held item's dialog row its line, warning when a session may be starting it", () => {
   const go = {
-    text: `Held for review until ${clockTime(UNTIL)}. Running it now is your go-ahead.`,
+    text: `Waiting for your OK until ${clockTime(UNTIL)}. Running it now is your go-ahead.`,
     tone: 'plain',
   }
   expect(heldLine(null, true)).toBeNull()
   expect(heldLine(hold('holding'), true)).toEqual(go)
-  expect(heldLine(hold('redirected'), false)).toEqual(go)
-  expect(heldLine(hold('due'), false)).toEqual(go)
+  // a deadline that has passed, or no longer applies, is not waited "until"
+  expect(heldLine(hold('redirected'), false)).toEqual({
+    text: 'Held: it will not start on its own. Running it now is your go-ahead.',
+    tone: 'plain',
+  })
+  expect(heldLine(hold('due'), false)).toEqual({
+    text: 'Review time has passed. Running it now is your go-ahead.',
+    tone: 'plain',
+  })
   expect(heldLine(hold('due'), true)).toEqual({
-    text: 'Review time is up and a session is listening: it may be starting this now.',
+    text: 'Review time is up and the agent is connected: it may be starting this now.',
     tone: 'warn',
   })
+})
+
+it('runs what is ready with a revised item among them, and skips one that waits', () => {
+  const req = request([
+    revisedItem('a', { workflow: 'board', arguments: { seed: 1 } }),
+    item('b', { depends_on: ['a'] }),
+    item('c', { ready: true }),
+    revisedItem('d', { depends_on: ['b'] }),
+  ])
+  const run = readyPlan(planState(req))
+  expect(run.candidates.map((c) => c.key)).toEqual(['a', 'c'])
+  expect(run.candidates[0]).toMatchObject({
+    workflow: 'board',
+    arguments: { seed: 1 },
+  })
+  expect(run.skipped.map((s) => [s.key, s.reason])).toEqual([
+    ['b', 'waits on Item a (revised)'],
+    ['d', 'waits on Item b (waiting)'],
+  ])
+})
+
+it('one revised item runs a new take, and says what stands meanwhile', () => {
+  const req = request([revisedItem('a', { workflow: 'board' })])
+  const run = itemPlan(planState(req), 'a')
+  expect(run.candidates.map((c) => c.workflow)).toEqual(['board'])
+  expect(run.retake).toBe(
+    'Take 1 stays the accepted result until you accept another.',
+  )
+})
+
+it('says why a row offered earlier no longer matches the plan', () => {
+  const before = item('a', { ready: true, arguments: { seed: 1, size: 2 } })
+  const offered = readyPlan(planState(request([before]))).candidates[0]
+  const now = (over: Parameters<typeof item>[1]) =>
+    staleReason(offered, planState(request([{ ...before, ...over }])))
+
+  expect(now({})).toBeNull()
+  // the same arguments written in another order are the same arguments
+  expect(now({ arguments: { size: 2, seed: 1 } })).toBeNull()
+  expect(staleReason(offered, planState(request([])))).toBe(
+    'It is no longer in the plan.',
+  )
+  expect(now({ dropped: true, status: 'dropped' })).toBe(
+    'It was dropped from the plan.',
+  )
+  for (const status of ['queued', 'running', 'succeeded', 'failed'] as const)
+    expect(now({ attempts: [attempt('new', status)] })).toBe(
+      'A job was queued for it after this opened.',
+    )
+  expect(now({ arguments: { seed: 2, size: 2 } })).toMatch(/arguments changed/)
+  expect(now({ workflow: 'other' })).toMatch(/workflow or arguments changed/)
+  expect(now({ ready: false, depends_on: ['gone'] })).toBe(
+    'It can no longer be run: waits on gone (dropped).',
+  )
+})
+
+it('keeps another take and a retry offered while only their own past jobs stand', () => {
+  const state = planState(
+    request([
+      doneItem('d'),
+      item('f', { status: 'failed', attempts: [attempt('jf', 'failed')] }),
+    ]),
+  )
+  for (const key of ['d', 'f'])
+    expect(staleReason(itemPlan(state, key).candidates[0], state)).toBeNull()
 })

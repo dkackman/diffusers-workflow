@@ -3,6 +3,8 @@ arguments given, fingerprinted so an acknowledgement can be bound to it."""
 
 import copy
 import json
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -17,7 +19,7 @@ from dw.plan import (
 from dw.cost_scaling import scale_curated
 from dw.step_cache import unseeded_cache_warnings
 from dw.runs import new_run_id
-from dw.workflow import workflow_from_definition
+from dw.workflow import workflow_from_definition, workflow_from_file
 
 
 def definition():
@@ -596,6 +598,26 @@ class TestEstimate:
         assert answer["minutes"] == 4 + 3 * 5
         assert answer["basis"] == "per_entry"
 
+    def test_a_scaled_per_entry_rate_names_the_rate(self, plan):
+        """#1773: a per_entry rate is not a ratio, so the text keeps the
+        re-priced base, says how it was reached, and scales frames per entry."""
+        spec = definition()
+        spec["cost"] = [
+            cost("cuda", 10, {"variable": "shots", "minutes": 3, "entries": 2})
+        ]
+        spec["cost_drivers"] = ["shots"]
+        spec["variables"]["shots"] = [
+            {"name": n, "prompt": n, "num_frames": 100} for n in "ab"
+        ]
+        shots = [{"name": n, "prompt": n, "num_frames": 150} for n in "abcde"]
+        answer = plan(spec, arguments={"shots": shots})["estimate"]
+        # (4 + 3 x 5) x 150/100
+        assert (answer["minutes"], answer["basis"]) == (28.5, "derived")
+        assert answer["scaled"] == (
+            "scaled from the curated 19 min (10 min at 2 shots, 3 min per entry "
+            "to 5): frames 150 vs 100 per entry over shots"
+        )
+
     def test_per_entry_floors_at_zero(self, plan):
         spec = definition()
         spec["cost"] = [
@@ -807,8 +829,10 @@ class TestEstimate:
         moved = plan(spec, arguments={"shots": long})["estimate"]
         # 4 min x 10/5 shots x (1461/10)/(620/5) frames per shot
         assert (moved["minutes"], moved["basis"]) == (23.6, "derived")
+        # 10 x 10/5 x 146.1/124: base x the ratios named is the figure (#1773)
         assert moved["scaled"] == (
-            "scaled from the curated 20 min: frames 1461 vs 620 over shots"
+            "scaled from the curated 10 min: shots 10 vs 5, "
+            "frames 146.1 vs 124 per entry over shots"
         )
 
     def test_position_fields_do_not_block_a_derived_figure(self, plan):
@@ -826,7 +850,9 @@ class TestEstimate:
 
     def test_a_shifted_field_withholds_an_observed_figure(self, plan):
         """#796: observed history matched on list length must not price a
-        list with a shot longer than any the default entries had."""
+        list with a shot longer than any the default entries had. A block
+        that does not say what frames its runs rendered keeps the discard
+        (#1696)."""
         spec = definition()
         spec["cost_drivers"] = ["shots"]
         spec["variables"]["shots"] = [
@@ -837,6 +863,87 @@ class TestEstimate:
         answer = plan(spec, arguments={"shots": long}, observed=observed())["estimate"]
         # The observed 8.04 is withheld; the curated 10 is scaled instead
         assert (answer["minutes"], answer["basis"]) == (14.5, "derived")
+
+    def _shifted(self, fixed=None):
+        spec = definition()
+        spec["cost_drivers"] = ["shots"]
+        spec["variables"]["shots"] = [
+            {"name": f"s{n}", "prompt": "p", "num_frames": 124} for n in range(4)
+        ]
+        if fixed is not None:
+            spec["cost"][0]["fixed_minutes"] = fixed
+        long = [dict(e) for e in spec["variables"]["shots"]]
+        long[3]["num_frames"] = 345
+        return spec, long
+
+    def test_a_shifted_field_rescales_history_that_names_its_frames(self, plan):
+        """#1696: a bucket that says what frames its runs rendered is
+        rescaled to this run's frames instead of discarded (#796)."""
+        spec, long = self._shifted()
+        history = dict(observed(minutes=8.0, runs=11), entry_frames=496)
+        answer = plan(spec, arguments={"shots": long}, observed=history)["estimate"]
+        # 8 min x 717/496 frames
+        assert (answer["minutes"], answer["basis"]) == (11.6, "derived")
+        assert answer["scaled"] == (
+            "scaled from the observed 8 min at 496 frames: num_frames 717 vs 496"
+        )
+        assert not answer.get("low_confidence")
+
+    def test_a_frames_rescale_holds_the_fixed_share(self, plan):
+        """#1696: the cost row's fixed_minutes share of the observed figure
+        does not scale with the frames."""
+        spec, long = self._shifted(fixed=4)
+        history = dict(observed(minutes=8.0, runs=11), entry_frames=496)
+        answer = plan(spec, arguments={"shots": long}, observed=history)["estimate"]
+        # 8 x 0.4 = 3.2 fixed, + 4.8 x 717/496
+        assert (answer["minutes"], answer["basis"]) == (10.1, "derived")
+        assert answer["scaled"] == (
+            "scaled from the observed 8 min at 496 frames (3.2 min of it fixed): "
+            "num_frames 717 vs 496"
+        )
+
+    def test_a_frames_rescale_scales_the_warm_figure_too(self):
+        """The block's warm figure scales as its cold one does, fixed share
+        held; the estimate quotes cold, but the block stays consistent."""
+        from dw.plan import _frames_rescaled
+
+        spec, long = self._shifted(fixed=4)
+        history = dict(observed(minutes=8.0, runs=11), entry_frames=496)
+        history.update(warm_minutes=4.0, warm_runs=11)
+        block = _frames_rescaled(history, spec, {"variables": {"shots": long}}, "cuda")
+        assert block["warm_minutes"] == pytest.approx(1.6 + 2.4 * 717 / 496)
+        assert block["cold_minutes"] == pytest.approx(3.2 + 4.8 * 717 / 496)
+
+    @pytest.mark.parametrize("was", [300, 1500])
+    def test_a_frames_ratio_outside_half_to_double_is_low_confidence(self, plan, was):
+        spec, long = self._shifted()
+        history = dict(observed(minutes=8.0, runs=11), entry_frames=was)
+        answer = plan(spec, arguments={"shots": long}, observed=history)["estimate"]
+        assert answer["basis"] == "derived"
+        assert answer["low_confidence"] is True
+
+    def test_a_thin_bucket_tempers_toward_the_curated_figure_at_the_same_frames(
+        self, plan
+    ):
+        """#1696: under SMALL_N_THRESHOLD runs the rescaled figure blends
+        toward the curated one scaled to the same frames (14.5 min), not
+        toward the unscaled 10."""
+        spec, long = self._shifted()
+        thick = dict(observed(minutes=8.0, runs=11), entry_frames=496)
+        thin = dict(observed(minutes=8.0, runs=1), entry_frames=496)
+        rescaled = plan(spec, arguments={"shots": long}, observed=thick)["estimate"]
+        tempered = plan(spec, arguments={"shots": long}, observed=thin)["estimate"]
+        assert tempered["basis"] == "derived"
+        assert rescaled["minutes"] < tempered["minutes"] < 14.5
+
+    def test_history_at_this_run_s_frames_stays_observed(self, plan):
+        """#1696: a bucket whose runs rendered the frames this run asks for
+        needs no rescale, so its measurement stands as observed."""
+        spec, long = self._shifted()
+        history = dict(observed(minutes=8.0, runs=11), entry_frames=717)
+        answer = plan(spec, arguments={"shots": long}, observed=history)["estimate"]
+        assert (answer["minutes"], answer["basis"]) == (8.0, "observed")
+        assert "scaled" not in answer
 
     def test_a_per_entry_list_driver_prices_past_its_measured_count(self, plan):
         """#772: a windows list whose entries carry an `index` label priced
@@ -1128,7 +1235,9 @@ class TestDriverScaling:
         answer = plan(scalable(), arguments=arguments)["estimate"]
         # 10 x 4/2 shots x 18/9 steps
         assert (answer["minutes"], answer["basis"]) == (40.0, "derived")
-        assert answer["scaled"] == "scaled from the curated 20 min: steps 18 vs 9"
+        assert answer["scaled"] == (
+            "scaled from the curated 10 min: shots 4 vs 2, steps 18 vs 9"
+        )
 
     def test_a_non_numeric_value_stays_unknown(self, plan):
         # A text default keeps a text argument as text; an int one would
@@ -1262,6 +1371,40 @@ class TestTheCatalogTemplatesScale:
         assert answer["scaled"] == (
             "scaled from the curated 21.2 min: frames 705 vs 637 over shots"
         )
+
+    @pytest.mark.parametrize(
+        "frames, minutes, scaled",
+        [
+            # C-F1298 step 4: 21.2 x 1/5 x 12/9 x 175/127.4
+            (
+                [175],
+                7.8,
+                "scaled from the curated 21.2 min: shots 1 vs 5, steps 12 vs 9, "
+                "frames 175 vs 127.4 per entry over shots",
+            ),
+            # 21.2 x 2/5 x 12/9 x 149.5/127.4
+            (
+                [175, 124],
+                13.3,
+                "scaled from the curated 21.2 min: shots 2 vs 5, steps 12 vs 9, "
+                "frames 149.5 vs 127.4 per entry over shots",
+            ),
+        ],
+    )
+    def test_fewer_shots_name_the_rows_own_minutes(self, plan, frames, minutes, scaled):
+        """#1773: the text named 21.2 already re-priced to 4.2 for one shot,
+        then a summed frames ratio on top, so base x ratios read 1.5, not
+        the 7.8 quoted. It names the row, the length and the per-shot mean."""
+        template = self.load(CATALOG_DIALOGUE)
+        defaults = template["variables"]["shots"]
+        shots = [dict(defaults[i], num_frames=n) for i, n in enumerate(frames)]
+        arguments = {"num_inference_steps": 12, "shots": shots}
+        answer = plan(template, arguments=arguments)["estimate"]
+        assert answer["scaled"].startswith(scaled)
+        assert answer["minutes"] == minutes
+        # The text's own arithmetic is the figure it explains
+        product = 21.2 * len(frames) / 5 * 12 / 9 * (sum(frames) / len(frames)) / 127.4
+        assert round(product, 1) == minutes
 
 
 class TestUnscalableDrivers:
@@ -2687,6 +2830,12 @@ class TestMissingRepoErrors:
         assert error["path"] == "model_name"
         assert "'org/typo'" in error["message"]
 
+    def test_the_path_is_where_the_repo_is_written(self):
+        required = [{"repo": "org/typo", "not_found": True}]
+        written = [("variables.model", "org/typo"), ("steps[0].x", "org/typo")]
+        [error] = missing_repo_errors(required, written)
+        assert error["path"] == "variables.model"
+
     def test_unknown_is_not_an_error(self):
         required = [
             {"repo": "org/offline", "gb": None, "gated": None, "access_blocked": None}
@@ -2780,6 +2929,21 @@ class TestUnseededCacheWarning:
         spec["variables"]["seed"] = None
         assert unseeded_cache_warnings(spec, {"seed": 7}) == []
 
+    def test_a_seed_variable_with_no_value_is_named(self):
+        spec = definition()
+        spec["seed"] = "variable:my_seed"
+        spec["variables"] = {"my_seed": None}
+        (warning,) = unseeded_cache_warnings(spec)
+        assert warning.startswith("The seed variable 'my_seed' has no value")
+        assert "Give 'my_seed' a default, or pass one" in warning
+        assert "sets no 'seed'" not in warning
+
+    def test_no_seed_at_all_keeps_the_original_warning(self):
+        spec = definition()
+        del spec["seed"]
+        (warning,) = unseeded_cache_warnings(spec)
+        assert warning.startswith("This workflow sets no 'seed'")
+
 
 class TestAnAdapterIsADownloadToo:
     """A `loras` entry carries its repo under `model_name` directly rather
@@ -2844,7 +3008,7 @@ class TestAnAdapterIsADownloadToo:
         monkeypatch.setattr(
             dw.plan_downloads,
             "_model_info",
-            lambda name: (104.7, False, None),
+            lambda name, *a: (104.7, False, None),
         )
         monkeypatch.setattr(
             dw.plan_downloads,
@@ -3410,3 +3574,492 @@ class TestACachedComponentFolderIsNotListed:
             BASE, None, ["vae"], None, True, classes={"vae": "AutoencoderKL"}
         )
         assert entry["components"] == ["vae"] and entry["gb"] == 1.0
+
+
+class TestLoadBytes:
+    """#1580: a whole-repo estimate counts what `from_pretrained` fetches."""
+
+    @staticmethod
+    def sd15():
+        from types import SimpleNamespace as S
+
+        gb = 10**9
+        rows = {
+            "model_index.json": 1,
+            "README.md": 14,
+            "v1-5-pruned.safetensors": 7 * gb,
+            "v1-5-pruned.ckpt": 7 * gb,
+            "safety_checker/config.json": 1,
+            "safety_checker/model.safetensors": 1 * gb,
+            "safety_checker/pytorch_model.bin": 1 * gb,
+            "unet/config.json": 1,
+            "unet/diffusion_pytorch_model.safetensors": 3 * gb,
+            "unet/diffusion_pytorch_model.non_ema.safetensors": 3 * gb,
+            "unet/diffusion_pytorch_model.fp16.safetensors": 2 * gb,
+            "unet/diffusion_pytorch_model.bin": 3 * gb,
+            "unet/diffusion_pytorch_model.fp16.bin": 2 * gb,
+        }
+        return [S(rfilename=n, size=sz) for n, sz in rows.items()]
+
+    def test_one_format_per_component_and_no_root_checkpoints(self):
+        from dw.plan_downloads import _load_bytes
+
+        assert _load_bytes(self.sd15()) == pytest.approx(4 * 10**9, abs=100)
+
+    def test_the_requested_variant_is_the_one_counted(self):
+        from dw.plan_downloads import _load_bytes
+
+        # fp16 unet (2) + the checker, which has no fp16 file, falls back to plain (1)
+        assert _load_bytes(self.sd15(), "fp16") == pytest.approx(3 * 10**9, abs=100)
+
+    def test_a_variant_outside_the_common_names_is_matched(self):
+        from types import SimpleNamespace as S
+
+        from dw.plan_downloads import _load_bytes
+
+        files = [
+            S(rfilename="model_index.json", size=1),
+            S(rfilename="unet/config.json", size=1),
+            S(rfilename="unet/diffusion_pytorch_model.safetensors", size=8),
+            S(rfilename="unet/diffusion_pytorch_model.int8.safetensors", size=2),
+        ]
+        assert _load_bytes(files, "int8") == 4
+
+    def test_a_component_passed_as_null_is_not_counted(self):
+        from dw.plan_downloads import _load_bytes
+
+        assert _load_bytes(self.sd15(), None, {"safety_checker"}) == pytest.approx(
+            3 * 10**9, abs=100
+        )
+
+    @staticmethod
+    def sdxl():
+        """SDXL base's shape: ONNX/OpenVINO-only folders the index omits."""
+        from types import SimpleNamespace as S
+
+        gb = 10**9
+        rows = {
+            "model_index.json": 1,
+            "sd_xl_base_1.0.safetensors": 7 * gb,
+            "unet/config.json": 1,
+            "unet/diffusion_pytorch_model.safetensors": 10 * gb,
+            "unet/diffusion_pytorch_model.fp16.safetensors": 5 * gb,
+            "unet/openvino_model.bin": 10 * gb,
+            "vae_decoder/config.json": 1,
+            "vae_decoder/model.onnx": gb,
+            "vae_decoder/openvino_model.bin": gb,
+        }
+        return [S(rfilename=n, size=sz) for n, sz in rows.items()]
+
+    @pytest.mark.parametrize("variant, expected", [(None, 10), ("fp16", 5)])
+    def test_a_folder_the_index_omits_does_not_drop_the_weights(
+        self, monkeypatch, variant, expected
+    ):
+        import dw.plan_downloads as pd
+
+        index = {"_class_name": "X", "unet": ["diffusers", "UNet2DConditionModel"]}
+        monkeypatch.setattr(pd, "_fetch_index", lambda *a, **k: index)
+        assert pd._repo_gb("org/sdxl", self.sdxl(), variant) == pytest.approx(
+            expected * 10**9 / GIB, abs=0.1
+        )
+
+    def test_a_setting_or_absent_component_is_not_a_component_folder(self, monkeypatch):
+        # A list-valued setting and a [null, null] optional component are not
+        # components, whatever folder shares their name (#1741, #1745): their
+        # pickle-only folders must not drop the safetensors of the real ones
+        from types import SimpleNamespace as S
+
+        import dw.plan_downloads as pd
+
+        gb = 10**9
+        index = {
+            "_class_name": "X",
+            "_hidden": ["diffusers", "UNet2DConditionModel"],
+            "unet": ["diffusers", "UNet2DConditionModel"],
+            "image_encoder": [None, None],
+            "select_layers": [2, 5, 8],
+        }
+        rows = {
+            "model_index.json": 1,
+            "unet/diffusion_pytorch_model.safetensors": 10 * gb,
+            "image_encoder/pytorch_model.bin": gb,
+            "select_layers/pytorch_model.bin": gb,
+        }
+        siblings = [S(rfilename=n, size=sz) for n, sz in rows.items()]
+        monkeypatch.setattr(pd, "_fetch_index", lambda *a, **k: index)
+
+        assert pd._pipeline_components("org/repo") == {"unet"}
+        assert pd._repo_gb("org/repo", siblings) >= 10 * gb / GIB - 0.1
+
+    def test_an_unreadable_index_gives_no_size(self, monkeypatch):
+        import dw.plan_downloads as pd
+
+        def offline(*a, **k):
+            raise OSError("offline")
+
+        monkeypatch.setattr(pd, "_fetch_index", offline)
+        assert pd._repo_gb("org/sdxl", self.sdxl()) is None
+
+    def test_a_variant_the_repo_lacks_gives_no_size(self, monkeypatch):
+        import dw.plan_downloads as pd
+
+        monkeypatch.setattr(pd, "_fetch_index", lambda *a, **k: {"unet": ["d", "U"]})
+        assert pd._repo_gb("org/sdxl", self.sdxl(), "int8") is None
+
+    def test_a_tiny_repo_is_not_priced_at_zero(self):
+        from types import SimpleNamespace as S
+
+        from dw.plan_downloads import _repo_gb
+
+        assert (
+            _repo_gb("org/tiny", [S(rfilename="a.safetensors", size=3177927)]) == 0.01
+        )
+
+    def test_a_repo_without_a_model_index_is_summed_whole(self):
+        from types import SimpleNamespace as S
+
+        from dw.plan_downloads import _load_bytes
+
+        files = [S(rfilename="a.safetensors", size=5), S(rfilename="a.ckpt", size=5)]
+        assert _load_bytes(files) == 10
+
+    def test_the_template_pairs_its_null_component_with_the_repo(self):
+        import json
+
+        from dw.plan_downloads import _walk
+
+        definition = json.load(open("workflows/templates/text-to-image.json"))
+        names, _v, _u, _f, _p, _w, skips = _walk(definition, None, None)
+        assert skips["stable-diffusion-v1-5/stable-diffusion-v1-5"] == {
+            "safety_checker"
+        }
+
+
+class TestDownloadsRequiredAfterMainMoved:
+    """#1759: a pipeline load that passes `transformer` in fetches the rest of
+    a moved `main` and leaves that folder out of its snapshot. On a real cache
+    layout, with `blobs/<etag>` linking into a shared store."""
+
+    REPO = "org/moved"
+    OLD = "a" * 40
+    NEW = "b" * 40
+    FILES = {
+        "model_index.json": "1" * 40,
+        "transformer/config.json": "2" * 40,
+        "transformer/diffusion_pytorch_model.safetensors": "3" * 64,
+        "vae/config.json": "4" * 40,
+        "vae/diffusion_pytorch_model.safetensors": "5" * 64,
+    }
+
+    def cache(self, tmp_path):
+        root = tmp_path / "models--org--moved"
+        (root / "blobs").mkdir(parents=True)
+        store = tmp_path / "blobs"
+        store.mkdir()
+        index = json.dumps(
+            {
+                "transformer": ["diffusers", "SomeTransformer"],
+                "vae": ["diffusers", "AutoencoderKL"],
+            }
+        )
+        for name, etag in self.FILES.items():
+            (store / etag).write_text(index if name == "model_index.json" else "x")
+            (root / "blobs" / etag).symlink_to(store / etag)
+        for commit, skipped in ((self.OLD, ()), (self.NEW, ("transformer",))):
+            for name, etag in self.FILES.items():
+                if name.split("/")[0] in skipped:
+                    continue
+                path = root / "snapshots" / commit / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.symlink_to(root / "blobs" / etag)
+        (root / "refs").mkdir()
+        (root / "refs" / "main").write_text(self.NEW)
+        return root
+
+    def required(self, tmp_path, monkeypatch, hub=None):
+        """The repos listed; `hub` is the file list `main` serves, or None for
+        a hub that does not answer."""
+        import dw.plan_downloads
+
+        def model_info(name, **kwargs):
+            if hub is None:
+                raise OSError("offline")
+            return SimpleNamespace(
+                gated=False,
+                siblings=[
+                    SimpleNamespace(
+                        rfilename=filename,
+                        size=None,
+                        blob_id=etag,
+                        lfs=SimpleNamespace(sha256=etag) if len(etag) == 64 else None,
+                    )
+                    for filename, etag in hub.items()
+                ],
+            )
+
+        monkeypatch.setattr(dw.plan_downloads, "model_info", model_info)
+        monkeypatch.setattr(dw.plan_downloads, "_pipeline_components", lambda r: None)
+        definition = {
+            "steps": [
+                {"pipeline": {"from_pretrained_arguments": {"model_name": self.REPO}}}
+            ]
+        }
+        return [
+            entry["repo"]
+            for entry in dw.plan_downloads.downloads_required(
+                definition, None, None, str(tmp_path), True
+            )
+        ]
+
+    def test_a_component_an_older_snapshot_holds_is_no_download(
+        self, tmp_path, monkeypatch
+    ):
+        self.cache(tmp_path)
+        assert self.required(tmp_path, monkeypatch, self.FILES) == []
+
+    def test_offline_the_cached_copy_stands(self, tmp_path, monkeypatch):
+        self.cache(tmp_path)
+        assert self.required(tmp_path, monkeypatch) == []
+
+    def test_weights_the_hub_has_replaced_are_a_download(self, tmp_path, monkeypatch):
+        self.cache(tmp_path)
+        hub = {
+            **self.FILES,
+            "transformer/diffusion_pytorch_model.safetensors": "9" * 64,
+        }
+        assert self.required(tmp_path, monkeypatch, hub) == [self.REPO]
+
+    def test_a_component_no_snapshot_holds_whole_is_a_download(
+        self, tmp_path, monkeypatch
+    ):
+        root = self.cache(tmp_path)
+        weights = "transformer/diffusion_pytorch_model.safetensors"
+        (root / "snapshots" / self.OLD / weights).unlink()
+        assert self.required(tmp_path, monkeypatch, self.FILES) == [self.REPO]
+
+    def test_a_loose_file_in_a_linked_blob_store_is_no_download(
+        self, tmp_path, monkeypatch
+    ):
+        """#1392's file check, with `blobs/<etag>` itself a link."""
+        import dw.plan_downloads
+
+        self.cache(tmp_path)
+        name = "vae/diffusion_pytorch_model.safetensors"
+        monkeypatch.setattr(
+            dw.plan_downloads,
+            "get_hf_file_metadata",
+            lambda *a, **k: SimpleNamespace(etag=f'"{self.FILES[name]}"'),
+        )
+        assert dw.plan_downloads._blob_cached(self.REPO, name, str(tmp_path), True)
+
+
+def composing_included(child_path, **row):
+    parent = composing(child_path)
+    parent["cost"] = [{**cost("cuda", 8), "includes": {"measured": ["child"]}, **row}]
+    return parent
+
+
+class TestIncludedChildren:
+    """`cost[].includes`: a composed step the row's minutes already hold is
+    not added again (#1773)."""
+
+    @pytest.fixture(autouse=True)
+    def children(self, tmp_path):
+        for name, minutes in (("measured", 5), ("other", 3)):
+            child = {"id": name, "cost": [cost("cuda", minutes)], "steps": []}
+            (tmp_path / f"{name}.json").write_text(json.dumps(child))
+
+    @pytest.mark.parametrize("spelling", ["measured", "measured.json"])
+    def test_the_measured_child_adds_nothing(self, plan, spelling):
+        answer = plan(composing_included(spelling))["estimate"]
+        assert (answer["minutes"], answer["partial"]) == (8.0, False)
+        assert not answer.get("scaled")
+
+    def test_another_child_is_added_and_said_to_run_high(self, plan):
+        answer = plan(composing_included("other.json"))["estimate"]
+        assert answer["minutes"] == 11.0
+        assert "child: other.json added" in answer["scaled"]
+        assert "comes out high by that covered share" in answer["scaled"]
+
+    def test_a_step_the_row_does_not_name_is_added(self, plan):
+        parent = composing_included("measured.json")
+        parent["cost"][0]["includes"] = {"measured": ["elsewhere"]}
+        assert plan(parent)["estimate"]["minutes"] == 13.0
+
+
+REPO_ROOT = Path(__file__).parent.parent
+
+
+def minimax_estimate(name, arguments):
+    path = REPO_ROOT / f"workflows/templates/minimax/{name}.json"
+    workflow = workflow_from_file(str(path), "/tmp/outputs")
+    return build_plan(workflow, arguments, device="cuda", lookup_sizes=False)[
+        "estimate"
+    ]
+
+
+@pytest.mark.parametrize(
+    "name,minutes",
+    [("dialogue-short", 21.2), ("storyboard", 10.1), ("music-video", 35.0)],
+)
+def test_a_template_that_draws_with_z_image_quotes_its_own_row(name, minutes):
+    """#1773: the composed Z-Image drawing is inside the measured row."""
+    answer = minimax_estimate(name, {})
+    assert answer["minutes"] == minutes
+    assert "differs" not in answer or not answer["differs"]
+
+
+@pytest.mark.parametrize(
+    "steps,frames,minutes", [(12, [175], 7.8), (9, [175, 124], 10.0)]
+)
+def test_the_1773_calls_quote_the_rescaled_row(steps, frames, minutes):
+    path = REPO_ROOT / "workflows/templates/minimax/dialogue-short.json"
+    entries = json.loads(path.read_text())["variables"]["shots"]
+    shots = [{**entry, "num_frames": n} for entry, n in zip(entries, frames)]
+    answer = minimax_estimate(
+        "dialogue-short", {"num_inference_steps": steps, "shots": shots}
+    )
+    assert answer["minutes"] == minutes
+
+
+class TestPriceOwnsItsRepricingText:
+    """`_price` returns the re-priced figure and the (base, note, axes) the
+    `scaled` text names from one computation, so the two cannot drift
+    (#1773 architecture review)."""
+
+    def test_a_linear_resize_names_the_rows_minutes_and_the_length(self):
+        from dw.plan_pricing import _price
+
+        cost = [{"device": "cuda", "minutes": 21.2}]
+        price, repricing = _price(cost, "cuda", {"shots": 1}, {"shots": 5})
+        assert repricing == (21.2, "", ["shots 1 vs 5"])
+        assert price["minutes"] == pytest.approx(21.2 * 1 / 5)
+        assert price["basis"] == "derived"
+
+    def test_a_per_entry_rate_names_the_repriced_base(self):
+        from dw.plan_pricing import _price
+
+        per = {"variable": "shots", "minutes": 3, "entries": 2}
+        cost = [{"device": "cuda", "minutes": 10, "per_entry": per}]
+        price, repricing = _price(cost, "cuda", {"shots": 5}, {"shots": 2})
+        base, note, axes = repricing
+        assert base == price["minutes"] == pytest.approx(19.0)
+        assert note == " (10 min at 2 shots, 3 min per entry to 5)"
+        assert axes == []
+
+    def test_an_unmoved_list_has_no_repricing(self):
+        from dw.plan_pricing import _price
+
+        cost = [{"device": "cuda", "minutes": 21.2}]
+        price, repricing = _price(cost, "cuda", {"shots": 5}, {"shots": 5})
+        assert repricing is None
+        assert price["minutes"] == pytest.approx(21.2)
+
+
+def test_a_component_one_step_nulls_and_another_loads_is_still_counted():
+    """A null component is skipped for a repo only when every step that
+    loads the repo nulls it: one step's `"safety_checker": null` must not
+    hide the folder another step fetches."""
+    from dw.plan_downloads import _collect_sources
+
+    def step(**source):
+        return {"from_pretrained_arguments": {"model_name": "org/sd", **source}}
+
+    def skips_of(tree):
+        skips = {}
+        _collect_sources(tree, [], {}, [], skips=skips)
+        return skips
+
+    assert skips_of([step(safety_checker=None), step()]).get("org/sd") == set()
+    assert skips_of([step(), step(safety_checker=None)]).get("org/sd") == set()
+    both = [step(safety_checker=None), step(safety_checker=None)]
+    assert skips_of(both)["org/sd"] == {"safety_checker"}
+
+
+CATALOG_REFERENCE = "workflows/templates/minimax/reference-to-video.json"
+
+
+class TestMovedDriversPriceFromTheObservedDefault:
+    """#1795 (C-F484): a by-name run at steps or a canvas this box has never
+    run scales this box's default history, not the curated row."""
+
+    AREA = (1344 * 768) / (960 * 544)
+    MOVED = {"seed": 42, "num_inference_steps": 30, "width": 1344, "height": 768}
+
+    @staticmethod
+    def history(**buckets):
+        """Only the default drivers' bucket has runs, plus `own` for a run
+        that names them."""
+
+        def answer(arguments):
+            if set(arguments) <= {"seed"}:
+                return buckets.get("default")
+            return buckets.get("own")
+
+        return answer
+
+    def quote(self, plan, arguments, history):
+        template = _repo_json(CATALOG_REFERENCE)
+        return plan(template, arguments=arguments, observed=history)["estimate"]
+
+    def test_steps_and_canvas_scale_the_observed_default(self, plan):
+        steps = _repo_json(CATALOG_REFERENCE)["variables"]["num_inference_steps"]
+        history = self.history(default=observed(minutes=4.1, runs=54))
+        quoted = self.quote(plan, self.MOVED, history)
+        assert quoted["basis"] == "derived"
+        assert quoted["scaled"].startswith("scaled from the observed 4.1 min")
+        assert "curated" not in quoted["scaled"]
+        assert quoted["minutes"] == pytest.approx(
+            4.1 * 30 / steps * self.AREA, rel=0.05
+        )
+        assert quoted["low_confidence"] is True
+
+    @pytest.mark.parametrize(
+        "moved", [{"lora_model_name": None}, {"weights_dtype": "{int8}"}]
+    )
+    def test_an_unscaled_driver_beside_steps_is_named(self, plan, moved):
+        history = self.history(default=observed(minutes=4.1, runs=54))
+        quoted = self.quote(
+            plan, {"seed": 42, "num_inference_steps": 30, **moved}, history
+        )
+        assert quoted["scaled"].startswith("scaled from the observed 4.1 min")
+        assert quoted["differs"] == list(moved)
+        assert quoted["low_confidence"] is True
+
+    def test_a_thin_bucket_tempers_toward_the_observed_default(self, plan):
+        history = self.history(
+            default=observed(minutes=4.1, runs=54),
+            own=observed(minutes=24.0, runs=1),
+        )
+        quoted = self.quote(plan, self.MOVED, history)
+        assert quoted["tempered"] is True
+        assert "scaled from the observed 4.1 min" in quoted["scaled"]
+        assert "curated" not in quoted["scaled"]
+
+    def test_no_default_history_stays_curated(self, plan):
+        quoted = self.quote(plan, self.MOVED, self.history())
+        assert quoted["scaled"].startswith("scaled from the curated 7.9 min")
+
+    @pytest.mark.parametrize(
+        "check, name",
+        [
+            ("variable:words_check", "words_check"),
+            ({"words_similarity_min": "variable:words_floor"}, "words_floor"),
+        ],
+    )
+    def test_a_chains_check_variables_are_read_from_the_chain(self, check, name):
+        from dw.plan import _borrowable_drivers
+
+        definition = {
+            "cost_drivers": ["num_inference_steps", name, "rolls"],
+            "variables": {"num_inference_steps": 9, name: 0.5, "rolls": 1},
+            "steps": [
+                {
+                    "pipeline": {
+                        "chain": {"check": check, "retries": "variable:rolls"},
+                        "arguments": {},
+                    }
+                }
+            ],
+        }
+        assert _borrowable_drivers(definition) == {"num_inference_steps"}

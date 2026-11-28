@@ -18,6 +18,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from ..jobs import SubmissionRefused
+from ..changes import GALLERY, JOBS, NO_CHANGE, ChangeRoute, pending_change, writes
 from ..api_models import (
     JobCancelled,
     JobDetail,
@@ -26,6 +28,7 @@ from ..api_models import (
     JobMoved,
     JobWorkflow,
     RestartBatchRerun,
+    RestartBatchSize,
     RunDeleted,
     ValidationResult,
 )
@@ -35,12 +38,7 @@ from ...host_memory_projection import CEILING_FRACTION, host_memory_warnings
 from ...plan import gate_warnings, missing_repo_errors
 from ...presets import apply_presets
 from ...schema import format_validation_errors
-from ...security import (
-    InvalidInputError,
-    SecurityError,
-    validate_ledger_key,
-    validate_path,
-)
+from ...security import SecurityError, validate_path
 from ...variables import set_variables
 from ...workspace import Workspace
 from ..admission import (
@@ -54,12 +52,11 @@ from ..admission import (
     bound_plan_for,
     check_bound_acknowledgement,
     validation_plan,
+    value_paths,
 )
-from ..catalog import (
-    catalog_name_for,
-    resolve_workflow_reference,
-)
+from ..catalog import catalog_name_for, resolve_workflow_reference
 from ..deps import (
+    check_ledger_filter,
     internal_error,
     selected_workspace,
     sources_for,
@@ -76,6 +73,7 @@ from ..job_record import (
     RUNNING,
     TERMINAL_STATES,
 )
+from ..job_prompts import job_prompts
 from ..outputs import (
     absolute_served_url,
     asset_library_for_job,
@@ -87,7 +85,7 @@ from ..outputs import (
 
 logger = logging.getLogger("dw")
 
-router = APIRouter()
+router = APIRouter(route_class=ChangeRoute)
 
 # How long one SSE poll waits for a new event before checking liveness
 SSE_POLL_SECONDS = 1.0
@@ -119,6 +117,7 @@ def _historical_log_note(stored):
     response_model=JobDetail,
     response_model_exclude_unset=True,
 )
+@writes(JOBS, by="the job manager")
 def submit_job(
     http_request: Request,
     request: JobRequest,
@@ -226,6 +225,7 @@ def submit_job(
             vram_need=admission.vram_need,
             host_ram_need=admission.host_ram_need,
             repos_named=admission.repos_named,
+            preferences=admission.preferences,
             note=note,
             request=request.request,
             item=request.item,
@@ -233,6 +233,8 @@ def submit_job(
         return manager.describe(job)
     except HTTPException:
         raise
+    except SubmissionRefused as e:
+        raise HTTPException(status_code=409, detail=str(e))
     except Exception:
         raise internal_error("Job submission failed after admission")
 
@@ -252,6 +254,7 @@ def list_jobs(
         default=None,
         description="With `request`: only the jobs linked to this item of it",
     ),
+    prompts: bool = False,
 ):
     """All jobs by default - a plain filter, not `selected_workspace`,
     since the jobs list spans every workspace the server holds unless a
@@ -261,16 +264,10 @@ def list_jobs(
     `limit` keeps the newest N, and `total` always reports how many
     matched before the cut, so a caller can tell a bounded answer from a
     complete one. The default is still every matching job, oldest first -
-    what the web UI polls."""
+    what the web UI polls. `prompts=true` adds `prompts`: each listed job's
+    submitted `prompt` argument by job id."""
     manager = request.app.state.job_manager
-    if item and not request_id:
-        raise HTTPException(status_code=422, detail="item needs request")
-    for value, what in ((request_id, "request"), (item, "item")):
-        if value:
-            try:
-                validate_ledger_key(value, what)
-            except InvalidInputError as e:
-                raise HTTPException(status_code=422, detail=str(e))
+    check_ledger_filter(request_id, item)
     if workspace:
         # A name that was never a workspace is a typo, not "no jobs here"
         workspace_for(request.app.state, workspace)
@@ -297,7 +294,10 @@ def list_jobs(
         request=request_id,
         item=item,
     )
-    return {"jobs": jobs, "total": total}
+    if not prompts:
+        return {"jobs": jobs, "total": total}
+    found = job_prompts(manager, [job["id"] for job in jobs])
+    return {"jobs": jobs, "total": total, "prompts": found}
 
 
 @router.get(
@@ -330,6 +330,7 @@ def get_job(request: Request, job_id: str):
     response_model=RunDeleted,
     response_model_exclude_unset=True,
 )
+@writes(GALLERY, JOBS)
 def delete_job_run(request: Request, job_id: str):
     """Delete the run directory a job wrote, whole - the run a job id
     names, without the caller listing the gallery to find it. The job
@@ -365,12 +366,11 @@ def delete_job_run(request: Request, job_id: str):
         raise HTTPException(
             status_code=404, detail=f"Job {job_id}'s run directory is already gone"
         )
-    return {
-        "job_id": job_id,
-        "run_dir": run_dir,
-        "deleted": True,
-        "run_swept": delete_run_directory(path, root),
-    }
+    swept = delete_run_directory(path, root)
+    # The job page shows its files, the gallery the run, in the job's workspace
+    spec = job if isinstance(job, dict) else job.spec
+    pending_change(request).in_workspace(spec.get("workspace"))
+    return {"job_id": job_id, "run_dir": run_dir, "deleted": True, "run_swept": swept}
 
 
 @router.get(
@@ -467,6 +467,8 @@ def _admit_rerun(state, spec, arguments, *, with_plan):
         base_dir=spec.get("base_dir"),
         output_dir=spec.get("output_dir") or manager.output_dir,
         workflow_dir=spec.get("workflow_dir") or manager.workflow_dir,
+        # The original's resolutions, replayed for the tier it ran at
+        preferences_pinned=spec.get("preferences"),
         plan_for=(
             bound_plan_for(
                 state,
@@ -514,6 +516,7 @@ class RerunRequest(BaseModel):
     response_model=JobDetail,
     response_model_exclude_unset=True,
 )
+@writes(JOBS, by="the job manager")
 def rerun_job(request: Request, job_id: str, body: RerunRequest = RerunRequest()):
     """Queue a fresh job from a previous job's stored spec, admitted as
     a new submission would be - a reference that resolved when the
@@ -558,14 +561,44 @@ def rerun_job(request: Request, job_id: str, body: RerunRequest = RerunRequest()
             vram_need=admission.vram_need,
             host_ram_need=admission.host_ram_need,
             repos_named=admission.repos_named,
+            preferences=admission.preferences,
         )
         if job is None:
             raise HTTPException(status_code=404, detail="Unknown job")
         return manager.describe(job)
     except HTTPException:
         raise
+    except SubmissionRefused as e:
+        raise HTTPException(status_code=409, detail=str(e))
     except Exception:
         raise internal_error("Job rerun failed after admission")
+
+
+def _not_a_tombstone(job_id):
+    return HTTPException(
+        status_code=400,
+        detail=f"Job {job_id} is not a restart tombstone: only a job a "
+        "server restart closed as cancelled (its error starts "
+        "'server restart:', recorded since #1245) names a batch",
+    )
+
+
+@router.get(
+    "/api/jobs/{job_id}/restart-batch",
+    response_model=RestartBatchSize,
+    response_model_exclude_unset=True,
+)
+def restart_batch_size(request: Request, job_id: str):
+    """How many jobs a server restart cancelled along with `job_id`, and how
+    many of them are still to be rerun - whatever a listing's `limit` left
+    out (#1633). Read-only: nothing is admitted, priced or queued."""
+    manager = request.app.state.job_manager
+    if manager.get(job_id) is None:
+        raise HTTPException(status_code=404, detail="Unknown job")
+    answer = manager.restart_batch_size(job_id)
+    if answer is None:
+        raise _not_a_tombstone(job_id)
+    return answer
 
 
 class RestartBatchRequest(BaseModel):
@@ -582,6 +615,7 @@ class RestartBatchRequest(BaseModel):
     response_model=RestartBatchRerun,
     response_model_exclude_unset=True,
 )
+@writes(JOBS, by="the job manager")
 def rerun_restart_batch(
     request: Request, job_id: str, body: RestartBatchRequest = RestartBatchRequest()
 ):
@@ -605,8 +639,16 @@ def rerun_restart_batch(
             "acknowledged_cost: true after reading the preview",
         )
     queue = form == ACK_BOOLEAN
+    # Checked before admitting anything: during a dw update the real call is
+    # refused outright (409, as a single rerun is), and the preview says why
+    # instead of listing members that could not be queued
+    refusal = manager.submission_refusal() if manager.submission_refusal else None
+    if refusal and queue:
+        raise HTTPException(status_code=409, detail=str(SubmissionRefused(refusal)))
 
     def admit(member_id):
+        if refusal:
+            raise ValueError(refusal)
         try:
             prepared = manager.rerun_spec(member_id)
             if prepared is None:
@@ -622,15 +664,11 @@ def rerun_restart_batch(
     except Exception:
         raise internal_error("Restart batch rerun failed")
     if answer is None:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Job {job_id} is not a restart tombstone: only a job a "
-            "server restart closed as cancelled (its error starts "
-            "'server restart:', recorded since #1245) names a batch",
-        )
+        raise _not_a_tombstone(job_id)
     if queue:
         answer.pop("would_queue")
     else:
+        answer["refusal"] = refusal or None
         answer["would_queue"] = [
             {
                 **{key: value for key, value in entry.items() if key != "admission"},
@@ -647,6 +685,7 @@ def rerun_restart_batch(
     response_model=JobExport,
     response_model_exclude_unset=True,
 )
+@NO_CHANGE("an export lands in exports/, which no page lists")
 def export_job_route(
     request: Request,
     job_id: str,
@@ -692,16 +731,7 @@ def export_job_route(
     # list, so it is false. export_job's `next` keeps its hand-it-over
     # branch for the day /exports is gated.
     body["auth_required"] = False
-    for key, name in (
-        ("workflow", "workflow.json"),
-        ("manifest", "manifest.json"),
-        ("job", "job.json"),
-    ):
-        try:
-            with open(os.path.join(summary.directory, name), "r") as file:
-                body[key] = json.load(file)
-        except (OSError, ValueError):
-            body[key] = None
+    body.update(summary.inline_json())
     return body
 
 
@@ -714,6 +744,7 @@ class MoveRequest(BaseModel):
     response_model=JobMoved,
     response_model_exclude_unset=True,
 )
+@writes(JOBS, by="the job manager")
 def move_job(request: Request, job_id: str, body: MoveRequest):
     """Reorder a queued job. 409 once it is running or finished -
     only the waiting portion of the queue can be rearranged."""
@@ -736,6 +767,7 @@ def move_job(request: Request, job_id: str, body: MoveRequest):
     response_model=JobCancelled,
     response_model_exclude_unset=True,
 )
+@writes(JOBS, by="the job manager")
 def cancel_job(request: Request, job_id: str):
     manager = request.app.state.job_manager
     status = manager.cancel(job_id)
@@ -784,6 +816,9 @@ async def job_events(request: Request, job_id: str, after: int = -1):
     )
 
 
+# The web UI's name for the same read: EasyPrivacy blocks `/event-log?`, so a
+# browser with a content blocker never sends the documented one (#1731)
+@router.get("/api/jobs/{job_id}/journal", include_in_schema=False)
 @router.get("/api/jobs/{job_id}/event-log")
 def job_event_log(
     request: Request,
@@ -831,6 +866,7 @@ def job_event_log(
 @router.post(
     "/api/validate", response_model=ValidationResult, response_model_exclude_unset=True
 )
+@NO_CHANGE("validation reads only")
 def validate_workflow(
     http_request: Request,
     request: JobRequest,
@@ -980,7 +1016,10 @@ def _annotate_plan(state, answer, admission, workspace, source, catalog_name):
     answer["warnings"] += gate_warnings(answer["plan"]["downloads_required"])
     # A model_name the hub says does not exist fails the run at that
     # step, so it fails validation here, where it costs nothing
-    missing = missing_repo_errors(answer["plan"]["downloads_required"])
+    missing = missing_repo_errors(
+        answer["plan"]["downloads_required"],
+        value_paths(admission.workflow.workflow_definition, admission.arguments or {}),
+    )
     if missing:
         answer["valid"] = False
         answer["errors"] = missing

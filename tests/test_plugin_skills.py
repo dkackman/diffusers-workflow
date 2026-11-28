@@ -13,12 +13,26 @@ import inspect
 import json
 import os
 import re
+import shutil
 
 import pytest
 
 from tests.test_examples import REPO_ROOT
 
 PLUGIN_DIR = os.path.join(REPO_ROOT, "plugins", "dw")
+
+
+def intents_evidence(family, row):
+    """The evidence entry for one `intents.md` table line: the record behind a
+    row is held in tests/intents_evidence.json, never in the shipped index
+    (#1779)."""
+    with open(
+        os.path.join(REPO_ROOT, "tests", "intents_evidence.json"), encoding="utf-8"
+    ) as handle:
+        evidence = json.load(handle)
+    return evidence[family][row.strip().strip("|").split("|")[0].strip()]
+
+
 SKILLS = sorted(glob.glob(os.path.join(PLUGIN_DIR, "skills", "*", "SKILL.md")))
 SKILL_SIZE_LIMIT = 12 * 1024
 
@@ -63,6 +77,15 @@ def _pyproject_version():
     return re.search(r'^version = "(.*)"$', text, re.M).group(1)
 
 
+def test_the_plugin_declares_the_dw_server_at_the_stable_shim_path():
+    with open(os.path.join(PLUGIN_DIR, ".mcp.json"), encoding="utf-8") as f:
+        servers = json.load(f)["mcpServers"]
+    assert set(servers) == {"dw"}
+    assert servers["dw"]["command"] == (
+        "${HOME}/.local/share/diffusers-workflow/bin/dw-mcp"
+    )
+
+
 def test_the_marketplace_names_the_plugin():
     import json
 
@@ -96,6 +119,105 @@ def test_the_plugin_version_is_the_engine_version():
 
 def test_there_are_skills():
     assert SKILLS, "the plugin ships at least one skill"
+
+
+# The line a skill states the dw release it was written for with, compared by
+# the agent against get_server_info's `plugin.current_from` (#1535)
+WRITTEN_FOR = re.compile(r"This skill is written for dw `([^`]+)`")
+WRITTEN_FOR_LINE = (
+    "This skill is written for dw `{version}`; `get_server_info`'s `plugin` "
+    "says whether that is current."
+)
+
+
+def _plugin_version():
+    with open(
+        os.path.join(PLUGIN_DIR, ".claude-plugin", "plugin.json"), encoding="utf-8"
+    ) as f:
+        return json.load(f)["version"]
+
+
+def _starts_at_get_server_info(text):
+    """A skill whose first step calls get_server_info: its first numbered
+    step under *Before anything*, or its first section's first sentence,
+    read past the written-for line itself."""
+    text = re.sub(r"^This skill is written for dw .*\n\n", "", text, flags=re.M)
+    first_step = re.search(r"^(?:1\. |## 1\. .*\n\n)(.*)$", text, re.M)
+    return bool(first_step) and first_step.group(1).startswith("`get_server_info`")
+
+
+SERVER_FIRST_SKILLS = [
+    path
+    for path in SKILLS
+    if _starts_at_get_server_info(open(path, encoding="utf-8").read())
+]
+
+
+def test_eleven_skills_start_at_get_server_info():
+    """Every skill but cinematography, which makes no server call. A skill
+    added without the first step, or with it, moves this count on purpose
+    (choosing-a-model, #1724, made it eleven)."""
+    names = sorted(os.path.basename(os.path.dirname(p)) for p in SERVER_FIRST_SKILLS)
+    assert len(names) == 11, names
+    assert "cinematography" not in names
+
+
+@pytest.mark.parametrize(
+    "path", SERVER_FIRST_SKILLS, ids=lambda p: os.path.basename(os.path.dirname(p))
+)
+def test_a_server_first_skill_states_the_plugin_version(path):
+    text = open(path, encoding="utf-8").read()
+
+    assert WRITTEN_FOR_LINE.format(version=_plugin_version()) in text
+    assert WRITTEN_FOR.findall(text) == [_plugin_version()]
+
+
+@pytest.mark.parametrize(
+    "path", SKILLS, ids=lambda p: os.path.basename(os.path.dirname(p))
+)
+def test_a_stated_version_is_the_plugin_version(path):
+    """No skill states a release other than plugin.json's."""
+    stated = set(WRITTEN_FOR.findall(open(path, encoding="utf-8").read()))
+    assert stated <= {_plugin_version()}
+
+
+def test_release_sh_rewrites_the_written_for_lines(tmp_path):
+    """The heredoc scripts/release.sh runs over the skills moves each line
+    to the release being cut, and leaves the rest of the file alone."""
+    import subprocess
+    import sys
+
+    script = open(
+        os.path.join(REPO_ROOT, "scripts", "release.sh"), encoding="utf-8"
+    ).read()
+    heredoc = re.search(
+        r'python3 - "\$version" \$skill_paths <<\'EOF\'\n(.*?)\nEOF\n', script, re.S
+    )
+    assert heredoc, "release.sh rewrites the skills' written-for lines"
+    assert re.search(
+        r"^skill_paths=\$\(ls plugins/dw/skills/\*/SKILL\.md\)$", script, re.M
+    )
+    # Both commits carry the skills along with the other two version files
+    assert script.count('"$plugin_path" $skill_paths') == 3
+
+    skill = tmp_path / "SKILL.md"
+    before = "# x\n\n" + WRITTEN_FOR_LINE.format(version="0.9.0") + "\n\nrest `0.9.0`\n"
+    skill.write_text(before, encoding="utf-8")
+    untouched = tmp_path / "OTHER.md"
+    untouched.write_text("no line here\n", encoding="utf-8")
+
+    subprocess.run(
+        [sys.executable, "-", "0.24.0", str(skill), str(untouched)],
+        input=heredoc.group(1),
+        text=True,
+        check=True,
+        capture_output=True,
+    )
+
+    assert skill.read_text(encoding="utf-8") == before.replace(
+        "dw `0.9.0`", "dw `0.24.0`"
+    )
+    assert untouched.read_text(encoding="utf-8") == "no line here\n"
 
 
 @pytest.mark.parametrize(
@@ -467,7 +589,7 @@ class TestMiniMaxH3Skill:
     def test_the_guide_chain_lengths_the_skill_offers_are_the_engines(self):
         """Review 2026-10-07: `guide_frames` 22 or 39 is hand-written in the
         skill; the engine's GUIDE_CHAIN_FRAMES is the rule it must match."""
-        from dw.pipeline_processors.h3_rules import GUIDE_CHAIN_FRAMES
+        from dw.pipeline_processors.h3_chain_rules import GUIDE_CHAIN_FRAMES
 
         body = " ".join(skill_body(H3_SKILL).split())
         offered = " or ".join(str(frames) for frames in GUIDE_CHAIN_FRAMES)
@@ -574,7 +696,10 @@ class TestMiniMaxH3Skill:
         definition = json.load(open(path, encoding="utf-8"))
         estimate = definition["vram_estimate"]
         (cost_entry,) = definition["cost"]
-        capacity = cost_entry["vram_gb"]
+        # #1586: the gate holds a projection to what the card reports
+        # (23.6 on a 3090), not the catalog's rounded-up 24, so the pin
+        # derives the ceiling from the same figure
+        capacity = min(cost_entry["vram_gb"], 23.6)
         constraint = definition["variable_constraints"]["num_frames"]
         width, height = 1344, 768
 
@@ -663,6 +788,85 @@ class TestMiniMaxH3Skill:
         assert "16 px times the patch size" in " ".join(guide.split())
         assert "16 px times the patch size" in " ".join(reference.split())
         assert "`16 * patch`" in inspect.getsource(h3_mask_cells)
+
+    def test_no_reframe_template_is_named(self):
+        """#1585: the H3 reframe template was withdrawn (#1066, Q6 route a):
+        the skill points at crop or a native portrait re-render."""
+        text = skill_text(H3_SKILL)
+        assert "minimax/reframe" not in text
+        assert 'mode: "crop"' in text
+        assert not os.path.exists(
+            os.path.join(REPO_ROOT, "workflows", "templates", "minimax", "reframe.json")
+        )
+
+    def _h3_reference(self, name):
+        path = os.path.join(os.path.dirname(H3_SKILL), "references", name)
+        return " ".join(open(path, encoding="utf-8").read().split())
+
+    def test_the_band_probes_land_where_their_record_ruled(self):
+        """#1528 stage B: the VRGDG band-video probes (#1561) were refuted
+        (P1, P3, P4) or not settled (P2), so none is written as a rule. Each
+        sits under the file's *Probed* heading and names the probe's issue; the
+        record's path stays out of the shipped text (#1779)."""
+        record = "docs/proposals/audits/2026-11-vrgdg-band-probes.md"
+        assert os.path.isfile(os.path.join(REPO_ROOT, record))
+
+        staging = self._h3_reference("staging.md")
+        probed = staging[
+            staging.index("## Probed and not a rule") : staging.index(
+                "## Reported from outside"
+            )
+        ]
+        assert "#1561" in probed and "docs/proposals" not in staging
+        assert "Refuted (P1)" in probed and "exactly three people" in probed
+        assert "Refuted, with a timing note (P3)" in probed
+        assert "put the exit in its first half" in probed
+        assert "Not settled (P2)" in probed and "Don's playback" in probed
+
+        cuts = self._h3_reference("cuts.md")
+        heading = "## Probed, not a rule: a silent player under a held sung slice"
+        p4 = cuts[cuts.index(heading) : cuts.index("## Probed, not a rule: odd shots")]
+        assert "#1561" in p4 and "P4" in p4 and "docs/proposals" not in cuts
+        assert "needs no closed-lips sentence and no vocal-free slice" in p4
+        # P4 didn't hold, so dialogue.md's silent-listener row stands without a
+        # cross-reference and no vocal-free slice reaches the template
+        with open(
+            os.path.join(
+                REPO_ROOT, "workflows", "templates", "minimax", "music-video.json"
+            ),
+            encoding="utf-8",
+        ) as f:
+            variables = json.load(f).get("variables", {})
+        assert not [name for name in variables if "vocal" in name or "stem" in name]
+
+    def test_the_outside_reported_list_names_its_source_and_is_unprobed(self):
+        staging = self._h3_reference("staging.md")
+        outside = staging[staging.index("## Reported from outside, not probed here") :]
+        assert "vrgamegirl19/comfyui-vrgamedevgirl" in outside and "#1528" in outside
+        assert "None of these is probed here" in outside
+        assert "base H3 or a finetune" in outside
+        # Every entry is worded as the outside run's report, never as our result
+        entries = [e for e in outside.split(" - ")[1:]]
+        assert len(entries) == 10
+        assert all("they report" in e for e in entries)
+        # The head-count wording goes beside placement, not instead of it
+        rules = staging[: staging.index("## Probed and not a rule")]
+        assert "beside that placement, never in place of it" in rules
+
+    def test_head_counts_are_read_closer_than_the_staging_sheet(self):
+        quality = self._h3_reference("quality-and-speed.md")
+        judge = quality[
+            quality.index("### 4. How to judge") : quality.index("### 5. Cost")
+        ]
+        assert "`get_output_frames(count=12)`" in judge
+        line = judge[judge.index("Head counts") :]
+        assert "`max_dimension`" in line and "`crop`" in line
+
+    def test_the_lyric_hand_check_is_marked_outside_reported(self):
+        cuts = self._h3_reference("cuts.md")
+        assert "hand-check the plan's last lyric lines and any held note" in cuts
+        start = cuts.index("hand-check the plan's last lyric lines")
+        assert "Not probed here." in cuts[start : start + 400]
 
 
 LTX_SKILL = os.path.join(PLUGIN_DIR, "skills", "ltx-2.5", "SKILL.md")
@@ -993,6 +1197,52 @@ class TestMiniMaxH3ImageSkill:
             "After the go-ahead, `run_workflow`"
         )
 
+    def test_mps_runs_from_the_prequantized_bench_workflow_as_measured(self):
+        # #1730: the mps probe ran (job b99e189e1059 on mini-ai), so the
+        # skill no longer stops on mps; it names the bench route and the
+        # measured numbers, and every doc agrees.
+        text = h3_image_text()
+        flat = " ".join(text.split())
+        assert "On `mps` or `cpu`, stop" not in flat
+        bench = "bench/workflows/h3-image-mps-t2i.json"
+        assert bench in flat
+        assert os.path.isfile(os.path.join(REPO_ROOT, bench))
+        assert "Never the catalog template" in flat
+        before = text[text.index("## Before anything") : text.index("## Which shape")]
+        cost = text[text.index("## Cost") : text.index("## Prompts")]
+        quote = text[text.index("## Quote, then wait") : text.index("## Run and judge")]
+        for section in (before, cost, quote):
+            assert "3.2 min" in section
+        # #1753: the host peak is ~60 GB RSS during the generate load, not
+        # b99e189e1059's 40.4 GB job-peak field (growth above an earlier
+        # job's ru_maxrss, #1754).
+        for section in (before, quote):
+            flat_section = " ".join(section.split())
+            assert "60 GB RSS" in flat_section
+            assert "20 GB of" in flat_section
+            assert "40.4 GB" not in flat_section
+        assert "40.4 GB" not in flat
+        readme = open(
+            os.path.join(
+                REPO_ROOT, "workflows", "templates", "minimax-h3-image", "README.md"
+            ),
+            encoding="utf-8",
+        ).read()
+        accel = open(
+            os.path.join(REPO_ROOT, "docs", "ACCELERATION.md"), encoding="utf-8"
+        ).read()
+        row = next(
+            line for line in accel.splitlines() if line.startswith("| MiniMax H3-Image")
+        )
+        for doc in (" ".join(readme.split()), row):
+            assert "3.2 min" in doc and "b99e189e1059" in doc
+            assert "untested" not in doc and "by rule" not in doc
+            assert "60 GB RSS" in doc and "40.4 GB" not in doc
+        record = open(
+            os.path.join(REPO_ROOT, "bench", "records", "h3-image.md"), encoding="utf-8"
+        ).read()
+        assert "b99e189e1059" in record and "190.7 s" in record
+
     def test_the_h3_skill_routes_its_picture_here_or_to_klein(self):
         flat = " ".join(skill_text(H3_SKILL).split())
         assert "`minimax-h3-image` skill (CUDA, ~70 GB RAM), else `flux3-klein`" in flat
@@ -1100,6 +1350,20 @@ class TestScriptToVideoBeatReview:
         assert "three-attempt budget" in text
         assert "Do not render while an\nedit-list shot has no beat" in text
         assert "## Audit the auditor" in text and "workspace note" in text
+
+    def test_a_rejection_is_written_on_the_take_and_read_first(self):
+        """#1683: the agent's own verdict is appended to the run's note, and
+        read back with get_job (the note a request attempt carries is the
+        submitted one) before the next take is judged."""
+        text = _flat(open(SCRIPT_BEATS, encoding="utf-8").read())
+        assert "`rejected: <reason> - <correction>`" in text
+        assert "`set_note(<run_dir>, ...)`" in text
+        assert "send the old text back" in text
+        assert text.index("Read why earlier takes failed") < text.index("Pull frames")
+        assert "`attempts[].note` does not" in text
+        for path in (SCRIPT_REQUEST, STORYBOARD_SKILL):
+            other = _flat(open(path, encoding="utf-8").read())
+            assert "`rejected:`" in other and "`get_job`" in other
 
     def test_series_episodes_points_to_the_review(self):
         body = skill_body(SERIES_SKILL)
@@ -1447,7 +1711,14 @@ class TestMiniMaxMusic3Skill:
         assert "https://huggingface.co/MiniMaxAI/MiniMax-Music3" in text
         for tag in ("[Intro]", "[Pre-Chorus]", "[Bridge]", "[Instrumental]", "[Outro]"):
             assert tag in text, tag
-        assert "2026-09-08-minimax-music3-audit.md" in text
+        # the audit is the repo's own record; the shipped skill names the
+        # vendor's sources, never a repo path (#1779)
+        assert "docs/proposals" not in text
+        assert os.path.isfile(
+            os.path.join(
+                REPO_ROOT, "docs/proposals/audits/2026-09-08-minimax-music3-audit.md"
+            )
+        )
 
     def test_the_music_video_ceiling_clears_its_slices(self):
         """The sliced total is 496 frames at 24 fps; the ceiling must clear it
@@ -1567,7 +1838,8 @@ class TestStoryForgeLessons:
     """Story-forge's production lessons (#1123): only what held on dw's
     pipeline lands as a rule. The probes ruled lessons 1-4 and 6 not
     reproduced, so no skill states them; lesson 5 lands unmeasured, worded
-    as guidance and citing the findings doc."""
+    as guidance. The findings doc stays in the repo and out of the shipped
+    text (#1779)."""
 
     def test_the_findings_doc_rules_what_landed(self):
         text = open(
@@ -1579,12 +1851,13 @@ class TestStoryForgeLessons:
     @pytest.mark.parametrize(
         "path", [SCRIPT_SKILL, SERIES_SKILL], ids=["script-to-video", "series-episodes"]
     )
-    def test_lesson_5_is_framing_guidance_citing_the_findings(self, path):
+    def test_lesson_5_is_framing_guidance(self, path):
         body = " ".join(skill_body(path).split())
         assert "not a measured rule" in body
         assert "frame a recurring character large" in body
-        assert "keep a wide master too" in body
-        assert STORY_FORGE_FINDINGS in body
+        # the wide master gave way to the place card (#1582)
+        assert "keep a wide master too" not in body
+        assert "docs/proposals" not in body
 
     def test_lesson_5_sits_in_the_casting_steps(self):
         script = skill_body(SCRIPT_SKILL)
@@ -1593,6 +1866,23 @@ class TestStoryForgeLessons:
         series = skill_body(SERIES_SKILL)
         step0 = series[series.index("## 0.") : series.index("## 1-5.")]
         assert "frame a recurring character large" in " ".join(step0.split())
+
+    def test_the_casting_steps_cast_a_place_card(self):
+        """#1577 stage B (#1582): the wide master gives way to a place card,
+        cast beside the portraits and pointing at the probe's pattern."""
+        script = skill_body(SCRIPT_SKILL)
+        step3 = " ".join(script[script.index("## 3.") : script.index("## 4.")].split())
+        series = skill_body(SERIES_SKILL)
+        step0 = " ".join(
+            series[series.index("## 0.") : series.index("## 1-5.")].split()
+        )
+        for step in (step3, step0):
+            assert "place card" in step
+            assert "`asset:places/<set>`" in step
+            assert "*A place card holds the set*" in step
+            assert "#1581" in step and "PRELIMINARY" in step
+            assert "without the cast" in step and "audience" in step
+        assert "only the cast portraits and place cards" in " ".join(series.split())
 
     def test_no_rule_lands_for_a_lesson_not_reproduced(self):
         ltx_dir = os.path.dirname(LTX_SKILL)
@@ -2435,6 +2725,116 @@ class TestLongFormPointers:
         assert size <= SKILL_SIZE_LIMIT, f"{path} is {size} bytes"
 
 
+RUN_AND_REPAIR = os.path.join(LONG_FORM_DIR, "references", "run-and-repair.md")
+FINISH_HEADING = "## Finish the cut in one job"
+
+
+class TestFinishTheCut:
+    """#1622 stage #1700: the finishing recipe composes
+    `templates/assemble-and-score` by name and grades what it returns in the
+    same job, export stays a second job (#1613 refuses `previous_result:`
+    there), and the score-placement rule sits beside the template's entry."""
+
+    def _recipe(self):
+        return json.loads(_fenced_block_after(_read(RUN_AND_REPAIR), FINISH_HEADING))
+
+    def test_the_recipe_composes_the_template_and_grades_its_result(self):
+        cut, graded, grain = self._recipe()["steps"]
+        assert cut["workflow"]["path"] == "templates/assemble-and-score"
+        assert cut["result"]["subfolder"] == "intermediate"
+        assert graded["task"]["command"] == "apply_lut"
+        assert graded["task"]["arguments"]["media"] == "previous_result:cut"
+        assert grain["task"]["command"] == "film_grain"
+        assert grain["task"]["arguments"]["media"] == "previous_result:graded"
+        assert grain["result"]["subfolder"] == "final"
+
+    def test_the_recipe_validates_with_no_undeclared_argument(self, tmp_path):
+        from dw import validation
+        from dw.workflow import workflow_from_file
+
+        # The real template, laid out as a catalog the recipe names it from
+        catalog = tmp_path / "workflows"
+        (catalog / "templates").mkdir(parents=True)
+        shutil.copy(
+            os.path.join(
+                REPO_ROOT, "workflows", "templates", "assemble-and-score.json"
+            ),
+            catalog / "templates" / "assemble-and-score.json",
+        )
+        path = catalog / "finished-cut.json"
+        path.write_text(json.dumps(self._recipe()), encoding="utf-8")
+        workflow = workflow_from_file(str(path), str(tmp_path))
+        assert workflow.validation_errors() == []
+        assert (
+            validation.run_warning_check(workflow, "sub_workflow_warnings", None) == []
+        )
+
+    def test_the_recipe_s_look_is_a_named_grade(self):
+        grades = json.loads(
+            _fenced_block_after(
+                _read(os.path.join(CINE_DIR, "references", "grades.md")),
+                "## The grades",
+            )
+        )
+        recipe = self._recipe()
+        graded, grain = recipe["steps"][1:]
+        grade = grades["teal-orange"]
+        assert recipe["variables"]["look"] == grade["palette"]
+        assert graded["task"]["arguments"]["strength"] == grade["strength"]
+        arguments = dict(grain["task"]["arguments"])
+        arguments.pop("media")
+        assert arguments == grade["film_grain"]
+
+    def test_the_page_says_name_not_copy_and_export_is_a_second_job(self):
+        body = _read(RUN_AND_REPAIR)
+        section = _flat(body[body.index(FINISH_HEADING) : body.index("\n## Export")])
+        assert "a copy stops tracking the original" in section
+        assert "Export is a second job" in section
+        export = _flat(body[body.index("## Export the cut for an editor") :])
+        assert "*Finish the cut in one job*" in export
+        assert "Run it as a second job" in export
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            os.path.join(CINE_DIR, "references", "grades.md"),
+            LONG_FORM_SKILL,
+            SCRIPT_SKILL,
+            os.path.join(LONG_FORM_DIR, "references", "audio.md"),
+        ],
+        ids=["grades", "long-form", "script-to-video", "audio"],
+    )
+    def test_the_pointers_name_the_recipe(self, path):
+        assert "*Finish the cut in one job*" in _flat(_read(path))
+
+    def test_the_placement_rule_counts_frames_at_the_template_s_fps(self):
+        with open(
+            os.path.join(
+                REPO_ROOT, "workflows", "templates", "assemble-and-score.json"
+            ),
+            encoding="utf-8",
+        ) as handle:
+            spec = json.load(handle)
+        (soundtrack,) = [s for s in spec["steps"] if s["name"] == "soundtrack"]
+        arguments = soundtrack["task"]["arguments"]
+        assert soundtrack["task"]["command"] == "slice_audio"
+        assert arguments["start_frame"] == "variable:score_start_frame"
+        assert arguments["fps"] == "variable:fps"
+        audio = _flat(_read(os.path.join(LONG_FORM_DIR, "references", "audio.md")))
+        rule = audio[audio.index("**Placing the score on a beat.**") :]
+        for claim in (
+            "`get_gallery_metadata(envelope=true)`",
+            "`interval_seconds`",
+            "`score_start_frame = round(t_peak × fps) − B`",
+            "comes out negative",
+            "`score_start_frame + total_frames`",
+        ):
+            assert claim in rule, claim
+        assert audio.index("**Placing the score on a beat.**") > audio.index(
+            "**`templates/assemble-and-score`**"
+        )
+
+
 SCRIPT_REQUEST = os.path.join(os.path.dirname(SCRIPT_SKILL), "references", "request.md")
 REQUEST_SKILLS = [SCRIPT_SKILL, LONG_FORM_SKILL, STORYBOARD_SKILL, SERIES_SKILL]
 
@@ -2544,3 +2944,399 @@ class TestSkillRequests:
     def test_each_skill_holds_its_budget(self, path):
         size = len(skill_body(path).encode("utf-8"))
         assert size <= SKILL_SIZE_LIMIT, f"{path} is {size} bytes"
+
+
+AGENT_RULES = os.path.join(REPO_ROOT, "docs", "AGENT_RULES.md")
+CHOOSING_SKILL = os.path.join(PLUGIN_DIR, "skills", "choosing-a-model", "SKILL.md")
+
+# Each agent-rules section and the skill whose rules it copies (#1547).
+AGENT_RULES_SKILLS = {
+    "FLUX 3 Klein": FLUX3_SKILL,
+    "MiniMax H3": H3_SKILL,
+    "Longer than one clip": LONG_FORM_SKILL,
+    "Choosing a model": CHOOSING_SKILL,
+}
+
+# A rule's load-bearing words, which both copies must hold verbatim.
+AGENT_RULES_PINS = {
+    "FLUX 3 Klein": [
+        "`templates/flux3/upsample-then-generate`",
+        "16 steps, no guidance and no negative prompt",
+        "Every component carries an explicit `device`",
+        "FLUX Kommunity License",
+    ],
+    "MiniMax H3": [
+        "Context-IR, MiniMax's",
+        "`templates/minimax/enhance-prompt`",
+        "Dialogue shots (any `<d>` line) drop the turbo LoRA, which digitizes",
+        "`lora_model_name: null`, `num_inference_steps: 12`,"
+        " `video_shift: 12.0`, `audio_shift: 3.0`",
+        "about 2.5–4 written words/s fills",
+        "At 124 frames (5.17 s) that is about 13–21 words; at 345 frames"
+        " (14.4 s), about 36–57.",
+        "Repeat a speaker's voice description verbatim across shots.",
+        "face-on at medium close-up",
+        "the portraits' backdrop",
+        "`17n + 5`",
+    ],
+    "Longer than one clip": [
+        "Prefer cuts. A cut resets drift",
+        "drifts past about 35 s",
+        "chains of 35 s or less",
+        "`templates/assemble-and-score`",
+        "`templates/minimax/music-long`",
+        "past about 90 s",
+        "`check: true, retries: 1`",
+        "N(1 + `retries`) segment renders when it",
+        "768x448",
+        '`assess_output(probe="analyze_seams")`',
+        "`get_output_frames(seams=true)`",
+    ],
+    "Choosing a model": [
+        "A named family, workflow or model wins over the preference",
+        'A "does it work" ask is the smoke test',
+        "`templates/text-to-image`",
+        "It is not the default picture",
+        "`templates/preferred/text-to-image`",
+        "`preference:text_to_image`",
+        "Pass the tier the user asked for.",
+        "If they asked for none, pass the server's `default_tier` from `get_preferences`.",
+        "`arguments.tier`",
+        'Before choosing a tier, `get_preferences(key="text_to_image")` shows the'
+        " ladder and this host's pick per tier",
+    ],
+}
+
+NUMBER = re.compile(r"(?<![\w.])\d+(?:\.\d+)?(?:–\d+(?:\.\d+)?)?(?![\w])")
+
+
+def _agent_rules_sections():
+    text = open(AGENT_RULES, encoding="utf-8").read()
+    parts = re.split(r"^## (.+)$", text, flags=re.M)
+    return dict(zip(parts[1::2], parts[2::2]))
+
+
+class TestAgentRulesGuide:
+    """#1547: the served agent-rules guide copies the skills' hard rules for a
+    client without the dw plugin, and a rule's number can't drift from its
+    skill's."""
+
+    def test_its_sections_are_the_skills_it_copies(self):
+        assert list(_agent_rules_sections()) == list(AGENT_RULES_SKILLS)
+
+    @pytest.mark.parametrize("section", list(AGENT_RULES_SKILLS))
+    def test_each_section_names_its_skill(self, section):
+        body = _agent_rules_sections()[section]
+        skill = os.path.basename(os.path.dirname(AGENT_RULES_SKILLS[section]))
+        assert f"The Claude Code skill `{skill}` carries the same rules" in _flat(body)
+
+    @pytest.mark.parametrize(
+        "section,pin",
+        [(s, p) for s, pins in AGENT_RULES_PINS.items() for p in pins],
+    )
+    def test_a_pinned_rule_reads_the_same_in_both(self, section, pin):
+        guide = _flat(_agent_rules_sections()[section])
+        skill = _flat(skill_text(AGENT_RULES_SKILLS[section]))
+        assert pin in guide, f"agent-rules {section!r} lost {pin!r}"
+        assert pin in skill, f"{AGENT_RULES_SKILLS[section]} lost {pin!r}"
+
+    @pytest.mark.parametrize("section", list(AGENT_RULES_SKILLS))
+    def test_every_number_in_a_section_is_its_skills(self, section):
+        guide = _agent_rules_sections()[section]
+        skill = set(NUMBER.findall(_flat(skill_text(AGENT_RULES_SKILLS[section]))))
+        missing = sorted(set(NUMBER.findall(_flat(guide))) - skill)
+        assert not missing, f"agent-rules {section!r}: {missing} not in its skill"
+
+
+H3_CUTS = os.path.join(PLUGIN_DIR, "skills", "minimax-h3", "references", "cuts.md")
+PLACE_CARD_RECORD = "bench/records/place-card.md"
+
+
+class TestPlaceCard:
+    """#1577 stage B (#1582): stage A's place-card result (#1581) lands in
+    the skills: the pattern in `cuts.md`, tried before the video window, and
+    pointed at from the casting steps and the storyboard."""
+
+    def _section(self):
+        text = open(H3_CUTS, encoding="utf-8").read()
+        start = text.index("## A place card holds the set")
+        rest = text[start + 3 :]
+        end = rest.find("\n## ")
+        return " ".join((rest if end < 0 else rest[:end]).split())
+
+    def test_the_section_cites_the_preliminary_record(self):
+        section = self._section()
+        assert PLACE_CARD_RECORD in section and "#1581" in section
+        assert "PRELIMINARY" in section
+        assert os.path.isfile(os.path.join(REPO_ROOT, PLACE_CARD_RECORD))
+
+    def test_the_card_comes_after_the_people(self):
+        section = self._section()
+        assert "**after** the people" in section
+        assert 'asset_name="places/<set>", shared=True' in section
+        assert "the room of `<Picture K>`" in section
+
+    def test_the_card_keeps_people_who_belong_to_the_set(self):
+        """Plan v1, *The place card*: only the cast is left out; an audience
+        stays (the #1582 bounce)."""
+        assert "only the cast is left out" in self._section()
+
+    def test_the_card_holds_only_what_it_shows(self):
+        section = self._section()
+        assert "The card holds what it shows, and nothing else." in section
+        assert "A shot with no people can take the card alone." in section
+        assert "A new look is a new card." in section
+        assert "Don't ask Klein's edit for a reverse card." in section
+
+    def test_the_card_is_tried_before_the_window(self):
+        section = self._section()
+        assert "**Which to try at a cut:** the card first." in section
+        assert "A card and a window together were not probed." in section
+        text = " ".join(open(H3_CUTS, encoding="utf-8").read().split())
+        memory = text[text.index("## Visual memory at a cut") :]
+        assert "Try a place card first" in memory[:400]
+
+    def test_the_example_entry_parses_with_the_card_after_the_person(self):
+        text = open(H3_CUTS, encoding="utf-8").read()
+        start = text.index("## A place card holds the set")
+        block = text[start:].split("```json", 1)[1].split("```", 1)[0]
+        entry = json.loads(block)
+        files = [ref["from_file"] for ref in entry["references"]]
+        assert files[0].startswith("asset:cast/")
+        assert files[1] == "asset:places/<set>.jpg"
+        assert "the room of <Picture 2>" in entry["prompt"]
+
+    def test_the_storyboard_draws_the_same_room(self):
+        body = " ".join(skill_body(STORYBOARD_SKILL).split())
+        assert "place card (`asset:places/<set>`" in body
+
+
+H3_PER_CHARACTER = os.path.join(
+    PLUGIN_DIR, "skills", "minimax-h3", "references", "per-character.md"
+)
+COSTUME_LINK = re.compile(
+    r"\*([^*]+)\* in `(minimax-h3/references/[A-Za-z0-9_.-]+\.md)`"
+)
+
+
+class TestCostumeChange:
+    """#1591 stage A (#1594): a costume change keeps the one portrait and
+    names the clothes (measured, #1193); one portrait per outfit is untested;
+    the casting and storyboard skills and the drift check point at it."""
+
+    def _section(self):
+        text = open(H3_PER_CHARACTER, encoding="utf-8").read()
+        start = text.index("## A costume change")
+        rest = text[start + 3 :]
+        end = rest.find("\n## ")
+        return " ".join((rest if end < 0 else rest[:end]).split())
+
+    def test_the_measured_path_comes_first(self):
+        section = self._section()
+        assert "#1193" in section
+        assert section.index("#1193") < section.index("Untested")
+        assert "keeps the one cast portrait" in section
+        assert "not taken from the picture" in section
+
+    def test_wardrobe_across_cuts_quotes_the_place_card_rule(self):
+        section = self._section()
+        quote = (
+            "Hold wardrobe or a prop with the window, or by putting it in the portrait."
+        )
+        assert f'"{quote}"' in section
+        assert "*A place card holds the set*" in section
+        cuts = " ".join(open(H3_CUTS, encoding="utf-8").read().split())
+        assert quote in cuts
+
+    def test_the_outfit_portrait_is_untested_and_named(self):
+        section = self._section()
+        assert "**Untested (#1591):**" in section
+        assert 'asset_name="cast/<name>-<outfit>", shared=True' in section
+        assert "`cast-<name>-<outfit>`" in section
+        assert "On `mps` it is unmeasured" in section
+        assert "say so before spending" in section
+        for name in (
+            "templates/flux3/multi-reference",
+            "templates/minimax-h3-image/multi-reference",
+        ):
+            assert f"`{name}`" in section
+            assert os.path.isfile(os.path.join(REPO_ROOT, "workflows", name + ".json"))
+        assert os.path.isfile(
+            os.path.join(REPO_ROOT, "bench", "records", "h3-image.md")
+        )
+
+    def test_drift_is_checked_against_the_portrait_the_shot_used(self):
+        assert "the reference is the portrait the shot used" in self._section()
+        ladder = " ".join(_read(FIX_LADDER).split())
+        drift = ladder[ladder.index("## Face drift") :]
+        assert "the cast portrait the shot was conditioned on (per outfit" in drift
+
+    @pytest.mark.parametrize("path", [SERIES_SKILL, STORYBOARD_SKILL])
+    def test_the_casting_and_storyboard_lines_link_a_heading_that_exists(self, path):
+        body = " ".join(skill_body(path).split())
+        if path == SERIES_SKILL:
+            body = body[body.index("## 0. Draw the cast once") : body.index("## 1-5.")]
+        links = [
+            m for m in COSTUME_LINK.finditer(body) if m.group(1) == "A costume change"
+        ]
+        assert len(links) == 1
+        target = os.path.join(PLUGIN_DIR, "skills", links[0].group(2))
+        headings = re.findall(r"^## (.+)$", open(target, encoding="utf-8").read(), re.M)
+        assert "A costume change" in headings
+        assert "`cast-<name>-<outfit>`" in body
+
+    def test_no_skill_puts_an_outfit_key_on_a_ledger_item(self):
+        """The ledger refuses unknown item fields (`dw/ledger.py`), so the
+        outfit rides in the item id and the asset name, never a field."""
+        for path in (H3_PER_CHARACTER, SERIES_SKILL, STORYBOARD_SKILL, FIX_LADDER):
+            text = open(path, encoding="utf-8").read()
+            assert not re.search(r"\boutfit\b[\"'`]?\s*:", text), path
+            assert '"outfit"' not in text and "`outfit`" not in text, path
+
+    def test_the_intents_row_is_untested(self):
+        intents = os.path.join(os.path.dirname(H3_PER_CHARACTER), "intents.md")
+        rows = [
+            line
+            for line in open(intents, encoding="utf-8").read().splitlines()
+            if "§ A costume change" in line
+        ]
+        assert len(rows) == 1
+        assert rows[0].rstrip().endswith("| untested |")
+        assert "#1591" in intents_evidence("minimax-h3", rows[0])
+
+
+CONTINUITY_NOTE = os.path.join(CINE_REFS, "continuity.md")
+CONTINUITY_RECORD = "bench/records/continuity-grammar.md"
+
+
+class TestContinuityNote:
+    """#1685 stage 2 (#1705): the continuity probes (#1704) land as one
+    cinematography reference note. A rule is stated only where both seeds
+    held it, with its family and the record; R5 sits under "Probed and not a
+    rule"; the sweep's cuts are named, R7 and R13 as measured against."""
+
+    def _note(self):
+        return " ".join(open(CONTINUITY_NOTE, encoding="utf-8").read().split())
+
+    def _section(self, heading):
+        text = open(CONTINUITY_NOTE, encoding="utf-8").read()
+        start = text.index(f"\n## {heading}\n")
+        rest = text[start + 4 :]
+        end = rest.find("\n## ")
+        return " ".join((rest if end < 0 else rest[:end]).split())
+
+    def test_the_note_cites_the_record_and_its_status(self):
+        note = self._note()
+        assert f"`{CONTINUITY_RECORD}`" in note
+        assert "PRELIMINARY" in note and "#1704" in note
+        assert os.path.isfile(os.path.join(REPO_ROOT, CONTINUITY_RECORD))
+
+    def test_the_skill_links_the_note_in_one_line(self):
+        lines = [
+            line
+            for line in open(CINE_SKILL, encoding="utf-8").read().splitlines()
+            if "`references/continuity.md`" in line
+        ]
+        assert len(lines) == 1
+
+    def test_r1_and_r2_are_confirmed_on_klein_with_their_words(self):
+        section = self._section("Sides and eyelines (FLUX 3 Klein)")
+        assert (
+            "**The 180-degree rule and matched eyelines (R1, R2): confirmed on Klein.**"
+            in section
+        )
+        for phrase in (
+            '"June at frame left, facing right; Marcus at frame right, facing left."',
+            '"June at frame left, facing right; Marcus, off screen, at frame right, facing left."',
+            '"Marcus at frame right, facing left; June, off screen, at frame left, facing right."',
+        ):
+            assert phrase in section, phrase
+        assert "**Text holds the partner's side, not their identity.**" in section
+        assert "**over-the-shoulder**" in section
+
+    def test_the_words_are_the_record_s_treatment_prompts(self):
+        record = " ".join(
+            open(os.path.join(REPO_ROOT, CONTINUITY_RECORD), encoding="utf-8")
+            .read()
+            .split()
+        )
+        for phrase in (
+            "June at frame left, facing right; Marcus at frame right, facing left.",
+            "June at frame left, facing right; Marcus, off screen, at frame right, facing left.",
+            "Marcus at frame right, facing left; June, off screen, at frame left, facing right.",
+            "walks from frame left to frame right",
+            "Key light from frame left, warm practical.",
+        ):
+            assert phrase in record, phrase
+
+    def test_r3_is_confirmed_on_h3_with_its_words(self):
+        section = self._section("Screen direction (MiniMax-H3)")
+        assert "**Screen direction (R3): confirmed on H3.**" in section
+        assert '"walks from frame left to frame right"' in section
+
+    def test_r5_is_probed_and_not_a_rule(self):
+        section = self._section("Probed and not a rule")
+        assert (
+            "**R5, the light side held within a scene (Klein): unsettled, so not a rule.**"
+            in section
+        )
+        assert "one seed of two" in section
+        assert "R5" not in self._section("Sides and eyelines (FLUX 3 Klein)")
+
+    def test_unprobed_families_are_untested(self):
+        section = self._section("Families not probed")
+        assert "**LTX-2.5 and Kandinsky 6: untested**" in section
+
+    def test_the_cuts_are_named_and_r7_r13_measured_against(self):
+        section = self._section("Cut without a probe")
+        for rule in ("R4", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13"):
+            assert f"**{rule}," in section, rule
+        for rule in ("R7", "R13"):
+            line = section[section.index(f"**{rule},") :].split("- **", 1)[0]
+            assert "measured against" in line, rule
+
+    def test_the_face_on_line_stays(self):
+        staging = open(
+            os.path.join(
+                PLUGIN_DIR, "skills", "minimax-h3", "references", "staging.md"
+            ),
+            encoding="utf-8",
+        ).read()
+        assert "face-on at medium close-up" in " ".join(staging.split())
+
+    def test_the_pointers_name_the_note(self):
+        for path in (
+            os.path.join(
+                PLUGIN_DIR, "skills", "storyboard", "references", "coverage-set.md"
+            ),
+            os.path.join(
+                PLUGIN_DIR,
+                "skills",
+                "series-episodes",
+                "references",
+                "sitcom-multicam.md",
+            ),
+        ):
+            assert (
+                "`cinematography/references/continuity.md`"
+                in open(path, encoding="utf-8").read()
+            ), path
+
+    def test_the_intents_rows_cite_the_record(self):
+        # Klein holds R1 and R2 only: R5 is unsettled (#1704), and the format
+        # has no unsettled status, so it stays out of the index (#1705 bounce).
+        for family, count in (("flux3-klein", 2), ("minimax-h3", 1)):
+            intents = os.path.join(
+                PLUGIN_DIR, "skills", family, "references", "intents.md"
+            )
+            rows = [
+                line
+                for line in open(intents, encoding="utf-8").read().splitlines()
+                if "`cinematography/references/continuity.md`" in line
+            ]
+            assert len(rows) == count, family
+            assert all(
+                f"`{CONTINUITY_RECORD}`" in intents_evidence(family, row)
+                for row in rows
+            ), family
+            assert not any("key light" in row for row in rows), family

@@ -22,7 +22,8 @@ returns each command's arguments, read from its implementation's real
 signature. The web editor builds task forms from it, and validation flags an
 unknown task argument as it flags a pipeline one.
 
-**Numeric arguments.** Domains a signature cannot carry are declared in `dw/task_domains.py`, and
+**Numeric arguments.** Domains a signature cannot carry are declared on each
+command's registration (the domain constants are in `dw/task_domains.py`), and
 validation reports a value outside one as an error at its JSON path: a count of
 frames or seconds and a sample or frame rate must be above zero, an offset zero
 or above. The commands refuse the same values at run time, which catches a value
@@ -45,7 +46,7 @@ declared numeric argument before the command sees it (`coerce_arguments`), so
 A task is a handler registered with `@register_command` (`dw/tasks/registry.py`).
 The function named by `implementation` is the argument schema: its signature is
 what `get_task` reports and validation checks. Every validate-time rule is
-declared on the same decorator, so a task cannot be half-registered (#692):
+declared on the same decorator, so a task cannot be half-registered:
 
 ```python
 from .registry import register_command
@@ -84,6 +85,14 @@ def _handle_my_task(task, arguments, previous_pipelines):
 - `media_arguments` - an argument that reads a file under a name that does not
   say so (`source`, `media`, `lut`, `clip`, `track`). Validation confines it as
   it does `image` or `*_video`; an argument not listed is not path-checked.
+- `cost` - `{"fixed_seconds": F, "per_input_second": R}`: what a run takes, F
+  plus R per second of its input media, declared at about twice the slowest
+  measured rate. The plan prices a task-only workflow from these (`derived`,
+  `low_confidence`; docs/SERVER.md *Bases*) when it has no cost block and no
+  runs here. A command that consumes a device runs a model, and may not
+  declare one; a workflow with an undeclared command stays unpriced, its
+  `unpriced_reason` naming it. `RegistryTable("cost")` reads them;
+  `tests/test_task_rates.py` pins the price.
 
 `TASK_ARGUMENT_DOMAINS`, `TASK_ARGUMENT_CHOICES`, `TASK_STATIC_CHECKS`,
 `TASK_WHOLE_NUMBER_ARGUMENTS` and `TASK_MEDIA_ARGUMENTS` are read-only views of
@@ -547,8 +556,9 @@ not itself sharpened:
 | `stills_to_video` | Hold storyboard stills for a duration each, as one silent clip | `images`, `durations`, `fps` - see [stills_to_video](#stills_to_video) |
 | `window_video` | One overlapping, fixed-length window of a long video, with its audio | `index`, `num_frames`, `overlap`, `fps` - see [window_video](#window_video) |
 | `join_windows` | Blend processed windows back into one video the source's length, with the source's audio | `videos`, `source`, `num_frames`, `overlap`, `curve`, `fps` - see [join_windows](#join_windows) |
-| `fit_to_model` | Fit a video into a model's working size and exact frame count; returns `{video, fit}` | `width`, `height`, `num_frames`, `mode` (`letterbox`, `stretch`, `crop`), `downscale` - see [fit_to_model and restore_to_source](#fit_to_model-and-restore_to_source) |
+| `fit_to_model` | Fit a video into a model's working size and exact frame count; returns `{video, fit}`, and in letterbox mode a `mask` of the bars | `width`, `height`, `num_frames`, `mode` (`letterbox`, `stretch`, `crop`), `downscale`, `align`, `fill` (`black`, `edge`, `blur`) - see [fit_to_model and restore_to_source](#fit_to_model-and-restore_to_source) |
 | `restore_to_source` | Put a model's output back at its source's size and length, from the `fit` record | `fit`, `fps` (omitted: the input's rate; `"source"`: the source's; or a number) - see [fit_to_model and restore_to_source](#fit_to_model-and-restore_to_source) |
+| `paste_into_box` | Put a source clip back inside a box of a generated clip, feathered at the box's edges, keeping the generated clip's audio and fps | `generated`, `source`, `content_box` (a box or the `fit` record), `feather` (px, default 16) - see [paste_into_box](#paste_into_box) |
 
 The frame commands accept videos in any shape a result carries them: PIL frame
 lists, numpy or torch frame arrays, and audio+video pairs (LTX-2, MiniMax H3).
@@ -631,7 +641,7 @@ workflow guide).
 | `match_levels` | No | Even the shots' loudness out before joining - `"rms"` for perceived level (the measurement `get_gallery_metadata` reports as `mean_dbfs`), `"peak"` for the loudest sample, `"lufs"` for BS.1770 integrated loudness (the unit editors deliver in; held at -1 dBTP true peak, and a shot under 0.4 s is matched by rms with a `match_levels_short_shot` warning). Off by default |
 | `match_levels_lufs` | No | The loudness `"lufs"` moves every shot to (default -16 LUFS; -23 is EBU R128 broadcast). A shot whose true peak would pass -1 dBTP is held there and reported as `match_levels_held` (measured on H3 shots: the AAC mux leaves a held shot at about -1.2 dBTP, so the hold stands after the mux). `match_levels_dbfs` is refused with `"lufs"` |
 | `match_levels_dbfs` | No | The level `match_levels` moves every shot to (default: -1 dBFS for `peak`, -20 dBFS for `rms`). A shot that would clip at the target is held at -3 dBFS peak instead for `rms` (room for the AAC mux; -0.5 for `peak`), reported as a `match_levels_held` warning with a per-shot log event |
-| `sample_rate` | No | The joined soundtrack's rate. Default: the highest among the inputs, the rest resampled up with a warning (#108) |
+| `sample_rate` | No | The joined soundtrack's rate. Default: the highest among the inputs, the rest resampled up with a warning |
 | `continuous_joins` | No | `true` when the joins continue one take rather than cut between shots, for example pieces of one chain take joined back up. Each seam is recorded without `hard_cut`, so `analyze_seams` measures its frame jump as it measures a chain's own seams, and the audio keeps the default few-ms declick (`seam_fade_ms: 0` butt-joins it). Refused beside `seam_fade_ms` above 0 or `audio_bleed_ms` (default: `false`, every seam a cut) |
 
 Shots an earlier run wrote are joined by path or URL without regenerating them.
@@ -703,10 +713,10 @@ to `join_into_song`).
 - **Frame size.** Every video must be the same size; nothing is resized. A size
   disagreement between `asset:`/`output:`/literal-path entries (wrapped in
   `{"location": ...}` or not) is refused at validate; one involving a
-  `previous_result:` fails at run time (#504, #518). To fit the odd video:
+  `previous_result:` fails at run time. To fit the odd video:
   `video_frames`, then `resize_rescale` to the target size (`resize_center_crop`
   squares then stretches, distorting a non-square target), then
-  `pair_audio(fit="video")` to put its soundtrack back (#551).
+  `pair_audio(fit="video")` to put its soundtrack back.
 - **Levels.** Independent shots land far apart (two shots of one scene measured
   `peak_dbfs` -2.65 and -12.56), a jump either side of the seam that no fade can
   hide. `match_levels` scales each input before the join: `"rms"` for perceived
@@ -762,7 +772,7 @@ an `.otio` reports "The clip was not found".
 
 | Argument | Meaning |
 | -------- | ------- |
-| `video` | The joined video, a stored file (`asset:`, `output:` or a path). A clip still in memory is refused: the bundle carries the file |
+| `video` | The joined video, a stored file (`asset:`, `output:` or a path). The bundle carries the file, so `previous_result:` (here or in `sources`) is refused at validation, even from a step that saved its result: export in a second job |
 | `sources` | One file per shot, in order. Each clip then points at its own file over that file's whole range, at that file's own frame rate, and the bundle holds those files, not `video`. A count other than one per shot is refused. Default: every clip points into `video` over its shot's span, so the bundle holds one media file |
 | `shots` | Shot records; else the video's own from the run manifest, else the whole file is one clip |
 | `name` | The timeline's name |
@@ -941,7 +951,7 @@ these on literal values.
 
 ### detect_cuts
 
-Find a clip's cuts, each laid out for a MiniMax-H3 render (#1194):
+Find a clip's cuts, each laid out for a MiniMax-H3 render:
 
 ```json
 {
@@ -1027,7 +1037,7 @@ than the take.
 
 ### chain_repair_cut
 
-The pieces that re-render one segment of a finished chain in place (#1169),
+The pieces that re-render one segment of a finished chain in place,
 for [templates/minimax/repair-segment](../workflows/templates/minimax/repair-segment.json).
 A chain run with `save_segments` and `keep_segments` leaves each segment as a
 playable mp4 beside the take, and names each file on the take's shots
@@ -1092,7 +1102,7 @@ render), and the take resumes on segment k+1's frame `overrun`.
 
 ### chain_repair_splice
 
-Puts a repair render's span into the take in place (#1169): the second half
+Puts a repair render's span into the take in place: the second half
 of `chain_repair_cut`.
 
 | Argument | Required | Description |
@@ -1169,9 +1179,9 @@ Every window is exactly `num_frames` frames, float32 in `[0, 1]` like
 windows, indexes `0` to `(N - 1) // stride`.
 
 The window's audio is the source's samples for its real frames, cut on frame
-boundaries (`frames_to_samples`, #401); the repeated frames carry silence.
+boundaries (`frames_to_samples`); the repeated frames carry silence.
 
-Memory (#695): a file source (a path, `asset:` or `output:`) is never decoded
+Memory: a file source (a path, `asset:` or `output:`) is never decoded
 whole; the window reads only the frames it covers plus the soundtrack.
 
 One step makes one window, so drive it with `for_each` over `{name, index}`
@@ -1239,7 +1249,7 @@ no seam frame is a bare copy of either side. The windows may be at a
 different size from the source (a 2x upscale); the output is at the windows'
 size.
 
-Memory (#695): the output is built as uint8, with only a seam's `overlap`
+Memory: the output is built as uint8, with only a seam's `overlap`
 frames blended in float32. A local file or `asset:`/`output:` `source` is read
 for its frame count and soundtrack only; a URL source is decoded whole.
 
@@ -1258,7 +1268,7 @@ windows of different sizes, an unknown `curve`, an `overlap` not below
 The output's audio is the source's own track (none when it has none); the
 windows' audio is discarded. Its shot records are one per window over the
 frames it owns, with `overlap_frames` on every seam and cumulative sample
-spans (#401), so `assess_output` reads the seams as dissolves.
+spans, so `assess_output` reads the seams as dissolves.
 
 ### fit_to_model and restore_to_source
 
@@ -1325,15 +1335,40 @@ To turn a 16:9 clip into 9:16, 4:5 or 1:1:
   portrait size. Any H3 template takes any 32-multiple `width`/`height` (for
   example 544x960), and that keeps the audio.
 
-Generative outpaint of video (filling the new sides) is not supported; see #1066.
-
 `mode` is `letterbox` (default: scale to fit, centred on black), `stretch`
 (resize to fill exactly) or `crop` (scale to fill, centre-crop). The frame
 count is exact: a longer source is cut to its first `num_frames` frames and a
 shorter one holds its last frame. `downscale` (default 1) divides `width` and
 `height`, which must both be divisible by it: a 2x upscaler fits its reference
 with `downscale: 2` and passes the full `width`/`height` to the pipeline
-(`templates/ltx2/upscale-clip`).
+(`templates/ltx2/upscale-clip`). Those must then be multiples of 64: the
+pipeline floors the reference's size to a multiple of 32, and a half size off
+that grid is squashed (544 rows would be read as 512).
+
+`align` (default 1, letterbox only) snaps the picture's box to multiples of
+that many pixels - a masked model's cell, 32 for H3's 16 px x patch 2 - so the
+bars are whole cells. The box's size is rounded to the nearest multiple and
+its offset down to one, and the source is centre-cropped by the few pixels the
+rounding costs (under one cell in model pixels): 1344x768 into 544x960 at
+`align: 32` is the box `{x: 0, y: 320, w: 544, h: 320}`, with about 38 source
+pixels cut across. `width` and `height` (after `downscale`) must be divisible
+by it, and a non-letterbox `mode` with an `align` is refused, at validation for
+a literal. The value is the workflow's: the engine knows no model's cell.
+
+`fill` (default `black`, letterbox only) is what the bars start as, for a
+masked edit that refines them rather than generating them from nothing:
+
+- `black` - the bars are black, as before `fill` existed.
+- `edge` - the picture's outermost rows and columns are extended across the
+  bars, each line blurred along itself with a radius that grows with its
+  distance from the box: the first row or column outside the box is the
+  picture's own edge, and the far end of a bar is a soft wash of it.
+- `blur` - the picture is scaled to fill the whole canvas, centre-cropped and
+  heavily blurred, under the box.
+
+Only pixels outside the box change: the box, `mask` and `align` are the same
+for every `fill`. A `fill` other than `black` with `mode` `stretch` or `crop`,
+which leave no bars, is refused, at validation for a literal.
 
 The step returns `{video, fit}` (`previous_result:<step>.video` and `.fit`).
 `video` is a float32 `(frames, height, width, 3)` array in 0-1 carrying its
@@ -1341,8 +1376,15 @@ The step returns `{video, fit}` (`previous_result:<step>.video` and `.fit`).
 `fit` record holds `mode`, `source_width`, `source_height`, `source_frames`,
 `model_width`, `model_height`, `model_frames`, `content_box` (where the source
 sits in the model frame), `source_box` (the part of the source kept, all of it
-unless `mode` is `crop`), each box `{x, y, w, h}`, and `source_fps` (`null`
-when the source carries none).
+unless `mode` is `crop` or `align` snapped the box), each box `{x, y, w, h}`,
+and `source_fps` (`null` when the source carries none).
+
+In letterbox mode the step also returns `mask` (`previous_result:<step>.mask`,
+saved beside the video as `<name>-mask.png`): a greyscale image at the model's
+size, white (255) over the bars and black (0) over `content_box` - the same
+box, so white is exactly what a masked edit should generate. `crop` and
+`stretch` have no bars and return no mask. `paste_into_box` puts the source
+back inside the box afterwards.
 
 `restore_to_source` takes the pipeline's output and that record. The scale is
 the output's size over the fitted size and must be the same across and down,
@@ -1359,6 +1401,49 @@ refused, at validation for a literal. `templates/ltx2/alpha-matte` passes
 `"source"`, so a 24 fps model run on an 8 fps clip is written back at 8.
 
 Neither task carries a soundtrack; pair the source's back with `pair_audio`.
+
+### paste_into_box
+
+The other half of a letterbox outpaint: a masked edit regenerates the whole
+frame, the picture inside the box included, so `paste_into_box` puts the
+source's own pixels back there.
+
+```json
+{
+    "name": "paste",
+    "task": {
+        "command": "paste_into_box",
+        "arguments": {
+            "generated": "previous_result:outpaint",
+            "source": "variable:clip",
+            "content_box": "previous_result:fit.fit",
+            "feather": 16
+        }
+    }
+}
+```
+
+Every frame of `source` is scaled into `content_box` and blended over the
+matching frame of `generated`: fully the source from `feather` pixels inside
+the box's edges, a linear ramp across those pixels, and `generated` untouched
+outside the box. An edge of the box on the frame's own edge gets no ramp -
+nothing was generated beyond it - so a 16:9 source in a 9:16 frame is
+feathered at its top and bottom only. `feather: 0` is a hard edge.
+
+`content_box` is the `fit` record `fit_to_model` returned (or its saved
+.json): the source is cut to the record's `source_box` before it is scaled,
+so an `align`-snapped letterbox lines up pixel for pixel, and a source of
+another size than the record's is refused, as is a `generated` clip that is not
+the record's model size. With the record, `source` is the original clip at any
+length: it is cut or held to the model's frame count the way `fit_to_model`
+did. With a bare box it needs one frame per generated frame. A bare box `{x, y, w, h}` (or
+`[x, y, w, h]`) in `generated`'s pixels works too; the source is then scaled
+to fill it and centre-cropped.
+
+The result has `generated`'s size, frames, soundtrack, fps and shots. It is
+refused when `source` has a different frame count from `generated`, when the
+box runs outside `generated`'s frame, and when `feather` is not a whole number
+from 0 to below half the box's shorter side - a literal at validation.
 
 ### crop_face_track
 
@@ -1423,10 +1508,6 @@ face widths of the last box, or by the one face on a frame when every earlier
 frame of the segment (since frame 0, the last shot start or cut) showed at most
 one. Otherwise it stays lost until the next shot start or cut, where `select`
 applies again; it never jumps to another face.
-
-Behaviour change: on a clip with several faces the default start face is now the
-`largest`, not the most confident; `select: "confident"` restores the old rule.
-Lost frames keep the source pixels instead of restarting on another face.
 
 A padded square around the smoothed box is cut from every
 frame, resized to `crop_size`, and the crops are padded to
@@ -1597,14 +1678,14 @@ interpolator, an upscaler):
 
 | Argument | Required | Description |
 | -------- | -------- | ----------- |
-| `video` | Yes | The frames: a frame list, array or tensor, or an audio+video pair whose soundtrack is replaced. Their own rate is carried through (a file's, or a pipeline's that reports one, #1056); frames that carry none are fitted and written at 8 fps unless `fps` is given |
+| `video` | Yes | The frames: a frame list, array or tensor, or an audio+video pair whose soundtrack is replaced. Their own rate is carried through (a file's, or a pipeline's that reports one); frames that carry none are fitted and written at 8 fps unless `fps` is given |
 | `audio` | Yes | An [audio input](#slice_audio). A mono track is duplicated into two channels on save, with a warning, since an mp4 audio stream takes stereo only |
 | `sample_rate` | No | Rate of a bare waveform; given, it wins |
-| `fps` | No | The rate the frames play at, needed only when they carry none. `fit` and the length check measure against it. `result.fps` is not a substitute: it is applied after the fit, so alone on rate-less frames it writes a 24 fps picture under a track fitted to 8 fps (`video_fps_defaulted`, #1056) |
+| `fps` | No | The rate the frames play at, needed only when they carry none. `fit` and the length check measure against it. `result.fps` is not a substitute: it is applied after the fit, so alone on rate-less frames it writes a 24 fps picture under a track fitted to 8 fps (`video_fps_defaulted`) |
 | `fit` | No | `"video"` cuts or pads the track with silence to the frames' length, warning `audio_padded_to_video` / `audio_trimmed_to_video`. Unset (the default), the track is used as is and a length mismatch warns `audio_video_length_mismatch`. Any other value is refused at run time |
 
 `fit` is exact for the waveform handed to the encoder. The AAC mux can trim or
-pad the written track by a further few dozen samples (#428), which is logged;
+pad the written track by a further few dozen samples, which is logged;
 on a video with recorded `shots` it warns `joined_audio_short_after_mux` only
 if it reaches a frame. `get_gallery_metadata`'s `media.shots` and
 `assess_output`'s `sync_length` measure the written file, so trust them for
@@ -1636,7 +1717,11 @@ its length, so one that drops a tail still playing (its RMS within 10 dB of
 the kept part's) warns `slice_dropped_loud_tail` with the seconds dropped and
 both levels, however long the tail; a slice that cuts a source a little short
 of its end (under 5% of the slice and under 10 s, any non-silent tail) warns
-`slice_trimmed_tail` whatever `past_end` is. `end_snap_seconds` moves a cut
+`slice_trimmed_tail` unless `past_end` is `"excerpt"`. `past_end: "excerpt"`
+cuts at the end as `"stop"` does, but the slice is a window out of something
+longer, not a section, so it warns neither tail warning: a bed taken from a
+stretch of a cut's own sound (`templates/assemble-and-score`'s `bed_*`
+variables) wants that. `end_snap_seconds` moves a cut
 that lands inside the source back to its quietest point in that many seconds
 before the end - in a song, a phrase gap or a bar break.
 
@@ -1668,7 +1753,7 @@ needed only for a bare waveform, and given, it wins.
 | `start_frame` / `num_frames` / `fps` | One pair | The slice in video frames; `fps` is required, start and count may be omitted |
 | `lead_frames` | No | Frame form only, default 0: extra audio before the cut. The slice starts at `start_frame - lead_frames` and still runs `num_frames`, so `start_frame` 48 with `lead_frames` 12 at 24 fps is audio from frame 36 for `num_frames` frames. A whole number, 0 or above; a nonzero value is refused with the seconds form, and refused when `start_frame - lead_frames` is below zero (by `validate_workflow` for literals, at run time otherwise) |
 | `sample_rate` | With a waveform | Rate of a bare waveform |
-| `past_end` | No | `"pad"` (default) zero-pads a slice past the end of the source to the length asked; `"stop"` cuts it at the end, so a short source keeps its own length (logged), and the track carries the length asked for to `fade_audio` and `crossfade_audio`. A slice starting at or past the end is refused with `"stop"` |
+| `past_end` | No | `"pad"` (default) zero-pads a slice past the end of the source to the length asked; `"stop"` cuts it at the end, so a short source keeps its own length (logged), and the track carries the length asked for to `fade_audio` and `crossfade_audio`; `"excerpt"` cuts at the end the same way but warns neither `slice_dropped_loud_tail` nor `slice_trimmed_tail`: `"stop"` is a section kept whole, `"excerpt"` is a window out of something longer. A slice starting at or past the end is refused with `"stop"` or `"excerpt"` |
 | `end_snap_seconds` | No | Off by default (0 is off too); zero or above. When the slice's end cuts into the source, the end moves back to the centre of the quietest 0.2 s window (lowest RMS) within this many seconds before it, never into the slice's first half (the slice keeps at least half its asked length); an even level keeps the exact cut. The slice comes out that much shorter (logged), and the track carries the asked length and the snap on to `fade_audio` and `crossfade_audio`, which counts it in the joined total but not as a track that ended early. An end the source does not reach has nothing to snap |
 
 ### gain_audio
@@ -1701,7 +1786,7 @@ end of the track is clipped to it, not zero-padded:
 | `start_frame` / `num_frames` / `fps` | No | The region in video frames; `fps` is required if either is given, start and count may be omitted |
 | `sample_rate` | With a waveform | Rate of a bare waveform |
 
-With no region argument the gain applies to the whole track (#395). A start
+With no region argument the gain applies to the whole track. A start
 with no duration runs to the end of the track.
 
 ### crossfade_audio
@@ -1728,6 +1813,12 @@ logged rather than warned, since the snap was asked for:
     "result": { "content_type": "audio/wav", "sample_rate": 44100 }
 }
 ```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `audios` | Yes | The tracks to join, in order, each an [audio input](#slice_audio) |
+| `crossfade_ms` | No | Length of each seam's crossfade (default: 75). The result is one window per seam shorter than the sum |
+| `sample_rate` | With a waveform | Rate of the joined track. Unset, tracks at different rates are resampled up to the highest, with a warning. Given, it relabels (not resamples) a track whose own rate differs, changing its speed and pitch, and warns; put `resample_audio` ahead of the step to convert instead |
 
 ### fade_audio
 
@@ -1780,7 +1871,7 @@ level. Without `limit` only the gain changes:
 | `audio` | Yes | An [audio input](#slice_audio) |
 | `peak_dbfs` | No | The level the loudest sample is moved to, in dB below full scale (default: -1.0). 0 is full scale. With `limit`, a true-peak (4x oversampled, BS.1770) ceiling the output never crosses |
 | `target_lufs` | No | An integrated loudness (BS.1770) to scale the track to instead, in LUFS (0 or below). Without `limit` the gain is capped so the peak stays under `peak_dbfs`, and `target_lufs_capped` warns when that cap wins. A track shorter than 400 ms (or silent throughout) cannot be measured, warns `target_lufs_unmeasurable`, and falls back to `peak_dbfs` |
-| `limit` | No | Reach `target_lufs` past a transient instead of letting it cap the gain: a true-peak look-ahead limiter (5 ms look-ahead, 20 ms hold, 150 ms release, linked across channels) holds `peak_dbfs`, and the gain is searched for until the limited track lands within 0.1 LU of `target_lufs` - limiting takes some loudness back, more on dense material. The limiter itself never adds gain, and it stops at 12 dB of reduction - past that the gain stops too, and `target_lufs_capped` warns with `limited: true` and `shortfall_lu` (as it does for any track left more than 0.1 LU short). More than 6 dB warns `limiter_heavy` (pumping can be audible). The step's log carries `constraint: "limiter"`, `gain_db`, `max_gain_reduction_db`, `limited_fraction` (0 when the limiter was not needed), `output_true_peak_dbfs` and `output_lufs` On an input that carries shots, `limiter_uneven_across_shots` names a shot the limiter works much harder on than the rest (default: false) |
+| `limit` | No | Reach `target_lufs` past a transient instead of letting it cap the gain: a true-peak look-ahead limiter (5 ms look-ahead, 20 ms hold, 150 ms release, linked across channels) holds `peak_dbfs`, and the gain is searched for until the limited track lands within 0.1 LU of `target_lufs` - limiting takes some loudness back, more on dense material. The limiter itself never adds gain, and it stops at 12 dB of reduction - past that the gain stops too, and `target_lufs_capped` warns with `limited: true` and `shortfall_lu` (as it does for any track left more than 0.1 LU short). More than 6 dB warns `limiter_heavy` (pumping can be audible). The step's log carries `constraint: "limiter"`, `gain_db`, `max_gain_reduction_db`, `limited_fraction` (0 when the limiter was not needed), `output_true_peak_dbfs` and `output_lufs`. On an input that carries shots, `limiter_uneven_across_shots` names a shot the limiter works much harder on than the rest (default: false) |
 | `sample_rate` | With a waveform | Rate of a bare waveform |
 
 A silent track is returned unchanged.
@@ -1947,7 +2038,7 @@ one it fails, so `rejected` is a tally of the whole grid:
   longer than `min_seconds`). A window is tonal when any block in it is, so a
   faint syllable is not diluted by the pauses around it. Flatness is measured
   over the band the source occupies, so an upsampled source's empty top band
-  does not read as tonal (#198). A candidate's `flatness`
+  does not read as tonal. A candidate's `flatness`
   and `harmonicity` are the readings of its blocks closest to failing
   (lowest flatness, highest harmonicity).
 
@@ -2463,8 +2554,8 @@ list as `shots`.
 
 ## Assessment Probes
 
-Three read-only commands measure a finished cut and say where to look:
-`analyze_shots`, `analyze_seams`, `analyze_sync_drift`. A probe is a command
+Four read-only commands measure a finished cut and say where to look:
+`analyze_shots`, `analyze_seams`, `analyze_sync_drift`, `analyze_held_frames`. A probe is a command
 registered with `assessment=True` (`register_command`, `dw/tasks/registry.py`;
 the probes register in `dw/tasks/audio_handlers.py`); other JSON-answering
 tasks such as [`attribute_voices`](#voice-attribution) and
@@ -2499,9 +2590,9 @@ Shot boundaries come, in order: the step's own `shots` argument, the shots
 carried by the video an earlier step returned, the run manifest beside the
 file, and otherwise the whole file is treated as one shot. `shots_source`
 reports which: `argument`, `artifact`, `manifest`, or `none`. With `none`, the
-shot-against-shot rules (`shot_level_spread`, and all of `analyze_seams`') go
-to `rules_skipped` with `reason: "no shot boundaries"`, and the run warns
-`no_shot_boundaries`.
+shot-against-shot rules (`shot_level_spread` and `shot_bed_drop`, and all of
+`analyze_seams`') go to `rules_skipped` with `reason: "no shot boundaries"`,
+and the run warns `no_shot_boundaries`.
 
 ### analyze_shots
 
@@ -2517,6 +2608,7 @@ Each shot's level and spectral balance, and how far apart the shots sit:
 | `shots[].low_dbfs` / `mid_dbfs` / `high_dbfs` | Spectral balance (20-250 Hz / 250-4000 Hz / 4000-20000 Hz), on the same scale as `rms_dbfs` |
 | `shots[].high_share` | The share of the shot's energy above 4 kHz (the `high_dbfs` band against all three), 0-1. Null where the balance is null |
 | `shots[].noise_floor_dbfs` | The 10th percentile of the shot's 50ms window levels: the room tone plus any hiss under its quiet moments, never above `rms_dbfs`. Null under 10 windows (0.5 s), and null when that window is digital silence. In dense dialogue it may track speech tails rather than hiss. Read across a chain's segments, `high_share` and this rising together is the signature of a voice dulling and hissing; neither alone is |
+| `shots[].floor_below_neighbours_db` | The louder adjacent shot's `noise_floor_dbfs` minus this shot's, in dB, not clamped at 0 (a shot whose floor sits above its neighbours' reads negative). What `shot_bed_drop` reads: in a set with a loud bed, a voiced shot whose gaps fall through the bed reads far below shots that keep it. Null for a cut of one shot, and where this shot's floor or both neighbours' floors are null |
 | `shots[].samples` | Whether the shot's sample span was `recorded` (carried by the shot record) or `derived` (scaled from its frames) |
 | `shots[].dead_air_seconds` | The longest run of 50ms windows inside the shot at or below the `DEAD_AIR_FLOOR_DBFS` threshold (-65 dBFS) |
 | `shots[].dead_air_at` | Where that run starts, in seconds into the file |
@@ -2561,7 +2653,7 @@ when the file has no picture.
 
 The answer also carries `segment_looks`, one entry per shot in order, which
 splits a take's drift into what the seams add and what builds up inside the
-shots (#1324):
+shots:
 
 | Field | Meaning |
 | ----- | ------- |
@@ -2593,6 +2685,39 @@ measured; with none, `shots` is empty, `max_offset_ms` is null, and only
 | `max_offset_ms` | The largest `end_offset_ms` across all shots, by magnitude |
 | `video_seconds` / `audio_seconds` | Each stream's own duration |
 | `length_delta_ms` | `audio_seconds` minus `video_seconds` |
+
+### analyze_held_frames
+
+Frames the picture repeats: a take that stutters where the model emitted one
+frame several times. It reads the same 64x36 grey thumbnails as the other
+probes and needs a picture, so a still or an audio-only file is listed under
+`not_applicable` by `assess_output`. Arguments: `video` (as the other probes
+take it), `shots` (shot records, for the hard cuts), and `detail` (adds
+`series`).
+
+Let `d_i` be the mean absolute difference between thumbnail `i` and `i - 1`
+(0-255). Frame `i` is *held* when `d_i` is below 1.0 and a neighbouring `d` is
+2.0 or more, so a static shot holds nothing. Frame 0 and frames within one
+frame of a hard cut (`content_cuts`) are excluded. A *cluster* is a run of
+holds with gaps of at most 4 frames and at least 2 holds. On H3 the holds are
+mostly a single repeated frame on a 4-frame spacing, so a few are normal.
+
+| Field | Meaning |
+| ----- | ------- |
+| `held_frames` | The count of held frames in the file |
+| `held_ratio` | `held_frames` over `frames` |
+| `frames` | The frames read |
+| `clusters[]` | `{start, end, held}`: each cluster's span in seconds and its count of holds |
+| `series` | With `detail` only: `[{frame, d}]`, downsampled |
+
+When `held_frames` reaches the threshold there is one file-level `held_frames`
+finding, plus one per cluster whose `at` is the cluster's start in seconds and
+whose `range` is `[start, end]`. Remedy: look at the cluster with
+`get_output_frames`; if the stutter shows, repair it with
+[`interpolate_frames`](#frame-interpolation) and `refill: "held"`, which
+replaces each held frame with an interpolated one at the same frame count and
+rate. Reroll the take or re-plan the shot instead when the holds sit against a
+cut or at the clip's end (refill leaves those) or the motion itself is wrong.
 
 ### analyze_face_drift
 
@@ -2664,8 +2789,10 @@ its threshold, and the severity of a crossing:
 | `seam_hole` | `analyze_seams` | `floor_dbfs` | < -50.0 dBFS | warn |
 | `seam_frame_jump` | `analyze_seams` | `jump_ratio` | > 25.0 | info |
 | `shot_dead_air` | `analyze_shots` | `dead_air_seconds` | > 0.4 s | warn |
+| `shot_bed_drop` | `analyze_shots` | `floor_below_neighbours_db` | > 20.0 dB | warn |
 | `sync_drift` | `analyze_sync_drift` | `end_offset_ms` | > 40.0 ms (magnitude) | warn |
 | `sync_length` | `analyze_sync_drift` | `length_delta_ms` | > 40.0 ms (magnitude) | warn |
+| `held_frames` | `analyze_held_frames` | `held_frames` | >= 13 | warn |
 
 Guards beyond the threshold:
 
@@ -2676,12 +2803,19 @@ Guards beyond the threshold:
 - `seam_frame_jump` is skipped at a seam whose incoming shot is `hard_cut: true`
   or that got an `audio_bleed_ms` bleed.
 - `shot_dead_air` is skipped inside a shot whose own RMS is at or below
-  -30 dBFS, and for a shot record marked `silent_by_design: true` (#1162). The
+  -30 dBFS, and for a shot record marked `silent_by_design: true`. The
   remedy for a gap it reports is a room-tone bed: `slice_audio` ->
   `loop_audio` -> `mix_audio`.
+- `shot_bed_drop` takes the same quiet guard as `shot_dead_air`. It is the
+  relative check: a gap above the -65 dBFS dead-air floor still fires it when
+  the shots either side keep a bed 20 dB louder. Its remedy is `find_loop_bed`
+  with its `max_bin_dbfs`, `max_mean_dbfs` and `target_bed_dbfs` raised to
+  find the loud bed, its pick passed to `assemble-and-score` as
+  `bed_start_seconds`, `bed_seconds` and `bed_gain` (#1719); at a deliberate
+  scene change, leave it.
 
 A `shots` record reaching past the file's own length is a separate finding,
-`shot_span_overrun` (severity `warn`), on all three probes; the record is
+`shot_span_overrun` (severity `warn`), on the shot probes (`analyze_shots`, `analyze_seams`, `analyze_sync_drift`); the record is
 clipped to the file before the rules above run.
 `validate_workflow` reports the same mistake ahead of the run when the
 video's length is already knowable (a `shots` argument against an
@@ -2737,8 +2871,7 @@ MPS a failed separation falls back to the CPU and warns
 **Dialogue and the rest.** On a dialogue shot with a score under it, `vocals`
 is the dialogue and `drums` + `bass` + `other`, summed with `mix_audio`, the
 rest. On H3 shots under a Music 3 score the `vocals` stem matched the dry shot
-within 0.1 dB RMS, with the score's leak about 30 dB under
-(record: `docs/proposals/audits/2026-11-dialogue-stems.md` in the repo). The rest is not a clean
+within 0.1 dB RMS, with the score's leak about 30 dB under. The rest is not a clean
 score: a shot's SFX and foley land in `drums` and `other`, so keep the score
 file when the goal is to replace the music. A speechless shot gives a
 near-silent `vocals` stem and an invented transcript, so judge "no dialogue"
@@ -2998,7 +3131,7 @@ Captioning (`image_to_text`) is the exception - describe a frame, taken with
 `get_first_frame`, rather than a video.
 
 A file path or `asset:`/`output:` reference to a video is not accepted here
-(`grade`, whose input is `media`, is the exception), even though the route above takes a video from a step - route it through
+(the [finishing commands](#grade), whose input is `media`, are the exception), even though the route above takes a video from a step - route it through
 `video_frames` first: an image command's `image` argument must be an
 `AudioVideo`, a frame array, or a still image.
 
@@ -3115,6 +3248,10 @@ Experimental. Encode a finished take into one H3 video latent, one 17-frame VAE
 clip at a time, so a take too long to encode whole (a `source_video` refine
 encodes it as one float32 tensor) still reaches a refine. The result is
 bit-identical to the whole-take encode.
+
+The float32 VAE it shares with `decode_h3_latents` (about 10 GB) is on the
+accelerator only while one of the two runs, and waits in host memory between
+uses, so it does not crowd the refine's load.
 
 | Argument | Required | Description |
 | -------- | -------- | ----------- |
@@ -3247,7 +3384,7 @@ Returns a grayscale PIL Image (mode "L"): white (255) for detected objects, blac
 
 ### track_people
 
-Follow each person through a clip as a mask of their own (#1194). [`segment`](#object-segmentation) masks everything its prompt matches, so on a two-person shot `person` is both of them; `track_people` separates them. It splits the clip into cuts (frame 0, every shot the clip records, every cut [`detect_cuts`](#detect_cuts)' detector finds), finds the prompt with Grounding-DINO on each cut's first frame, keeps the `max_people` largest, and propagates each through the cut with SAM2's video predictor. Masks never overlap: where two claim a pixel, the person SAM2 scores higher there keeps it.
+Follow each person through a clip as a mask of their own. [`segment`](#object-segmentation) masks everything its prompt matches, so on a two-person shot `person` is both of them; `track_people` separates them. It splits the clip into cuts (frame 0, every shot the clip records, every cut [`detect_cuts`](#detect_cuts)' detector finds), finds the prompt with Grounding-DINO on each cut's first frame, keeps the `max_people` largest, and propagates each through the cut with SAM2's video predictor. Masks never overlap: where two claim a pixel, the person SAM2 scores higher there keeps it.
 
 ```json
 {
@@ -3293,7 +3430,7 @@ No person in any cut is a run-time error ("no person found"). A cut with nobody,
 
 #### The sam3 backend
 
-`"backend": "sam3"` (#1397, opt-in; `grounding-dino` stays the default) swaps the detector and SAM2 for SAM 3's video model (transformers' `Sam3VideoModel`). It takes the text prompt directly and detects on every frame of each cut, not just the first, so a late entrant (someone absent from a cut's first frame, say through a dissolve) gets a mask of their own.
+`"backend": "sam3"` (opt-in; `grounding-dino` stays the default) swaps the detector and SAM2 for SAM 3's video model (transformers' `Sam3VideoModel`). It takes the text prompt directly and detects on every frame of each cut, not just the first, so a late entrant (someone absent from a cut's first frame, say through a dissolve) gets a mask of their own.
 
 ```json
 {
@@ -3314,11 +3451,11 @@ No person in any cut is a run-time error ("no person found"). A cut with nobody,
 - **`first_frame`:** each `people` entry records the cut-relative frame where that person first appears (always `0` on `grounding-dino`). The contact sheet adds a tile at each late entrant's first frame.
 - **`threshold`:** defaults to `0.5`, SAM 3's own detection-score default. It is not the same scale as Grounding-DINO's `0.3`, so don't carry a tuned value across backends.
 - **Weights:** `facebook/sam3` is gated on Hugging Face (accept the licence, then `hf auth login`) and is under the SAM License, not Apache; see [ATTRIBUTIONS.md](ATTRIBUTIONS.md). A validate's `downloads_required` lists only `facebook/sam3` on this path.
-- **transformers >= 5.21** is required. dw's floor is 5.21 (#1405), so a current install has it; an older venv is refused with a message naming the installed version.
+- **transformers >= 5.21** is required. dw's floor is 5.21, so a current install has it; an older venv is refused with a message naming the installed version.
 
 ## Object Removal
 
-Erase what a mask covers and fill the hole from the surrounding texture, with no prompt (#956). `remove_object` runs [LaMa](https://github.com/advimman/lama) (big-lama) through spandrel: no diffusion, so a warm run takes well under a second on a GPU, and it runs on CUDA, MPS and CPU.
+Erase what a mask covers and fill the hole from the surrounding texture, with no prompt. `remove_object` runs [LaMa](https://github.com/advimman/lama) (big-lama) through spandrel: no diffusion, so a warm run takes well under a second on a GPU, and it runs on CUDA, MPS and CPU.
 
 ```json
 {
@@ -3350,7 +3487,7 @@ Erase what a mask covers and fill the hole from the surrounding texture, with no
 
 **Video.** Frames (e.g. from `video_frames`) are cleaned one at a time with the same still mask, and come back at the same count and fps, with the audio kept. There is no temporal model, so a fill can flicker from frame to frame, and the mask cannot follow a moving object.
 
-**Limits.** LaMa suits small to medium objects: a cup, a sign, a watermark, a passer-by in the distance. A large region, such as a person filling a third of the frame, comes back smeared. For that, a prompted inpainter whose prompt names the background is the remaining route, and it may paint a patch that does not match (#946).
+**Limits.** LaMa suits small to medium objects: a cup, a sign, a watermark, a passer-by in the distance. A large region, such as a person filling a third of the frame, comes back smeared. For that, a prompted inpainter whose prompt names the background is the remaining route, and it may paint a patch that does not match.
 
 **Weights.** `michaelgold/big-lama`, file `big-lama.safetensors` (about 200 MB), read at revision `98ab7cface89a594b381f32fc7a9f2cae3f91ccc` for the default pair (another `model_name` or `weight_name` is read at `main`); `downloads_required` lists it as a file entry while it is not cached. `biali/big-lama` holds a byte-identical copy and is not tried automatically. LaMa (Suvorov et al.) is licensed **Apache-2.0**, whatever the Hub card says. The task reads safetensors only: a `weight_name` that is not `.safetensors` (the common `big-lama.pt` is TorchScript) and a `model_name` that is a local path are refused at validation and at run time, as are weights that do not load as an inpainting model. It runs in fp32 on every device.
 
@@ -3411,8 +3548,11 @@ pick from. Returns a bare number, so the step takes no `result` block.
 | `max_new_tokens` | No | Default `20` |
 
 Decoding is greedy, so a score reproduces. The first number in the reply is
-the score, not clamped to `scale`; a reply with no number is refused ("could
-not parse a score"). **Example:** [best-of-n-to-video.json](../workflows/templates/best-of-n-to-video.json)
+the score, not clamped to `scale`. A reply with no number is asked once more,
+for digits only. If that reply has none either, the step still succeeds: the
+score is `low`, and the job's `warnings` carry both replies. `select` takes
+that as the worst score under `argmax` and `first_above`, and as the best under
+`argmin` and `first_below`. **Example:** [best-of-n-to-video.json](../workflows/templates/best-of-n-to-video.json)
 
 ## Composing Text
 
@@ -3742,6 +3882,8 @@ A validate's `downloads_required` lists `Qwen/Qwen2.5-1.5B-Instruct`, or `Huggin
 | `chat_template_kwargs` | No | Extra keyword arguments for the model's chat template (for a template that takes switches such as a thinking toggle). Values must be scalars (boolean, number, string or null), and the generation call's own keys (`images`, `tools`, `max_new_tokens`, `tokenizer_encode_kwargs`, ...) are refused |
 | `revision` | No | Model revision (branch, tag or commit) to load `model_name` at |
 
+Every run emits a `log` event naming the model it ran (`model_name`, `device`), cached or freshly loaded, so a caller that left `model_name` to a workflow's default (the `h3` enhancer) can read which one answered from `get_job_events`.
+
 `image` may also be a list of images, each sent as its own picture in the one user message. A list is one prompt over all the images, in order, and returns one answer — not one answer per image. The same holds for `judge` and `image_to_text`, which hand their `image` to this task. An empty list, or one holding only nulls, is no image.
 
 `system_prompt` may name a file in a Hugging Face repo instead of carrying the text,
@@ -3841,6 +3983,7 @@ The result is a waveform carrying the rate its model generated at, so it compose
 | `reference_text` | No | Audio8-TTS only: the words spoken in `reference_audio`, verbatim. Needs `reference_audio` |
 | `forward_params` | No | Passed to the model's forward/generate call; a multi-speaker VITS takes its `speaker_id` int here |
 | `generate_kwargs` | No | Ad-hoc generation settings for a generative model — `temperature`, `do_sample` |
+| `seed` | No | Overrides the step's or workflow's seed. Unseeded (none anywhere), a sampling model is not reproducible |
 
 The command defaults to Bark for its distinct speakers; [`generate-speech.json`](../workflows/templates/generate-speech.json) defaults to `facebook/mms-tts-eng`, a quarter the size, for a single voice.
 
@@ -3869,9 +4012,9 @@ Generated speech is best used as a voice *timbre reference*, not as the track
 a mouth follows. A `MiniMaxH3AudioReference` is audio H3 reads, not plays: a
 few seconds of a voice fix timbre, pitch and delivery while H3 still generates
 the line, and a mouth follows a whole track given only as a reference loosely,
-sometimes shifted by whole beats (#795). To keep a track exact, hold it with
+sometimes shifted by whole beats. To keep a track exact, hold it with
 `hold_audio` (workflow guide, "H3: generating to a held soundtrack");
-`music-video` holds each slice by default (#808). Build the reference with
+`music-video` holds each slice by default. Build the reference with
 `from_previous_result`, and the clip's sample rate comes with it:
 
 ```json
@@ -3922,12 +4065,13 @@ nothing lip-syncs to is muxed with [`pair_audio`](#pair_audio). Set
 | `duration` | No | Seconds. Defaults to the clip's length (capped at 20 s), or 8 s text-only; a given value must be at least 0.64 s (16 sync frames at 25 fps), at most 20 s and no longer than the clip |
 | `steps` | No | Sampler steps (default: 25) |
 | `guidance_scale` | No | Classifier-free guidance (default: 4.5) |
+| `seed` | No | Overrides the step's or workflow's seed, for a reproducible take |
 
 Video-only is the weaker mode; give a `prompt` naming the on-screen sound sources too. A `duration` outside 4-12 s (the model trained around 8 s) warns, as does noise-like output (spectral flatness of 0.3 or more with a centroid of 8 kHz or more).
 
 Every refusal fires before anything loads: neither `video` nor `prompt`; a `duration` under 0.64 s, over 20 s or longer than the clip; an unknown argument; and `trust_remote_code`, `custom_pipeline` or `custom_generate` (the trust gate).
 
-The output runs 7-25 dB hot. Route it through `match_levels` before mixing it with dialogue or music.
+The output runs 7-25 dB hot. Bring it down (`normalize_audio`, or `match_levels` on a join) before mixing it with dialogue or music.
 
 **Licences.** The MMAudio weights (network, Synchformer and the VAE tensors) are CC-BY-NC 4.0: non-commercial use only. The DFN5B CLIP encoder is under the Apple Machine Learning Research Model License Agreement: research purposes only. See [ATTRIBUTIONS.md](ATTRIBUTIONS.md).
 
@@ -3938,9 +4082,7 @@ The output runs 7-25 dB hot. Route it through `match_levels` before mixing it wi
 
 ## Speech Transcription
 
-A validate's `downloads_required` lists `openai/whisper-base`; `model_name` overrides it. `check_script` uses the same model.
-
-Transcribe spoken audio to text with a local Whisper-class model.
+Transcribe spoken audio to text with a local Whisper-class model. A validate's `downloads_required` lists `openai/whisper-base`; `model_name` overrides it. `check_script` uses the same model.
 
 ```json
 {
@@ -3965,12 +4107,12 @@ Audio is downmixed to mono and resampled to 16 kHz for the model; the source is 
 
 Set `timestamps` to `"segment"` or `"word"` to get chunk timings instead. The result becomes `{"text": ..., "chunks": [{"start": ..., "end": ..., "text": ...}, ...]}`, so the step's `result.content_type` must be `"application/json"`, read with MCP's `get_output_text`. Every `start` and `end` is a number of seconds: a chunk the clip ends inside - a song cut mid-line, which Whisper leaves open-ended - ends at the clip's duration, so the transcript drops straight into [`attribute_voices`](#voice-attribution)' `lines`. `"word"` can give a zero-length chunk (`start` = `end`) on a short or clipped word; `attribute_voices` reads it as a line with no voice.
 
-A chunk that is probably not speech carries one more field, `suspect` (#822), and is never removed. The reasons are tried in this order, and the first that holds wins:
+A chunk that is probably not speech carries one more field, `suspect`, and is never removed. The reasons are tried in this order, and the first that holds wins:
 
 - `"no_words"`: its text has no word at all (`—`, `♪`, `...`).
-- `"repetition"`: it holds a word of a repetition loop (`I'm sorry, I'm sorry, ...`), found by the detector and `REPEAT_RUN_MIN`/`REPEAT_MAX_PERIOD` that [`check_script`](#script-check) uses, however loud; or its text and overlapping span repeat an earlier chunk's (#1138).
-- `"silent"`: its loudest window is at or below `GUARD_FLOOR_DBFS`, where Whisper invents text; or the whole clip's mean level is at or below `NEAR_SILENT_CLIP_DBFS` (-40 dBFS), as in a voiceless vocals stem (#1135).
-- `"stock_phrase"`: its whole text is one of Whisper's stock outro lines ("Thank you for watching", "Please subscribe") (#1136).
+- `"repetition"`: it holds a word of a repetition loop (`I'm sorry, I'm sorry, ...`), found by the detector and `REPEAT_RUN_MIN`/`REPEAT_MAX_PERIOD` that [`check_script`](#script-check) uses, however loud; or its text and overlapping span repeat an earlier chunk's.
+- `"silent"`: its loudest window is at or below `GUARD_FLOOR_DBFS`, where Whisper invents text; or the whole clip's mean level is at or below `NEAR_SILENT_CLIP_DBFS` (-40 dBFS), as in a voiceless vocals stem.
+- `"stock_phrase"`: its whole text is one of Whisper's stock outro lines ("Thank you for watching", "Please subscribe").
 - `"long"`: a `"word"` chunk lasting more than `LONG_WORD_SECONDS` (2 s), an instrumental folded into the word. A `"segment"` chunk is never `long`.
 
 Transcribe a song's vocal stem ([`separate_stems`](#stem-separation)) so an instrumental intro is not counted as speech; the marks catch what Whisper still invents over the stem. [`plan_cuts`](#plan_cuts) leaves `no_words`, `repetition`, `stock_phrase` and `silent` chunks out of the lines.
@@ -4017,12 +4159,12 @@ Markup stripped from an expected line: `<d>[Language] ...</d>`, `<scenetrans>`, 
 | ---- | ---------- | --------------------- | ---- |
 | `line_mismatch` | A line's similarity is below `similarity`; a dropped line comes back with `heard: ""` | The line's similarity / `similarity` | `{line, seconds, word}` - the line's first heard word, or where it should have been |
 | `tag_spoken` | A word from the line's stripped markup was heard, and is not also a word of the line's dialogue | The word heard / none | `{line, seconds, word}` |
-| `transcript_loop` | A repetition loop (`REPEAT_RUN_MIN` periods of up to `REPEAT_MAX_PERIOD` words) made only of words the script holds - Whisper stuck on a line it heard, so speech after it can be missing from `heard` and lines read 0.0 without being wrong (#961). The loop's first occurrence is kept as heard when it has real duration and speech level; the rest is under `discarded`, one entry per loop (`count`, `start`..`end`). A line heard nowhere, at or after the loop, reads `heard: null`, `similarity: null`, `not_transcribed: "transcript_loop"` and raises no `line_mismatch`. When the shots are known the cut is then transcribed again one shot at a time and the findings and `lines` come from that pass (`transcription_pass: "per_shot"`, each line `pass: "per_shot"`, #963) | Chunks in the loop / `REPEAT_RUN_MIN` | `{line: null, seconds, end}` |
-| `line_clipped_at_end` | A line's last heard word ends inside the final `CLIP_TAIL_SECONDS` of its shot (when the line has one) or of the file, and that tail is still above `GUARD_FLOOR_DBFS` and within `CLIP_TAIL_BELOW_WORD_DB` of the last word's own loudest window (a quieter tail is a score bed or room tone, not the word - #953) | The tail's level in dBFS / `GUARD_FLOOR_DBFS` | `{line, seconds, word, shot}` - `shot` when the line has one. A line nothing was heard for has no last word: when a `speech_not_transcribed` block credited to it runs to its shot's end and that tail is voiced, it fires at the block's end with no `word` (#1115); otherwise the line is listed in `rules_skipped` with its `line` index |
+| `transcript_loop` | A repetition loop (`REPEAT_RUN_MIN` periods of up to `REPEAT_MAX_PERIOD` words) made only of words the script holds - Whisper stuck on a line it heard, so speech after it can be missing from `heard` and lines read 0.0 without being wrong. The loop's first occurrence is kept as heard when it has real duration and speech level; the rest is under `discarded`, one entry per loop (`count`, `start`..`end`). A line heard nowhere, at or after the loop, reads `heard: null`, `similarity: null`, `not_transcribed: "transcript_loop"` and raises no `line_mismatch`. When the shots are known the cut is then transcribed again one shot at a time and the findings and `lines` come from that pass (`transcription_pass: "per_shot"`, each line `pass: "per_shot"`) | Chunks in the loop / `REPEAT_RUN_MIN` | `{line: null, seconds, end}` |
+| `line_clipped_at_end` | A line's last heard word ends inside the final `CLIP_TAIL_SECONDS` of its shot (when the line has one) or of the file, and that tail is still above `GUARD_FLOOR_DBFS` and within `CLIP_TAIL_BELOW_WORD_DB` of the last word's own loudest window (a quieter tail is a score bed or room tone, not the word) | The tail's level in dBFS / `GUARD_FLOOR_DBFS` | `{line, seconds, word, shot}` - `shot` when the line has one. A line nothing was heard for has no last word: when a `speech_not_transcribed` block credited to it runs to its shot's end and that tail is voiced, it fires at the block's end with no `word`; otherwise the line is listed in `rules_skipped` with its `line` index |
 | `speech_where_silent` | `lines` is `[]` and words were heard above the floor and outside a repetition loop | Number of words heard / 0 | `{line: null, seconds, word}` - the first; `shot` when shots are known |
 | `speech_in_silent_shot` | Shots are known, at least one line names a shot, and words were heard above the floor and outside a repetition loop in a shot no line names. A word is in the shot its midpoint falls in; one a line in another shot matched (a word straddling the cut) is that line's, not counted | Number of words heard in the shot / 0 | `{line: null, seconds, word, shot}` - the shot's first counted word, `seconds` no earlier than the shot's start |
-| `unscripted_speech` | Shots are known and a line names the shot; words were heard inside it that align to no line (a line spoken twice, an ad-lib; a lone hesitation sound such as "Uh," that the script never uses is not one, #1360) | Number of unmatched words in the shot / 0 | `{line: null, seconds, end, word, shot, repeats_line}` - the first such word; `repeats_line` is true when those words repeat or contain one of the shot's lines |
-| `speech_not_transcribed` | Between two words of one matched line, or between one line's last word and the next line's first (#960; the finding sits on the next line, and a gap holding heard-but-unmatched words is `unscripted_speech`'s), there is a gap of `UNHEARD_MIN_SECONDS` or more, or one of its words lasts `UNHEARD_MIN_SECONDS` + 2 `UNHEARD_MARGIN_SECONDS` or more, and the interior (trimmed by `UNHEARD_MARGIN_SECONDS` each side) holds a window above `UNHEARD_FLOOR_DBFS`: audible speech the ASR left out of its text, which the line's timing absorbed (#923). A block that repeats itself sample for sample (`BED_CORRELATION` 0.98 at a lag of 0.3 s or more, 0.5 s compared) is a looped bed from `loop_audio`, not speech, and is no finding (#1118) | The gap's length in seconds / `UNHEARD_FLOOR_DBFS` | `{line, seconds, end, shot}` - `shot` when the line has one |
+| `unscripted_speech` | Shots are known and a line names the shot; words were heard inside it that align to no line (a line spoken twice, an ad-lib; a lone hesitation sound such as "Uh," that the script never uses is not one) | Number of unmatched words in the shot / 0 | `{line: null, seconds, end, word, shot, repeats_line}` - the first such word; `repeats_line` is true when those words repeat or contain one of the shot's lines |
+| `speech_not_transcribed` | Between two words of one matched line, or between one line's last word and the next line's first (the finding sits on the next line, and a gap holding heard-but-unmatched words is `unscripted_speech`'s), there is a gap of `UNHEARD_MIN_SECONDS` or more, or one of its words lasts `UNHEARD_MIN_SECONDS` + 2 `UNHEARD_MARGIN_SECONDS` or more, and the interior (trimmed by `UNHEARD_MARGIN_SECONDS` each side) holds a window above `UNHEARD_FLOOR_DBFS`: audible speech the ASR left out of its text, which the line's timing absorbed. A block that repeats itself sample for sample (`BED_CORRELATION` 0.98 at a lag of 0.3 s or more, 0.5 s compared) is a looped bed from `loop_audio`, not speech, and is no finding | The gap's length in seconds / `UNHEARD_FLOOR_DBFS` | `{line, seconds, end, shot}` - `shot` when the line has one |
 
 Every finding is severity `warn`; `at.shot` is set whenever the shot is known. A rule that does not apply to the call is listed in `rules_skipped` with its reason: `speech_in_silent_shot` and `unscripted_speech` are skipped when the shots carry neither a sample span nor a frame span the take's frame rate can place, or when no line names a shot (no shot is known to be meant silent). When no shots are known at all (no `shots`, none carried by the take, no manifest beside the file) and the lines name at most one shot, the whole file is checked as one implicit shot: `unscripted_speech` runs (a line spoken twice, an ad-lib) and `speech_in_silent_shot` is skipped; `line_clipped_at_end` looks at the file's end only. Lines naming two or more shots with none placed skip both. With shots known there is no minimum word count - one unmatched word inside a named shot fires it.
 
@@ -4040,7 +4182,7 @@ The thresholds are module constants in `dw/tasks/script_findings.py` (the repeti
 | `REPEAT_RUN_MIN` | 6 | Heard words repeating the same unit this many times over, back to back, are a repetition loop: every chunk holding one is discarded (`reason: "repetition"`), however loud |
 | `REPEAT_MAX_PERIOD` | 6 words | The longest repeating unit a loop is looked for in - `pre pre pre` has period 1, `thank you thank you` period 2 |
 
-The result: `findings`, `lines[]` (`expected`, `heard`, `similarity`, `start`, `end`, `shot`; with the shot known, `start` and `end` are kept inside it, and the ASR's own times, when they fall outside - a word stretched across the seam over speech Whisper dropped - are kept as `asr_start` / `asr_end`, #1115), `discarded[]` (`text`, `start`, `end`, `level_dbfs`, `reason` - `below_floor`, `repeated_span` (a chunk repeating the previous one's exact span) or `repetition`, `count` - a repetition loop is one entry spanning its chunks), `unmatched[]` (heard words aligned to no line), `transcript`, `model_name`, `rules_applied`, `rules_skipped[]` (`rule`, `reason`, and `line` for a per-line skip), `thresholds`, and `transcription_pass` (`whole_cut` or `per_shot`; with `per_shot`, a `transcription_note`). A line's `shot` is the shot it names, else the shot its heard words overlap most (null when none is known). `shots` is the map as placed - `[{name, start, end}]` in seconds on the take, or null when none is known - and `shots_source` says where it came from: `argument`, `artifact`, `manifest` or `none`.
+The result: `findings`, `lines[]` (`expected`, `heard`, `similarity`, `start`, `end`, `shot`; with the shot known, `start` and `end` are kept inside it, and the ASR's own times, when they fall outside - a word stretched across the seam over speech Whisper dropped - are kept as `asr_start` / `asr_end`), `discarded[]` (`text`, `start`, `end`, `level_dbfs`, `reason` - `below_floor`, `repeated_span` (a chunk repeating the previous one's exact span) or `repetition`, `count` - a repetition loop is one entry spanning its chunks), `unmatched[]` (heard words aligned to no line), `transcript`, `model_name`, `rules_applied`, `rules_skipped[]` (`rule`, `reason`, and `line` for a per-line skip), `thresholds`, and `transcription_pass` (`whole_cut` or `per_shot`; with `per_shot`, a `transcription_note`). A line's `shot` is the shot it names, else the shot its heard words overlap most (null when none is known). `shots` is the map as placed - `[{name, start, end}]` in seconds on the take, or null when none is known - and `shots_source` says where it came from: `argument`, `artifact`, `manifest` or `none`.
 
 How the alignment reads a take:
 
@@ -4052,7 +4194,7 @@ How the alignment reads a take:
 
 A malformed `lines` - not a list, an entry without text, an unknown key in a line object - is refused at validation, at `steps[i].task.arguments.lines`, as is a `similarity` outside 0..1. A line naming a shot the map lacks is refused, listing the map's shots, and so is a line naming a shot the map holds twice; a literal `shots` and literal lines are checked against each other at validation, and a `shots` or `lines` that is a reference is checked when the step runs.
 
-**Example:** [check-script.json](../workflows/templates/check-script.json) — check a take against its script and save the answer as JSON. Its defaults are `openai/whisper-large-v3-turbo` at `similarity` 0.6, not the task's `openai/whisper-base` at 0.85: turbo scored correct lines 0.71 to 1.00 and wrong or missing ones 0.00, where base scored correct lines as low as 0.43 on mishearings (#609). Number words and digits are read as the same (`twenty one` and `21`, `Amendment Ten` and `Amendment 10`, #1297), so neither Whisper's choice nor the script's costs similarity. A hyphenated compound is split at the hyphen first and then folded, so `twenty-one` is `21` too. Digits written apart stay separate numbers: `2 1` is not `21`, though a year said in halves (`17 87`) is `1787`.
+**Example:** [check-script.json](../workflows/templates/check-script.json) — check a take against its script and save the answer as JSON. Its defaults are `openai/whisper-large-v3-turbo` at `similarity` 0.6, not the task's `openai/whisper-base` at 0.85: turbo scored correct lines 0.71 to 1.00 and wrong or missing ones 0.00, where base scored correct lines as low as 0.43 on mishearings. Number words and digits are read as the same (`twenty one` and `21`, `Amendment Ten` and `Amendment 10`), so neither Whisper's choice nor the script's costs similarity. A hyphenated compound is split at the hyphen first and then folded, so `twenty-one` is `21` too. Digits written apart stay separate numbers: `2 1` is not `21`, though a year said in halves (`17 87`) is `1787`.
 
 ## Frame Interpolation
 
@@ -4073,10 +4215,40 @@ Raise a video's frame rate with RIFE, inserting frames between each pair. The re
 
 | Argument | Required | Description |
 | -------- | -------- | ----------- |
-| `video` | Yes | The frames - a frame list, a frame array, or an audio+video pair from a concat or dissolve step (its audio is dropped) - usually a `previous_result:` reference |
+| `video` | Yes | The frames - a frame list, a frame array, or an audio+video pair from a concat or dissolve step (its audio is dropped, except under `refill`) - usually a `previous_result:` reference |
 | `multiplier` | No | Frame count multiplier: 2, 4, or 8 (default: 2) |
+| `refill` | No | `"held"`: repair held frames instead of raising the rate. Can't be set with `multiplier` |
 | `model_name` | No | HuggingFace repo with RIFE v4.13 weights (default: `imaginairy/rife-interpolation`) |
 | `filename` | No | Weights filename within the repo (default: `rife-flownet-4.13.2.safetensors`) |
+
+### Refilling held frames
+
+`refill: "held"` finds the frames [`analyze_held_frames`](#analyze_held_frames)
+counts - a frame repeating its predecessor in moving footage - and replaces
+each run of them with RIFE frames between the moving frames either side: one
+held frame becomes the midpoint, a run of k becomes k evenly spaced frames.
+Every other frame passes through untouched, and the frame count, fps, shots
+and soundtrack are the source's, so no `pair_audio` is needed (a file `video`
+- `asset:`, `output:` - is read with its soundtrack). A run with no moving
+frame after it before a cut or the clip's end is left as it is.
+
+```json
+{
+    "task": {
+        "command": "interpolate_frames",
+        "arguments": { "video": "output:take.mp4", "refill": "held" }
+    },
+    "result": { "content_type": "video/mp4" }
+}
+```
+
+The step's `log` event in `get_job_events` carries `held_before`,
+`held_after`, `refilled_frames`, `refilled_runs` and `left_held_frames`.
+Re-run `assess_output(probe="analyze_held_frames")` on the result to confirm.
+A long hold in slow motion can still count in `held_after` after a refill: the
+motion it lost is less than the held measure's ε per step once spread over
+the run, so the new in-between frames still read as held. When `held_after`
+is still over the mark, reroll the take.
 
 The IFNet v4.13 architecture is vendored; the weights download on first use. A validate's `downloads_required` lists the `model_name` / `filename` file when it is not cached.
 

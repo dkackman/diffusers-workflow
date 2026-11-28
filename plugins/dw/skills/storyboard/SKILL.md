@@ -14,6 +14,8 @@ from `cinematography`; the shot list's fields from `script-to-video`.
 
 ## Before anything
 
+This skill is written for dw `0.23.0-alpha.4`; `get_server_info`'s `plugin` says whether that is current.
+
 1. `get_server_info`: Klein needs a CUDA card (`flux3-klein`'s rules apply:
    16 steps, no guidance, sides in multiples of 16, gated license). Board
    sheets, coverage sets and animatic boards stay on Klein.
@@ -44,8 +46,12 @@ has the rules). One or two boards need none.
    attempts, and the request's `spent_minutes`. To keep a board, write the
    plan back with `set_request` at the `revision` it read, every item as
    read, and that board's `accepted: {"job": "<job id>"}`: not `set_note`.
-5. Before redrawing any board, `get_request` and read its `notes`: the
-   user's notes from the request page, job page or gallery.
+5. Before redrawing or judging any board, `get_request` and read its `notes`
+   (the user's, from the request page, job page or gallery), and `get_job`
+   each earlier attempt for the `rejected:` lines in its `note`. When you
+   reject a board, `set_note` its `run_dir` with its note plus a new line
+   `rejected: <reason> - <correction>`
+   (`script-to-video/references/beat-review.md`).
 
 ## 1. Draw the boards (Popcorn shape)
 
@@ -57,6 +63,10 @@ one" the character, "image two" the location. It draws up to eight boards
 per scene. Call the template once per board and keep the same references and
 `seed` so the cast and place hold; the instruction changes the camera and the
 action only, in `cinematography`'s `shot_size`, `move` and `light` words.
+Use the set's place card (`asset:places/<set>`, `script-to-video` step 3)
+as the location image, so the boards and the shots draw the same room.
+A costume change: see *A costume change* in `minimax-h3/references/per-character.md`
+(an outfit portrait's item id is `cast-<name>-<outfit>`).
 
 - One idea per board: the single state a frame can show, as in the shot list.
 - Past eight boards, split the scene. A scene that needs more has several

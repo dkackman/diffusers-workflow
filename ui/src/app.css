@@ -6,22 +6,31 @@
  * than the usual blue-tinted slate, and the generated images are meant to
  * be the only saturated thing in the content area.
  *
- * Colour is therefore spent on three meanings and nothing else:
+ * Colour is therefore carried only by these tokens, each with one meaning:
  *
  * - `--live` (a darkroom safelight amber) is machine state: what is
  *   running and when VRAM is under pressure.
  * - `--select` (a cool blue) is the user's place: the open workspace, the
  *   active nav section and the focus ring. It stays in the chrome - the
  *   sidebar and focus - never in a surface behind an image.
+ * - `--good` / `--bad` are an outcome: succeeded, failed, an error.
+ * - `--warn` (an ochre, a hue of its own) asks for the person's attention:
+ *   a cancelled job, a stalled run, a validation warning, unsaved edits, a
+ *   required field. It is never `--live`'s colour, so it never reads as
+ *   "running".
  * - `--finding-warn` / `--finding-info` mark an assessment finding's
  *   severity in the gallery detail: a place to look, not machine state.
  * - a workspace's own dot (`wsColor()` in src/lib/wsColor.ts) identifies
  *   it in the sidebar and breadcrumb. It is identity, not state.
  *
- * Where `--live` and `--select` may appear is held by
- * scripts/design-rules.test.ts. Interactive elements are ink - the primary
- * button is a solid ink fill, links are ink with an underline - so nothing
- * in the chrome competes with the work.
+ * scripts/design-rules.test.ts holds what it can of this: which files may
+ * use `var(--live)` and `var(--select)` - per file, not per rule, so a
+ * listed file is trusted to use them only for their meaning - that no
+ * other token takes `--live`'s value in any theme block, and that `--warn`
+ * and `--live` pass WCAG AA on `--panel` and `--panel-2`. Shared component
+ * classes live in patterns.css.
+ * Interactive elements are ink - the primary button is a solid ink fill,
+ * links are ink with an underline - so nothing in the chrome competes.
  *
  * Type carries the other rule: anything the ENGINE reads literally (a
  * workflow name, a `variable:` reference, a path, a seed, a run id, a
@@ -43,11 +52,11 @@
   --muted: #6b6b6b;
   --accent: #1c1c1c;
   --accent-ink: #ffffff;
-  --live: #a85b00;
+  --live: #a35800;
   --select: #2b5fb4;
   --good: #2f6b3f;
   --bad: #a33224;
-  --warn: #a85b00;
+  --warn: #7a6000;
   --finding-warn: #a04400;
   --finding-info: #3d6470;
   color-scheme: light;
@@ -68,7 +77,7 @@
     --select: #82aaf0;
     --good: #6fbf87;
     --bad: #e3796a;
-    --warn: #e8a33d;
+    --warn: #d1b440;
     --finding-warn: #f0a05a;
     --finding-info: #8fb8c4;
     color-scheme: dark;
@@ -88,7 +97,7 @@
   --select: #82aaf0;
   --good: #6fbf87;
   --bad: #e3796a;
-  --warn: #e8a33d;
+  --warn: #d1b440;
   --finding-warn: #f0a05a;
   --finding-info: #8fb8c4;
   color-scheme: dark;
@@ -103,11 +112,11 @@
   --muted: #6b6b6b;
   --accent: #1c1c1c;
   --accent-ink: #ffffff;
-  --live: #a85b00;
+  --live: #a35800;
   --select: #2b5fb4;
   --good: #2f6b3f;
   --bad: #a33224;
-  --warn: #a85b00;
+  --warn: #7a6000;
   --finding-warn: #a04400;
   --finding-info: #3d6470;
   color-scheme: light;
@@ -201,6 +210,14 @@ textarea,
     animation: none;
   }
 }
+/* No scroll anchoring on the page: content that grows above what the user is
+   reading leaves the page where it is, and a navigation's place is the
+   router's (restoreScroll). Until the sidebar became sticky its in-flow
+   column was always the browser's anchor, which never moved, so this keeps
+   the page as it behaved then */
+html {
+  overflow-anchor: none;
+}
 body {
   margin: 0;
   background: var(--bg);
@@ -242,7 +259,8 @@ button:hover {
 :root:not([data-theme='light']) button:hover {
   filter: brightness(0.85);
 }
-button:disabled {
+button:disabled,
+button[aria-disabled='true'] {
   opacity: 0.4;
   cursor: default;
   filter: none;
@@ -303,17 +321,6 @@ a.icon {
    one global definition each instead. */
 .flex {
   flex: 1;
-}
-/* The row a list page opens with: title, count and controls */
-.pagehead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.8rem;
-  margin-bottom: var(--space-4);
-}
-.pagehead.baseline {
-  align-items: baseline;
 }
 button.withicon,
 .withicon {
@@ -465,46 +472,17 @@ a.danger:hover {
   color: var(--muted);
 }
 
-/* The row of a list that the machine is on right now - a running job, a
-   request item being rendered, a request with a job running - marked the
-   way it is marked in the header: the one row you came to find. Here, so
-   a page's own file needs no --live. The tripled class outranks a page's
-   scoped `.row:hover`, which sits at (0,3,0) */
-.row-live {
-  background: color-mix(in srgb, var(--live) 10%, transparent);
-  box-shadow: inset 2px 0 0 var(--live);
-}
-a.row-live.row-live.row-live:hover {
-  background: color-mix(in srgb, var(--live) 16%, transparent);
-}
-
-/* Words for a screen reader only: a live region's announcement, the name
-   of a column of icons */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-/* Prose stays inside a comfortable measure wherever it runs long. */
-.prose {
-  max-width: 68ch;
-}
-
 /* The contact-sheet frame (.frame, .videobadge) and the pickable tile
    (.cellwrap) are in frames.css. */
 
-/* One stacking scale for everything above the page. Bits renders overlays
-   in a portal on <body>, where a component's scoped styles cannot reach,
-   so their look lives here. */
+/* One stacking scale above the page (Bits portals overlays to <body>). A
+   popover tops any modal: a press outside closes it, so none is left under */
 :root {
   --layer-sticky: 10;
   --layer-drawer: 20;
-  --layer-popover: 30;
   --layer-modal: 60;
+  --layer-ask: 70;
+  --layer-popover: 80;
 }
 .ui-overlay {
   position: fixed;
@@ -564,4 +542,27 @@ a.row-live.row-live.row-live:hover {
 .ui-popover-menu {
   min-width: 11rem;
   padding: 0.3rem;
+}
+
+/* The label/value grid of the status and detail panels: the popover's rows
+   and the Server page's panels share it. min-width:0 lets a long value (an
+   unbroken path or address) shrink to the 1fr track and break instead of
+   pushing the document wider */
+dl.kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  align-items: baseline;
+}
+dl.kv dt {
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-transform: none;
+}
+dl.kv dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

@@ -107,6 +107,21 @@
             "title": "Absolute Url",
             "type": "string"
           },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An audio or video asset's length, with `media=true`.",
+            "title": "Duration Seconds"
+          },
           "folder": {
             "title": "Folder",
             "type": "string"
@@ -280,7 +295,7 @@
         "additionalProperties": false,
         "properties": {
           "workflows": {
-            "description": "The packaged fragments a sub-workflow step names as `builtin:<name>.json`, each as what follows the prefix.",
+            "description": "Packaged fragments, each as a step names it after `builtin:`.",
             "items": {
               "type": "string"
             },
@@ -400,6 +415,64 @@
         "title": "CardMemory",
         "type": "object"
       },
+      "ChangeCounts": {
+        "additionalProperties": false,
+        "description": "One counter per kind of data a page lists; each only grows.",
+        "properties": {
+          "assets": {
+            "description": "Asset uploads, keeps, deletes and notes.",
+            "title": "Assets",
+            "type": "integer"
+          },
+          "gallery": {
+            "description": "Outputs landing from a finished job, and star, note or delete of an output.",
+            "title": "Gallery",
+            "type": "integer"
+          },
+          "jobs": {
+            "description": "Job queue, start, finish, cancel and move, and a run deleted.",
+            "title": "Jobs",
+            "type": "integer"
+          },
+          "loras": {
+            "description": "LoRA catalog saves and deletes. Server-wide.",
+            "title": "Loras",
+            "type": "integer"
+          },
+          "models": {
+            "description": "Model downloads, cancels and deletes, cache clears, and a diffusers update. Server-wide.",
+            "title": "Models",
+            "type": "integer"
+          },
+          "prompts": {
+            "description": "Prompt library saves and deletes.",
+            "title": "Prompts",
+            "type": "integer"
+          },
+          "requests": {
+            "description": "Request ledger writes: requests and notes.",
+            "title": "Requests",
+            "type": "integer"
+          },
+          "workflows": {
+            "description": "Workflow saves, patches and deletes.",
+            "title": "Workflows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requests",
+          "prompts",
+          "workflows",
+          "assets",
+          "gallery",
+          "jobs",
+          "models",
+          "loras"
+        ],
+        "title": "ChangeCounts",
+        "type": "object"
+      },
       "ClassList": {
         "additionalProperties": false,
         "properties": {
@@ -420,6 +493,59 @@
           "classes"
         ],
         "title": "ClassList",
+        "type": "object"
+      },
+      "CloseDecline": {
+        "additionalProperties": false,
+        "description": "The user's decline of a pending close proposal.",
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional; one line, at most 200",
+            "title": "Note"
+          },
+          "outcome": {
+            "const": "declined",
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "title": "CloseDecline",
+        "type": "object"
+      },
+      "CloseProposalWrite": {
+        "additionalProperties": false,
+        "description": "The agent's proposal to close a request; the user accepts or declines it.",
+        "properties": {
+          "reason": {
+            "description": "One line, at most 200",
+            "title": "Reason",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "done",
+              "abandoned"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "reason"
+        ],
+        "title": "CloseProposalWrite",
         "type": "object"
       },
       "CompareRequest": {
@@ -546,6 +672,49 @@
           "assets"
         ],
         "title": "CopiedItems",
+        "type": "object"
+      },
+      "DefaultTierSet": {
+        "additionalProperties": false,
+        "properties": {
+          "default_tier": {
+            "enum": [
+              "draft",
+              "standard",
+              "best"
+            ],
+            "title": "Default Tier",
+            "type": "string"
+          },
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          }
+        },
+        "required": [
+          "default_tier",
+          "etag"
+        ],
+        "title": "DefaultTierSet",
+        "type": "object"
+      },
+      "DefaultTierWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "default_tier": {
+            "enum": [
+              "draft",
+              "standard",
+              "best"
+            ],
+            "title": "Default Tier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "default_tier"
+        ],
+        "title": "DefaultTierWrite",
         "type": "object"
       },
       "Deleted": {
@@ -1050,6 +1219,95 @@
         "title": "DownloadRequest",
         "type": "object"
       },
+      "DwUpdateState": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "description": "The one-line install command for this OS: how an unmanaged copy updates.",
+            "title": "Command",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest release on PyPI; null when it could not be read.",
+            "title": "Latest"
+          },
+          "log": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last lines of the update's output.",
+            "title": "Log"
+          },
+          "managed": {
+            "description": "True when a service manager restarts this server, which is what lets it update itself.",
+            "title": "Managed",
+            "type": "boolean"
+          },
+          "newer": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True when `latest` is a newer release than `version` (a PEP 440 compare); null when `latest` is null or either version can't be parsed.",
+            "title": "Newer"
+          },
+          "status": {
+            "enum": [
+              "idle",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "description": "The installed dw version.",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "latest",
+          "newer",
+          "managed",
+          "command",
+          "status",
+          "error",
+          "log"
+        ],
+        "title": "DwUpdateState",
+        "type": "object"
+      },
       "ElidedStep": {
         "additionalProperties": false,
         "properties": {
@@ -1427,6 +1685,14 @@
             "title": "Offset",
             "type": "integer"
           },
+          "prompts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Run id -> the `prompt` argument its job was submitted with, with `prompts=true`.",
+            "title": "Prompts",
+            "type": "object"
+          },
           "subfolders": {
             "items": {
               "type": "string"
@@ -1508,7 +1774,7 @@
                 "type": "null"
               }
             ],
-            "description": "The probe of an audio or video file, or an image's kind, width, height and mode, or an .otioz's timeline (tracks, clips with durations, members); null for another file.",
+            "description": "The probe of an audio or video file, or an image's kind, width, height and mode (plus `alpha` coverage when it has transparency data), or an .otioz's timeline (tracks, clips with durations, members); null for another file.",
             "title": "Media"
           },
           "metadata": {
@@ -1886,6 +2152,12 @@
             "title": "Overrides",
             "type": "object"
           },
+          "preferences": {
+            "additionalProperties": true,
+            "description": "What each 'preference:<key>' sub-workflow step resolved to, keyed '<path>@<tier>': {target, arguments, skipped: [{workflow, reason}], source}. A rerun replays it; only on a job that resolved one.",
+            "title": "Preferences",
+            "type": "object"
+          },
           "progress": {
             "anyOf": [
               {
@@ -2128,6 +2400,73 @@
         "title": "JobExport",
         "type": "object"
       },
+      "JobHistoryStorage": {
+        "additionalProperties": false,
+        "properties": {
+          "newest": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest row's created_at (epoch seconds).",
+            "title": "Newest"
+          },
+          "oldest": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The oldest row's created_at (epoch seconds).",
+            "title": "Oldest"
+          },
+          "path": {
+            "description": "The job-history SQLite database.",
+            "title": "Path",
+            "type": "string"
+          },
+          "rows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every row in the history, open jobs included: a real count, not the job listing's capped `total`.",
+            "title": "Rows"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The database file plus its WAL/SHM sidecars.",
+            "title": "Size Bytes"
+          }
+        },
+        "required": [
+          "path",
+          "size_bytes",
+          "rows",
+          "oldest",
+          "newest"
+        ],
+        "title": "JobHistoryStorage",
+        "type": "object"
+      },
       "JobList": {
         "additionalProperties": false,
         "properties": {
@@ -2138,6 +2477,14 @@
             },
             "title": "Jobs",
             "type": "array"
+          },
+          "prompts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Job id -> the `prompt` argument it was submitted with, with `prompts=true`.",
+            "title": "Prompts",
+            "type": "object"
           },
           "total": {
             "description": "How many matched before `limit` cut the list.",
@@ -2793,6 +3140,29 @@
         "title": "LedgerAccepted",
         "type": "object"
       },
+      "LedgerAcceptedBasis": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When the acceptance was recorded, an ISO time.",
+            "title": "At",
+            "type": "string"
+          },
+          "prompts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The sha256 of each referenced prompt's text when the acceptance was recorded: it holds until that text changes again.",
+            "title": "Prompts",
+            "type": "object"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "title": "LedgerAcceptedBasis",
+        "type": "object"
+      },
       "LedgerAttempt": {
         "additionalProperties": false,
         "properties": {
@@ -2831,6 +3201,11 @@
             ],
             "description": "The job's first final image or video, else its first sound or text; null when it wrote none or its run is gone."
           },
+          "reason": {
+            "description": "Only with reasons=true: why a failed or cancelled job ended, the first line of its error.",
+            "title": "Reason",
+            "type": "string"
+          },
           "status": {
             "enum": [
               "queued",
@@ -2850,6 +3225,68 @@
           "output"
         ],
         "title": "LedgerAttempt",
+        "type": "object"
+      },
+      "LedgerCloseProposal": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "const": "agent",
+            "title": "By",
+            "type": "string"
+          },
+          "decided_at": {
+            "description": "When the user accepted or declined it.",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "note": {
+            "description": "The user's note on a decline.",
+            "title": "Note",
+            "type": "string"
+          },
+          "outcome": {
+            "description": "pending until the user closes the request (accepted) or keeps it open (declined).",
+            "enum": [
+              "pending",
+              "accepted",
+              "declined"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "revision": {
+            "description": "The revision that proposed it.",
+            "title": "Revision",
+            "type": "integer"
+          },
+          "state": {
+            "description": "The state the agent proposes closing to.",
+            "enum": [
+              "done",
+              "abandoned"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "reason",
+          "by",
+          "at",
+          "revision",
+          "outcome"
+        ],
+        "title": "LedgerCloseProposal",
         "type": "object"
       },
       "LedgerDeleted": {
@@ -2901,6 +3338,37 @@
               "user"
             ],
             "title": "By",
+            "type": "string"
+          },
+          "changed": {
+            "additionalProperties": {
+              "items": {
+                "enum": [
+                  "added",
+                  "dropped",
+                  "restored",
+                  "renamed",
+                  "workflow",
+                  "arguments",
+                  "depends_on"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "What this revision changed, by item key. Kept on the newest few revisions that changed an item.",
+            "title": "Changed",
+            "type": "object"
+          },
+          "close": {
+            "description": "What this revision did to the close proposal.",
+            "enum": [
+              "close_proposed",
+              "close_withdrawn",
+              "close_declined",
+              "close_accepted"
+            ],
+            "title": "Close",
             "type": "string"
           },
           "goal": {
@@ -2956,6 +3424,17 @@
               }
             ]
           },
+          "accepted_basis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LedgerAcceptedBasis"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When a take was last accepted while the item read revised, stamped by the server; the item reads done until its plan changes again. Null when none was."
+          },
           "accepted_missing": {
             "description": "True when an accepted job's run directory is gone; `result` then falls back to the latest succeeded attempt.",
             "title": "Accepted Missing",
@@ -2973,6 +3452,18 @@
             },
             "title": "Attempts",
             "type": "array"
+          },
+          "changed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the item was created or its workflow or arguments last changed, stamped by the server; null on an item stored before the stamp.",
+            "title": "Changed At"
           },
           "depends_on": {
             "items": {
@@ -3012,7 +3503,7 @@
             "type": "array"
           },
           "ready": {
-            "description": "A job could be queued for it now: planned, with a stored workflow and every dependency done, in an open request.",
+            "description": "A job could be queued for it now: planned or revised, with a stored workflow and every dependency done, in an open request.",
             "title": "Ready",
             "type": "boolean"
           },
@@ -3029,7 +3520,7 @@
           },
           "review": {
             "$ref": "#/components/schemas/LedgerReview",
-            "description": "The hold as read now; absent unless the item is planned, its request open and a deadline set."
+            "description": "The hold as read now; absent unless the item is planned or revised, its request open and a deadline set."
           },
           "review_set_at": {
             "anyOf": [
@@ -3055,6 +3546,14 @@
             "description": "When the user's review of the item ends, an ISO time in UTC; null when it is not held.",
             "title": "Review Until"
           },
+          "revised_because": {
+            "description": "What moved on a revised item: `workflow`, `arguments`, `prompt:<name>` (a referenced prompt's text changed). Absent unless the item is revised.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Revised Because",
+            "type": "array"
+          },
           "spent_minutes": {
             "anyOf": [
               {
@@ -3068,10 +3567,11 @@
             "title": "Spent Minutes"
           },
           "status": {
-            "description": "Derived from the item's linked jobs, first that holds: dropped, done (a result exists), running, queued, failed (every linked job failed or was cancelled), planned.",
+            "description": "Derived from the item's linked jobs, first that holds: dropped, done (a result exists) - or revised when its workflow or arguments changed after every succeeded take and no take was accepted since - running, queued, failed (every linked job failed or was cancelled), planned.",
             "enum": [
               "dropped",
               "done",
+              "revised",
               "running",
               "queued",
               "failed",
@@ -3107,6 +3607,8 @@
           "accepted",
           "notes",
           "status",
+          "changed_at",
+          "accepted_basis",
           "ready",
           "attempts",
           "result",
@@ -3146,7 +3648,7 @@
       },
       "LedgerNote": {
         "additionalProperties": false,
-        "description": "One note the user wrote for the agent. Only the request-notes routes\nwrite one.",
+        "description": "One note the user wrote for the agent; only request-notes routes write one.",
         "properties": {
           "at": {
             "description": "When its text last changed.",
@@ -3282,6 +3784,10 @@
             "description": "When the agent last wrote the plan; null when it never has.",
             "title": "Agent Wrote At"
           },
+          "close_proposal": {
+            "$ref": "#/components/schemas/LedgerCloseProposal",
+            "description": "The agent's latest proposal to close the request, and the user's answer; only the user closes."
+          },
           "goal": {
             "title": "Goal",
             "type": "string"
@@ -3369,6 +3875,21 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "warnings": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On a write only: what it did not do, e.g. an `accepted` sent with a plan edit, which is not recorded.",
+            "title": "Warnings"
           }
         },
         "required": [
@@ -3461,6 +3982,11 @@
       "LedgerSummary": {
         "additionalProperties": false,
         "properties": {
+          "close_proposed": {
+            "description": "Only while the agent's proposal to close the request waits on the user.",
+            "title": "Close Proposed",
+            "type": "boolean"
+          },
           "cover": {
             "description": "Up to three outputs of the latest results, newest first.",
             "items": {
@@ -3476,6 +4002,14 @@
           "items": {
             "title": "Items",
             "type": "integer"
+          },
+          "needs": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Only with needs=true: how many items want the user, by reason - held, ready, failed (can run again), revised, choose, accepted_missing - and notes_waiting.",
+            "title": "Needs",
+            "type": "object"
           },
           "ready": {
             "description": "Items a job could be queued for now.",
@@ -3621,6 +4155,60 @@
           "writable"
         ],
         "title": "LibraryRoot",
+        "type": "object"
+      },
+      "LogStorage": {
+        "additionalProperties": false,
+        "properties": {
+          "backups": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Rotated backups on disk (at most 7).",
+            "title": "Backups"
+          },
+          "path": {
+            "description": "The active log file.",
+            "title": "Path",
+            "type": "string"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The active log file's size.",
+            "title": "Size Bytes"
+          },
+          "total_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The active log plus its backups.",
+            "title": "Total Bytes"
+          }
+        },
+        "required": [
+          "path",
+          "size_bytes",
+          "backups",
+          "total_bytes"
+        ],
+        "title": "LogStorage",
         "type": "object"
       },
       "LoraEvidence": {
@@ -4552,6 +5140,39 @@
         "title": "NoteEdit",
         "type": "object"
       },
+      "NoteRead": {
+        "additionalProperties": false,
+        "properties": {
+          "etag": {
+            "description": "What `If-Match` on PUT /api/notes names to replace only this note.",
+            "title": "Etag",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The target's own note, never the run's a file falls back to.",
+            "title": "Note"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "note",
+          "etag"
+        ],
+        "title": "NoteRead",
+        "type": "object"
+      },
       "NoteRefWrite": {
         "additionalProperties": false,
         "description": "One reference of a new note. `kind` is the server's to set.",
@@ -4742,6 +5363,11 @@
       "OpenRequestSummary": {
         "additionalProperties": false,
         "properties": {
+          "close_proposed": {
+            "description": "Only while the agent's proposal to close the request waits on the user.",
+            "title": "Close Proposed",
+            "type": "boolean"
+          },
           "cover": {
             "description": "Up to three outputs of the latest results, newest first.",
             "items": {
@@ -4757,6 +5383,14 @@
           "items": {
             "title": "Items",
             "type": "integer"
+          },
+          "needs": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Only with needs=true: how many items want the user, by reason - held, ready, failed (can run again), revised, choose, accepted_missing - and notes_waiting.",
+            "title": "Needs",
+            "type": "object"
           },
           "ready": {
             "description": "Items a job could be queued for now.",
@@ -5049,6 +5683,14 @@
             "title": "List Entries",
             "type": "object"
           },
+          "preferences": {
+            "description": "One line per 'preference:' step, a composed child's own included: 'preference:<key> (tier <tier>) -> <workflow>; source: <shipped|server>', then each target it skipped and why (dw/preferences.py); absent when the workflow composes no preference.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Preferences",
+            "type": "array"
+          },
           "steps": {
             "title": "Steps",
             "type": "integer"
@@ -5117,7 +5759,7 @@
             "type": "string"
           },
           "differs": {
-            "description": "With basis `inherited`: what this workflow sets differently from `inherited_from` among offload, quantization and frame count; empty when nothing does. Otherwise: the cost drivers with no rule to scale by that moved off the default the figure was measured at, with `low_confidence` true.",
+            "description": "With basis `inherited`: what this workflow sets differently from `inherited_from` among offload, quantization, frame count, attention backend, cache, LoRA and reference count; empty when nothing does. Priced from declared task rates (`scaled` starts `task rates:`): the steps whose input length was not known, so were priced at the longest input resolved or at the fixed seconds alone. Otherwise: the cost drivers with no rule to scale by that moved off the default the figure was measured at, with `low_confidence` true.",
             "items": {
               "type": "string"
             },
@@ -5173,6 +5815,11 @@
             "title": "Partial",
             "type": "boolean"
           },
+          "per_segment": {
+            "description": "True when an `observed` figure is a matched chain's, read per segment from this box's history.",
+            "title": "Per Segment",
+            "type": "boolean"
+          },
           "priced_for": {
             "description": "The card the run would be dispatched to, whose history the figure is - as `cuda:1 NVIDIA GeForce RTX 3090`.",
             "title": "Priced For",
@@ -5190,7 +5837,7 @@
             "title": "Runs"
           },
           "scaled": {
-            "description": "With basis `derived` (or `other_device`, or a tempered `observed`): what the curated figure was scaled along - steps, canvas or frames moved off the variable defaults it was measured at (#866). With basis `inherited`: why the template's minutes were re-priced linearly (more pipeline steps or frames than the template run measured) - an approximation, with `low_confidence` true.",
+            "description": "With basis `derived` (or `other_device`, or a tempered `observed`): what the curated figure was scaled along - steps, canvas or frames moved off the variable defaults it was measured at (#866) - or, for a task-only workflow priced from its commands' declared rates, `task rates: ` and each step's fixed seconds plus seconds per input second over its input media's length (#1619). With basis `inherited`: why the template's minutes were re-priced linearly (more pipeline steps or frames than the template run measured) - an approximation, with `low_confidence` true.",
             "title": "Scaled",
             "type": "string"
           },
@@ -5207,7 +5854,7 @@
             "type": "array"
           },
           "unpriced_reason": {
-            "description": "With basis `unknown` and no `withheld`: why a workflow of task steps alone has no price - it has no pipeline to inherit one from, and its length follows its input media (#948).",
+            "description": "With basis `unknown` and no `withheld`: why a task-only workflow has no price - `no declared rate: ` and the commands with no declared task rate to price it from (no pipeline to inherit one from, no cost block and no run history of its own).",
             "title": "Unpriced Reason",
             "type": "string"
           },
@@ -5244,6 +5891,11 @@
             "title": "Basis",
             "type": "string"
           },
+          "inherited_from": {
+            "description": "With basis `inherited`: the template's name.",
+            "title": "Inherited From",
+            "type": "string"
+          },
           "projected_mb": {
             "description": "The host RAM, in MB, this run is projected to hold at its peak.",
             "title": "Projected Mb",
@@ -5263,9 +5915,359 @@
         "title": "PlanHostMemory",
         "type": "object"
       },
+      "PreferenceCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "tiers": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PreferenceTierCheck"
+            },
+            "description": "Per tier in the ladder, in tier order.",
+            "title": "Tiers",
+            "type": "object"
+          }
+        },
+        "required": [
+          "tiers"
+        ],
+        "title": "PreferenceCheck",
+        "type": "object"
+      },
+      "PreferenceCheckRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "full": {
+            "description": "Probe gated access and downloads as admission does (Hub calls); false reads only what is on this box.",
+            "title": "Full",
+            "type": "boolean"
+          },
+          "known_blocked": {
+            "description": "With `full=false`: targets the last full check found gated for this box, skipped without asking the Hub.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Known Blocked",
+            "type": "array"
+          },
+          "ladder": {
+            "additionalProperties": true,
+            "description": "The unsaved ladder: tier -> an ordered list of targets.",
+            "title": "Ladder",
+            "type": "object"
+          }
+        },
+        "required": [
+          "ladder"
+        ],
+        "title": "PreferenceCheckRequest",
+        "type": "object"
+      },
+      "PreferenceContract": {
+        "additionalProperties": false,
+        "description": "The arguments every target of a key takes, from the shipped file.",
+        "properties": {
+          "optional": {
+            "description": "Arguments a target may take.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Optional",
+            "type": "array"
+          },
+          "required": {
+            "description": "Arguments each target must take.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Required",
+            "type": "array"
+          }
+        },
+        "required": [
+          "required",
+          "optional"
+        ],
+        "title": "PreferenceContract",
+        "type": "object"
+      },
+      "PreferenceEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "contract": {
+            "$ref": "#/components/schemas/PreferenceContract",
+            "description": "With `resolve=true&full=true`, when the shipped file has one: the arguments the key's targets take."
+          },
+          "etag": {
+            "description": "What `If-Match` on PUT or DELETE /api/preferences/{key} names.",
+            "title": "Etag",
+            "type": "string"
+          },
+          "ladder": {
+            "additionalProperties": true,
+            "description": "Tier -> the ordered targets, first that fits this host wins.",
+            "title": "Ladder",
+            "type": "object"
+          },
+          "resolutions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PreferenceResolution"
+            },
+            "description": "With `resolve=true`: this host's pick per tier.",
+            "title": "Resolutions",
+            "type": "object"
+          },
+          "source": {
+            "description": "`server` when this server's overlay replaces the shipped key.",
+            "enum": [
+              "shipped",
+              "server"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "used_by": {
+            "description": "With `resolve=true&full=true`: the catalog workflows that reach this key, directly or through composed workflows, sorted.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Used By",
+            "type": "array"
+          }
+        },
+        "required": [
+          "source",
+          "etag",
+          "ladder"
+        ],
+        "title": "PreferenceEntry",
+        "type": "object"
+      },
+      "PreferenceReset": {
+        "additionalProperties": false,
+        "properties": {
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "ladder": {
+            "additionalProperties": true,
+            "title": "Ladder",
+            "type": "object"
+          },
+          "removed": {
+            "description": "True when the key was the server's own and is now gone.",
+            "title": "Removed",
+            "type": "boolean"
+          },
+          "resolutions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PreferenceResolution"
+            },
+            "title": "Resolutions",
+            "type": "object"
+          },
+          "source": {
+            "enum": [
+              "shipped",
+              "server"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "removed"
+        ],
+        "title": "PreferenceReset",
+        "type": "object"
+      },
+      "PreferenceResolution": {
+        "additionalProperties": false,
+        "description": "This host's pick at one tier, or why there is none.",
+        "properties": {
+          "error": {
+            "description": "The refusal validate would give at this tier.",
+            "title": "Error",
+            "type": "string"
+          },
+          "line": {
+            "description": "The line a validate plan prints for this pick.",
+            "title": "Line",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "skipped": {
+            "description": "Each earlier target passed over, with the reason (mps-only, ...). With `error`, when no target fits this host: every target, each with why it was passed over.",
+            "items": {},
+            "title": "Skipped",
+            "type": "array"
+          },
+          "target": {
+            "description": "The workflow this host resolves the tier to.",
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "title": "PreferenceResolution",
+        "type": "object"
+      },
+      "PreferenceSet": {
+        "additionalProperties": false,
+        "description": "The key as PUT stored it. Its own model, not a PreferenceEntry: PUT\nnever sets `used_by` or `contract`.",
+        "properties": {
+          "etag": {
+            "description": "What `If-Match` on PUT or DELETE /api/preferences/{key} names.",
+            "title": "Etag",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "ladder": {
+            "additionalProperties": true,
+            "description": "Tier -> the ordered targets, first that fits this host wins.",
+            "title": "Ladder",
+            "type": "object"
+          },
+          "resolutions": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PreferenceResolution"
+            },
+            "description": "This host's pick per tier.",
+            "title": "Resolutions",
+            "type": "object"
+          },
+          "source": {
+            "description": "`server` when this server's overlay replaces the shipped key.",
+            "enum": [
+              "shipped",
+              "server"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "source",
+          "etag",
+          "ladder"
+        ],
+        "title": "PreferenceSet",
+        "type": "object"
+      },
+      "PreferenceTierCheck": {
+        "additionalProperties": false,
+        "description": "What saving the ladder would give at one tier.",
+        "properties": {
+          "after": {
+            "description": "The targets after the pick: fallbacks, not checked here.",
+            "items": {
+              "type": "string"
+            },
+            "title": "After",
+            "type": "array"
+          },
+          "error": {
+            "description": "The refusal validate would give at this tier.",
+            "title": "Error",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "skipped": {
+            "description": "Each earlier target passed over, with the reason. With `error`, when no target fits this host: every target, each with why.",
+            "items": {},
+            "title": "Skipped",
+            "type": "array"
+          },
+          "target": {
+            "description": "The workflow this host would resolve the tier to.",
+            "title": "Target",
+            "type": "string"
+          },
+          "target_errors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Target -> why saving the ladder would refuse it.",
+            "title": "Target Errors",
+            "type": "object"
+          },
+          "warnings": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "Target -> each argument the key's contract requires that it does not take.",
+            "title": "Warnings",
+            "type": "object"
+          }
+        },
+        "title": "PreferenceTierCheck",
+        "type": "object"
+      },
+      "PreferencesRead": {
+        "additionalProperties": false,
+        "properties": {
+          "default_tier": {
+            "description": "The tier a `preference:` reference without `tier` resolves at.",
+            "enum": [
+              "draft",
+              "standard",
+              "best"
+            ],
+            "title": "Default Tier",
+            "type": "string"
+          },
+          "etag": {
+            "description": "What `If-Match` on PUT /api/preferences names, over `default_tier`.",
+            "title": "Etag",
+            "type": "string"
+          },
+          "preferences": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PreferenceEntry"
+            },
+            "title": "Preferences",
+            "type": "object"
+          }
+        },
+        "required": [
+          "default_tier",
+          "etag",
+          "preferences"
+        ],
+        "title": "PreferencesRead",
+        "type": "object"
+      },
       "PromptCard": {
         "additionalProperties": false,
         "properties": {
+          "created": {
+            "description": "Birth time, if the filesystem has it; times=true only.",
+            "title": "Created",
+            "type": "number"
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -5273,6 +6275,11 @@
           "intended_model": {
             "title": "Intended Model",
             "type": "string"
+          },
+          "mtime": {
+            "description": "Epoch seconds its file last changed; times=true only.",
+            "title": "Mtime",
+            "type": "number"
           },
           "origin": {
             "description": "Which library the prompt came from, and whether a save can reach it.",
@@ -5401,6 +6408,25 @@
             "title": "By",
             "type": "string"
           },
+          "close_proposal": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CloseProposalWrite"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CloseDecline"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only the user closes a request. The agent proposes a close with {state, reason}, or withdraws one pending with null; the user declines one pending with {outcome: \"declined\", note} (422 `no_close_proposal` when none is), and a user's state done or abandoned accepts it. Left out, the stored proposal is kept",
+            "title": "Close Proposal"
+          },
           "goal": {
             "description": "What done looks like",
             "title": "Goal",
@@ -5497,6 +6523,14 @@
               }
             ],
             "title": "Access Blocked"
+          },
+          "components": {
+            "description": "A modular step's own `model_name` when its `load_components` moves some components to another repo: the subfolders still fetched from `repo`, counting only those not cached.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Components",
+            "type": "array"
           },
           "filename": {
             "description": "A single weight file within `repo`, for a task that fetches one file rather than the whole repo.",
@@ -5675,6 +6709,18 @@
             ],
             "title": "Workflow"
           },
+          "workflow_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The catalog name it ran by.",
+            "title": "Workflow Name"
+          },
           "workspace": {
             "title": "Workspace",
             "type": "string"
@@ -5759,6 +6805,18 @@
             "title": "Queued",
             "type": "array"
           },
+          "refusal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A preview only: why the server is refusing jobs right now (a dw update is running), in which case `would_queue` is empty and `acknowledged_cost: true` answers 409; null when it would admit them.",
+            "title": "Refusal"
+          },
           "server_instance": {
             "description": "The dead server whose batch this is.",
             "title": "Server Instance",
@@ -5786,6 +6844,33 @@
           "skipped"
         ],
         "title": "RestartBatchRerun",
+        "type": "object"
+      },
+      "RestartBatchSize": {
+        "additionalProperties": false,
+        "properties": {
+          "pending": {
+            "description": "Those not yet rerun and not in a deleted workspace.",
+            "title": "Pending",
+            "type": "integer"
+          },
+          "server_instance": {
+            "description": "The dead server whose batch this is.",
+            "title": "Server Instance",
+            "type": "string"
+          },
+          "size": {
+            "description": "Every job that restart cancelled.",
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "server_instance",
+          "size",
+          "pending"
+        ],
+        "title": "RestartBatchSize",
         "type": "object"
       },
       "RestartBatchSkipped": {
@@ -5964,6 +7049,9 @@
           "runtime": {
             "$ref": "#/components/schemas/ServerRuntime"
           },
+          "storage": {
+            "$ref": "#/components/schemas/ServerStorage"
+          },
           "trust_workflows": {
             "description": "With this off, a workflow file is untrusted input: no arbitrary imports, no remote code, no location outside the workspace's roots.",
             "title": "Trust Workflows",
@@ -5990,7 +7078,8 @@
           "mcp",
           "addresses",
           "runtime",
-          "directories"
+          "directories",
+          "storage"
         ],
         "title": "ServerInfo",
         "type": "object"
@@ -6059,6 +7148,40 @@
           "packages"
         ],
         "title": "ServerRuntime",
+        "type": "object"
+      },
+      "ServerStorage": {
+        "additionalProperties": false,
+        "description": "What the server's own records take on disk. Read-only: a figure that\ncan't be read is null, never an error on this route.",
+        "properties": {
+          "job_history": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobHistoryStorage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the history database is not open."
+          },
+          "logs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LogStorage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when no log file is configured."
+          }
+        },
+        "required": [
+          "job_history",
+          "logs"
+        ],
+        "title": "ServerStorage",
         "type": "object"
       },
       "ShadowedAsset": {
@@ -6773,7 +7896,7 @@
             "title": "Name"
           },
           "oom_score_adj": {
-            "description": "The worker's kernel oom_score_adj, read from /proc at call time (1000 for the latest dispatch's worker in a pool, else the value it was spawned with); absent where unreadable.",
+            "description": "The kernel oom_score_adj read from /proc at call time: 1000 for a pool's latest-dispatch worker, else its spawn value; absent where unreadable.",
             "title": "Oom Score Adj",
             "type": "integer"
           },
@@ -6793,6 +7916,11 @@
             ],
             "description": "What the card holds, in the GB a catalog cost entry is written in.",
             "title": "Vram Gb"
+          },
+          "workspace": {
+            "description": "The workspace of `current_job`; absent while idle.",
+            "title": "Workspace",
+            "type": "string"
           }
         },
         "required": [
@@ -6807,7 +7935,7 @@
       },
       "WorkflowCard": {
         "additionalProperties": false,
-        "description": "One workflow's entry in the full listing (the agent's\n`view=compact` answer is a different, smaller shape outside this\nmodel).",
+        "description": "One workflow in the full listing; `view=compact` answers a smaller shape.",
         "properties": {
           "configures": {
             "description": "For a model config: the template it is a tuned instance of; '' for a template. Absent when the file could not be read.",
@@ -6836,7 +7964,7 @@
                 "type": "null"
               }
             ],
-            "description": "Measured runs, one per device the maintainer measured on. Null means unknown - never derived.",
+            "description": "Measured runs, one per device the maintainer measured on; null means unknown, never derived.",
             "title": "Cost"
           },
           "cost_drivers": {
@@ -6844,9 +7972,28 @@
             "title": "Cost Drivers",
             "type": "object"
           },
+          "created": {
+            "description": "Birth time, if the filesystem has it; times=true only.",
+            "title": "Created",
+            "type": "number"
+          },
           "description": {
             "title": "Description",
             "type": "string"
+          },
+          "inputs": {
+            "additionalProperties": {
+              "enum": [
+                "image",
+                "video",
+                "audio",
+                "file"
+              ],
+              "type": "string"
+            },
+            "description": "Each variable feeding a media argument, and its kind; inputs=true only.",
+            "title": "Inputs",
+            "type": "object"
           },
           "kinds": {
             "items": {
@@ -6859,6 +8006,11 @@
             "additionalProperties": true,
             "title": "Lists",
             "type": "object"
+          },
+          "mtime": {
+            "description": "Epoch seconds its file last changed; times=true only.",
+            "title": "Mtime",
+            "type": "number"
           },
           "observed": {
             "additionalProperties": true,
@@ -6908,7 +8060,7 @@
             "type": "string"
           },
           "traits": {
-            "description": "Sorted, independent facts about how the output is made or what it needs.",
+            "description": "Sorted facts about how the output is made or what it needs.",
             "items": {
               "enum": [
                 "has-audio",
@@ -7164,6 +8316,32 @@
         "title": "WorkflowSaved",
         "type": "object"
       },
+      "WorkspaceChanges": {
+        "additionalProperties": false,
+        "properties": {
+          "epoch": {
+            "description": "Random id of this workspace's counters: new on a server restart and when the workspace is created again. A different epoch means everything changed.",
+            "title": "Epoch",
+            "type": "string"
+          },
+          "kinds": {
+            "$ref": "#/components/schemas/ChangeCounts",
+            "description": "This workspace's counters, by kind."
+          },
+          "workspaces": {
+            "description": "Server-wide counter of workspace create, delete and note writes.",
+            "title": "Workspaces",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "epoch",
+          "workspaces",
+          "kinds"
+        ],
+        "title": "WorkspaceChanges",
+        "type": "object"
+      },
       "WorkspaceCopied": {
         "additionalProperties": false,
         "description": "What a copy between workspaces did (`POST /api/workspaces/{name}/copy`).",
@@ -7198,7 +8376,7 @@
               },
               "type": "object"
             },
-            "description": "Copied runs whose `vN` changed, keyed `<workflow>/<run id>`: `{from, to}`.",
+            "description": "Runs whose `vN` changed, `<workflow>/<run id>` to `{from, to}`.",
             "title": "Renumbered",
             "type": "object"
           },
@@ -7208,7 +8386,7 @@
           },
           "warnings": {
             "additionalProperties": true,
-            "description": "`unresolved_output_refs`, `absolute_paths` and `no_jobs`, each only when it applies.",
+            "description": "`unresolved_output_refs`, `absolute_paths`, `no_jobs`: where each applies.",
             "title": "Warnings",
             "type": "object"
           }
@@ -7313,9 +8491,19 @@
             ],
             "title": "Common Assets"
           },
+          "created": {
+            "description": "Birth time, if the filesystem has it; times=true only.",
+            "title": "Created",
+            "type": "number"
+          },
           "default": {
             "title": "Default",
             "type": "boolean"
+          },
+          "mtime": {
+            "description": "The newest mtime of its folders and their direct entries; times=true only.",
+            "title": "Mtime",
+            "type": "number"
           },
           "name": {
             "title": "Name",
@@ -7433,7 +8621,7 @@
   "paths": {
     "/api/assets": {
       "get": {
-        "description": "The asset library: the input media an 'asset:' reference names.\n\nReported by reference rather than by path - 'asset:uploads/x.png' is\nwhat a workflow argument carries, and a client that only ever sees\nreferences cannot accidentally write a path that means something\nelse on another machine. Empty, not an error, on a server with no\nlibrary configured: nothing is wrong, there is just nowhere for an\nasset to be.\n\n`prefix` keeps the assets (and shadowed names) whose name starts with\nit; `limit` then keeps the newest that many. `total` is what matched\nbefore the cut, so a caller can tell a bounded answer from a complete one.\n\n`used_by` names the workspace's own workflows that reference an asset\n(`asset_users`) - what lets a workspace show the shared assets it\nactually uses rather than the whole shared library.",
+        "description": "The asset library: the input media an 'asset:' reference names.\n\nReported by reference rather than by path - 'asset:uploads/x.png' is\nwhat a workflow argument carries, and a client that only ever sees\nreferences cannot accidentally write a path that means something\nelse on another machine. Empty, not an error, on a server with no\nlibrary configured: nothing is wrong, there is just nowhere for an\nasset to be.\n\n`prefix` keeps the assets (and shadowed names) whose name starts with\nit; `limit` then keeps the newest that many. `total` is what matched\nbefore the cut, so a caller can tell a bounded answer from a complete one.\n\n`used_by` names the workspace's own workflows that reference an asset\n(`asset_users`) - what lets a workspace show the shared assets it\nactually uses rather than the whole shared library.\n\n`media=true` adds `duration_seconds` to the audio and video assets\nreturned (after `limit`), the gallery's probe and its memo; off, the\npayload is unchanged.",
         "operationId": "list_assets_api_assets_get",
         "parameters": [
           {
@@ -7471,6 +8659,18 @@
               ],
               "description": "Only assets whose name starts with this, e.g. a folder such as 'cast/'",
               "title": "Prefix"
+            }
+          },
+          {
+            "description": "Add `duration_seconds` to each audio and video asset listed, probed and memoised as the gallery's `media=true` is",
+            "in": "query",
+            "name": "media",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Add `duration_seconds` to each audio and video asset listed, probed and memoised as the gallery's `media=true` is",
+              "title": "Media",
+              "type": "boolean"
             }
           },
           {
@@ -7977,7 +9177,7 @@
     },
     "/api/gallery": {
       "get": {
-        "description": "A page of media files in the output directory, newest first.\nStateless by design - the gallery survives server restarts because\nit reads the directory tree, not job history. 'folders' lists every\ndistinct workflow folder present (over the whole directory, not just\nthis page), for the UI's folder filter - a run id is not a folder of\nits own, so a workflow's runs group together; '' stands for files\nsaved directly at the output root, and is itself always a member so\nthat folder-less outputs stay selectable once anything is nested.\n'subfolders' is the other axis, over the whole directory the same\nway: the in-run subfolders steps wrote into ('final',\n'intermediate'), '' for files at a run's root. `folder` and\n`subfolder` filter independently and intersect when both are given.\n`version` narrows to the runs holding that ordinal - with `folder`,\nthe one run \"v4\" names; without it, that run of every workflow.\n\n`only_orphans=true` inverts the whole call: instead of media files,\nit returns run directories holding nothing but their own\nbookkeeping (manifest.json, workflow.json, job.json) as `runs`,\neach `{name, mtime}` - a run that wrote any file at all, a\ntext-shape prompt or a utility's side output included, is not\nlisted. `folder`/`subfolder` and the `folders`/`subfolders` facets\ndo not apply in this mode, since an orphan run has no file to\ncarry either. `name` is exactly what `DELETE /api/gallery/{name}`\naccepts, so listing and deleting an orphan is a two-call round\ntrip (#170).\n\n`media=true` adds `duration_seconds` to each audio/video entry,\nprobed the same way `get_gallery_metadata` reports it - which two\ntakes of the same workflow otherwise have no way to be told apart\nby, since size and mtime are misleading proxies for length (#356).\nOff by default and bounded by `limit`: only the page actually\nreturned is probed, not the whole listing, so the cost of asking\nstays proportional to the page size rather than the library size.\n\nEach entry carries `role`, `final` or `intermediate` (null for a\nflat-layout file or one no manifest lists); a file a later run read\nlists as intermediate unless its step declared it final\n(dw/roles.py rule 4). A run that recorded no role takes the role its\nfile's subfolder names, then rule 4; with neither it is null. `role`\nis a repeatable filter; a null role counts as final. Omitted, every file is listed.",
+        "description": "A page of media files in the output directory, newest first.\nStateless by design - the gallery survives server restarts because\nit reads the directory tree, not job history. 'folders' lists every\ndistinct workflow folder present (over the whole directory, not just\nthis page), for the UI's folder filter - a run id is not a folder of\nits own, so a workflow's runs group together; '' stands for files\nsaved directly at the output root, and is itself always a member so\nthat folder-less outputs stay selectable once anything is nested.\n'subfolders' is the other axis, over the whole directory the same\nway: the in-run subfolders steps wrote into ('final',\n'intermediate'), '' for files at a run's root. `folder` and\n`subfolder` filter independently and intersect when both are given.\n`version` narrows to the runs holding that ordinal - with `folder`,\nthe one run \"v4\" names; without it, that run of every workflow.\n\n`only_orphans=true` inverts the whole call: instead of media files,\nit returns run directories holding nothing but their own\nbookkeeping (manifest.json, workflow.json, job.json) as `runs`,\neach `{name, mtime}` - a run that wrote any file at all, a\ntext-shape prompt or a utility's side output included, is not\nlisted. `folder`/`subfolder` and the `folders`/`subfolders` facets\ndo not apply in this mode, since an orphan run has no file to\ncarry either. `name` is exactly what `DELETE /api/gallery/{name}`\naccepts, so listing and deleting an orphan is a two-call round\ntrip (#170).\n\n`media=true` adds `duration_seconds` to each audio/video entry,\nprobed the same way `get_gallery_metadata` reports it - which two\ntakes of the same workflow otherwise have no way to be told apart\nby, since size and mtime are misleading proxies for length (#356).\nOff by default and bounded by `limit`: only the page actually\nreturned is probed, not the whole listing, so the cost of asking\nstays proportional to the page size rather than the library size. A\nfile's answer is its header's duration, memoised on its mtime and\nsize (`probed_duration`).\n\n`prompts=true` adds `prompts`: run id -> the `prompt` argument its job\nwas submitted with, for the runs on the page. A run whose job history\nno longer holds has no entry.\n\nEach entry carries `role`, `final` or `intermediate` (null for a\nflat-layout file or one no manifest lists); a file a later run read\nlists as intermediate unless its step declared it final\n(dw/roles.py rule 4). A run that recorded no role takes the role its\nfile's subfolder names, then rule 4; with neither it is null. `role`\nis a repeatable filter; a null role counts as final. Omitted, every file is listed.",
         "operationId": "gallery_api_gallery_get",
         "parameters": [
           {
@@ -8065,6 +9265,16 @@
             "schema": {
               "default": false,
               "title": "Media",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "prompts",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Prompts",
               "type": "boolean"
             }
           },
@@ -8333,7 +9543,7 @@
     },
     "/api/gallery/{name}/assess": {
       "get": {
-        "description": "Measure a finished cut and say where to look (#388): every\nassessment probe that applies to the file, run here in the server\nprocess on one decode - a sync route, so it runs beside a GPU job\nrather than queueing behind it. Findings are places to look, not\nverdicts; nothing acts on one (dw/assessment_rules.py).\n\nThe default answer merges the probes' `findings`, `rules_applied`\nand `rules_skipped`, and names each probe the file cannot feed in\n`not_applicable` (a still, no soundtrack, no recorded shots);\n`detail=true` adds each probe's full answer under `probes`.\n`probe` names one - analyze_shots, analyze_seams or\nanalyze_sync_drift - and answers with its full body. It is checked\nbefore the name is resolved. `name` may be an `asset:` reference,\nand then the shots are the ones keep_output carried beside it.",
+        "description": "Measure a finished cut and say where to look (#388): every\nassessment probe that applies to the file, run here in the server\nprocess on one decode (a held-frames pass may decode the picture\nagain for its cut detector) - a sync route, so it runs beside a GPU job\nrather than queueing behind it. Findings are places to look, not\nverdicts; nothing acts on one (dw/assessment_rules.py).\n\nThe default answer merges the probes' `findings`, `rules_applied`\nand `rules_skipped`, and names each probe the file cannot feed in\n`not_applicable` (a still, no soundtrack, no picture, no recorded\nshots);\n`detail=true` adds each probe's full answer under `probes`.\n`probe` names one - analyze_shots, analyze_seams, analyze_sync_drift\nor analyze_held_frames - and answers with its full body. It is checked\nbefore the name is resolved. `name` may be an `asset:` reference,\nand then the shots are the ones keep_output carried beside it.",
         "operationId": "gallery_assess_api_gallery__name__assess_get",
         "parameters": [
           {
@@ -8840,7 +10050,7 @@
     },
     "/api/gallery/{name}/metadata": {
       "get": {
-        "description": "Generation metadata embedded in a saved image ('workflow' inside\nit is the full definition the editor can reopen), plus the job that\nproduced the file when history remembers one, plus - for audio and\nvideo - what the file itself holds: duration, format and level,\nwhich is how an agent that cannot listen checks a track. Only an\nimage embeds 'metadata' this way - it is always null for audio and\nvideo, since neither format has a slot this writer uses; recover\nthe recipe from 'job' (GET /api/jobs/{id}/workflow) when one is\nknown, or from nothing when it isn't (a kept asset has no job).\n\n`envelope=true` adds the soundtrack's level second by second, which\nis what says *where* in a track something is - whether a shot is\nstill voiced at its last frame, how deep the hole at a seam goes.\nOpt-in: a ten-minute track is 600 numbers, and the default call has\nto stay small. `interval_seconds` (default 1.0, 0.05 to 3600) is\nthe bin width: 0.1 places a cut on a vocal onset. A track that\nwould need more than 2400 bins at a finer-than-default width is\nrefused (422) with the interval that fits; the default width is\nnever refused for length (#823).\n\nA file with a soundtrack also carries `pcm_sha256`, the SHA-256 of\nits decoded samples (native dtype, interleaved, little-endian,\ntrimmed to the container duration), with the `sample_format` and\n`frames` hashed: proof two tracks are sample-identical, comparable\nonly when `sample_format`, `frames`, `sample_rate` and `channels`\nall agree (#1139). Only this route computes it.\n\nAn image's `media` is its measured `{kind, width, height, mode}`,\nread from the file header (#922) - not the width/height arguments\nthe pipeline was asked for. `include_workflow=false` drops the\nembedded `metadata.workflow` (the whole definition, often 20 KB) and\nleaves the rest of `metadata` with `workflow_omitted: true`.\n\n`name` may also be an 'asset:' reference, and then it is the input\nasset of that name that is described rather than an output (#127).\nThe numbers here - duration, frame count, fps, sample rate - are\nwhat decide whether a call will work at all, and for a file the\ncaller is about to *consume* they were previously unobtainable:\nthe only way to read a wav's length was to run a job that copied it\ninto the output directory. `job` is null for an asset with no\nrecorded provenance, and `source` says which of the two roots\nanswered.\n\nA kept asset (`keep_output`) is not always provenance-blind: when\nthe file it was kept from still had a job in history, `keep_output`\nrecorded `{job, run_id, version}` beside it, and this route reads it\nback the same way it reads a kept file's shots (#556). `run_id`/\n`version` are that source run's own - `job.id` is still the one to\npass `get_job_workflow`, since a pruned run leaves no `workflow.json`\nof its own to reopen. `inputs` is the source run's too (#902).",
+        "description": "Generation metadata embedded in a saved image ('workflow' inside\nit is the full definition the editor can reopen), plus the job that\nproduced the file when history remembers one, plus - for audio and\nvideo - what the file itself holds: duration, format and level,\nwhich is how an agent that cannot listen checks a track. Only an\nimage embeds 'metadata' this way - it is always null for audio and\nvideo, since neither format has a slot this writer uses; recover\nthe recipe from 'job' (GET /api/jobs/{id}/workflow) when one is\nknown, or from nothing when it isn't (a kept asset has no job).\n\n`envelope=true` adds the soundtrack's level second by second, which\nis what says *where* in a track something is - whether a shot is\nstill voiced at its last frame, how deep the hole at a seam goes.\nOpt-in: a ten-minute track is 600 numbers, and the default call has\nto stay small. `interval_seconds` (default 1.0, 0.05 to 3600) is\nthe bin width: 0.1 places a cut on a vocal onset. A track that\nwould need more than 2400 bins at a finer-than-default width is\nrefused (422) with the interval that fits; the default width is\nnever refused for length (#823).\n\nA file with a soundtrack also carries `pcm_sha256`, the SHA-256 of\nits decoded samples (native dtype, interleaved, little-endian,\ntrimmed to the container duration), with the `sample_format` and\n`frames` hashed: proof two tracks are sample-identical, comparable\nonly when `sample_format`, `frames`, `sample_rate` and `channels`\nall agree (#1139). Only this route computes it.\n\nAn image's `media` is its measured `{kind, width, height, mode}`,\nread from the file header (#922) - not the width/height arguments\nthe pipeline was asked for. One with transparency data (an alpha\nchannel, or a `transparency` chunk) is also decoded and carries\n`alpha`: `{min, max, transparent_fraction, partial_fraction,\nopaque_fraction}` over its pixels (alpha 0, in between, 255), and\n`findings` says `alpha_opaque` when every pixel is 255 (#1735). `include_workflow=false` drops the\nembedded `metadata.workflow` (the whole definition, often 20 KB) and\nleaves the rest of `metadata` with `workflow_omitted: true`.\n\n`name` may also be an 'asset:' reference, and then it is the input\nasset of that name that is described rather than an output (#127).\nThe numbers here - duration, frame count, fps, sample rate - are\nwhat decide whether a call will work at all, and for a file the\ncaller is about to *consume* they were previously unobtainable:\nthe only way to read a wav's length was to run a job that copied it\ninto the output directory. `job` is null for an asset with no\nrecorded provenance, and `source` says which of the two roots\nanswered.\n\nA kept asset (`keep_output`) is not always provenance-blind: when\nthe file it was kept from still had a job in history, `keep_output`\nrecorded `{job, run_id, version}` beside it, and this route reads it\nback the same way it reads a kept file's shots (#556). `run_id`/\n`version` are that source run's own - `job.id` is still the one to\npass `get_job_workflow`, since a pruned run leaves no `workflow.json`\nof its own to reopen. `inputs` is the source run's too (#902).",
         "operationId": "gallery_metadata_api_gallery__name__metadata_get",
         "parameters": [
           {
@@ -9069,7 +10279,7 @@
     },
     "/api/jobs": {
       "get": {
-        "description": "All jobs by default - a plain filter, not `selected_workspace`,\nsince the jobs list spans every workspace the server holds unless a\ncaller asks to narrow it.\n\n`status` narrows to one state or a comma-separated set of them.\n`limit` keeps the newest N, and `total` always reports how many\nmatched before the cut, so a caller can tell a bounded answer from a\ncomplete one. The default is still every matching job, oldest first -\nwhat the web UI polls.",
+        "description": "All jobs by default - a plain filter, not `selected_workspace`,\nsince the jobs list spans every workspace the server holds unless a\ncaller asks to narrow it.\n\n`status` narrows to one state or a comma-separated set of them.\n`limit` keeps the newest N, and `total` always reports how many\nmatched before the cut, so a caller can tell a bounded answer from a\ncomplete one. The default is still every matching job, oldest first -\nwhat the web UI polls. `prompts=true` adds `prompts`: each listed job's\nsubmitted `prompt` argument by job id.",
         "operationId": "list_jobs_api_jobs_get",
         "parameters": [
           {
@@ -9154,6 +10364,16 @@
               ],
               "description": "With `request`: only the jobs linked to this item of it",
               "title": "Item"
+            }
+          },
+          {
+            "in": "query",
+            "name": "prompts",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Prompts",
+              "type": "boolean"
             }
           }
         ],
@@ -9656,6 +10876,46 @@
           }
         },
         "summary": "Rerun Restart Batch"
+      }
+    },
+    "/api/jobs/{job_id}/restart-batch": {
+      "get": {
+        "description": "How many jobs a server restart cancelled along with `job_id`, and how\nmany of them are still to be rerun - whatever a listing's `limit` left\nout (#1633). Read-only: nothing is admitted, priced or queued.",
+        "operationId": "restart_batch_size_api_jobs__job_id__restart_batch_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestartBatchSize"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restart Batch Size"
       }
     },
     "/api/jobs/{job_id}/run": {
@@ -10316,6 +11576,62 @@
       }
     },
     "/api/notes": {
+      "get": {
+        "description": "The target's own note and its etag, for an editor that will replace\nit only if it is still the note it read: `If-Match` on PUT /api/notes.",
+        "operationId": "get_note_api_notes_get",
+        "parameters": [
+          {
+            "description": "A target as PUT /api/notes takes it",
+            "in": "query",
+            "name": "target",
+            "required": true,
+            "schema": {
+              "description": "A target as PUT /api/notes takes it",
+              "title": "Target",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Note"
+      },
       "put": {
         "description": "Set or clear the note on a run, a file, an asset or a workspace.\n\n`target` is a gallery file name (that file's own note), a run directory\n`<identity>/<run id>` (the run note every file of the run falls back to),\n`asset:<name>` or `workspace:<name>` ('default' for the root's own). The\nanswer is the target's effective note after the write: a file with no\nnote of its own answers with its run's, and `note_source` says which.",
         "operationId": "put_note_api_notes_put",
@@ -10431,6 +11747,321 @@
         "summary": "Pipeline Description"
       }
     },
+    "/api/preferences": {
+      "get": {
+        "description": "The merged ladders - shipped, with this server's overlay replacing\nwhole keys - each with its `source` and etag, and `default_tier`.",
+        "operationId": "get_preferences_api_preferences_get",
+        "parameters": [
+          {
+            "description": "One key only",
+            "in": "query",
+            "name": "key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One key only",
+              "title": "Key"
+            }
+          },
+          {
+            "description": "Add this host's pick per tier to each key",
+            "in": "query",
+            "name": "resolve",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Add this host's pick per tier to each key",
+              "title": "Resolve",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "With resolve: resolve as admission does (gated access, download notes) and add used_by and contract",
+            "in": "query",
+            "name": "full",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "With resolve: resolve as admission does (gated access, download notes) and add used_by and contract",
+              "title": "Full",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Preferences"
+      },
+      "put": {
+        "description": "Set the tier a `preference:` reference without `tier` resolves at.\n`If-Match` names the etag GET /api/preferences answers beside it.",
+        "operationId": "put_default_tier_api_preferences_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefaultTierWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultTierSet"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Default Tier"
+      }
+    },
+    "/api/preferences/{key}": {
+      "delete": {
+        "description": "Reset a key to what ships: drop this server's ladder for it. A key\nonly the server had is gone after; one it never overrode is unchanged.",
+        "operationId": "delete_preference_api_preferences__key__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferenceReset"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Preference"
+      },
+      "put": {
+        "description": "Replace a key's ladder in this server's overlay (a new key adds one).\n\nRefused with 422 when the ladder is the wrong shape, names a workflow\nnot in the catalog, or gives a target arguments it refuses; with 412\nwhen `If-Match` no longer names the key as it stands. The answer carries\nthis host's pick per tier, so a ladder nothing on this host fits shows\nvalidate's refusal now.",
+        "operationId": "put_preference_api_preferences__key__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "description": "Tier -> an ordered list of targets: a workflow name, or {workflow, arguments?, devices?}",
+                "title": "Ladder",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferenceSet"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Preference"
+      }
+    },
+    "/api/preferences/{key}/check": {
+      "post": {
+        "description": "What saving `ladder` under `key` would give, without saving it: this\nhost's pick per tier, the targets after it, each target a PUT would\nrefuse and each argument of the key's shipped contract a target does not\ntake. A key not in the store is allowed; a ladder of the wrong shape is\na 422. `full=false` makes no Hub calls - a target in `known_blocked` is\nskipped as gated - and `full=true` probes as admission does.",
+        "operationId": "check_preference_api_preferences__key__check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreferenceCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreferenceCheck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Preference"
+      }
+    },
     "/api/prompt-schema": {
       "get": {
         "description": "The JSON schema for stored prompts - the editor's diagnostics.\nIts own path, so a prompt named 'schema' cannot shadow it.",
@@ -10491,6 +12122,16 @@
             "schema": {
               "default": true,
               "title": "Include Text",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "times",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Times",
               "type": "boolean"
             }
           }
@@ -10683,7 +12324,7 @@
     },
     "/api/requests": {
       "get": {
-        "description": "Every workspace's open requests, without their items, newest change\nfirst: the one read a notes channel makes when it watches the whole\nserver. Marked `X-DW-Notes-Channel: 1`, it counts as a poll of every\nworkspace. `unreadable` names a workspace whose requests.json is there\nbut is not a ledger, or that could not be resolved while it was listed;\nthe others still list, and a watcher keeps what it knew of the named\nones rather than taking them for closed.",
+        "description": "Every workspace's open requests, without items, newest change first:\nthe one read a notes channel makes to watch the whole server. Marked\n`X-DW-Notes-Channel: 1`, it polls every workspace. `unreadable` names a\nworkspace whose requests.json is not a ledger or could not be resolved;\nthe others still list, and a watcher keeps what it knew of the named\nones rather than taking them for closed.",
         "operationId": "list_open_requests_api_requests_get",
         "responses": {
           "200": {
@@ -10907,6 +12548,44 @@
           }
         },
         "summary": "Update Diffusers"
+      }
+    },
+    "/api/system/dw": {
+      "get": {
+        "description": "The installed dw version, the newest release, whether this server can\nupdate itself, and the state of any update.",
+        "operationId": "dw_state_api_system_dw_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DwUpdateState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Dw State"
+      }
+    },
+    "/api/system/dw/update": {
+      "post": {
+        "description": "Update dw in the background on an installed copy, then restart the\nserver through its service manager.\n\nRefused on an unmanaged server (its `command` is the way), and while a\njob is running or queued or a download is active: pip replacing package\nfiles under a loaded pipeline is the diffusers update's hazard, and the\nrestart that follows would end the job.",
+        "operationId": "update_dw_api_system_dw_update_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DwUpdateState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Update Dw"
       }
     },
     "/api/tasks": {
@@ -11139,7 +12818,7 @@
     },
     "/api/workflows": {
       "get": {
-        "description": "Every workflow the search path offers, each detail saying which\nlibrary it came from and whether it can be written to. 'libraries' is\nthe search path in order, the writable one being what a save targets;\n'shadowed' names the later copies an earlier library hides.\n\n`shape`, `traits` (comma-separated, all must match) and `configures`\nnarrow the listing; `view=compact` is the agent's view - summaries\nrather than descriptions, templates rather than model configs\nunless `include_models` asks for them. `workflows` always names\nexactly the entries `details` holds.",
+        "description": "Every workflow the search path offers, each detail saying which\nlibrary it came from and whether it can be written to. 'libraries' is\nthe search path in order, the writable one being what a save targets;\n'shadowed' names the later copies an earlier library hides.\n\n`shape`, `traits` (comma-separated, all must match) and `configures`\nnarrow the listing; `view=compact` is the agent's view - summaries\nrather than descriptions, templates rather than model configs\nunless `include_models` asks for them; `inputs` adds each media\ninput's kind; `times` when each file changed. `workflows` names exactly\nthe entries `details` holds.",
         "operationId": "list_workflows_api_workflows_get",
         "parameters": [
           {
@@ -11214,6 +12893,26 @@
                 }
               ],
               "title": "View"
+            }
+          },
+          {
+            "in": "query",
+            "name": "inputs",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Inputs",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "times",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Times",
+              "type": "boolean"
             }
           },
           {
@@ -11615,8 +13314,20 @@
     },
     "/api/workspaces": {
       "get": {
-        "description": "Every workspace on this server, the default first.\n\nA workspace is a namespace, not a security boundary: the API token\nis all-or-nothing, so anything that can list these can reach all of\nthem.",
+        "description": "Every workspace on this server, the default first; `times` adds when\neach last changed. A namespace, not a security boundary: the API token\nis all-or-nothing, so anything that can list these can reach all of them.",
         "operationId": "list_workspaces_api_workspaces_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "times",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Times",
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -11627,6 +13338,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Workspaces"
@@ -11769,6 +13490,46 @@
         "summary": "Remove Workspace"
       }
     },
+    "/api/workspaces/{name}/changes": {
+      "get": {
+        "description": "This workspace's change counters, for a page to notice a write it\ndid not make: one counter per kind of data, each only growing, and\n`epoch`, which changes when the counters start again. A page reloads\nwhen the counter of what it shows moves. Read-only and cheap: one\nlock, no disk. 404 for an unknown workspace.",
+        "operationId": "workspace_changes_api_workspaces__name__changes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceChanges"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Workspace Changes"
+      }
+    },
     "/api/workspaces/{name}/notes-channel": {
       "get": {
         "description": "Whether a notes channel has polled this workspace's request list in\nthe last 30 seconds, so the UI can say whether a session is listening.",
@@ -11871,7 +13632,7 @@
         "summary": "Delete Request Note"
       },
       "post": {
-        "description": "Add one of the user's notes for the agent, on an item or (no `item`)\non the request itself; answers the note and the request's new revision.\nEach of `refs` names an item (the note's own, for an item note; any live\nitem, for a request note) and optionally a job linked to it and one file\nof that job's manifest; the server adds the file's `kind`. 422\n`invalid_note_ref` for a ref that does not hold, `too_many_refs`,\n`unknown_item`, `item_dropped` or `too_many_notes`; 404\n`unknown_request`.",
+        "description": "Add one of the user's notes for the agent, on an item or (no `item`)\non the request; answers the note and the request's new revision. Each\nof `refs` names an item (the note's own, or any live item for a request\nnote), optionally a job linked to it and one file of its manifest; the\nserver adds the file's `kind`. 422\n`invalid_note_ref` for a ref that does not hold, `too_many_refs`,\n`unknown_item`, `item_dropped` or `too_many_notes`; 404\n`unknown_request`.",
         "operationId": "add_request_note_api_workspaces__name__request_notes_post",
         "parameters": [
           {
@@ -11969,7 +13730,7 @@
     },
     "/api/workspaces/{name}/requests": {
       "get": {
-        "description": "A workspace's requests, newest change first, without their items.\n`unreadable` says why when requests.json is there but is not a ledger.",
+        "description": "A workspace's requests, newest change first, without their items;\n`needs=true` adds each row's `needs`. `unreadable` says why when\nrequests.json is there but is not a ledger.",
         "operationId": "list_requests_api_workspaces__name__requests_get",
         "parameters": [
           {
@@ -11979,6 +13740,16 @@
             "schema": {
               "title": "Name",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "needs",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Needs",
+              "type": "boolean"
             }
           }
         ],
@@ -12067,7 +13838,7 @@
         "summary": "Delete Request"
       },
       "get": {
-        "description": "One request: its plan, every item with its derived status, and its\nhistory. 409 `ledger_unreadable` when requests.json is not a ledger.",
+        "description": "One request: its plan, items with derived status, and its\nhistory; `reasons=true` adds a failed take's `reason`. 409\n`ledger_unreadable` when requests.json is no ledger.",
         "operationId": "get_request_api_workspaces__name__requests__request_id__get",
         "parameters": [
           {
@@ -12086,6 +13857,16 @@
             "schema": {
               "title": "Request Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reasons",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Reasons",
+              "type": "boolean"
             }
           }
         ],
@@ -12114,7 +13895,7 @@
         "summary": "Get Request"
       },
       "put": {
-        "description": "Write one request's whole plan. `revision` is the revision it was\nread at, or 0 to create it; a write against any other revision is 409\n`stale_revision`, with `current_revision` in the detail. `prompt` is\nset on create only (a later change is 422 `prompt_is_write_once`). An\nitem left out is deleted, or kept as dropped when jobs link to it.",
+        "description": "Write one request's whole plan. `revision` is the revision it was\nread at, or 0 to create it; any other is 409 `stale_revision` with\n`current_revision`. `prompt` is set on create only (422\n`prompt_is_write_once`). An item left out is deleted, or kept as dropped\nwhen jobs link to it. `reasons=true` adds a failed take's `reason`.",
         "operationId": "put_request_api_workspaces__name__requests__request_id__put",
         "parameters": [
           {
@@ -12133,6 +13914,16 @@
             "schema": {
               "title": "Request Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "reasons",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Reasons",
+              "type": "boolean"
             }
           }
         ],

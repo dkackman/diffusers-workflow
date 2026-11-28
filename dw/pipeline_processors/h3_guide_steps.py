@@ -133,9 +133,13 @@ def splice_guide_rows(layout, num_text_tokens, guide_positions, video_tag):
     """The packed layout with guide rows inserted after the existing condition rows.
 
     `layout` is `(position_ids, token_tags, video_indices, audio_indices,
-    text_indices, num_condition_video_rows)` as the stock layout built it, on the
-    CPU. Returns the same six, widened by `len(guide_positions)` video rows that
-    sit between the keyframe rows and the target audio.
+    text_indices, num_condition_video_rows)` as the stock layout built it, on
+    any one device. Returns the same six, widened by `len(guide_positions)`
+    video rows that sit between the keyframe rows and the target audio. It
+    holds for any layout that is [text][condition video][audio][video] with
+    the video trailing, so a hybrid window's keystone (h3_windows.
+    keystone_inputs: [text][audio][window video], no condition rows) is
+    spliced here too.
     """
     position_ids, token_tags, video_indices, audio_indices, text_indices, rows = layout
     count = guide_positions.shape[0]
@@ -143,13 +147,16 @@ def splice_guide_rows(layout, num_text_tokens, guide_positions, video_tag):
         return layout
     at = num_text_tokens + rows
     sequence_length = position_ids.shape[0] + count
+    device = video_indices.device
     position_ids = torch.cat(
-        [position_ids[:at], guide_positions.to(position_ids.dtype), position_ids[at:]]
+        [position_ids[:at], guide_positions.to(position_ids), position_ids[at:]]
     )
     token_tags = torch.cat(
         [
             token_tags[:at],
-            torch.full((count,), video_tag, dtype=token_tags.dtype),
+            torch.full(
+                (count,), video_tag, dtype=token_tags.dtype, device=token_tags.device
+            ),
             token_tags[at:],
         ]
     )
@@ -157,8 +164,8 @@ def splice_guide_rows(layout, num_text_tokens, guide_positions, video_tag):
     video_start = audio_start + audio_indices.numel()
     video_indices = torch.cat(
         [
-            torch.arange(num_text_tokens, audio_start + count),
-            torch.arange(video_start + count, sequence_length),
+            torch.arange(num_text_tokens, audio_start + count, device=device),
+            torch.arange(video_start + count, sequence_length, device=device),
         ]
     )
     audio_indices = audio_indices + count
@@ -378,6 +385,18 @@ def encode_frame_latent(components, frame):
     return encoded.to("cpu", torch.float32)
 
 
+# One text for both layout steps: diffusers merges the workflows' inputs by name
+# and keeps the first branch's description (ref2va's), so the pipeline's signature
+# shows whatever that one step says (#1806)
+GUIDES_DESCRIPTION = (
+    "Clips to hold the generated video to: a list of {'video': (n, h, w, 3) uint8 frames, "
+    "'frame': pixel frame}. On t2va and fl2va, any number of clips, each 'frame' a multiple "
+    "of 17 and n one of 1, 5 or 17m + 5; a guide that also carries 'audio': (channels, samples) "
+    "and 'sample_rate' holds that soundtrack over its span. On ref2va, exactly one clip, at "
+    "'frame': 0, n the render's frame count, video only."
+)
+
+
 class DwH3GuideLayoutStep(ModularPipelineBlocks):
     model_name = "minimax-h3"
 
@@ -415,11 +434,7 @@ class DwH3GuideLayoutStep(ModularPipelineBlocks):
                 name=GUIDES_INPUT,
                 type_hint=list,
                 default=None,
-                description=(
-                    "Clips to hold the generated video to: a list of {'video': (n, h, w, 3) uint8 frames, "
-                    "'frame': pixel frame, a multiple of 17}, n one of 1, 5 or 17m + 5. A guide that also "
-                    "carries 'audio': (channels, samples) and 'sample_rate' holds that soundtrack over its span."
-                ),
+                description=GUIDES_DESCRIPTION,
             ),
             InputParam(
                 name=GUIDE_NOISE_INPUT,
@@ -746,10 +761,7 @@ class DwH3Ref2VAGuideLayoutStep(ModularPipelineBlocks):
                 name=GUIDES_INPUT,
                 type_hint=list,
                 default=None,
-                description=(
-                    "On ref2va, one clip to hold the generated video to: [{'video': (n, h, w, 3) uint8 "
-                    "frames, 'frame': 0}], n the render's frame count. Video only."
-                ),
+                description=GUIDES_DESCRIPTION,
             ),
         ]
         if "condition_latents" not in names:

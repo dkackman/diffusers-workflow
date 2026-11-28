@@ -6,6 +6,14 @@ import { ASSET, reference } from './references'
 export const encodePath = (name: string) =>
   name.split('/').map(encodeURIComponent).join('/')
 
+/** Encode a value as exactly one path segment: no `/`, `?` or `#` of its
+ * own reaches the URL. A `.` or `..` is a dot segment the URL parser walks
+ * even when percent-encoded, so its dots are encoded twice. */
+export const segment = (value: string) =>
+  value === '.' || value === '..'
+    ? value.replaceAll('.', '%252E')
+    : encodeURIComponent(value)
+
 /** Append one query parameter to a URL, keeping whatever query it already
  * has. Shared by every place that tacks a selector onto a path - the
  * workspace scope, the download token - so there is one rule for `?` vs
@@ -14,6 +22,27 @@ export function appendQuery(url: string, key: string, value: string): string {
   const separator = url.includes('?') ? '&' : '?'
   return `${url}${separator}${key}=${encodeURIComponent(value)}`
 }
+
+type QueryValue = string | number | boolean | string[] | null | undefined
+
+/** The query string of `fields`' set values, in order ('' when none is): a
+ * falsy value is left out, `true` is sent as 'true', a list's values are
+ * each sent under the key. */
+export function queryOf(fields: Record<string, QueryValue>): string {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(fields)) {
+    if (Array.isArray(value)) for (const v of value) query.append(key, v)
+    else if (value) query.set(key, String(value))
+  }
+  return query.toString()
+}
+
+/** A listing's requests-ledger filter as `queryOf` fields: an `item` is
+ * sent only with its `request`. */
+export const linked = (request?: string, item?: string) => ({
+  request,
+  item: request && item,
+})
 
 /** Scope a path to a workspace. The server defaults to 'default' when no
  * selector is sent, so that one sends nothing and the request looks
@@ -66,10 +95,12 @@ export function outputUrl(
 
 /** A small JPEG of an image asset, or of a video asset's first frame - what
  * a picker shows rather than the full file. The gallery's thumbnail route
- * takes an 'asset:' name in place of an output's. */
-export function assetThumbnailUrl(name: string): string {
+ * takes an 'asset:' name in place of an output's. In the picker's workspace
+ * unless `workspace` names the listing's own. */
+export function assetThumbnailUrl(name: string, workspace?: string): string {
   return withToken(
     `/api/gallery/${encodePath(reference(ASSET, name))}/thumbnail`,
+    workspace,
   )
 }
 

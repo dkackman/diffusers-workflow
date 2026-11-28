@@ -35,6 +35,7 @@ EXPECTED_TOOLS = {
     "clear_memory",
     "get_health",
     "get_server_info",
+    "get_preferences",
     "list_jobs",
     "list_gallery",
     "get_gallery_metadata",
@@ -614,6 +615,7 @@ TOOL_WIRING = [
     ("clear_memory", {}, "POST", "/api/memory/clear"),
     ("get_health", {}, "GET", "/api/health"),
     ("get_server_info", {}, "GET", "/api/server"),
+    ("get_preferences", {}, "GET", "/api/preferences"),
     ("list_jobs", {}, "GET", "/api/jobs"),
     ("list_gallery", {"limit": 5}, "GET", "/api/gallery"),
     (
@@ -798,6 +800,27 @@ TOOL_WIRING = [
         "/api/uploads",
     ),
 ]
+
+
+@pytest.mark.asyncio
+async def test_set_note_sends_no_precondition():
+    """PUT /api/notes refuses a stale If-Match (#1597), but only a caller
+    that sends one: set_note sends none, so an agent's write is
+    last-writer-wins exactly as before."""
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers)
+        return httpx.Response(
+            200, json={"target": "wf/run", "note": "keeper", "note_source": "run"}
+        )
+
+    await server_over(handler).call_tool(
+        "set_note", {"target": "wf/run", "note": "keeper"}
+    )
+    assert len(seen) == 1
+    assert "if-match" not in seen[0]
+    assert "if-none-match" not in seen[0]
 
 
 def test_the_wiring_table_covers_every_registered_tool():
@@ -1407,6 +1430,7 @@ WRAPPER_HANDLER_MAP = {
     "get_class": (catalog, "get_class"),
     "list_gallery": (catalog, "list_gallery"),
     "list_jobs": (catalog, "list_jobs"),
+    "get_preferences": (catalog, "get_preferences"),
     "download_model": (models, "download_model"),
     "delete_model": (models, "delete_model"),
     "update_diffusers": (models, "update_diffusers"),

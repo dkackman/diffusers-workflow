@@ -12,6 +12,8 @@ Lite-distill checkpoint, which fits a 24 GB card.
 
 ## Before anything
 
+This skill is written for dw `0.23.0-alpha.4`; `get_server_info`'s `plugin` says whether that is current.
+
 1. `get_server_info`: the device. On `mps` stop and say so: the video VAE's
    decode keeps memory per tile on Apple Silicon and the worker is killed
    (measured 2026-10-06, torch 2.14.1). On `cpu`, stop.
@@ -121,5 +123,4 @@ sentence.
 
 The Kandinsky-6.0 model cards (kandinskylab on Hugging Face), the
 kandinsky-6 GitHub repository and its beautifier prompts, diffusers PR
-#14949 and `diffusers.pipelines.kandinsky6`. Read 2026-10-06; audit
-`docs/proposals/audits/2026-10-06-kandinsky-6-audit.md`.
+#14949 and `diffusers.pipelines.kandinsky6`. Read 2026-10-06.

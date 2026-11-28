@@ -11,6 +11,8 @@ schedule that is not a knob (except refine-in-place's `strength`, 0 preserve
 
 ## Before anything
 
+This skill is written for dw `0.23.0-alpha.4`; `get_server_info`'s `plugin` says whether that is current.
+
 1. `get_server_info`: the device and workspace. On `mps` they run
    slower than CUDA `cost` says (only text-to-video has run
    there); on `cpu` say so, stop.
@@ -40,7 +42,7 @@ schedule that is not a knob (except refine-in-place's `strength`, 0 preserve
 - **A generative 2x render**: `templates/ltx2/generative-upscale` draws its own
   low-res pass, then an IC-LoRA re-renders it twice the size,
   inventing detail. `base_width`/`base_height` are the first render's size,
-  `width`/`height` the doubled target. The user's clip: `templates/ltx2/upscale-clip`.
+  `width`/`height` the doubled target (multiples of 64). The user's clip: `templates/ltx2/upscale-clip`.
 - **Keeping a subject across a clip**: `templates/ltx2/reference-sheet`. The
   family's only identity route; the user must author the reference sheet
   - one composite image, a clean panel per character, prop and location, no
@@ -73,6 +75,8 @@ schedule that is not a knob (except refine-in-place's `strength`, 0 preserve
 If none fits, compose from `list_tasks` before authoring a new workflow;
 read the `workflows` guide's authoring section first. Other
 LoRAs: `list_loras` first.
+
+Starting from a result rather than a template: `references/intents.md`.
 
 ## Hard rules
 
@@ -166,5 +170,4 @@ caption spec, verbatim from the pipeline, which the caption must follow.
 
 Lightricks/LTX-2.5-Diffusers model card, the `ltx-pipelines` docs and CHANGELOG
 (github.com/Lightricks/LTX-2), docs.ltx.io prompting guide, the diffusers LTX-2
-pipelines and `utils.py`. Read 2026-10-02; audit
-`docs/proposals/audits/2026-10-02-ltx-2.5-audit.md`.
+pipelines and `utils.py`. Read 2026-10-02.

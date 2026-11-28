@@ -23,17 +23,19 @@ from diffusers.schedulers import MiniMaxH3Scheduler  # noqa: E402
 from dw.pipeline_processors import h3_rules, h3_windows  # noqa: E402
 from dw.pipeline_processors.h3_hold import insert_audio_hold  # noqa: E402
 from dw.pipeline_processors.h3_mask import insert_mask_blocks  # noqa: E402
+from dw.pipeline_processors.h3_window_rules import (  # noqa: E402
+    WINDOW_DEFAULTS,
+    fuse_weights,
+    window_plan,
+    window_problems,
+    window_settings,
+)
 from dw.pipeline_processors.h3_windows import (  # noqa: E402
     DENOISER,
     REFINE_WINDOWS_INPUT,
-    WINDOW_DEFAULTS,
     DwH3WindowedLoopDenoiser,
-    fuse_weights,
     insert_refine_windows,
-    window_plan,
-    window_problems,
     window_rows,
-    window_settings,
     windows_refine,
     windows_refusal,
 )
@@ -852,9 +854,7 @@ def test_the_run_time_check_refuses_a_graph_without_the_windows():
     pipeline = minimax.MiniMaxH3Blocks().get_workflow("t2va").init_pipeline()
     insert_audio_hold(pipeline)
     step = SimpleNamespace(name="refine", pipeline=pipeline, configuration={})
-    with pytest.raises(
-        ValueError, match="Step 'refine': .*no denoise loop that windows"
-    ):
+    with pytest.raises(ValueError, match=".*no denoise loop that windows"):
         Pipeline._check_refine(step, refine())
     insert_refine_windows(pipeline)
     assert Pipeline._check_refine(step, refine()) is None
@@ -874,7 +874,7 @@ def test_the_run_time_check_refuses_the_old_name():
     old[h3_rules.OLD_REFINE_WINDOWS_INPUT] = {}
     with pytest.raises(
         ValueError,
-        match=r"Step 'refine': experimental_refine_windows is now refine_windows",
+        match=r"^experimental_refine_windows is now refine_windows",
     ):
         Pipeline._check_refine(step, old)
 

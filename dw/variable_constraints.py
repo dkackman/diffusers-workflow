@@ -36,6 +36,9 @@ where some step hands that field to a pipeline (#145). `dialogue-short` has
 no top-level `num_frames` at all - it has a `shots` list whose entries carry
 one - and the rule is the model's either way.
 
+A composing step's arguments are held to the child's rules as well, at the
+parent's variable (`composed_constraint_errors`, #1756).
+
 Checked in three places for the reasons the task-argument domains are
 (dw/task_domains.py): statically in `validation_errors`, so a stored default
 or a caller's argument outside the rule is a free refusal at the JSON path it
@@ -76,6 +79,10 @@ REQUIRED = "required"
 # workflow measured (#1199 bench). A [bracketed] tag is markup, not a word
 MAX_WORDS_PER_SECOND = "max_words_per_second"
 SECONDS_FROM = "seconds_from"
+# A value left at the workflow's own default, warned and never refused: the
+# default serves, but the author knows what it cannot do that the caller's own
+# value can, and says so in `reason` (#1810)
+WARN_IF_DEFAULT = "warn_if_default"
 _TAG = re.compile(r"\[[^\]\n]*\]")
 
 
@@ -408,6 +415,26 @@ def checked_refusal(name, value, constraint, arguments, like=None):
     return refusal(name, value, constraint, like)
 
 
+def omitted_required_errors(definition):
+    """Every `required` variable that a run given no arguments would leave
+    null, as [{path, message}]. Validating a stored workflow by name asks
+    whether it can run, even with no `arguments` (#1758); `constraint_errors`
+    leaves the same null unjudged, since it reads that as the document."""
+    constraints = declared_constraints(definition)
+    if not constraints:
+        return []
+    values = effective_variables(definition, None)
+    errors = []
+    for name in sorted(constraints):
+        constraint = constraints[name]
+        if not isinstance(constraint, dict) or name not in values:
+            continue
+        message = required_refusal(name, values[name], constraint)
+        if message is not None:
+            errors.append({"path": f"variables.{name}", "message": message})
+    return errors
+
+
 def snap_notice(name, value, constraint):
     """The wording for a value that will be rounded, or None.
 
@@ -491,6 +518,53 @@ def constraint_errors(definition, arguments=None, supplied=()):
     return errors
 
 
+def composed_constraint_errors(errors, parent, index, child, step, supplied=()):
+    """Append to `errors` what the child's own rules refuse in the arguments a
+    composing step passes it. A composed child is validated on its own
+    defaults, so without this a value the parent threads down was refused only
+    when the child ran, after every earlier step had spent its GPU time
+    (#1756).
+
+    `parent` and `child` are Workflows, `index` the composing step's place in
+    the parent as written, `step` its expanded `workflow` block and
+    `supplied` the parent variables the caller passed. An error lands on the
+    parent variable the value came from, or on the step's argument when it
+    came from none. A value the parent's own rule already refuses is left to
+    `constraint_errors`, so it is reported once, and a variable nobody has
+    given a value yet is not judged.
+    """
+    definition = parent.workflow_definition
+    passed = step.get("arguments")
+    if not isinstance(passed, dict) or not passed:
+        return
+    # the step as written still names the variable each value came from
+    written = definition["steps"][index]["workflow"].get("arguments") or {}
+    parents = declared_constraints(definition)
+    for error in constraint_errors(
+        child.workflow_definition, passed, supplied=set(passed)
+    ):
+        head, _, target = error["path"].partition(".")
+        name = target.split(".", 1)[0].split("[", 1)[0]
+        # the child's own defaults and bundles are its own validation's
+        if head != "arguments" or name not in passed:
+            continue
+        variable = references.ref_name(references.VARIABLE, written.get(name))
+        if variable is None:
+            path = f"steps[{index}].workflow.arguments.{target}"
+        elif passed[name] is None and variable not in supplied:
+            continue  # no stored default to judge (#1253)
+        elif variable in parents and refusal(variable, passed[name], parents[variable]):
+            continue
+        else:
+            source = "arguments" if variable in supplied else "variables"
+            path = f"{source}.{variable}{target[len(name) :]}"
+        message = f"Sub-workflow '{step['path']}': {error['message']}"
+        finding = {"path": path, "message": message}
+        # for_each members passing one value make one finding
+        if finding not in errors:
+            errors.append(finding)
+
+
 def constraint_warnings(definition, arguments=None):
     """Every value a declared constraint will round, as messages.
 
@@ -502,6 +576,7 @@ def constraint_warnings(definition, arguments=None):
     constraints = declared_constraints(definition)
     if not constraints:
         return []
+    defaulted = [message for message, _ in default_notices(definition, arguments)]
     # the chosen preset bundle's values round as a caller's would
     values = effective_variables(definition, arguments)
     notices = []
@@ -517,7 +592,66 @@ def constraint_warnings(definition, arguments=None):
         if notice is not None:
             notices.append(f"{variable}[{index}]: {notice}")
     notices.extend(message for message, _ in density_notices(definition, values))
-    return notices
+    return notices + defaulted
+
+
+def default_notices(definition, arguments):
+    """(message, variable) for every `warn_if_default` value a call with
+    `arguments` leaves at the workflow's own default. None checks the document
+    rather than a call, and draws nothing.
+
+    Where a `for_each` list's entries take a field by the same name, only the
+    entries without it use the default, so only they are named. Reads the
+    definition as written: once folded, a default and a caller's value look
+    the same.
+    """
+    from .for_each import list_fields
+
+    constraints = declared_constraints(definition)
+    declared = definition.get("variables")
+    flagged = sorted(
+        name
+        for name, constraint in constraints.items()
+        if isinstance(constraint, dict) and constraint.get(WARN_IF_DEFAULT)
+    )
+    if arguments is None or not flagged or not isinstance(declared, dict):
+        return []
+    values = effective_variables(definition, arguments)
+    found = []
+    for name in flagged:
+        if name not in declared or values.get(name) not in (None, declared[name]):
+            continue
+        lists = [
+            variable
+            for variable, spec in sorted(list_fields(definition).items())
+            if name in (spec["fields"] or ())
+        ]
+        without = [
+            f"{variable}[{index}]"
+            + (f" '{entry['name']}'" if entry.get("name") else "")
+            for variable in lists
+            if isinstance(values.get(variable), list)
+            for index, entry in enumerate(values[variable])
+            if isinstance(entry, dict) and name not in entry
+        ]
+        if lists and not without:
+            continue
+        where = f", which {', '.join(without)} will use" if without else ""
+        reason = constraints[name].get("reason")
+        because = f": {reason}" if reason else ""
+        found.append(
+            (f"'{name}' is left at this workflow's default{where}{because}", name)
+        )
+    return found
+
+
+def warn_defaults(definition, arguments):
+    """The run's half of `default_notices`, called before the arguments are
+    folded into the definition."""
+    from .events import emit_warning
+
+    for message, name in default_notices(definition, arguments or {}):
+        emit_warning(message, kind="value_left_at_default", variable=name)
 
 
 def density_notices(definition, values):

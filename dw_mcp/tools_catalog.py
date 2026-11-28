@@ -164,11 +164,9 @@ class CatalogTools:
         `host_memory_rss_mb` is what the worker process holds and
         `host_memory_peak_rss_mb` the most it has ever held, beside the
         machine's `host_memory_total_mb` / `host_memory_available_mb`. Read
-        both - a workflow that offloads (`offload: "sequential"`,
-        `group_offload`) keeps its weights in host memory by design, so the
-        card can sit near-empty through a generation and VRAM alone will not
-        show what a run is holding or failing to release. A host field is
-        absent, rather than null, on a platform that cannot measure it.
+        both: an offloading workflow keeps its weights in host memory, so
+        VRAM alone misses what a run holds. A host field is absent, rather
+        than null, on a platform that cannot measure it.
 
         `host_pinned_reserved_mb` / `host_pinned_allocated_mb`, when
         present, are torch's pinned-host cache and are part of
@@ -176,15 +174,13 @@ class CatalogTools:
         "Reading Memory While Offloading", for what that means for a worker
         that has released every model and still holds gigabytes.
 
-        `live: true` means `info` was measured now and is the worker's own
-        memory - only these readings are comparable with each other.
-        `live: false` means it was not: `info: null` (with `stale: false`)
-        means nothing has been measured because nothing is resident, and a
+        `live: true` means `info` was measured now; only these readings
+        compare. `live: false` means it was not: `info: null` (with
+        `stale: false`) means nothing is resident to measure, and a
         populated `info` is a cached earlier reading - `reason` says why
         (`job_running`, `worker_stopped`, `worker_busy`, `worker_unreachable`)
-        and `age_seconds` how old it is. A cached reading taken while a job
-        loads a model understates what is resident, so ask again when the
-        card is idle rather than comparing it against a live figure.
+        and `age_seconds` how old it is. A reading cached mid-load
+        understates what is resident: ask again when the card is idle.
 
         `info.step_cache` is the step cache's own accounting: `entries`,
         `retained_bytes` against `max_retained_bytes`."""
@@ -222,19 +218,24 @@ class CatalogTools:
         self,
         cache_entries: bool = False,
     ) -> dict:
-        """Get what this installation can do and where it keeps things: the
-        accelerator a run will use (`device` - cuda, mps or cpu), the dw
-        version, and the workflow, output and prompt directories. Check the
-        device before authoring: CUDA-only choices (bitsandbytes,
-        torch.compile, flash attention) are unavailable on mps or cpu, and `directories` is what a path passed to
-        run_workflow or download_output is relative to (scoped to this
-        session's workspace). `trust_workflows` false - the default - means
-        a submitted workflow is untrusted input: an out-of-ecosystem
-        import, remote code, and media outside the workspace's roots are
-        refused.
-        `caches` sizes dw's disk caches; `cache_entries=True` lists the
-        quantized cache's entries (`model`, `subfolder`, `component`)."""
+        """What this installation can do and where it keeps things:
+        `device` (cuda, mps or cpu; bitsandbytes, torch.compile and flash
+        attention are CUDA-only), `version`, and `directories`, the base of
+        a run_workflow or download_output path (this session's workspace).
+        `trust_workflows` false (default): an out-of-ecosystem import,
+        remote code, and media outside the workspace's roots are refused.
+        `caches` sizes dw's disk caches (`cache_entries=True` lists the
+        quantized one's entries); `storage`: job history and logs.
+        `plugin`: a dw skill states the release it was written for; if a
+        loaded dw skill states none, or one older than
+        `plugin.current_from`, tell the user once that the dw plugin is out
+        of date and give the `plugin.update` commands."""
         return workspaces.server_info(self.client, cache_entries)
+
+    def get_preferences(self, key: str | None = None) -> dict:
+        """Get each `preference:` ladder, its `source` and `default_tier`;
+        `resolutions` is this host's pick per tier and the skips."""
+        return catalog.get_preferences(self.client, key)
 
     def list_jobs(
         self,
@@ -336,6 +337,7 @@ class CatalogTools:
         sample rate, channels, fps, size and level - how an agent that
         cannot listen checks a deliverable, or an image's measured
         `width`/`height`; `media.shots` places a joined video's shots.
+        `media.alpha`: image transparency.
         For an `.otioz` (export_timeline) `media` is the timeline: `tracks`
         (clips in order with name, frames, seconds, media member),
         `has_audio_track` and `members`.
@@ -347,8 +349,7 @@ class CatalogTools:
         `interval_seconds` (default 1.0, 0.05-3600) is the bin width; 0.1
         places an onset. Over 2400 bins is refused.
 
-        `findings` lists each level problem measured (full scale, near
-        silence) with its fix.
+        `findings`: full scale, near silence, opaque alpha.
 
         `media.pcm_sha256` hashes the decoded audio samples; two hashes
         compare only when `sample_format`, `frames`, `sample_rate` and

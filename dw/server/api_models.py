@@ -27,6 +27,9 @@ from .api_models_base import (
     sometimes,
 )
 from .api_models_library import (
+    GalleryFile,
+    GalleryList,
+    OutputDeleted,
     Origin,
     Shape,
     Trait,
@@ -80,11 +83,36 @@ from .api_models_library import (
     GalleryLinkedJob,
     StarSet,
     NoteSet,
+    NoteRead,
 )
 
-# The library's models live in api_models_library, and the base in
-# api_models_base; every route and test imports them from here
-__all__ = [
+from .api_models_system import (
+    WorkerInfo,
+    HealthInfo,
+    ServerAddress,
+    McpMount,
+    ServerRuntime,
+    ServerDirectories,
+    JobHistoryStorage,
+    LogStorage,
+    ServerStorage,
+    ServerInfo,
+)
+
+__all__ = [  # re-exported from api_models_library/_base/_system: import them from here
+    "WorkerInfo",
+    "HealthInfo",
+    "ServerAddress",
+    "McpMount",
+    "ServerRuntime",
+    "ServerDirectories",
+    "JobHistoryStorage",
+    "LogStorage",
+    "ServerStorage",
+    "ServerInfo",
+    "GalleryFile",
+    "GalleryList",
+    "OutputDeleted",
     "STRICT",
     "ApiModel",
     "JobStatus",
@@ -143,108 +171,11 @@ __all__ = [
     "GalleryLinkedJob",
     "StarSet",
     "NoteSet",
+    "NoteRead",
 ]
 
 
 # ----------------------------------------------------------------- system
-
-
-class WorkerInfo(ApiModel):
-    device: str = Field(description="The card this worker is pinned to.")
-    name: str | None = Field(description="The card as a job record's device names it.")
-    vram_gb: float | None = Field(
-        description="What the card holds, in the GB a catalog cost entry is written in."
-    )
-    current_job: str | None
-    alive: bool
-    host_memory_rss_mb: float = sometimes(
-        "The worker process's resident host memory; absent while it is not running."
-    )
-    pid: int = sometimes("The worker process's pid; absent while it is not running.")
-    oom_score_adj: int = sometimes(
-        "The worker's kernel oom_score_adj, read from /proc at call time (1000 for "
-        "the latest dispatch's worker in a pool, else the value it was spawned "
-        "with); absent where unreadable."
-    )
-
-
-class HealthInfo(ApiModel):
-    status: str
-    version: str
-    worker_alive: bool = Field(
-        description="Whether any worker is alive. Workers are on-demand: false on an "
-        "idle server that has not run a job yet is normal - no model process "
-        "is resident, not a fault. A memory clear keeps a live worker alive "
-        "(same pid); it frees models, it does not restart the process."
-    )
-    current_job: str | None = Field(
-        description="The longest-running job; `workers` names every running one."
-    )
-    workers: list[WorkerInfo] = Field(
-        description="One entry per card the server runs a worker on (--devices), "
-        "each running its own job: one job per GPU."
-    )
-    queued: int
-    hostname: str = Field(description="Which machine answered.")
-    device: str
-    mcp: bool
-    attention_backends: list[str] = Field(
-        default_factory=list,
-        description="Attention backends this server's device can run, for the UI's "
-        "dropdown; 'sparse' only where comfy-kitchen's compiled kernels loaded",
-    )
-
-
-class ServerAddress(ApiModel):
-    address: str
-    family: str
-    interface: str | None
-
-
-class McpMount(ApiModel):
-    mounted: bool
-    path: str
-
-
-class ServerRuntime(ApiModel):
-    python_version: str
-    torch_version: str | None
-    cuda_version: str | None
-    driver_version: str | None
-    packages: dict[str, str | None] = Field(
-        description="Installed version of each package the engine leans on; null "
-        "when it is not installed."
-    )
-
-
-class ServerDirectories(ApiModel):
-    workspace: str | None = Field(
-        description="The workspace the folders below are folders of, when the "
-        "server resolved one; an individually overridden folder still reports its "
-        "own path."
-    )
-    workflows: str
-    assets: str | None
-    outputs: str
-    prompts: str | None
-
-
-class ServerInfo(ApiModel):
-    hostname: str
-    version: str
-    device: str
-    bind_host: str
-    port: int
-    wildcard_bind: bool
-    auth_required: bool
-    trust_workflows: bool = Field(
-        description="With this off, a workflow file is untrusted input: no arbitrary "
-        "imports, no remote code, no location outside the workspace's roots."
-    )
-    mcp: McpMount
-    addresses: list[ServerAddress]
-    runtime: ServerRuntime
-    directories: ServerDirectories
 
 
 class MemoryDetail(ApiModel):
@@ -438,6 +369,29 @@ class DiffusersStatus(ApiModel):
     )
     version: str | None
     commit: str | None
+
+
+class DwUpdateState(ApiModel):
+    version: str = Field(description="The installed dw version.")
+    latest: str | None = Field(
+        description="The newest release on PyPI; null when it could not be read."
+    )
+    newer: bool | None = Field(
+        description="True when `latest` is a newer release than `version` (a "
+        "PEP 440 compare); null when `latest` is null or either version can't "
+        "be parsed.",
+    )
+    managed: bool = Field(
+        description="True when a service manager restarts this server, which is "
+        "what lets it update itself."
+    )
+    command: str = Field(
+        description="The one-line install command for this OS: how an unmanaged "
+        "copy updates."
+    )
+    status: Literal["idle", "running", "succeeded", "failed"]
+    error: str | None
+    log: str | None = Field(description="The last lines of the update's output.")
 
 
 # ------------------------------------------------------------------- jobs
@@ -697,6 +651,11 @@ class JobDetail(JobSummary):
         "shared + device-mapped pages), the figure the host-RAM gate projects "
         "from; null until a reading lands.",
     )
+    preferences: dict[str, Any] = sometimes(
+        "What each 'preference:<key>' sub-workflow step resolved to, keyed "
+        "'<path>@<tier>': {target, arguments, skipped: [{workflow, reason}], "
+        "source}. A rerun replays it; only on a job that resolved one."
+    )
     output_kinds: dict[str, OutputKind | None] = sometimes(
         "Each output file's kind; null for a kind the gallery does not "
         "show. On GET /api/jobs/{id} only."
@@ -706,6 +665,9 @@ class JobDetail(JobSummary):
 class JobList(ApiModel):
     jobs: list[JobSummary] = Field(description="Oldest first.")
     total: int = Field(description="How many matched before `limit` cut the list.")
+    prompts: dict[str, str] = sometimes(
+        "Job id -> the `prompt` argument it was submitted with, with `prompts=true`."
+    )
 
 
 class RunDeleted(ApiModel):
@@ -767,6 +729,7 @@ class RestartBatchQueued(ApiModel):
 class RestartBatchCandidate(ApiModel):
     id: str = Field(description="The tombstone's id.")
     workflow: str | None
+    workflow_name: str | None = Field(None, description="The catalog name it ran by.")
     workspace: str
     estimate: "PlanEstimate | None" = Field(
         description="The plan's estimate of the rerun; null when none was built."
@@ -781,6 +744,14 @@ class RestartBatchSkipped(ApiModel):
     )
 
 
+class RestartBatchSize(ApiModel):
+    server_instance: str = Field(description="The dead server whose batch this is.")
+    size: int = Field(description="Every job that restart cancelled.")
+    pending: int = Field(
+        description="Those not yet rerun and not in a deleted workspace."
+    )
+
+
 class RestartBatchRerun(ApiModel):
     server_instance: str = Field(description="The dead server whose batch this is.")
     queued: list[RestartBatchQueued] = Field(
@@ -790,6 +761,12 @@ class RestartBatchRerun(ApiModel):
         "A preview only: what `acknowledged_cost: true` would queue, oldest first."
     )
     skipped: list[RestartBatchSkipped]
+    refusal: str | None = Field(
+        default=None,
+        description="A preview only: why the server is refusing jobs right now "
+        "(a dw update is running), in which case `would_queue` is empty and "
+        "`acknowledged_cost: true` answers 409; null when it would admit them.",
+    )
 
 
 # ------------------------------------------------------------- validation
@@ -819,6 +796,11 @@ class RequiredDownload(ApiModel):
         "rather than the whole repo."
     )
     revision: str | None = sometimes("The commit the file is read at; null means main.")
+    components: list[str] = sometimes(
+        "A modular step's own `model_name` when its `load_components` moves "
+        "some components to another repo: the subfolders still fetched from "
+        "`repo`, counting only those not cached."
+    )
     gb: int | float | None
     gated: bool | Literal["auto", "manual"] | None = Field(
         description="The hub's own `gated` field: false, or how access is granted."
@@ -863,15 +845,22 @@ class PlanEstimate(ApiModel):
     )
     differs: list[str] = sometimes(
         "With basis `inherited`: what this workflow sets differently from "
-        "`inherited_from` among offload, quantization and frame count; empty "
-        "when nothing does. Otherwise: the cost drivers with no rule to scale "
+        "`inherited_from` among offload, quantization, frame count, attention "
+        "backend, cache, LoRA and reference count; empty "
+        "when nothing does. Priced from declared task rates (`scaled` starts "
+        "`task rates:`): the steps whose input length was not known, so were "
+        "priced at the longest input resolved or at the fixed seconds alone. "
+        "Otherwise: the cost drivers with no rule to scale "
         "by that moved off the default the figure was measured at, with "
         "`low_confidence` true."
     )
     scaled: str = sometimes(
         "With basis `derived` (or `other_device`, or a tempered `observed`): "
         "what the curated figure was scaled along - steps, canvas or frames "
-        "moved off the variable defaults it was measured at (#866). With basis "
+        "moved off the variable defaults it was measured at (#866) - or, for a "
+        "task-only workflow priced from its commands' declared rates, "
+        "`task rates: ` and each step's fixed seconds plus seconds per input "
+        "second over its input media's length (#1619). With basis "
         "`inherited`: why the template's minutes were re-priced "
         "linearly (more pipeline steps or frames than the template run measured) "
         "- an approximation, with `low_confidence` true."
@@ -882,9 +871,14 @@ class PlanEstimate(ApiModel):
         "to the template's)."
     )
     unpriced_reason: str = sometimes(
-        "With basis `unknown` and no `withheld`: why a workflow of task steps "
-        "alone has no price - it has no pipeline to inherit one from, and its "
-        "length follows its input media (#948)."
+        "With basis `unknown` and no `withheld`: why a task-only workflow has no "
+        "price - `no declared rate: ` and the commands with no declared task rate "
+        "to price it from (no pipeline to inherit one from, no cost block and no "
+        "run history of its own)."
+    )
+    per_segment: bool = sometimes(
+        "True when an `observed` figure is a matched chain's, read per segment "
+        "from this box's history."
     )
     priced_for: str = sometimes(
         "The card the run would be dispatched to, whose history the figure is - "
@@ -905,6 +899,7 @@ class PlanHostMemory(ApiModel):
         "the workflow's own `host_ram_gb`, larger than anything observed."
     )
     runs: int = Field(description="How many runs the figure is read from.")
+    inherited_from: str = sometimes("With basis `inherited`: the template's name.")
 
 
 class Plan(ApiModel):
@@ -926,6 +921,12 @@ class Plan(ApiModel):
         "The host RAM this run is projected to hold at its peak, from this "
         "machine's own history (#869); absent when there is no figure."
     )
+    preferences: list[str] = sometimes(
+        "One line per 'preference:' step, a composed child's own included: "
+        "'preference:<key> (tier <tier>) -> <workflow>; source: <shipped|server>', "
+        "then each target it skipped and why (dw/preferences.py); absent when "
+        "the workflow composes no preference."
+    )
 
 
 class ValidationResult(ApiModel):
@@ -945,56 +946,6 @@ class ValidationResult(ApiModel):
 
 
 # ---------------------------------------------------------------- gallery
-
-
-class GalleryFile(ApiModel):
-    name: str
-    folder: str
-    subfolder: str = Field(
-        description="What followed the run id in the file's path - the `final` / "
-        "`intermediate` a step's `result.subfolder` chose, `''` for none."
-    )
-    run_id: str = Field(
-        description="The run that wrote the file, `''` under the flat layout."
-    )
-    version: int | None = Field(
-        description="That run's ordinal among the workflow's runs - what the grid "
-        "shows as `v4`. Never renumbered, so a deleted sibling leaves a gap. Null "
-        "when there is no run."
-    )
-    url: str
-    absolute_url: str = sometimes()
-    kind: OutputKind
-    size: int
-    mtime: int | float
-    label: str
-    duration_seconds: int | float | None = sometimes(
-        "An audio or video file's length, with `media=true`."
-    )
-    role: Literal["final", "intermediate"] | None = sometimes(
-        "`final` for a deliverable, `intermediate` for a file a later step or "
-        "run consumed; null under the flat layout or when no manifest lists the file."
-    )
-    note: str = sometimes("The effective note: the file's own, else its run's.")
-    starred: bool = sometimes("True when the file is starred; absent otherwise.")
-
-
-class GalleryList(ApiModel):
-    files: list[GalleryFile] = Field(description="Newest first.")
-    total: int
-    offset: int
-    limit: int
-    folders: list[str]
-    subfolders: list[str]
-    workspace: str
-
-
-class OutputDeleted(ApiModel):
-    name: str
-    deleted: bool
-    run_swept: str | None = Field(
-        description="The run directory the delete emptied and removed, if any."
-    )
 
 
 class JobRef(ApiModel):
@@ -1031,7 +982,7 @@ class GalleryMetadata(ApiModel):
     version: int | None
     media: dict[str, Any] | None = Field(
         description="The probe of an audio or video file, or an image's kind, width, height "
-        "and mode, or an .otioz's timeline (tracks, clips with durations, members); "
+        "and mode (plus `alpha` coverage when it has transparency data), or an .otioz's timeline (tracks, clips with durations, members); "
         "null for another file."
     )
     findings: list[LevelFinding]
@@ -1091,5 +1042,4 @@ class ClassList(ApiModel):
     classes: list[str]
 
 
-# Read PlanEstimate, declared after it
-RestartBatchCandidate.model_rebuild()
+RestartBatchCandidate.model_rebuild()  # reads PlanEstimate, declared after it

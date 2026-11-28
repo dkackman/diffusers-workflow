@@ -12,6 +12,11 @@ tool fails with a message telling you to start it.
 
 ## Install and run
 
+On an installed copy ([INSTALL.md](INSTALL.md)) there is nothing to do here:
+the one-liner installs `dw-mcp`, `dw setup` runs the engine as a service and
+registers `dw-mcp` with Claude, and the rest of this section is reference. From
+a checkout:
+
 ```bash
 pip install -e ".[server,mcp]"
 dw-serve          # the engine; leave it running
@@ -34,17 +39,25 @@ the client needs a command it can find (see below). `dw-mcp` (or
 A non-loopback `--url` with no token makes `dw-mcp` exit 2. The startup probe
 reports a wrong URL or token once, instead of as a 401 on every tool call; it
 is fatal for a remote URL and only a warning for a loopback one, where it
-usually means `dw.serve` is not up yet. [REMOTE.md](REMOTE.md) covers the
+usually means `dw.serve` is not up yet. The notes channel never exits on a
+failed probe; it retries. [REMOTE.md](REMOTE.md) covers the
 remote setup end to end.
 
-Claude Code users can add the composition skills with
+The `dw` plugin carries the composition skills and the `dw` tool server, and
+`dw setup` installs it in Claude Code. By hand, add it with
 `/plugin marketplace add dkackman/diffusers-workflow` then
-`/plugin install dw@diffusers-workflow`: one skill per model family (MiniMax
+`/plugin install dw@diffusers-workflow`. Its skills are one per model family (MiniMax
 H3, MiniMax Music 3, LTX-2.5, Kandinsky 6, FLUX 3 Klein, MiniMax-H3-Image) plus cross-cutting
 skills for scripts, series, cinematography and storyboards. See
 `plugins/dw/README.md`, which also gives the optional
 `npx skills add` lines for MiniMax's own prompt skills. Every tool works
-without the plugin.
+without the plugin. To update it, run `/plugin marketplace update
+diffusers-workflow`, `/plugin uninstall dw@diffusers-workflow` and
+`/plugin install dw@diffusers-workflow`, then `/reload-plugins`.
+`get_server_info`'s `plugin` block carries those commands and
+`current_from`, the oldest plugin release that counts as current; each skill
+states the release it was written for, so a session with an older or
+unversioned skill says once that the plugin is out of date.
 
 ### Use the absolute path to `dw-mcp`
 
@@ -65,6 +78,37 @@ script has its interpreter in its shebang, so it runs with no venv active:
 echo "$(pwd)/venv/bin/dw-mcp"    # the value to register
 ```
 
+## Clients
+
+Which registration each Claude surface uses:
+
+| Surface | Tools from | Set up by |
+| --- | --- | --- |
+| Claude Code | the plugin's `dw` server, which launches `~/.local/share/diffusers-workflow/bin/dw-mcp` (a shim `dw setup` writes to the `dw-mcp` beside the `dw` that ran it; Cowork starts the same shim) | `dw setup`, or [by hand](#claude-code) |
+| Cowork | the plugin's `dw` server, from the plugin installed on your claude.ai account | adding the plugin in Claude Desktop ([INSTALL.md](INSTALL.md#which-claude-uses-what)) |
+| Claude Desktop chat | `mcpServers.dw` in `claude_desktop_config.json`; Desktop chat ignores a plugin's server | `dw setup`, or [by hand](#claude-desktop) |
+| Claude Desktop, double-click | the `dw-mcp-<version>.mcpb` bundle attached to each release (also listed in the MCP Registry as `io.github.dkackman/dw`, once the maintainer switches publishing on) | opening the file |
+| Any other MCP host | `dw-mcp` over stdio, or `dw.serve --mcp` over HTTP | its own config ([below](#client-configuration)) |
+
+The bundle is `dw_mcp` alone, run with `uv run --frozen` from the lock made at
+release, with the server URL (default `http://127.0.0.1:8765`) and an optional
+token as its settings. Claude Code does not run it. Whether Desktop honours the
+lock depends on it running the manifest's launch command, which is unverified.
+
+The plugin's server needs the shim. On a machine that has the plugin but never
+ran `dw setup` (a checkout, or a laptop that uses a remote box) it fails to
+start; [INSTALL.md](INSTALL.md#the-plugin-without-dw-setup) gives the two ways
+out.
+
+Claude Code with the `dw` plugin is the tested path. Any MCP client gets every
+tool and every served guide. A no-plugin Claude Sonnet session
+(`bench/records/drill.md`) found, ran and checked catalog work from those
+alone, but broke the family rules the skills carry: FLUX 3 Klein's prompt
+routing, H3's Context-IR, dialogue settings, line sizing, verbatim voices and
+staging. Those rules are served as get_guide("agent-rules") for a client
+without the plugin. Composing to them is supported only in Claude Code with
+the dw plugin. Other MCP clients and models are untested.
+
 ## Client configuration
 
 ### Remote server, no local install
@@ -76,12 +120,19 @@ installed on the client:
     claude mcp add --transport http dw http://<box>:8765/mcp \
       --header "Authorization: Bearer <token>"
 
-Generated files under `/outputs`, `/inputs` and `/exports` need no token
-(#592); step 7 of [The loop](WORKFLOW_GUIDE.md#the-loop) fetches them. The
+Generated files under `/outputs`, `/inputs` and `/exports` need no token;
+step 7 of [The loop](WORKFLOW_GUIDE.md#the-loop) fetches them. The
 stdio setup below is for a machine with its own `dw` install, and also works
 against a remote `--url` with `--token`.
 
 ### Claude Code
+
+`dw setup` does this: it installs the plugin, whose `dw` server is the tool
+registration, and adds the [notes channel](#the-notes-channel). From a checkout,
+`venv/bin/dw setup --no-service --no-desktop`. The rest of this section is the
+manual route, for a host without the plugin or a server elsewhere. Beside the
+plugin, a hand-added `dw` duplicates its tools; setup reports one and never
+removes it.
 
 From the project directory:
 
@@ -115,6 +166,9 @@ The same registration as a hand-written `.mcp.json`:
 
 ### Claude Desktop
 
+`dw setup` does this on macOS and Windows: it merges the entry below into
+`claude_desktop_config.json`, backing the file up first
+([INSTALL.md](INSTALL.md#what-setup-writes)). By hand,
 `claude_desktop_config.json` takes the same shape. The absolute path matters
 more here, because a desktop app never inherits a shell's `PATH`:
 
@@ -177,7 +231,7 @@ items, one of them a take and a file:
 
     lipsync drifts after 2s - reroll this one
 
-    Read the request with get_request("lighthouse-short", workspace="default") and act on the note; say what you did in the "why" of your next set_request.
+    Read the request with get_request("lighthouse-short", workspace="default") and act on the note; say what you did in the "why" of your next set_request, naming the note id you answer ("n3: rerolled shot3 as take 3").
     </channel>
 
 The first line says who, which request (and item, for a note written on an
@@ -211,16 +265,19 @@ hold and puts the new figure in the `why`, so the user runs it from the
 request page or says yes in chat. Its `meta`
 has `kind` (`review_due`), `workspace`, `request`, `revision`, `items` (the
 due item keys, comma separated) and `until` (the earliest deadline among
-them), all strings. A hold that was already on the item the first time
-the channel read a request that the channel's first listing held, whatever its state then, is announced at its
-deadline as the same kind with `stale` set to `1`; only a hold set while the
-channel ran is announced fresh. A channel that connects, or restarts, after a
-hold was set announces it as stale: the agent asks the user before spending.
+them), all strings. A hold already on the item when the channel first read
+the request is announced at its deadline with `stale` set to `1`; only a hold
+set while the channel ran (including one on a request created since) is
+announced fresh. So a channel that connects, or restarts, after a hold was
+set announces it as stale, and the agent asks the user before spending.
 If no session is listening at the deadline, nothing is announced and the items
 wait. One poll can carry a stale event and a fresh one. An item held
 behind a dependency is announced when the dependency finishes. A request
 whose revision does not move still produces the event once its deadline
 passes: the channel reads it again then.
+
+Claude Desktop has no channels, so a Desktop agent sees a note when it next
+reads the request.
 
 It uses Claude Code [channels](https://code.claude.com/docs/en/channels-reference),
 a **research preview**: the flag, the capability and the notification below
@@ -308,6 +365,11 @@ holding the token can send it, and the worst result is a wrong label.
 
 ### Set it up
 
+`dw setup` does this: it adds `dw-notes` to Claude Code at user scope
+(`claude mcp add --scope user dw-notes -- <venv>/bin/dw-mcp --notes-channel`),
+and `dw agent` starts a session that listens
+([INSTALL.md](INSTALL.md#dw-agent)). The rest is the manual route.
+
 Channels are stdio only, so this needs a local install of `dw-mcp` even when
 the tools themselves come from a remote `dw.serve --mcp`. Add the process to
 the project's `.mcp.json` under the name `dw-notes`:
@@ -365,10 +427,10 @@ If nothing arrives:
   reads the variable, not the server, so the server's `env` block in
   `.mcp.json` is the wrong place for it.
 
-The `dw` plugin does not declare this server. A plugin's MCP server starts
-in every session the plugin is enabled in, so declaring it there would run
-a poller - and report a failed server wherever `dw-mcp` is not installed -
-for everyone who installed the plugin for its skills.
+The `dw` plugin declares the `dw` tool server but not this one. A plugin's
+MCP server starts in every session the plugin is enabled in, so declaring the
+channel there would run a poller for everyone who installed the plugin, in
+sessions not started to listen.
 
 ### Whose text it is
 
@@ -386,7 +448,7 @@ approve a tool call.
 
 ## Tool reference
 
-68 tools in six groups. Names, arguments and defaults are those registered in
+69 tools in six groups. Names, arguments and defaults are those registered in
 `dw_mcp/tools_*.py` (wired in `dw_mcp/server.py`); each tool's own description
 is the full contract. Every `workspace` argument pins that one call to a
 workspace without moving the session's pin (see
@@ -410,9 +472,9 @@ carries `rerun_of`.
 | Tool | Purpose |
 | --- | --- |
 | `list_guides()` | The documentation the engine serves: each guide's name, what it covers, and its section headings. Match a request's shape against a heading |
-| `get_guide(name, section=None)` | One section of a guide, matched loosely (a `###` subsection resolves too, and a heading's trailing parenthesised suffix is ignored, #1257). Without `section` the answer is the guide's index: its opening, its first section, and `sections`/`withheld` naming the rest. A whole guide can cost more than the tool surface does to connect |
+| `get_guide(name, section=None)` | One section of a guide, matched loosely (a `###` subsection resolves too, and a heading's trailing parenthesised suffix is ignored). Without `section` the answer is the guide's index: its opening, its first section, and `sections`/`withheld` naming the rest. A whole guide can cost more than the tool surface does to connect |
 | `list_workflows(shape=None, traits=None, configures=None, include_models=False)` | Stored workflows. With no filter each entry is cut to `summary` and `shape` (`view: "summary"`, with a `note`). Filtered, each entry carries `summary`, `shape`, `traits`, `cost`, `observed_minutes`/`observed_runs` (this box's own finished runs), output kinds, `variable_names`, and when set `lists` (per list variable: entry fields, steps over it, default length; `cost[].per_entry` prices one entry), `constraints` and `configures`. `shape` is one of `image`, `image-set`, `image-edit`, `shot`, `sequence`, `audio`, `text`, `utility`; `traits` is comma-separated and all must match (`has-audio`, `chained`, `image-conditioned`, `identity-referenced`, `needs-input-media`, `composes-workflows`); an unknown value is a 400 listing the vocabulary. Templates only by default; `configures=<template>` lists the checkpoint configs tuned for one, `include_models=true` lists them all. `libraries` names the roots searched (`origin`, `root`, `writable`), `shadowed` the names a nearer root hides |
-| `get_workflow(name, variables_only=False)` | One stored workflow's full JSON. `variables_only=true` returns just its variables and defaults, long strings cut to 200 characters and named in `truncated` (`shots[0].prompt` for one inside a list). A variable whose constraint says `required: true` has no default (null): give it in `arguments`, or validate and run refuse it by name (#1253) |
+| `get_workflow(name, variables_only=False)` | One stored workflow's full JSON. `variables_only=true` returns just its variables and defaults, long strings cut to 200 characters and named in `truncated` (`shots[0].prompt` for one inside a list). A variable whose constraint says `required: true` has no default (null): give it in `arguments`, or validate and run refuse it by name |
 | `get_schema(section=None)` | The workflow JSON schema (~8.6k tokens whole). `section` is one of `steps`, `pipelines`, `tasks`, `result`, `variables`, `configuration` and answers `{section, sections, elsewhere, schema}`; `elsewhere` says which section holds each `$ref` the fragment still has. An unknown section is a 404 naming the valid ones |
 | `list_pipelines()` | Every diffusers pipeline class this installation provides |
 | `get_pipeline_signature(name)` | A pipeline's real call arguments; for a modular pipeline class (`MiniMaxH3ModularPipeline`), its block graph's inputs |
@@ -421,24 +483,25 @@ carries `rerun_of`.
 | `list_tasks()` | Every task command a task step can name |
 | `get_task(command)` | A task command's argument schema |
 | `list_models()` | What the Hugging Face cache holds, largest first. Each row's `last_job_use` is when a dw job that named the repo last started (epoch seconds, `null` if none has); `last_accessed` is the files' atime, the fallback when it is `null` |
-| `get_memory(device=None)` | VRAM and RAM per card in `workers` (the top level repeats the first card; `device`, e.g. `cuda:1`, asks for one). `gpu_*` is the card. `host_memory_rss_mb` / `host_memory_peak_rss_mb` are the worker's resident and peak host memory, beside the machine's `host_memory_total_mb` / `host_memory_available_mb`; on Linux `host_memory_rss_anon_mb` / `host_memory_rss_file_mb` split resident memory into owned pages and mapped checkpoint pages the kernel can drop (#709). `host_pinned_reserved_mb` / `host_pinned_allocated_mb` are torch's pinned-host cache, part of RSS and invisible to `gpu_*` (#98). A host field the platform cannot measure is absent. `live: true` is a reading taken now; `live: false` with `info: null` means nothing is resident; `live: false` with `info` is a cached reading with `reason` (`job_running`, `worker_stopped`, `worker_busy`, `worker_unreachable`) and `age_seconds`. Compare only live readings |
-| `get_health()` | Liveness and which machine answered: `version`, `device`, `worker_alive`, queue depth, and `workers` (per card: `device`, `name`, `vram_gb`, `alive`, `current_job`, `host_memory_rss_mb`). The top-level `current_job` is the longest-running job. `worker_alive: false` is the normal idle state before the first job (#206); a memory clear frees models but keeps a live worker process (same pid) (#1240) |
-| `get_server_info(cache_entries=False)` | `device`, `version`, this session's `workspace` and its `directories`, the bind address and port, `auth_required`, `trust_workflows`, the MCP mount, and `runtime` (#222: Python, torch, CUDA build, NVIDIA driver, and the diffusers, transformers, accelerate, bitsandbytes, peft, safetensors and sentencepiece versions, `null` when not installed). Check `device` before authoring: CUDA-only choices (bitsandbytes, `torch.compile`, flash attention) fail on `mps` or `cpu`. `caches` sizes dw's disk caches (`inductor`, `triton`, `quantized`); `cache_entries=true` lists the quantized cache's entries. No tool clears a cache; that is `DELETE /api/caches/{name}` ([SERVER.md](SERVER.md)) |
+| `get_memory(device=None)` | VRAM and RAM per card in `workers` (the top level repeats the first card; `device`, e.g. `cuda:1`, asks for one). `gpu_*` is the card. `host_memory_rss_mb` / `host_memory_peak_rss_mb` are the worker's resident and peak host memory, beside the machine's `host_memory_total_mb` / `host_memory_available_mb`; on Linux `host_memory_rss_anon_mb` / `host_memory_rss_file_mb` split resident memory into owned pages and mapped checkpoint pages the kernel can drop. `host_pinned_reserved_mb` / `host_pinned_allocated_mb` are torch's pinned-host cache, part of RSS and invisible to `gpu_*`. A host field the platform cannot measure is absent. `live: true` is a reading taken now; `live: false` with `info: null` means nothing is resident; `live: false` with `info` is a cached reading with `reason` (`job_running`, `worker_stopped`, `worker_busy`, `worker_unreachable`) and `age_seconds`. Compare only live readings |
+| `get_health()` | Liveness and which machine answered: `version`, `device`, `worker_alive`, queue depth, and `workers` (per card: `device`, `name`, `vram_gb`, `alive`, `current_job`, `host_memory_rss_mb`, and `workspace` of the running job while one runs). The top-level `current_job` is the longest-running job. `worker_alive: false` is the normal idle state before the first job; a memory clear frees models but keeps a live worker process (same pid) |
+| `get_server_info(cache_entries=False)` | `device`, `version`, this session's `workspace` and its `directories`, the bind address and port, `auth_required`, `trust_workflows`, the MCP mount, and `runtime` (Python, torch, CUDA build, NVIDIA driver, and the diffusers, transformers, accelerate, bitsandbytes, peft, safetensors and sentencepiece versions, `null` when not installed). Check `device` before authoring: CUDA-only choices (bitsandbytes, `torch.compile`, flash attention) fail on `mps` or `cpu`. `caches` sizes dw's disk caches (`inductor`, `triton`, `quantized`); `cache_entries=true` lists the quantized cache's entries. `storage` sizes the job history (rows, oldest, newest) and the logs (backups, total), read-only. No tool clears a cache; that is `DELETE /api/caches/{name}` ([SERVER.md](SERVER.md)) |
+| `get_preferences(key=None)` | The `preference:` ladders: per key the `ladder` (tier → ordered targets, the first that fits this host wins), its `source` (`shipped`, or `server` when this server's overlay replaces the key) and `etag`, plus `default_tier`, the tier a reference without `tier` resolves at. `resolutions` gives this host's pick per tier, with each target skipped and why (`mps-only`, ...), or the refusal validate would give. It makes no Hub calls, so a gated or undownloaded target shows up only in validate's plan. Read-only: a server's ladders are set over REST (`PUT`/`DELETE /api/preferences/{key}`, [SERVER.md](SERVER.md)) |
 | `list_jobs(limit=20, status=None, workspace=None, request=None)` | Queued, running and recent jobs, **newest first**, with queue position, `device`, `acknowledged` and (when held for host RAM or behind busy cards) `waiting_for`. `status` is one state or a comma-separated set of `queued`, `running`, `succeeded`, `failed`, `cancelled`. `request` (`"<id>"`, or `"<id>/<item>"` for one item) keeps the jobs linked to that ledger request. `total`, `truncated` and `next` show a cut answer. Without `workspace`, a named workspace lists its own jobs and the default lists every job |
-| `list_gallery(limit=50, subfolder=None, only_orphans=False, workspace=None, folder=None, version=None, media=False, role=None, request=None)` | Generated files, newest first (`request`: `"<id>"`, or `"<id>/<item>"` for one item, keeps the files of runs whose jobs are linked to that ledger request), named `<workflow>/<run id>/<file>` (`<file>` may sit in a subfolder: `final/episode.mp4`). Each entry carries `folder`, `subfolder` (`final`, `intermediate`, `''` or any path the workflow wrote), `role` (`final`, `intermediate`, or null; see `dw/roles.py`), `starred` when kept in the web UI, `run_id`, `version` and a workspace-scoped `url` (a hand-built `/outputs/<name>` 404s outside the default workspace). `version` is the run's ordinal (`v5` in the UI): assigned when the run opens, never renumbered, `null` in the flat layout; `output:<folder>/v5/<file>` names a file by it. `folder` with `version` lists one run. `role=["final"]` lists only deliverables. `only_orphans=True` returns run directories with no media (`runs`, each `{name, mtime}`), each a name `delete_output` accepts (#170) |
-| `get_gallery_metadata(name, envelope=False, workspace=None, interval_seconds=None, include_workflow=True)` | What produced a file and what it measures. `name` may be an `asset:` reference, for an input's duration, frame count, fps and sample rate before a run (`source` says which; `job` is null). Only an image embeds `metadata`; for audio and video it is null and `next` points at `get_job_workflow(job_id)`. `include_workflow=false` omits the embedded workflow. `media` holds duration, rates, channels, fps, size and peak/mean dBFS; `findings` lists each level problem (`full_scale`, `near_silent`, thresholds in `dw/audio_qc.py`) with its fix. `envelope=true` adds `media.envelope` (`rms_dbfs`, `peak_dbfs`) per second or per `interval_seconds` (0.05 to 3600; over 2400 bins is refused). `media.pcm_sha256` hashes the decoded samples; two hashes compare only when `sample_format`, `frames`, `sample_rate` and `channels` agree. `media.shots` places a joined output's shots (`{name, start_frame, num_frames, start_sample, num_samples}`). For an `.otioz` (`export_timeline`), `media` is the timeline: `tracks` (clips in order with name, frames, seconds and media member), `has_audio_track` and `members` (#1254) |
+| `list_gallery(limit=50, subfolder=None, only_orphans=False, workspace=None, folder=None, version=None, media=False, role=None, request=None)` | Generated files, newest first (`request`: `"<id>"`, or `"<id>/<item>"` for one item, keeps the files of runs whose jobs are linked to that ledger request), named `<workflow>/<run id>/<file>` (`<file>` may sit in a subfolder: `final/episode.mp4`). Each entry carries `folder`, `subfolder` (`final`, `intermediate`, `''` or any path the workflow wrote), `role` (`final`, `intermediate`, or null; see `dw/roles.py`), `starred` when kept in the web UI, `run_id`, `version` and a workspace-scoped `url` (a hand-built `/outputs/<name>` 404s outside the default workspace). `version` is the run's ordinal (`v5` in the UI): assigned when the run opens, never renumbered, `null` in the flat layout; `output:<folder>/v5/<file>` names a file by it. `folder` with `version` lists one run. `role=["final"]` lists only deliverables. `only_orphans=True` returns run directories with no media (`runs`, each `{name, mtime}`), each a name `delete_output` accepts |
+| `get_gallery_metadata(name, envelope=False, workspace=None, interval_seconds=None, include_workflow=True)` | What produced a file and what it measures. `name` may be an `asset:` reference, for an input's duration, frame count, fps and sample rate before a run (`source` says which; `job` is null). Only an image embeds `metadata`; for audio and video it is null and `next` points at `get_job_workflow(job_id)`. `include_workflow=false` omits the embedded workflow. `media` holds duration, rates, channels, fps, size and peak/mean dBFS; an image with transparency data also has `media.alpha` (`min`, `max`, `transparent_fraction`, `partial_fraction`, `opaque_fraction`); `findings` lists each level problem (`full_scale`, `near_silent`, thresholds in `dw/audio_qc.py`) with its fix, and `alpha_opaque` (info) for an alpha channel that is opaque everywhere. `envelope=true` adds `media.envelope` (`rms_dbfs`, `peak_dbfs`) per second or per `interval_seconds` (0.05 to 3600; over 2400 bins is refused). `media.pcm_sha256` hashes the decoded samples; two hashes compare only when `sample_format`, `frames`, `sample_rate` and `channels` agree. `media.shots` places a joined output's shots (`{name, start_frame, num_frames, start_sample, num_samples}`). For an `.otioz` (`export_timeline`), `media` is the timeline: `tracks` (clips in order with name, frames, seconds and media member), `has_audio_track` and `members` |
 
 ### Media
 
 | Tool | Purpose |
 | --- | --- |
 | `get_output_image(name, max_dimension=768, workspace=None, crop=None)` | A generated image, downscaled to `max_dimension` on its longest side, with a text part reporting `original_size`, `returned_size` and `bytes`. `crop` is `[x, y, width, height]` in the original's pixels, cut before the downscale and reported back clamped |
-| `get_output_audio(name, start=None, duration=None, workspace=None)` | A soundtrack (an audio output, or a video's muxed track) as base64: its own encoding when whole, WAV when excerpted. A whole clip over the 4MB budget is refused, not cut (#204); ask for `start`/`duration` in seconds, and the text part names the excerpt (`excerpt: 2.0s from 10.0s of 240.0s`) |
-| `get_output_frames(name, at=None, seams=None, count=None, boundaries=None, names=None, max_dimension=512, hear=None, workspace=None, crop=None)` | A video as frames (#193). One selector per call: `count` (an evenly spaced contact sheet), `at` (seconds or `"frame:N"`), or `seams` (true, or seam numbers from 1: the frame pair across each join, with `difference`, the mean pixel change 0-255). `boundaries` and `names` modify `seams` only; passing either with `at` or `count` is refused. On an output joined from shots, `seams` reads the recorded `media.shots`; for any other file pass `boundaries` (each later shot's first frame) and `names`. `crop` is `[x, y, width, height]` in source pixels, cut before any downscale. Over the 4MB budget, tiles shrink together. `hear=N` adds N seconds of soundtrack centred on each `at`; a mute clip says `no soundtrack` |
+| `get_output_audio(name, start=None, duration=None, workspace=None)` | A soundtrack (an audio output, or a video's muxed track) as base64: its own encoding when whole, WAV when excerpted. A whole clip over the 4MB budget is refused, not cut; ask for `start`/`duration` in seconds, and the text part names the excerpt (`excerpt: 2.0s from 10.0s of 240.0s`) |
+| `get_output_frames(name, at=None, seams=None, count=None, boundaries=None, names=None, max_dimension=512, hear=None, workspace=None, crop=None)` | A video as frames. One selector per call: `count` (an evenly spaced contact sheet), `at` (seconds or `"frame:N"`), or `seams` (true, or seam numbers from 1: the frame pair across each join, with `difference`, the mean pixel change 0-255). `boundaries` and `names` modify `seams` only; passing either with `at` or `count` is refused. On an output joined from shots, `seams` reads the recorded `media.shots`; for any other file pass `boundaries` (each later shot's first frame) and `names`. `crop` is `[x, y, width, height]` in source pixels, cut before any downscale. Over the 4MB budget, tiles shrink together. `hear=N` adds N seconds of soundtrack centred on each `at`; a mute clip says `no soundtrack` |
 | `get_output_text(name, max_characters=20000, workspace=None)` | A text output (a prompt enhancement, any `text/plain` or JSON result), with its real length and whether it was truncated |
-| `assess_output(name, probe=None, detail=False, workspace=None)` | Measures a finished cut in the server process without queueing: `analyze_shots`, `analyze_seams` and `analyze_sync_drift` over one decode, using the shot boundaries its run recorded (the manifest, or the `keep_output` sidecar for an asset). Returns merged `findings` (`{rule, severity, at, value, threshold, says}`) with `rules_applied`, `rules_skipped` and `not_applicable`; `detail=true` adds each probe's body under `probes`; `probe=` returns one probe's body, and an unknown name is refused first. Findings are places to look, not verdicts. See [Assessing a run's output](WORKFLOW_GUIDE.md#assessing-a-runs-output) |
+| `assess_output(name, probe=None, detail=False, workspace=None)` | Measures a finished cut in the server process without queueing: `analyze_shots`, `analyze_seams`, `analyze_sync_drift` and `analyze_held_frames` over one decode, using the shot boundaries its run recorded (the manifest, or the `keep_output` sidecar for an asset). Returns merged `findings` (`{rule, severity, at, value, threshold, says}`) with `rules_applied`, `rules_skipped` and `not_applicable`; `detail=true` adds each probe's body under `probes`; `probe=` returns one probe's body, and an unknown name is refused first. Findings are places to look, not verdicts. See [Assessing a run's output](WORKFLOW_GUIDE.md#assessing-a-runs-output) |
 | `compare_outputs(names, at=None, crop=None, baseline=None, max_dimension=384, texture_bands=False, workspace=None)` | 2-8 outputs (gallery names or `asset:`) as one grid, a row per output and a column per moment, with PSNR (`psnr_db`), SSIM (luma, 11x11 Gaussian, sigma 1.5) and `mean_abs_diff` (0-255) against `baseline` (default the first name), per column and as mean/min/max. `at` is 1-8 moments (seconds or `"frame:N"`; negative is a 400), resolved to one frame index against the baseline and read at that frame in every output; default 4 evenly spaced frames of the shortest video. A frame past an output's end is a blank cell (`past end (N frames)`); `fps_differs` flags mismatched rates. One shared `crop` `[x,y,w,h]` is shown and measured; a list of one box per name is display only. A crop must lie wholly inside every frame (400). A size mismatch gives null metrics, never a resize. The grid is held to 4 MiB (never below 64 px a cell). `texture_bands=true` adds RMS texture energy per band (`fine` 2-8 px, `mid` 8-32, `coarse` 32-128) for `luma`, `chroma_rg`, `chroma_bg`, plus `texture_ratio` against the baseline; it needs one shared crop of at least 16 px a side, or none, and allows a single name. Errors: 400 bad shape, crop out of bounds, every moment past every end, or not an image or video; 404 unknown name; 413 over the decode pixel limit; 422 undecodable |
-| `download_output(name, destination=None, overwrite=False, workspace=None)` | Saves one output, any type, to disk on the machine running the MCP server, and returns only where it landed. `destination` is a path or a directory (`~` expands, parents are created); a `..` segment is refused; an existing file needs `overwrite=True`. Over stdio, no `destination` saves under the output's name in the working directory. Over `dw.serve --mcp` the file lands on the server, confined to the workspace, and `destination` is required (#353); use the entry's `url`, the inline tools, or `keep_output` instead |
+| `download_output(name, destination=None, overwrite=False, workspace=None)` | Saves one output, any type, to disk on the machine running the MCP server, and returns only where it landed. `destination` is a path or a directory (`~` expands, parents are created); a `..` segment is refused; an existing file needs `overwrite=True`. Over stdio, no `destination` saves under the output's name in the working directory. Over `dw.serve --mcp` the file lands on the server, confined to the workspace, and `destination` is required; use the entry's `url`, the inline tools, or `keep_output` instead |
 | `delete_output(name=None, workspace=None, job_id=None)` | Permanently removes one generated file, or a whole run: `name` as `<workflow>/<run id>`, or `job_id` (`DELETE /api/jobs/{id}/run`, which answers `job_id`, `run_dir`, `deleted`, `run_swept`). Exactly one of the two. A job with no run directory, an unknown one, or one still queued or running is an error. A `job_id` delete goes to the workspace the job ran in |
 
 ### Authoring, assets and workspaces
@@ -451,7 +514,7 @@ starts in `default`. See
 
 The pin is state on `client.py`'s `DwClient`. A stdio `dw-mcp` has one per
 session, but `dw.serve --mcp` builds one client for every agent it serves, so
-on that surface the pin is **shared by every connected caller** (#298): another
+on that surface the pin is **shared by every connected caller**: another
 client's `use_workspace` or `create_workspace(use=true)` moves your pin
 without your session calling either. Both tools add a `warning` to their
 result on a mounted server when they overwrite a pin that pointed somewhere
@@ -460,7 +523,7 @@ isolation on a mounted server passes `workspace=` on every call that takes it.
 
 | Tool | Purpose |
 | --- | --- |
-| `validate_workflow(workflow=None, name=None, inline_workflow=None, workflow_path=None, workspace=None, arguments=None)` | Free and instant: schema, real pipeline signatures, references and arguments. Exactly one of `workflow` (inline, an object or a JSON-encoded string) or `name` (a stored workflow); `run_workflow`'s spellings `inline_workflow` and `workflow_path` are accepted too. By name, the workflow file's own directory is the base directory, as a run sees it. `errors` lists every violation with its JSON path (a `previous_result:` naming no earlier step among them); `warnings` covers what runs but is probably wrong (a signature mismatch, a list entry key no step reads, a value the workflow rounds up). Pass the `arguments` you will run with: an undeclared name, a value that will not coerce, a value outside a declared bound, and an `asset:`/`prompt:`/`output:` reference that reaches nothing are each reported at `arguments.<name>`; `checked_arguments` says what was covered. Also checked: a reference set the model would refuse (too many images, videos or audio clips; for MiniMax-H3, audio as the only reference), an unwritable `result.subfolder` or `file_base_name`, and each sub-workflow step. A valid answer carries `plan`: `fingerprint`, step count, list lengths, `downloads_required`, `estimate` (with `basis`), `host_memory` (`{projected_mb, basis, runs}`) and `elided_steps` (steps nothing reads and that save no file, which do not run). `plan` is null when it could not be built |
+| `validate_workflow(workflow=None, name=None, inline_workflow=None, workflow_path=None, workspace=None, arguments=None)` | Free and instant: schema, real pipeline signatures, references and arguments. Exactly one of `workflow` (inline, an object or a JSON-encoded string) or `name` (a stored workflow); `run_workflow`'s spellings `inline_workflow` and `workflow_path` are accepted too. By name, the workflow file's own directory is the base directory, as a run sees it. `errors` lists every violation with its JSON path (a `previous_result:` naming no earlier step among them); `warnings` covers what runs but is probably wrong (a signature mismatch, a list entry key no step reads, a value the workflow rounds up). Pass the `arguments` you will run with: an undeclared name, a value that will not coerce, a value outside a declared bound, and an `asset:`/`prompt:`/`output:` reference that reaches nothing are each reported at `arguments.<name>`; `checked_arguments` says what was covered. Also checked: a reference set the model would refuse (too many images, videos or audio clips; for MiniMax-H3, audio as the only reference), an unwritable `result.subfolder` or `file_base_name`, and each sub-workflow step. A valid answer carries `plan`: `fingerprint`, step count, list lengths, `downloads_required`, `estimate` (with `basis`), `host_memory` (`{projected_mb, basis, runs}`, plus `inherited_from`, the catalog template that priced it, when `basis` is `inherited`) and `elided_steps` (steps nothing reads and that save no file, which do not run). `plan` is null when it could not be built |
 | `list_workspaces(detail=False)` | The workspaces and which one this session uses. Entries carry `name`, `default`, `usage` and any `note` (clipped, `note_truncated`); `detail=true` adds each entry's folder paths |
 | `use_workspace(name)` | Work in that workspace for the rest of the session. Checked against the server, so a typo fails here. On a mounted server the pin is shared (above) |
 | `create_workspace(name, use=False)` | Create a workspace; `use=true` also switches to it. A reserved name is refused in any letter case, and so is a name the root already holds as a file or folder. The result names the workspace (`name`, `default`, `current`, `next`), not its folders |
@@ -469,10 +532,10 @@ isolation on a mounted server passes `workspace=` on every call that takes it.
 | `list_assets(detail=False, workspace=None, limit=50, prefix=None)` | Input media on the server, each with its `asset:` reference, newest first. Entries carry `name`, `reference`, `kind`, `size`, `origin` and any `note`; `detail=true` adds `folder`, `mtime`, `url`, `writable`, and `absolute_url`/`used_by` when set. `prefix` keeps names starting with it (`cast/`); `total` counts all matches. `libraries` and `shadowed` are as in `list_workflows` |
 | `keep_output(name, asset_name=None, overwrite=False, shared=False, workspace=None, note=None)` | Keep a generated file as an input asset under a stable `asset:` name, copied on the server. `asset_name` may name a folder and takes the file's extension when it has none; `shared=true` keeps it in the shared library, where a recurring cast belongs. `note` defaults to the source file's note |
 | `set_note(target, note=None, workspace=None)` | Set the note (plain text, up to 4000 characters) on a run (`<workflow>/<run id>`), an output file, `asset:<name>` or `workspace:<name>`; null or `""` clears it. Returns `{target, note, note_source}`. Listings clip notes to 200 characters (`note_truncated`); `get_job` and `get_gallery_metadata` return them whole, and `get_job` shows the current note |
-| `get_request(request=None, workspace=None)` | Read the workspace's requests ledger (`requests.json` at its root). With no `request`, every request newest change first, with item counts by status, `ready` (items a job could be queued for now) and `cover` (up to three outputs of the latest results); with one, its whole plan: the user's `notes` on it, every item with its `notes` and its derived `status`, `ready`, `attempts`, `result` and `spent_minutes` (from the jobs linked by `run_workflow(request=...)`), the request's `spent_minutes` and `remaining_minutes`, and its history. Each attempt and result carries `output`, `{name, kind}` of the one file that stands for the job - a gallery name the output tools take |
-| `set_request(request, title, goal, items, revision, why, prompt=None, state=None, workspace=None, purge=None)` | Write one request's whole plan against the `revision` it was read at (0 creates it); another revision is refused with `stale_revision` and the current one. `prompt` is the user's ask, set on create only. Items match by `key`: one left out is deleted, or kept as dropped when jobs link to it; `purge` lists dropped keys to remove for good. `why` is one line saying what changed. `state` closes (`done`, `abandoned`) or reopens (`open`). The user's `notes`, on the request and on an item, are theirs: read them with `get_request` and act on them; this tool never sends one and the server keeps what is there. A note is `{id, text, created, at, refs?}`; each ref is `{item, job?, output?, kind?, attempt?, gone?}`, naming the item, take (`attempt`, 1-based) and file the note is about, and `gone` marks one that no longer exists. An item's `accepted` takes `{"job": id}` (or a bare job id): a succeeded job linked to that item - how a keeper is recorded in a request, not `set_note`. `ledger_full` means 100 open requests: close or delete one. See `get_guide("workspaces", section="Requests")` |
-| `delete_request(request, revision, workspace=None)` | Remove one request from the ledger at the `revision` it was read at (`stale_revision` otherwise). Only the ledger entry goes: every linked job keeps its history row, its `request`/`item` and its files, and the `request` filters still find them. Refused with `request_has_active_jobs` while a linked job is queued or running. Answers `{id, workspace, deleted, revision, linked_jobs}` |
-| `upload_asset(file_path=None, content=None, asset_name=None, shared=False, workspace=None, note=None)` | Put an image, video, audio file or `.cube` LUT into the asset library and get its `asset:` reference. Exactly one of `file_path` (read on the machine running the MCP server, up to 200MB) or `content` (base64 inline, up to 4MB, #203; `asset_name` required). The file is stored under the library's `uploads/`, named `asset_name` when given (`cast/priya-voice.wav`, folders allowed, the extension matching the file's kind) and randomly otherwise; `shared=true` uses the shared library |
+| `get_request(request=None, workspace=None)` | Read the workspace's requests ledger (`requests.json` at its root). With no `request`, every request newest change first, with item counts by status (`revised` when any), `ready` (items a job could be queued for now) and `cover` (up to three outputs of the latest results); with one, its whole plan: the user's `notes` on it, every item with its `notes` and its derived `status` (`revised`: the plan moved after its take, with `revised_because`, which names `prompt:<name>` when a saved prompt the item's arguments reference changed its text; see [WORKSPACES.md](WORKSPACES.md#requests)), `ready`, `attempts`, `result` and `spent_minutes` (from the jobs linked by `run_workflow(request=...)`), the request's `spent_minutes` and `remaining_minutes`, its `close_proposal` when there is one, and its history. Each attempt and result carries `output`, `{name, kind}` of the one file that stands for the job - a gallery name the output tools take |
+| `set_request(request, title, goal, items, revision, why, prompt=None, state=None, propose_close=None, workspace=None, purge=None)` | Write one request's whole plan against the `revision` it was read at (0 creates it); another revision is refused with `stale_revision` and the current one. `prompt` is the user's ask, set on create only. Items match by `key`: one left out is deleted, or kept as dropped when jobs link to it; `purge` lists dropped keys to remove for good. `why` is one line saying what changed. `state: "open"` reopens; only the user closes: `propose_close: {state, reason}` (`done` or `abandoned`, one line) proposes it, and the request stays open until the user accepts or declines (`get_request` shows `close_proposal.outcome`); `propose_close: null` withdraws it; left out sends nothing. A closing `state` is refused `close_needs_user`. The user's `notes`, on the request and on an item, are theirs: read them with `get_request` and act on them; this tool never sends one and the server keeps what is there. A note is `{id, text, created, at, refs?}`; each ref is `{item, job?, output?, kind?, attempt?, gone?}`, naming the item, take (`attempt`, 1-based) and file the note is about, and `gone` marks one that no longer exists. An item's `accepted` takes `{"job": id}` (or a bare job id): a succeeded job linked to that item - how a keeper is recorded in a request, not `set_note`. `ledger_full` means 100 open requests: propose a close or delete one. See `get_guide("workspaces", section="Requests")` |
+| `delete_request(request, revision, workspace=None)` | Remove one request from the ledger at the `revision` it was read at (`stale_revision` otherwise). Only the ledger entry goes: every linked job keeps its history row, its `request`/`item` and its files, and the `request` filters still find them, but a request later created under the same id does not take them as its attempts. Refused with `request_has_active_jobs` while a linked job is queued or running. Answers `{id, workspace, deleted, revision, linked_jobs}` |
+| `upload_asset(file_path=None, content=None, asset_name=None, shared=False, workspace=None, note=None)` | Put an image, video, audio file or `.cube` LUT into the asset library and get its `asset:` reference. Exactly one of `file_path` (read on the machine running the MCP server, up to 200MB) or `content` (base64 inline, up to 4MB; `asset_name` required). The file is stored under the library's `uploads/`, named `asset_name` when given (`cast/priya-voice.wav`, folders allowed, the extension matching the file's kind) and randomly otherwise; `shared=true` uses the shared library |
 | `delete_asset(name, workspace=None)` | Permanently remove one asset, by the name `list_assets` reports, from whichever library holds it (the workspace's own before the shared one). One from a read-only examples library is refused. A workflow still carrying the reference stops loading |
 | `save_workflow(name, workflow=None, patch=None, workspace=None)` | Save into the writable workflow directory, overwriting a workflow of that name there; `name` may include folders. Exactly one of `workflow` (the full document) or `patch` (a JSON Merge Patch, RFC 7396, onto the stored definition: `null` deletes a key, a list is replaced whole). Either may be a JSON-encoded string. A name that resolves to a read-only source is not overwritten: the copy lands in the writable directory and shadows it |
 | `delete_workflow(name, workspace=None)` | Permanently delete a stored workflow. One from a read-only examples directory (`writable: false`) is refused |
@@ -502,13 +565,13 @@ enhancers and the LoRA catalog.
 | Tool | Purpose |
 | --- | --- |
 | `run_workflow(workflow_path=None, inline_workflow=None, workflow=None, name=None, arguments=None, acknowledged_cost=False, workspace=None, wait_seconds=0, note=None, request=None)` | Queue a workflow. Exactly one of `workflow_path` (a catalog name from `list_workflows`, with or without `.json`, or a path on the server) or `inline_workflow` (an object or JSON-encoded string); `validate_workflow`'s spellings `name` and `workflow` are accepted too. `arguments` overrides variables by name and is checked as `validate_workflow` checks it; a bad one is refused before queueing. `acknowledged_cost` is `true` or the bound `{fingerprint, minutes, downloads}` from the validate plan; a 409 means the plan changed and carries the new estimate. Returns once queued, unless `wait_seconds` > 0: then it waits as `wait_for_job(job_id, timeout_seconds=wait_seconds)` would, under the same cap, and adds that wait's fields. `note` says what the run tests (see `set_note`). `request` is `"<request-id>/<item-key>"`: it links the job to that ledger item (exactly one `/`, refused before any call otherwise; each half must meet the key rule, a 422 from the server before anything queues, as is the server's 422 `unknown_request`, `request_closed`, `unknown_item` or `item_dropped` is shown as its message). See `get_guide("workspaces", section="Requests")` |
-| `get_job(job_id)` | Status, warnings, output manifest, error and traceback. Each manifest entry's `subfolder` is the one the step declared. A running job carries `progress`; a job held for host RAM or behind busy cards carries `waiting_for` (#869). `host_memory_job_peak_committed_mb` is the job's peak committed host memory, the figure the host-RAM gate projects from (null until a reading lands, #1214) |
+| `get_job(job_id)` | Status, warnings, output manifest, error and traceback. Each manifest entry's `subfolder` is the one the step declared. A running job carries `progress`; a job held for host RAM or behind busy cards carries `waiting_for`. `host_memory_job_peak_committed_mb` is the job's peak committed host memory, the figure the host-RAM gate projects from (null until a reading lands) |
 | `get_job_workflow(job_id)` | The workflow the job ran (`GET /api/jobs/{id}/workflow`, [SERVER.md](SERVER.md#jobs-api)). `realized: true` pins every mutable input (arguments, seed, prompts, `output:latest`); `false` is the submitted definition of a job from before run tracking. `seed_variable` names the variable `rerun_job(new_seed=true)` draws into. Pass it to `save_workflow` to keep it |
-| `export_job(job_id, overwrite=False)` | Gather a finished job into `<workspace>/exports/<job id>/` **on the server machine**: the realized workflow, the manifest, the job row, a README, and copies of its assets, earlier-run inputs and outputs (`total_bytes` is what was copied). Returns the directory, a zip URL, the file list and the total. The zip `open_url` needs no token (#592): fetch it (prefixing a relative URL with the server address) and unpack it into `exports/` in the session's working directory; it unpacks into one folder named after the job id. `auth_required: true` would mean a gated zip, to hand to the person. Refuses a running job, and an existing export without `overwrite=true` |
+| `export_job(job_id, overwrite=False)` | Gather a finished job into `<workspace>/exports/<job id>/` **on the server machine**: the realized workflow, the manifest, the job row, a README, and copies of its assets, earlier-run inputs and outputs (`total_bytes` is what was copied). Returns the directory, a zip URL, the file list and the total. The zip `open_url` needs no token: fetch it (prefixing a relative URL with the server address) and unpack it into `exports/` in the session's working directory; it unpacks into one folder named after the job id. `auth_required: true` would mean a gated zip, to hand to the person. Refuses a running job, and an existing export without `overwrite=true` |
 | `get_job_events(job_id, after=-1, limit=200, kinds=None)` | A page of progress events. `after` is exclusive: pass back `last_seq`. Each event's `at` is seconds since the job started. `kinds` (e.g. `["log", "warning"]`) filters the page, which `memory` events otherwise dominate. A `phase_stall` entry is a watchdog notice every ~30 s of a quiet phase, not evidence of a hang |
 | `wait_for_job(job_id, timeout_seconds=20)` | Block until the job is terminal or `timeout_seconds` elapses. One call blocks for at most the server's cap (`DW_MCP_MAX_WAIT_SECONDS`; the tool's description states the live value); a larger timeout is clamped, and every reply carries `waited_seconds`, `timeout_requested_seconds`, `timeout_applied_seconds` and `timeout_capped`. On `still_running: true`, call again. A deployment raises the cap only as far as its clients hold a silent HTTP request open (Claude Code: `MCP_TOOL_TIMEOUT`). Returns a slim job: status, warnings, error, `run_id`, `run_version`, the manifest once finished, `progress` while running, `waiting_for` when held, and `host_memory_job_peak_committed_mb` |
-| `cancel_job(job_id)` | Ask a queued or running job to stop. A running job stops at the next denoise or step boundary |
-| `clear_memory(device=None)` | Drop every loaded pipeline and the step cache on each idle card (`device`'s alone when named), so a seeded workflow regenerates on its next run. A busy card is skipped (`workers` reports `job_running`); a 409 when no card asked about is idle (#221, #677). It frees memory only: the worker process stays alive with the same pid (#1240) |
+| `cancel_job(job_id)` | Ask a queued or running job to stop. A running job stops at the next denoise or step boundary. A job that reaches none has its worker killed and ends `cancelled`: after 30 s in a load or task step, after 300 s in any other phase (`cancel_requested` till then). The next job starts a new worker with nothing cached |
+| `clear_memory(device=None)` | Drop every loaded pipeline and the step cache on each idle card (`device`'s alone when named), so a seeded workflow regenerates on its next run. A busy card is skipped (`workers` reports `job_running`); a 409 when no card asked about is idle. It frees memory only: the worker process stays alive with the same pid |
 | `rerun_job(job_id, acknowledged_cost=False, new_seed=False, arguments=None, restart_batch=False)` | Queue a fresh job from a previous job's stored specification, behind the same gate as `run_workflow`. `restart_batch=true` on a `server restart:` tombstone reruns every job that restart cancelled, oldest first, each in its own workspace with `rerun_of`: without `acknowledged_cost` it answers a preview (`would_queue` with each member's estimate, plus `skipped`) and queues nothing; a member already rerun is skipped as `already rerun as <id>`; `new_seed` and `arguments` are refused with it, as is a bound acknowledgement ([After a restart](SERVER.md#after-a-restart)). Without `new_seed=true` a seeded rerun repeats its arguments exactly and the step cache serves it from the earlier files (`reused: true`). `arguments` overrides variables over the stored ones (a draft promoted with `{"tier": "standard"}`, which keeps the draft's staging at the same seed; `best` re-stages, so it is a render of its own). A rerun with `arguments` keeps the original's seed unless `new_seed` - one the template drew at run time is read from the original's realized workflow, and when that is gone the job carries a `rerun_seed_unknown` warning and draws a fresh one. An undeclared name is a 400, the seed variable cannot be overridden together with `new_seed`, and a bound `acknowledged_cost` is checked against the plan of the merged arguments, so validate first. The new job's `overrides` records what differed |
 | `move_job(job_id, direction)` | Reorder a queued job: `direction` is `up`, `down`, `front` or `back` |
 
@@ -587,7 +650,7 @@ Two silent stretches are normal: the lead-in under `generating` with a null
 several minutes on MiniMax H3 with a video reference), and `saving`, where the
 counter sits at its total. `get_job_events` carries a `log` line per top-level
 modular block (`MiniMaxAI/MiniMax-H3: vae_encoder`) and per file written
-(`writing shot.mp4 (121 frames)`, `wrote shot.mp4 in 1.3s (1.4 MB)`, #97).
+(`writing shot.mp4 (121 frames)`, `wrote shot.mp4 in 1.3s (1.4 MB)`).
 Gaps between denoise steps are uneven under a transformer block cache.
 Measured lead-in figures and every field are in
 [Progress on a running job](SERVER.md#progress-on-a-running-job) and
@@ -609,14 +672,14 @@ on the transport:
   the user's own process may, like a shell redirect. Over `dw.serve --mcp` it
   writes on the server, confined to the workspace: an absolute or `~` path
   outside it is refused, a relative one is joined onto the workspace, and
-  `destination` is required (#353, #113). Containment is checked on the
+  `destination` is required. Containment is checked on the
   resolved real path. On both transports a `..` segment is refused and an
   existing file needs `overwrite=True`.
 - **`upload_asset(file_path=...)`** reads a file. Over stdio it reads what the
   user may. Over `dw.serve --mcp` `file_path` is confined to the server's
   workspace, workflows, assets, outputs and prompts directories, and the
   refusal comes before the file is looked for, so it is not a path-existence
-  oracle (#138). `content` names no path and is not confined.
+  oracle. `content` names no path and is not confined.
 
 `dw-mcp` reaches a `dw.serve` on another machine only when that server has a
 token and the same token is passed here; it refuses to start otherwise. The
@@ -653,7 +716,8 @@ client can reach.
 | `Failed to reconnect to dw: ENOENT` (or the client cannot start the server) | The client cannot find the command. Register the venv's **absolute** path to `dw-mcp` ([Use the absolute path](#use-the-absolute-path-to-dw-mcp)). A bare name works only when the client was launched from an activated venv |
 | The server shows connected, but every tool fails | "Connected" means `dw-mcp` launched, not that the engine is reachable. Check `dw.serve` is running |
 | "Cannot reach diffusers-workflow at …" | `dw.serve` is not running. Start it with `dw-serve` (or `python -m dw.serve`) |
-| `dw-mcp` exits 2 at startup | A non-loopback `--url` with no token, or the startup probe failed against a remote URL (unreachable, or the token was rejected with a 401) |
+| `dw-mcp` exits 2 at startup | A non-loopback `--url` with no token, the startup probe failed against a remote URL (unreachable, or the token was rejected with a 401), or `--interval` under 2. The reason is on stderr, prefixed `dw-mcp:` |
+| The plugin's `dw` server shows failed in `/mcp` | No shim at `~/.local/share/diffusers-workflow/bin/dw-mcp`: `dw setup` was never run on this machine ([INSTALL.md](INSTALL.md#the-plugin-without-dw-setup)) |
 | A config change has no effect | A running session holds the old config. Start a new session |
 | It broke after rebuilding the venv | Re-run `pip install -e ".[server,mcp]"`. If the repo moved, re-register the new absolute path |
 | A tool call times out | One API request exceeded `--timeout` (30 s); raise it. For a long job use `wait_for_job`, which returns at its cap rather than timing out |

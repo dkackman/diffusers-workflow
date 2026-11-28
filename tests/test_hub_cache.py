@@ -3,10 +3,12 @@ deleting it through huggingface_hub's own strategy."""
 
 import json
 import os
+import shutil
 
 import pytest
 
 from dw.hub_cache import scan_models, delete_model, repo_download_incomplete
+from dw.plan_downloads import downloads_required
 
 
 def make_repo(cache_dir, name="tiny", commit="aaaa1111", size=64):
@@ -63,9 +65,9 @@ def make_pipeline_repo(
     """
     repo = cache_dir / f"models--acme--{name}"
     snapshot = repo / "snapshots" / commit
-    snapshot.mkdir(parents=True)
-    (repo / "blobs").mkdir()
-    (repo / "refs").mkdir()
+    snapshot.mkdir(parents=True, exist_ok=True)
+    (repo / "blobs").mkdir(exist_ok=True)
+    (repo / "refs").mkdir(exist_ok=True)
     (repo / "refs" / "main").write_text(commit)
     index = {"_class_name": "SomePipeline"}
     for component in components or {}:
@@ -93,7 +95,7 @@ class TestRepoDownloadIncomplete:
 
     def test_an_incomplete_blob_marks_the_repo_incomplete(self, tmp_path):
         repo = make_repo(tmp_path)
-        (repo / "blobs").mkdir()
+        (repo / "blobs").mkdir(exist_ok=True)
         (repo / "blobs" / "deadbeef.incomplete").write_bytes(b"x")
         assert repo_download_incomplete("acme/tiny", cache_dir=tmp_path) is True
 
@@ -177,6 +179,31 @@ class TestRepoDownloadIncomplete:
         index["vae"] = ["diffusers", "AutoencoderKL"]
         (snapshot / "model_index.json").write_text(json.dumps(index))
         assert repo_download_incomplete("acme/pipe", cache_dir=tmp_path) is True
+
+    @pytest.mark.parametrize(
+        "value", [[2, 5, 8, 11], ["a", "b", "c"], [None, None], []]
+    )
+    def test_an_index_entry_that_names_no_component_needs_no_folder(
+        self, tmp_path, value
+    ):
+        # Krea 2's index carries `text_encoder_select_layers`, a list of ints,
+        # which was read as a component never fetched (#1741)
+        repo = make_pipeline_repo(
+            tmp_path,
+            components={"unet": ["diffusion_pytorch_model.safetensors"]},
+        )
+        snapshot = repo / "snapshots" / "aaaa1111"
+        index = json.loads((snapshot / "model_index.json").read_text())
+        index["text_encoder_select_layers"] = value
+        (snapshot / "model_index.json").write_text(json.dumps(index))
+
+        assert repo_download_incomplete("acme/pipe", cache_dir=tmp_path) is False
+        definition = {
+            "steps": [
+                {"pipeline": {"from_pretrained_arguments": {"model_name": "acme/pipe"}}}
+            ]
+        }
+        assert downloads_required(definition, None, None, str(tmp_path), False) == []
 
     def test_a_component_key_that_leaves_the_snapshot_is_not_followed(self, tmp_path):
         # model_index.json comes from whoever published the repo: a key that
@@ -589,3 +616,85 @@ class TestDownloadRepoMainRef:
         with pytest.raises(DownloadCancelled):
             self.run(tmp_path, self.fake_writer(tmp_path, on_fetch), cancel=cancel)
         assert not (tmp_path / "models--acme--tiny" / "refs" / "main").exists()
+
+
+class TestSkippedComponentsInDownloadsRequired:
+    """#1588: a component the workflow loads as null is never fetched, so its
+    missing folder is not an interrupted pull."""
+
+    SD15 = {
+        "unet": ["diffusion_pytorch_model.safetensors"],
+        "vae": ["diffusion_pytorch_model.safetensors"],
+        "text_encoder": ["model.safetensors"],
+        "tokenizer": ["vocab.json"],
+        "scheduler": ["scheduler_config.json"],
+    }
+
+    def _required(self, tmp_path, components, skipped):
+        # SD 1.5's index names safety_checker whether or not it was fetched
+        repo = make_pipeline_repo(tmp_path, components=components)
+        snapshot = repo / "snapshots" / "aaaa1111"
+        index = json.loads((snapshot / "model_index.json").read_text())
+        index["unet"] = ["diffusers", "UNet2DConditionModel"]
+        index["safety_checker"] = ["stable_diffusion", "StableDiffusionSafetyChecker"]
+        (snapshot / "model_index.json").write_text(json.dumps(index))
+        source = {"model_name": "acme/pipe"}
+        if skipped:
+            source["safety_checker"] = None
+        definition = {"steps": [{"pipeline": {"from_pretrained_arguments": source}}]}
+        return downloads_required(definition, None, None, str(tmp_path), False)
+
+    def test_a_missing_skipped_component_is_not_a_download(self, tmp_path):
+        assert self._required(tmp_path, self.SD15, skipped=True) == []
+
+    def test_the_same_repo_is_a_download_when_the_load_needs_it(self, tmp_path):
+        required = self._required(tmp_path, self.SD15, skipped=False)
+        assert [e["repo"] for e in required] == ["acme/pipe"]
+
+    def test_a_missing_needed_component_is_still_a_download(self, tmp_path):
+        components = {k: v for k, v in self.SD15.items() if k != "unet"}
+        required = self._required(tmp_path, components, skipped=True)
+        assert [e["repo"] for e in required] == ["acme/pipe"]
+
+
+def moved_main(tmp_path, left_out="transformer"):
+    """A pipeline repo whose `main` moved to a snapshot without one component."""
+    components = {
+        "transformer": ["config.json", "diffusion_pytorch_model.safetensors"],
+        "vae": ["config.json", "diffusion_pytorch_model.safetensors"],
+    }
+    make_pipeline_repo(tmp_path, components=components, commit="aaaa1111")
+    repo = make_pipeline_repo(tmp_path, components=components, commit="bbbb2222")
+    shutil.rmtree(repo / "snapshots" / "bbbb2222" / left_out)
+    return repo
+
+
+class TestComponentHeldByAnOlderSnapshot:
+    """#1759"""
+
+    def test_it_is_not_missing(self, tmp_path):
+        moved_main(tmp_path)
+        assert not repo_download_incomplete("acme/pipe", str(tmp_path))
+
+    def test_it_is_missing_when_the_hub_has_replaced_it(self, tmp_path):
+        moved_main(tmp_path)
+        asked = []
+
+        def unchanged(names):
+            asked.extend(names)
+            return False
+
+        assert repo_download_incomplete("acme/pipe", str(tmp_path), unchanged=unchanged)
+        assert sorted(asked) == [
+            "transformer/config.json",
+            "transformer/diffusion_pytorch_model.safetensors",
+        ]
+
+    def test_a_folder_part_way_down_in_main_is_still_incomplete(self, tmp_path):
+        moved_main(tmp_path)
+        folder = (
+            tmp_path / "models--acme--pipe" / "snapshots" / "bbbb2222" / "transformer"
+        )
+        folder.mkdir()
+        (folder / "config.json").write_text("{}")
+        assert repo_download_incomplete("acme/pipe", str(tmp_path))

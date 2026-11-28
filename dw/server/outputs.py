@@ -6,6 +6,7 @@ The gallery, media, assets and files routers all reach it. Functions take the
 app's `state` explicitly, so two apps in one process resolve independently.
 """
 
+import functools
 import logging
 import os
 import shutil
@@ -25,6 +26,7 @@ from starlette.background import BackgroundTask
 
 from .. import settings
 from .. import references
+from ..media import media_duration
 from ..library import (
     ASSETS_KIND,
     WORKSPACE_ORIGIN,
@@ -72,6 +74,38 @@ MEDIA_KINDS = {
     ".txt": "text",
 }
 
+# Text a job writes that the gallery does not list (a check's JSON), but
+# that stands for a job with nothing the gallery shows and can be named by a
+# note (#1740). Not in MEDIA_KINDS: every listing would gain these files
+UNLISTED_TEXT_KINDS = {
+    ext: "text" for ext in (".json", ".csv", ".tsv", ".md", ".srt", ".vtt")
+}
+
+
+@functools.lru_cache(maxsize=4096)
+def _duration_at(path, mtime_ns, size):
+    """`media_duration` of `path` as it stood at this mtime and size: the key
+    changes when the file is rewritten, so a stale answer is never served."""
+    try:
+        return {"duration_seconds": media_duration(path)}
+    except Exception as e:
+        logger.debug(f"Not probeable as media: {path}: {e}")
+        return None
+
+
+def probed_duration(path, root):
+    """`{"duration_seconds": ...}` from the container's header - no stream is
+    decoded, so a `media=true` listing of thousands of clips stays cheap.
+    Memoised on the file's (path, mtime, size), bounded at 4096 answers.
+    `path` goes through `validate_path` against `root` first; None for a
+    file that is refused, cannot be stat'ed, or is not media."""
+    try:
+        path = validate_path(path, root, allow_create=False)
+        stat = os.stat(path)
+    except (SecurityError, OSError):
+        return None
+    return _duration_at(path, stat.st_mtime_ns, stat.st_size)
+
 
 def output_kinds(manifest):
     """Each file a job manifest lists, mapped to its MEDIA_KINDS entry, or
@@ -86,46 +120,67 @@ def output_kinds(manifest):
     return kinds
 
 
-def _shown(entries):
-    """`(name, kind)` for each file of these manifest entries the gallery
-    shows, in order. A name that is not a plain relative one is skipped."""
+# How much of a job's prompt a listing carries: enough to search by
+PROMPT_TEXT_MAX = 2000
+
+
+def prompt_text(arguments):
+    """The `prompt` argument of a job's submitted `arguments` as text - a
+    string, or a list's strings joined by newlines - cut to PROMPT_TEXT_MAX
+    characters; None when it is absent, empty or not text."""
+    prompt = arguments.get("prompt") if isinstance(arguments, dict) else None
+    if isinstance(prompt, list):
+        prompt = "\n".join(part for part in prompt if isinstance(part, str))
+    return (
+        prompt[:PROMPT_TEXT_MAX] if isinstance(prompt, str) and prompt.strip() else None
+    )
+
+
+def _shown(entries, kinds=MEDIA_KINDS):
+    """`(name, kind)` for each file of these manifest entries whose extension
+    is in `kinds` (by default the ones the gallery shows), in order. A name
+    that is not a plain relative one is skipped."""
     for entry in entries:
         for name in entry.get("files") or []:
             if not isinstance(name, str) or os.path.isabs(name):
                 continue
             if ".." in name.replace("\\", "/").split("/"):
                 continue
-            kind = MEDIA_KINDS.get(os.path.splitext(name)[1].lower())
+            kind = kinds.get(os.path.splitext(name)[1].lower())
             if kind:
                 yield name, kind
 
 
 def shown_outputs(manifest):
-    """`{name: kind}` for every file of a job manifest the gallery shows -
-    the names a note's reference may take. A name that is not a plain
-    relative one is left out."""
+    """`{name: kind}` for every file of a job manifest the gallery shows, and
+    its unlisted text files - the names a note's reference may take. A name
+    that is not a plain relative one is left out."""
     if not isinstance(manifest, list):
         return {}
-    return dict(_shown(e for e in manifest if isinstance(e, dict)))
+    entries = (e for e in manifest if isinstance(e, dict))
+    return dict(_shown(entries, {**MEDIA_KINDS, **UNLISTED_TEXT_KINDS}))
 
 
 def proof_output(manifest):
     """The one file that stands for a job in a list, as `{name, kind}`, or
     None: the first image or video of its `final` entries, else their first
     sound or text; when they show nothing (or no entry has that role), the
-    same over the other entries. `name` is the manifest's own - relative to
+    same over the other entries. A job with nothing the gallery shows gets
+    its first unlisted text file (JSON and the like) as `text`, final
+    entries first. `name` is the manifest's own - relative to
     the output root, the name the gallery routes take - and `kind` its
-    MEDIA_KINDS entry."""
+    MEDIA_KINDS or UNLISTED_TEXT_KINDS entry."""
     if not isinstance(manifest, list):
         return None
     entries = [e for e in manifest if isinstance(e, dict)]
     final = [e for e in entries if entry_role(e) == "final"]
     rest = [e for e in entries if entry_role(e) != "final"]
-    for tier in (final, rest):
-        shown = list(_shown(tier))
-        visual = [f for f in shown if f[1] in ("image", "video")]
-        for name, kind in (visual or shown)[:1]:
-            return {"name": name, "kind": kind}
+    for kinds in (MEDIA_KINDS, UNLISTED_TEXT_KINDS):
+        for tier in (final, rest):
+            shown = list(_shown(tier, kinds))
+            visual = [f for f in shown if f[1] in ("image", "video")]
+            for name, kind in (visual or shown)[:1]:
+                return {"name": name, "kind": kind}
     return None
 
 

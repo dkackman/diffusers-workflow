@@ -6,15 +6,27 @@
   import ArgumentsEditor from './ArgumentsEditor.svelte'
   import ComponentEditor from './ComponentEditor.svelte'
   import LorasEditor from './LorasEditor.svelte'
+  import { latestOnly } from '../latest'
+  import { sleep } from '../poll'
+  import { resource } from '../resource.svelte'
+  import { slotsFrom } from './componentSlots'
   import {
     ATTENTION_BACKENDS,
     CACHE_TYPES,
     COMPONENT_SLOTS,
+    OPTION_KEYS,
     classDescription,
     isReference,
     emptyComponent,
-    setNumber,
+    optionsWith,
+    finiteNumber,
   } from '../editor'
+  import { setNumber } from './commit'
+  import type {
+    PipelineBlock,
+    PipelineComponent,
+    PipelineConfiguration,
+  } from '../types'
 
   // A pipeline step's optional blocks, each a <details> that opens on its
   // own when the step sets it or a compact digest line jumped to it
@@ -24,20 +36,74 @@
     openSection,
     references,
   }: {
-    pipeline: Record<string, any>
+    pipeline: PipelineBlock
     index: number
     openSection: string
     references: string[]
   } = $props()
 
-  const configuration = $derived(pipeline.configuration ?? {})
+  // What the fields read. A write that may be the block's first goes
+  // through writable(), so it lands on the pipeline, never on this stand-in
+  const configuration = $derived<PipelineConfiguration>(
+    pipeline.configuration ?? {},
+  )
+
+  function writable(): PipelineConfiguration {
+    pipeline.configuration ??= {}
+    return pipeline.configuration
+  }
 
   // ---- optional blocks: components, loras, scheduler, acceleration ----
 
-  const activeSlots = $derived(
-    COMPONENT_SLOTS.filter((slot) => pipeline && slot in pipeline),
-  )
+  // Any key outside COMPONENT_SLOTS and OPTION_KEYS whose value carries
+  // from_pretrained_arguments is a component the engine loads under that name
+  const activeSlots = $derived.by(() => {
+    if (!pipeline) return []
+    const known: readonly string[] = COMPONENT_SLOTS
+    const extra = Object.entries(pipeline)
+      .filter(
+        ([key, value]) =>
+          !known.includes(key) &&
+          !(OPTION_KEYS as readonly string[]).includes(key) &&
+          value !== null &&
+          typeof value === 'object' &&
+          'from_pretrained_arguments' in value,
+      )
+      .map(([key]) => key)
+    return [...known.filter((slot) => slot in pipeline), ...extra]
+  })
   let addSlot = $state('')
+
+  // The pipeline class's own constructor names its components; a modular
+  // pipeline or an unknown class keeps the schema's list. Debounced like
+  // ArgumentsEditor's: the class name arrives keystroke by keystroke
+  const classTyping = latestOnly()
+  const classLookup = resource(
+    async () => {
+      const wanted = pipeline?.configuration?.component_type
+      const current = classTyping()
+      if (!wanted) return null
+      await sleep(300)
+      return current() ? classDescription(wanted, 'init') : null
+    },
+    { watch: [] },
+  )
+  const pipelineSlots = $derived(
+    slotsFrom(
+      classLookup.status === 'ready' ? (classLookup.data ?? null) : null,
+    ),
+  )
+  // The class's own list is on its way: say so rather than offer the
+  // schema's, which the answer may then narrow
+  const slotsLoading = $derived(
+    !!pipeline?.configuration?.component_type &&
+      classLookup.status === 'loading',
+  )
+  const offeredSlots = $derived(
+    (pipelineSlots ?? [...COMPONENT_SLOTS]).filter(
+      (slot) => !activeSlots.includes(slot),
+    ),
+  )
 
   function addComponent() {
     if (!addSlot) return
@@ -62,6 +128,7 @@
 
   function setSchedulerType(key: SchedulerKey, value: string) {
     const scheduler = pipeline[key]
+    if (!scheduler) return
     if (!value) {
       delete scheduler.configuration
     } else if (scheduler.configuration) {
@@ -73,37 +140,42 @@
   }
 
   function setShift(key: SchedulerKey, raw: string) {
+    const scheduler = pipeline[key]
+    if (!scheduler) return
     const value = raw.trim()
-    const parsed = Number(value)
-    if (!value) delete pipeline[key].shift
-    else pipeline[key].shift = Number.isNaN(parsed) ? value : parsed
+    if (!value) delete scheduler.shift
+    else scheduler.shift = finiteNumber(value) ?? value
   }
 
   function toggleCache(enabled: boolean) {
     if (enabled) {
-      configuration.cache = configuration.cache ?? {
+      writable().cache ??= {
         type: 'first_block',
         threshold: 0.1,
       }
     } else {
-      delete configuration.cache
+      delete pipeline.configuration?.cache
     }
   }
 
-  let compatibles = $state<string[]>([])
-  $effect(() => {
-    compatibles = []
-    const schedulerType = pipeline?.scheduler?.configuration?.scheduler_type
-    // Only complete-looking names - prefixes typed on the way to a real one
-    // would each fire a doomed lookup
-    if (!schedulerType || !schedulerType.endsWith('Scheduler')) return
-    const timer = setTimeout(() => {
-      classDescription(schedulerType, 'init').then(
-        (d) => (compatibles = d?.compatibles ?? []),
-      )
-    }, 300)
-    return () => clearTimeout(timer)
-  })
+  // Only complete-looking names - prefixes typed on the way to a real one
+  // would each fire a doomed lookup. A scheduler's compatibles never change
+  // while the server runs, so the lookup watches nothing
+  const typing = latestOnly()
+  const schedulerLookup = resource(
+    async () => {
+      const schedulerType = pipeline?.scheduler?.configuration?.scheduler_type
+      const current = typing()
+      if (!schedulerType || !schedulerType.endsWith('Scheduler')) return []
+      await sleep(300)
+      if (!current()) return []
+      return (await classDescription(schedulerType, 'init'))?.compatibles ?? []
+    },
+    { watch: [] },
+  )
+  const compatibles = $derived(
+    schedulerLookup.status === 'ready' ? (schedulerLookup.data ?? []) : [],
+  )
 </script>
 
 <details open={activeSlots.length > 0 || openSection === 'components'}>
@@ -113,17 +185,32 @@
   </summary>
   <div class="section">
     {#each activeSlots as slot (slot)}
+      {#if pipelineSlots && !pipelineSlots.includes(slot)}
+        <span class="warn">
+          not a component of {configuration.component_type}
+        </span>
+      {/if}
       <ComponentEditor
         {slot}
-        bind:component={pipeline[slot]}
+        bind:component={
+          () => pipeline[slot] as PipelineComponent,
+          (component) => (pipeline[slot] = component)
+        }
         suggestions={references}
         onremove={() => delete pipeline[slot]}
       />
     {/each}
     <div class="addrow">
-      <select bind:value={addSlot}>
-        <option value="">add component…</option>
-        {#each COMPONENT_SLOTS.filter((slot) => !activeSlots.includes(slot)) as slot (slot)}
+      <!-- The loading label is a block of its own: an attribute or a text
+           bound to the lookup would share the effect that sets each fold's
+           `open`, and its answer would shut a fold the person just opened -->
+      <select bind:value={addSlot} aria-label="component to add">
+        {#if slotsLoading}
+          <option value="">reading the pipeline…</option>
+        {:else}
+          <option value="">add component…</option>
+        {/if}
+        {#each offeredSlots as slot (slot)}
           <option value={slot}>{slot}</option>
         {/each}
       </select>
@@ -150,7 +237,7 @@
 </details>
 
 {#snippet schedulerFields(key: SchedulerKey)}
-  {@const scheduler = pipeline[key]}
+  {@const scheduler = pipeline[key] ?? {}}
   <label for={`${key}type-${index}`}>scheduler_type</label>
   <div>
     <Suggest
@@ -194,7 +281,7 @@
     openSection === 'scheduler'}
 >
   <summary><Timer size={13} /> scheduler</summary>
-  <div class="section grid2">
+  <div class="section formgrid">
     <label for={'sched-' + index}>replace scheduler</label>
     <input
       id={'sched-' + index}
@@ -220,7 +307,7 @@
     openSection === 'acceleration'}
 >
   <summary><Zap size={13} /> acceleration</summary>
-  <div class="section grid2">
+  <div class="section formgrid">
     <label for={'cache-' + index}>cache</label>
     <div class="inline-row">
       <input
@@ -241,17 +328,27 @@
           }}
         />
       {:else if configuration.cache}
-        <select bind:value={configuration.cache.type}>
-          {#each CACHE_TYPES as cacheType (cacheType)}<option>
+        {@const cache = configuration.cache}
+        <!-- Not bound: a bound select writes its first option into an
+             absent type on mount, marking the document unsaved -->
+        <select
+          aria-label="cache type"
+          value={cache.type ?? ''}
+          onchange={(e) => (cache.type = e.currentTarget.value)}
+        >
+          {#if !cache.type}<option value="" disabled>choose a type</option>{/if}
+          {#each optionsWith(CACHE_TYPES, cache.type) as cacheType (cacheType)}<option>
               {cacheType}
             </option>{/each}
         </select>
         <input
           class="num"
           placeholder="threshold"
-          value={configuration.cache.threshold ?? ''}
-          onchange={(e) =>
-            setNumber(configuration.cache, 'threshold', e.currentTarget.value)}
+          value={cache.threshold ?? ''}
+          onchange={(e) => {
+            const input = e.currentTarget
+            input.value = setNumber(cache, 'threshold', input.value)
+          }}
         />
       {/if}
     </div>
@@ -264,8 +361,8 @@
         value={current}
         onchange={(e) => {
           if (e.currentTarget.value)
-            configuration.attention_backend = e.currentTarget.value
-          else delete configuration.attention_backend
+            writable().attention_backend = e.currentTarget.value
+          else delete pipeline.configuration?.attention_backend
         }}
       >
         <option value="">pipeline default</option>
@@ -285,8 +382,8 @@
         value={configuration.attention_backend ?? ''}
         placeholder="pipeline default"
         onchange={(v) => {
-          if (v) configuration.attention_backend = v
-          else delete configuration.attention_backend
+          if (v) writable().attention_backend = v
+          else delete pipeline.configuration?.attention_backend
         }}
       />
     {/if}
@@ -298,8 +395,8 @@
       class="check"
       checked={!!configuration.prompt_weighting}
       onchange={(e) => {
-        if (e.currentTarget.checked) configuration.prompt_weighting = true
-        else delete configuration.prompt_weighting
+        if (e.currentTarget.checked) writable().prompt_weighting = true
+        else delete pipeline.configuration?.prompt_weighting
       }}
     />
   </div>
@@ -344,16 +441,6 @@
   .subhead {
     font-weight: 600;
   }
-  .grid2 {
-    display: grid;
-    grid-template-columns: 150px minmax(0, 1fr);
-    gap: 0.5rem 0.7rem;
-    align-items: center;
-  }
-  .grid2 > label {
-    font-weight: 600;
-    color: var(--muted);
-  }
   .check {
     width: auto;
     justify-self: start;
@@ -369,14 +456,7 @@
   .num {
     max-width: 110px;
   }
-  @container (max-width: 400px) {
-    .grid2 {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0.2rem;
-    }
-  }
   .hint {
-    font-size: 0.75rem;
     margin-top: 0.3rem;
   }
 </style>

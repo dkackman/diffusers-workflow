@@ -149,6 +149,11 @@ UI_READ_ROUTES = [
     ("get", "/api/memory"),
     ("post", "/api/memory/clear"),
     ("get", "/api/models"),
+    ("get", "/api/preferences"),
+    ("post", "/api/preferences/{key}/check"),
+    ("put", "/api/preferences/{key}"),
+    ("delete", "/api/preferences/{key}"),
+    ("put", "/api/preferences"),
     ("post", "/api/models/download"),
     ("get", "/api/models/downloads"),
     ("post", "/api/models/downloads/{download_id}/cancel"),
@@ -158,12 +163,15 @@ UI_READ_ROUTES = [
     ("delete", "/api/caches/{name}/entries/{entry}"),
     ("get", "/api/system/diffusers"),
     ("post", "/api/system/diffusers/update"),
+    ("get", "/api/system/dw"),
+    ("post", "/api/system/dw/update"),
     ("get", "/api/jobs"),
     ("post", "/api/jobs"),
     ("get", "/api/jobs/{job_id}"),
     ("delete", "/api/jobs/{job_id}/run"),
     ("get", "/api/jobs/{job_id}/workflow"),
     ("post", "/api/jobs/{job_id}/rerun"),
+    ("get", "/api/jobs/{job_id}/restart-batch"),
     ("post", "/api/jobs/{job_id}/rerun-restart-batch"),
     ("post", "/api/jobs/{job_id}/export"),
     ("post", "/api/jobs/{job_id}/move"),
@@ -178,6 +186,7 @@ UI_READ_ROUTES = [
     ("put", "/api/workspaces/{name}/requests/{request_id}"),
     ("delete", "/api/workspaces/{name}/requests/{request_id}"),
     ("get", "/api/workspaces/{name}/notes-channel"),
+    ("get", "/api/workspaces/{name}/changes"),
     ("post", "/api/workspaces/{name}/request-notes"),
     ("put", "/api/workspaces/{name}/request-notes"),
     ("delete", "/api/workspaces/{name}/request-notes"),
@@ -192,6 +201,7 @@ UI_READ_ROUTES = [
     ("get", "/api/gallery"),
     ("delete", "/api/gallery/{name}"),
     ("get", "/api/gallery/{name}/metadata"),
+    ("get", "/api/notes"),
     ("put", "/api/notes"),
     ("put", "/api/stars"),
     ("get", "/api/assets"),
@@ -413,7 +423,7 @@ def test_validate_answers_for_an_uncached_gated_model(server, monkeypatch):
         dw.plan_downloads, "scan_models", lambda cache_dir=None: {"repos": []}
     )
     monkeypatch.setattr(
-        dw.plan_downloads, "_model_info", lambda name: (31.4, "manual", False)
+        dw.plan_downloads, "_model_info", lambda name, *a: (31.4, "manual", False)
     )
     with server(success_script) as client:
         response = client.post("/api/validate", json={"workflow": valid_workflow()})

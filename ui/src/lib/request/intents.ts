@@ -25,7 +25,17 @@ export type Intent =
   | { kind: 'restore'; key: string; memory?: DropMemory }
   /** Put `key` before `before`, or last among the live items */
   | { kind: 'move'; key: string; before: string | null }
-  | { kind: 'state'; state: LedgerRequest['state'] }
+  /** `from` is the state the write expects to find: an Undo puts back
+   * the state it took away only over the one it wrote */
+  | {
+      kind: 'state'
+      state: LedgerRequest['state']
+      from?: LedgerRequest['state']
+    }
+  /** Keep open what the agent proposed to close: `revision` is the
+   * request's revision when the proposal was made, so a decline never
+   * lands on a proposal the page has not seen */
+  | { kind: 'decline'; revision: number; note?: string }
 
 export type Refusal =
   /** The item is no longer in the plan at all */
@@ -38,6 +48,10 @@ export type Refusal =
   | 'anchor_gone'
   /** The plan already says what the intent asks */
   | 'no_change'
+  /** The request's state is no longer the one the intent was made over */
+  | 'moved_on'
+  /** The close proposal a decline answered is no longer the pending one */
+  | 'proposal_gone'
 
 export type Refused = { refusal: Refusal }
 /** The request as the intent leaves it, the `why` its write carries, and
@@ -64,11 +78,10 @@ function settle(request: LedgerRequest, items: LedgerItem[]): LedgerItem[] {
   )
   const open = request.state === 'open'
   return items.map((item) => {
-    if (item.dropped || item.status !== 'planned') return item
+    const waits = item.status === 'planned' || item.status === 'revised'
+    if (item.dropped || !waits) return item
     const ready =
-      open &&
-      item.workflow !== null &&
-      item.depends_on.every((k) => done.has(k))
+      open && !!item.workflow && item.depends_on.every((k) => done.has(k))
     return ready === item.ready ? item : { ...item, ready }
   })
 }
@@ -109,7 +122,10 @@ function accept(
 ): Change | Refused {
   const item = liveItem(request, key)
   if (isRefused(item)) return item
-  if ((item.accepted?.job ?? null) === job) return no('no_change')
+  // Accepting a revised item's take again is the "keep this take" write:
+  // the server records the basis it was kept against and the item is done
+  const keep = item.status === 'revised' && job !== null
+  if (!keep && (item.accepted?.job ?? null) === job) return no('no_change')
   const taken = item.attempts.some(
     (a) => a.job === job && a.status === 'succeeded',
   )
@@ -119,13 +135,18 @@ function accept(
     accepted: job === null ? null : { job, run_id: null },
     accepted_missing: false,
     result: resultFor(item, job),
+    ...(keep
+      ? { status: 'done' as const, revised_because: [], ready: false }
+      : {}),
   }
   return {
     request: replace(request, next),
     why: why(
       job === null
         ? `clear the accepted take of ${key}`
-        : `accept ${job} for ${key}`,
+        : keep
+          ? `keep ${job} for ${key}`
+          : `accept ${job} for ${key}`,
     ),
     stripped: [],
   }
@@ -256,13 +277,43 @@ const STATE_WHY: Record<LedgerRequest['state'], string> = {
 
 function setState(
   request: LedgerRequest,
-  state: LedgerRequest['state'],
+  { state, from }: Extract<Intent, { kind: 'state' }>,
 ): Change | Refused {
   if (request.state === state) return no('no_change')
+  if (from !== undefined && request.state !== from) return no('moved_on')
   const next = { ...request, state }
   return {
     request: { ...next, items: settle(next, request.items) },
     why: STATE_WHY[state],
+    stripped: [],
+  }
+}
+
+/** A note keeps one line, like a why */
+const NOTE_MAX = 200
+
+function decline(
+  request: LedgerRequest,
+  { revision, note }: Extract<Intent, { kind: 'decline' }>,
+): Change | Refused {
+  const proposal = request.close_proposal
+  if (
+    !proposal ||
+    proposal.outcome !== 'pending' ||
+    proposal.revision !== revision
+  )
+    return no('proposal_gone')
+  const line = note?.replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX)
+  return {
+    request: {
+      ...request,
+      close_proposal: {
+        ...proposal,
+        outcome: 'declined',
+        ...(line ? { note: line } : {}),
+      },
+    },
+    why: 'kept open',
     stripped: [],
   }
 }
@@ -282,7 +333,9 @@ export function project(
     case 'move':
       return move(request, intent)
     case 'state':
-      return setState(request, intent.state)
+      return setState(request, intent)
+    case 'decline':
+      return decline(request, intent)
   }
 }
 
@@ -313,6 +366,16 @@ export function apply(
       revision: request.revision,
       why: change.why,
       items: next.items.map(written),
+      ...(intent.kind === 'decline'
+        ? {
+            close_proposal: {
+              outcome: 'declined' as const,
+              ...(next.close_proposal?.note
+                ? { note: next.close_proposal.note }
+                : {}),
+            },
+          }
+        : {}),
     },
     stripped: change.stripped,
   }
@@ -320,12 +383,12 @@ export function apply(
 
 /** What the page shows while writes are still out: the intents in order
  * over the last read. One that no longer applies is passed over - its own
- * write will say so. A change of state is not shown before the server has
- * it. */
+ * write will say so. A change of state, or a decline, is not shown before
+ * the server has it. */
 export function fold(request: LedgerRequest, intents: Intent[]): LedgerRequest {
   let view = request
   for (const intent of intents) {
-    if (intent.kind === 'state') continue
+    if (intent.kind === 'state' || intent.kind === 'decline') continue
     const change = project(intent, view)
     if (!isRefused(change)) view = change.request
   }

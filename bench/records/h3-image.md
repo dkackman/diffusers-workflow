@@ -285,3 +285,128 @@ re-measure both.
 
 GPU time for the whole probe was about 57 minutes, 35 of which were the one-time
 download and quantize, plus about 8 minutes for the chain rerun.
+
+## mini-ai (mps)
+
+Stage A of #1680 (#1729). Host: mini-ai, Apple M5 Pro, 64 GB unified memory, torch
+2.14.1, diffusers 0.44.0.dev0, `trust_workflows: false`, workspace `bench`.
+
+**Workflows.**
+- `bench/workflows/h3-image-mps-t2i.json` runs in two steps from the pre-quantized
+  int8 folders under `bench/assets/h3-prequantized-int8/`:
+  - `encode` loads only the text encoder, then is released;
+  - `generate` loads the transformer, vae, scheduler and image_processor.
+- `bench/workflows/h3-image-mps-edit3.json` has the same split, with three `asset:`
+  references (`cast/estela.jpg`, `cast/aurelio.jpg`, `bench/runner.png`), all of which
+  resolve on mini-ai.
+- Both validate clean on mini-ai.
+- The shipped `templates/minimax-h3-image/text-to-image` is still refused there at
+  `host_ram_gb`: it declares 64 GB, 70 GB with the gate's margin, on a 64 GB host.
+
+### Arms
+
+| Arm | Job | Result |
+|---|---|---|
+| t2i 2048x2048, cold, seed 1317 | `872ea59cbdcb` | failed (#1744): 0 of 6 denoise steps; cancel requested at ~21 min and never honoured; still `running` at ~2 h 00 min (15:22 UTC) |
+| t2i 2048x2048, warm | none | skipped: time stop (cold arm past 20 min) |
+| edit, 3 references | none | skipped: time stop |
+| t2i near 16:9 | none | skipped: time stop |
+| t2i 2048x2048, seed 1317, after #1744's fix | `b99e189e1059` | **succeeded**, 3.2 min wall (190.7 s), load not cached (see *After #1744* below) |
+
+### Cold t2i (`872ea59cbdcb`)
+
+Run `BenchH3ImageMpsT2I/20261126-132219-cf75af0a`. Estimate `unknown` (no mps history),
+no downloads.
+
+| Phase | Job time | MPS allocated | Host available |
+|---|---|---|---|
+| before the job (cache released) | - | - | 58.4 GB (RSS 862 MB) |
+| `encode` load (text encoder, int8 folder) | +0.3 to +13.8 s | 26,569 MB | 25.5 GB |
+| `encode` run (before_encode, text_encoder) | +13.8 to +16.9 s | - | - |
+| `encode` released | +16.9 s | 0.5 MB | 38.97 GB |
+| `generate` load (transformer int8, vae, scheduler) | +16.9 to +32.8 s | 34,249 MB (reserved 34,946) | 25.0 GB |
+| `generate` denoise | +32.9 s to the cancel | - | - |
+
+- **Memory.**
+  - Worker RSS was 1,593 MB after the generate load. Peak RSS was 3,167 MB on the
+    worker and 606 MB on the job.
+  - The job's committed peak came back null.
+  - In denoise: swap 84 MB of 1 GB, 181 pageouts, memory pressure normal (86% free).
+  - **The memory plan holds.** The released encode step frees its 26.6 GB before the
+    transformer loads, and the two never sit resident together.
+- **Speed: it fails.** Denoise never finished its first of 6 steps.
+  - The worker sat at ~500% CPU.
+  - A `sample` of it had `at::native::_int_mm_out_cpu` as the hot frame.
+  - **Cause (#1744):** the transformer folder was saved on lem with
+    `use_quantized_matmul: true`. A folder's own config never passes through dw's mps
+    adaptation, so every int8 linear runs `torch._int_mm` on the CPU.
+  - The text-encoder folder, saved with `use_quantized_matmul: false`, ran its step in
+    ~3 s.
+- **The cancel was never honoured.**
+  - Requested at about +21 min and again at ~2 h. At 2026-11-26 15:22 UTC (job time
+    ~2 h 00 min) `get_job` still reads `status: running`, `cancel_requested: true`,
+    `denoise_step: null`, `finished_at: null`; the events after +32.9 s are only
+    `phase_stall` warnings. Cancel waits for a denoise-step boundary, and the first step
+    never ends (#1744).
+  - The job has no final status. It ends only when the worker is stopped.
+  - #1746 (on `develop` since `72f7ff94`) terminates a worker whose cancel no step
+    boundary honours, but mini-ai runs a `dw.serve` started 2026-11-25 23:37, before
+    that fix.
+  - **It blocks deploys.** `scripts/deploy.sh` refuses to restart while a job is
+    running, so mini-ai's checkout is at `f48a6071` and its server is older. That is why
+    #1739's save fix isn't live there yet, and why `bench/h3-image-mps-t2i` and
+    `bench/h3-image-mps-edit3` aren't saved: `save_workflow` into `bench` still refuses
+    the asset-folder path (retried 15:20 UTC).
+
+### Look
+
+There is no still, so nothing was compared against lem's baseline `3eec967fe939`.
+
+### Deviations (mini-ai)
+
+- **Runs used `inline_workflow`** from this branch, not a saved `bench/h3-image-mps-t2i`:
+  `save_workflow` refuses the bench asset-folder path that validate and run accept
+  (#1739). The fix is on `develop`, but mini-ai's server predates it (see *The cancel*),
+  so both files are saved once mini-ai restarts.
+- **The edit arm's third reference** is `bench/runner.png`. lem's
+  `parhelion/kf-open.png` isn't on mini-ai.
+- **The edit file is untested**: its arm was skipped. It will hit #1744 the same way.
+
+mini-ai time used: about 30 minutes, all of it on the cold arm. The probe can be rerun
+as written once #1744 lands.
+
+### After #1744 (`b99e189e1059`)
+
+#1744's tester reran the cold arm's own workflow (realized from `872ea59cbdcb`, inline,
+workspace `bench`) on mini-ai at develop `11bff16d`, after the fix and a server
+restart. It is the same t2i arm: 2048x2048, seed 1317, the same two int8 folders. Run
+`BenchH3ImageMpsT2I/20261126-161622-d2927bc4`. Recorded here for #1730 (stage B) from
+`get_job` and `get_job_events`.
+
+| Step | Load | Run | Notes |
+|---|---|---|---|
+| `encode` | 12.0 s (not cached) | 2.5 s | text encoder saved with quantized matmul off: no warning |
+| `generate` | 92.2 s (not cached) | denoise 77.9 s (6 passes: first 14.6 s, then 12.7 s each), decode 4.0 s | "Turned off 'use_quantized_matmul' on 350 layers of transformer" (`device_adjusted`) |
+| job | | 190.7 s wall (3.2 min) | one 2048x2048 PNG under `final` |
+
+- **Memory.**
+  - MPS allocated: 26,569 MB in `encode`, 0.5 MB after its release, then 34,249 MB in
+    `generate` (34,254 MB in denoise, reserved 38,026 MB).
+  - **Host peak: about 60 GB RSS, during the `generate` load.** The worker's lifetime
+    peak RSS rose from 19,527 MB to 59,929 MB, then fell back to about 525 MB resident.
+    The job peak field read 40,402 MB. That is only the growth above the 19,527 MB mark
+    an earlier job left in the worker (#1754), not the job's peak (corrected by #1753).
+  - Host available was lowest at 20.5 GB, during `generate` (of 64 GB). The committed
+    peak came back null again. Swap was not read on this run.
+- **Rerun `608885eca475`** (#1680's final check, develop `3c0fb9ab`, 194.1 s, a fresh
+  worker): job peak RSS 59,736.5 MB, worker peak 60,197.2 MB, host available
+  19,981.9 MB at the end of the `generate` load (110.1 s). It agrees with `b99e`'s
+  worker peak within 0.4%.
+- **Look.** #1744's tester judged the still clean and coherent: the keeper in a wool coat
+  on the lighthouse gallery, a storm over a grey sea, no dequantization artifacts. It was
+  not compared side by side with lem's `3eec967fe939`.
+- **Not measured on mps:** a warm rerun, the edit with references (so no reference count
+  is timed there), and the 16:9 size.
+- **Against lem:** lem's warm 2048x2048 is priced at 2.3 min, cold quantize 38 min at a
+  117 GB peak. mini-ai runs the same still in 3.2 min from the folders, load included, and
+  never quantizes.

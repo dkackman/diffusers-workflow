@@ -15,6 +15,8 @@ engine; "Not in scope" lists its refusals.
 
 ## 1. Read the script and the server
 
+This skill is written for dw `0.23.0-alpha.4`; `get_server_info`'s `plugin` says whether that is current.
+
 `get_server_info` for device and workspace, as every dw skill starts.
 Read the script as prose and dialogue; this skill does not parse screenplay
 formats.
@@ -30,7 +32,8 @@ Fill in this shape before writing any prompt:
 
 - **Cast**: per character, a voice description, sex, and the reference
   asset (`asset:cast/<name>`; step 3).
-- **Locations**: each place a shot happens, named once and reused.
+- **Locations**: each place a shot happens, named once and reused,
+  with its place card (step 3).
 - **Per shot**: the above, plus `opening_state` (what is on screen, who
   stands where, what is held, at frame one) and `ending_state` (the same at
   the last frame). A shot's `opening_state` is the `ending_state` of its
@@ -67,15 +70,17 @@ Read `dw:series-episodes` step 0 before drawing anything: every character
 appearing in more than one shot gets a portrait (and voice clip, if they
 speak) drawn once and `keep_output`'d as `asset:cast/<name>`, referenced
 from every later shot with `from_file`, never `from_previous_result`. A
-script with one continuous scene and no recurring cast can skip this and
-let the family template draw its own portrait. This is the step that goes
-missing silently - nothing validates "the same character looks the same"
-across separately generated shots, so it has to be deliberate.
+one-scene script with no recurring cast can skip this. Nothing validates that a
+character looks the same across separate shots, so do it deliberately.
 
 Framing guidance, not a measured rule (story-forge's lesson 5, unprobed
-on dw: `docs/proposals/audits/2026-11-story-forge-lessons.md`): a face
-small in a wide shot drifts most, so frame a recurring character large,
-and if the piece needs wides, keep a wide master too.
+on dw): a face
+small in a wide shot drifts most, so frame a recurring character large.
+
+Cast each recurring set too: a place card, a still of the set without the cast (its audience
+stays) kept
+as `asset:places/<set>` and passed after the people (PRELIMINARY, #1581):
+`minimax-h3/references/cuts.md`, *A place card holds the set*.
 
 Pass shot prompts as `prompt:<project>/shot-NN` references, not text;
 they resolve in nested arguments.
@@ -84,14 +89,14 @@ they resolve in nested arguments.
 
 Silent action or establishing shots go through a `dw:ltx-2.5` template
 (`templates/ltx2/text-to-video`, `templates/ltx2/image-to-video`, or a
-chained one for a longer take). Anything with dialogue, a held voice, or a
+chained one for a longer take); one with no people in a carded set can
+take `dialogue-short` with the card alone (same section). Anything with dialogue, a held voice, or a
 scored montage goes through `dw:minimax-h3`'s `templates/minimax/dialogue-short`
 or `templates/minimax/music-video`, prompted with `h3-prompt-writing`'s
 structure (`subject_definitions`, `retention_analysis`,
 `detailed_description`, `overall_soundscape`, `non_diegetic_music`) rather
 than the raw script line, checking `list_prompts` first for a working
-example from the library that already uses these structures rather than
-drafting one from nothing. A shot that calls for generating several
+example. A shot that calls for generating several
 candidates and keeping the sharpest one deterministically, with no agent
 judgment call at run time, goes through `templates/best-of-n-to-video`
 instead of a single draw. Read the chosen family's own skill before writing
@@ -107,9 +112,8 @@ For H3 shots, `dw:minimax-h3`'s quality-and-speed reference (*Ramp*) has the dra
 `validate_workflow` against the chosen template with the assembled `shots`
 argument, read `plan.estimate` and `plan.downloads_required`, and state the
 cost before calling `run_workflow`. Only pass `acknowledged_cost` once a
-human (or an explicit pre-authorization) has signed off - this is a real
-gate, not a formality, and skipping it here is the one thing this skill
-must not do even when running unattended.
+human (or an explicit pre-authorization) has signed off - a real gate,
+which holds even when running unattended.
 
 Render in source order, not story order: a `lead_in`'s target first, and a
 re-roll quotes every shot taken off it (`references/joins.md`).
@@ -125,8 +129,7 @@ Wait with `wait_for_job`, asking for the plan's estimate plus a margin as
 a `still_running` reply means call again. If the call dies client-side ("timed out") first, call again with `timeout_seconds` 60 and loop; a running job lists `finished_steps`. After the job completes, read `get_job_events` / `get_gallery_metadata` for
 the warnings the engine already emits (`audio_no_headroom`, `audio_clipped`,
 an elision diagnostic) and `rerun_job(new_seed=True)` a shot that reads
-wrong - not by inventing a new heuristic, by reading what is already
-surfaced. On an H3 shot with dialogue a new seed also redraws the voice: in
+wrong, reading what the engine already surfaces. On an H3 shot with dialogue a new seed also redraws the voice: in
 a lem probe (#610) three seeds of one line gave a different speaker each
 time without an audio reference, and only a narrower spread with one
 (`voice` / `voice-timbre-reference`). So when the voice is right and the
@@ -146,21 +149,23 @@ joined by `templates/assemble-and-score`). Never splice a re-rolled segment
 in with `concat_videos`: that join is recorded `hard_cut`, so
 `seam_frame_jump` stops checking it. A seam re-roll counts against the
 shot's budget below.
+Run `analyze_held_frames` on every take (see `minimax-h3`).
 Before the keep, run the beat review in `references/beat-review.md` on
 the shot's `get_output_frames` frames. Before a revision pass,
 `get_request` for the user's notes.
 Fix a shot in the order and within the caps of `references/fix-ladder.md`: three failed attempts, then ask.
 Face drift (`templates/face-drift-check`): see `references/fix-ladder.md`.
 For H3, lint the prompt first: `minimax-h3/references/prompt-lint.md`.
-Each shot's files are sorted by `subfolder`: `final` for the deliverable,
-`intermediate` for test frames (the manifest says which).
+Shot files sort by `subfolder`: `final` is the deliverable, `intermediate`
+test frames.
 
 ## 6. Cut, score, deliver
 
-Once every shot exists, hand off to `templates/assemble-and-score` (or the
-`dw:series-episodes` five-beat procedure, if this script is one episode of
-a series) for the recut/bed/match_levels/normalize/pair pass. That skill
-owns this step; do not re-derive it.
+Once every shot exists, hand off to `templates/assemble-and-score` (or
+`dw:series-episodes`' five-beat procedure for an episode of a series) for
+the recut/bed/match_levels/normalize/pair pass; don't re-derive it. To
+grade in the same job: `long-form/references/run-and-repair.md`, *Finish
+the cut in one job*.
 
 The shots, narration, score or cues, stills and references are ingredients
 the assembly consumes: a workflow you write or copy for one sets
@@ -191,11 +196,9 @@ directory (per its `next`).
 
 ## Sources
 
-This skill adds no new mechanism - it is the decision tree over
-what exists: `dw:minimax-h3` and `dw:ltx-2.5` (the family template
-pickers), `h3-prompt-writing` and the family prompt-writing conventions
-(the structured-prompt skills), `dw:series-episodes` (cast consistency and
-the recut/bed/match_levels/normalize/pair pass), `plan.estimate` and
+It adds no new mechanism to what exists: `dw:minimax-h3`, `dw:ltx-2.5`,
+`h3-prompt-writing` and the family prompt conventions,
+`dw:series-episodes` (cast consistency and the
+recut/bed/match_levels/normalize/pair pass), `plan.estimate` and
 `acknowledged_cost` (the cost gate), and the warning kinds `dw/result.py`
-and `dw/elision.py` already emit (`audio_no_headroom`, `audio_clipped`, an
-elision diagnostic).
+and `dw/elision.py` emit.

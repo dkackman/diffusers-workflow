@@ -2,15 +2,21 @@ import { expect, it } from 'vitest'
 import {
   activeJob,
   bandsOf,
+  blockedLine,
+  CHIP,
+  failedLine,
   figureOf,
+  nextTake,
   opensByDefault,
   planState,
   resultMark,
+  revisedLine,
+  shownTake,
   takesLine,
   takesOf,
   toneOf,
 } from './itemState'
-import { attempt, doneItem, item, request } from './fixtures'
+import { attempt, doneItem, item, request, revisedItem } from './fixtures'
 import type { LedgerItem } from '../types'
 
 const stateOf = (req: ReturnType<typeof request>, key: string) => {
@@ -202,7 +208,7 @@ it('says how many takes a done item has, and that none worked for a failed one',
   expect(plan.items.map(takesLine)).toEqual([
     null,
     '3 takes',
-    '2 attempts, none succeeded',
+    '2 takes, none succeeded',
     null,
   ])
 })
@@ -227,7 +233,7 @@ it('gives the estimate before a run, minutes so far during, minutes spent after'
     ]),
   )
   expect(plan.items.map(figureOf)).toEqual([
-    'est. ~6 min',
+    'est. about 6 min',
     '',
     '2 min so far',
     '6.3 min',
@@ -264,9 +270,9 @@ it("exposes each live row's review hold, and the held rows, as the server says",
   })
   const plan = planState(
     request([
-      item('a', { review: hold('holding') }),
+      item('a', { ready: true, review: hold('holding') }),
       item('b'),
-      item('c', { review: hold('due') }),
+      item('c', { ready: true, review: hold('due') }),
       item('d', { dropped: true, status: 'dropped', review: hold('holding') }),
     ]),
   )
@@ -277,4 +283,248 @@ it("exposes each live row's review hold, and the held rows, as the server says",
     null,
   ])
   expect(plan.held.map((s) => s.item.key)).toEqual(['a', 'c'])
+  expect(plan.held.every((s) => s.needs.includes('held'))).toBe(true)
+})
+
+it('shows a revised item as its own display with the revised chip, and its dependents keep waiting', () => {
+  const revised = doneItem('cast', {
+    status: 'revised',
+    revised_because: ['workflow'],
+  })
+  const plan = planState(
+    request([revised, item('shot', { depends_on: ['cast'] })]),
+  )
+  expect(plan.items.map((s) => s.display)).toEqual(['revised', 'waiting'])
+  expect(CHIP.revised).toEqual({ word: 'revised', tone: 'ready' })
+})
+
+it('a revised item runs again from its row, and its dependents wait', () => {
+  const req = request([
+    revisedItem('a'),
+    item('b', { depends_on: ['a'], workflow: 'shot' }),
+  ])
+  const plan = planState(req)
+  const [a, b] = plan.items
+  expect(a.display).toBe('revised')
+  expect(a.runnable).toBe(true)
+  expect(a.runsNow).toBe(true)
+  expect(a.canRetake).toBe(false)
+  expect(a.needs).toEqual(['revised'])
+  // the dependency stays "done": a revised one is not done
+  expect(b.display).toBe('waiting')
+  expect(b.blockers.map((dep) => dep.key)).toEqual(['a'])
+  expect(plan.toRun).toBe(1)
+  expect(plan.needs.revised).toBe(1)
+})
+
+it('a revised item with a take out shows that take, and is not offered again', () => {
+  const out = revisedItem('a', {
+    attempts: [attempt('job-a'), attempt('job-2', 'queued')],
+  })
+  const state = planState(request([out])).items[0]
+  expect(state.display).toBe('queued')
+  expect(state.runsNow).toBe(false)
+  expect(state.needs).toEqual([])
+  const running = revisedItem('a', {
+    attempts: [attempt('job-a'), attempt('job-2', 'running')],
+  })
+  expect(planState(request([running])).items[0].display).toBe('running')
+})
+
+it('a revised item waits to run on a dependency that is not done, and not at all when closed', () => {
+  const req = request([item('a'), revisedItem('b', { depends_on: ['a'] })])
+  expect(planState(req).items[1].runnable).toBe(false)
+  expect(planState(req).toRun).toBe(0)
+  const closed = request([revisedItem('a')], { state: 'done' })
+  expect(planState(closed).items[0].runnable).toBe(false)
+  expect(planState(closed).items[0].needs).toEqual([])
+})
+
+it('says why a revised item was revised, in words, against the take it shows', () => {
+  const a = revisedItem('a')
+  expect(shownTake(a)?.n).toBe(1)
+  expect(revisedLine(a, shownTake(a))).toBe(
+    'The prompt board-01 changed since take 1.',
+  )
+  const both = revisedItem('a', {
+    revised_because: ['arguments', 'prompt:board-01', 'workflow'],
+  })
+  expect(revisedLine(both, shownTake(both))).toBe(
+    'Its arguments, the prompt board-01 and its workflow changed since take 1.',
+  )
+  expect(revisedLine(revisedItem('a', { revised_because: [] }), null)).toBe(
+    'Its plan changed since its result was made.',
+  )
+  expect(revisedLine(doneItem('a'), null)).toBeNull()
+  expect(nextTake(a)).toBe(2)
+})
+
+it('a failed item waiting on a revised one is not counted', () => {
+  const plan = planState(
+    request([
+      revisedItem('cast'),
+      item('shot', {
+        status: 'failed',
+        depends_on: ['cast'],
+        attempts: [attempt('j', 'failed')],
+      }),
+    ]),
+  )
+  expect(plan.items[1].display).toBe('failed')
+  expect(plan.items[1].runnable).toBe(false)
+  expect(plan.items[1].needs).toEqual([])
+  expect(plan.needs.failed).toBe(0)
+})
+
+it('a held ready item counts as held, not ready', () => {
+  const review = {
+    until: '2026-11-21T12:00:00+00:00',
+    state: 'holding' as const,
+    seconds_left: 30,
+  }
+  const plan = planState(
+    request([
+      item('a', { ready: true, review }),
+      item('b', { ready: true }),
+      revisedItem('c', { review }),
+    ]),
+  )
+  expect(plan.items.map((s) => s.needs)).toEqual([
+    ['held'],
+    ['ready'],
+    ['held'],
+  ])
+  expect(plan.needs).toMatchObject({ held: 2, ready: 1, revised: 0 })
+})
+
+it('a revised row opens by default', () => {
+  const plan = planState(request([revisedItem('a'), doneItem('b')]))
+  expect(plan.items.map((s) => opensByDefault(s, false))).toEqual([true, false])
+})
+
+it('a failed row says what it waits on', () => {
+  const failed = (key: string, over: Partial<LedgerItem> = {}) =>
+    item(key, {
+      status: 'failed',
+      attempts: [attempt(`j${key}`, 'failed')],
+      ...over,
+    })
+  const plan = planState(
+    request([
+      failed('plate', { title: 'Background plate' }),
+      item('cast', { title: 'Cast sheet' }),
+      failed('comp', { title: 'Composite', depends_on: ['plate'] }),
+      failed('both', { depends_on: ['plate', 'cast'] }),
+      item('gone', { title: 'Old plate', dropped: true, status: 'dropped' }),
+      failed('orphan', { depends_on: ['gone'] }),
+    ]),
+  )
+  expect(plan.items.map((s) => blockedLine(s))).toEqual([
+    null,
+    null,
+    'Failed. It can run again once Background plate is done.',
+    'Failed. It can run again once Background plate and Cast sheet are done.',
+    null,
+    // a dependency that can never be done says so
+    'Failed. It can run again once Old plate (dropped) is done.',
+  ])
+})
+
+it('a closed request promises no run, and neither does a row with no workflow', () => {
+  const plan = planState(
+    request(
+      [
+        item('plate', { title: 'Plate', status: 'failed' }),
+        item('comp', {
+          status: 'failed',
+          attempts: [attempt('j', 'failed')],
+          depends_on: ['plate'],
+        }),
+        item('bare', {
+          status: 'failed',
+          workflow: null,
+          attempts: [attempt('k', 'failed')],
+          depends_on: ['plate'],
+        }),
+      ],
+      { state: 'abandoned' },
+    ),
+  )
+  const comp = plan.items[1]
+  expect(blockedLine(comp, false)).toBeNull()
+  expect(blockedLine(plan.items[2])).toBeNull()
+  // the same row on an open request keeps the plan's copy
+  expect(blockedLine(comp)).toMatch(/^Failed\. It can run again once/)
+})
+
+it('takes, not attempts, in the takes line', () => {
+  const plan = planState(
+    request([
+      item('one', { status: 'failed', attempts: [attempt('x', 'failed')] }),
+      item('two', {
+        status: 'failed',
+        attempts: [attempt('x', 'cancelled'), attempt('y', 'cancelled')],
+      }),
+    ]),
+  )
+  expect(plan.items.map(takesLine)).toEqual([
+    '1 take, none succeeded',
+    '2 takes, none succeeded',
+  ])
+})
+
+it("the newest failed take's reason is the row's line", () => {
+  const row = item('a', {
+    status: 'failed',
+    attempts: [
+      attempt('j1', 'failed', { reason: 'old: out of memory' }),
+      attempt('j2', 'failed', { reason: 'CUDA out of memory' }),
+      attempt('j3', 'failed'),
+    ],
+  })
+  expect(failedLine(row)).toBe('Take 2 failed: CUDA out of memory')
+})
+
+it('a cancelled take says cancelled', () => {
+  const row = item('a', {
+    status: 'failed',
+    attempts: [attempt('j1', 'cancelled', { reason: 'server restart: boot' })],
+  })
+  expect(failedLine(row)).toBe('Take 1 was cancelled: server restart: boot')
+})
+
+it('a failed take with no reason shows no reason line', () => {
+  const row = item('a', {
+    status: 'failed',
+    attempts: [attempt('j1', 'failed')],
+  })
+  expect(failedLine(row)).toBeNull()
+})
+
+it('does not count as held an item that would not yet ask anything of the person', () => {
+  const review = {
+    until: '2026-11-21T12:00:00+00:00',
+    state: 'holding' as const,
+    seconds_left: 30,
+  }
+  const plan = planState(
+    request([
+      item('a', { ready: true, review }),
+      item('waits', { depends_on: ['a'], review }),
+      doneItem('retaking', {
+        status: 'revised',
+        review,
+        attempts: [attempt('j1'), attempt('j2', 'running')],
+      }),
+    ]),
+  )
+  expect(plan.held.map((s) => s.item.key)).toEqual(['a'])
+  expect(plan.needs.held).toBe(plan.held.length)
+})
+
+it('reads an empty workflow name as none, as the server does', () => {
+  const [row] = planState(
+    request([item('a', { ready: true, workflow: '' })]),
+  ).items
+  expect(row.noWorkflow).toBe(true)
 })

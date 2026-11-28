@@ -12,7 +12,8 @@ describes the run and not an approximation of it. Nothing here knows a
 model: every minute comes from a `cost` block and every repo name from a
 `from_pretrained_arguments`.
 
-What a `cost` block itself prices the run at, own and per composed child, is
+What a `cost` block itself prices the run at, own and per composed child, and
+how this box's observed history reads as an estimate, are
 `dw/plan_pricing.py`; `estimate` here sets this box's history against it.
 
 A step's denoising passes are counted by `dw/step_passes.py`: a pipeline
@@ -30,29 +31,34 @@ import os
 from .cost_scaling import (
     CATALOG,
     DERIVED,
-    INHERITED,
     OBSERVED,
     OTHER_DEVICE,
     UNKNOWN,
     _driver_scaling,
     fixed_share,
     _entry_cost_field_shifted,
+    _declared_drivers,
     words_check_term,
-    observed_render_scaling,
     _chain_blocks,
     _chain_retries,
 )
 from .elision import elide_definition
 from . import references
-from .plan_downloads import _sub_workflow_paths, downloads_required
+from .plan_downloads import _composing_steps, _sub_workflow_paths, downloads_required
 from .plan_pricing import (
-    _child_catalog_price,
-    _child_observed,
+    with_first_at_shape,
+    _add_children,
     _ChildTotals,
+    _IncludedSteps,
     _own_price,
-    _read_child,
-    _unresolved_list_note,
+    task_rate_price,
+    undeclared_task_commands,
     list_entries,
+    _frames_rescaled,
+    _observed,
+    _shown_minutes,
+    _unique,
+    _with_worst_case,
 )
 from .presets import effective_variables
 from .presets import selectors as preset_selectors
@@ -91,6 +97,36 @@ CONSTRAINT_DOCUMENTATION_KEYS = ("reason",)
 PLACEMENT_RESULT_KEYS = ("file_base_name", "role", "subfolder")
 
 
+def _work_fingerprint(
+    candidate, expanded, definition, annotations, base_dir, prompt_dir
+):
+    """The plan's fingerprint: the work includes the text a stored prompt
+    holds now, not only its name - so it is taken over the expansion with
+    each 'prompt:' inlined, as realization inlines it into the record, and
+    each composed child's own work digest."""
+    work, _ = realize_workflow(
+        expanded,
+        None,
+        seed=0,
+        base_dir=base_dir,
+        prompt_dir=prompt_dir,
+        output_root=candidate.output_dir,
+        workflow_dir=candidate.workflow_dir,
+        pin_outputs=False,
+    )
+    return fingerprint(
+        work,
+        definition,
+        {
+            **annotations,
+            "sub_workflows": {
+                path: child_work_digest(path, base_dir, candidate.workflow_dir)
+                for path in annotations.get("sub_workflows") or {}
+            },
+        },
+    )
+
+
 def build_plan(
     candidate,
     arguments,
@@ -102,6 +138,7 @@ def build_plan(
     cache_probe=None,
     observed=None,
     observed_for_child=None,
+    seen_shapes=None,
 ):
     """What a run of `candidate` with `arguments` will execute and cost.
 
@@ -133,6 +170,12 @@ def build_plan(
             actually passes rather than always the child's stored defaults
             (#341). None on a caller that cannot resolve a child's catalog
             name to look history up by.
+        seen_shapes: A callable taking a `first_at_shape.keys` list and
+            answering the shapes this card has already run this workflow at
+            (#1615), as the set of tuples `dw/plan_pricing.py`'s
+            `run_shapes` builds for those keys; the estimate adds the term for
+            each of the run's shapes not in it. None (no history to judge
+            by) adds no term.
     """
     definition = candidate.workflow_definition
     base_dir = (
@@ -140,6 +183,12 @@ def build_plan(
         if candidate.file_spec
         else None
     )
+    # The expansion validation took, which folds and expands exactly as
+    # the run does (Workflow._fold, Workflow._expand) - and resolves each
+    # 'preference:' step, so it comes before the realization that digests
+    # what they resolved to
+    expanded = candidate.expanded_definition(arguments)
+    nested = _Nested(candidate, arguments, device, observed_for_child)
     realized, annotations = realize_workflow(
         definition,
         candidate.folded_variables(arguments),
@@ -149,10 +198,8 @@ def build_plan(
         output_root=candidate.output_dir,
         workflow_dir=candidate.workflow_dir,
         pin_outputs=False,
+        preference_targets=candidate.preference_targets(),
     )
-    # The expansion validation took, which folds and expands exactly as
-    # the run does (Workflow._fold, Workflow._expand)
-    expanded = candidate.expanded_definition(arguments)
     # The plan is what the run does, and a run does not execute a step
     # nothing reads (dw/elision.py, #122) - so the step count, the downloads
     # and the fingerprint are all taken after elision, and the acknowledged
@@ -166,51 +213,173 @@ def build_plan(
     )
     step_count = len(expanded.get("steps") or [])
     cache_hits = cached_steps(definition, realized, arguments, cache_probe)
-    # The work includes the text a stored prompt holds now, not only its
-    # name - so the fingerprint is taken over the expansion with each
-    # 'prompt:' inlined, as realization inlines it into the record
-    work, _ = realize_workflow(
-        expanded,
-        None,
-        seed=0,
-        base_dir=base_dir,
-        prompt_dir=prompt_dir,
-        output_root=candidate.output_dir,
-        workflow_dir=candidate.workflow_dir,
-        pin_outputs=False,
-    )
     return {
-        "fingerprint": fingerprint(
-            work,
-            definition,
-            {
-                **annotations,
-                "sub_workflows": {
-                    path: child_work_digest(path, base_dir, candidate.workflow_dir)
-                    for path in annotations.get("sub_workflows") or {}
-                },
-            },
+        "fingerprint": _work_fingerprint(
+            candidate, expanded, definition, annotations, base_dir, prompt_dir
         ),
         "steps": step_count,
         "elided_steps": elided,
+        # One line per 'preference:' step: what it resolved to and what it
+        # skipped (dw/preferences.py) - a composed child's own included, at
+        # the tier that came down the chain (#1721)
+        **(
+            {"preferences": lines}
+            if (lines := candidate.preference_lines() + nested.preference_lines())
+            else {}
+        ),
         "list_entries": entries,
         "cached_steps": cache_hits,
         "downloads_required": downloads_required(
             expanded, base_dir, candidate.workflow_dir, cache_dir, lookup_sizes
         ),
-        "estimate": _checked_estimate(
-            candidate,
-            arguments,
-            definition,
+        "estimate": _hybrid_unpriced(
             expanded,
-            entries,
-            device,
-            base_dir,
-            measured_entries=measured_entries,
-            observed=observed,
-            cached_steps=cache_hits,
-            total_steps=step_count,
-            observed_for_child=observed_for_child,
+            # The first pass at each unseen shape lands after the floor (#1615)
+            with_first_at_shape(
+                _checked_estimate(
+                    candidate,
+                    arguments,
+                    definition,
+                    expanded,
+                    entries,
+                    device,
+                    base_dir,
+                    measured_entries=measured_entries,
+                    observed=observed,
+                    cached_steps=cache_hits,
+                    total_steps=step_count,
+                    observed_for_child=observed_for_child,
+                    price_child=nested.price,
+                ),
+                definition,
+                arguments,
+                device,
+                seen_shapes,
+            ),
+        ),
+    }
+
+
+# How deep the plan follows a composition into its children's children; a
+# cycle is validation's to refuse, this only bounds the walk
+_MAX_NESTING = 8
+
+
+class _Nested:
+    """The children `workflow`'s expansion for `arguments` composes, each
+    opened at the tier that expansion hands down (Workflow.composed_child) -
+    so the plan reads a 'preference:' step one level down or more the way
+    the run resolves it: its line, and a price for a child with no figure of
+    its own (#1721). Each child is opened once per plan."""
+
+    def __init__(self, workflow, arguments, device, observed_for_child, depth=0):
+        self.workflow = workflow
+        self.arguments = arguments
+        self.device = device
+        self.observed_for_child = observed_for_child
+        self.depth = depth
+        self._opened = {}
+
+    def _child(self, path, step_arguments):
+        """(child, its expansion, its _Nested) or None when it cannot be
+        opened or expanded - what the other readers already report."""
+        if self.depth >= _MAX_NESTING:
+            return None
+        key = (path, json.dumps(step_arguments or {}, sort_keys=True, default=repr))
+        if key not in self._opened:
+            try:
+                child = self.workflow.composed_child(path, self.arguments)
+                child_arguments = step_arguments or None
+                child_expanded = child.expanded_definition(child_arguments)
+                self._opened[key] = (
+                    child,
+                    child_expanded,
+                    _Nested(
+                        child,
+                        child_arguments,
+                        self.device,
+                        self.observed_for_child,
+                        self.depth + 1,
+                    ),
+                )
+            except Exception as e:
+                logger.debug(f"Composed child {path} not opened for the plan: {e}")
+                self._opened[key] = None
+        return self._opened[key]
+
+    def preference_lines(self):
+        """Each composed child's preference lines, nested ones included,
+        each named by the child path it was resolved in."""
+        lines = []
+        for path, step_arguments in _sub_workflow_paths(
+            self.workflow.expanded_definition(self.arguments)
+        ):
+            opened = self._child(path, step_arguments)
+            if opened is None:
+                continue
+            child, _, nested = opened
+            for line in child.preference_lines() + nested.preference_lines():
+                lines.append(f"in {path}: {line}")
+        return list(dict.fromkeys(lines))
+
+    def price(self, path, step_arguments):
+        """The estimate of one composed child from what it composes, or None."""
+        opened = self._child(path, step_arguments)
+        if opened is None:
+            return None
+        child, child_expanded, nested = opened
+        definition = child.workflow_definition
+        try:
+            return estimate(
+                definition,
+                child_expanded,
+                list_entries(
+                    definition,
+                    {"variables": child.folded_variables(nested.arguments) or {}},
+                ),
+                self.device,
+                os.path.dirname(os.path.abspath(child.file_spec)),
+                child.workflow_dir,
+                measured_entries=list_entries(
+                    definition, {"variables": effective_variables(definition)}
+                ),
+                observed_for_child=self.observed_for_child,
+                price_child=nested.price,
+            )
+        except Exception as e:
+            logger.debug(f"Composed child {path} not priced: {e}")
+            return None
+
+
+def _hybrid_unpriced(expanded, estimate):
+    """`estimate` with its minutes withdrawn when a step generates under
+    `experimental_hybrid_windows` (#1188, EXPERIMENTAL): its time is windows
+    times steps of forwards plus host transfers, which no template's history
+    or scaling measures, so any figure would be a guess. A real cost model
+    waits on its promotion."""
+    from .pipeline_processors.h3_rules import HYBRID_WINDOWS_INPUT
+
+    hybrid = any(
+        isinstance(step.get("arguments"), dict)
+        and step["arguments"].get(HYBRID_WINDOWS_INPUT) is not None
+        for _, _, step, _, _ in references.iter_steps(
+            expanded.get("steps"), key="pipeline"
+        )
+        if isinstance(step, dict)
+    )
+    if not hybrid or not isinstance(estimate, dict):
+        return estimate
+    unpriced = {
+        key: None for key in estimate if key == "minutes" or key.endswith("_minutes")
+    }
+    return {
+        **estimate,
+        **unpriced,
+        "basis": UNKNOWN,
+        "unpriced_reason": (
+            f"{HYBRID_WINDOWS_INPUT} is experimental: its time is one forward "
+            f"per window per step plus the host-RAM transfers, which no "
+            f"template's history or scaling measures"
         ),
     }
 
@@ -229,6 +398,7 @@ def _checked_estimate(
     cached_steps,
     total_steps,
     observed_for_child,
+    price_child=None,
 ):
     """`estimate` for the run, floored, for a checked chain, at what the
     same chain unchecked quotes plus what checking adds (#1334).
@@ -260,6 +430,7 @@ def _checked_estimate(
             cached_steps=cached_steps,
             total_steps=total_steps,
             observed_for_child=observed_for_child,
+            price_child=price_child,
         )
 
     result = quote(
@@ -316,6 +487,15 @@ def _chain_is_checked(definition, expanded):
     return _chain_retries(definition, variables) > 0 or bool(words_minutes)
 
 
+def _chain_check_variables(chain):
+    """(check, retries): the variable each of a chain block's two is read
+    from, None for one that is not a variable."""
+    return tuple(
+        references.ref_name(references.VARIABLE, chain.get(key))
+        for key in ("check", "retries")
+    )
+
+
 def _unchecked_arguments(definition, arguments):
     """`arguments` with the one chain's `check` off and its `retries` 0, or
     None when the chain's `check` is not a variable an argument can turn
@@ -323,12 +503,10 @@ def _unchecked_arguments(definition, arguments):
     blocks = list(_chain_blocks(definition.get("steps")))
     if len(blocks) != 1:
         return None
-    chain = blocks[0][0]
-    check = references.ref_name(references.VARIABLE, chain.get("check"))
+    check, retries = _chain_check_variables(blocks[0][0])
     if check is None:
         return None
     twin = {**(arguments or {}), check: False}
-    retries = references.ref_name(references.VARIABLE, chain.get("retries"))
     if retries is not None:
         twin[retries] = 0
     return twin
@@ -342,13 +520,13 @@ def _observed_block(
     that raised because history could not be read would cost the caller the
     whole pre-flight.
 
-    A run whose drivers this box has never run (a preset tier, say) has no
-    bucket of its own. Rather than fall to the curated row, which can sit far
-    from this box's speed (#1236), the history of the same run under the
-    default preset is scaled by the ratio the drivers moved by. A tier whose
-    own bucket is too thin to quote alone carries that scaled figure as
-    `baseline`, the one `estimate` tempers it toward in place of the
-    curated row."""
+    A run whose drivers this box has never run (a preset tier, other steps or
+    a bigger canvas) has no bucket of its own. Rather than fall to the curated
+    row, which can sit far from this box's speed (#1236), the history of the
+    same run at the default drivers is scaled by the ratio they moved by
+    (#1795). A run whose own bucket is too thin to quote alone carries that
+    scaled figure as `baseline`, the one `estimate` tempers it toward in place
+    of the curated row."""
     if not callable(observed):
         return observed if isinstance(observed, dict) else None
     try:
@@ -378,23 +556,58 @@ def _thin(block):
     return isinstance(runs, int) and runs < SMALL_N_THRESHOLD
 
 
-def _scaled_observed(observed, arguments, definition, expanded, entries, device=None):
-    """History of the run with the preset selectors left at their defaults,
-    scaled to `arguments`' drivers, or None when there is none or nothing
-    but the selector itself moved.
+def _borrowable_drivers(definition):
+    """The `cost_drivers` whose moved value a history run at the default can
+    stand in for (#1795). Not a variable a chain reads its `check` or
+    `retries` from, whose re-rolls are priced on top, and not a variable naming which child a composing step
+    runs: that is another workflow's cost, priced by resolving it (#1722)."""
+    kept = set()
+    for chain, _ in _chain_blocks(definition.get("steps")):
+        kept.update(_chain_check_variables(chain))
+        if isinstance(chain.get("check"), dict):
+            kept.update(
+                references.ref_name(references.VARIABLE, value)
+                for value in chain["check"].values()
+            )
+    for _, step, *_ in references.iter_steps(definition.get("steps") or []):
+        child = step.get("workflow")
+        if isinstance(child, dict):
+            kept.add(references.ref_name(references.VARIABLE, child.get("path")))
+    return set(_declared_drivers(definition)) - kept
 
-    A driver the preset moved that no rule scales (a tier's weights dtype)
-    keeps the figure, named in `differs`, as the curated path keeps it
-    (#866): the observed default is still far nearer this box's speed than
-    the curated row (#1236)."""
+
+def _scaled_observed(observed, arguments, definition, expanded, entries, device=None):
+    """History of a run near this one, scaled to `arguments`' drivers, or None
+    when there is none or nothing but a selector itself moved.
+
+    The nearest comes first: the same arguments with the preset selectors left
+    at their defaults (#1236), and only when that has no history, with the
+    scalar drivers a default run can stand in for left at theirs too (#1795,
+    `_borrowable_drivers`). A list argument stays, since
+    `_driver_scaling` prices no list's length.
+
+    A moved driver that no rule scales (a tier's weights dtype) keeps the
+    figure, named in `differs`, as the curated path keeps it (#866): the
+    observed default is still far nearer this box's speed than the curated
+    row (#1236, #1795)."""
     selectors = preset_selectors(definition)
-    base_args = {k: v for k, v in arguments.items() if k not in selectors}
-    if len(base_args) == len(arguments):
-        return None
-    block = observed(base_args)
-    if not isinstance(block, dict) or not isinstance(
-        block.get("cold_minutes"), (int, float)
-    ):
+    drivers = _borrowable_drivers(definition)
+    tried = len(arguments)
+    for dropped in (selectors, selectors | drivers):
+        base_args = {
+            k: v
+            for k, v in arguments.items()
+            if k not in dropped or (k not in selectors and isinstance(v, list))
+        }
+        if len(base_args) == tried:
+            continue
+        tried = len(base_args)
+        block = observed(base_args)
+        if isinstance(block, dict) and isinstance(
+            block.get("cold_minutes"), (int, float)
+        ):
+            break
+    else:
         return None
     if block.get("inherited_from"):
         # Another template's history, an approximation of its own (#797)
@@ -404,7 +617,7 @@ def _scaled_observed(observed, arguments, definition, expanded, entries, device=
     if scaling is None:
         return None
     factor, axes, unscaled = scaling
-    # The selector itself moved by construction; what it moved is scaled
+    # A selector itself moved by construction; what it moved is scaled
     differs = [name for name in unscaled if name not in selectors]
     if not axes and not differs:
         return None
@@ -582,10 +795,6 @@ def _cached_minutes(minutes, cached_steps, total_steps):
     return round(minutes * remaining / total_steps, 1)
 
 
-def _unique(names):
-    return list(dict.fromkeys(names))
-
-
 def _rolled_up_estimate(own, totals, device, cached_steps, total_steps):
     """The final estimate from the parent's own price and its children's."""
     minutes = totals.minutes
@@ -684,10 +893,12 @@ def estimate(
     cached_steps=None,
     total_steps=None,
     observed_for_child=None,
+    price_child=None,
 ):
     """Minutes from this box's own history when it has one, else from the
     workflow's own cost block, re-priced for the caller's list, plus each
-    composed child's.
+    composed child's - except a child the row says its minutes already hold
+    (`cost[].includes`, #1773).
 
     `basis` names where the figure came from - the honesty is in the field,
     not in a fabricated number: 'unknown' is no cost block at all (or a
@@ -725,19 +936,30 @@ def estimate(
     own = _own_price(
         definition, expanded, list_entries, device, measured_entries, base_dir
     )
+    if own["minutes"] is None and not definition.get("cost"):
+        # A task-only workflow with no cost block of its own is priced from
+        # its commands' declared rates, probed against its input media - the
+        # own slot only, so this box's history above still wins (#1619)
+        own = task_rate_price(expanded, base_dir) or own
+    baseline = observed.get("baseline") if isinstance(observed, dict) else None
     if measured is not None and _entry_cost_field_shifted(definition, expanded):
         # The history's drivers match on the list's length, not on what each
         # entry renders, so a shot lengthened past anything it covered would
-        # be quoted at the shorter run's minutes (#796)
-        measured = None
+        # be quoted at the shorter run's minutes (#796): rescaled by the
+        # frames its runs rendered when the bucket says, else discarded
+        # (#1696)
+        measured = _with_worst_case(
+            _observed(_frames_rescaled(observed, definition, expanded, device), device),
+            definition,
+            expanded,
+            device,
+        )
+        baseline = _frames_rescaled(baseline, definition, expanded, device)
     if measured is not None:
-        # A thin bucket blends toward this box's default-tier history scaled
-        # to its drivers when there is one, not the curated row (#1236)
+        # A thin bucket blends toward this box's default-drivers history
+        # scaled to its own when there is one, not the curated row (#1236)
         partner = _with_worst_case(
-            _observed(
-                observed.get("baseline") if isinstance(observed, dict) else None,
-                device,
-            ),
+            _observed(baseline, device),
             definition,
             expanded,
             device,
@@ -772,26 +994,24 @@ def estimate(
     partial = own["minutes"] is None and not _only_composes_children(definition)
     unpriced = [definition.get("id", "workflow")] if partial else []
     totals = _ChildTotals(own["minutes"], partial, unpriced)
-    for path, step_arguments in _sub_workflow_paths(expanded):
-        child_definition, child_cost = _read_child(path, base_dir, workflow_dir)
-        child_observed = _child_observed(
-            observed_for_child, path, child_definition, step_arguments, own["minutes"]
-        )
-        child = _observed(child_observed, device)
-        is_observed = child is not None
-        if not is_observed:
-            child = _child_catalog_price(
-                child_definition, child_cost, step_arguments, device
-            )
-        totals.add(path, child, is_observed)
-        note = (
-            None
-            if is_observed
-            else _unresolved_list_note(path, child_cost, step_arguments, device)
-        )
-        if note and child["minutes"] is not None:
-            totals.differs.append(note)
+    included = _IncludedSteps(
+        definition, device, own["minutes"], base_dir, workflow_dir
+    )
+    _add_children(
+        totals,
+        _composing_steps(expanded),
+        included,
+        own["minutes"],
+        device,
+        base_dir,
+        workflow_dir,
+        observed_for_child,
+        price_child,
+    )
     result = _rolled_up_estimate(own, totals, device, cached_steps, total_steps)
+    if own.get("task_rates") and result["minutes"] is not None:
+        # A declared rate is a bound, never a measurement (#1619)
+        result["low_confidence"] = True
     withheld = observed.get("withheld") if isinstance(observed, dict) else None
     if withheld and result["basis"] == UNKNOWN and result["minutes"] is None:
         # History exists but could not be re-priced for this workflow's size:
@@ -810,126 +1030,17 @@ def _unpriced_reason(definition):
     is not a shape this can name (#948). #797 prices an inline workflow from
     the catalog template with the same pipeline identity, so a workflow of
     task steps alone has nothing to match and its cost is simply unmeasured -
-    which says nothing about whether the run is seconds or an hour."""
-    steps = [s for s in definition.get("steps") or [] if isinstance(s, dict)]
-    tasks = [s for s in steps if isinstance(s.get("task"), dict)]
-    if not tasks or len(tasks) != len(steps):
+    which says nothing about whether the run is seconds or an hour. One
+    whose every command declares a rate is priced from those (#1619), so
+    what is left unpriced names the commands that declare none."""
+    undeclared = undeclared_task_commands(definition)
+    if not undeclared:
         return None
-    commands = sorted({str(s["task"].get("command", "unknown")) for s in tasks})
     return (
-        "task-only workflow (" + ", ".join(commands) + "): no pipeline step "
-        "to inherit a price from a catalog template, no cost block and no "
-        "run history of its own. The run's length depends on its input "
-        "media, which nothing here measures"
+        "no declared rate: " + ", ".join(undeclared) + " - a task-only "
+        "workflow with no cost block and no run history of its own, and a "
+        "command with no declared task rate to price it from"
     )
-
-
-def _with_worst_case(measured, definition, expanded, device=None):
-    """An observed or inherited estimate with a checked chain's worst-case
-    re-rolls quoted on it, as the curated figure quotes them (#1246): the
-    history is read as N segment renders (a matched chain's as one), and
-    `observed_render_scaling` says how many a run at `expanded` may pay. Unchanged when nothing can
-    re-roll. A history that ran checked already holds what re-rolls it drew,
-    so this is an upper bound, which is what the worst case promises. This
-    box's own history, so re-priced, is `derived`; an inherited one stays
-    `inherited`."""
-    if measured is None or measured.get("minutes") is None:
-        return measured
-    variables = (expanded or {}).get("variables") or {}
-    factor, axes, unscaled = observed_render_scaling(definition, variables, measured)
-    if unscaled:
-        measured = {
-            **measured,
-            "differs": _unique((measured.get("differs") or []) + unscaled),
-            "low_confidence": True,
-        }
-    # A words-checked chain's Whisper passes, on top, as the curated figure
-    # quotes them (#1262): additive, so they are not scaled by `factor`
-    words_minutes, words_axis = words_check_term(definition, variables)
-    if not axes and not words_minutes:
-        return measured
-    # A re-roll renders the segment again; it does not load the model again
-    fixed = measured["minutes"] * fixed_share(definition, device)
-    terms = axes + ([words_axis] if words_minutes else [])
-    worst = {
-        **measured,
-        "minutes": round(
-            fixed + (measured["minutes"] - fixed) * factor + words_minutes, 1
-        ),
-        "scaled": "; ".join(
-            part
-            for part in (
-                measured.get("scaled"),
-                f"from the observed {_shown_minutes(measured['minutes'])} min: "
-                + ", ".join(terms),
-            )
-            if part
-        ),
-    }
-    if worst["basis"] == OBSERVED:
-        worst["basis"] = DERIVED
-    return worst
-
-
-def _shown_minutes(minutes):
-    return int(minutes) if float(minutes).is_integer() else round(minutes, 1)
-
-
-def _observed(observed, device):
-    """This box's history as an estimate, or None when it has nothing to
-    quote from.
-
-    Withheld rather than quoted when the history is a different backend's
-    (a card swapped under the same jobs table), or when every comparable run
-    was warm: a warm run had the weights already resident and quoting it as
-    the cost of a run that has to load them would under-quote by the minutes
-    this estimate exists to name.
-    """
-    if not isinstance(observed, dict):
-        return None
-    minutes = observed.get("cold_minutes")
-    runs = observed.get("cold_runs")
-    if not isinstance(minutes, (int, float)) or not runs:
-        return None
-    if observed.get("device") not in (None, device):
-        return None
-    estimate = {
-        "minutes": round(float(minutes), 1),
-        "basis": OBSERVED,
-        "device": device,
-        "measured_on": observed.get("name"),
-        "partial": False,
-        "unpriced": [],
-        "runs": runs,
-    }
-    if observed.get("per_segment"):
-        estimate["per_segment"] = True  # a matched chain's (observed_cost)
-    inherited_from = observed.get("inherited_from")
-    if observed.get("scaled") and not inherited_from:
-        # This box's history of the default tier, re-priced for the drivers
-        # that moved (#1236): derived, not measured
-        estimate["basis"] = DERIVED
-        estimate["scaled"] = observed["scaled"]
-        estimate["low_confidence"] = True
-        if observed.get("differs"):
-            # Moved a driver no rule scales: measured at another setting
-            estimate["differs"] = list(observed["differs"])
-    if inherited_from:
-        # History of the catalog template with this workflow's pipeline,
-        # not of this workflow - an approximation (#797)
-        estimate["basis"] = INHERITED
-        estimate["inherited_from"] = inherited_from
-        estimate["differs"] = list(observed.get("differs") or [])
-        if estimate["differs"]:
-            # Measured at another attention backend, cache, LoRA, offload or
-            # quantization than this run's: kept, but flagged (#866)
-            estimate["low_confidence"] = True
-        if observed.get("scaled"):
-            # Re-priced linearly from the template's size (#851): an
-            # approximation, not a measurement
-            estimate["scaled"] = observed["scaled"]
-            estimate["low_confidence"] = True
-    return estimate
 
 
 # Task commands that only cut or join text in memory: no model, no media, no

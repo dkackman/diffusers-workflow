@@ -73,12 +73,24 @@ CARDS = {
         121,
         1.0,
     ),
+    # restore-deblur's card, run a window at a time
+    "restore-long": (
+        "Lightricks/LTX-2.5-22b-IC-LoRA-Deblur",
+        "ltx-2.5-22b-ic-lora-deblur-0.9.safetensors",
+        1,
+        960,
+        544,
+        121,
+        1.0,
+    ),
     "upscale-clip": (
         "Lightricks/LTX-2.5-22b-IC-LoRA-Pixel-Spatial-Upscaler",
         "ltx-2.5-22b-ic-lora-pixel-spatial-upscaler-x2-1.0.safetensors",
         2,
         960,
-        544,
+        # Not the 544 the others render: half of 544 is off diffusers' 32
+        # grid, and the reference would be squashed (#1809)
+        576,
         121,
         1.0,
     ),
@@ -135,6 +147,7 @@ class TestEachTemplateMatchesItsCard:
             "restore-colorize",
             "restore-deblur",
             "restore-decompression",
+            "restore-long",
             "upscale-clip",
         ):
             # #1079, #1080, #1107, #1108: the output is written at the source's rate;

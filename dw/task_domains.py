@@ -42,8 +42,10 @@ from fractions import Fraction
 
 from .references import (
     DEFERRED,
+    VARIABLE,
     is_ref,
     iter_steps,
+    ref_name,
     render_path,
 )
 from .tasks.registry import RegistryTable
@@ -122,10 +124,19 @@ TASK_ARGUMENT_DOMAINS = RegistryTable("domains")
 # rules, in dw/task_problems.py). FIT_MODES is how fit_to_model puts a source
 # into the model's frame (#602)
 FIT_MODES = ("letterbox", "stretch", "crop")
+# What letterbox paints outside its content box (#1066): black, the picture's
+# edges extended and blurred with distance, or the picture itself scaled to
+# fill the canvas and heavily blurred
+FIT_FILLS = ("black", "edge", "blur")
 JOIN_WINDOWS_CURVES = ("cosine", "smoothstep", "linear")
 # What slice_audio does with a slice reaching past the end of its source:
-# zero-pad it to the length asked (the default) or stop at the end
-SLICE_PAST_END_CHOICES = ("pad", "stop")
+# zero-pad it to the length asked (the default) or stop at the end - as a
+# section kept whole ("stop"), or as a window out of something longer
+# ("excerpt", #1719), which owes no warning for the source it leaves behind
+SLICE_PAST_END_CHOICES = ("pad", "stop", "excerpt")
+# The values that cut at the end rather than pad: the run and the validator
+# both read the kept length off `slice_kept_length` for these
+SLICE_STOPS_AT_END = ("stop", "excerpt")
 # Declared on each registration (`register_command(choices=...)`)
 TASK_ARGUMENT_CHOICES = RegistryTable("choices")
 # command -> its cross-argument check, `arguments -> [(argument, message)]`
@@ -444,7 +455,7 @@ def check_arguments(command, **values):
         check_argument(command, name, value)
 
 
-def task_argument_errors(workflow_definition, source_indices=None):
+def task_argument_errors(workflow_definition, source_indices=None, written=None):
     """Every task argument outside its declared domain, as [{path, message}].
 
     The definition handed here has already been substituted and expanded, so
@@ -452,9 +463,14 @@ def task_argument_errors(workflow_definition, source_indices=None):
     `source_indices` maps each expanded step back to the step the author
     wrote, and the member is named in the message - the convention
     subfolder_errors and reference_limit_errors both follow.
+
+    A message names the step it is about, and with `written` (the definition
+    before substitution) the variable an argument was set from: a template's
+    caller set `bed_seconds`, not `steps[5]`'s `duration_seconds`, and
+    should not have to count steps to learn which one was refused (#1719).
     """
     errors = []
-    for _, _, task, source, where in iter_steps(
+    for _, step, task, source, where in iter_steps(
         workflow_definition.get("steps"), source_indices, "task"
     ):
         command = task.get("command")
@@ -466,6 +482,7 @@ def task_argument_errors(workflow_definition, source_indices=None):
         static_check = TASK_STATIC_CHECKS.get(command)
         if not domains and static_check is None:
             continue
+        found = []
         for key, domain in domains.items():
             if key not in arguments:
                 continue
@@ -478,22 +495,46 @@ def task_argument_errors(workflow_definition, source_indices=None):
             path = ("steps", source, "task", "arguments", key)
             if element_index is not None:
                 path = path + (element_index,)
+            found.append((key, path, message))
+        if static_check is not None:
+            for key, message in static_check(arguments):
+                found.append(
+                    (key, ("steps", source, "task", "arguments", key), message)
+                )
+        label = _step_label(step, where)
+        for key, path, message in found:
+            origin = _variable_origin(written, source, key)
             errors.append(
                 {
                     "path": render_path(path),
-                    "message": f"{message.rstrip('.')}{where}.",
+                    "message": f"{label}{message.rstrip('.')}{where}{origin}.",
                 }
             )
-        if static_check is not None:
-            for key, message in static_check(arguments):
-                path = ("steps", source, "task", "arguments", key)
-                errors.append(
-                    {
-                        "path": render_path(path),
-                        "message": f"{message.rstrip('.')}{where}.",
-                    }
-                )
     return errors
+
+
+def _step_label(step, where):
+    """`"Step '<name>': "`, the prefix a step's error carries - or "" for a
+    for_each member, whose `where` already names it."""
+    name = step.get("name")
+    if where or not isinstance(name, str) or not name:
+        return ""
+    return f"Step '{name}': "
+
+
+def _variable_origin(written, source, key):
+    """`" (set by variable '<name>')"` when the step the author wrote gave
+    task argument `key` as a `variable:` reference, else ""."""
+    steps = written.get("steps") if isinstance(written, dict) else None
+    if not isinstance(steps, list) or not 0 <= source < len(steps):
+        return ""
+    step = steps[source]
+    task = step.get("task") if isinstance(step, dict) else None
+    arguments = task.get("arguments") if isinstance(task, dict) else None
+    value = arguments.get(key) if isinstance(arguments, dict) else None
+    if isinstance(value, str) and is_ref(VARIABLE, value):
+        return f" (set by variable '{ref_name(VARIABLE, value)}')"
+    return ""
 
 
 # The four rules a checker and a task both apply. Each was written twice -
@@ -673,20 +714,152 @@ def fit_downscale_problem(width, height, downscale):
     return None
 
 
+def fit_align_problem(mode, width, height, align):
+    """The refusal sentence for an `align` that letterbox cannot honour, or
+    None: it is letterbox's alone, and the canvas has to sit on its grid."""
+    if align == 1:
+        return None
+    if mode != "letterbox":
+        return (
+            f"fit_to_model takes 'align' {align} only with mode 'letterbox' "
+            f"(it snaps the letterbox's content box), got mode {mode!r}"
+        )
+    failing = [
+        f"'{name}' {value}"
+        for name, value in (("width", width), ("height", height))
+        if value % align
+    ]
+    if failing:
+        return (
+            f"fit_to_model needs {' and '.join(failing)} (after downscale) to "
+            f"be divisible by 'align' {align}, so the box can sit on its grid"
+        )
+    return None
+
+
+def fit_fill_problem(mode, fill):
+    """The refusal sentence for a `fill` fit_to_model cannot honour, or None:
+    an unknown one, or one other than black off letterbox - crop and stretch
+    leave no bars to paint."""
+    if not (isinstance(fill, str) and fill in FIT_FILLS):
+        return f"fit_to_model needs 'fill' as one of {list(FIT_FILLS)}, got {fill!r}"
+    if fill != "black" and mode != "letterbox":
+        return (
+            f"fit_to_model takes 'fill' {fill!r} only with mode 'letterbox' "
+            f"(it paints the letterbox's bars), got mode {mode!r}"
+        )
+    return None
+
+
+FIT_BOX_KEYS = ("x", "y", "w", "h")
+FIT_RECORD_SIZES = (
+    "source_width",
+    "source_height",
+    "source_frames",
+    "model_width",
+    "model_height",
+    "model_frames",
+)
+
+
+def whole_box(value):
+    """A {x, y, w, h} dict of ints from a box dict or a list of four, or None
+    when it is not one: each an int (not 320.0, not True), x and y from 0, w
+    and h from 1. The one box rule for fit_to_model's record and for every
+    task that reads a box from it - restore_to_source and paste_into_box at
+    run time, paste_into_box_errors at validate (#1066)."""
+    if isinstance(value, dict):
+        if any(key not in value for key in FIT_BOX_KEYS):
+            return None
+        value = [value[key] for key in FIT_BOX_KEYS]
+    if not isinstance(value, (list, tuple)) or len(value) != 4:
+        return None
+    if any(isinstance(n, bool) or not isinstance(n, int) for n in value):
+        return None
+    x, y, w, h = value
+    if x < 0 or y < 0 or w < 1 or h < 1:
+        return None
+    return {"x": x, "y": y, "w": w, "h": h}
+
+
+def fit_record_problem(fit):
+    """What is wrong with a fit_to_model record, as a clause, or None.
+
+    The record's one reader rule, shared by restore_to_source, paste_into_box
+    and paste_into_box_errors so they accept and refuse the same records: a
+    known `mode`; whole sizes above zero; `content_box` (letterbox, stretch)
+    a whole box inside the model frame; `source_box` (crop; optional
+    otherwise, written since #1066's `align`) a whole box inside the source;
+    and a `source_fps`, when present, a rate above zero."""
+    if not isinstance(fit, dict):
+        return f"got a {type(fit).__name__}"
+    if fit_mode_problem(fit.get("mode")) is not None:
+        return f"its 'mode' is {fit.get('mode')!r}"
+    for key in FIT_RECORD_SIZES:
+        value = fit.get(key)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            return f"its '{key}' is {value!r}, not a whole number above zero"
+    bounds = {
+        "content_box": (fit["model_width"], fit["model_height"]),
+        "source_box": (fit["source_width"], fit["source_height"]),
+    }
+    required = "source_box" if fit["mode"] == "crop" else "content_box"
+    for name, (bound_w, bound_h) in bounds.items():
+        raw = fit.get(name)
+        if raw is None and name != required:
+            continue
+        box = whole_box(raw)
+        if box is None:
+            return f"its '{name}' is {raw!r}, not a box of whole x, y, w, h"
+        if box["x"] + box["w"] > bound_w or box["y"] + box["h"] > bound_h:
+            return f"its '{name}' {box} runs outside the {bound_w}x{bound_h} frame"
+    # Absent from a record saved before #1079, which is still read
+    source_fps = fit.get("source_fps")
+    if source_fps is not None:
+        number = as_number(source_fps)
+        if isinstance(source_fps, str) or number is None or number <= 0:
+            return f"its 'source_fps' is {source_fps!r}, not a rate above zero"
+    return None
+
+
 def fit_to_model_errors(arguments):
     """[(argument, message)] for the fit_to_model rules a literal workflow
-    can break before it runs: an unknown `mode` and a size the downscale does
-    not divide. A size, frame count or downscale that is not a whole number
-    is the shared whole-number check's (`domain_violation`) to refuse."""
+    can break before it runs: an unknown `mode` or `fill`, a size the
+    downscale does not divide, an `align` off letterbox or not dividing the
+    fitted size, and a `fill` other than black off letterbox.
+    A size, frame count, downscale or align that is not a whole number is the
+    shared whole-number check's (`domain_violation`) to refuse."""
     errors = choice_errors("fit_to_model", arguments)
     sizes = [as_number(arguments.get(name)) for name in ("width", "height")]
     downscale = as_number(arguments.get("downscale", 1))
+    align = as_number(arguments.get("align", 1))
+    mode = arguments.get("mode", "letterbox")
+    fill = arguments.get("fill", "black")
+    fill_problem = None
+    if not errors and not any(
+        isinstance(value, str) and is_ref(DEFERRED, value) for value in (mode, fill)
+    ):
+        fill_problem = fit_fill_problem(mode, fill)
     if not errors and all(
         n is not None and n > 0 and n.is_integer() for n in [*sizes, downscale]
     ):
-        problem = fit_downscale_problem(int(sizes[0]), int(sizes[1]), int(downscale))
+        width, height, downscale = int(sizes[0]), int(sizes[1]), int(downscale)
+        problem = fit_downscale_problem(width, height, downscale)
         if problem is not None:
             errors.append(("downscale", problem))
+        elif (
+            align is not None
+            and align > 0
+            and align.is_integer()
+            and not (isinstance(mode, str) and is_ref(DEFERRED, mode))
+        ):
+            problem = fit_align_problem(
+                mode, width // downscale, height // downscale, int(align)
+            )
+            if problem is not None:
+                errors.append(("align", problem))
+    if fill_problem is not None:
+        errors.append(("fill", fill_problem))
     return errors
 
 
@@ -838,7 +1011,7 @@ def slice_region(
 
 
 def slice_kept_length(total, start, length):
-    """A `past_end: "stop"` slice's length in samples: cut at the source's
+    """A `past_end: "stop"` or `"excerpt"` slice's length in samples: cut at the source's
     end (`total`) rather than padded past it. The one rule the run and the
     validator share (#1427); never negative."""
     return max(min(length, total - start), 0)

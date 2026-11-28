@@ -151,6 +151,8 @@ def test_zero_or_none_touches_nothing(h3, lead_in):
 def test_no_turbo_layer_lists_the_adapters_it_has():
     transformer = FakeH3(layers=1)
     layer = transformer.layers[0]
+    # Deleting the active adapter makes peft warn as it switches; switch first
+    layer.set_adapter("style")
     layer.delete_adapter("turbo")
     with pytest.raises(ValueError, match="style"):
         with lead_in_call(pipeline_of(transformer), 1, 4, "clip"):
@@ -333,9 +335,9 @@ def test_take_lead_in_refuses_a_pipeline_without_h3():
         step._take_lead_in({LEAD_IN_INPUT: 1})
 
 
-def test_take_lead_in_wraps_a_rule_refusal_with_the_step_name(h3):
+def test_take_lead_in_passes_a_rule_refusal_through(h3):
     step = step_for(pipeline_of(h3))
-    with pytest.raises(ValueError, match="Step 'clip'.*must be less than 4"):
+    with pytest.raises(ValueError, match="must be less than 4"):
         step._take_lead_in({"num_inference_steps": 5, LEAD_IN_INPUT: 4})
 
 

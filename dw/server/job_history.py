@@ -84,17 +84,17 @@ _ADDED_COLUMNS = (
     # predating the column and for any run that never reported one
     # (cancelled/errored before the worker's final memory_info)
     ("host_memory_peak_rss_mb", "REAL"),
-    # This job's own contribution to that process-lifetime figure - growth
-    # since the job's first phase-boundary reading, or its current rss when
-    # it caused no growth (#272). NULL for a row predating the column and
-    # for any run that never got a memory_info message at all
+    # This job's own peak: where it raised that process-lifetime figure, the
+    # new mark minus the worker's rss at the job's first phase boundary
+    # (#272, #1754). NULL where the job raised nothing (#1288), for a row
+    # predating the column and for any run that never got a memory_info
+    # message at all. Older rows keep the figure their version recorded
     ("host_memory_job_peak_rss_mb", "REAL"),
     # The largest committed reading of the run (RssAnon + RssShmem + the
     # driver's pinned pages, host_memory.committed_mb) - its RSS without the
-    # mapped checkpoint pages, which are page cache (#869). An absolute
-    # process reading, where host_memory_job_peak_rss_mb is job-scoped
-    # growth. NULL for a row predating the column and where the platform
-    # has no split
+    # mapped checkpoint pages, which are page cache (#869). An absolute process
+    # reading, where host_memory_job_peak_rss_mb is job-scoped. NULL
+    # for a row predating the column and where the platform has no split
     ("host_memory_job_peak_committed_mb", "REAL"),
     # The card the job ran on - "cuda:1 NVIDIA GeForce RTX 3090" (#462).
     # NULL for a row predating the column: which card that was is not
@@ -133,10 +133,9 @@ _ADDED_COLUMNS = (
     # all of which are terminal
     ("server_instance", "TEXT"),
     # A database may hold a column no longer declared here (`kept`, #917,
-    # retired once #944 made a workspace delete retire every row rather
-    # than keep the ones an asset named): the migration only adds what is
-    # missing (`_add_missing_columns`), so a stray physical column is left
-    # alone and never read
+    # retired once #944 made a workspace delete retire every row, not keep
+    # the ones an asset named): the migration only adds what is missing
+    # (`_add_missing_columns`), so a stray column is left alone and unread
 )
 
 
@@ -149,9 +148,13 @@ def _rerun_spec(job):
     return {key: job.spec[key] for key in RERUN_SPEC_KEYS if key in job.spec}
 
 
+def _attr(name):
+    return name, lambda job: getattr(job, name, None)
+
+
 # What `JobHistory.record` writes: one (column, getter) per recorded column, so
 # a new job field is one entry here (plus its `_ADDED_COLUMNS` DDL), not a
-# placeholder and a positional value. `getattr(..., None)` is for a test double
+# placeholder and a positional value. `_attr` reads None for a test double
 # or an older in-memory Job predating a column: absent means unknown, which the
 # column itself allows (#243)
 _RECORDED = (
@@ -172,32 +175,23 @@ _RECORDED = (
     ("run_id", lambda job: job.run_id),
     ("run_dir", lambda job: job.run_dir),
     ("acknowledged", lambda job: job.acknowledged),
-    (
-        "host_memory_peak_rss_mb",
-        lambda job: getattr(job, "host_memory_peak_rss_mb", None),
-    ),
-    (
-        "host_memory_job_peak_rss_mb",
-        lambda job: getattr(job, "host_memory_job_peak_rss_mb", None),
-    ),
-    (
-        "host_memory_job_peak_committed_mb",
-        lambda job: getattr(job, "host_memory_job_peak_committed_mb", None),
-    ),
-    ("run_version", lambda job: getattr(job, "run_version", None)),
-    ("device", lambda job: getattr(job, "device", None)),
-    ("device_ordinal", lambda job: getattr(job, "device_ordinal", None)),
-    ("device_card", lambda job: getattr(job, "device_card", None)),
-    ("note", lambda job: getattr(job, "note", None)),
+    _attr("host_memory_peak_rss_mb"),
+    _attr("host_memory_job_peak_rss_mb"),
+    _attr("host_memory_job_peak_committed_mb"),
+    _attr("run_version"),
+    _attr("device"),
+    _attr("device_ordinal"),
+    _attr("device_card"),
+    _attr("note"),
     ("memory_key", _memory_key_of),
-    ("rerun_of", lambda job: getattr(job, "rerun_of", None)),
-    ("request", lambda job: getattr(job, "request", None)),
-    ("item", lambda job: getattr(job, "item", None)),
+    _attr("rerun_of"),
+    _attr("request"),
+    _attr("item"),
     (
         "overrides",
         lambda job: _json(job.spec["overrides"]) if job.spec.get("overrides") else None,
     ),
-    ("server_instance", lambda job: getattr(job, "server_instance", None)),
+    _attr("server_instance"),
 )
 
 # What the startup sweep writes into a dead server's open rows (#1220). Both
@@ -207,9 +201,8 @@ RESTART_RUNNING = (
     "server restart: running when the server stopped; "
     "partial outputs may be in {run_dir}"
 )
-# The prefix every tombstone's error starts with - what a batch is matched
-# on - is job_record's RESTART_PREFIX, beside the row-reason helper
-# A row that was dispatched but had not reported its run directory yet
+# A dispatched row that had not reported its run directory yet. A batch is
+# matched on job_record's RESTART_PREFIX, beside the row-reason helper
 RESTART_RUNNING_NO_RUN = (
     "server restart: running when the server stopped, before it opened a run"
 )
@@ -303,23 +296,20 @@ class JobHistory:
                     events TEXT
                 )""")
             added = _add_missing_columns(connection)
-            # Every row predating workspaces belongs to the default one -
-            # history that cannot say which workspace a job ran in stops
-            # making sense the moment there are two
+            # Rows predating workspaces belong to the default one
             if "workspace" in added:
                 connection.execute(
                     "UPDATE jobs SET workspace = 'default' WHERE workspace IS NULL"
                 )
             if "device_ordinal" in added or "device_card" in added:
                 connection.execute(_BACKFILL_DEVICE_FIELDS)
-            # What `rerun_ids` looks up: has any job rerun this one (#1266)
-            connection.execute(
-                "CREATE INDEX IF NOT EXISTS jobs_rerun_of ON jobs (rerun_of)"
-            )
-            # What a request's linked-jobs query and the list filter read
-            connection.execute(
-                "CREATE INDEX IF NOT EXISTS jobs_request ON jobs (workspace, request)"
-            )
+            # `rerun_ids` (#1266), the gallery's prompts, a request's jobs
+            for index, on in (
+                ("jobs_rerun_of", "rerun_of"),
+                ("jobs_run_id", "run_id"),
+                ("jobs_request", "workspace, request"),
+            ):
+                connection.execute(f"CREATE INDEX IF NOT EXISTS {index} ON jobs ({on})")
 
     @contextlib.contextmanager
     def _connect(self):
@@ -391,27 +381,26 @@ class JobHistory:
 
     def restart_batch(self, job_id):
         """The tombstones the server that left `job_id` left (#1266), as
-        (server_instance, [{id, workflow, workspace, created_at}]) oldest
-        first - or None when `job_id` is not one: a row closed `cancelled`
-        with a `server restart:` error and a `server_instance` (NULL on rows
-        before #1245). Its own SQL with no row cap, not the 200-row listing.
+        (server_instance, [{id, workflow, workflow_name, workspace,
+        created_at}]) oldest first - or None when `job_id` is not one: a row
+        closed `cancelled` with a `server restart:` error and a
+        `server_instance` (NULL before #1245). Own SQL, no row cap.
         A retired workspace's rows are members too, `workspace` still
         carrying DELETED_SUFFIX, so the caller can say why it skips one."""
-        pattern = RESTART_LIKE
         with self._lock, self._connect() as connection:
             row = connection.execute(
                 "SELECT server_instance FROM jobs WHERE id = ? AND status = ?"
                 " AND error LIKE ? AND server_instance IS NOT NULL",
-                (job_id, CANCELLED, pattern),
+                (job_id, CANCELLED, RESTART_LIKE),
             ).fetchone()
             if row is None:
                 return None
             instance = row["server_instance"]
             rows = connection.execute(
-                "SELECT id, workflow, workspace, created_at FROM jobs"
+                "SELECT id, workflow, workflow_name, workspace, created_at FROM jobs"
                 " WHERE server_instance = ? AND status = ? AND error LIKE ?"
                 " ORDER BY created_at, id",
-                (instance, CANCELLED, pattern),
+                (instance, CANCELLED, RESTART_LIKE),
             ).fetchall()
         return instance, [dict(member) for member in rows]
 
@@ -444,9 +433,8 @@ class JobHistory:
         from ..host_memory_projection import COMMITTED_PEAK, RSS_PEAK
 
         peaks, committed = self._peaks_for_key(key)
-        if not peaks:
-            return peaks, None
-        return peaks, COMMITTED_PEAK if committed else RSS_PEAK
+        basis = COMMITTED_PEAK if committed else RSS_PEAK
+        return peaks, basis if peaks else None
 
     def _peaks_for_key(self, key):
         """This machine's committed job peak, in MB, for every successful run
@@ -461,8 +449,9 @@ class JobHistory:
         pages: a slowdown, not an OOM, so it is not charged. Once any run of
         the key measured it, only those runs answer; a key with RSS-only
         history answers with RSS, the larger figure, until one does - the
-        bases are never mixed in one answer (the RSS peak is job-scoped
-        growth, the committed one an absolute process reading)."""
+        bases are never mixed in one answer (the RSS peak is job-scoped,
+        above the worker's starting rss; the committed one an absolute
+        process reading)."""
         with self._lock, self._connect() as connection:
             rows = connection.execute(
                 "SELECT host_memory_job_peak_rss_mb AS peak,"
@@ -602,11 +591,13 @@ class JobHistory:
 
     def request_jobs(self, workspace, request):
         """Every closed job linked to `request` in `workspace`, oldest first:
-        one indexed query (`jobs_request`). Open jobs are the live queue's."""
+        one indexed query (`jobs_request`). Open jobs are the live queue's.
+        `arguments` is the stored JSON text; `workflow_name` the catalog
+        name it ran from (NULL for an inline workflow)."""
         with self._lock, self._connect() as connection:
             rows = connection.execute(
-                "SELECT id, item, status, run_id, run_dir, note, created_at,"
-                " started_at, finished_at,"
+                "SELECT id, item, status, run_id, run_dir, note, error, created_at,"
+                " started_at, finished_at, workflow_name, arguments,"
                 " CASE WHEN json_valid(spec) THEN json_extract(spec, '$.output_dir') END"
                 " AS output_dir FROM jobs WHERE workspace = ? AND request = ?"
                 f" AND status NOT IN ({_OPEN_PLACEHOLDERS}) ORDER BY created_at",
@@ -629,17 +620,19 @@ class JobHistory:
     def run_ids_for_request(self, workspace, request, item=None):
         """The run ids of `workspace`'s jobs linked to `request` (and, with
         `item`, to that item of it) - what the run-based gallery filters by."""
-        sql = (
-            "SELECT run_id FROM jobs WHERE workspace = ? AND request = ?"
-            " AND run_id IS NOT NULL"
-        )
-        params = [workspace, request]
-        if item:
-            sql += " AND item = ?"
-            params.append(item)
+        sql = "SELECT run_id FROM jobs WHERE workspace = ? AND request = ?"
+        sql += " AND run_id IS NOT NULL" + (" AND item = ?" if item else "")
+        params = [workspace, request, *([item] if item else [])]
         with self._lock, self._connect() as connection:
             rows = connection.execute(sql, params).fetchall()
         return {row["run_id"] for row in rows}
+
+    def select(self, sql, params):
+        """The rows of one read query, for a reader that lives outside this
+        module (`job_prompts.py`): the same lock and connection as every
+        other read."""
+        with self._lock, self._connect() as connection:
+            return connection.execute(sql, params).fetchall()
 
     def device_ordinal(self, job_id):
         """The ordinal of the card a finished job ran on ('cuda:1'), or None
@@ -669,6 +662,41 @@ class JobHistory:
                 " WHERE workflow_name IS NOT NULL"
             ).fetchone()
         return (row["runs"], row["last_finished"]) if row else (0, None)
+
+    def storage_stats(self):
+        """What the history costs on disk (#1457): the database file with its
+        WAL/SHM sidecars, every row (a real `COUNT(*)`, not the listing's
+        capped total, #1466) and the oldest and newest row's `created_at`.
+
+        A figure that can't be read is None rather than an exception - this
+        rides on `GET /api/server`, which never fails for it."""
+        stats = {
+            "path": os.path.abspath(self.db_path),
+            "size_bytes": None,
+            "rows": None,
+            "oldest": None,
+            "newest": None,
+        }
+        try:
+            stats["size_bytes"] = sum(
+                os.path.getsize(path)
+                for path in (self.db_path, self.db_path + "-wal", self.db_path + "-shm")
+                if os.path.isfile(path)
+            )
+        except OSError:
+            logger.debug("Could not size %s", self.db_path, exc_info=True)
+        try:
+            with self._lock, self._connect() as connection:
+                row = connection.execute(
+                    "SELECT COUNT(*) AS row_count, MIN(created_at) AS oldest,"
+                    " MAX(created_at) AS newest FROM jobs"
+                ).fetchone()
+            stats.update(
+                rows=row["row_count"], oldest=row["oldest"], newest=row["newest"]
+            )
+        except sqlite3.Error:
+            logger.debug("Could not count %s", self.db_path, exc_info=True)
+        return stats
 
     def finished_runs(self):
         """Every successful, named run grouped by (workspace, workflow name),
@@ -778,10 +806,8 @@ class JobHistory:
             row = connection.execute(
                 "SELECT events FROM jobs WHERE id = ?", (job_id,)
             ).fetchone()
-        if row is None:
-            return None
-        if not row["events"]:
-            return []
+        if row is None or not row["events"]:
+            return None if row is None else []
         try:
             return stored_manifest(json.loads(row["events"]))
         except json.JSONDecodeError:
@@ -802,7 +828,6 @@ class JobHistory:
         each produce a file with the same relative name, and without this a
         later job in another workspace could wrongly claim the match.
         """
-        escaped = _like_escaped(file_name)
         # Unbounded on purpose: every later fixed-seed rerun republishes the
         # file with 'reused', so a LIMIT would let the writing job fall out of
         # the window after that many reruns and leave the file unattributed.
@@ -810,10 +835,8 @@ class JobHistory:
         query = (
             "SELECT id, status, manifest FROM jobs WHERE manifest LIKE ? ESCAPE '\\'"
         )
-        params = [f"%{escaped}%"]
-        if workspace:
-            query += " AND workspace = ?"
-            params.append(workspace)
+        query += " AND workspace = ?" if workspace else ""
+        params = [f"%{_like_escaped(file_name)}%", *([workspace] if workspace else [])]
         query += " ORDER BY finished_at DESC"
         with self._lock, self._connect() as connection:
             rows = connection.execute(query, params).fetchall()

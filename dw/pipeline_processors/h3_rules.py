@@ -4,10 +4,13 @@ loads - the rule half of the H3 adapter.
 
 Torch- and diffusers-free, so validation reads these without the block factories:
 the hold, refine and release blocks are dw/pipeline_processors/h3_hold.py, the
-guide layout dw/pipeline_processors/h3_guides.py. tests/test_h3_rules.py pins
+guide layout dw/pipeline_processors/h3_guides.py. A chain block's rules
+(guide continuity, `anchor`, `keystone`) are
+dw/pipeline_processors/h3_chain_rules.py. tests/test_h3_rules.py pins
 that it imports neither.
 """
 
+import functools
 import math
 import os
 from array import array
@@ -228,12 +231,27 @@ def refine_windows_enabled():
     return os.environ.get(REFINE_WINDOWS_ENV_VAR) == "1"
 
 
+# The experimental blended windowed generation (#1188 S1; h3_window_rules.py
+# `hybrid_problems`): a t2va take from noise run as fused windows, its state in
+# host RAM. Refused unless the process sets the flag, by name
+HYBRID_WINDOWS_INPUT = "experimental_hybrid_windows"
+HYBRID_WINDOWS_ENV_VAR = "DW_EXPERIMENTAL_HYBRID_WINDOWS"
+
+
+def hybrid_windows_enabled():
+    """Whether the blended windowed generation's flag is on in this process."""
+    return os.environ.get(HYBRID_WINDOWS_ENV_VAR) == "1"
+
+
 def lifts_duration_ceiling(arguments):
-    """Whether a call is the windowed refine whose take may run past H3's
-    `max_duration`: it carries both `refine_windows` and `refine_strength`.
-    Asked by the layout step at the call (h3_windows.py
-    `DwH3LongRefineLayoutStep`) and by validate before the load
+    """Whether a call may lay out a take past H3's `max_duration`: the
+    windowed refine (both `refine_windows` and `refine_strength`), or the
+    experimental windowed generation (`experimental_hybrid_windows`, which
+    only runs behind its flag). Asked by the layout step at the call
+    (h3_hold_steps.py `DwH3LongRefineLayoutStep`) and by validate before the load
     (dw/pipeline_limits.py); every other call keeps the ceiling."""
+    if arguments.get(HYBRID_WINDOWS_INPUT) is not None:
+        return True
     return (
         arguments.get(REFINE_WINDOWS_INPUT) is not None
         and arguments.get(REFINE_STRENGTH_INPUT) is not None
@@ -462,6 +480,41 @@ def tile_plan(width, height, tile_width, tile_height, overlap):
     ]
 
 
+# The figure `default_num_inference_steps` falls back to when the installed
+# diffusers declares none - diffusers' own default when this was written
+FALLBACK_NUM_INFERENCE_STEPS = 50
+
+
+@functools.cache
+def default_num_inference_steps():
+    """H3's `num_inference_steps` when a call names none: the stock timesteps
+    step's declared default, read off diffusers rather than copied (#1643).
+    Diffusers is imported here on first use, so this module stays torch- and
+    diffusers-free at import; `FALLBACK_NUM_INFERENCE_STEPS` when the
+    installed diffusers has no such step or declares no whole-number default."""
+    try:
+        from diffusers.modular_pipelines.minimax_h3 import before_denoise
+    except ImportError:
+        return FALLBACK_NUM_INFERENCE_STEPS
+    stock = getattr(before_denoise, "MiniMaxH3SetTimestepsStep", None)
+    if stock is None:
+        return FALLBACK_NUM_INFERENCE_STEPS
+    try:
+        inputs = stock().inputs
+    except Exception:  # a diffusers whose step needs arguments to build
+        return FALLBACK_NUM_INFERENCE_STEPS
+    for param in inputs:
+        default = getattr(param, "default", None)
+        if (
+            getattr(param, "name", None) == "num_inference_steps"
+            and isinstance(default, int)
+            and not isinstance(default, bool)
+            and default > 1
+        ):
+            return default
+    return FALLBACK_NUM_INFERENCE_STEPS
+
+
 def not_h3(pipeline, argument=HOLD_AUDIO_INPUT, taken_by=H3_WORKFLOWS):
     """Why this step's pipeline cannot take `argument` - one of the H3 block
     arguments - or None when it can or cannot be told before the load.
@@ -586,6 +639,31 @@ def guide_latent_frames(num_frames):
     return (num_frames - 5) // GUIDE_FRAMES_PER_CHUNK * GUIDE_LATENTS_PER_CHUNK + 2
 
 
+# A window's default length in latent frames (h3_window_rules.py WINDOW_DEFAULTS,
+# which imports diffusers; pinned equal by tests/test_h3_hybrid_windows.py)
+HYBRID_DEFAULT_WINDOW_LATENTS = 42
+
+
+def hybrid_window_frames(num_frames, settings):
+    """The pixel frames one window of an `experimental_hybrid_windows` take
+    spans - what its every forward holds on the device - for the VRAM
+    estimate (dw/vram_estimate.py), or None when the call does not say.
+    A window of L latents is priced at the smallest take on the render grid
+    (17m + 5 frames, 5m + 2 latents) that holds it, never more than the take."""
+    if isinstance(num_frames, bool) or not isinstance(num_frames, (int, float)):
+        return None
+    frames = (settings if isinstance(settings, dict) else {}).get(
+        "frames", HYBRID_DEFAULT_WINDOW_LATENTS
+    )
+    if isinstance(frames, bool) or not isinstance(frames, int) or frames < 1:
+        return None
+    if frames < 2:
+        return min(num_frames, 1)
+    chunks = -(-(frames - 2) // GUIDE_LATENTS_PER_CHUNK)
+    window = GUIDE_FRAMES_PER_CHUNK * chunks + RENDER_GRID["remainder"]
+    return min(num_frames, window)
+
+
 def guide_frame_problem(frame):
     """Why `frame` cannot place a guide, or None - a whole, non-negative pixel
     frame on a chunk boundary (17j)."""
@@ -603,47 +681,14 @@ def guide_frame_problem(frame):
     return None
 
 
-# A chain's `continuity: "guide"` (dw/pipeline_processors/chain.py) lays the
-# previous segment's last `guide_frames` frames in at frame 0 of the next. Only
-# these lengths are whole-latent guides (17m + 5) short enough to leave a
-# segment most of its frames
-GUIDE_CONTINUITY = "guide"
-GUIDE_CHAIN_FRAMES = (22, 39)
-GUIDE_CHAIN_DEFAULT = 22
-# guide_backoff (#1189) moves the carry back whole 17-frame blocks
-GUIDE_BACKOFF_BLOCK = 17
-# Where a guide chain runs is where `guides` runs (dw/guides.py); the run and
-# validate lead their refusal with this rule
-GUIDE_CHAIN_RULE = (
-    "continuity 'guide' runs on MiniMax-H3 t2va or fl2va only - ref2va takes one "
-    "whole-render guide, never a guide chain"
-)
-
-# Every chain continuity mode, in the order chain_continuity.py registers its classes
-# (`CONTINUITY_MODES`, zipped strictly against these). Kept here so validation
-# (dw/guides.py) reads the same names without importing chain_continuity.py
-CHAIN_CONTINUITY_MODES = ("last_frame", "last_segment", GUIDE_CONTINUITY)
-
 # The latent statistics anchor (#1166): `latent_anchor` is video frames whose
 # per-channel latent mean/std the generated video latent is rescaled to, after
 # `after_denoise` and before decode, by the ANCHOR_BLOCK step
 # (dw/pipeline_processors/h3_anchor.py). A chain's `anchor: "segment_1"` sets it
-# on every segment after the first to segment 1's decoded frames.
+# on every segment after the first to segment 1's decoded frames (the chain's
+# own names and rules: h3_chain_rules.py).
 ANCHOR_BLOCK = "dw_latent_anchor"
 ANCHOR_AFTER = "after_denoise"
-ANCHOR_NONE = "none"
-ANCHOR_SEGMENT_1 = "segment_1"
-CHAIN_ANCHOR_MODES = (ANCHOR_NONE, ANCHOR_SEGMENT_1)
-# The continuities whose segments are fresh t2va/fl2va generations the anchor
-# block runs in; `last_segment` carries a ref2va reference, which has no block
-ANCHOR_CONTINUITIES = ("last_frame", GUIDE_CONTINUITY)
-
-
-# The keystone (#1187): segment 1's frame 0 as every later segment's fl2va
-# keyframe, instead of the guide's first frame. Guide continuity only
-KEYSTONE_NONE = "none"
-KEYSTONE_SEGMENT_1 = "segment_1"
-CHAIN_KEYSTONE_MODES = (KEYSTONE_NONE, KEYSTONE_SEGMENT_1)
 
 
 def anchor_strength_problem(value):
@@ -662,166 +707,6 @@ def anchor_strength_problem(value):
             f"none - and {value} is outside it"
         )
     return None
-
-
-def chain_keystone_problem(chain):
-    """The reason a chain block's `keystone` is refused, or None: an unknown
-    value (naming the values), or `segment_1` without `continuity: "guide"`.
-    Unresolved references are left to the run."""
-    keystone = chain.get("keystone", KEYSTONE_NONE)
-    if isinstance(keystone, str) and references.is_ref(references.UNRESOLVED, keystone):
-        return None
-    if keystone not in CHAIN_KEYSTONE_MODES:
-        return (
-            f"unknown chain keystone {keystone!r} - expected one of "
-            f"{', '.join(CHAIN_KEYSTONE_MODES)}"
-        )
-    if keystone == KEYSTONE_NONE:
-        return None
-    continuity = chain.get("continuity", "last_frame")
-    if isinstance(continuity, str) and references.is_ref(
-        references.UNRESOLVED, continuity
-    ):
-        return None
-    if continuity != GUIDE_CONTINUITY:
-        return (
-            f"keystone 'segment_1' needs continuity 'guide' - the keystone "
-            f"replaces the keyframe, and on {continuity!r} the keyframe is the "
-            f"only carry; got {continuity!r}"
-        )
-    return None
-
-
-def _set_for_plan(chain, *keys):
-    """Whether a key is set; an unsubstituted reference is not (#1232)."""
-    values = [chain.get(k) for k in keys]
-    values = [v for v in values if not references.is_ref(references.UNRESOLVED, v)]
-    return any(v is not None and v is not False for v in values)
-
-
-def chain_anchor_problem(chain):
-    """The reason a chain block's `anchor` is refused for its own settings, or
-    None: an unknown value (naming the values), or `segment_1` with a continuity
-    other than guide or last_frame, or carrying into `references`. Unresolved
-    references are left to the run;
-    whether the step is H3 is the caller's to ask (`not_h3`)."""
-    anchor = chain.get("anchor", ANCHOR_NONE)
-    if isinstance(anchor, str) and references.is_ref(references.UNRESOLVED, anchor):
-        return None
-    if anchor not in CHAIN_ANCHOR_MODES:
-        return (
-            f"unknown chain anchor {anchor!r} - expected one of "
-            f"{', '.join(CHAIN_ANCHOR_MODES)}"
-        )
-    if anchor == ANCHOR_NONE:
-        if chain.get("anchor_strength") is not None:
-            return (
-                "anchor_strength needs anchor 'segment_1' - it sets how far "
-                "the anchor's latent match goes, and anchor is 'none'"
-            )
-        return None
-    continuity = chain.get("continuity", "last_frame")
-    if isinstance(continuity, str) and references.is_ref(
-        references.UNRESOLVED, continuity
-    ):
-        return None
-    if continuity not in ANCHOR_CONTINUITIES:
-        return (
-            f"anchor 'segment_1' needs continuity "
-            f"{' or '.join(repr(c) for c in ANCHOR_CONTINUITIES)} - its segments "
-            f"are MiniMax-H3 t2va/fl2va generations; got {continuity!r}"
-        )
-    # The carry lands in `segment_argument` on every later segment, and a call
-    # that passes references runs ref2va, which has no anchor step - the
-    # anchor would be dropped without a word
-    if chain.get("segment_argument") == "references":
-        return (
-            "anchor 'segment_1' cannot carry into 'references' - a segment that "
-            "passes references runs ref2va, which has no anchor step; use "
-            "segment_argument 'image' (t2va/fl2va)"
-        )
-    return None
-
-
-def guide_chain_problems(chain):
-    """[(key, message)] for a guide-continuity chain block's own settings: a
-    `guide_frames` other than 22 or 39 (refused, not snapped), and a
-    `carry_frames`, which a guide chain does not read. An unresolved reference
-    is left to the run."""
-    problems = []
-    lengths = " or ".join(str(length) for length in GUIDE_CHAIN_FRAMES)
-    frames = chain.get("guide_frames", GUIDE_CHAIN_DEFAULT)
-    unresolved = isinstance(frames, str) and references.is_ref(
-        references.UNRESOLVED, frames
-    )
-    if not unresolved and (
-        isinstance(frames, bool)
-        or not isinstance(frames, int)
-        or frames not in GUIDE_CHAIN_FRAMES
-    ):
-        problems.append(
-            (
-                "guide_frames",
-                f"guide_frames must be {lengths} (the whole-latent guide lengths "
-                f"a chain carries), got {frames!r}",
-            )
-        )
-    if chain.get("carry_frames") is not None:
-        problems.append(
-            (
-                "carry_frames",
-                "carry_frames is a last_segment setting - a guide chain carries "
-                "the last guide_frames frames; drop carry_frames",
-            )
-        )
-    return problems
-
-
-def guide_backoff_problems(chain):
-    """[(key, message)] for a chain block's `guide_backoff` (#1189): a whole
-    number of 17-frame blocks, on a guide-continuity chain, planned from a
-    segment count - a `match_audio` or `duration_seconds` plan counts every segment's new frames from
-    its head trim alone. An unresolved reference is left to the run."""
-    if "guide_backoff" not in chain:
-        return []
-    backoff = chain["guide_backoff"]
-    if isinstance(backoff, str) and references.is_ref(references.UNRESOLVED, backoff):
-        return []
-    block = GUIDE_BACKOFF_BLOCK
-    if (
-        isinstance(backoff, bool)
-        or not isinstance(backoff, int)
-        or backoff < 0
-        or backoff % block
-    ):
-        return [
-            (
-                "guide_backoff",
-                f"guide_backoff must be a multiple of {block} frames (whole "
-                f"latent blocks), got {backoff!r}",
-            )
-        ]
-    if backoff == 0:
-        return []
-    if chain.get("continuity", "last_frame") != GUIDE_CONTINUITY:
-        return [
-            (
-                "guide_backoff",
-                "guide_backoff is a guide continuity setting - set continuity "
-                "'guide' or drop guide_backoff",
-            )
-        ]
-    if _set_for_plan(chain, "match_audio", "duration_seconds"):
-        return [
-            (
-                "guide_backoff",
-                "guide_backoff does not combine with match_audio or "
-                "duration_seconds: the plan covers the length from each "
-                "segment's head trim alone, and backing off drops more frames "
-                "per segment - use 'segments'",
-            )
-        ]
-    return []
 
 
 # ref2va takes `guides` too (#1411), narrowly: one clip, at frame 0, covering

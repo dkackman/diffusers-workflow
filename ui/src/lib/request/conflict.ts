@@ -42,15 +42,44 @@ export function itemDiff(before: LedgerItem, after: LedgerItem): string[] {
   return changes
 }
 
+/** A note write of the user's own (ledger.py `_noted_write`): it bumps the
+ * revision outside the store, and changes nothing a plan edit is about */
+const isNoteWrite = (e: LedgerHistoryEntry) =>
+  e.by === 'user' && /^note (added|edited|removed)$/.test(e.why)
+
+const between = (history: LedgerHistoryEntry[], since: number, upTo: number) =>
+  history.filter((e) => e.revision > since && e.revision < upTo)
+
+/** Whether all that moved the plan past `since` was the user's own notes */
+export function onlyNotes(
+  history: LedgerHistoryEntry[],
+  since: number,
+  upTo = Number.POSITIVE_INFINITY,
+): boolean {
+  const later = between(history, since, upTo)
+  return later.length > 0 && later.every(isNoteWrite)
+}
+
 /** The write to name for a plan that moved past `since`: the agent's
- * latest, or failing that the latest of any. */
+ * latest, or failing that the latest of any but the user's notes. */
 export function culprit(
   history: LedgerHistoryEntry[],
   since: number,
   upTo = Number.POSITIVE_INFINITY,
 ): LedgerHistoryEntry | null {
-  const later = history.filter((e) => e.revision > since && e.revision < upTo)
+  const later = between(history, since, upTo).filter((e) => !isNoteWrite(e))
   return later.findLast((e) => e.by === 'agent') ?? later.at(-1) ?? null
+}
+
+/** The write to name for a state that moved on (`moved_on`): the newest
+ * whose diff names the request's state - the one that set it as it is -
+ * whoever wrote later. Only a user write closes a request, so an agent
+ * write here is a reopen. Null when the history no longer holds it,
+ * rather than a write that did not move it */
+export function stateCulprit(
+  history: LedgerHistoryEntry[],
+): LedgerHistoryEntry | null {
+  return history.findLast((e) => e.state != null) ?? null
 }
 
 const who = (entry: LedgerHistoryEntry | null) =>
@@ -94,6 +123,12 @@ export function goneText(conflict: Conflict): string {
       return `Not applied: ${who(entry)} dropped ${title}${inRevision(entry)}.`
     case 'attempt_gone':
       return `Not applied: that take is no longer one of ${title}'s takes${aside(entry)}.`
+    case 'moved_on':
+      return entry?.by === 'agent'
+        ? `Undo not applied: the agent reopened ${title} since${aside(entry)}.`
+        : `Undo not applied: another edit changed the state of ${title} since${aside(entry)}.`
+    case 'proposal_gone':
+      return `Not kept open: the proposal to close ${title} is no longer the one you answered${aside(entry)}.`
     case 'anchor_gone':
       return `Not applied: the item ${title} was moved beside is no longer in the plan${aside(entry)}.`
     default:

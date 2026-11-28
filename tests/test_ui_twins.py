@@ -13,9 +13,14 @@ import re
 
 import pytest
 
-from dw import references
+from dw import ledger_views, references
 from dw.content_types import AUDIO_FORMATS, MUXED_VIDEO_CONTENT_TYPE, content_type_fault
-from dw.security import InvalidInputError, SecurityError, validate_workspace_name
+from dw.security import (
+    InvalidInputError,
+    SecurityError,
+    validate_variable_name,
+    validate_workspace_name,
+)
 from dw.server.job_record import TERMINAL_STATES
 from dw.workflow import workflow_from_definition
 from dw.workspace import DEFAULT_WORKSPACE_NAME, RESERVED_WORKSPACE_NAMES
@@ -28,7 +33,7 @@ UI_LIB = REPO / "ui" / "src" / "lib"
 def ts_constants(path):
     """`export const NAME = 'value'` string constants in a TS file."""
     return dict(
-        re.findall(r"^export const ([A-Z_]+) = '([^']*)'", path.read_text(), re.M)
+        re.findall(r"^export const ([A-Z_]+) =\s*'([^']*)'", path.read_text(), re.M)
     )
 
 
@@ -62,6 +67,34 @@ def test_the_member_separator_and_reference_key_are_the_engines():
     ui = ts_constants(UI_LIB / "references.ts")
     assert ui["MEMBER_SEPARATOR"] == references.MEMBER_SEPARATOR
     assert ui["FROM_PREVIOUS_RESULT_KEY"] == references.FROM_PREVIOUS_RESULT_KEY
+
+
+def test_the_ui_variable_name_characters_are_the_engines():
+    ui = ts_constants(UI_LIB / "references.ts")
+    assert ui["VARIABLE_NAME_CHARACTERS"] == references.VARIABLE_NAME_CHARACTERS
+
+
+def test_the_ui_variable_name_first_character_is_the_engines():
+    ui = ts_constants(UI_LIB / "references.ts")["VARIABLE_NAME_FIRST"]
+    accepted = {c for c in map(chr, range(128)) if _name_ok(c)}
+    assert set(ui) == accepted
+
+
+def _name_ok(name):
+    try:
+        validate_variable_name(name)
+    except (InvalidInputError, SecurityError):
+        return False
+    return True
+
+
+def test_the_ui_pipeline_option_keys_are_the_schemas():
+    schema = json.loads((REPO / "dw" / "workflow_schema.json").read_text())
+    keys = set(schema["$defs"]["pipeline"]["properties"])
+    options = ts_string_array(UI_LIB / "editor.ts", "OPTION_KEYS")
+    slots = ts_string_array(UI_LIB / "editor.ts", "COMPONENT_SLOTS")
+    assert not set(options) & set(slots)
+    assert set(options) | set(slots) == keys
 
 
 WORKSPACE_NAMES = json.loads(
@@ -264,6 +297,8 @@ NOT_IN_CONTRACT = {
     # The event-log route has no response_model either; the UI's narrowed
     # `EventLogReply` in ui/src/lib/types.ts names it (#1452 plan, stage B)
     "/api/jobs/{}/event-log",
+    # Its alias, the one the UI asks (#1731)
+    "/api/jobs/{}/journal",
 }
 # The raw workflow/prompt GETs serve the file verbatim; their PUT and DELETE
 # on the same path are in the contract
@@ -327,8 +362,97 @@ def test_the_notes_channel_decides_each_shared_waiting_note_case(case):
     assert [n["note"] for n in waiting_notes(copy.deepcopy(case["request"]))] == case[
         "waiting"
     ]
+    # and the list's `notes_waiting` (dw/ledger_views.py) takes the same rule
+    request = case["request"]
+    live = [i for i in request["items"] if not i["dropped"]]
+    notes = [*request["notes"], *(n for i in live for n in i["notes"])]
+    waiting = [n["id"] for n in notes if ledger_views.note_waiting(n, request)]
+    assert sorted(waiting) == sorted(case["waiting"])
 
 
 def test_the_ui_test_reads_the_shared_waiting_note_cases():
     source = (UI_LIB / "request" / "noteState.test.ts").read_text()
     assert "tests/fixtures/note_waiting_cases.json" in source
+
+
+def test_the_ui_upload_extensions_match_the_server():
+    from dw.server.routes.assets import ALLOWED_UPLOAD_EXTENSIONS
+
+    ui = ts_string_array(UI_LIB / "assetlib.svelte.ts", "UPLOAD_EXTENSIONS")
+
+    def norm(exts):
+        return {"." + e.lower().lstrip(".") for e in exts}
+
+    assert norm(ui) == norm(ALLOWED_UPLOAD_EXTENSIONS)
+
+
+def ts_repo_id_cases():
+    """`[value, accepted]` pairs of REPO_ID_CASES in the Models Downloaded tab's test."""
+    source = (UI_LIB / "pages" / "ModelsDownloaded.test.ts").read_text()
+    body = re.search(
+        r"REPO_ID_CASES: \[string, boolean\]\[\] = \[(.*?)\n\]", source, re.S
+    )
+    assert body, "no REPO_ID_CASES in ModelsDownloaded.test.ts"
+    cases = []
+    for value, ok in re.findall(r"\[(.+?), (true|false)\],", body.group(1)):
+        repeat = re.fullmatch(r"'(.)'\.repeat\((\d+)\) \+ '([^']*)'", value)
+        tail = re.fullmatch(r"'([^']*)' \+ '(.)'\.repeat\((\d+)\)", value)
+        if repeat:
+            value = repeat.group(1) * int(repeat.group(2)) + repeat.group(3)
+        elif tail:
+            value = tail.group(1) + tail.group(2) * int(tail.group(3))
+        else:
+            value = value.strip("'")
+        cases.append((value, ok == "true"))
+    return cases
+
+
+def test_the_download_field_takes_the_repo_ids_the_server_takes():
+    from huggingface_hub.utils import HFValidationError, validate_repo_id
+
+    cases = ts_repo_id_cases()
+    assert len(cases) > 15
+
+    def server_takes(value):
+        try:
+            validate_repo_id(value)
+        except HFValidationError:
+            return False
+        return True
+
+    for value, ui_takes in cases:
+        assert server_takes(value) == ui_takes, value
+
+
+def test_the_first_run_workflow_exists():
+    """The workflow the first-run card names is a template in the repo."""
+    name = ts_constants(UI_LIB / "firstRun.ts")["FIRST_RUN_WORKFLOW"]
+    assert (REPO / "workflows" / f"{name}.json").is_file(), name
+
+
+def test_the_ui_braces_under_the_keys_the_engine_loads_as_types():
+    """The form editor adds a string default under these keys in {}, so it
+    stays a string (#1656); arguments.py reads them by name."""
+    engine = (REPO / "dw" / "arguments.py").read_text()
+    assert 'k.endswith("_type") or k.endswith("_dtype") or k == "dtype"' in engine
+    ui = (UI_LIB / "editor" / "commit.ts").read_text()
+    pattern = re.search(r"^const TYPE_KEY = /(.*)/$", ui, re.M).group(1)
+    for key in ("solver_type", "torch_dtype", "dtype"):
+        assert re.search(pattern, key), key
+    for key in ("prompt", "my_dtypes", "type"):
+        assert not re.search(pattern, key), key
+
+
+PLAN_CHANGE_CASES = json.loads(
+    (REPO / "tests" / "fixtures" / "plan_change_cases.json").read_text()
+)["cases"]
+
+
+def _stored(items):
+    return [{"title": item["key"], **item} for item in items]
+
+
+@pytest.mark.parametrize("case", PLAN_CHANGE_CASES, ids=lambda c: c["name"])
+def test_a_writes_changes_are_the_shared_cases(case):
+    found = ledger_views.item_changes(_stored(case["before"]), _stored(case["after"]))
+    assert {key: sorted(what) for key, what in found.items()} == case["changes"]

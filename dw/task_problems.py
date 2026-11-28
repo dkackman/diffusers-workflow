@@ -6,7 +6,8 @@ video model's frame grid, gate_zero above gate_full; analyze_beats' tempo range
 and anchors that are one kind and in time order; plan_cuts' transcript shape
 and render grid; analyze_face_drift's threshold and sample count;
 analyze_phrases' `centre` as a real boolean; apply_lut's one-of-two source and its palette; check_script's
-`lines` and `shots`; ingredients_grid's choices and image count. Each family's
+`lines` and `shots`; ingredients_grid's choices and image count; export_timeline's
+stored-file arguments. Each family's
 `*_problems` function is the rule, and both sides call it - its `*_errors`
 static check (registered as the command's `static_check`, run by
 `task_argument_errors` at validate) for the literal values a workflow carries,
@@ -24,9 +25,16 @@ in task_domains.py, beside the comment that explains why they have one home.
 
 import re
 
-from .references import DEFERRED, GATHER, is_ref
+from .references import DEFERRED, GATHER, PREVIOUS_RESULT, is_ref
 from .script_lines import parse_lines, parse_shots, shot_names_error
-from .task_domains import as_number, choice_errors, source_fps_problems
+from .task_domains import (
+    as_number,
+    choice_errors,
+    fit_record_problem,
+    number_problem,
+    source_fps_problems,
+    whole_box,
+)
 
 # ingredients_grid's literal choices, read by its registration and by
 # ingredients_grid_errors below, and its default image cap
@@ -412,6 +420,92 @@ def paste_face_track_errors(arguments):
     if is_ref(DEFERRED, feather):
         return problems
     return paste_feather_problems(feather) + problems
+
+
+_PASTE_BOX_TEXT = (
+    "paste_into_box needs 'content_box' as a box {x, y, w, h} of whole pixels "
+    "(x, y from 0, w, h from 1), or the fit record fit_to_model returned "
+    "(previous_result:<step>.fit)"
+)
+
+
+def read_paste_box(value):
+    """((box, source_box or None, record or None), None) from a box or a fit
+    record, or (None, refusal) when it is neither. A dict carrying
+    `content_box` is a fit record and is held to
+    `task_domains.fit_record_problem`, the rule restore_to_source reads it by;
+    anything else is held to `task_domains.whole_box`. Shared by
+    paste_into_box and its validate check, so both take the same values."""
+    if isinstance(value, dict) and "content_box" in value:
+        problem = fit_record_problem(value)
+        if problem is not None:
+            return None, f"{_PASTE_BOX_TEXT}: {problem}"
+        kept = value.get("source_box")
+        return (
+            whole_box(value["content_box"]),
+            whole_box(kept) if kept else None,
+            value,
+        ), None
+    box = whole_box(value)
+    if box is None:
+        return None, f"{_PASTE_BOX_TEXT}, got {value!r}"
+    return (box, None, None), None
+
+
+def paste_into_box_problems(feather=None, box=None, signed=True):
+    """[(argument, message)] for paste_into_box's feather: a whole number from
+    0, and - once the box is known - below half the box's shorter side, so the
+    ramps from opposite edges never meet. 'signed' False leaves a negative
+    feather to the caller: validation's shared domain check already refuses
+    one, and a second message for the same value is noise (C-F1154(9))."""
+    if feather is None:
+        return []
+    problem = number_problem(feather, "feather", "paste_into_box", whole=True)
+    if problem is not None:
+        return [("feather", problem)]
+    number = as_number(feather)
+    if number is None:
+        return []
+    if number < 0:
+        if not signed:
+            return []
+        return [
+            (
+                "feather",
+                f"paste_into_box needs 'feather' at 0 or above (pixels of "
+                f"blend inside the box's edges), got {feather!r}",
+            )
+        ]
+    if box is not None and number >= min(box["w"], box["h"]) / 2:
+        return [
+            (
+                "feather",
+                f"paste_into_box needs 'feather' below half the box's shorter "
+                f"side ({min(box['w'], box['h'])} px), got {feather!r}",
+            )
+        ]
+    return []
+
+
+def paste_into_box_errors(arguments):
+    """[(argument, message)] for the paste_into_box rules a literal workflow
+    can break before it runs: a feather that is not a whole number from 0, a
+    literal content_box that is not a box, and a feather at or past half a
+    literal box's shorter side."""
+    problems = []
+    content_box = arguments.get("content_box")
+    box = None
+    if isinstance(content_box, (dict, list, tuple)):
+        parts, problem = read_paste_box(content_box)
+        if problem is not None:
+            problems.append(("content_box", problem))
+        else:
+            box = parts[0]
+    feather = arguments.get("feather")
+    if is_ref(DEFERRED, feather):
+        return problems
+    # a negative feather is the NON_NEGATIVE domain's to report, once
+    return problems + paste_into_box_problems(feather, box, signed=False)
 
 
 def check_face_detector_source(repo, filename):
@@ -882,4 +976,33 @@ def script_lines_errors(arguments):
         refusal = shot_names_error(parsed_lines, parsed_shots)
         if refusal:
             errors.append(("lines", refusal))
+    return errors
+
+
+def export_timeline_errors(arguments):
+    """[(argument, message)] for a `previous_result:` where export_timeline
+    needs a stored file (#1613). That reference hands the task the earlier
+    step's clip in memory, never the file the step saved, so the run's own
+    refusal (`timeline_export._stored_file`) is certain: say it before the
+    GPU work in front of it is spent."""
+    sources = arguments.get("sources")
+    entries = sources if isinstance(sources, list) else [sources]
+    named = [("video", arguments.get("video"))]
+    named += [("sources", entry) for entry in entries]
+    errors = []
+    for argument, value in named:
+        if isinstance(value, dict):
+            value = value.get("location")
+        if is_ref(PREVIOUS_RESULT, value):
+            errors.append(
+                (
+                    argument,
+                    f"export_timeline needs '{argument}' as a stored file, and "
+                    f"'{value}' hands it the earlier step's result in memory, "
+                    f"even when that step saved it. Export in a second job: run "
+                    f"this one without the export_timeline step, then run "
+                    f"export_timeline with an output: reference to the file it "
+                    f"saved (output:<identity>/latest/final/<file>.mp4)",
+                )
+            )
     return errors

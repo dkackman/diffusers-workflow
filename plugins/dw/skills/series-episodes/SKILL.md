@@ -18,6 +18,8 @@ and the one step (0 below) that keeps the cast fixed; everything past it is
 
 ## Before anything
 
+This skill is written for dw `0.23.0-alpha.4`; `get_server_info`'s `plugin` says whether that is current.
+
 1. `get_server_info` for the device and workspace.
 2. `list_workflows(shape="sequence")` for the H3 templates and for
    `assemble-and-score` - both `dialogue-short`/`music-video` and
@@ -59,9 +61,15 @@ generates cleanly, and the drift only shows up when two episodes are
 watched back to back. There is no engine check for "the same character
 looks the same" across separate runs; the fixed-asset reference is the only
 guard, so it has to be a deliberate, first step rather than an implicit one.
-As guidance, not a measured rule (`script-to-video` step 3;
-`docs/proposals/audits/2026-11-story-forge-lessons.md`): frame a recurring
-character large, and if the piece needs wides, keep a wide master too.
+As guidance, not a measured rule (`script-to-video` step 3): frame a recurring
+character large. Cast each recurring set the same way: one place card (a
+Klein still of the set without the cast; an audience that belongs there
+stays) per location and look, kept as
+`asset:places/<set>` and passed after the people in every shot there; it
+held the set across a reverse (PRELIMINARY, #1581;
+`minimax-h3/references/cuts.md`, *A place card holds the set*).
+A costume change: see *A costume change* in `minimax-h3/references/per-character.md`
+(an outfit portrait's item id is `cast-<name>-<outfit>`).
 
 Save each portrait prompt with `save_prompt` under one folder for the series
 and reference it as `prompt:<series>/<character>` from every episode.
@@ -116,8 +124,12 @@ composes into, not something to re-derive:
   `fps` matching) rather than letting `assemble-and-score` pad the tail
   with silence. A dialogue episode also needs room tone under its line
   gaps: `find_loop_bed` on the recut (`output:` it, so the run's shots keep
-  every candidate inside one shot) names the stretch to `slice_audio` and
-  the `gain` to `mix_audio` it at.
+  every candidate inside one shot) names the stretch and its gain. Copy its
+  pick's `start_seconds`, `duration_seconds` and `gain` into
+  `assemble-and-score`'s `bed_start_seconds`, `bed_seconds` and `bed_gain`
+  (0, off, by default) and the template loops that stretch under the whole
+  cut. Choose the window with `find_loop_bed`, which rejects tonal windows,
+  so the bed carries no speech.
 - **match_levels**: shots generated independently drift in loudness -
   `assemble-and-score`'s `match_levels` (`"rms"` or `"peak"`) evens them
   before the cut; leaving it null only warns on a wide spread instead of
@@ -149,13 +161,13 @@ with `envelope=true`, speech from `check-script`, sung lines from
 `attribute_voices`): it measures every seam and the shots' levels, and says where to look.
 A `shot_dead_air` finding is an H3 dialogue gap (0.5-2s of near-silence
 between lines) inside one shot, not a seam problem - see `minimax-h3`'s
-room-tone bed recipe (`find_loop_bed`, then `slice_audio` -> `loop_audio` ->
-`mix_audio`) rather
+room-tone bed recipe (`find_loop_bed`, then its pick as
+`assemble-and-score`'s `bed_start_seconds`/`bed_seconds`/`bed_gain`) rather
 than treating it as a cut to fix.
 
 `output:` a shot straight from its generation run rather than downloading
-and re-uploading it as an asset - only the cast portraits from step 0 need
-to be assets, since they are the one thing that must outlive a single
+and re-uploading it as an asset - only the cast portraits and place cards from
+step 0 need to be assets, since they are the one thing that must outlive a single
 episode's run directory. For `dialogue-short`/`music-video` the per-shot
 clips are the `shot` step's own files, and that step's `subfolder` is
 `intermediate` - `final` there holds only the already-concatenated episode,
@@ -177,7 +189,10 @@ people - the failure mode step 0 exists to prevent. Measure it per shot with
 `integrated_lufs` (`get_gallery_metadata`), not `peak_dbfs`; the second
 half of `references/loudness.md` reads the gap. To confirm every
 line rendered rather than judging it by ear, run `templates/check-script`
-against the episode's script, per `references/check-script.md`.
+against the episode's script, per `references/check-script.md`. In a
+request, link it to its own `check-<episode item>` item (`depends_on` the
+episode), never to the episode it checks, or run it unlinked as a one-off
+(`script-to-video/references/request.md`, "Run each item").
 
 To take the project home, call `export_job` once per job of the project (each
 episode, and the cast run), then fetch each zip's `open_url` and unpack it into

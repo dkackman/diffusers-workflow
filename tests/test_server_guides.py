@@ -8,6 +8,8 @@ request by, a guide can be fetched a section at a time, and a wrong name says
 what the right ones are.
 """
 
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -256,6 +258,39 @@ class TestErrors:
 
 class TestTheRealDocs:
     """Over the repo's own docs/, so a renamed file or heading fails here."""
+
+    def test_install_is_a_served_guide(self):
+        assert guides.GUIDES["install"][0] == "INSTALL.md"
+
+    def test_references_names_the_subsection_that_lists_every_prefix(self):
+        # #1721: "References" is contained in "Default preferences", which
+        # comes first; the exact `### References` heading must win, and it
+        # must list `preference:` beside the other prefixes, as the MCP
+        # instructions promise.
+        guide = guides.get_guide("workflows", section="References")
+
+        assert guide["section"] == "References"
+        for prefix in ("variable:", "previous_result:", "asset:", "preference:"):
+            assert f"`{prefix}`" in guide["content"]
+
+    def test_the_workflows_index_stays_small(self):
+        # #1787: every session reads the index, so the first section must not
+        # absorb maintainer material; the preference ladder is its own section.
+        index = guides.get_guide("workflows")
+
+        assert len(index["content"].encode()) < 3000
+        assert "Default preferences" in index["withheld"]
+        section = guides.get_guide("workflows", section="Default preferences")
+        assert "`text_to_image`" in section["content"]
+        assert "must be placed" in section["content"]
+
+    def test_composing_points_at_the_preference_override(self):
+        composing = guides.get_guide(
+            "workflows", section="Composing a stored workflow"
+        )["content"]
+        assert "preference:<key>" in composing
+        preferences = guides.get_guide("workflows", section="Model preferences")
+        assert "Per-run override" in preferences["content"]
 
     def test_every_curated_guide_file_exists(self):
         for name in guides.GUIDES:
@@ -523,3 +558,70 @@ class TestParenthesisedHeadingSuffix:
         )
 
         assert body["section"] == "Trust gate (`dw/trust.py`)"
+
+
+class TestAgentRules:
+    """#1547: the hard rules a client without the dw plugin reads, served as a
+    guide and named by the MCP instructions."""
+
+    def test_it_is_listed_with_its_summary_and_sections(self):
+        listed = next(
+            g for g in guides.list_guides()["guides"] if g["name"] == "agent-rules"
+        )
+        assert listed["summary"] == (
+            "Hard rules per model family, for pieces longer than one clip and "
+            "for choosing a model when the user names none, for a client "
+            "without the dw plugin."
+        )
+        assert listed["sections"] == [
+            "FLUX 3 Klein",
+            "MiniMax H3",
+            "Longer than one clip",
+            "Choosing a model",
+        ]
+
+    def test_a_section_matches_loosely(self):
+        guide = guides.get_guide("agent-rules", section="minimax-h3")
+        assert guide["section"] == "MiniMax H3"
+        assert "`audio_shift: 3.0`" in guide["content"]
+
+    def test_an_unknown_section_names_its_sections(self):
+        with pytest.raises(
+            GuideError, match="FLUX 3 Klein, MiniMax H3, Longer than one clip"
+        ):
+            guides.get_guide("agent-rules", section="ltx")
+
+    def test_its_pointers_resolve(self):
+        import re
+
+        text = guides.read_guide("agent-rules")
+        pointers = re.findall(r'get_guide\("([\w-]+)", section="([^"]+)"\)', text)
+        assert pointers
+        for name, section in pointers:
+            assert guides.get_guide(name, section=section)["content"].strip()
+
+    def test_the_mcp_instructions_name_it(self):
+        from dw_mcp.server import INSTRUCTIONS
+
+        assert 'get_guide("agent-rules")' in INSTRUCTIONS
+
+    def test_the_mcp_guide_states_the_client_claim(self):
+        content = " ".join(
+            guides.get_guide("mcp", section="Clients")["content"].split()
+        )
+        assert "Claude Code with the `dw` plugin is the tested path" in content
+        assert "no-plugin Claude Sonnet session" in content
+        assert "Other MCP clients and models are untested" in content
+
+
+def test_no_served_guide_puts_the_updates_on_the_models_page():
+    """#1799: the dw and diffusers updates are on Server -> System. Matched over
+    the whole text, since the mentions that survived a first pass wrapped."""
+    docs = Path(__file__).resolve().parents[1] / "docs"
+    for file_name, _ in guides.GUIDES.values():
+        text = " ".join((docs / file_name).read_text().split())
+        assert "Models page" not in text, file_name
+
+    server = (docs / "SERVER.md").read_text()
+    models = server.split("- **Models** (Server)")[1].split("- **Preferences**")[0]
+    assert "Update from" not in models and "Update dw" not in models

@@ -98,6 +98,28 @@ def _refuse_scalar_artifact(artifact, file_base_name):
         )
 
 
+def _still_as_video(artifact, output_path):
+    """One still saved under a video type, as the one-frame video it is.
+
+    `export_to_video` indexes its argument, so a bare PIL image crashed it
+    (#1751). A step answering a list (`gather_images`) saves one file per
+    entry, so the caller is told each file holds a single frame.
+    """
+    from PIL import Image
+
+    if not isinstance(artifact, Image.Image):
+        return artifact
+    emit_warning(
+        f"{os.path.basename(output_path)} is a one-frame video: the step "
+        f"handed the writer a still image. Each image of a list is saved as "
+        f"its own file - to make one video from stills, use the "
+        f"'stills_to_video' task.",
+        kind="still_written_as_video",
+        file=os.path.basename(output_path),
+    )
+    return [artifact]
+
+
 def _frames_for_export_to_video(frames):
     """Frames `export_to_video` reads correctly.
 
@@ -142,6 +164,9 @@ class Result:
         self._consumed_by_normalizer = consumed_by_normalizer
         self.result_list = []
         self.metadata = None
+        # The seed(s) the step's calls ran under, which a composing step
+        # reads off its child to embed (#1765)
+        self.seed = None
         self.saved_files = []
         # The shots (dw/shots.py) of each saved file whose artifact carried
         # any, keyed by the path in saved_files - plain data, so a step cache
@@ -564,7 +589,16 @@ class Result:
         if content_type.startswith("video"):
             self._write_video_file(artifact, output_path, content_type)
         elif content_type == "image/gif":
-            export_to_gif(artifact, output_path, fps=self.video_fps(artifact))
+            self.warn_if_fps_defaulted(artifact)
+            # export_to_gif calls .save on each frame, so arrays, tensors
+            # and a lone still all go through PIL first (#1751)
+            from .tasks.video_utils import frames_as_pil_list
+
+            export_to_gif(
+                frames_as_pil_list(artifact),
+                output_path,
+                fps=self.video_fps(artifact),
+            )
         elif content_type.startswith("audio"):
             return self._write_audio_file(
                 output_dir,
@@ -590,8 +624,9 @@ class Result:
         if isinstance(artifact, AudioVideo):
             self.save_audio_video(artifact, output_path, content_type)
         else:
+            self.warn_if_fps_defaulted(artifact)
             export_to_video(
-                _frames_for_export_to_video(artifact),
+                _frames_for_export_to_video(_still_as_video(artifact, output_path)),
                 output_path,
                 fps=self.video_fps(artifact),
                 macro_block_size=VIDEO_MACRO_BLOCK,
@@ -714,6 +749,25 @@ class Result:
             )
         return declared
 
+    def warn_if_fps_defaulted(self, artifact):
+        """Say so when a file is about to be written at DEFAULT_VIDEO_FPS
+        because nothing chose a rate: no declared `result.fps` and none the
+        frames carry (#1727). Called at the writes only, not from
+        conform_artifacts - a composed child's unsaved artifact may still get
+        its rate from the parent that writes it."""
+        if self.result_definition.get("fps") is not None:
+            return
+        if getattr(artifact, "fps", None):
+            return
+        emit_warning(
+            f"The video is written at {DEFAULT_VIDEO_FPS} fps because no rate "
+            f"was declared and its frames carry none - a video that played at "
+            f"24 fps will be three times slow. Declare 'fps' (the source's "
+            f"rate) on the step's result.",
+            kind="video_fps_defaulted",
+            fps=DEFAULT_VIDEO_FPS,
+        )
+
     def conform_artifact(self, artifact):
         """Stamp this result's declared fps onto artifact and fit its audio
         to its own frame count. Returns the resolved fps.
@@ -820,6 +874,7 @@ class Result:
             content_type: MIME type of the video being written
         """
         fps = self.conform_artifact(artifact)
+        self.warn_if_fps_defaulted(artifact)
         sample_rate = self.result_definition.get(
             "audio_sample_rate", artifact.sample_rate
         )
@@ -867,7 +922,7 @@ class Result:
             # A later step naming this result reads the saved file back as
             # frames: the segment files are gone (or not the whole video) and
             # len(segmented) is the segment count, not the frame count
-            from .pipeline_processors.chain import SavedFrames
+            from .pipeline_processors.chain_spill import SavedFrames
 
             artifact.frames = SavedFrames(
                 output_path, segmented.frame_count, segmented.cleaned

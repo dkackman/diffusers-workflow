@@ -29,7 +29,7 @@ replies over a pair of `multiprocessing.Queue`s.
   and the step cache on each idle card; models reload on the next job. The
   worker process stays alive (same pid), so process-level state is not
   renewed; a fresh process needs the worker to exit.
-- **diffusers updated from the Models page**: an idle worker is shut down,
+- **diffusers updated from the System page**: an idle worker is shut down,
   so the next job imports the new version.
 - **PyTorch settings**: the worker applies dw's TF32 and cuDNN settings
   (`configure_torch`, `dw/__init__.py`) when it starts and again at each
@@ -71,7 +71,10 @@ after a CUDA error that poisons the process's context
 worker is alive; liveness is polled every second, so a dead worker is
 noticed within a second. `POST /api/jobs/{id}/cancel` cancels in place and
 keeps models cached; during a model load or a task step it takes effect
-once that finishes (a `cancel_pending` event says so).
+once that finishes (a `cancel_pending` event says so). A cancel the worker
+does not honor in time terminates it: after 30 s in a load or task step,
+300 s in any other phase (`JobManager._escalate_cancel`). The next job
+respawns it with a cold model cache.
 
 **GPU out of memory**: `POST /api/memory/clear`, a smaller or quantized
 model, offloading ([ACCELERATION.md](ACCELERATION.md)), or check for other

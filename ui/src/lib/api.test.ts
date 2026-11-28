@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, fetchOutputText, setNote } from './api'
+import { api, fetchOutputText, setNote, streamJobEvents } from './api'
+import { galleryThumbnailUrl } from './apiUrls'
 
 type Stub = {
   ok: boolean
@@ -174,7 +175,7 @@ describe('job event log', () => {
       kinds: ['log', 'warning'],
     })
     expect(calls[0][0]).toBe(
-      '/api/jobs/j1/event-log?after=41&limit=500&kinds=log&kinds=warning',
+      '/api/jobs/j1/journal?after=41&limit=500&kinds=log&kinds=warning',
     )
     expect(calls[0][1]?.method ?? 'GET').toBe('GET')
   })
@@ -183,8 +184,8 @@ describe('job event log', () => {
     const calls = stubFetch({ ok: true, body: { events: [] } })
     await api.eventLog('j1')
     await api.eventLog('j1', { after: -1 })
-    expect(calls[0][0]).toBe('/api/jobs/j1/event-log')
-    expect(calls[1][0]).toBe('/api/jobs/j1/event-log?after=-1')
+    expect(calls[0][0]).toBe('/api/jobs/j1/journal')
+    expect(calls[1][0]).toBe('/api/jobs/j1/journal?after=-1')
   })
 
   it('fails with the 404 status for an unknown job', async () => {
@@ -207,6 +208,14 @@ describe('job listing', () => {
     const calls = stubFetch({ ok: true, body: { jobs: [], total: 0 } })
     await api.listJobs()
     expect(calls[0][0]).toBe('/api/jobs')
+  })
+
+  it('asks for prompts only when told to', async () => {
+    const calls = stubFetch({ ok: true, body: { jobs: [], total: 0 } })
+    await api.listJobs('studio', undefined, undefined, undefined, undefined, {
+      prompts: true,
+    })
+    expect(calls[0][0]).toBe('/api/jobs?workspace=studio&prompts=true')
   })
 })
 
@@ -248,14 +257,43 @@ describe('gallery listing and thumbnails', () => {
     expect(calls[1][0]).toBe('/api/gallery?limit=100000')
   })
 
+  it('asks for prompts and durations only when told to', async () => {
+    const calls = stubFetch({ ok: true, body: {} })
+    await api.gallery(undefined, undefined, undefined, {
+      prompts: true,
+      media: true,
+    })
+    await api.gallery(undefined, undefined, undefined, {})
+    expect(calls[0][0]).toBe(
+      '/api/gallery?limit=100000&prompts=true&media=true',
+    )
+    expect(calls[1][0]).toBe('/api/gallery?limit=100000')
+  })
+
+  it('narrows to one folder, and to the newest few when given a limit', async () => {
+    const calls = stubFetch({ ok: true, body: {} })
+    await api.gallery(undefined, undefined, undefined, {
+      folder: 'templates/text-to-image',
+      limit: 6,
+    })
+    await api.gallery(undefined, undefined, undefined, { folder: 'ltx/Gyre' })
+    await api.gallery(undefined, undefined, undefined, { folder: '' })
+    expect(calls[0][0]).toBe(
+      '/api/gallery?folder=templates%2Ftext-to-image&limit=6',
+    )
+    expect(calls[1][0]).toBe('/api/gallery?folder=ltx%2FGyre&limit=100000')
+    // '' is the output root's own files, still a folder to narrow to
+    expect(calls[2][0]).toBe('/api/gallery?folder=&limit=100000')
+  })
+
   it("scopes a thumbnail URL to the file's own workspace when one is named", () => {
-    expect(api.galleryThumbnailUrl('run/clip.mp4', 'studio')).toBe(
+    expect(galleryThumbnailUrl('run/clip.mp4', 'studio')).toBe(
       '/api/gallery/run/clip.mp4/thumbnail?workspace=studio',
     )
   })
 
   it('builds a thumbnail URL that keeps folder separators', () => {
-    expect(api.galleryThumbnailUrl('ltx/wf-gen.0-0.0.png')).toBe(
+    expect(galleryThumbnailUrl('ltx/wf-gen.0-0.0.png')).toBe(
       '/api/gallery/ltx/wf-gen.0-0.0.png/thumbnail',
     )
   })
@@ -284,6 +322,44 @@ describe('fetchOutputText', () => {
   })
 })
 
+describe('the event log read', () => {
+  it("keeps clear of content blockers' /event-log? rule", async () => {
+    const calls = stubFetch({ ok: true, body: { events: [] } })
+    await api.eventLog('j1', { after: -1, limit: 500 })
+    expect(calls[0][0]).toContain('/api/jobs/j1/journal?after=-1&limit=500')
+    expect(calls[0][0]).not.toContain('/event-log?')
+  })
+})
+
+describe('text reads through the shared request path', () => {
+  const unreachable = () =>
+    vi.stubGlobal('fetch', () =>
+      Promise.reject(new TypeError('Failed to fetch')),
+    )
+
+  it('reads an output text that never arrived as the offline copy', async () => {
+    const { connection } = await import('./connection.svelte')
+    const { describeError } = await import('./apiErrors')
+    unreachable()
+    const failed = await fetchOutputText('enhance-0.0.txt').catch((e) => e)
+    expect(describeError(failed).title).toBe("Can't reach the server")
+    expect(connection.state).toBe('offline')
+  })
+
+  it("reads a gallery file's text that never arrived as the offline copy", async () => {
+    const { describeError } = await import('./apiErrors')
+    unreachable()
+    const failed = await api.fileText('/outputs/a.txt').catch((e) => e)
+    expect(describeError(failed).title).toBe("Can't reach the server")
+  })
+
+  it("reads a gallery file's text with the token, not re-scoped", async () => {
+    const calls = stubFetch({ ok: true, text: 'hello' })
+    expect(await api.fileText('/outputs/a.txt?workspace=shots')).toBe('hello')
+    expect(calls[0][0]).toBe('/outputs/a.txt?workspace=shots')
+  })
+})
+
 describe('output URLs', () => {
   it('keeps the subfolder of an output-dir-relative name', async () => {
     const { outputUrl } = await import('./api')
@@ -309,15 +385,13 @@ describe('output URLs', () => {
     const { setApiToken } = await import('./token')
     setApiToken('s3cr3t')
     try {
-      expect(api.galleryThumbnailUrl('a.png')).toBe(
+      expect(galleryThumbnailUrl('a.png')).toBe(
         '/api/gallery/a.png/thumbnail?token=s3cr3t',
       )
     } finally {
       setApiToken('')
     }
-    expect(api.galleryThumbnailUrl('a.png')).toBe(
-      '/api/gallery/a.png/thumbnail',
-    )
+    expect(galleryThumbnailUrl('a.png')).toBe('/api/gallery/a.png/thumbnail')
   })
 })
 
@@ -420,6 +494,24 @@ describe('setNote', () => {
     await setNote('wf/run-1', null)
     expect(calls[0][0]).toBe('/api/notes')
   })
+
+  it('sends If-Match only when given an etag', async () => {
+    const calls = stubFetch({ ok: true, body: {} })
+    await setNote('wf/run-1', 'n', 'studio', '"e1"')
+    await setNote('wf/run-1', 'n', 'studio')
+    const sent = (i: number) => new Headers(calls[i][1]?.headers)
+    expect(sent(0).get('If-Match')).toBe('"e1"')
+    expect(sent(1).get('If-Match')).toBeNull()
+  })
+
+  it('reads a note and its etag, scoped like the write', async () => {
+    const calls = stubFetch({
+      ok: true,
+      body: { target: 'wf/run 1', note: null, etag: '"e"' },
+    })
+    expect((await api.noteForSave('wf/run 1', 'studio')).etag).toBe('"e"')
+    expect(calls[0][0]).toBe('/api/notes?target=wf%2Frun%201&workspace=studio')
+  })
 })
 
 describe('request notes', () => {
@@ -450,6 +542,178 @@ describe('request notes', () => {
       request: 'r1',
       note: 'n2',
       text: 'cooler',
+    })
+  })
+})
+
+describe('write preconditions', () => {
+  it('saveWorkflow sends If-Match and reads the ETag', async () => {
+    const calls = stubFetch({
+      ok: true,
+      body: { saved: 'hero' },
+      headers: { ETag: '"new"' },
+    })
+    const result = await api.saveWorkflow(
+      'hero',
+      { id: 'hero', steps: [] } as never,
+      { ifMatch: '"old"' },
+    )
+    expect(result).toEqual({ saved: { saved: 'hero' }, etag: '"new"' })
+    const headers = new Headers(calls[0][1]?.headers)
+    expect(calls[0][1]?.method).toBe('PUT')
+    expect(headers.get('If-Match')).toBe('"old"')
+    expect(headers.get('If-None-Match')).toBeNull()
+    expect(headers.get('Content-Type')).toBe('application/json')
+  })
+
+  it('createOnly sends If-None-Match: *', async () => {
+    const calls = stubFetch({ ok: true, body: {} })
+    const result = await api.savePrompt('fox', { text: 'a fox' } as never, {
+      createOnly: true,
+    })
+    expect(result.etag).toBeNull()
+    expect(new Headers(calls[0][1]?.headers).get('If-None-Match')).toBe('*')
+    await api.uploadMedia(new File(['x'], 'photo.jpg'), 'photo.jpg', false, {
+      createOnly: true,
+    })
+    expect(new Headers(calls[1][1]?.headers).get('If-None-Match')).toBe('*')
+  })
+
+  it('sends no precondition header without one', async () => {
+    const calls = stubFetch({ ok: true, body: {} })
+    await api.saveWorkflow('hero', { id: 'hero', steps: [] } as never)
+    const headers = new Headers(calls[0][1]?.headers)
+    expect(headers.get('If-Match')).toBeNull()
+    expect(headers.get('If-None-Match')).toBeNull()
+  })
+
+  it('reads the ETag a get sends', async () => {
+    stubFetch({ ok: true, body: { text: 'a' }, headers: { ETag: '"p"' } })
+    expect((await api.getPrompt('fox')).etag).toBe('"p"')
+    stubFetch({ ok: true, body: {}, headers: { ETag: '"w"' } })
+    expect((await api.getWorkflow('hero')).etag).toBe('"w"')
+  })
+})
+
+describe('job event stream', () => {
+  /** A stand-in EventSource that records itself, so a test can fail it */
+  class FakeSource {
+    static last: FakeSource | null = null
+    onmessage: ((message: { data: string }) => void) | null = null
+    onerror: (() => void) | null = null
+    closed = false
+    constructor(readonly url: string) {
+      FakeSource.last = this
+    }
+    close() {
+      this.closed = true
+    }
+  }
+
+  it('onDrop is called on a stream error and the stream is left open', () => {
+    vi.stubGlobal('EventSource', FakeSource)
+    const onDrop = vi.fn()
+    streamJobEvents(
+      'j1',
+      -1,
+      () => {},
+      () => {},
+      onDrop,
+    )
+    const source = FakeSource.last!
+    source.onerror?.()
+    expect(onDrop).toHaveBeenCalledTimes(1)
+    // EventSource repairs a dropped connection itself; closing would stop it
+    expect(source.closed).toBe(false)
+  })
+})
+
+describe('an id is one path segment', () => {
+  // a job id reaches these from the page's hash, already percent-decoded
+  const id = 'a/../b?x=1#y'
+  const encoded = 'a%2F..%2Fb%3Fx%3D1%23y'
+
+  it.each([
+    ['getJob', () => api.getJob(id), `/api/jobs/${encoded}`],
+    ['getJobWorkflow', () => api.getJobWorkflow(id), `/workflow`],
+    ['eventLog', () => api.eventLog(id), `/journal`],
+    ['rerunJob', () => api.rerunJob(id), `/rerun`],
+    ['rerunRestartBatch', () => api.rerunRestartBatch(id), `-batch`],
+    ['restartBatch', () => api.restartBatch(id), `/restart-batch`],
+    ['moveJob', () => api.moveJob(id, 'up'), `/move`],
+    ['exportJob', () => api.exportJob(id, 'default'), `/export`],
+    ['cancelJob', () => api.cancelJob(id), `/cancel`],
+    ['cancelDownload', () => api.cancelDownload(id), `/cancel`],
+    ['describePipeline', () => api.describePipeline(id), encoded],
+  ])('%s', async (_, call, tail) => {
+    const calls = stubFetch({ ok: true, body: {} })
+    await call()
+    const url = new URL(calls[0][0], 'http://dw')
+    expect(url.pathname).toContain(encoded)
+    expect(url.pathname.endsWith(tail.split('/').pop()!)).toBe(true)
+    expect(url.searchParams.has('x')).toBe(false)
+    expect(url.hash).toBe('')
+  })
+
+  it.each(['.', '..'])('%s is not walked as a dot segment', async (dots) => {
+    const calls = stubFetch({ ok: true, body: {} })
+    await api.cancelJob(dots)
+    const { pathname } = new URL(calls[0][0], 'http://dw')
+    expect(pathname).toMatch(/^\/api\/jobs\/(%252E){1,2}\/cancel$/)
+  })
+
+  it('in the event stream URL', () => {
+    const urls: string[] = []
+    vi.stubGlobal(
+      'EventSource',
+      class {
+        constructor(url: string) {
+          urls.push(url)
+        }
+        close() {}
+      },
+    )
+    streamJobEvents(
+      id,
+      0,
+      () => {},
+      () => {},
+    )
+    expect(urls[0]).toContain(`/api/jobs/${encoded}/events?after=`)
+  })
+
+  it('and the class kind is one query value', async () => {
+    const calls = stubFetch({ ok: true, body: {} })
+    await api.listClasses('a&b=1')
+    expect(calls[0][0]).toContain('/api/classes?kind=a%26b%3D1')
+  })
+})
+
+describe('preferences', () => {
+  it('asks for the full resolved read', async () => {
+    const calls = stubFetch({ ok: true, body: {} })
+    await api.getPreferences({ resolve: true, full: true })
+    expect(calls[0][0]).toBe('/api/preferences?resolve=true&full=true')
+  })
+
+  it('posts a ladder to its key check, full off unless asked', async () => {
+    const calls = stubFetch({ ok: true, body: { tiers: {} } })
+    await api.checkPreference('k', { ladder: { best: ['a'] } })
+    expect(calls[0][0]).toBe('/api/preferences/k/check')
+    expect(calls[0][1]?.method).toBe('POST')
+    expect(JSON.parse(String(calls[0][1]?.body))).toEqual({
+      ladder: { best: ['a'] },
+      full: false,
+    })
+    await api.checkPreference('k', {
+      ladder: {},
+      full: true,
+      known_blocked: ['m'],
+    })
+    expect(JSON.parse(String(calls[1][1]?.body))).toEqual({
+      ladder: {},
+      full: true,
+      known_blocked: ['m'],
     })
   })
 })

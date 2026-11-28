@@ -1,7 +1,10 @@
 // The check beside Run: validate on load and after each pause in the
 // editing, with `sizes=false` so typing never asks the hub; once the form
 // has sat idle a while, one more check with sizes fills in download GB.
-// It only informs - Run stays enabled, and the server stays the gate.
+// A refused check turns Run into Fix N issues (verdictOf); any other
+// verdict, or a check still in flight, leaves Run as it is, and the
+// server stays the gate.
+import type { PlacedFindings } from './findings'
 import type { ValidationResult } from './types'
 
 /** The quiet after the last change before checking again. */
@@ -9,13 +12,90 @@ export const CHECK_AFTER_MS = 600
 /** The idle time before the one check that asks the hub for sizes. */
 export const SIZES_AFTER_MS = 3000
 
-export type Verdict = { tone: 'good' | 'warn' | 'bad'; text: string }
+export type Verdict = {
+  tone: 'good' | 'warn' | 'bad'
+  text: string
+  remedy?: string
+  /** How many things stand between the values and a job: the errors and a
+   * bare refusal, which a Run gated on this verdict names */
+  issues: number
+}
+
+const plural = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`
+
+/** A refusal, counting what it names to fix; one that names nothing
+ * (#1612) says only that */
+function refused(placed: PlacedFindings): Verdict {
+  const bad = (list: { tone: string }[]) =>
+    list.filter((f) => f.tone === 'bad').length
+  const issues =
+    bad(placed.general) +
+    Object.values(placed.byVariable).reduce((n, l) => n + bad(l), 0)
+  const text = issues
+    ? `A job would be refused: ${plural(issues, 'issue', 'issues')} to fix.`
+    : 'A job would be refused.'
+  return { tone: 'bad', text, issues }
+}
+
+/** The verdict a plan's downloads force, when one does: a model this box
+ * cannot reach or cannot find. */
+function downloadVerdict(validation: ValidationResult): Verdict | null {
+  const downloads = validation.plan?.downloads_required ?? []
+  if (downloads.some((d) => d.access_blocked)) {
+    return {
+      tone: 'warn',
+      text: 'This model needs Hugging Face access.',
+      remedy:
+        'Accept its terms on Hugging Face, then sign in on the server with hf auth login.',
+      issues: 0,
+    }
+  }
+  if (downloads.some((d) => d.not_found)) {
+    return {
+      tone: 'warn',
+      text: "A model this workflow downloads can't be found.",
+      remedy: 'Check the model name in the workflow.',
+      issues: 0,
+    }
+  }
+  return null
+}
+
+/** What a validate answer says about running now, in plain words - the one
+ * verdict the run check and the editor both show. It reads `valid`,
+ * `errors`, `access_blocked`, `not_found` and what `placed` holds, and
+ * derives nothing else. */
+export function verdictOf(
+  validation: ValidationResult | null,
+  error: unknown,
+  placed: PlacedFindings,
+): Verdict | null {
+  if (error !== null && error !== undefined)
+    return { tone: 'bad', text: "Couldn't check this workflow.", issues: 0 }
+  if (!validation) return null
+  if (!validation.valid) return refused(placed)
+  const blocked = downloadVerdict(validation)
+  if (blocked) return blocked
+  const noted = Object.values(placed.byVariable).filter((list) =>
+    list.some((f) => f.tone === 'warn'),
+  ).length
+  const text = noted
+    ? `Ready to run. Read the notes under ${plural(noted, 'field', 'fields')}.`
+    : 'Ready to run.'
+  const tone = noted || placed.author.length ? 'warn' : 'good'
+  return { tone, text, issues: 0 }
+}
 
 export class RunCheck {
   validation = $state<ValidationResult | null>(null)
-  /** A check the server refused outright (an unknown name, a 400). */
-  error = $state('')
+  /** A check the server refused outright (an unknown name, a 400), as
+   * caught: shown through ErrorLine, never as its raw message. */
+  error = $state<unknown>(null)
   checking = $state(false)
+  /** The values changed and their answer has not landed: what `validation`
+   * holds is the answer to an earlier form */
+  pending = $state(false)
 
   // Not state: bookkeeping for which answer is still wanted
   #ask: (sizes: boolean, signal?: AbortSignal) => Promise<ValidationResult>
@@ -53,6 +133,7 @@ export class RunCheck {
     this.#generation += 1
     this.#checkedFor = ''
     this.checking = false
+    this.pending = false
   }
 
   /** The page's word that `name` would now run with `args`: checks at once
@@ -63,22 +144,12 @@ export class RunCheck {
     if (key === this.#checkedFor) return
     const first = !this.#checkedFor.startsWith(`${name}\n`)
     this.#checkedFor = key
+    this.pending = true
     if (first) {
       this.validation = null
-      this.error = ''
+      this.error = null
     }
     this.#schedule(first ? 0 : CHECK_AFTER_MS)
-  }
-
-  get verdict(): Verdict | null {
-    if (this.error) return { tone: 'bad', text: 'could not check this run' }
-    if (!this.validation) return null
-    if (!this.validation.valid)
-      return { tone: 'bad', text: 'a run would be refused' }
-    if (this.validation.warnings.length) {
-      return { tone: 'warn', text: 'a run would be admitted, with warnings' }
-    }
-    return { tone: 'good', text: 'a run would be admitted' }
   }
 
   #schedule(delay: number) {
@@ -100,12 +171,14 @@ export class RunCheck {
       if (stale()) return
       this.#appliedCall = call
       this.validation = answer
-      this.error = ''
+      this.error = null
+      this.pending = false
     } catch (e) {
       if (stale() || isAbort(e)) return
       this.#appliedCall = call
       this.validation = null
-      this.error = e instanceof Error ? e.message : String(e)
+      this.error = e
+      this.pending = false
     } finally {
       if (mine === this.#generation) this.checking = false
     }

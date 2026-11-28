@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import Suggest from '../ui/Suggest.svelte'
+  import Segmented from '../ui/Segmented.svelte'
   import { editorLists } from '../editorLists.svelte'
   import {
     ChevronDown,
@@ -12,7 +14,10 @@
   import PipelineOptions from './PipelineOptions.svelte'
   import StepDigestList from './StepDigestList.svelte'
   import MappingEditor from './MappingEditor.svelte'
-  import { api } from '../api'
+  import { latestOnly } from '../latest'
+  import { sleep } from '../poll'
+  import { resource } from '../resource.svelte'
+  import { subWorkflowPath, workflowVariables } from './workflowFile'
   import { stepDigest } from '../digest'
   import {
     contentTypeOptions,
@@ -22,11 +27,20 @@
   } from '../editor'
   import type { StepFlow } from '../flow'
   import { BUILTIN, reference } from '../references'
+  import { earlierResults } from '../referenceField'
+  import { stepNameProblem } from '../stepRename'
+  import type {
+    FromPretrainedArguments,
+    PipelineConfiguration,
+    WorkflowDefinition,
+    WorkflowStep,
+  } from '../types'
 
   let {
     step = $bindable(),
     index,
     count,
+    workflow,
     references = [],
     baseFolder = '',
     mode = 'full',
@@ -36,10 +50,14 @@
     onhover = undefined,
     onremove,
     onmove,
+    onrename = undefined,
   }: {
-    step: Record<string, any>
+    step: WorkflowStep
     index: number
     count: number
+    // The document the step belongs to: what its media arguments take
+    // from the steps before it
+    workflow: WorkflowDefinition
     references?: string[]
     baseFolder?: string
     mode?: 'collapsed' | 'compact' | 'full'
@@ -49,7 +67,23 @@
     onhover?: (stepName: string | null) => void
     onremove: () => void
     onmove: (delta: number) => void
+    // A name the step may take: free, and nothing a reference misreads
+    onrename?: (to: string) => void
   } = $props()
+
+  // The name field commits on change; a name it refuses is said under the
+  // bar and the field goes back to the name the step keeps
+  let nameProblem = $state<string | null>(null)
+  function rename(field: HTMLInputElement) {
+    const to = field.value
+    if (to === step.name) return
+    const others = (workflow.steps ?? [])
+      .filter((s) => s !== step && s?.name !== step.name)
+      .map((s) => s?.name)
+    nameProblem = stepNameProblem(to, others)
+    if (nameProblem) field.value = step.name
+    else onrename?.(to)
+  }
 
   // What a sub-workflow step's path can name: the library's workflows, then
   // the packaged fragments as builtin: names
@@ -111,6 +145,8 @@
       step[kind] = JSON.parse(rawDraft)
       rawError = ''
     } catch (e) {
+      // JSON.parse's own syntax feedback on the author's draft, not engine text
+      // eslint-disable-next-line no-restricted-syntax
       rawError = e instanceof Error ? e.message : String(e)
     }
   }
@@ -119,40 +155,49 @@
     if (kind !== 'pipeline' && kind !== 'task' && kind !== 'workflow') openRaw()
   })
 
-  // A sub-workflow's argument suggestions are the target's own variables
-  let workflowVariables = $state<Array<{ name: string; hint?: string }>>([])
-  $effect(() => {
-    workflowVariables = []
-    const path = step.workflow?.path
-    if (
-      typeof path !== 'string' ||
-      !path.endsWith('.json') ||
-      path.includes(':')
-    ) {
-      return
-    }
-    // The engine resolves a step's relative path against the PARENT
-    // workflow's directory, so the hint fetch must do the same
-    const resolved =
-      baseFolder && !path.startsWith('/') ? `${baseFolder}/${path}` : path
-    const timer = setTimeout(() => {
-      api
-        .getWorkflow(resolved.slice(0, -'.json'.length))
-        .then((fetched) => {
-          workflowVariables = Object.entries(
-            fetched.definition.variables ?? {},
-          ).map(([name, value]) => ({
-            name,
-            hint: typeof value === 'string' ? value : JSON.stringify(value),
-          }))
-        })
-        .catch(() => {})
-    }, 300)
-    return () => clearTimeout(timer)
-  })
+  // A sub-workflow's argument suggestions are the target's own variables,
+  // asked 300 ms after its path stops changing and again when a workflow is
+  // saved (workflowFile.ts)
+  const typing = latestOnly()
+  // A step removed during the pause asks nothing: its editor is gone
+  let destroyed = false
+  onDestroy(() => (destroyed = true))
+  const target = resource(
+    async () => {
+      const [path, folder] = [step.workflow?.path, baseFolder]
+      const current = typing()
+      if (!subWorkflowPath(path)) return []
+      await sleep(300)
+      return current() && !destroyed ? workflowVariables(path, folder) : []
+    },
+    { watch: ['workflows'] },
+  )
+  const targetVariables = $derived(
+    target.status === 'ready' ? (target.data ?? []) : [],
+  )
 
-  const configuration = $derived(step.pipeline?.configuration ?? {})
-  const pretrained = $derived(step.pipeline?.from_pretrained_arguments ?? {})
+  // What the fields read. A write goes through the helpers below, which
+  // create the block on the step - never into this stand-in
+  const configuration = $derived<PipelineConfiguration>(
+    step.pipeline?.configuration ?? {},
+  )
+  const pretrained = $derived<FromPretrainedArguments>(
+    step.pipeline?.from_pretrained_arguments ?? {},
+  )
+
+  function setConfiguration(key: 'component_type' | 'offload', value: string) {
+    const pipeline = step.pipeline
+    if (!pipeline) return
+    pipeline.configuration ??= {}
+    pipeline.configuration[key] = value
+  }
+
+  function setPretrained(key: 'model_name' | 'torch_dtype', value: string) {
+    const pipeline = step.pipeline
+    if (!pipeline) return
+    pipeline.from_pretrained_arguments ??= {}
+    pipeline.from_pretrained_arguments[key] = value
+  }
 </script>
 
 <div class="panel step">
@@ -171,7 +216,11 @@
     </button>
     <input
       class="name"
-      bind:value={step.name}
+      value={step.name}
+      onchange={(e) => rename(e.currentTarget)}
+      oninput={() => (nameProblem = null)}
+      aria-invalid={nameProblem ? true : undefined}
+      aria-describedby={nameProblem ? `stepname-${index}` : undefined}
       title="step name - how later steps reference this one"
     />
     <span class="kind muted">{kind}</span>
@@ -202,24 +251,20 @@
     {/if}
     <span class="flex"></span>
     {#if mode !== 'collapsed'}
-      <div class="modeswitch" role="group" aria-label="step detail level">
-        <button
-          class="quiet"
-          class:activebtn={mode === 'compact'}
-          onclick={() => setModeInternal('compact')}
-          title="one-line-per-area digest of what this step sets"
-        >
-          compact
-        </button>
-        <button
-          class="quiet"
-          class:activebtn={mode === 'full'}
-          onclick={() => setModeInternal('full')}
-          title="every field, editable"
-        >
-          full
-        </button>
-      </div>
+      <Segmented
+        size="sm"
+        label="step detail level"
+        value={mode}
+        options={[
+          {
+            value: 'compact',
+            label: 'compact',
+            title: 'one-line-per-area digest of what this step sets',
+          },
+          { value: 'full', label: 'full', title: 'every field, editable' },
+        ]}
+        onselect={(picked) => setModeInternal(picked)}
+      />
     {/if}
     <button
       class="quiet icon"
@@ -249,12 +294,17 @@
     </button>
   </div>
 
+  {#if nameProblem}
+    <p id={`stepname-${index}`} class="error nameproblem" role="alert">
+      {nameProblem}
+    </p>
+  {/if}
   {#each problems as problem (problem)}
     <div class="stepwarn"><TriangleAlert size={13} /> {problem}</div>
   {/each}
-  {#if (flow?.resolvedRefs ?? 0) > 1}
+  {#if flow && flow.resolvedRefs > 1}
     <div class="muted hint cartesian">
-      {flow!.resolvedRefs} previous_result inputs - iterations multiply (every combination
+      {flow.resolvedRefs} previous_result inputs - iterations multiply (every combination
       runs)
     </div>
   {/if}
@@ -262,20 +312,24 @@
   {#if mode === 'compact'}
     <StepDigestList lines={digest.lines} onopen={openFull} />
   {:else if mode === 'full'}
-    {#if kind === 'pipeline'}
-      <div class="grid">
+    {#if step.pipeline}
+      <div class="formgrid grid">
         <label for={'ct-' + index}>pipeline</label>
         <Suggest
           id={'ct-' + index}
           suggestions={editorLists.pipelines}
-          bind:value={configuration.component_type}
-          placeholder="ZImagePipeline"
+          bind:value={
+            () => configuration.component_type ?? '',
+            (v) => setConfiguration('component_type', v)
+          }
+          placeholder="e.g. FluxPipeline"
         />
 
         <label for={'model-' + index}>model</label>
         <input
           id={'model-' + index}
-          bind:value={pretrained.model_name}
+          value={pretrained.model_name ?? ''}
+          oninput={(e) => setPretrained('model_name', e.currentTarget.value)}
           placeholder="org/model-name or local path"
         />
 
@@ -287,8 +341,8 @@
           value={pretrained.torch_dtype ?? ''}
           onchange={(e) => {
             const v = e.currentTarget.value
-            if (v) pretrained.torch_dtype = v
-            else delete pretrained.torch_dtype
+            if (v) setPretrained('torch_dtype', v)
+            else delete step.pipeline?.from_pretrained_arguments?.torch_dtype
           }}
         >
           <option value="">default</option>
@@ -303,8 +357,8 @@
           value={configuration.offload ?? ''}
           onchange={(e) => {
             const v = e.currentTarget.value
-            if (v) configuration.offload = v
-            else delete configuration.offload
+            if (v) setConfiguration('offload', v)
+            else delete step.pipeline?.configuration?.offload
           }}
         >
           <option value="">none (resident)</option>
@@ -335,6 +389,7 @@
         bind:args={step.pipeline.arguments}
         componentType={configuration.component_type ?? ''}
         suggestions={references}
+        earlier={(kind) => earlierResults(workflow, index, kind)}
       />
 
       <PipelineOptions
@@ -343,37 +398,48 @@
         {openSection}
         {references}
       />
-    {:else if kind === 'task'}
-      <div class="grid">
+    {:else if step.task}
+      <div class="formgrid grid">
         <label for={'task-' + index}>command</label>
         <Suggest
           id={'task-' + index}
           suggestions={editorLists.taskCommands}
-          bind:value={step.task.command}
+          bind:value={
+            () => step.task?.command ?? '',
+            (v) => {
+              if (step.task) step.task.command = v
+            }
+          }
           placeholder="e.g. upscale"
         />
       </div>
       <h3>arguments</h3>
       <ArgumentsEditor
         bind:args={step.task.arguments}
-        componentType={step.task.command}
+        componentType={step.task.command ?? ''}
         target="task"
         suggestions={references}
+        earlier={(kind) => earlierResults(workflow, index, kind)}
       />
-    {:else if kind === 'workflow'}
-      <div class="grid">
+    {:else if step.workflow}
+      <div class="formgrid grid">
         <label for={'wfpath-' + index}>path</label>
         <Suggest
           id={'wfpath-' + index}
           suggestions={workflowPaths}
-          bind:value={step.workflow.path}
+          bind:value={
+            () => step.workflow?.path ?? '',
+            (v) => {
+              if (step.workflow) step.workflow.path = v
+            }
+          }
           placeholder="Other.json, flux/FluxDev.json or builtin:h3_context_ir.json"
         />
       </div>
       <h3>arguments</h3>
       <MappingEditor
         bind:args={step.workflow.arguments}
-        suggestions={workflowVariables}
+        suggestions={targetVariables}
         valueSuggestions={references}
       />
       <div class="muted hint">
@@ -400,38 +466,20 @@
     gap: 0.4rem 0.5rem;
   }
   .name {
-    max-width: 220px;
+    max-width: 480px;
     font-weight: 600;
   }
   .kind {
     font-size: 0.75rem;
   }
   .grid {
-    display: grid;
-    grid-template-columns: 170px minmax(0, 480px);
-    gap: 0.5rem 0.7rem;
     margin-top: 0.8rem;
-    align-items: center;
-  }
-  @container (max-width: 400px) {
-    .grid {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0.2rem;
-    }
-  }
-  .grid label {
-    font-weight: 600;
-    color: var(--muted);
   }
   h3 {
     font-size: 0.8rem;
     text-transform: none;
     color: var(--muted);
     margin: 1rem 0 0.5rem;
-  }
-  .error {
-    color: var(--bad);
-    font-size: 0.8rem;
   }
   .raw {
     margin-top: 0.8rem;
@@ -441,12 +489,10 @@
     font-size: 0.82rem;
   }
   .error {
-    color: var(--bad);
     font-size: 0.8rem;
     margin-top: 0.3rem;
   }
   .hint {
-    font-size: 0.75rem;
     margin-top: 0.3rem;
   }
   .summary {
@@ -456,27 +502,6 @@
     white-space: nowrap;
     min-width: 0;
     flex: 1;
-  }
-  .modeswitch {
-    display: inline-flex;
-  }
-  .modeswitch button {
-    border-radius: 0;
-    padding: 0.2rem 0.55rem;
-    font-size: 0.75rem;
-  }
-  .modeswitch button:first-child {
-    border-radius: var(--radius-1) 0 0 var(--radius-1);
-  }
-  .modeswitch button:last-child {
-    border-radius: 0 var(--radius-1) var(--radius-1) 0;
-    margin-left: -1px;
-  }
-  .activebtn {
-    border-color: var(--accent);
-    color: var(--accent);
-    position: relative;
-    z-index: 1;
   }
   .flowchip {
     font-family: var(--font-mono);
@@ -496,6 +521,9 @@
     color: var(--good);
     border-color: color-mix(in srgb, var(--good) 45%, transparent);
     background: color-mix(in srgb, var(--good) 12%, transparent);
+  }
+  .nameproblem {
+    margin: var(--space-2) 0 0;
   }
   .stepwarn {
     display: flex;

@@ -34,9 +34,11 @@ git push origin master v0.38.0
 `.github/workflows/ci.yml` runs on `v<semver>` tags:
 
 - **backend** and **ui**: the same checks as on every push.
-- **wheel** (after both): `scripts/build_dist.sh` builds the SPA, copies it into `dw/server/ui`, copies `docs/*.md` into `dw/docs` (the guides an installed server serves), and runs `python -m build`. It uploads `dist/*` as an artifact.
-- **release** (after wheel): fails unless the tag is `v` + semver and equals the `pyproject.toml` version, then creates a GitHub release named after the tag, with auto-generated notes and the wheel and sdist attached. A tag with a pre-release part (`v0.38.0-rc1`) is marked as a pre-release.
-- **pypi** (after release): publishes the same artifacts to PyPI by [trusted publishing](https://docs.pypi.org/trusted-publishers/) (OIDC; no token is stored). One-time setup on pypi.org under *Publishing*: a trusted publisher for project `diffusers-workflow`, owner `dkackman`, repository `diffusers-workflow`, workflow `ci.yml`, environment `pypi` (a pending publisher before the first release). A pre-release needs `pip install --pre`.
+- **wheel** (after both): `scripts/build_dist.sh` builds the SPA, copies it into `dw/server/ui`, copies `docs/*.md` into `dw/docs` (the guides an installed server serves), and runs `python -m build`. It uploads the wheel and sdist as an artifact. It then builds the MCP bundle, `dw-mcp-<version>.mcpb` (`python scripts/build_mcpb.py --out dist/`: `dw_mcp` alone with a `uv lock`, packed by `node_modules/.bin/mcpb`, which a root `npm ci` installs from the committed `package.json` and `package-lock.json`: `@anthropic-ai/mcpb` pinned exactly, with every transitive package locked. Run `npm ci` at the repo root before building the bundle locally; the script stops and says so when the binary is missing), smoke-tests it by unpacking it and running `uv run --frozen ... python -m dw_mcp --help`, and uploads it as a second artifact.
+- **tag-check**: fails unless the tag is `v` + semver and equals the `pyproject.toml` version; pypi and release both wait on it.
+- **release** (after wheel and pypi): copies `dw/install_scripts/bootstrap.sh` and `bootstrap.ps1` beside the wheel, sdist and bundle, stamps the tag's version into both copies (`scripts/stamp_bootstrap.py` sets the default `VERSION` / `-Version`, and fails the job unless each placeholder line is stamped exactly once, so a script fetched from `releases/download/vX/` installs `X`), writes `SHA256SUMS` over all of them, and creates a GitHub release named after the tag, with auto-generated notes and every file attached. The README's one-liners fetch `releases/latest/download/bootstrap.sh` (or `.ps1`), so a published release is what new installs and the **Update dw** command run. A tag with a pre-release part (`v0.38.0-rc1`) is marked as a pre-release.
+- **mcp-registry** (after release): renders `server.json` from the bundle (`registryType: "mcpb"`, the release-asset URL, `fileSha256`), installs the pinned, checksum-verified `mcp-publisher`, logs in with `mcp-publisher login github-oidc` and publishes `io.github.dkackman/dw` to the [MCP Registry](https://registry.modelcontextprotocol.io). The registry is in preview, so the job is `continue-on-error`: a failed publish does not fail the release; re-run the job. The job runs only when the repository variable `MCP_REGISTRY_PUBLISH` is `true`, so nothing is listed until the bundle is known to work. One-time setup: confirm that Claude Desktop installs and runs the release's `dw-mcp-<version>.mcpb` (double-click it), then set the variable (Settings > Secrets and variables > Actions > Variables, or `gh variable set MCP_REGISTRY_PUBLISH --body true`). Nothing else is stored: the `io.github.dkackman` namespace comes from the GitHub OIDC login of a workflow in a `dkackman` repository, and the job's `id-token: write` permission is all it needs. To move `mcp-publisher` or `mcpb`, change the pinned tag and sha256 in `ci.yml` or the `@anthropic-ai/mcpb` pin in the root `package.json` (then `npm install --package-lock-only` to refresh `package-lock.json`, and commit both).
+- **pypi** (after wheel and the tag check, before release, so the release's one-line install never points at a version PyPI does not have yet): publishes the same artifacts to PyPI by [trusted publishing](https://docs.pypi.org/trusted-publishers/) (OIDC; no token is stored). One-time setup on pypi.org under *Publishing*: a trusted publisher for project `diffusers-workflow`, owner `dkackman`, repository `diffusers-workflow`, workflow `ci.yml`, environment `pypi` (a pending publisher before the first release). A pre-release needs `pip install --pre`.
 - **docker** (after release): builds `docker/Dockerfile`, starts the image on the CPU runner and waits for `/api/health`, then pushes `dkackman/diffusers-workflow:<version>` to Docker Hub. A release also moves `latest`; a pre-release does not. One-time setup: the public Docker Hub repository `dkackman/diffusers-workflow`, a read/write access token, and a GitHub environment `dockerhub` holding it as secret `DOCKERHUB_TOKEN`. A failed push leaves the GitHub release and PyPI as they are; re-run the job.
 
 Python packaging normalizes a semver pre-release, so `0.38.0-alpha.1` builds a wheel named `0.38.0a1`. The tag, `pyproject.toml` and the GitHub release keep the semver form.
@@ -48,6 +50,244 @@ A PyPI install gets released `diffusers`, which may lag the newest pipelines; in
 ## Unreleased
 
 GitHub generates notes from commits at tag time. The sections below are the hand-written notes: the newest is drafted at release prep and pasted into the GitHub release body once the tag has published (`gh release edit v<version> --notes-file ...`). Items a branch's author wants the next note to name go in a new section at the top.
+
+### 0.23.0
+
+<!-- Drafted from v0.22.0..develop at release prep (2026-11-28), with the feat/installer branch notes folded in. Paste into the GitHub release body once the tag has published: gh release edit v0.23.0 --notes-file ... -->
+
+This release makes dw something you install with one line and ask for a
+picture without naming a model. A bootstrap script installs dw, starts it as
+a service and registers it with Claude (docs/INSTALL.md). A server now keeps
+a **preference** per kind of ask, a ladder of models by tier, so "draw a
+lighthouse" runs on the best model this host can hold (#1721, #1762). The web
+UI was rebuilt around a few shared pieces: one way to load and refresh a
+page, one media viewer, described errors, and Undo in place of most confirm
+dialogs. Estimates lean further on this box's own history.
+
+**Breaking and behaviour changes**
+
+- **`templates/ltx2/generative-upscale` refuses a `width` or `height` that
+  is not a multiple of 64** (was 32), and `templates/ltx2/upscale-clip`
+  rounds its render size up to one, with a default height of 576 (was 544).
+  The 2x reference is encoded at half size and floored to a multiple of 32,
+  which squashed the picture (#1809).
+- **`templates/minimax/replace-performer` has an identity-neutral default
+  prompt** (#1790), and warns `value_left_at_default` when a cut is left on
+  it: the default names no pose, so the replaced performer may not fit the
+  mask (#1810).
+- **Only the user closes a request (#1716).** An agent proposes the close
+  (`set_request(propose_close=...)`); a `state` of done or abandoned written
+  by an agent is refused.
+- **A LoRA whose keys match no module fails at load**, naming the file,
+  instead of loading and doing nothing (#1590).
+- **A composed child whose `variable:seed` is null runs under the parent's
+  drawn seed** (#1641, #1725), and an image's metadata records the seed that
+  rendered it, not the parent's (#1765).
+- **A cancel that no step boundary honours terminates the worker (#1746).**
+  The job ends cancelled; the models that worker held are loaded again by
+  the next job.
+- **More is refused at validate:** a composing step's arguments outside the
+  child's variable constraints (#1756); a required variable left out when
+  validating a stored workflow (#1758); an H3 `reference_type` that names no
+  class (#1554); `previous_result:` as `export_timeline`'s stored file
+  (#1613).
+- **The dw and diffusers update controls are on Server → System**, not the
+  Models page (#1799). The Status page is now Activity, Connect and System.
+- **Workflow, prompt and note writes take preconditions.** `ETag` on reads,
+  `If-Match` and `If-None-Match` on writes; an upload with
+  `If-None-Match: *` is create-only. A write without a header behaves as
+  before.
+
+**One-line install** (docs/INSTALL.md)
+
+- `curl -LsSf https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.sh | bash`
+  on macOS and Linux, and the `bootstrap.ps1` line on Windows, install uv, a
+  Python 3.12 venv, the right torch build, dw from PyPI and diffusers `main`
+  (from a GitHub archive, so no git), then run `dw setup`. Re-running the line
+  upgrades dw and keeps the torch build chosen the first time. The scripts and
+  their `SHA256SUMS` are attached to every release.
+- `dw setup` starts `dw-serve` at login as a per-user service (launchd,
+  systemd with an offer to enable lingering, or Task Scheduler), registers dw
+  with Claude Desktop, and installs the `dw` plugin and the `dw-notes` channel
+  in Claude Code. It merges every config change, backs the file up first and
+  removes only what its manifest records. `--status --json` is a contract a
+  wrapper can poll; `--uninstall` undoes it.
+- `dw agent` starts Claude Code with the notes channel loaded.
+- **The plugin carries the `dw` tool server.** One plugin install gives Claude
+  Code and Cowork both the skills and the tools. A machine with the plugin that
+  never ran `dw setup` (a checkout, or a laptop using a remote GPU box) sees
+  that server fail to start: run `venv/bin/dw setup --no-service --no-desktop`
+  from a checkout, or keep a hand-added `dw` registration, which setup reports
+  as a duplicate.
+- **Update dw** on the Server → System page upgrades an installed copy and restarts it;
+  any other server shows the one-liner instead.
+- Each release carries `dw-mcp-<version>.mcpb` for Claude Desktop, and lists it
+  in the MCP Registry as `io.github.dkackman/dw` once `MCP_REGISTRY_PUBLISH` is
+  set (after the Desktop check).
+
+- The wheel carries the example catalog, and `dw-serve` offers it on a
+  first start. A release's `bootstrap.sh` and `bootstrap.ps1` install that
+  release's version (#1772).
+- The System page and `GET /api/server` say when a newer dw is published
+  (#1770). While an update is being applied the server refuses new jobs
+  until it restarts.
+- Not yet exercised at release: the `.mcpb` in Claude Desktop, the plugin's
+  server in Cowork, and the Windows bootstrap on a real machine.
+
+**Model preferences** (#1721, #1723, #1724, #1762; WORKFLOW_GUIDE.md *Model preferences*)
+
+- `preference:text_to_image` in a workflow resolves, at plan time, to the
+  first workflow on the asked tier's list that fits this host: its device,
+  the card's VRAM as dispatch reads it, and host RAM as admission reads it.
+  The plan names the pick and every target it passed over, with the reason.
+  A job is pinned to what its plan resolved, and a rerun replays it.
+- Three tiers ship for `text_to_image`: `draft` (SD 1.5), `standard`
+  (Z-Image Turbo, then its SDNQ build) and `best` (MiniMax-H3-Image on CUDA,
+  then Qwen-Image-2.1). A key's contract names the arguments every target
+  takes; one a target declines is dropped with its stated reason.
+- `templates/preferred/text-to-image` composes the preference:
+  `python -m dw.run workflows/templates/preferred/text-to-image.json
+  prompt="a cat" tier=best`. The plugin's new `choosing-a-model` skill
+  routes an ask that names no model, family or workflow to it and reads the
+  plan's preference line before spending.
+- A server keeps its own ladders over the shipped ones: REST
+  `GET`/`PUT`/`DELETE /api/preferences[/{key}]` with an `etag`, a dry-run
+  check of an unsaved ladder, and MCP `get_preferences`. Server →
+  Preferences in the UI shows what runs here per tier and why, edits a
+  ladder by drag with a live check, sets the default tier, and resets a key
+  to what ships.
+- MiniMax portraits and storyboard boards draw through a `portrait_workflow`
+  variable, a cost driver, so another image model can be named and is priced
+  as itself (#1722). Composing templates hand their child's knobs down as
+  variables (#1725).
+
+**Cost and estimates**
+
+- A run at steps, a canvas or a tier this box has never run scales its own
+  default-shape history by the drivers that moved, instead of falling to the
+  curated row (#1795). Same-bucket history at another frame count is
+  rescaled by frames, not discarded (#1696).
+- A `cost` row may declare `first_at_shape`, the extra minutes of a first
+  pass at a shape this box's compile caches have not seen (#1763, #1764).
+  A task-only workflow is priced from declared task rates (#1698).
+- A repo's download is sized by the files `from_pretrained` would fetch, not
+  the whole repo (#1580, #1745); a component set to null, a
+  `model_index.json` setting, and a component an older snapshot already
+  holds are not counted as downloads (#1588, #1741, #1759).
+- `list_workflows` reports the same observed history as `get_workflow` and
+  the plan (#1789). A composed child the parent's cost row already holds is
+  not added twice (#1773).
+- VRAM: every H3 Ref2VA template charges a video reference by its size
+  (#1798), and the LTX-2.5 and Ref2VA bases were recalibrated so shapes that
+  run on a 24 GB card are admitted (#1586, #1796, #1802).
+- A quantized-cache hit is read ahead into the page cache beside the load:
+  a first denoise pass on a cold cache fell from 95 s to 17 s on
+  MiniMax-H3-Image (#1807).
+
+**Requests**
+
+- An item reads `revised` when its plan, or the text of a prompt it names,
+  changed after a take was accepted; each take records its prompt digests
+  (#1557, #1558).
+- The agent names the note ids it answers in `set_request`'s `why` (#1538).
+  A failed take says why on the request page, a list row says what needs
+  you, and a close the agent proposed shows on the row (#1717).
+- A reused request id starts with no attempts (#1761), and un-accepting a
+  take makes its item read revised again.
+
+**Tasks and measures**
+
+- `analyze_held_frames` and the `held_frames` rule in `assess_output` find
+  runs of repeated frames in a take (#1552), and `interpolate_frames` with
+  `refill: "held"` re-times them between their anchors (#1553).
+- `fit_to_model` letterboxes onto a model's grid with a `black`, `edge` or
+  `blur` fill and records the fit; `paste_into_box` puts the result back
+  (#1541, #1567).
+- `shot_bed_drop` flags a shot whose noise floor falls far below its
+  neighbours' bed (#1718). `slice_audio` takes `past_end: "excerpt"`, and
+  `assemble-and-score` gained `bed_*` variables for laying a bed under a cut
+  (#1719).
+- A task refusal names its step and variable (#1719). `judge` asks again
+  for a number, then scores low with a warning, instead of failing the run
+  (#1755).
+- A device correction, the 8 fps fallback and automatic attention slicing
+  are job warnings (#1727). The run manifest records torch numerics and the
+  enhancer model that ran (#1728).
+
+**H3 and the catalog**
+
+- `templates/qwen/transparent` writes a transparent (RGBA) PNG from
+  Qwen-Image-2.1 (#1709), and the gallery reports alpha coverage (#1735).
+- `experimental_hybrid_windows` generates a long take in blended windows
+  with held audio, an ordered phase and a keystone anchor (#1569, #1570,
+  #1572). It is experimental and no template sets it; the bench record is
+  `bench/records/hybrid-windows.md`.
+- MiniMax-H3-Image is measured on MPS (#1730), with MPS cost rows for
+  Z-Image, its SDNQ build and Qwen-Image-2.1 (#1712) and measured CUDA rows
+  for Z-Image SDNQ, FLUX 3 Klein and Krea 2 (#1711). A pre-quantized SDNQ
+  load on MPS turns off saved quantized matmul (#1744).
+- The H3 video VAE leaves the accelerator after an encode or decode (#1737).
+  `clear_memory` also releases tensors transformers and diffusers memoize,
+  which had left about 72 MB on each card (#1800).
+- `qr-code` runs on the SD 1.5 base with the QR ControlNet (#1757).
+
+**The plugin**
+
+- New skill: `choosing-a-model`. `get_server_info` carries a `plugin` block,
+  and each skill states the release it was written for, so a session can
+  say when the plugin is out of date (#1560).
+- `minimax-h3` and `ltx-2.5` gain an intents index (#1555, #1556). From
+  bench records: a place card holds a set across shots (#1582), a costume
+  change is one portrait with the clothes named per shot (#1594), and
+  `cinematography` gains a continuity note (#1705). The cut-and-score pass
+  finishes in one job and can place the score on a beat (#1700).
+- A new `agent-rules` guide gives a client without the plugin the rules the
+  skills carry (#1547).
+
+**Web UI**
+
+- Every page loads through one `resource` with a declared freshness: a
+  write made elsewhere (an agent, another tab) shows on the open page, a
+  quiet reload keeps edits, focus and selection, and an open document says
+  when it changed underneath. The server keeps change counters per workspace
+  for it (`GET /api/workspaces/{name}/changes`, #1563).
+- One media viewer, fitted to the window, with zoom, frame steps, swipe and
+  full screen. Every file is the same tile, and a panel shows what made it,
+  open and copyable.
+- Errors are described copy with the detail to unfold; no raw engine text
+  reaches the screen. A failed job leads with the step, the reason and the
+  remedy.
+- Star, remove a step or variable, mark done and abandon act at once with
+  Undo; destructive deletes still ask.
+- The gallery searches prompts and notes, sorts, groups by date and
+  collapses folders. Filters live in the URL on every list, and Back
+  restores where you were.
+- The run page puts essentials first and folds the rest, keeps what you
+  typed, and gives one verdict and one plan in plain words. The workflow
+  editor validates live and sends each error to its step or variable.
+- The Requests list says everything that needs you, held items first, and
+  the run dialog can retry failed items.
+- Keyboard and screen reader: a skip link, named dialogs, `/` searches and
+  `?` lists the shortcuts. The server gzips the UI and caches its hashed
+  files, and a loading shell paints before the bundle arrives.
+
+**Fixes**
+
+- `host_memory_job_peak_rss_mb` no longer under-reports a job run in a worker
+  that peaked earlier: when a job raises the process's peak, it is the new peak
+  minus the worker's resident size when the job started, not the growth above
+  the earlier mark (#1754).
+- A run that wrote only non-media files no longer demotes what it read
+  (#1614); a JSON-only job has a proof output (#1740); a lone still is
+  written as a one-frame video (#1751).
+- Saving or patching a workflow validates against the workspace's own asset
+  library and outputs (#1739). A run's catalog entry is named correctly
+  under a root reached through a link (#1686).
+- A join that saves no file still warns of its shot-name collision (#1794),
+  and `analyze_shots` no longer lists `shot_bed_drop` as applied on a file
+  with no shot boundaries (#1792).
+- A changed chain `check` or `retries` is read from the chain block, not by
+  variable name (#1795).
 
 ### 0.22.0
 
@@ -496,7 +736,7 @@ one speaker can be held to a narration made first.
 - What it holds, measured at about 86 s (`bench/records/narrated.md`):
   `shot: dialogue` to about 30 s; `standing` (keystone, no keyframes) to
   about 85 s on one seed, and she stands; `walk_keyframed` holds the face to
-  85 s on two seeds and moves the camera, at the price of a hand-built
+  85 s on two seeds and moves the camera (she stands; no walk), at the price of a hand-built
   keyframe per segment (`keyframes`, the chain's `keystone_images`). No
   preset cleared face, lip sync and motion together, and nothing is measured
   past 86 s. A longer piece is split into passages joined as cuts.

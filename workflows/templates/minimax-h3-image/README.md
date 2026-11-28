@@ -13,8 +13,7 @@ and the diffusers pipeline source (`diffusers.modular_pipelines.minimax_h3_image
 weights are under the MiniMax-H3-Image Community License Agreement
 ([LICENSE](https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE)): read it
 before use, since its territory and commercial terms are narrower than an open licence's.
-Audited against those sources on 2026-11-17
-([the audit](../../../docs/proposals/audits/2026-11-17-minimax-h3-image-audit.md)).
+Audited against those sources on 2026-11-17.
 The timings are from `bench/records/h3-image.md`, on an RTX 3090 with 128 GB of host RAM. They are priced on the slower of lem's two 3090s, which sits on a PCIe x4 link; this offload is bus-bound, so a card on an x16 link runs it in about half the time. A price covers a run that has just loaded its models, less the load itself: the first text encode after a load is about 10 s slower than a fully warm one, and the job's start-up and save add about 10 s more.
 
 Read them in this order and each introduces one new idea on top of the last.
@@ -38,13 +37,33 @@ Read them in this order and each introduces one new idea on top of the last.
   2048x2048's 15.2 s, and 2.5 min in all against 2.0. By default the pipeline also
   generates any canvas under about 4 MP at about 4 MP (its minimum generation area) and
   resizes back. The templates do not expose that minimum.
-- **CUDA only.** The recipe quantizes on the GPU and offloads with CUDA streams.
+- **These templates are CUDA only.** The recipe quantizes on the GPU and offloads with
+  CUDA streams. On Apple Silicon see *On mps* below.
 - **The first download is about 64 GiB** (63.93 GiB measured, the text encoder aside,
   which comes from MiniMax-H3's repository and is shared with it).
 - **No prompt enhancer.** MiniMax's prompt expander is a separate 27B model for
   text-to-image only, and its diffusers blocks run remote code; these templates do not
   use it. Write the full description by hand: task first, then layout, then details and
   style.
+
+## On mps
+
+On a 64 GB Mac these templates are refused at validate: `host_ram_gb: 64` plus the gate's
+margin is about 70 GB, more than the host has, and on unified memory group offload frees
+nothing. The still runs there instead from pre-quantized int8 folders made on a CUDA host,
+through `bench/workflows/h3-image-mps-t2i.json`. That workflow loads one model at a time:
+an `encode` step with only the text encoder, released, then a `generate` step with the
+transformer and the VAE, fed `prompt_embeds` by `previous_result:`. Its folder paths are
+host-specific, so it stays in `bench` and is never a catalog template.
+
+Measured on mini-ai (M5 Pro, 64 GB, job `b99e189e1059`): one 2048x2048 still in 3.2 min
+with the model load, denoise 77.9 s for the 6 passes, peak 34.2 GB of MPS memory, and a
+host peak of about 60 GB RSS during the `generate` load (59.9 GB on `b99e189e1059`,
+60.2 GB on `608885eca475`), leaving about 20 GB of the 64 GB. Nothing else host-heavy
+should run beside it. dw switches off the transformer folder's saved quantized matmul on
+mps (#1744) and says so in a job warning. The edit with references
+(`bench/workflows/h3-image-mps-edit3.json`) has no mps measurement. The
+record is `bench/records/h3-image.md`, *mini-ai (mps)*.
 
 ## dw craft, not vendor guidance
 

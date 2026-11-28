@@ -29,9 +29,8 @@ module joins only its own fixed file name onto it.
 """
 
 import json
-import math
 import os
-import re
+import time
 import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -42,22 +41,31 @@ from .notes import NoteTooLong, clean_note
 from .runs import write_json_atomic
 from .security import (
     MAX_VARIABLE_VALUE_LENGTH,
-    InvalidInputError,
     validate_ledger_key,
-    validate_string_input,
-    validate_variable_name,
 )
 from .workspace import REQUESTS_FILE_NAME, REQUESTS_LOCK_NAME
+from .ledger_items import MAX_TITLE_LENGTH, _check_dependencies, _item, _key, _text
 from .ledger_views import (  # noqa: F401 - COVER_* and the views are read as ledger.*
     COVER_SCAN,
     COVER_SIZE,
+    STATES,
+    LedgerError,
+    _load,
+    _unreadable,
+    _upgrade,
+    ledger_path,
+    read_requests,
+    unreadable,
     _live_keys,
+    item_changes,
+    current_prompts,
+    is_revised,
     item_view,
     request_view,
     summary_view,
+    takes,
 )
 
-MAX_TITLE_LENGTH = 200
 MAX_WHY_LENGTH = 200
 MAX_TEXT_LENGTH = MAX_VARIABLE_VALUE_LENGTH  # prompt, goal
 # Caps that never wedge a workspace: only what is still in play counts
@@ -68,30 +76,22 @@ MAX_ITEMS = 200  # live items of one request
 MAX_DROPPED_ITEMS = 200  # dropped items of one request
 MAX_REQUESTS = 100  # open requests of one workspace
 MAX_CLOSED_REQUESTS = 1000  # done and abandoned ones
-MAX_DEPENDS_ON = 16
-MAX_ESTIMATE_MINUTES = 10_000
-MAX_ARGUMENTS = 64
-MAX_WORKFLOW_NAME_LENGTH = 200
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_HISTORY = 100
+# History entries that keep `changed`, newest first: bounds what it adds to the file
+MAX_CHANGED_HISTORY = 10
 MAX_NOTES = 20  # live notes of one target: an item, or the request itself
 MAX_NOTE_REFS = 16  # references in one note
-MIN_REVIEW_SECONDS = 60  # a review hold's shortest span
-MAX_REVIEW_HOURS = 24  # and its longest
 # Seconds a write waits for another server's write to the same file
 LOCK_TIMEOUT = 10
 
-STATES = ("open", "done", "abandoned")
 AUTHORS = ("agent", "user")
 
-# A stored workflow name: a catalog or library name such as `my-shot`,
-# `models/flux-dev` or `builtin:upscale`. Stored only - nothing resolves it
-# here - but held to name characters so a later stage can.
-_WORKFLOW_NAME_PATTERN = r"^[\w][\w.:-]*(/[\w][\w.:-]*)*\Z"
-
 # What an item may carry on a write. `status`, `ready`, `attempts`,
-# `result`, `accepted_missing`, `spent_minutes`, `review_set_at` and `review`
-# are derived and ignored, so a plan read with GET can be written back.
+# `result`, `accepted_missing`, `spent_minutes`, `review_set_at`, `review`,
+# `revised_because` and the server's stamps `changed_at` and
+# `accepted_basis` are derived or server-set and ignored, so a plan read
+# with GET can be written back.
 _ITEM_FIELDS = frozenset(
     (
         "key",
@@ -112,25 +112,14 @@ _ITEM_FIELDS = frozenset(
         "review_until",
         "review_set_at",
         "review",
+        "changed_at",
+        "accepted_basis",
+        "revised_because",
     )
 )
 
 _locks = {}
 _locks_guard = threading.Lock()
-
-
-class LedgerError(ValueError):
-    """A write the ledger refuses. `status` is the HTTP status the server
-    answers with and `code` a stable name a client can branch on."""
-
-    def __init__(self, message, *, status=400, code="invalid_request", **extra):
-        super().__init__(message)
-        self.status = status
-        self.code = code
-        self.extra = extra
-
-    def detail(self):
-        return {"code": self.code, "message": str(self), **self.extra}
 
 
 def _lock(directory):
@@ -169,120 +158,9 @@ def _now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def ledger_path(root):
-    return os.path.join(root, REQUESTS_FILE_NAME)
-
-
-def _unreadable(why):
-    return LedgerError(
-        f"{REQUESTS_FILE_NAME} could not be read ({why}); fix or remove it "
-        "before writing",
-        status=409,
-        code="ledger_unreadable",
-    )
-
-
-def _request_fault(request_id, request):
-    """What is wrong with one stored request's shape, or None: the fields
-    the views read without checking."""
-    if not isinstance(request, dict):
-        return "is not an object"
-    if request.get("id") != request_id:
-        return "is stored under another id"
-    if request.get("state") not in STATES:
-        return "has no known state"
-    revision = request.get("revision")
-    if isinstance(revision, bool) or not isinstance(revision, int):
-        return "has no revision"
-    items = request.get("items")
-    if not isinstance(items, list) or not all(
-        isinstance(item, dict) and isinstance(item.get("key"), str) for item in items
-    ):
-        return "has items that are not a list of keyed objects"
-    history = request.get("history", [])
-    if not isinstance(history, list) or not all(isinstance(h, dict) for h in history):
-        return "has a history that is not a list of objects"
-    return None
-
-
-def _load(root):
-    """The stored ledger, `{}` when there is no file. Raises LedgerError
-    (`ledger_unreadable`) when the file is there but is not a ledger - not
-    readable, not JSON, or JSON of another shape - so a write never
-    replaces a file it could not read. The message never names the folder."""
-    path = ledger_path(root)
-    try:
-        with open(path) as handle:
-            data = json.load(handle)
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as e:
-        # An OSError's text carries the file's absolute path; its strerror
-        # does not
-        why = (e.strerror or type(e).__name__) if isinstance(e, OSError) else e
-        raise _unreadable(why) from e
-    requests = data.get("requests") if isinstance(data, dict) else None
-    if not isinstance(requests, dict):
-        raise _unreadable('it is not {"requests": {...}}')
-    for request_id, request in requests.items():
-        fault = _request_fault(request_id, request)
-        if fault:
-            raise _unreadable(f"request {str(request_id)[:64]!r} {fault}")
-        _upgrade(request)
-    return requests
-
-
-def _upgrade(request):
-    """Bring a stored request to the notes shape, in place, and return it.
-    A stored `comment {text, at}` (the request's, then each item's in plan
-    order) becomes one note `{id, text, created, at}` with `created = at`;
-    `next_note` counts past the ids handed out; `agent_wrote_at` is filled
-    from the latest agent entry in the history when it was never stored.
-    Idempotent, and `comment` is never written again."""
-    request.setdefault("next_note", 1)
-    for owner in (request, *request["items"]):
-        comment = owner.pop("comment", None)
-        owner.setdefault("notes", [])
-        if isinstance(comment, dict) and comment.get("text"):
-            at = comment.get("at")
-            owner["notes"].append(
-                {
-                    "id": f"n{request['next_note']}",
-                    "text": comment["text"],
-                    "created": at,
-                    "at": at,
-                }
-            )
-            request["next_note"] += 1
-    if "agent_wrote_at" not in request:
-        agent = [
-            h.get("at") for h in request.get("history") or [] if h.get("by") == "agent"
-        ]
-        request["agent_wrote_at"] = agent[-1] if agent else None
-    return request
-
-
-def read_requests(root):
-    """Every stored request by id, `{}` when there is none or the file is
-    unreadable. Takes no lock."""
-    if root is None:
-        return {}
-    try:
-        return _load(root)
-    except LedgerError:
-        return {}
-
-
-def unreadable(root):
-    """The `ledger_unreadable` LedgerError for a file that is there but is
-    not a ledger, or None."""
-    if root is None:
-        return None
-    try:
-        _load(root)
-    except LedgerError as e:
-        return e
-    return None
+def _created():
+    """A new request's `created`, on a job's `created_at` clock (`takes`)."""
+    return time.time()
 
 
 # --- views (dw/ledger_views.py derives them) -----------------------------
@@ -292,33 +170,35 @@ def _no_jobs(_request_id):
     return []
 
 
-def list_requests(root, jobs_for=_no_jobs):
+def list_requests(root, jobs_for=_no_jobs, prompts=None, needs=False):
     """The list view, newest change first. `jobs_for(request_id)` lists the
-    jobs linked to a request."""
+    jobs linked to a request; `prompts` the `name -> digest` callable rule 2
+    reads (None: rule 1 alone; `is_revised`); `needs` adds each row's."""
     rows = [
-        summary_view(r, jobs_for(r.get("id"))) for r in read_requests(root).values()
+        summary_view(r, jobs_for(r.get("id")), prompts, needs)
+        for r in read_requests(root).values()
     ]
     rows.sort(key=lambda row: row.get("updated_at") or "", reverse=True)
     return rows
 
 
-def listing(root, jobs_for=_no_jobs):
+def listing(root, jobs_for=_no_jobs, prompts=None, needs=False):
     """What the list route answers: `requests` (`list_requests`), and
     `unreadable` - why - when the file is there but is not a ledger."""
     problem = unreadable(root)
     if problem is not None:
         return {"requests": [], "unreadable": str(problem)}
-    return {"requests": list_requests(root, jobs_for)}
+    return {"requests": list_requests(root, jobs_for, prompts, needs)}
 
 
-def get_request(root, request_id, jobs_for=_no_jobs):
+def get_request(root, request_id, jobs_for=_no_jobs, prompts=None):
     """One request's view, or None. Raises LedgerError when the file is
-    there but is not a ledger."""
+    there but is not a ledger. `prompts` as `list_requests`'."""
     validate_ledger_key(request_id, "Request id")
     request = (_load(root) if root is not None else {}).get(request_id)
     if request is None:
         return None
-    return request_view(request, jobs_for(request_id))
+    return request_view(request, jobs_for(request_id), prompts=prompts)
 
 
 def link_problem(root, request_id, item_key):
@@ -361,160 +241,6 @@ def link_problem(root, request_id, item_key):
     )
 
 
-# --- validation ----------------------------------------------------------
-
-
-def _text(value, what, max_length, *, one_line=False, allow_empty=False):
-    if not isinstance(value, str):
-        raise LedgerError(f"{what} must be text")
-    try:
-        validate_string_input(value, max_length=max_length, allow_empty=allow_empty)
-    except InvalidInputError as e:
-        raise LedgerError(f"{what}: {e}") from e
-    if one_line and ("\n" in value or "\r" in value):
-        raise LedgerError(f"{what} must be one line")
-    if not allow_empty and not value.strip():
-        raise LedgerError(f"{what} cannot be blank")
-    return value
-
-
-def _key(value, what):
-    try:
-        return validate_ledger_key(value, what)
-    except InvalidInputError as e:
-        raise LedgerError(str(e)) from e
-
-
-def _estimate(value, key):
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise LedgerError(f"item {key!r}: estimate_minutes must be a number or null")
-    # The range first: isfinite raises on an integer too large for a float
-    if not 0 <= value <= MAX_ESTIMATE_MINUTES or not math.isfinite(value):
-        raise LedgerError(
-            f"item {key!r}: estimate_minutes must be between 0 and "
-            f"{MAX_ESTIMATE_MINUTES}, got {value}"
-        )
-    return value
-
-
-def _workflow(value, key):
-    if value is None:
-        return None
-    if not isinstance(value, str) or not value:
-        raise LedgerError(f"item {key!r}: workflow must be a name or null")
-    if len(value) > MAX_WORKFLOW_NAME_LENGTH:
-        raise LedgerError(
-            f"item {key!r}: workflow name too long: {len(value)} > "
-            f"{MAX_WORKFLOW_NAME_LENGTH}"
-        )
-    if not re.match(_WORKFLOW_NAME_PATTERN, value) or ".." in value.split("/"):
-        raise LedgerError(
-            f"item {key!r}: invalid workflow name {value!r} - a catalog or "
-            "library name such as 'my-shot' or 'models/flux-dev'"
-        )
-    return value
-
-
-def _arguments(value, key):
-    if value is None:
-        return {}
-    if not isinstance(value, dict):
-        raise LedgerError(f"item {key!r}: arguments must be an object")
-    if len(value) > MAX_ARGUMENTS:
-        raise LedgerError(
-            f"item {key!r}: at most {MAX_ARGUMENTS} arguments, got {len(value)}"
-        )
-    out = {}
-    for name, argument in value.items():
-        try:
-            validate_variable_name(name)
-        except InvalidInputError as e:
-            raise LedgerError(f"item {key!r}: {e}") from e
-        if isinstance(argument, str):
-            _text(
-                argument,
-                f"item {key!r} argument {name!r}",
-                MAX_VARIABLE_VALUE_LENGTH,
-                allow_empty=True,
-            )
-        elif isinstance(argument, float) and not math.isfinite(argument):
-            raise LedgerError(f"item {key!r} argument {name!r} must be finite")
-        elif argument is not None and not isinstance(argument, (bool, int, float)):
-            raise LedgerError(
-                f"item {key!r} argument {name!r}: only a string, number, "
-                "boolean or null is stored, not "
-                f"{'a list' if isinstance(argument, list) else 'an object'}"
-            )
-        out[name] = argument
-    return out
-
-
-def _accepted(value, key, existing, linked):
-    if value is None:
-        return None
-    if isinstance(value, str):
-        value = {"job": value}
-    if not isinstance(value, dict) or set(value) - {"job", "run_id"}:
-        raise LedgerError(
-            f"item {key!r}: accepted must be {{job}} (or a job id) or null"
-        )
-    if existing and value.get("job") == existing.get("job"):
-        return existing
-    job = value.get("job")
-    for entry in linked:
-        if entry.get("job") == job:
-            if entry.get("status") != "succeeded":
-                raise LedgerError(
-                    f"item {key!r}: job {job!r} has not succeeded, so it "
-                    "cannot be accepted"
-                )
-            return {"job": job, "run_id": entry.get("run_id")}
-    raise LedgerError(
-        f"item {key!r}: job {job!r} is not linked to this request and item, "
-        "so it cannot be accepted"
-    )
-
-
-def _check_dependencies(items):
-    keys = {item["key"] for item in items}
-    graph = {}
-    for item in items:
-        deps = item["depends_on"]
-        for dep in deps:
-            if dep == item["key"]:
-                raise LedgerError(f"item {dep!r} depends on itself")
-            if dep not in keys:
-                raise LedgerError(
-                    f"item {item['key']!r} depends on {dep!r}, which is not an "
-                    "item of this request"
-                )
-        graph[item["key"]] = deps
-    # Iterative three-colour DFS: a grey node met again closes a cycle
-    colour = dict.fromkeys(graph, 0)
-    for start in graph:
-        if colour[start]:
-            continue
-        stack = [(start, iter(graph[start]))]
-        colour[start] = 1
-        path = [start]
-        while stack:
-            node, children = stack[-1]
-            child = next(children, None)
-            if child is None:
-                colour[node] = 2
-                stack.pop()
-                path.pop()
-            elif colour[child] == 1:
-                cycle = path[path.index(child) :] + [child]
-                raise LedgerError("depends_on has a cycle: " + " -> ".join(cycle))
-            elif colour[child] == 0:
-                colour[child] = 1
-                stack.append((child, iter(graph[child])))
-                path.append(child)
-
-
 def _no_links(_request_id, _key):
     return []
 
@@ -535,8 +261,15 @@ _BODY_FIELDS = frozenset(
         "notes",
         "next_note",
         "agent_wrote_at",
+        "close_proposal",
     )
 )
+
+# A body that leaves `close_proposal` out keeps the stored one; `None` is
+# the agent's withdrawal, so the two are told apart
+_LEFT_OUT = object()
+CLOSED_STATES = ("done", "abandoned")
+MAX_CLOSE_REASON_LENGTH = 200
 
 
 def _check_body(body):
@@ -575,12 +308,13 @@ def _check_body(body):
         "prompt": prompt,
         "state": state,
         "items": raw_items,
+        "close_proposal": body.get("close_proposal", _LEFT_OUT),
     }
 
 
-def _check_against(requests, request_id, write):
+def _check_against(requests, request_id, write, by):
     """The stored request a write replaces (None to create), refusing a
-    stale revision, a full ledger and a changed prompt."""
+    stale revision, an agent's close, a full ledger and a changed prompt."""
     current = requests.get(request_id)
     current_revision = current.get("revision", 0) if current else 0
     if write["revision"] != current_revision:
@@ -592,7 +326,8 @@ def _check_against(requests, request_id, write):
             code="stale_revision",
             current_revision=current_revision,
         )
-    _check_room(requests, current, write["state"])
+    _check_close(current, write["state"], by)
+    _check_room(requests, current, write["state"], by)
     if (
         current is not None
         and write["prompt"] is not None
@@ -607,7 +342,21 @@ def _check_against(requests, request_id, write):
     return current
 
 
-def _check_room(requests, current, state):
+def _check_close(current, state, by):
+    """Refuse (422 `close_needs_user`) an agent write that closes the
+    request, or changes how it was closed: only the user closes. Leaving
+    `state` out, or sending the stored one, passes, and so does `open`."""
+    was = current.get("state") if current else "open"
+    if by == "agent" and state in CLOSED_STATES and state != was:
+        raise LedgerError(
+            "only the user closes a request - propose it with close_proposal "
+            "{state, reason} and the user accepts or declines it in the UI",
+            status=422,
+            code="close_needs_user",
+        )
+
+
+def _check_room(requests, current, state, by="user"):
     """Refuse (409 `ledger_full`) a write that would add an open request
     past MAX_REQUESTS or a closed one past MAX_CLOSED_REQUESTS. Only a
     request entering a side counts - creating, closing, reopening - so one
@@ -620,8 +369,13 @@ def _check_room(requests, current, state):
     held = sum((r.get("state") == "open") == is_open for r in requests.values())
     if is_open and held >= MAX_REQUESTS:
         raise LedgerError(
-            f"a workspace holds at most {MAX_REQUESTS} open requests - close "
-            "one (state done or abandoned) or delete one to make room",
+            f"a workspace holds at most {MAX_REQUESTS} open requests - "
+            + (
+                "propose a close or delete one"
+                if by == "agent"
+                else "close one (state done or abandoned) or delete one"
+            )
+            + " to make room",
             status=409,
             code="ledger_full",
         )
@@ -632,71 +386,6 @@ def _check_room(requests, current, state):
             status=409,
             code="ledger_full",
         )
-
-
-def _depends_on(raw, key):
-    depends_on = raw.get("depends_on") or []
-    if not isinstance(depends_on, list):
-        raise LedgerError(f"item {key!r}: depends_on must be a list of keys")
-    if len(depends_on) > MAX_DEPENDS_ON:
-        raise LedgerError(
-            f"item {key!r}: depends on at most {MAX_DEPENDS_ON} items, "
-            f"got {len(depends_on)}"
-        )
-    keys = [_key(dep, f"item {key!r} depends_on key") for dep in depends_on]
-    return list(dict.fromkeys(keys))
-
-
-def _review_until(value, key, previous, at):
-    """`(review_until, review_set_at)` as stored, in UTC. A value equal to the
-    stored one keeps its stamp, so a plan written back unchanged does not
-    restart the hold; a new one falls MIN_REVIEW_SECONDS..MAX_REVIEW_HOURS out."""
-    if value is None:
-        return None, None
-    try:
-        when = datetime.fromisoformat(value)
-    except (TypeError, ValueError):
-        when = None
-    if when is None or when.utcoffset() is None:
-        raise _review_error(key, "invalid_review_until", "an ISO time with an offset")
-    when = when.astimezone(timezone.utc).replace(microsecond=0)
-    if when.isoformat() == previous.get("review_until"):
-        return previous["review_until"], previous.get("review_set_at")
-    ahead = (when - datetime.fromisoformat(at)).total_seconds()
-    if ahead < MIN_REVIEW_SECONDS:
-        bound = f"at least {MIN_REVIEW_SECONDS} seconds from now"
-        raise _review_error(key, "review_too_soon", bound)
-    if ahead > MAX_REVIEW_HOURS * 3600:
-        raise _review_error(key, "review_too_far", f"within {MAX_REVIEW_HOURS} hours")
-    return when.isoformat(), at
-
-
-def _review_error(key, code, must_be):
-    return LedgerError(
-        f"item {key!r} review_until must be {must_be}", status=422, code=code
-    )
-
-
-def _item(raw, key, previous, linked, by, at):
-    """One live item as stored."""
-    until, set_at = _review_until(raw.get("review_until"), key, previous, at)
-    return {
-        "key": key,
-        "title": _text(
-            raw.get("title"), f"item {key!r} title", MAX_TITLE_LENGTH, one_line=True
-        ),
-        "depends_on": _depends_on(raw, key),
-        "estimate_minutes": _estimate(raw.get("estimate_minutes"), key),
-        "workflow": _workflow(raw.get("workflow"), key),
-        "arguments": _arguments(raw.get("arguments"), key),
-        "dropped": False,
-        "accepted": _accepted(
-            raw.get("accepted"), key, previous.get("accepted"), linked
-        ),
-        "notes": list(previous.get("notes") or []),
-        "review_until": until,
-        "review_set_at": set_at,
-    }
 
 
 def _check_purge(purge, stored, listed):
@@ -710,7 +399,17 @@ def _check_purge(purge, stored, listed):
             raise LedgerError(f"purge names {key!r}, which is not an item")
 
 
-def _merge_items(raw_items, current, request_id, linked_jobs, by, at, purge=()):
+def _merge_items(
+    raw_items,
+    current,
+    request_id,
+    linked_jobs,
+    by,
+    at,
+    purge=(),
+    prompts=None,
+    warnings=None,
+):
     """The plan's items in its order, then every stored item it no longer
     lists that jobs link to, as dropped; one no job links to, or named in
     `purge`, is deleted. Live and dropped items are capped apart."""
@@ -731,7 +430,18 @@ def _merge_items(raw_items, current, request_id, linked_jobs, by, at, purge=()):
         if raw.get("dropped") not in (None, False):
             raise LedgerError(f"item {key!r}: dropped must be true or false")
         previous = stored.get(key) or {}
-        live.append(_item(raw, key, previous, linked_jobs(request_id, key), by, at))
+        live.append(
+            _item(
+                raw,
+                key,
+                previous,
+                linked_jobs(request_id, key),
+                by,
+                at,
+                prompts,
+                warnings,
+            )
+        )
     listed = {item["key"] for item in live}
     _check_purge(purge, stored, listed)
     dropped = [
@@ -772,17 +482,131 @@ def _history(current, write, state, revision, by, at):
     return history
 
 
+def _agent_proposal(sent, state, at, revision):
+    """The agent's `{state, reason}` as stored, pending; refused (422
+    `request_closed`) on a request this write leaves closed."""
+    if set(sent) != {"state", "reason"}:
+        raise LedgerError(
+            "the agent proposes a close as close_proposal {state, reason}"
+        )
+    if sent["state"] not in CLOSED_STATES:
+        raise LedgerError("close_proposal state must be done or abandoned")
+    if state != "open":
+        raise LedgerError(
+            f"the request is already {state} - there is nothing to propose",
+            status=422,
+            code="request_closed",
+        )
+    reason = _text(
+        sent["reason"],
+        "close_proposal reason",
+        MAX_CLOSE_REASON_LENGTH,
+        one_line=True,
+    )
+    return {
+        "state": sent["state"],
+        "reason": reason,
+        "by": "agent",
+        "at": at,
+        "revision": revision,
+        "outcome": "pending",
+    }
+
+
+def _user_decline(sent, stored, at):
+    """The pending proposal settled as declined by the user, with an
+    optional one-line note; refused (422 `no_close_proposal`) when nothing
+    is pending."""
+    if sent.get("outcome") != "declined" or not set(sent) <= {"outcome", "note"}:
+        raise LedgerError(
+            "the user settles a close proposal as close_proposal "
+            '{outcome: "declined", note} - or closes the request with state'
+        )
+    if not stored or stored.get("outcome") != "pending":
+        raise LedgerError(
+            "there is no pending close proposal to decline",
+            status=422,
+            code="no_close_proposal",
+        )
+    declined = {**stored, "outcome": "declined", "decided_at": at}
+    note = sent.get("note")
+    if note is not None and note != "":
+        declined["note"] = _text(
+            note, "close_proposal note", MAX_CLOSE_REASON_LENGTH, one_line=True
+        )
+    return declined
+
+
+def _close_proposal(current, write, state, by, at, revision):
+    """`(proposal, event)`: the close proposal this write leaves stored
+    (None for none) and the history `close` it records, if any. A body that
+    leaves the field out, or sends the stored one back, keeps it; the agent
+    proposes (`close_proposed`, replacing any earlier one) or withdraws one
+    pending with null (`close_withdrawn`); the user declines one pending
+    (`close_declined`), and the user's close accepts one pending
+    (`close_accepted`), whatever state the user picks."""
+    stored = (current or {}).get("close_proposal")
+    sent = write["close_proposal"]
+    proposal, event = stored, None
+    if sent is _LEFT_OUT or (sent is not None and sent == stored):
+        pass
+    elif sent is None:
+        if by == "agent" and stored and stored.get("outcome") == "pending":
+            proposal, event = None, "close_withdrawn"
+    elif not isinstance(sent, dict):
+        raise LedgerError("close_proposal must be an object or null")
+    elif by == "agent":
+        proposal = _agent_proposal(sent, state, at, revision)
+        event = "close_proposed"
+    else:
+        proposal, event = _user_decline(sent, stored, at), "close_declined"
+    was = (current or {}).get("state", "open")
+    if (
+        by == "user"
+        and state in CLOSED_STATES
+        and was == "open"
+        and proposal
+        and proposal.get("outcome") == "pending"
+    ):
+        proposal = {**proposal, "outcome": "accepted", "decided_at": at}
+        event = "close_accepted"
+    return proposal, event
+
+
+def _record_changes(history, before, after):
+    """Put on the newest history entry which items this write changed, and
+    drop that from all but the newest MAX_CHANGED_HISTORY entries."""
+    changed = item_changes(before, after)
+    if changed:
+        history[-1]["changed"] = changed
+    for entry in [e for e in history if "changed" in e][:-MAX_CHANGED_HISTORY]:
+        del entry["changed"]
+
+
 def put_request(
-    root, request_id, body, *, by, linked_jobs=_no_links, jobs_for=_no_jobs
+    root,
+    request_id,
+    body,
+    *,
+    by,
+    linked_jobs=_no_links,
+    jobs_for=_no_jobs,
+    prompts=None,
 ):
     """Write one request's whole plan and return its view.
 
     `body` holds title, goal, items, revision and why, and optionally
     prompt, state and `purge` (keys of items this plan leaves out,
-    removed for good even though jobs link to them). `linked_jobs(request_id, key)` lists the jobs linked
-    to an item as `{job, status, run_id}`; `accepted` must name one of them
-    that succeeded. `jobs_for(request_id)` lists every job linked to the request, for
-    the returned view's derived fields.
+    removed for good even though jobs link to them) and `close_proposal`.
+    Only the user closes a request: an agent's `state` done or abandoned
+    is 422 `close_needs_user`, and the agent proposes the close instead
+    (`_close_proposal`). `linked_jobs(request_id, key)` lists the jobs linked
+    to an item as `{job, status, run_id, created_at, workflow, arguments,
+    prompt_digests}`;
+    `accepted` must name one of them that succeeded, and the rest say
+    whether the stored item reads revised (`_item`). `jobs_for(request_id)` lists every job linked to the request, for
+    the returned view's derived fields, and `prompts` the `name -> digest`
+    callable the revised rule reads (rule 2), for both.
 
     Raises LedgerError, or OSError when the file cannot be written.
     """
@@ -799,10 +623,13 @@ def put_request(
 
     with _writing(root):
         requests = _load(root)
-        current = _check_against(requests, request_id, write)
+        current = _check_against(requests, request_id, write, by)
         at = _now()
         revision = write["revision"] + 1
         state = write["state"] or (current or {}).get("state") or "open"
+        warnings = []
+        # which instance of the id this is: jobs older than it are not takes
+        born = {"created": _created()} if current is None else current
         request = {
             "id": request_id,
             "title": write["title"],
@@ -819,13 +646,24 @@ def put_request(
                 write["items"],
                 current,
                 request_id,
-                linked_jobs,
+                lambda rid, key: takes(born, linked_jobs(rid, key)),
                 by,
                 at,
                 write["purge"],
+                prompts,
+                warnings,
             ),
             "history": _history(current, write, state, revision, by, at),
         }
+        if "created" in born:
+            request["created"] = born["created"]
+        proposal, event = _close_proposal(current, write, state, by, at, revision)
+        if proposal is not None:
+            request["close_proposal"] = proposal
+        if event:
+            request["history"][-1]["close"] = event
+        if current is not None:  # nothing diffs against a request's first write
+            _record_changes(request["history"], current["items"], request["items"])
         requests[request_id] = request
         document = {"requests": requests}
         size = len(json.dumps(document, indent=2).encode("utf-8"))
@@ -838,7 +676,10 @@ def put_request(
                 code="ledger_too_large",
             )
         write_json_atomic(ledger_path(root), document)
-    return request_view(request, jobs_for(request_id))
+    view = request_view(request, jobs_for(request_id), prompts=prompts)
+    if warnings:
+        view["warnings"] = warnings
+    return view
 
 
 def _note_target(requests, request_id, item):
@@ -1049,9 +890,9 @@ def delete_request(root, request_id, revision, *, jobs_for=_no_jobs):
     Only the ledger entry goes. Every job linked to it keeps its history
     row, its `request` and `item`, and its files, so the job and gallery
     filters still find them; a request written again under the same id
-    reads those jobs as its own. Refused (409 `request_has_active_jobs`,
-    with their ids as `jobs`) while a linked job is queued or running:
-    cancel them or let them finish.
+    does not read those jobs as its takes (`takes`). Refused (409
+    `request_has_active_jobs`, with their ids as `jobs`) while a linked job
+    is queued or running: cancel them or let them finish.
 
     Raises LedgerError, or OSError when the file cannot be written."""
     if root is None:
@@ -1080,7 +921,7 @@ def delete_request(root, request_id, revision, *, jobs_for=_no_jobs):
                 code="stale_revision",
                 current_revision=current["revision"],
             )
-        jobs = jobs_for(request_id)
+        jobs = takes(current, jobs_for(request_id))
         active = [j["job"] for j in jobs if j.get("status") in ("queued", "running")]
         if active:
             raise LedgerError(

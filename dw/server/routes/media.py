@@ -36,7 +36,7 @@ from ...media import (
     projected_wav_base64_size,
     video_shape,
 )
-from ... import media_compare
+from ... import ledger, media_compare
 from ...media_frames import (
     contact_sheet,
     first_frame,
@@ -50,7 +50,8 @@ from ...security import (
     MAX_DECODE_PIXELS,
 )
 from ...workspace import Workspace
-from ..assess import assess, level_findings, unknown_probe
+from ..assess import alpha_findings, assess, level_findings, unknown_probe
+from ..changes import NO_CHANGE, ChangeRoute
 from ..deps import (
     selected_workspace,
 )
@@ -76,7 +77,7 @@ from ..outputs import (
 
 logger = logging.getLogger("dw")
 
-router = APIRouter()
+router = APIRouter(route_class=ChangeRoute)
 
 # Longest side of an on-demand gallery thumbnail, in pixels
 GALLERY_THUMBNAIL_MAX_DIM = 320
@@ -124,7 +125,11 @@ def gallery_metadata(
 
     An image's `media` is its measured `{kind, width, height, mode}`,
     read from the file header (#922) - not the width/height arguments
-    the pipeline was asked for. `include_workflow=false` drops the
+    the pipeline was asked for. One with transparency data (an alpha
+    channel, or a `transparency` chunk) is also decoded and carries
+    `alpha`: `{min, max, transparent_fraction, partial_fraction,
+    opaque_fraction}` over its pixels (alpha 0, in between, 255), and
+    `findings` says `alpha_opaque` when every pixel is 255 (#1735). `include_workflow=false` drops the
     embedded `metadata.workflow` (the whole definition, often 20 KB) and
     leaves the rest of `metadata` with `workflow_omitted: true`.
 
@@ -195,7 +200,8 @@ def gallery_metadata(
         "run_id": run_id,
         "version": version,
         "media": media,
-        "findings": level_findings(media, (media or {}).get("shots")),
+        "findings": level_findings(media, (media or {}).get("shots"))
+        + alpha_findings(media),
         "role": role,
         "inputs": inputs,
         **notes,
@@ -206,7 +212,9 @@ def gallery_metadata(
 def _linked_jobs(request, name, ws):
     """The jobs linked to a request item that published output `name`,
     newest first, each with its 1-based `attempt` among the item's linked
-    jobs (null when the request no longer lists it)."""
+    jobs (null when the request no longer lists it: its history was trimmed,
+    or it was linked to a deleted request whose id was reused,
+    `ledger.takes`)."""
     manager = request.app.state.job_manager
     try:
         found = manager.history.jobs_publishing_file(name, ws.name)
@@ -214,9 +222,11 @@ def _linked_jobs(request, name, ws):
         logger.warning("Could not read the linked jobs of %s", name, exc_info=True)
         return []
     attempts = {}
+    stored = ledger.read_requests(ws.root or None) if found else {}
     for request_id in {job["request"] for job in found}:
         places = {}
-        for job in manager.request_jobs(ws.name, request_id):
+        linked = manager.request_jobs(ws.name, request_id)
+        for job in ledger.takes(stored.get(request_id), linked):
             places.setdefault(job["item"], []).append(job["job"])
         for jobs in places.values():
             attempts.update({job_id: n for n, job_id in enumerate(jobs, 1)})
@@ -285,21 +295,50 @@ def _provenance(request, name, ws):
 
 
 def _image_media(path):
-    """An image's `media` block - kind, pixel size and mode - read from
-    the header alone, so no pixel is decoded; None for a file Pillow cannot
-    read (#922)."""
+    """An image's `media` block - kind, pixel size and mode, read from the
+    header (#922), plus `alpha` for one with transparency data (#1735); None
+    for a file Pillow cannot read."""
     from PIL import Image
 
     try:
         with Image.open(path) as image:
-            return {
+            media = {
                 "kind": "image",
                 "width": image.width,
                 "height": image.height,
                 "mode": image.mode,
             }
+            alpha = _alpha_coverage(image)
+            if alpha:
+                media["alpha"] = alpha
+            return media
     except (OSError, ValueError, SyntaxError):
         return None
+
+
+def _alpha_coverage(image):
+    """How much of an open image is transparent: the alpha range and the
+    share of pixels at 0, between, and at 255. None without transparency
+    data (nothing is decoded then), over MAX_DECODE_PIXELS, or when the
+    pixels will not decode - the header's numbers still stand. An animated
+    file is measured on its first frame."""
+    if "A" not in image.getbands() and "transparency" not in image.info:
+        return None
+    if image.width * image.height > MAX_DECODE_PIXELS:
+        return None
+    try:
+        counts = image.convert("RGBA").getchannel("A").histogram()
+    except (OSError, ValueError, SyntaxError):
+        return None
+    total = sum(counts)
+    present = [value for value, count in enumerate(counts) if count]
+    return {
+        "min": present[0],
+        "max": present[-1],
+        "transparent_fraction": round(counts[0] / total, 6),
+        "partial_fraction": round(sum(counts[1:255]) / total, 6),
+        "opaque_fraction": round(counts[255] / total, 6),
+    }
 
 
 @router.get("/api/gallery/{name:path}/assess")
@@ -312,16 +351,18 @@ def gallery_assess(
 ):
     """Measure a finished cut and say where to look (#388): every
     assessment probe that applies to the file, run here in the server
-    process on one decode - a sync route, so it runs beside a GPU job
+    process on one decode (a held-frames pass may decode the picture
+    again for its cut detector) - a sync route, so it runs beside a GPU job
     rather than queueing behind it. Findings are places to look, not
     verdicts; nothing acts on one (dw/assessment_rules.py).
 
     The default answer merges the probes' `findings`, `rules_applied`
     and `rules_skipped`, and names each probe the file cannot feed in
-    `not_applicable` (a still, no soundtrack, no recorded shots);
+    `not_applicable` (a still, no soundtrack, no picture, no recorded
+    shots);
     `detail=true` adds each probe's full answer under `probes`.
-    `probe` names one - analyze_shots, analyze_seams or
-    analyze_sync_drift - and answers with its full body. It is checked
+    `probe` names one - analyze_shots, analyze_seams, analyze_sync_drift
+    or analyze_held_frames - and answers with its full body. It is checked
     before the name is resolved. `name` may be an `asset:` reference,
     and then the shots are the ones keep_output carried beside it."""
     rejected = unknown_probe(probe)
@@ -731,6 +772,7 @@ def _compare_source(state, ws, name):
 
 
 @router.post("/api/gallery/compare")
+@NO_CHANGE("builds a download or a view; writes nothing a page lists")
 def gallery_compare(
     request: Request, body: CompareRequest, ws: Workspace = Depends(selected_workspace)
 ):

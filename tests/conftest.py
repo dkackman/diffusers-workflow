@@ -32,6 +32,23 @@ def pytest_runtest_setup(item):
     gc.freeze()
 
 
+_REAL_THREAD = __import__("threading").Thread
+
+
+@pytest.fixture(autouse=True)
+def _threading_thread_is_real():
+    """A test that replaces threading.Thread on the shared module leaks a stub
+    into every thread of the xdist worker (`thread.__init__() not called`,
+    #1568). Patch the consuming module's own `threading` name instead."""
+    import threading
+
+    assert threading.Thread is _REAL_THREAD, "threading.Thread was left patched"
+    yield
+    leaked = threading.Thread is not _REAL_THREAD
+    threading.Thread = _REAL_THREAD
+    assert not leaked, "this test left threading.Thread patched; scope it to the module"
+
+
 @pytest.fixture(autouse=True)
 def _trust_workflows_by_default(monkeypatch):
     """Most of this suite exercises engine mechanics, not the trust gate
@@ -53,6 +70,22 @@ def _isolate_settings_dir(tmp_path, monkeypatch):
     hold. A test about the settings directory itself sets its own.
     """
     monkeypatch.setenv("DIFFUSERS_HELPER_ROOT", str(tmp_path / "helper"))
+
+
+@pytest.fixture(autouse=True)
+def _isolate_install(tmp_path, monkeypatch):
+    """No test reads the machine's own install record or probes its git.
+
+    `DW_INSTALL_ROOT` points at an empty directory under tmp_path, so
+    read_install_record() finds none, and the diffusers updater's git probe
+    answers "git works" without running git - on a Mac without the Command
+    Line Tools running /usr/bin/git pops their installer. A test of the probe
+    itself (tests/test_updater.py) calls the function it imported.
+    """
+    import dw.server.updater
+
+    monkeypatch.setenv("DW_INSTALL_ROOT", str(tmp_path / "install-root"))
+    monkeypatch.setattr(dw.server.updater, "git_usable", lambda platform=None: True)
 
 
 @pytest.fixture(autouse=True)

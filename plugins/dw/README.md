@@ -1,18 +1,52 @@
 # dw plugin
 
-Skills for Claude Code that teach an agent to compose a model family's
-workflows on a [diffusers-workflow](https://github.com/dkackman/diffusers-workflow)
-server. They assume the `dw` MCP server is already registered (see the repo
-README's "Getting started" and [docs/MCP.md](../../docs/MCP.md)); a skill's
-first move is `get_server_info`. Six skills cover one model family each; the
-last five are cross-cutting shapes that orchestrate them.
+Skills that teach an agent to compose a model family's workflows on a
+[diffusers-workflow](https://github.com/dkackman/diffusers-workflow) server, and
+the `dw` MCP server that gives it the tools. A skill's first move is
+`get_server_info`. Six skills cover one model family each; the last five are
+cross-cutting shapes that orchestrate them.
 
-Install once, from Claude Code:
+`dw setup` installs the plugin in Claude Code
+([docs/INSTALL.md](../../docs/INSTALL.md)). The plugin's `dw` server
+(`.mcp.json`) launches `${HOME}/.local/share/diffusers-workflow/bin/dw-mcp`, a
+shim `dw setup` writes to the `dw-mcp` beside the `dw` that ran it, whether or
+not Claude Code is installed (Claude Code and Cowork both start it); on a
+machine where setup never ran, that server fails to start, and a `dw` registration you added by hand
+(see [docs/MCP.md](../../docs/MCP.md#clients)) is what serves the tools. What
+loads where:
 
-```bash
+| Where | Skills | The plugin's `dw` server |
+| --- | --- | --- |
+| Claude Code | yes | yes |
+| Cowork | yes | yes |
+| Claude Desktop chat | yes | no: Desktop chat uses the `dw` entry `dw setup` writes to `claude_desktop_config.json` |
+
+In Claude Desktop the plugin is added by hand, which also makes it available to
+Cowork: open Customize > Plugins (or Settings > Plugins), choose Add
+marketplace, enter `dkackman/diffusers-workflow`, and install `dw`.
+
+By hand in Claude Code, from inside a session:
+
+```
 /plugin marketplace add dkackman/diffusers-workflow
 /plugin install dw@diffusers-workflow
 ```
+
+Update it by refreshing the marketplace and reinstalling, then `/reload-plugins`
+(or start a new session). Claude Code has no `/plugin update`; from a shell,
+`claude plugin update dw@diffusers-workflow` does the same after the refresh:
+
+```
+/plugin marketplace update diffusers-workflow
+/plugin uninstall dw@diffusers-workflow
+/plugin install dw@diffusers-workflow
+```
+
+Each skill that starts at `get_server_info` states the dw release it was written
+for (`scripts/release.sh` rewrites the line with `plugin.json`). The server's
+`get_server_info` answer carries `plugin.current_from`, the oldest release that
+counts as current, and these commands, so a session whose skill states an older
+release, or none, tells the user once.
 
 | Skill | Teaches |
 | ----- | ------- |
@@ -27,6 +61,7 @@ Install once, from Claude Code:
 | `script-to-video` | From a prose script to finished video: decompose into shots, cast recurring characters once, pick each shot's template and family, validate cost before spending, run and diagnose, hand off to cut-and-score. The decision tree that turns a script into the shots the other skills know what to do with. |
 | `series-episodes` | A series rather than one generation: several episodes over one cast, each cut and scored from its own template runs. The five-beat recut-bed-match_levels-normalize-pair procedure, an optional per-shot look (one shared palette through `apply_lut`, then `film_grain`) before the recut, and the one step that must not be skipped or the cast drifts between episodes. |
 | `long-form` | A piece longer than one clip: scenes first, then per scene one clip, cuts or a chain; the chain's `shot` preset (static, static_long, moving, dialogue), the per-segment check and the in-place repair of one segment; narration and music longer than one generation, `pair_audio`, the H3 audio pass, and an OTIO export for an editor. Every rule cites the bench record it came from; what is still being measured is marked pending. |
+| `choosing-a-model` | A picture request that names no family, workflow or model: run `templates/preferred/text-to-image`, which composes the server's `preference:text_to_image` ladder, at the tier the user asked for (`draft`, `standard`, `best`) or, when they asked for none, the server's `default_tier` from `get_preferences`; read the plan's resolution line to say which model will run on this host before spending; keep `templates/text-to-image` (SD 1.5) for "does it work" smoke tests; a named family, workflow or model wins. |
 
 The two MiniMax skills defer the prompt format to MiniMax's own skills and
 fetch the vendor's guides when those are absent, so nothing else is required.
@@ -48,7 +83,10 @@ rules to the catalog and to the diffusers module that enforces them, and
 requires every skill directory to be named here and in the repo's `CLAUDE.md`.
 A skill's `SKILL.md` stays at or under 12 KiB because it loads whenever the
 skill triggers; detail only some requests need is in its `references/`, read
-on demand and held to the same tests. The plugin's version
+on demand and held to the same tests. A family's `references/intents.md` is
+its per-family index from a wanted result to the pattern that writes it; the
+record that settled each row is in `tests/intents_evidence.json`, outside the
+plugin, and `tests/test_plugin_intents.py` holds the two together. The plugin's version
 (`.claude-plugin/plugin.json`) is the engine's; `scripts/release.sh` bumps
 both. The marketplace entry is `.claude-plugin/marketplace.json` at the repo
 root.

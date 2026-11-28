@@ -4,10 +4,18 @@
 // queue folded over the read, so a refresh replaces the read without
 // undoing an edit the user has just made. An intent is applied to the read
 // only at the moment it is sent: a plan read earlier is never sent again.
+import { api } from '../api'
 import { ApiError } from '../apiErrors'
 import type { RequestWriteBody } from '../apiRequest'
+import type { UndoTarget } from '../destructive'
 import type { LedgerItem, LedgerRequest } from '../types'
-import { culprit, itemDiff, type Conflict } from './conflict'
+import {
+  culprit,
+  itemDiff,
+  onlyNotes,
+  stateCulprit,
+  type Conflict,
+} from './conflict'
 import {
   apply,
   fold,
@@ -51,6 +59,27 @@ export type PlanIo = {
   put: (body: RequestWriteBody) => Promise<LedgerRequest>
   /** Every time the read is replaced, with what it replaced */
   onread?: (previous: LedgerRequest | null, next: LedgerRequest) => void
+  /** A write of the user's was saved: what is held after it, for a
+   * resource to `adopt` so the edit is never marked as someone else's */
+  onsaved?: (held: LedgerRequest) => void
+  /** A read made to retry a stale write, after `onread`: the agent's
+   * change it found, for a resource to `observe` as a quiet read so it is
+   * marked, and not lost to the save's `adopt` */
+  onquiet?: (read: LedgerRequest) => void
+  /** An edit held back or refused after the page was left: no card of it
+   * will be drawn */
+  onunshown?: (conflict: Conflict) => void
+}
+
+/** The two calls a store makes for request `id` of workspace `ws` */
+export function requestRoutes(
+  ws: string,
+  id: string,
+): Pick<PlanIo, 'get' | 'put'> {
+  return {
+    get: () => api.getRequest(ws, id),
+    put: (body) => api.putRequest(ws, id, body),
+  }
 }
 
 const done = (status: Outcome['status'], stripped: string[] = []): Outcome => ({
@@ -61,11 +90,24 @@ const isStale = (error: unknown) =>
   error instanceof ApiError &&
   error.status === 409 &&
   error.code === 'stale_revision'
+/** A refusal wrote nothing; any other failure may have */
+const isRefusal = (error: unknown) =>
+  error instanceof ApiError && error.status >= 400 && error.status < 500
 const keyOf = (intent: Intent) => ('key' in intent ? intent.key : null)
 /** A drop or an accept is a decision about the item as it looked: the
  * rest (a move, a restore) mean the same whatever it now holds */
 const decides = (intent: Intent) =>
   intent.kind === 'drop' || intent.kind === 'accept'
+
+/** The request a page opened last, as `workspace/id` */
+let opened = ''
+
+/** An Undo made on a request is not pressed once another one is open
+ * (`undoToast`'s target) */
+export const onThisRequest = (store: PlanStore): UndoTarget => ({
+  now: () => (store.of === opened ? (store.read?.id ?? null) : null),
+  away: 'Nothing undone: another request is open now.',
+})
 
 export class PlanStore {
   read = $state.raw<LedgerRequest | null>(null)
@@ -89,17 +131,31 @@ export class PlanStore {
       : null,
   )
 
+  /** The request this store is for, as `workspace/id` */
+  readonly of: string
+  /** The page has gone: what is queued is still written, and nothing is
+   * said to the page */
+  #left = false
   #io: PlanIo
   #sending = false
   #epoch = 0
   #ids = 0
 
-  constructor(io: PlanIo) {
+  constructor(io: PlanIo, of = '') {
     this.#io = io
+    this.of = of
+    opened = of
   }
 
-  /** Forget everything: the page moved to another request. Replies still
-   * on their way are for the old one and are dropped. */
+  /** The page is leaving this request. Every edit asked for, a staged move
+   * included, is still written */
+  leave() {
+    this.#left = true
+    this.commit()
+  }
+
+  /** Forget everything: the request is gone. Replies still on their way
+   * are dropped. */
   reset() {
     this.#epoch++
     for (const entry of this.queue) entry.settle(done('unchanged'))
@@ -117,7 +173,21 @@ export class PlanStore {
     const next = newerOf(previous, found)
     if (next === previous) return
     this.read = next
-    this.#io.onread?.(previous, next)
+    this.#forgetLive(next)
+    if (!this.#left) this.#io.onread?.(previous, next)
+  }
+
+  /** Read the request again and keep it unless what is held is newer
+   * (`take`). Resolves with what is then held; a reply for a request the
+   * store has since been reset from, or that `isCurrent` says a later read
+   * overtook, is not taken. `get` is called before any await, so a resource
+   * loading through this tracks what it reads */
+  async refresh(isCurrent?: () => boolean): Promise<LedgerRequest> {
+    const epoch = this.#epoch
+    const found = await this.#io.get()
+    if (epoch !== this.#epoch || isCurrent?.() === false) return found
+    this.take(found)
+    return this.read ?? found
   }
 
   /** Queue an edit. Resolves with how it ended; rejects with the server's
@@ -171,7 +241,9 @@ export class PlanStore {
       if (outcome.status !== 'saved') this.#forget(key)
       return outcome
     } catch (error) {
-      this.#forget(key)
+      // What is not a refusal may have been applied with its reply lost:
+      // remembered until a read shows the item live
+      if (isRefusal(error)) this.#forget(key)
       throw error
     }
   }
@@ -200,6 +272,19 @@ export class PlanStore {
 
   dismiss(id: number) {
     this.conflicts = this.conflicts.filter((c) => c.id !== id)
+  }
+
+  /** A read that shows a remembered item live, with no drop of it still to
+   * be written, ends the memory: the drop did not happen, or it has been
+   * put back since, and its old dependents are no longer this page's */
+  #forgetLive(read: LedgerRequest) {
+    for (const key of Object.keys(this.memory)) {
+      const live = read.items.some((i) => i.key === key && !i.dropped)
+      const dropping = this.queue.some(
+        (e) => e.intent.kind === 'drop' && e.intent.key === key,
+      )
+      if (live && !dropping) this.#forget(key)
+    }
   }
 
   #forget(key: string) {
@@ -274,10 +359,16 @@ export class PlanStore {
       refusal,
       key,
       title: entry.seen?.title ?? key ?? 'this request',
-      entry: culprit(basis.history, entry.since),
+      // A state moved on may have been read before this write was asked
+      // for: the write that set the state names it, however long ago
+      entry:
+        refusal === 'moved_on'
+          ? stateCulprit(basis.history)
+          : culprit(basis.history, entry.since),
       changes,
     }
     this.conflicts = [...this.conflicts, conflict]
+    if (this.#left) this.#io.onunshown?.(conflict)
     this.#finish(entry, done(kind === 'changed' ? 'asked' : 'gone'))
   }
 
@@ -319,11 +410,16 @@ export class PlanStore {
     }
     if (epoch !== this.#epoch) return
     this.take(saved)
-    if (entry.tries > 0)
-      this.notice = {
-        entry: culprit(saved.history, entry.since, saved.revision),
-      }
+    if (!this.#left) this.#io.onsaved?.(this.read ?? saved)
+    this.#noticeOver(entry, saved)
     this.#finish(entry, done('saved', applied.stripped))
+  }
+
+  /** Say that a retried write went on top of someone else's change */
+  #noticeOver(entry: Pending, saved: LedgerRequest) {
+    const { tries, since } = entry
+    if (!tries || onlyNotes(saved.history, since, saved.revision)) return
+    this.notice = { entry: culprit(saved.history, since, saved.revision) }
   }
 
   /** A write the server did not take. Stale: read again and leave the
@@ -334,7 +430,10 @@ export class PlanStore {
       return this.#reject(entry, error)
     try {
       const fresh = await this.#io.get()
-      if (epoch === this.#epoch) this.take(fresh)
+      if (epoch === this.#epoch) {
+        this.take(fresh)
+        if (!this.#left) this.#io.onquiet?.(fresh)
+      }
     } catch (failure) {
       if (epoch === this.#epoch) this.#reject(entry, failure)
     }

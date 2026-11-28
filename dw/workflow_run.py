@@ -5,8 +5,9 @@
 definition as the run works from it, and the seed), `open_run` (the run
 directory, the realized workflow and `run_start`), `begin_steps` (the step
 loop's state and `workflow_start`), then `run_step` once per step. The step
-cache probe (`cache_hits`) shares `prepare_definition` and `cache_lookup`
-with the run, so the probe answers for the run that would happen.
+cache probe (`dw/workflow_probes.py`: `cache_hits`) shares `prepare_definition`
+and `cache_lookup` with the run, so the probe answers for the run that would
+happen.
 
 Every phase takes the Workflow and writes what others read back onto it:
 `manifest`, `_run_dir`, `_run_version`, `_elided_steps`, `_used_variables` and
@@ -23,11 +24,19 @@ import secrets
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-from . import __version__, device_capacity_gb, get_device, get_device_type
+from . import (
+    __version__,
+    device_capacity_gb,
+    get_device,
+    get_device_type,
+    preferences,
+    torch_numerics,
+)
 from .adapter_compatibility import warn_adapters
 from .arguments import realize_args
 from .pipeline_processors.chain_rules import resume_variables
 from .elision import elide_definition, surviving_variables, warn_elided
+from .events import WorkflowCancelled
 from .media import probe_metadata
 from .pipeline_ownership import (
     allocated_mb,
@@ -42,8 +51,6 @@ from .roles import annotate_roles, role_basis, run_inputs
 from .runs import (
     FLAT_LAYOUT,
     REALIZED_FILE_NAME,
-    activate_output_root,
-    deactivate_output_root,
     manifest_relative_files,
     new_run_id,
     open_run as claim_run_dir,
@@ -69,14 +76,9 @@ from .step_cache import (
     referenced_result_names,
     step_cache,
     step_definition_keys,
-    step_pipeline_keys,
 )
 from .subfolders import step_subfolder
-from .security import UntrustedWorkflowError
-from .trust import require_trusted_block, workflows_are_trusted
-from .type_references import require_trusted_type_references
-from .variable_constraints import apply_constraints
-from .variables import ConstantError
+from .variable_constraints import apply_constraints, warn_defaults
 from .vram_estimate import apply_vram_estimate
 
 logger = logging.getLogger("dw")
@@ -91,7 +93,7 @@ def _now():
 
 
 def _empty_annotations():
-    return {"prompts": [], "sub_workflows": {}}
+    return {"prompts": [], "prompt_digests": {}, "sub_workflows": {}}
 
 
 @dataclass
@@ -220,6 +222,9 @@ def write_run_manifest(workflow, record, status=None):
             "finished_at": (None if status == "running" else _now()),
             "dw_version": __version__,
             "device": str(get_device()),
+            # The numerics this process ran with, read live - additive, so a
+            # manifest from before it simply lacks the block (#1643)
+            "torch": torch_numerics(),
             "workflow": {
                 "id": workflow.name,
                 "file": workflow.file_spec,
@@ -229,9 +234,11 @@ def write_run_manifest(workflow, record, status=None):
                 # place that difference is visible
                 "realized": record.realized_name,
                 # Annotations the schema has nowhere to put: which
-                # stored prompts were inlined, and what each local
-                # sub-workflow file held when it ran
+                # stored prompts were inlined (and the sha256 of each
+                # one's text), and what each local sub-workflow file held
+                # when it ran
                 "prompts": (annotations or {}).get("prompts", []),
+                "prompt_digests": (annotations or {}).get("prompt_digests", {}),
                 "sub_workflows": (annotations or {}).get("sub_workflows", {}),
             },
             "seed": record.seed,
@@ -241,6 +248,13 @@ def write_run_manifest(workflow, record, status=None):
             "elided_steps": workflow._elided_steps,
             "inputs": record.inputs,
             "steps": steps,
+            # What each 'preference:' step resolved to, by pin key - absent
+            # when the run named none (dw/preferences.py)
+            **(
+                {"preferences": pins}
+                if (pins := preferences.recorded(workflow))
+                else {}
+            ),
         },
     )
 
@@ -269,7 +283,9 @@ def prepare_definition(workflow, workflow_def, arguments, base_dir):
     workflow_id = workflow_def["id"]
     logger.debug(f"Setting variables for workflow: {workflow_id}")
     # A value outside a declared rule is refused here, and one the rule
-    # rounds is rounded with a warning saying so (apply_constraints)
+    # rounds is rounded with a warning saying so (apply_constraints). A
+    # default the author flagged is judged first, while it still reads as one
+    warn_defaults(workflow_def, arguments)
     variables = workflow._fold(
         workflow_def, arguments, fold_arguments=True, constrain=apply_constraints
     )
@@ -295,6 +311,9 @@ def prepare_definition(workflow, workflow_def, arguments, base_dir):
     # with the actual values, and expand
     authored_steps = workflow_def.get("steps")
     workflow_def = workflow._expand(workflow_def, variables)
+    # Each 'preference:' step rewritten to its target - the admission pin's
+    # when the job carries one (dw/preferences.py)
+    workflow_def = workflow.resolve_preferences(workflow_def, variables)
 
     # A step a declared vram_estimate projects past the card 'cost' was
     # measured on - the run-time backstop for a caller that skips
@@ -331,6 +350,11 @@ def prepare_definition(workflow, workflow_def, arguments, base_dir):
     # dict.get default, torch.seed() would run on every call and reseed
     # the global RNG even when the workflow names an explicit seed
     default_seed = workflow_def.get("seed")
+    if default_seed is None and workflow._inherited_seed is not None:
+        # A composed child whose `variable:seed` nobody set runs under the
+        # parent's seed, so one seed reproduces the whole run (#1641)
+        default_seed = workflow._inherited_seed
+        workflow_def["seed"] = default_seed
     # The schema lets 'seed' be a string so it can hold a 'variable:'
     # reference, which the substitution above has already resolved -
     # but a variable overridden from the command line arrives as a
@@ -431,124 +455,6 @@ def cache_lookup(
         needs_result=result_needed,
     )
     return cached_result, step_data_snapshot, result_needed, remaining_refs
-
-
-def cache_hits(workflow, arguments):
-    """The steps the step cache would serve for a run with `arguments`,
-    in step order - what the plan reports as cached_steps (#85).
-
-    Prepares the definition exactly as run() does and asks the cache the
-    question run() asks, step by step with the hits so far, and executes
-    nothing: no run directory, no events, no pipeline. An unseeded
-    workflow has no cache, so it answers [] without asking.
-    """
-    output_root_token = activate_output_root(workflow.output_dir)
-    try:
-        workflow_def = copy.deepcopy(workflow.workflow_definition)
-        workflow_id = workflow_def["id"]
-        base_dir = run_base_dir(workflow)
-        workflow_def, default_seed, _ = prepare_definition(
-            workflow, workflow_def, arguments or {}, base_dir
-        )
-        if default_seed is None or not workflow._cache_enabled_by_parent:
-            return []
-        steps = workflow_def.get("steps", [])
-        realize_args(steps, base_dir)
-        # The same table run() takes at the same point, so a borrowed
-        # key here is the key the run stored its entry under
-        definition_keys = step_definition_keys(steps)
-        hits_this_run = set()
-        hits = []
-        for index, step_data in enumerate(steps):
-            step_seed = step_data.get("seed", default_seed)
-            cached_result, _, _, _ = cache_lookup(
-                workflow,
-                workflow_id,
-                steps,
-                index,
-                step_data,
-                step_seed,
-                hits_this_run,
-                True,
-                definition_keys,
-            )
-            if cached_result is not None:
-                hits_this_run.add(step_data["name"])
-                hits.append(step_data["name"])
-        return hits
-    finally:
-        deactivate_output_root(output_root_token)
-
-
-def _prepared_steps(workflow, arguments):
-    output_root_token = activate_output_root(workflow.output_dir)
-    try:
-        workflow_def = copy.deepcopy(workflow.workflow_definition)
-        base_dir = run_base_dir(workflow)
-        workflow_def, _, _ = prepare_definition(
-            workflow, workflow_def, arguments or {}, base_dir
-        )
-        steps = workflow_def.get("steps", [])
-        realize_args(steps, base_dir)
-        return steps
-    finally:
-        deactivate_output_root(output_root_token)
-
-
-def require_trusted_pipelines(workflow, arguments):
-    """Refuse an untrusted workflow the run would refuse - a pipeline step
-    that reaches for remote code or names a pre_load_modules entry outside
-    the ecosystem, a dotted type or a 'constant:' outside it - before the
-    worker releases the previous workflow's models: a refusal should leave
-    the warm cache where it was (#1333, #1511). Raises what the run's own
-    gates raise; a definition that cannot be expanded is left for the run to
-    report.
-
-    Reads keys only, over validate's expansion (Workflow.expanded_definition):
-    no asset, clip or URL is loaded, since the run realizes them itself. A
-    trusted server has nothing to refuse, so it does no work at all (#1510).
-    """
-    if workflows_are_trusted():
-        return
-    try:
-        steps = workflow.expanded_definition(arguments or {}).get("steps", [])
-    except ConstantError as e:
-        # A 'constant:' variable default the gate refused
-        if isinstance(e.__cause__, UntrustedWorkflowError):
-            raise e.__cause__
-        logger.debug(f"Could not expand the definition for the trust check: {e}")
-        return
-    except Exception as e:
-        logger.debug(f"Could not expand the definition for the trust check: {e}")
-        return
-    require_trusted_steps(steps)
-
-
-def require_trusted_steps(steps):
-    """The gate over expanded steps the worker runs before it releases the
-    warm models: each pipeline block as validate's pipeline_remote_code pass
-    reads it (#1410), and each step's type and 'constant:' references as its
-    component_types pass does."""
-    for step in steps:
-        if isinstance(step, dict):
-            require_trusted_block(step.get("pipeline"), "pipeline")
-    require_trusted_type_references(steps)
-
-
-def pipeline_keys(workflow, arguments):
-    """The set of pipeline cache keys a run of `workflow` with `arguments`
-    loads its steps under - the table run() and cache_hits() take
-    (step_pipeline_keys over the prepared definition). Prepares the
-    definition exactly as a run does and executes nothing: the worker asks
-    this before releasing the previous workflow's models, so a model the
-    next workflow loads anyway stays warm. A sub-workflow step loads its
-    own pipelines later and is not in the set; an unseeded workflow still
-    answers, since warmth does not depend on the step cache. The probe
-    realizes the steps because the run keys on the realized definition, at
-    the price of loading step media once per switch (the price cache_hits
-    already pays).
-    """
-    return set(step_pipeline_keys(_prepared_steps(workflow, arguments)).values())
 
 
 def prepare_run(workflow, record):
@@ -680,6 +586,7 @@ def open_run(workflow, prepared, record, run_context):
             base_dir=prepared.base_dir,
             output_root=workflow.output_dir,
             workflow_dir=workflow.workflow_dir,
+            preference_targets=workflow.preference_targets(),
         )
         if write_realized_workflow(workflow._run_dir, realized):
             record.realized_name = REALIZED_FILE_NAME
@@ -840,7 +747,7 @@ def record_step(workflow, loop, index, step_data, outcome, sub_manifest, timing=
     shots = step_shots(getattr(result, "saved_shots", None), saved_files, references)
     if shots:
         details["shots"] = shots
-        warn_shot_collisions(step_data, step_name, shots)
+    warn_shot_collisions(step_data, step_name, result, shots)
     # No entry at all for a step the parent saves for: the
     # parent's own entry names the same files, under the step
     # name the caller wrote (#92)
@@ -894,6 +801,7 @@ def _start_step(workflow, loop, index, step_data):
         step_data,
         step_seed,
         workflow.workflow_definition,
+        workflow_seed=loop.default_seed,
         consumed_by_normalizer=normalized_downstream(
             steps[index + 1 :], step_data["name"]
         ),
@@ -908,12 +816,54 @@ def run_step(workflow, loop, index, step_data, record):
     """Phase E: one step, start to `step_end`. Returns the names later
     steps still reference; the result is the loop's (`last_result`,
     `results`), so the caller holds no reference of its own to it.
+
+    A step that fails has its name recorded on the error (note_failed_step),
+    so the job's failure message says which step it was.
     """
-    step, step_seed = _start_step(workflow, loop, index, step_data)
-    with step_timer(step_data) as timer:
-        return _run_started_step(
-            workflow, loop, index, step_data, step, step_seed, record, timer
-        )
+    try:
+        step, step_seed = _start_step(workflow, loop, index, step_data)
+        with step_timer(step_data) as timer:
+            return _run_started_step(
+                workflow, loop, index, step_data, step, step_seed, record, timer
+            )
+    except WorkflowCancelled:
+        raise
+    except Exception as error:
+        note_failed_step(error, step_data.get("name"))
+        raise
+
+
+# The steps a failure passed through, outermost first: a composed child's
+# step, then the parent step that ran it. Kept on the exception itself so the
+# error keeps its type and text for every caller that catches it
+FAILED_STEPS_ATTRIBUTE = "dw_failed_steps"
+
+
+def note_failed_step(error, name):
+    """Record that `error` escaped the step `name`. The innermost step
+    records first; each enclosing step goes in front of it."""
+    if not isinstance(name, str) or not name:
+        return
+    steps = getattr(error, FAILED_STEPS_ATTRIBUTE, None)
+    if isinstance(steps, list):
+        steps.insert(0, name)
+        return
+    try:
+        setattr(error, FAILED_STEPS_ATTRIBUTE, [name])
+    except (AttributeError, TypeError):
+        # An exception type that refuses attributes keeps its own message
+        pass
+
+
+def failed_step_label(error):
+    """`"Step 'bed_slice': "` for an error a step raised - `'outer' >
+    'inner'` through a composed child - or "" when no step was running.
+    A template's caller reads the failure, not the job's progress, so the
+    message is what has to say where it happened (#1719)."""
+    steps = getattr(error, FAILED_STEPS_ATTRIBUTE, None)
+    if not isinstance(steps, list) or not steps:
+        return ""
+    return "Step " + " > ".join(f"'{name}'" for name in steps) + ": "
 
 
 def _run_started_step(workflow, loop, index, step_data, step, step_seed, record, timer):

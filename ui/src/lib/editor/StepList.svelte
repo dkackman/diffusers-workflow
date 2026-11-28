@@ -1,14 +1,21 @@
 <script lang="ts">
   import { Plus } from '@lucide/svelte'
+  import { SvelteMap } from 'svelte/reactivity'
   import StepEditor from './StepEditor.svelte'
   import { emptyStep, emptyTaskStep, emptyWorkflowStep } from '../editor'
+  import { undoToast } from '../destructive'
+  import { OPEN_DOCUMENT } from '../editorShell.svelte'
+  import { renameStep } from '../stepRename'
+  import { notify } from '../toast'
   import type { StepFlow } from '../flow'
   import type { StepModes } from '../stepModes.svelte'
+  import type { WorkflowDefinition, WorkflowStep } from '../types'
 
   // The workflow's steps down a numbered rail, with the controls that add
   // them and set how much of each shows
   let {
     steps = $bindable(),
+    workflow = $bindable(),
     modes,
     folder,
     flow,
@@ -16,7 +23,10 @@
     stepReferences,
     hovered = $bindable(),
   }: {
-    steps: Record<string, any>[] | undefined
+    steps: WorkflowStep[] | undefined
+    // The whole document: what a step's arguments take from earlier steps,
+    // and the variables a rename carries a reference in
+    workflow: WorkflowDefinition
     modes: StepModes
     // The folder the workflow saves into, which a sub-workflow step's
     // relative path resolves against
@@ -27,6 +37,17 @@
     hovered: string | null
   } = $props()
 
+  /** `name`, or with the first free `-2`, `-3`... suffix when a step has
+   * it. Step mode and flow-graph edges are keyed by name - two steps sharing
+   * the factory default (e.g. 'generate') would collide in the step modes */
+  function freeName(name: string): string {
+    const taken = new Set((steps ?? []).map((s) => s.name))
+    if (!taken.has(name)) return name
+    let n = 2
+    while (taken.has(`${name}-${n}`)) n++
+    return `${name}-${n}`
+  }
+
   function addStep(kind: string) {
     const step =
       kind === 'task'
@@ -34,26 +55,81 @@
         : kind === 'workflow'
           ? emptyWorkflowStep()
           : emptyStep()
-    // Step mode and flow-graph edges are keyed by name - two steps sharing
-    // the factory default (e.g. 'generate') would collide in the step modes
-    const existingNames = new Set(
-      (steps ?? []).map((s: Record<string, any>) => s.name),
-    )
-    if (existingNames.has(step.name)) {
-      let n = 2
-      while (existingNames.has(`${step.name}-${n}`)) n++
-      step.name = `${step.name}-${n}`
-    }
+    step.name = freeName(step.name)
     steps = [...(steps ?? []), step]
     modes.mark(step.name, 'full')
   }
 
+  /** Steps renamed in this editor, old name to new: an Undo finds its
+   * neighbour by the name it holds now */
+  const renamedTo = new SvelteMap<string, string>()
+  function currentName(name: string): string {
+    for (let hops = 0; renamedTo.has(name) && hops < 50; hops++)
+      name = renamedTo.get(name)!
+    return name
+  }
+
+  /** Removed at once, with an Undo that puts the step back where it was -
+   * before the first step that followed it and is still there (renamed or
+   * not), else last -
+   * under a free name, saying so when that name is not its own */
   function removeStep(index: number) {
-    steps!.splice(index, 1)
+    const list = steps ?? []
+    const removed = $state.snapshot(list[index])
+    const after = list.slice(index + 1).map((s) => s.name)
+    steps = list.filter((_, at) => at !== index)
+    undoToast(
+      `Removed step ${removed.name}`,
+      () => {
+        const now = steps ?? []
+        const step = { ...removed, name: freeName(removed.name) }
+        const found = now.findIndex((s) =>
+          after.some((name) => currentName(name) === s.name),
+        )
+        const at = found < 0 ? now.length : found
+        steps = [...now.slice(0, at), step, ...now.slice(at)]
+        modes.mark(step.name, 'full')
+        if (step.name !== removed.name)
+          notify.success(`Step ${removed.name} came back as ${step.name}`)
+      },
+      OPEN_DOCUMENT,
+    )
+  }
+
+  /** Step `index` called `to`, and every reference to it in the steps, the
+   * variables and the presets with it. Each step is changed in place, so its editor -
+   * focus, open sections - stays as it was. */
+  function rename(index: number, to: string) {
+    const list = steps ?? []
+    const from = list[index].name
+    const result = renameStep(
+      $state.snapshot({ ...workflow, steps: list }),
+      from,
+      to,
+    )
+    result.workflow.steps?.forEach((next, at) => {
+      if (JSON.stringify(next) !== JSON.stringify($state.snapshot(list[at])))
+        Object.assign(list[at], next)
+    })
+    // Everything else the rename rewrote (variables, presets, ...) goes back
+    // on the document, so what the toast counts is what the document holds.
+    for (const [key, next] of Object.entries(result.workflow)) {
+      if (key === 'steps') continue
+      if (
+        JSON.stringify(next) !== JSON.stringify($state.snapshot(workflow[key]))
+      )
+        workflow[key] = next
+    }
+    modes.rename(from, to)
+    renamedTo.set(from, to)
+    const n = result.count
+    const carried =
+      n > 0 ? `, and ${n} ${n === 1 ? 'reference' : 'references'} to it` : ''
+    notify.success(`Renamed step ${from} to ${to}${carried}`)
   }
 
   function moveStep(index: number, delta: number) {
-    const list = steps!
+    const list = steps ?? []
     const target = index + delta
     if (target < 0 || target >= list.length) return
     ;[list[index], list[target]] = [list[target], list[index]]
@@ -87,14 +163,23 @@
       class:flowlit={hovered !== null && step.name === hovered}
     >
       <div class="railcell">
-        <span class="ordinal" title={`step ${index + 1} of ${steps!.length}`}>
+        <span
+          class="ordinal"
+          title={`step ${index + 1} of ${(steps ?? []).length}`}
+        >
           {index + 1}
         </span>
       </div>
       <StepEditor
-        bind:step={steps![index]}
+        bind:step={
+          () => step,
+          (next) => {
+            if (steps) steps[index] = next
+          }
+        }
         {index}
-        count={steps!.length}
+        {workflow}
+        count={(steps ?? []).length}
         references={stepReferences[index] ?? []}
         baseFolder={folder}
         mode={modes.of(step)}
@@ -104,6 +189,7 @@
         onhover={(n) => (hovered = n)}
         onremove={() => removeStep(index)}
         onmove={(delta) => moveStep(index, delta)}
+        onrename={(to) => rename(index, to)}
       />
     </div>
   {/each}

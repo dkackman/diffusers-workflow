@@ -75,25 +75,38 @@ jobs:
           node-version-file: ui/.nvmrc
           cache: npm
           cache-dependency-path: ui/package-lock.json
-      - run: npm ci
+      - name: Install
+        id: install
+        run: npm ci
+      # Each check below runs whenever the install succeeded, so one failing
+      # check never hides another, as in the backend job: a formatting
+      # failure kept lint, the ratchet, the type check and the unit tests
+      # from running at all on seven pushes
       # The UI's response types are generated from the server's OpenAPI
       # document (scripts/dump_openapi.py writes it; the backend job's
       # tests/test_api_contract.py fails when it is stale). A stale
       # api-schema.ts fails here; a field the UI reads that the server no
       # longer sends fails the type check below
       - name: Response contract
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run gen:api && git diff --exit-code src/lib/generated
       - name: Format check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npx prettier --check src e2e scripts *.ts *.js
       - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run lint
       - name: Architecture ratchet
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run metrics -- --check ../docs/stabilization/ui/baseline.json
       - name: Type check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run check
       - name: Unit tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm test
       - name: Build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run build
 
   e2e:
@@ -166,26 +179,46 @@ jobs:
         with:
           node-version-file: ui/.nvmrc
           cache: npm
-          cache-dependency-path: ui/package-lock.json
+          cache-dependency-path: |
+            ui/package-lock.json
+            package-lock.json
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: cd ui && npm ci
+      # The root lock pins the .mcpb packer that build_mcpb.py runs
+      - run: npm ci
       - run: pip install build
       - run: bash scripts/build_dist.sh
       - uses: actions/upload-artifact@v7
         with:
+          # Only what PyPI receives: the wheel and the sdist
           name: diffusers-workflow-dist
-          path: dist/*
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          version: "0.9.5"
+      - name: Build the dw-mcp bundle
+        run: python scripts/build_mcpb.py --out dist/
+      - name: Smoke test the bundle
+        # Unpack it and start its server under uv, the way a host would
+        run: |
+          python scripts/build_mcpb.py --unpack dist/dw-mcp-*.mcpb "$RUNNER_TEMP/mcpb"
+          cd "$RUNNER_TEMP/mcpb"
+          test -f uv.lock
+          uv run --frozen --directory . python -m dw_mcp --help
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dw-mcp-bundle
+          path: dist/dw-mcp-*.mcpb
 
-  release:
-    # A v<semver> tag that passed the full test and build chain becomes a
-    # GitHub release carrying the wheel and sdist
+  tag-check:
+    # Gates every publish: a tag that is not v<semver>, or not the version
+    # pyproject declares, reaches neither PyPI nor a GitHub release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: wheel
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v7
       - name: Check the tag against the declared versions
@@ -199,10 +232,35 @@ jobs:
             echo "Tag $tag != pyproject version $pyproject"
             exit 1
           fi
+
+  release:
+    # A v<semver> tag that passed the full test and build chain becomes a
+    # GitHub release carrying the wheel and sdist. After pypi: the release's
+    # bootstrap installs this version from PyPI and is the documented
+    # one-line install, so the release must not exist before the upload
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [wheel, pypi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: diffusers-workflow-dist
           path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: dw-mcp-bundle
+          path: dist
+      - name: Add the bootstrap scripts and checksums
+        run: |
+          cp dw/install_scripts/bootstrap.sh dw/install_scripts/bootstrap.ps1 dist/
+          # A script fetched from releases/download/<tag>/ installs that tag;
+          # fails unless each placeholder is stamped exactly once
+          python3 scripts/stamp_bootstrap.py "${GITHUB_REF_NAME#v}" dist/bootstrap.sh dist/bootstrap.ps1
+          (cd dist && sha256sum -- * > ../SHA256SUMS)
+          mv SHA256SUMS dist/
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -215,11 +273,43 @@ jobs:
             --title "$GITHUB_REF_NAME" \
             --generate-notes --verify-tag $prerelease
 
+  mcp-registry:
+    # The bundle is listed in the MCP Registry under io.github.dkackman/dw,
+    # logged in through GitHub OIDC. A registry outage must not fail a release.
+    # Off until the repo variable MCP_REGISTRY_PUBLISH is 'true': it is set
+    # once Claude Desktop is confirmed to run the bundle (docs/RELEASING.md)
+    needs: release
+    if: vars.MCP_REGISTRY_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: dw-mcp-bundle
+          path: dist
+      - name: Render server.json
+        run: python3 scripts/build_mcpb.py --server-json dist/dw-mcp-*.mcpb > server.json
+      - name: Install mcp-publisher
+        run: |
+          # Pinned release; the sha256 is the asset digest GitHub reports for it
+          tag=v1.8.16
+          sha=6e2f799550cf843c6fd3350498d56cc49be3dc0af1e6237eb0e6435c7a9d5c05
+          curl -fsSL -o mcp-publisher.tar.gz "https://github.com/modelcontextprotocol/registry/releases/download/${tag}/mcp-publisher_linux_amd64.tar.gz"
+          echo "${sha}  mcp-publisher.tar.gz" | sha256sum -c -
+          tar xzf mcp-publisher.tar.gz mcp-publisher
+          sudo mv mcp-publisher /usr/local/bin/
+      - run: mcp-publisher login github-oidc
+      - run: mcp-publisher publish
+
   pypi:
     # Trusted publishing (OIDC) - register on pypi.org first: project
     # diffusers-workflow, owner dkackman, repo diffusers-workflow,
     # workflow ci.yml, environment pypi. No token or secret is stored.
-    needs: release
+    # Before release (see there); tag-check is what limits it to a tag
+    needs: [wheel, tag-check]
     runs-on: ubuntu-latest
     environment:
       name: pypi

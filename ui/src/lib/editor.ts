@@ -1,6 +1,6 @@
 import { api } from './api'
 import type { PipelineDescription, PipelineParameter } from './types'
-import { ITEM, VARIABLE, isReference, reference } from './references'
+import { ITEM, PROMPT, VARIABLE, isReference, reference } from './references'
 
 export { isReference }
 
@@ -12,19 +12,22 @@ export function classDescription(
   target: 'call' | 'init' | 'load' | 'task' = 'call',
 ): Promise<PipelineDescription | null> {
   const key = `${target}:${name}`
-  if (!descriptions.has(key)) {
+  let description = descriptions.get(key)
+  if (!description) {
     const fetcher =
       target === 'task'
         ? api.describeTask(name)
         : target === 'call'
           ? api.describePipeline(name)
           : api.describeClass(name, target)
-    descriptions.set(
-      key,
-      fetcher.catch(() => null),
-    )
+    // a failure is not cached: the next mount asks again (#1640)
+    description = fetcher.catch(() => {
+      descriptions.delete(key)
+      return null
+    })
+    descriptions.set(key, description)
   }
-  return descriptions.get(key)!
+  return description
 }
 
 export type Widget = 'number' | 'boolean' | 'text' | 'textarea' | 'json'
@@ -46,15 +49,30 @@ export function widgetFor(
   return 'text'
 }
 
+/** Typed text as a boolean when it says true or false, in any case. Any
+ * other text stays text, so the engine judges its spelling (dw/variables.py
+ * takes yes/no/1/0/on/off and refuses the rest) rather than it silently
+ * becoming false */
+export function booleanOf(raw: string): boolean | string {
+  const word = raw.trim().toLowerCase()
+  if (word === 'true') return true
+  if (word === 'false') return false
+  return raw
+}
+
+/** Typed text as a number, or null when it is blank or names no finite
+ * one: `Number` reads whitespace as 0, and Infinity serialises to null */
+export function finiteNumber(raw: string): number | null {
+  const n = Number(raw)
+  return raw.trim() !== '' && Number.isFinite(n) ? n : null
+}
+
 /** Turn what the input produced back into the JSON value the engine expects.
  * Reference strings and unparseable numbers stay strings - the engine
  * substitutes variables after schema validation. */
 export function coerce(widget: Widget, raw: string): unknown {
-  if (widget === 'number' && raw !== '' && !isReference(raw)) {
-    const parsed = Number(raw)
-    if (!Number.isNaN(parsed)) return parsed
-  }
-  if (widget === 'boolean') return raw === 'true'
+  if (widget === 'number') return finiteNumber(raw) ?? raw
+  if (widget === 'boolean') return booleanOf(raw)
   if (widget === 'json') {
     try {
       return JSON.parse(raw)
@@ -117,17 +135,6 @@ export function displayValue(value: unknown, pretty = false): string {
     return pretty ? JSON.stringify(value, null, 2) : JSON.stringify(value)
   }
   return String(value)
-}
-
-/** Parse a number into target[key], or delete the key on empty input. */
-export function setNumber(
-  target: Record<string, unknown>,
-  key: string,
-  raw: string,
-) {
-  const parsed = Number(raw)
-  if (raw === '') delete target[key]
-  else if (!Number.isNaN(parsed)) target[key] = parsed
 }
 
 export function emptyWorkflow() {
@@ -204,6 +211,24 @@ export const COMPONENT_SLOTS = [
   'model',
 ]
 
+/** The pipeline's own option keys that are not component slots: the schema's
+ * `$defs/pipeline` properties less COMPONENT_SLOTS, pinned by
+ * tests/test_ui_twins.py. */
+export const OPTION_KEYS = [
+  'configuration',
+  'shared_components',
+  'reused_components',
+  'scheduler',
+  'audio_scheduler',
+  'loras',
+  'ip_adapter',
+  'from_pretrained_arguments',
+  'remote_text_encoder',
+  'seed',
+  'chain',
+  'arguments',
+]
+
 /** A pipeline's offload modes, the schema's `offload` enum. */
 export const OFFLOAD_MODES = ['model', 'sequential']
 
@@ -260,8 +285,9 @@ export function requiredVariables(definition: unknown): Set<string> {
 /** The keys of a `variable_constraint` (`dw/workflow_schema.json`) that
  * `constraintHints` states in words. Every key the schema declares is here,
  * pinned by `editor.test.ts`: a key with no label would fall back to
- * `key: value`. `required` is the field's existing "required" mark and
- * `reason` follows the rule, so neither is a line of its own. */
+ * `key: value`. `required` is the field's existing "required" mark,
+ * `reason` follows the rule and `warn_if_default` only asks the server to
+ * warn (its `reason` says what), so none is a line of its own. */
 export const CONSTRAINT_LABELLED_KEYS = [
   'min_frames',
   'max_frames',
@@ -272,6 +298,7 @@ export const CONSTRAINT_LABELLED_KEYS = [
   'max_words_per_second',
   'seconds_from',
   'required',
+  'warn_if_default',
   'reason',
 ]
 
@@ -549,4 +576,13 @@ export function emptyWorkflowStep() {
     name: 'delegate',
     workflow: { path: '', arguments: {} },
   }
+}
+
+/** Free text: a string default that is empty, holds whitespace, or is a
+ * prompt: reference. A dtype or a backend name is not. */
+export function isFreeText(value: unknown): boolean {
+  return (
+    typeof value === 'string' &&
+    (value.trim() === '' || /\s/.test(value) || value.startsWith(PROMPT))
+  )
 }
