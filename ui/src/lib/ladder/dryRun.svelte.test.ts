@@ -142,3 +142,16 @@ it('sends nothing for a ladder with no model in it', async () => {
   expect(api.checkPreference).not.toHaveBeenCalled()
   expect(run.answer).toBeNull()
 })
+
+it('is checking as soon as the draft changes, before the check is sent', async () => {
+  api.checkPreference.mockResolvedValue(answer('a'))
+  const { run, state } = make({ best: ['a'] })
+  await vi.advanceTimersByTimeAsync(300)
+  expect(run.checking).toBe(false)
+  state.draft = { best: ['b'] }
+  flushSync()
+  expect(run.checking).toBe(true)
+  expect(api.checkPreference).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(300)
+  expect(run.checking).toBe(false)
+})

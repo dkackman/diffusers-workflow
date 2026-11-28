@@ -106,11 +106,19 @@
 
   // The live check of the draft: only while the editor is open (an empty
   // ladder sends nothing). Targets the last full read found gated are named,
-  // so the check skips them without asking the Hub
+  // so the check skips them without asking the Hub. Held as a string so a
+  // reread that names the same targets sends no new check
+  const blocked = $derived(JSON.stringify(blockedFrom(entry?.resolutions)))
   const check = dryRun(
     () => key,
     () => (editing ? draft : {}),
-    () => blockedFrom(entry?.resolutions),
+    () => JSON.parse(blocked) as string[],
+  )
+  // Until the first check answers, an unedited draft's chips show what the
+  // last full read said of this ladder
+  const shownAnswer = $derived(
+    check.answer ??
+      (!dirty && entry?.resolutions ? { tiers: entry.resolutions } : null),
   )
   const targetErrors = $derived(
     Object.values(check.answer?.tiers ?? {}).some(
@@ -187,7 +195,7 @@
       success: (r) => `${r.key} is back to what ships`,
       confirm: () => ({
         message:
-          `Restore the shipped list for ${key}? This server's own list is dropped.` +
+          `Restore the shipped defaults for ${keyLabel(key)}? This server's own list is dropped.` +
           (editing && dirty ? ' Your unsaved changes go too.' : ''),
         confirmLabel: 'Reset',
         danger: true,
@@ -280,7 +288,8 @@
     <ChainEditor
       bind:draft
       {catalog}
-      answer={check.answer}
+      answer={shownAnswer}
+      checking={check.checking}
       contract={entry?.contract}
       judged={judgedFrom(entry?.resolutions)}
       {defaultTier}

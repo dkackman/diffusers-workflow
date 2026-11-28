@@ -1,7 +1,7 @@
 // Plain-language copy for the preference pages: a key as a label, a skip
-// reason in words, a download note as a before-first-job line. The strings read here
-// are the server's (dw/preferences.py `downloads_gate_check`); this only
-// rewords them.
+// reason in words, a download note as a before-first-job line. The strings
+// read here are the server's (dw/preferences.py `downloads_gate_check`);
+// this only rewords them.
 
 /** A preference key as a label: `text_to_image` -> `Text to image` */
 export function keyLabel(key: string): string {
@@ -63,7 +63,7 @@ export function downloadNote(notes: string[]): { text: string } | null {
   for (const note of notes) {
     const sized = SIZED.exec(note)
     if (sized) return { text: `downloads ${sized[1]} GB before its first job` }
-    if (note === 'will download its weights' || note === 'not downloaded')
+    if (note === 'will download its weights')
       return { text: 'downloads its weights before its first job' }
   }
   return null

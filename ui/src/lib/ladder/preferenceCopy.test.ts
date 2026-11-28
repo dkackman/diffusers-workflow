@@ -52,7 +52,13 @@ describe('downloadNote', () => {
   it('says weights when there is no size', () => {
     const weights = { text: 'downloads its weights before its first job' }
     expect(downloadNote(['will download its weights'])).toEqual(weights)
-    expect(downloadNote(['not downloaded'])).toEqual(weights)
+    // among other notes
+    expect(
+      downloadNote(['something else', 'will download its weights']),
+    ).toEqual(weights)
+    expect(downloadNote(['something else', 'will download 2 GB'])).toEqual({
+      text: 'downloads 2 GB before its first job',
+    })
   })
   it('is none without a download note', () => {
     expect(downloadNote([])).toBeNull()

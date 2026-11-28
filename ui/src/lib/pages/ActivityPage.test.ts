@@ -1,6 +1,13 @@
-import { cleanup, render, screen } from '@testing-library/svelte'
+import {
+  within,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/svelte'
 import { afterEach, expect, it, vi } from 'vitest'
 import ActivityPage from './ActivityPage.svelte'
+import { ApiError } from '../apiErrors'
 import { connection } from '../connection.svelte'
 import { api } from '../test/apiMock'
 import type { HealthInfo, MemoryInfo } from '../types'
@@ -209,4 +216,33 @@ it('shows each worker pid and per-card free and reserved memory', async () => {
   expect(text.match(/pid /g)).toHaveLength(1)
   expect(text).toContain('20.0 GB free')
   expect(text).toContain('2.0 GB reserved')
+})
+
+it.each([
+  ['server', "Couldn't load the server's details"],
+  ['diffusersStatus', "Couldn't load diffusers status"],
+  ['dwStatus', "Couldn't load dw status"],
+] as const)('says so when %s fails, and Retry reads it', async (call, said) => {
+  const ok = api[call].getMockImplementation()!
+  api[call].mockImplementation(() =>
+    Promise.reject(new ApiError('server error', 500)),
+  )
+  try {
+    const { container } = render(ActivityPage)
+    await quiet()
+    expect(flat(container)).toContain(said)
+    // the rest of the page still reads
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'All jobs' }),
+    ).toBeTruthy()
+    api[call].mockImplementation(ok)
+    const alert = screen
+      .getAllByRole('alert')
+      .find((el) => flat(el).includes(said))!
+    await fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
+    await quiet()
+    expect(flat(container)).not.toContain(said)
+  } finally {
+    api[call].mockImplementation(ok)
+  }
 })

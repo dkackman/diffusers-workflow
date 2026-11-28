@@ -371,7 +371,7 @@ let placedIndex: number | null = null
  * where it was left, even on the same path; a new path starts at the top;
  * otherwise the page stays. The shell calls it on every navigation. */
 export function placeScroll() {
-  const path = pathOf(committed)
+  const path = placeOf(pathOf(committed))
   const traversed =
     committedIndex !== placedIndex && scrolls.has(committedIndex)
   const moved = path !== placed
@@ -543,7 +543,7 @@ export function replaceRoute(hash: string) {
 export function renameRoute(hash: string) {
   history.replaceState(history.state, '', hash)
   committed = location.hash
-  placed = pathOf(committed)
+  placed = placeOf(pathOf(committed))
   const next = parse()
   route.parts.splice(0, route.parts.length, ...next.parts)
   route.view = next.view

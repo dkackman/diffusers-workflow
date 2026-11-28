@@ -87,6 +87,15 @@ it('a legacy redirect keeps the hash query', async () => {
   expect(route.view).toMatchObject({ kind: 'server', section: 'activity' })
 })
 
+it('a legacy scoped redirect keeps the hash query', async () => {
+  localStorage.setItem('dw-workspace', 'studio')
+  location.hash = '#/gallery?starred=1'
+  const { route, hashQuery } = await import('./router.svelte')
+  expect(location.hash).toBe('#/ws/studio/gallery?starred=1')
+  expect(hashQuery()).toEqual({ starred: '1' })
+  expect(route.view).toMatchObject({ kind: 'ws', section: 'gallery' })
+})
+
 it('an empty hash lands on the default overview', async () => {
   const { route } = await import('./router.svelte')
   expect(location.hash).toBe('#/ws/default/overview')
@@ -807,6 +816,24 @@ it('restoreScroll gives up after about 10 s, and a new navigation ends it', asyn
   expect(observers.size).toBe(1)
   stopRestore()
   expect(observers.size).toBe(0)
+})
+
+it('a move between Models and its Preferences tab keeps the scroll', async () => {
+  const { placeScroll } = await loadRouter()
+  await go('#/server/models')
+  const scrollTo = spyScroll()
+  placeScroll()
+  scrollTo.mockClear()
+  scrolled(900)
+  await go('#/server/models/preferences')
+  placeScroll()
+  await go('#/server/models')
+  placeScroll()
+  expect(scrollTo).not.toHaveBeenCalled()
+  // another tab of the same page is somewhere else
+  await go('#/server/models/downloaded')
+  placeScroll()
+  expect(scrollTo).toHaveBeenCalledWith(0, 0)
 })
 
 it('typing a filter or a rename never moves the page; a new path starts at the top', async () => {

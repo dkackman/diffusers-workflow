@@ -1,5 +1,6 @@
-import { cleanup, render, screen } from '@testing-library/svelte'
+import { fireEvent, cleanup, render, screen } from '@testing-library/svelte'
 import { afterEach, expect, it, vi } from 'vitest'
+import { ApiError } from '../apiErrors'
 import SystemPage from './SystemPage.svelte'
 import { api } from '../test/apiMock'
 import type { ServerInfo } from '../types'
@@ -51,8 +52,6 @@ const base: ServerInfo = {
 
 const state = vi.hoisted(() => ({
   info: null as unknown,
-  fail: '' as string,
-  status: 0,
 }))
 const TRITON_COST =
   'The next first step of each SDNQ or compiled shape re-autotunes. ' +
@@ -140,7 +139,8 @@ async function show(overrides: Partial<ServerInfo> = {}) {
 
 afterEach(() => {
   cleanup()
-  api.server.mockClear()
+  api.server.mockReset()
+  api.server.mockImplementation(() => Promise.resolve(state.info))
   api.listCaches.mockReset()
   api.listCaches.mockResolvedValue({ caches: [] })
   api.clearCache.mockClear()
@@ -169,6 +169,24 @@ it('shows its own panels and none of the Connect ones', async () => {
     'Storage',
     'Caches',
   ])
+})
+
+it.each([
+  [401, 'Invalid or missing API token'],
+  [500, 'server error'],
+])('a %i read shows no panels and Retry recovers', async (status, message) => {
+  state.info = base
+  api.server.mockRejectedValueOnce(new ApiError(message, status))
+  const { container } = render(SystemPage)
+  await quiet()
+  expect(screen.getByRole('alert').textContent).toContain(
+    "Couldn't load the server details",
+  )
+  expect(container.querySelector('h2')).toBeNull()
+  await fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  await quiet()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText('Hostname')).toBeTruthy()
 })
 
 it('names the host, version and device', async () => {
@@ -213,7 +231,6 @@ it('shows the job history and the logs read-only beside the caches', async () =>
 async function showCaches(list = cacheList()) {
   api.listCaches.mockResolvedValue(list)
   state.info = base
-  state.fail = ''
   const { container } = render(SystemPage)
   await quiet()
   return container
