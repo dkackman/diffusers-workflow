@@ -280,6 +280,13 @@ LATENT_ANCHOR_INPUT = "latent_anchor"
 # How far the match goes (#1190): 1 (default) is the full per-channel match, 0
 # leaves the latent alone; a blend in between
 LATENT_ANCHOR_STRENGTH_INPUT = "latent_anchor_strength"
+# What the match does (#1814, experimental): "full" (default) moves each
+# channel's mean and std onto the anchor's; "contrast" keeps the mean, only
+# ever shrinks std, and damps high-frequency energy down to the anchor's
+LATENT_ANCHOR_MODE_INPUT = "latent_anchor_mode"
+ANCHOR_MODE_FULL = "full"
+ANCHOR_MODE_CONTRAST = "contrast"
+ANCHOR_MODES = (ANCHOR_MODE_FULL, ANCHOR_MODE_CONTRAST)
 
 # The arguments that condition a step on a reference, a keyframe or a guide: the
 # tile plan has no place to put one, and each tile would need its own crop
@@ -707,6 +714,20 @@ def anchor_strength_problem(value):
             f"none - and {value} is outside it"
         )
     return None
+
+
+def anchor_mode_problem(value):
+    """Why `value` cannot be a `latent_anchor_mode` / chain `anchor_mode`,
+    naming the modes, or None. An unresolved reference is left to the run."""
+    if isinstance(value, str) and references.is_ref(references.UNRESOLVED, value):
+        return None
+    if value in ANCHOR_MODES:
+        return None
+    return (
+        f"anchor mode is {' or '.join(repr(mode) for mode in ANCHOR_MODES)} - "
+        f"'full' matches mean and std, 'contrast' keeps the mean and only "
+        f"shrinks contrast and detail - and {value!r} is neither"
+    )
 
 
 # ref2va takes `guides` too (#1411), narrowly: one clip, at frame 0, covering

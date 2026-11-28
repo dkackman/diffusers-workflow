@@ -108,6 +108,11 @@ def chain_anchor_problem(chain):
                 "anchor_strength needs anchor 'segment_1' - it sets how far "
                 "the anchor's latent match goes, and anchor is 'none'"
             )
+        if chain.get("anchor_mode") is not None:
+            return (
+                "anchor_mode needs anchor 'segment_1' - it sets what the "
+                "anchor's latent match does, and anchor is 'none'"
+            )
         return None
     continuity = chain.get("continuity", "last_frame")
     if isinstance(continuity, str) and references.is_ref(
