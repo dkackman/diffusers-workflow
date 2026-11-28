@@ -5153,7 +5153,7 @@ export interface components {
             workflow_path?: string | null;
             /**
              * Workspace
-             * @description Which workspace to resolve in; the default when omitted
+             * @description Which workspace to run or resolve in; the default when omitted
              */
             workspace?: string | null;
         };

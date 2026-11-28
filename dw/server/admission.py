@@ -21,7 +21,7 @@ import os
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, NamedTuple, Optional, Union
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -53,7 +53,11 @@ from ..vram_estimate import required_vram_gb
 from ..workflow import Workflow, workflow_from_definition, workflow_from_file
 from ..host_memory import host_memory_stats
 from .host_ram_need import host_too_small, projected_peak
-from .catalog import catalog_name_from_root
+from .catalog import (
+    catalog_name_for,
+    catalog_name_from_root,
+    resolve_workflow_reference,
+)
 from .deps import (
     ceiling_index,
     inherited_host_ram,
@@ -63,6 +67,8 @@ from .deps import (
     observed_for_name,
     seen_shapes_for_name,
     server_prompt_library,
+    sources_for,
+    workspace_for,
 )
 from .job_record import ACK_BOOLEAN, ACK_BOUND, ACK_NONE
 from .outputs import resolution_library
@@ -516,7 +522,11 @@ ACKNOWLEDGED_COST_FIELD = Field(
 )
 
 
-class JobRequest(BaseModel):
+class WorkflowRequest(BaseModel):
+    """The workflow a request names and the arguments it runs with: the
+    fields /api/validate, a submit and the prefetch (#1781) share, and what
+    `admit_request` admits."""
+
     workflow_path: Optional[str] = Field(
         default=None, description="Path to a workflow JSON file on the server"
     )
@@ -534,6 +544,9 @@ class JobRequest(BaseModel):
         default=None,
         description="Which workspace to run or resolve in; the default when omitted",
     )
+
+
+class JobRequest(WorkflowRequest):
     acknowledged_cost: Optional[Union[bool, AcknowledgedCost]] = ACKNOWLEDGED_COST_FIELD
     note: Optional[str] = Field(
         default=None,
@@ -913,3 +926,94 @@ def bound_plan_for(state, workspace, workflow_path, arguments, source, catalog_n
         )
 
     return plan_for
+
+
+class AdmittedRequest(NamedTuple):
+    """What `admit_request` resolved a request to: the admission, and the
+    workspace, source and catalog name the plan was priced from."""
+
+    admission: Admission
+    workspace: Any
+    source: Any
+    catalog_name: Optional[str]
+
+
+def admit_request(state, request, workspace_name, *, sizes, default_tier=None):
+    """Admit a `WorkflowRequest` the way /api/validate does, plan included:
+    the one request-to-admission path validate and the prefetch share
+    (#1781), so the exactly-one-of rule, the workspace, the workflow's
+    source and confinement, the #364 `supplied` rule and the history it is
+    priced from cannot drift between them. `workspace_name` is the
+    request's, else the route's selected one; `sizes` asks the hub how
+    large each missing model is; `default_tier` stands in for the store's
+    default tier (`admit`). Answers an `AdmittedRequest`.
+
+    Raises HTTPException 400 for a request naming both or neither workflow,
+    a SecurityError's own message, or a workflow that could not be loaded
+    (its detail logged). ValidatorFailure propagates: validate answers it
+    as an invalid workflow, the prefetch as a 400."""
+    if (request.workflow is None) == (request.workflow_path is None):
+        raise HTTPException(
+            status_code=400,
+            detail="Provide exactly one of workflow or workflow_path",
+        )
+    try:
+        workspace = workspace_for(state, request.workspace or workspace_name)
+        # Built from the file so relative paths inside it resolve against
+        # its own directory, exactly as a run would; (None, None) for an
+        # inline definition
+        resolved, source = resolve_workflow_reference(
+            request.workflow_path, sources_for(state, workspace)
+        )
+        # The listing name the job history is keyed on, so the plan can
+        # quote what this box's own runs of it took (#154); an inline
+        # definition has none, so no history
+        catalog_name = catalog_name_for(resolved, source) if resolved else None
+        admission = admit_for(
+            state,
+            workspace,
+            workflow_path=resolved,
+            workflow=request.workflow,
+            arguments=request.arguments,
+            base_dir=request.base_dir,
+            output_dir=workspace.outputs,
+            # Confined to the source it came from, not to the writable
+            # root - an example is read where it lives
+            workflow_dir=source.root if source else workspace.workflows,
+            # `arguments` defaults to `{}` on the model, so an omitted
+            # field and an explicit `{}` are otherwise indistinguishable
+            # here - and the two mean different things: omitted is
+            # "check the document", explicit is "check a run with these
+            # arguments" (#364)
+            supplied="arguments" in request.model_fields_set,
+            catalog_name=catalog_name,
+            history_workspace=(workspace.name if source and source.writable else None),
+            default_tier=default_tier,
+            plan_for=lambda candidate, vram_need: validation_plan(
+                state,
+                candidate,
+                vram_need,
+                request,
+                workspace,
+                source,
+                catalog_name,
+                sizes,
+            ),
+        )
+    except (HTTPException, ValidatorFailure):
+        raise
+    except SecurityError as e:
+        # Messages the security layer writes itself - safe to surface
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        # Anything else could carry internals in its message; the log
+        # keeps the detail, the client gets the category. What is left
+        # here is resolving the request and loading the workflow (and
+        # the catalog it is checked against) - a check that fails after
+        # loading is a ValidatorFailure, raised above
+        logger.exception("Workflow could not be loaded for validation")
+        raise HTTPException(
+            status_code=400,
+            detail="The workflow could not be loaded - the server log has the detail",
+        )
+    return AdmittedRequest(admission, workspace, source, catalog_name)

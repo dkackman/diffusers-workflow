@@ -468,7 +468,7 @@ def test_a_finished_download_moves_models(tmp_path):
 def test_a_prefetch_moves_models(tmp_path, monkeypatch):
     from dw.hub_cache import DownloadManager
     from dw.server.app import create_app
-    from dw.server.routes import system
+    from dw.server import admission
 
     manager = DownloadManager(
         download_fn=lambda repo_id, tqdm_class=None: None,
@@ -487,7 +487,7 @@ def test_a_prefetch_moves_models(tmp_path, monkeypatch):
             }
         ]
     }
-    monkeypatch.setattr(system, "validation_plan", lambda *args, **kwargs: plan)
+    monkeypatch.setattr(admission, "validation_plan", lambda *args, **kwargs: plan)
     app = create_app(
         workflow_dir=str(tmp_path),
         output_dir=str(tmp_path / "outputs"),

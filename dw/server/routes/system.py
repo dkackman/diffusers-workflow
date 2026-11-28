@@ -51,7 +51,7 @@ from ...log_setup import log_storage_stats
 from ...preference_usage import preference_users
 from ...schema import SchemaSectionError, load_schema, schema_section
 from ...schema import format_validation_errors
-from ...security import InvalidInputError, SecurityError, validate_commit_hash
+from ...security import InvalidInputError, validate_commit_hash
 from ... import __version__
 from ...trust import workflows_are_trusted
 from ...workflow import workflow_from_definition
@@ -68,9 +68,8 @@ from ..api_models_library import (
     PreferencesRead,
 )
 from ..changes import MODELS, NO_CHANGE, WORKFLOWS, ChangeRoute, writes
-from ..admission import ValidatorFailure, admit_for, validation_plan
-from ..catalog import catalog_name_for, resolve_workflow_reference
-from ..deps import internal_error, selected_workspace, sources_for, workspace_for
+from ..admission import ValidatorFailure, WorkflowRequest, admit_request
+from ..deps import internal_error, selected_workspace, sources_for
 from ..preconditions import check_if_match, content_etag_of
 from ..guides import GuideError
 from ..jobs import JobsActive, WorkerBusy
@@ -237,27 +236,10 @@ def start_download(request: Request, body: DownloadRequest):
         raise HTTPException(status_code=400, detail=str(e))
 
 
-class PrefetchRequest(BaseModel):
+class PrefetchRequest(WorkflowRequest):
     """A workflow and its arguments, as /api/validate takes them, plus the
     preference tier its untiered `preference:` steps resolve at."""
 
-    workflow_path: Optional[str] = Field(
-        default=None, description="Path to a workflow JSON file on the server"
-    )
-    workflow: Optional[dict[str, Any]] = Field(
-        default=None, description="Inline workflow definition"
-    )
-    arguments: dict[str, Any] = Field(
-        default_factory=dict, description="Workflow variable overrides"
-    )
-    base_dir: Optional[str] = Field(
-        default=None,
-        description="Directory relative paths in an inline workflow resolve against",
-    )
-    workspace: Optional[str] = Field(
-        default=None,
-        description="Which workspace to resolve in; the default when omitted",
-    )
     tier: Optional[Literal["draft", "standard", "best"]] = Field(
         default=None,
         description="The tier a `preference:` step that names none resolves "
@@ -327,55 +309,14 @@ def prefetch_models(
     does not have. An entry already downloading is reported as that
     download. Nothing missing is `started: []`."""
     state = http_request.app.state
-    if (body.workflow is None) == (body.workflow_path is None):
-        raise HTTPException(
-            status_code=400,
-            detail="Provide exactly one of workflow or workflow_path",
-        )
     try:
-        workspace = workspace_for(state, body.workspace or ws.name)
-        resolved, source = resolve_workflow_reference(
-            body.workflow_path, sources_for(state, workspace)
-        )
-        catalog_name = catalog_name_for(resolved, source) if resolved else None
-        admission = admit_for(
-            state,
-            workspace,
-            workflow_path=resolved,
-            workflow=body.workflow,
-            arguments=body.arguments,
-            base_dir=body.base_dir,
-            output_dir=workspace.outputs,
-            workflow_dir=source.root if source else workspace.workflows,
-            supplied="arguments" in body.model_fields_set,
-            catalog_name=catalog_name,
-            history_workspace=(workspace.name if source and source.writable else None),
-            default_tier=body.tier,
-            plan_for=lambda candidate, vram_need: validation_plan(
-                state,
-                candidate,
-                vram_need,
-                body,
-                workspace,
-                source,
-                catalog_name,
-                True,
-            ),
-        )
-    except HTTPException:
-        raise
+        admission = admit_request(
+            state, body, ws.name, sizes=True, default_tier=body.tier
+        ).admission
     except ValidatorFailure:
         raise HTTPException(
             status_code=400,
             detail="The workflow could not be validated - the server log has the detail",
-        )
-    except (SecurityError, preferences.PreferenceError) as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception:
-        logger.exception("Workflow could not be loaded for a prefetch")
-        raise HTTPException(
-            status_code=400,
-            detail="The workflow could not be loaded - the server log has the detail",
         )
     if not admission.ok:
         raise HTTPException(

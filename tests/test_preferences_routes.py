@@ -520,3 +520,76 @@ def test_check_full_runs_the_gate_check(client, monkeypatch):
     best = answer.json()["tiers"]["best"]
     assert best["target"] == "qa/b"
     assert best["skipped"][0]["reason"] == "gated, no access to org/x"
+
+
+# --- a request's tier (the prefetch's `tier`, #1781)
+
+
+def _tiered_composer():
+    """Two steps on one ladder: one names no tier, one names draft."""
+    return {
+        "id": "tiered",
+        "steps": [
+            {"name": "u", "workflow": {"path": "preference:qa_tiers"}},
+            {
+                "name": "t",
+                "workflow": {
+                    "path": "preference:qa_tiers",
+                    "arguments": {"tier": "draft"},
+                },
+            },
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    "request_tier, untiered_at",
+    [(None, "standard"), ("best", "best"), ("draft", "draft")],
+)
+def test_a_request_tier_moves_only_the_untiered_step(
+    client, tmp_path, request_tier, untiered_at
+):
+    """admit_request's `default_tier` stands in for the store's default: the
+    step naming no tier resolves at it, the step naming its own keeps it."""
+    from dw.server.admission import WorkflowRequest, admit_request
+
+    for name in ("qa/ta", "qa/tb"):
+        path = tmp_path / "workflows" / f"{name}.json"
+        path.write_text(
+            json.dumps(
+                {
+                    "id": os.path.basename(name),
+                    "steps": [
+                        {
+                            "name": "t",
+                            "task": {
+                                "command": "compose_text",
+                                "arguments": {"parts": ["x"]},
+                            },
+                            "result": {"content_type": "text/plain"},
+                        }
+                    ],
+                }
+            )
+        )
+    seeded = client.put(
+        "/api/preferences/qa_tiers",
+        json={"draft": ["qa/ta"], "standard": ["qa/ta"], "best": ["qa/tb"]},
+    )
+    assert seeded.status_code == 200, seeded.text
+
+    admitted = admit_request(
+        client.app.state,
+        WorkflowRequest(workflow=_tiered_composer()),
+        None,
+        sizes=False,
+        default_tier=request_tier,
+    )
+
+    assert admitted.admission.ok, admitted.admission.errors
+    assert set(admitted.admission.preferences) == {
+        f"preference:qa_tiers@{untiered_at}",
+        "preference:qa_tiers@draft",
+    }
+    # The request tier is this admission's alone: the stored default stays
+    assert preferences.load_preferences()["default_tier"] == "standard"

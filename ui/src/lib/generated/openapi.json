@@ -6360,7 +6360,7 @@
                 "type": "null"
               }
             ],
-            "description": "Which workspace to resolve in; the default when omitted",
+            "description": "Which workspace to run or resolve in; the default when omitted",
             "title": "Workspace"
           }
         },
