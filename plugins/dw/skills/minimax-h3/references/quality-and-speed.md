@@ -228,7 +228,9 @@ block-level group offload: compute-bound, not PCIe-bound.
   on the ramp rungs and runnable without extra packages. `sage_hub` needs
   CUDA, the `kernels` package and `DIFFUSERS_TRUST_REMOTE_KERNELS=true`; on
   mps or cpu it passes validate and fails at run time, while `sparse` there
-  falls back to dense with a warning.
+  falls back to dense with a warning. Pick the backend before seed-hunting:
+  sparse and dense give different samples for one seed, so switching on a
+  kept seed (or changing `sparse_tau`/`sparse_topk`) re-rolls the motion.
 - **`first_block` 0.05**: -22% at 30 base steps with identical staging and
   faces (PSNR 27.5 dB against L5). It skips nothing at 12 steps or on a
   turbo schedule, yet still perturbs the result: use it at ~20 or more base
