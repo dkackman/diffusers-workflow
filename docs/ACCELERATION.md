@@ -349,7 +349,7 @@ A workflow that offloads keeps its weights in host memory, so the card can sit n
 
 Device-level settings from `~/.diffusers_helper/settings.json` (the directory moves with `DIFFUSERS_HELPER_ROOT`). They are process-wide torch flags, so every process that runs a pipeline applies them (`configure_torch` in `dw/__init__.py`): the CLI at startup, and each `dw.serve` worker when it starts and again at the start of every job. A settings change reaches served jobs after a server restart. The first job a fresh worker runs narrates what it ran with, read back from torch after the pipelines loaded, as a `log` event: `torch: cudnn benchmark=false deterministic=true, tf32=false`.
 
-The defaults give the same output for the same seed, whatever else the host is doing (`bench/records/determinism.md`):
+The defaults keep cuDNN's choice of algorithm independent of host load, which removes one cause of different output at one seed (`bench/records/determinism.md`). They do not guarantee a bit-identical repeat: an H3 chain has given different output run to run with these defaults, cause unknown (`WORKFLOW_GUIDE.md`, the H3 guides section). Before reading a same-seed A/B as the effect of what you changed, rerun the baseline.
 
 | Setting | Default | Effect |
 | ------- | ------- | ------ |
@@ -361,7 +361,7 @@ The defaults give the same output for the same seed, whatever else the host is d
 { "enable_tf32": false, "cudnn_benchmark": false, "cudnn_deterministic": true }
 ```
 
-The catalog `cost` rows were measured with benchmark and TF32 off. Turning either on is a speed opt-in that gives up same-seed reproducibility.
+The catalog `cost` rows were measured with benchmark and TF32 off. Turning either on is a speed opt-in that adds a further source of run-to-run difference.
 
 ## Environment Defaults
 

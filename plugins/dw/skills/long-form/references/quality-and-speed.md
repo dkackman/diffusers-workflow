@@ -28,12 +28,13 @@ Unless a row says otherwise, these are H3 chains at the template defaults:
   for 2 minutes with `shot: static_long`, took 59.2 min
   (`bench/records/tiers.md`). Quote `plan.estimate` and scale by length from
   that.
-- **Determinism is the default, and free.** dw's settings default to
-  `cudnn_benchmark: false` with `cudnn_deterministic: true`, so same-seed
-  runs on a two-card server repeat bit for bit. It cost nothing measurable
-  on H3 (`bench/records/determinism.md`). A server whose `settings.json`
-  turns benchmark on gives that up; the first job on a fresh worker
-  narrates the flags it ran with (`torch: cudnn benchmark=...`).
+- **Same seed does not promise the same take.** dw's settings default to
+  `cudnn_benchmark: false` with `cudnn_deterministic: true`, which cost
+  nothing measurable on H3 (`bench/records/determinism.md`), yet an H3 chain
+  has still differed run to run on one seed, sometimes from frame 0 (cause
+  unknown). Rerun the baseline before crediting a difference between two
+  takes to what you changed. The first job on a fresh worker narrates the
+  flags it ran with (`torch: cudnn benchmark=...`).
 
 ## The tier dial
 
