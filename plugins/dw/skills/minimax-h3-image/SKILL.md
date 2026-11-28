@@ -22,7 +22,9 @@ This skill is written for dw `0.24.0-alpha.1`; `get_server_info`'s `plugin` says
      pre-quantized int8 folders (the text encoder and the transformer, made
      on a CUDA host), through `bench/workflows/h3-image-mps-t2i.json`
      copied into the workspace with its two folder paths set to that host's
-     (on mini-ai it is saved as `bench/h3-image-mps-t2i` in `bench`). Never the catalog template: validate refuses it at `host_ram_gb`. Its
+     (on mini-ai it is saved as `bench/h3-image-mps-t2i` in `bench`; the
+     repository's `bench/README.md`, *Bench workspace on mini-ai*, says what
+     that workspace holds). Never the catalog template: validate refuses it at `host_ram_gb`. Its
      two steps load one int8 model at a time (the encoder is released
      first). Measured on mini-ai (M5 Pro, 64 GB), one 2048x2048 still:
      3.2 min with the load, peak 34.2 GB of MPS memory, and a host peak of

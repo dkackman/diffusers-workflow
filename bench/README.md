@@ -35,6 +35,37 @@ They share no step cache either: an arms file goes to one server (`bench/driver.
 
 lem's firewall passes 8765 but not 8766 (a rule needs sudo: `sudo ufw allow 8766/tcp`, if ufw is the filter). Until then, tunnel: `ssh -f -N -L 18766:127.0.0.1:8766 lem`, then use `http://127.0.0.1:18766`.
 
+## Bench workspace on mini-ai
+
+The workspace `bench` on mini-ai (`~/diffusers-workspace/bench`) runs the mps H3-Image bench (`records/h3-image.md` *mini-ai (mps)*, `records/h3-image-ostris-vae.md`). It is host state, not checked in. This section says what it holds and how to rebuild it. Its root must be a real directory, not a symlink ([docs/WORKSPACES.md](../docs/WORKSPACES.md#several-workspaces-on-one-server)).
+
+| Path in the workspace | What | Where it comes from |
+|---|---|---|
+| `assets/h3-prequantized-int8/text_encoder/` | int8 text encoder, about 33 GB (`MiniMaxAI/MiniMax-H3`, `text_encoder`) | lem's quantized cache, `<HF_HOME>/dw-quantized/<key>/`, key `8af1b3e94634…` |
+| `assets/h3-prequantized-int8/transformer/` | int8 transformer, about 32 GB (`MiniMaxAI/MiniMax-H3-Image`, `transformer_diffusers`) | the same, key `64d6f2b19b2a…` |
+| `outputs/` | run folders | `sync` creates it |
+| `workflows/bench/h3-image-mps-t2i.json` | stored as `bench/h3-image-mps-t2i` | byte for byte from `bench/workflows/` |
+| `workflows/bench/h3-image-mps-edit3.json` | stored as `bench/h3-image-mps-edit3` | the same |
+| `workflows/bench/h3-image-mps-t2i-ostris-vae.json` | stored as `bench/h3-image-mps-t2i-ostris-vae` | the same |
+
+The edit workflow also reads `cast/estela.jpg`, `cast/aurelio.jpg` and `bench/runner.png` as assets; on mini-ai they are in the shared library, `~/diffusers-workspace/common/assets/`.
+
+Each int8 folder is one quantized-cache entry (its `entry.json` names the model, commit, quantizer and full key; `docs/QUANTIZATION.md` *Cached on-the-fly*), copied whole and renamed to the component. A spare copy of both is on mini-ai at `/Volumes/NVME/dw-bench/assets/h3-prequantized-int8/`. The workflows name the folders by their absolute path under `/Users/don/diffusers-workspace/bench/`, so a workspace elsewhere needs those paths changed.
+
+### Rebuild and check
+
+On mini-ai:
+
+```bash
+mkdir -p ~/diffusers-workspace/bench/assets
+# about 65 GB; a copy, never a symlink
+cp -R /Volumes/NVME/dw-bench/assets/h3-prequantized-int8 ~/diffusers-workspace/bench/assets/
+~/diffusers-workflow/scripts/bench_workspace.sh sync    # stored workflows and outputs/
+~/diffusers-workflow/scripts/bench_workspace.sh check   # exit 1 names what is missing or differs
+```
+
+Run `check` before queuing a bench job. Both commands take another workspace path as a second argument. Neither deletes anything or writes to the int8 folders. If the spare copy is gone, copy the two cache entries from lem again.
+
 ## Records
 
 A new `records/*.md` owes its row in a family's `plugins/dw/skills/<family>/references/intents.md` in the same change, and the row's entry in `tests/intents_evidence.json`, which is where the record's path goes: an installed plugin has no `bench/records/` to open, so the shipped index carries the verdict and the test's file carries the citation. The session that lands the record adds both for the result its verdict settles. `tests/test_plugin_intents.py` fails on a record no row's entry cites, naming the file, unless the test's `EXEMPT` list holds it with a one-line reason (a record for a family with no index, or the bench's own infrastructure).
