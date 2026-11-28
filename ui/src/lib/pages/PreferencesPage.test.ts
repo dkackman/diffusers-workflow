@@ -433,3 +433,42 @@ it('Discard after the key changed elsewhere reopens on what the server holds', a
   expect(tier(again, 'standard').textContent).toContain('models/flux-dev')
   expect(tier(again, 'standard').textContent).not.toContain('models/z-image')
 })
+
+it('keeps who uses a key after a save, which answers without it', async () => {
+  const used = read()
+  Object.assign(used.preferences.text_to_image, {
+    used_by: ['templates/a'],
+  })
+  api.getPreferences.mockResolvedValueOnce(used)
+  // the read after the save never answers: what shows is the save's answer
+  api.getPreferences.mockReturnValue(new Promise(() => {}))
+  api.setPreference.mockResolvedValue({
+    key: 'text_to_image',
+    source: 'server',
+    etag: '"k2"',
+    ladder: { ...LADDER, standard: ['models/z-image'] },
+    resolutions: RESOLUTIONS,
+  })
+  render(PreferencesPage)
+  const el = await edit(await card())
+  await fireEvent.click(
+    within(tier(el, 'standard')).getByRole('button', {
+      name: 'Remove models/z-image-sdnq',
+    }),
+  )
+  await fireEvent.click(within(el).getByRole('button', { name: 'Save' }))
+  await screen.findByText('changed on this server')
+  expect(within(await card()).getByText('used by 1 workflow')).toBeTruthy()
+})
+
+// through the page: a reread hands the open card a new entry object
+it('a reread with the same gated targets sends no new check', async () => {
+  render(PreferencesPage)
+  await edit(await card())
+  await waitFor(() => expect(api.checkPreference).toHaveBeenCalledTimes(1))
+  api.getPreferences.mockResolvedValue(read())
+  elsewhere()
+  await waitFor(() => expect(api.getPreferences).toHaveBeenCalledTimes(2))
+  await new Promise((r) => setTimeout(r, 400))
+  expect(api.checkPreference).toHaveBeenCalledTimes(1)
+})

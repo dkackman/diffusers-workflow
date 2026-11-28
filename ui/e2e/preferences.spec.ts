@@ -40,17 +40,25 @@ test('editing a ladder re-checks it live and Discard restores it', async ({
   const card = page.getByRole('region', { name: 'preference text_to_image' })
   await card.getByRole('button', { name: 'Edit', exact: true }).click()
 
-  // the first tier whose ladder holds two models: one chip can't be moved
+  // the first tier whose ladder starts with two different models: one chip
+  // can't be moved, and swapping two of the same name would leave the draft's
+  // check looking like the one sent when the editor opened
   const lists = card.getByRole('list', { name: /in the order tried/ })
   const count = await lists.count()
   let at = -1
   for (let n = 0; n < count; n++) {
-    if ((await lists.nth(n).locator('li.target').count()) >= 2) {
+    const [first, second] = await lists
+      .nth(n)
+      .locator('li.target code')
+      .allTextContents()
+    if (second !== undefined && first !== second) {
       at = n
       break
     }
   }
-  expect(at, 'a ladder with two models').toBeGreaterThanOrEqual(0)
+  expect(at, 'a ladder with two different models first').toBeGreaterThanOrEqual(
+    0,
+  )
   const chain = lists.nth(at)
   const chips = chain.locator('li.target')
   const before = await chips.locator('code').allTextContents()

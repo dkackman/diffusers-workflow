@@ -3,6 +3,7 @@
   import ActiveDownloads from '../ActiveDownloads.svelte'
   import JobsPage from './JobsPage.svelte'
   import ServerHealthList from '../ServerHealthList.svelte'
+  import LoadState from '../ui/LoadState.svelte'
   import { resource } from '../resource.svelte'
   import { serverHref } from '../routes'
   import PageHeader from '../ui/PageHeader.svelte'
@@ -38,6 +39,12 @@
     : undefined}
   baseline
 />
+
+<!-- No skeleton: each read fills a line, and only its failure is news -->
+{#snippet pending()}{/snippet}
+<LoadState of={read} label="the server's details" skeleton={pending} />
+<LoadState of={diffusersRead} label="diffusers status" skeleton={pending} />
+<LoadState of={dwRead} label="dw status" skeleton={pending} />
 
 <div class="panel">
   <ServerHealthList />

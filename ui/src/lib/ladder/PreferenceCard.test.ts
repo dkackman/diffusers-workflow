@@ -402,3 +402,81 @@ it('Reset drops an edit along with the server ladder', async () => {
   expect(api.resetPreference).toHaveBeenCalledWith('text_to_image', '"k1"')
   expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
 })
+
+it('Reset confirms what it restores', async () => {
+  const { confirmDialog } = await import('../confirm.svelte')
+  vi.mocked(confirmDialog).mockClear()
+  vi.mocked(confirmDialog).mockResolvedValueOnce(false)
+  render(PreferenceCard, props(entry({ source: 'server' })))
+  await fireEvent.click(
+    screen.getByRole('button', { name: 'Reset to shipped' }),
+  )
+  expect(vi.mocked(confirmDialog).mock.calls[0][0]).toContain(
+    'Restore the shipped defaults for Text to image?',
+  )
+})
+
+it('a stale Reset from the card asks, and Overwrite sends the new etag', async () => {
+  const { ApiError } = await import('../apiErrors')
+  const { confirmDialog } = await import('../confirm.svelte')
+  vi.mocked(confirmDialog).mockResolvedValue(true)
+  api.resetPreference
+    .mockRejectedValueOnce(
+      new ApiError('changed since you read it', 412, 'stale_write', {
+        etag: '"k9"',
+      }),
+    )
+    .mockResolvedValueOnce({
+      key: 'text_to_image',
+      removed: false,
+      source: 'shipped',
+      etag: '"s1"',
+      ladder: { standard: ['shipped-one'] },
+    })
+  const p = props(entry({ source: 'server' }))
+  render(PreferenceCard, p)
+  await fireEvent.click(
+    screen.getByRole('button', { name: 'Reset to shipped' }),
+  )
+  const overwrite = await screen.findByRole('button', { name: /Overwrite/ })
+  expect(p.onreset).not.toHaveBeenCalled()
+  // the write's turn ends a tick after the notice shows
+  await new Promise((r) => setTimeout(r, 0))
+  await fireEvent.click(overwrite)
+  await waitFor(() => expect(p.onreset).toHaveBeenCalled())
+  expect(api.resetPreference).toHaveBeenLastCalledWith('text_to_image', '"k9"')
+  vi.mocked(confirmDialog).mockReset()
+})
+
+it('Save lets the leave guard go', async () => {
+  api.setPreference.mockResolvedValue({
+    key: 'text_to_image',
+    ...entry({ source: 'server', etag: '"k2"' }),
+  })
+  render(PreferenceCard, props(entry()))
+  await edit()
+  await fireEvent.click(
+    screen.getByRole('button', { name: 'Remove models/z-image-sdnq' }),
+  )
+  expect(removeGuard).not.toHaveBeenCalled()
+  await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(removeGuard).toHaveBeenCalledTimes(1))
+})
+
+it('unmounting a dirty card lets the leave guard go', async () => {
+  const { unmount } = render(PreferenceCard, props(entry()))
+  await edit()
+  await fireEvent.click(
+    screen.getByRole('button', { name: 'Remove models/z-image-sdnq' }),
+  )
+  expect(removeGuard).not.toHaveBeenCalled()
+  unmount()
+  expect(removeGuard).toHaveBeenCalledTimes(1)
+})
+
+it("the editor shows the page's verdicts until the first check answers", async () => {
+  api.checkPreference.mockReturnValue(new Promise(() => {}))
+  render(PreferenceCard, props(entry()))
+  await edit()
+  expect(tier('draft').textContent).toContain('runs here')
+})

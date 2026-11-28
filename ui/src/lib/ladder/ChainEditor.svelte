@@ -29,6 +29,7 @@
     draft = $bindable(),
     catalog,
     answer,
+    checking = false,
     contract,
     judged = [],
     defaultTier,
@@ -38,6 +39,8 @@
     catalog: readonly string[]
     /** The latest dry run of the draft; null before one lands */
     answer: PreferenceCheck | null
+    /** `answer` is not yet this draft's: the chips are dimmed meanwhile */
+    checking?: boolean
     /** The arguments every target of the key takes, when the key ships one */
     contract?: { required: string[]; optional: string[] }
     /** The targets the last full read judged on this host (each pick and
@@ -132,7 +135,7 @@
   }
 </script>
 
-<div class="chains">
+<div class="chains" class:checking aria-busy={checking}>
   {#if contract?.required.length}
     <p class="contract muted">
       Every model here must take: {contract.required.join(', ')}
@@ -312,6 +315,9 @@
     border-radius: var(--radius-1);
     background: var(--panel-2);
     cursor: grab;
+  }
+  .checking .target {
+    opacity: 0.6;
   }
   .target.dragging {
     opacity: 0.5;

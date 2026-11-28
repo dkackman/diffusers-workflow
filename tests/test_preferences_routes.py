@@ -176,7 +176,8 @@ def test_a_stale_if_match_is_a_412_and_writes_nothing(client):
 
 def test_delete_resets_a_shipped_key_to_shipped(client):
     shipped = client.get("/api/preferences").json()["preferences"][SHIPPED_KEY]
-    client.put(f"/api/preferences/{SHIPPED_KEY}", json={"best": ["qa/a"]})
+    seeded = client.put(f"/api/preferences/{SHIPPED_KEY}", json={"best": ["qa/a"]})
+    assert seeded.status_code == 200, seeded.text
     overridden = client.get("/api/preferences").json()["preferences"][SHIPPED_KEY]
     assert overridden["source"] == "server"
     answer = client.delete(f"/api/preferences/{SHIPPED_KEY}")
@@ -191,7 +192,8 @@ def test_delete_resets_a_shipped_key_to_shipped(client):
 
 
 def test_delete_drops_a_key_only_the_server_had(client):
-    client.put("/api/preferences/qa_own", json={"best": ["qa/a"]})
+    seeded = client.put("/api/preferences/qa_own", json={"best": ["qa/a"]})
+    assert seeded.status_code == 200, seeded.text
     body = client.delete("/api/preferences/qa_own").json()
     assert body == {"key": "qa_own", "removed": True}
     assert "qa_own" not in client.get("/api/preferences").json()["preferences"]
@@ -221,10 +223,11 @@ def test_default_tier_is_set_with_its_own_etag(client):
 
 
 def test_default_tier_changes_the_untiered_pick(client):
-    client.put(
+    seeded = client.put(
         "/api/preferences/qa_tiers",
         json={"standard": ["qa/a"], "best": ["qa/b"]},
     )
+    assert seeded.status_code == 200, seeded.text
     store = preferences.load_preferences()
     assert store["default_tier"] == "standard"
     client.put("/api/preferences", json={"default_tier": "best"})
@@ -232,9 +235,13 @@ def test_default_tier_changes_the_untiered_pick(client):
 
 
 def test_writes_keep_the_overlay_whole_json(client):
-    client.put("/api/preferences/qa_one", json={"best": ["qa/a"]})
-    client.put("/api/preferences", json={"default_tier": "draft"})
-    client.put("/api/preferences/qa_two", json={"draft": ["qa/b"]})
+    for path, body in (
+        ("/api/preferences/qa_one", {"best": ["qa/a"]}),
+        ("/api/preferences", {"default_tier": "draft"}),
+        ("/api/preferences/qa_two", {"draft": ["qa/b"]}),
+    ):
+        seeded = client.put(path, json=body)
+        assert seeded.status_code == 200, seeded.text
     document = _overlay()
     assert document == {
         "default_tier": "draft",

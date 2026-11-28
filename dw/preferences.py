@@ -746,15 +746,16 @@ def check_ladder(key, ladder, open_target):
 
 
 def target_problems(key, ladder, open_target):
-    """{target name: why a PUT would refuse it} over a whole ladder - not in
-    the catalog, arguments refused, refused by security - where
-    `check_ladder` stops at the first. A shape error still raises
+    """{tier: {target name: why a PUT would refuse it}} over a whole ladder -
+    not in the catalog, arguments refused, refused by security - where
+    `check_ladder` stops at the first. Keyed per tier because the same
+    workflow may carry different `arguments` in another. A shape error still raises
     PreferenceError, worded as `check_ladder` words it."""
     problems = {}
     for tier, name, arguments, _devices in _ladder_targets(key, ladder):
         problem = _target_problem(key, tier, name, arguments, open_target)
         if problem is not None:
-            problems.setdefault(name, problem[1])
+            problems.setdefault(tier, {}).setdefault(name, problem[1])
     return problems
 
 
@@ -801,12 +802,13 @@ def check_draft(key, ladder, store, host, open_target, contract=None):
             after = names[len(found.get("skipped") or []) + 1 :]
             if after:
                 entry["after"] = after
-        errors = {name: problems[name] for name in names if name in problems}
+        refused = problems.get(tier, {})
+        errors = {name: refused[name] for name in names if name in refused}
         if errors:
             entry["target_errors"] = errors
         warnings = {}
         for name in dict.fromkeys(names):
-            if not required or name in problems:
+            if not required or name in refused:
                 continue
             try:
                 definition, _child = open_target(name)

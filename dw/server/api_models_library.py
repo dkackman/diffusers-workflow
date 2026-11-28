@@ -1006,8 +1006,23 @@ class PreferencesRead(ApiModel):
     preferences: dict[str, PreferenceEntry]
 
 
-class PreferenceSet(PreferenceEntry):
+class PreferenceSet(ApiModel):
+    """The key as PUT stored it. Its own model, not a PreferenceEntry: PUT
+    never sets `used_by` or `contract`."""
+
     key: str
+    source: PreferenceSource = Field(
+        description="`server` when this server's overlay replaces the shipped key."
+    )
+    etag: str = Field(
+        description="What `If-Match` on PUT or DELETE /api/preferences/{key} names."
+    )
+    ladder: dict[str, Any] = Field(
+        description="Tier -> the ordered targets, first that fits this host wins."
+    )
+    resolutions: dict[str, PreferenceResolution] = sometimes(
+        "This host's pick per tier."
+    )
 
 
 class PreferenceReset(ApiModel):
@@ -1034,8 +1049,10 @@ class PreferenceCheckRequest(ApiModel):
     ladder: dict[str, Any] = Field(
         description="The unsaved ladder: tier -> an ordered list of targets."
     )
+    # default_factory leaves `default` out of the schema, so the generated
+    # client type is `full?: boolean`
     full: bool = Field(
-        False,
+        default_factory=bool,
         description="Probe gated access and downloads as admission does (Hub "
         "calls); false reads only what is on this box.",
     )

@@ -145,7 +145,10 @@
   </p>
 
   <div class="panel top">
-    <span class="muted">Requests that don't name a tier run at</span>
+    <!-- the control carries the same words as its name -->
+    <span class="muted" aria-hidden="true">
+      Requests that don't name a tier run at
+    </span>
     <Segmented
       label="Requests that don't name a tier run at"
       size="sm"

@@ -28,10 +28,24 @@ api.listModels.mockResolvedValue({
   repos: [repo('org/a'), repo('org/b')],
 })
 api.listDownloads.mockResolvedValue({ downloads: [] })
-api.getPreferences.mockResolvedValue({ preferences: {}, resolved: {} })
+api.getPreferences.mockResolvedValue({
+  default_tier: 'best',
+  etag: '"t1"',
+  preferences: {
+    text_to_image: {
+      source: 'shipped',
+      etag: '"k1"',
+      ladder: { best: ['models/flux-dev'] },
+      resolutions: { best: { target: 'models/flux-dev', skipped: [] } },
+    },
+  },
+})
 api.listWorkflows.mockResolvedValue({ workflows: [] })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  api.getPreferences.mockClear()
+})
 
 it('Preferences tab is current, links both tabs and shows the preferences', async () => {
   render(ModelsPage, { tab: 'preferences' })
@@ -49,6 +63,9 @@ it('Preferences tab is current, links both tabs and shows the preferences', asyn
       full: true,
     }),
   )
+  expect(
+    await screen.findByRole('region', { name: 'preference text_to_image' }),
+  ).toBeTruthy()
   expect(screen.queryByLabelText('Hugging Face repo to download')).toBeNull()
 })
 
@@ -59,6 +76,10 @@ it('Downloaded tab is current and shows the download form', async () => {
     name: 'Downloaded · 2',
   })
   expect(downloaded.getAttribute('aria-current')).toBe('page')
+  expect(
+    screen.queryByRole('region', { name: 'preference text_to_image' }),
+  ).toBeNull()
+  expect(api.getPreferences).not.toHaveBeenCalled()
   expect(
     screen.getByRole('link', { name: 'Preferences' }).getAttribute('href'),
   ).toBe('#/server/models/preferences')

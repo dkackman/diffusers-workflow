@@ -794,15 +794,18 @@ def test_target_problems_names_each_stale_target():
     problems = preferences.target_problems(
         "k", {"draft": ["qa/a", "gone/x"], "best": ["gone/y"]}, opener(QA)
     )
-    assert set(problems) == {"gone/x", "gone/y"}
-    for message in problems.values():
-        assert "not in the catalog" in message
+    assert set(problems) == {"draft", "best"}
+    assert set(problems["draft"]) == {"gone/x"}
+    assert set(problems["best"]) == {"gone/y"}
+    for refused in problems.values():
+        for message in refused.values():
+            assert "not in the catalog" in message
 
 
 def test_target_problems_names_refused_arguments():
     ladder = {"best": [{"workflow": "qa/a", "arguments": {"nope": 1}}]}
     problems = preferences.target_problems("k", ladder, opener(QA))
-    assert "nope" in problems["qa/a"]
+    assert "nope" in problems["best"]["qa/a"]
 
 
 def test_target_problems_raises_on_a_bad_shape():
@@ -831,6 +834,23 @@ def test_check_draft_skips_known_blocked():
         {"workflow": "qa/a", "reason": "gated, no access (last full check)"}
     ]
     assert "after" not in tiers["standard"]
+
+
+def test_check_draft_keeps_each_tiers_error_for_one_workflow():
+    """The same workflow in two tiers with different arguments: each tier
+    reports its own refusal, and a tier that is fine reports none (#1786)."""
+    tiers = check_draft(
+        {
+            "draft": [{"workflow": "qa/a", "arguments": {"nope": 1}}],
+            "standard": [{"workflow": "qa/a", "arguments": {"other": 1}}],
+            "best": ["qa/a"],
+        }
+    )
+    assert "nope" in tiers["draft"]["target_errors"]["qa/a"]
+    assert "other" not in tiers["draft"]["target_errors"]["qa/a"]
+    assert "other" in tiers["standard"]["target_errors"]["qa/a"]
+    assert "nope" not in tiers["standard"]["target_errors"]["qa/a"]
+    assert "target_errors" not in tiers["best"]
 
 
 def test_check_draft_warns_on_contract():

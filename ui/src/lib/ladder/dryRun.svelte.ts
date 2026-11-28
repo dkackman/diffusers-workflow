@@ -20,7 +20,8 @@ export const DRY_RUN_AFTER_MS = 300
 export type DryRun = {
   /** The latest check's answer; null before one lands or for an empty draft */
   readonly answer: PreferenceCheck | null
-  /** The latest check sent has not answered */
+  /** The current draft has no answer yet: true from the change, through
+   * the quiet and the round trip. `answer` is an earlier draft's meanwhile */
   readonly checking: boolean
   /** The server's 422 for the draft's shape, as caught; null otherwise */
   readonly refused: unknown
@@ -84,8 +85,8 @@ export function dryRun(
     }
     // numbered now, not when sent: a check in flight is this draft's no more
     const seq = ++sent
+    checking = true
     const timer = setTimeout(() => {
-      checking = true
       void check(seq, name, body, blocked)
     }, DRY_RUN_AFTER_MS)
     return () => clearTimeout(timer)

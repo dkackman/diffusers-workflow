@@ -23,6 +23,7 @@ function edit(
     answer?: PreferenceCheck | null
     judged?: string[]
     contract?: { required: string[]; optional: string[] }
+    checking?: boolean
   } = {},
 ) {
   const props = $state({
@@ -31,6 +32,7 @@ function edit(
     answer: over.answer ?? null,
     judged: over.judged,
     contract: over.contract,
+    checking: over.checking,
   })
   render(ChainEditor, { props })
   return props
@@ -241,4 +243,46 @@ it("names the key's contract and each chip's arguments", () => {
     screen.getByText('Every model here must take: prompt, seed'),
   ).toBeTruthy()
   expect(chip('best', 'a').textContent).toContain('with steps, cfg')
+})
+
+const popover = () =>
+  waitFor(() => {
+    const el = document.querySelector<HTMLElement>('[data-popover-content]')
+    expect(el).not.toBeNull()
+    return el!
+  })
+
+it('a reopened add popover starts blank', async () => {
+  edit({ best: ['a'] })
+  const add = screen.getByRole('button', { name: 'Add a model to best' })
+  await fireEvent.click(add)
+  const first = await popover()
+  await fireEvent.input(
+    within(first).getByLabelText('workflow to add to best'),
+    { target: { value: 'x' } },
+  )
+  await fireEvent.click(within(first).getByLabelText('cuda'))
+  await fireEvent.click(add)
+  await waitFor(() =>
+    expect(document.querySelector('[data-popover-content]')).toBeNull(),
+  )
+  await fireEvent.click(add)
+  const again = await popover()
+  expect(
+    within(again).getByLabelText<HTMLInputElement>('workflow to add to best')
+      .value,
+  ).toBe('')
+  expect(within(again).getByLabelText<HTMLInputElement>('cuda').checked).toBe(
+    false,
+  )
+})
+
+it('marks the chains busy while a check is in flight', async () => {
+  const props = edit({ best: ['a'] }, { checking: true })
+  const chains = document.querySelector('.chains')!
+  expect(chains.getAttribute('aria-busy')).toBe('true')
+  expect(chains.classList.contains('checking')).toBe(true)
+  ;(props as { checking?: boolean }).checking = false
+  await waitFor(() => expect(chains.getAttribute('aria-busy')).toBe('false'))
+  expect(chains.classList.contains('checking')).toBe(false)
 })

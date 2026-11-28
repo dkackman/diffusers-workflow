@@ -63,32 +63,30 @@
   )
 </script>
 
-<div class="toolrow">
-  <form
-    class="dlform"
-    onsubmit={(e) => {
-      e.preventDefault()
-      const repo = repoInput.trim()
-      if (repo && !repoIdHint(repo)) void startDownload.run(repo)
-    }}
+<form
+  class="dlform"
+  onsubmit={(e) => {
+    e.preventDefault()
+    const repo = repoInput.trim()
+    if (repo && !repoIdHint(repo)) void startDownload.run(repo)
+  }}
+>
+  <input
+    aria-label="Hugging Face repo to download"
+    placeholder="org/name, e.g. black-forest-labs/FLUX.1-dev"
+    bind:value={repoInput}
+    aria-invalid={repoHint ? 'true' : undefined}
+  />
+  <button
+    class="withicon"
+    type="submit"
+    disabled={!repoInput.trim() || !!repoHint || startDownload.busy}
+    title="download this repo into the hub cache"
   >
-    <input
-      aria-label="Hugging Face repo to download"
-      placeholder="org/name, e.g. black-forest-labs/FLUX.1-dev"
-      bind:value={repoInput}
-      aria-invalid={repoHint ? 'true' : undefined}
-    />
-    <button
-      class="withicon"
-      type="submit"
-      disabled={!repoInput.trim() || !!repoHint || startDownload.busy}
-      title="download this repo into the hub cache"
-    >
-      <Download size={14} />Download
-    </button>
-    {#if repoHint}<span class="hint">{repoHint}</span>{/if}
-  </form>
-</div>
+    <Download size={14} />Download
+  </button>
+  {#if repoHint}<span class="hint">{repoHint}</span>{/if}
+</form>
 
 <ActiveDownloads bind:this={downloads} onfinished={() => cacheRead.refresh()} />
 
@@ -213,27 +211,18 @@
 </LoadState>
 
 <style>
-  .toolrow {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-    margin-bottom: 0.8rem;
-  }
   .dlform {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
+    margin-bottom: 0.8rem;
   }
   .dlform input {
     max-width: 320px;
     min-width: 0;
   }
   @media (max-width: 640px) {
-    .toolrow {
-      flex-direction: column;
-      align-items: stretch;
-    }
     .dlform input {
       flex: 1;
       max-width: none;
