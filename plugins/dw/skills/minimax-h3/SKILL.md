@@ -108,7 +108,8 @@ Else compose from `list_tasks` (the `workflows` guide's authoring section).
   `validate_workflow` refuses it, warns on a `weight_name` naming neither.
 - Smeary faces (int8 base), draft -> final tiers, or sharper than 768p (tiled
   1080p latent refine, `refine_sigmas`): `references/quality-and-speed.md`.
-- Backend: default `sparse` (dense off CUDA); same one at draft and final.
+- Backend: default `sparse` (dense off CUDA); pick before seed-hunting, same
+  at draft and final: a switch re-rolls motion.
 - A crowd, two people in frame, or a three-reference shot: read
   `references/staging.md` before the prompt - who lip-syncs, where the
   landmark is, and the portrait backdrop that can open a shot.
