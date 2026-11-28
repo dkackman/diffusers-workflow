@@ -89,7 +89,7 @@ HYBRID_DEFAULTS = {
     "anchor": "none",
 }
 HANDOFFS = ("finished", "x0")
-ANCHORS = ("none", "keystone")
+ANCHORS = ("none", "keystone", "keystone_face")
 # What the generation refuses beyond CONFLICTS: a refine's inputs (the take is
 # noise), and the refine windows, which are the other branch of the denoiser
 HYBRID_REFINE_INPUTS = (
