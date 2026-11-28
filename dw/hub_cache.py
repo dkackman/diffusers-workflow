@@ -424,6 +424,8 @@ def download_spec(spec):
     if not isinstance(spec, dict):
         raise ValueError("A download spec is a repo id or an object")
     repo_id = spec.get("repo_id")
+    if not isinstance(repo_id, str):
+        raise ValueError("A download spec names its repo_id")
     try:
         validate_repo_id(repo_id)
     except HFValidationError as e:

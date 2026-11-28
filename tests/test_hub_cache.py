@@ -698,3 +698,432 @@ class TestComponentHeldByAnOlderSnapshot:
         folder.mkdir()
         (folder / "config.json").write_text("{}")
         assert repo_download_incomplete("acme/pipe", str(tmp_path))
+
+
+SPEC_SHA = "0123456789abcdef0123456789abcdef01234567"
+
+
+class TestDownloadSpec:
+    def test_a_repo_id_is_a_snapshot_spec(self):
+        from dw.hub_cache import download_spec
+
+        spec = download_spec("acme/x")
+        assert spec["kind"] == "repo"
+        assert spec["selection"] == "snapshot"
+
+    @pytest.mark.parametrize(
+        "spec",
+        [
+            {"repo_id": "acme/x", "filename": "../secret"},
+            {"repo_id": "acme/x", "filename": "a/../../b"},
+            {"repo_id": "acme/x", "filename": "/etc/passwd"},
+            {"repo_id": "acme/x", "components": ["../unet"]},
+            {"repo_id": "acme/x", "components": ["/unet"]},
+            {"repo_id": "acme/x", "revision": "../main"},
+            {"repo_id": "acme/x", "components": ["unet"], "filename": "a.bin"},
+            {"repo_id": "acme/x", "components": []},
+            {"repo_id": "no//pe"},
+            {"repo_id": "../../etc/passwd"},
+            42,
+        ],
+    )
+    def test_an_invalid_spec_is_refused(self, spec):
+        from dw.hub_cache import download_spec
+
+        with pytest.raises(ValueError):
+            download_spec(spec)
+
+    def test_a_spec_without_a_repo_id_is_refused(self):
+        from dw.hub_cache import download_spec
+
+        with pytest.raises(ValueError):
+            download_spec({"filename": "a.bin"})
+
+    def test_components_are_sorted_and_deduplicated(self):
+        from dw.hub_cache import download_spec
+
+        spec = download_spec(
+            {"repo_id": "acme/x", "components": ["vae", "unet", "vae"]}
+        )
+        assert spec["kind"] == "components"
+        assert spec["components"] == ["unet", "vae"]
+
+
+def _blocking_manager(sizes=(10, 20), gate=None):
+    """A manager whose select_fn/fetch_fn block on `gate` so a download
+    stays `downloading`; returns (manager, gate, fetched)."""
+    import threading
+
+    from dw.hub_cache import DownloadManager
+
+    gate = gate or threading.Event()
+    fetched = []
+
+    def select_fn(spec):
+        return [f"f{i}" for i in range(len(sizes))], list(sizes), SPEC_SHA, "main"
+
+    def fetch_fn(repo_id, names, commit, ref, tracker):
+        gate.wait(timeout=5)
+        fetched.append((repo_id, names, commit, ref))
+
+    manager = DownloadManager(
+        download_fn=fake_download([1]),
+        info_fn=lambda repo_id: FakeInfo([1]),
+        select_fn=select_fn,
+        fetch_fn=fetch_fn,
+    )
+    return manager, gate, fetched
+
+
+class TestDownloadManagerSpecs:
+    def wait_done(self, manager, download_id):
+        return TestDownloadManager().wait_status(
+            manager, download_id, ["completed", "failed", "cancelled"]
+        )
+
+    def test_the_same_file_in_flight_is_refused_with_the_first_download(self):
+        from dw.hub_cache import DownloadInFlight
+
+        manager, gate, _ = _blocking_manager()
+        try:
+            first = manager.start({"repo_id": "acme/x", "filename": "a.safetensors"})
+            with pytest.raises(DownloadInFlight) as raised:
+                manager.start({"repo_id": "acme/x", "filename": "a.safetensors"})
+            assert raised.value.download["id"] == first["id"]
+            assert isinstance(raised.value, ValueError)
+        finally:
+            gate.set()
+        self.wait_done(manager, first["id"])
+
+    def test_a_different_file_or_components_do_not_collide(self):
+        manager, gate, _ = _blocking_manager()
+        try:
+            ids = {
+                manager.start({"repo_id": "acme/x", "filename": "a.safetensors"})["id"],
+                manager.start({"repo_id": "acme/x", "filename": "b.safetensors"})["id"],
+                manager.start({"repo_id": "acme/x", "components": ["unet"]})["id"],
+                manager.start({"repo_id": "acme/x", "components": ["vae"]})["id"],
+                manager.start({"repo_id": "acme/x", "revision": "dev"})["id"],
+            }
+            assert len(ids) == 5
+        finally:
+            gate.set()
+        for download_id in ids:
+            self.wait_done(manager, download_id)
+
+    def test_a_legacy_snapshot_and_a_diffusers_selection_collide(self):
+        import threading
+
+        from dw.hub_cache import DownloadInFlight, DownloadManager
+
+        gate = threading.Event()
+        manager = DownloadManager(
+            download_fn=fake_download([10] * 10, gate=gate),
+            info_fn=lambda repo_id: FakeInfo([10] * 10),
+            select_fn=lambda spec: (["a"], [1], SPEC_SHA, "main"),
+            fetch_fn=lambda *args: gate.wait(timeout=5),
+        )
+        try:
+            first = manager.start("acme/x")
+            with pytest.raises(DownloadInFlight) as raised:
+                manager.start({"repo_id": "acme/x", "selection": "diffusers"})
+            assert raised.value.download["id"] == first["id"]
+        finally:
+            gate.set()
+        self.wait_done(manager, first["id"])
+
+    def test_the_kind_and_its_fields_ride_on_the_entry(self):
+        manager, gate, fetched = _blocking_manager(sizes=(10, 20, 30))
+        gate.set()
+        file_entry = manager.start({"repo_id": "acme/f", "filename": "a.safetensors"})
+        comps = manager.start({"repo_id": "acme/c", "components": ["vae", "unet"]})
+        legacy = manager.start("acme/legacy")
+        assert file_entry["kind"] == "file"
+        assert file_entry["filename"] == "a.safetensors"
+        assert "components" not in file_entry
+        assert comps["kind"] == "components"
+        assert comps["components"] == ["unet", "vae"]
+        assert "filename" not in comps
+        assert legacy["kind"] == "repo"
+        for key in ("filename", "components", "revision"):
+            assert key not in legacy
+        done = self.wait_done(manager, file_entry["id"])
+        assert done["status"] == "completed"
+        assert done["total"] == 60
+        assert self.wait_done(manager, comps["id"])["total"] == 60
+        self.wait_done(manager, legacy["id"])
+        assert ("acme/f", ["f0", "f1", "f2"], SPEC_SHA, "main") in fetched
+
+    def test_a_revision_rides_on_the_entry(self):
+        manager, gate, _ = _blocking_manager()
+        gate.set()
+        entry = manager.start({"repo_id": "acme/x", "revision": "dev"})
+        assert entry["revision"] == "dev"
+        self.wait_done(manager, entry["id"])
+
+    def test_a_listing_failure_fails_the_download(self):
+        from dw.hub_cache import DownloadManager
+
+        def select_fn(spec):
+            raise ValueError("selects no file")
+
+        manager = DownloadManager(
+            download_fn=fake_download([1]),
+            info_fn=lambda repo_id: FakeInfo([1]),
+            select_fn=select_fn,
+            fetch_fn=lambda *args: None,
+        )
+        entry = manager.start({"repo_id": "acme/x", "filename": "nope"})
+        status = self.wait_done(manager, entry["id"])
+        assert status["status"] == "failed"
+        assert "selects no file" in status["error"]
+
+
+class _Sibling:
+    def __init__(self, rfilename, size):
+        self.rfilename = rfilename
+        self.size = size
+
+
+class _Info:
+    def __init__(self, siblings, sha=SPEC_SHA):
+        self.sha = sha
+        self.siblings = siblings
+
+
+def _patch_hub(monkeypatch, siblings):
+    """HfApi whose repo_info answers `siblings`; returns the calls."""
+    import huggingface_hub
+
+    calls = []
+
+    class FakeApi:
+        def repo_info(self, repo, revision=None, files_metadata=False):
+            calls.append((repo, revision, files_metadata))
+            return _Info(siblings)
+
+    monkeypatch.setattr(huggingface_hub, "HfApi", FakeApi)
+    return calls
+
+
+class TestSelectFiles:
+    SIBLINGS = [
+        _Sibling("unet/a.safetensors", 10),
+        _Sibling("unet/config.json", 1),
+        _Sibling("unet_extra/x", 5),
+        _Sibling("vae/b.safetensors", 20),
+        _Sibling("text_encoder/c.safetensors", 40),
+        _Sibling("README.md", 2),
+    ]
+
+    def test_a_pinned_commit_has_no_ref(self, monkeypatch):
+        from dw.hub_cache import _select_files, download_spec
+
+        calls = _patch_hub(monkeypatch, self.SIBLINGS)
+        spec = download_spec(
+            {"repo_id": "acme/x", "filename": "README.md", "revision": SPEC_SHA}
+        )
+        names, sizes, commit, ref = _select_files(spec)
+        assert (names, sizes, commit, ref) == (["README.md"], [2], SPEC_SHA, None)
+        assert calls == [("acme/x", SPEC_SHA, True)]
+
+    @pytest.mark.parametrize("branch", ["main", "dev"])
+    def test_a_branch_is_the_ref(self, monkeypatch, branch):
+        from dw.hub_cache import _select_files, download_spec
+
+        _patch_hub(monkeypatch, self.SIBLINGS)
+        spec = download_spec(
+            {"repo_id": "acme/x", "filename": "README.md", "revision": branch}
+        )
+        _, _, commit, ref = _select_files(spec)
+        assert ref == branch
+        assert commit == SPEC_SHA
+
+    def test_no_revision_is_main(self, monkeypatch):
+        from dw.hub_cache import _select_files, download_spec
+
+        calls = _patch_hub(monkeypatch, self.SIBLINGS)
+        _, _, _, ref = _select_files(
+            download_spec({"repo_id": "acme/x", "filename": "README.md"})
+        )
+        assert ref == "main"
+        assert calls[0][1] == "main"
+
+    def test_components_select_only_those_folders(self, monkeypatch):
+        from dw.hub_cache import _select_files, download_spec
+
+        _patch_hub(monkeypatch, self.SIBLINGS)
+        spec = download_spec({"repo_id": "acme/x", "components": ["unet", "vae"]})
+        names, sizes, _, _ = _select_files(spec)
+        assert names == ["unet/a.safetensors", "unet/config.json", "vae/b.safetensors"]
+        assert sizes == [10, 1, 20]
+
+    def test_a_missing_file_is_refused(self, monkeypatch):
+        from dw.hub_cache import _select_files, download_spec
+
+        _patch_hub(monkeypatch, self.SIBLINGS)
+        with pytest.raises(ValueError, match="selects no file"):
+            _select_files(download_spec({"repo_id": "acme/x", "filename": "nope.bin"}))
+
+    def test_components_matching_nothing_are_refused(self, monkeypatch):
+        from dw.hub_cache import _select_files, download_spec
+
+        _patch_hub(monkeypatch, self.SIBLINGS)
+        with pytest.raises(ValueError, match="selects no file"):
+            _select_files(download_spec({"repo_id": "acme/x", "components": ["nope"]}))
+
+    def test_a_repo_without_a_model_index_is_every_sized_file(self, monkeypatch):
+        from dw.hub_cache import _select_files, download_spec
+
+        siblings = [*self.SIBLINGS, _Sibling("empty", None)]
+        _patch_hub(monkeypatch, siblings)
+        spec = download_spec({"repo_id": "acme/x", "selection": "diffusers"})
+        names, sizes, _, _ = _select_files(spec)
+        assert names == sorted(s.rfilename for s in self.SIBLINGS)
+        assert sum(sizes) == 78
+
+
+class TestFetchFiles:
+    COMMIT = SPEC_SHA
+
+    def run(self, tmp_path, monkeypatch, ref, names=("a.bin", "b.bin"), cancel=None):
+        import threading
+
+        import huggingface_hub
+
+        from dw.hub_cache import _fetch_files, _tracker_class
+
+        calls = []
+
+        def recorder(repo_id, filename, revision=None, **kwargs):
+            calls.append((repo_id, filename, revision, kwargs.get("cache_dir")))
+
+        monkeypatch.setattr(huggingface_hub, "hf_hub_download", recorder)
+        cancel = cancel or threading.Event()
+        tracker = _tracker_class(
+            TestDownloadManager, {"downloaded": 0, "total": None}, cancel
+        )
+        _fetch_files(
+            "acme/tiny",
+            list(names),
+            self.COMMIT,
+            ref,
+            tracker,
+            max_workers=1,
+            cache_dir=tmp_path,
+        )
+        return calls
+
+    def refs(self, tmp_path):
+        folder = tmp_path / "models--acme--tiny" / "refs"
+        return folder
+
+    def test_each_file_is_fetched_at_the_commit(self, tmp_path, monkeypatch):
+        calls = self.run(tmp_path, monkeypatch, "main")
+        assert sorted(c[1] for c in calls) == ["a.bin", "b.bin"]
+        assert {c[2] for c in calls} == {self.COMMIT}
+        assert {c[0] for c in calls} == {"acme/tiny"}
+
+    def test_main_writes_refs_main(self, tmp_path, monkeypatch):
+        self.run(tmp_path, monkeypatch, "main")
+        assert (self.refs(tmp_path) / "main").read_text() == self.COMMIT
+
+    def test_a_branch_writes_its_ref(self, tmp_path, monkeypatch):
+        self.run(tmp_path, monkeypatch, "dev")
+        assert (self.refs(tmp_path) / "dev").read_text() == self.COMMIT
+        assert os.listdir(self.refs(tmp_path)) == ["dev"]
+
+    def test_a_pinned_commit_writes_no_ref(self, tmp_path, monkeypatch):
+        self.run(tmp_path, monkeypatch, None)
+        assert not self.refs(tmp_path).exists()
+
+    def test_a_pull_request_ref_is_not_written(self, tmp_path, monkeypatch):
+        self.run(tmp_path, monkeypatch, "pr/1")
+        assert not (self.refs(tmp_path) / "pr").exists()
+        assert not self.refs(tmp_path).exists() or os.listdir(self.refs(tmp_path)) == []
+
+
+class TestWriteRef:
+    @pytest.mark.parametrize("ref", ["..", "a/b", "", ".hidden/x", None, "pr/1"])
+    def test_a_ref_that_is_not_one_plain_name_is_left_alone(self, tmp_path, ref):
+        from dw.hub_cache import _write_ref
+
+        _write_ref("acme/tiny", ref, SPEC_SHA, tmp_path)
+        assert not (tmp_path / "models--acme--tiny").exists()
+
+    def test_a_commit_that_is_not_a_hash_is_left_alone(self, tmp_path):
+        from dw.hub_cache import _write_ref
+
+        with pytest.raises(ValueError, match="no commit hash"):
+            _write_ref("acme/tiny", "dev", "not-a-hash", tmp_path)
+        assert not (tmp_path / "models--acme--tiny" / "refs" / "dev").exists()
+
+
+class TestDiffusersSelectionMatchesLoadBytes:
+    """The plan sizes a repo by `_load_bytes` and a prefetch fetches
+    `diffusers_selection`: the two must be one set of files."""
+
+    @staticmethod
+    def files(rows):
+        return [_Sibling(name, size) for name, size in rows.items()]
+
+    CASES = {
+        "plain": {
+            "model_index.json": 1,
+            "unet/config.json": 1,
+            "unet/diffusion_pytorch_model.safetensors": 30,
+            "vae/config.json": 1,
+            "vae/diffusion_pytorch_model.safetensors": 7,
+            "scheduler/scheduler_config.json": 2,
+        },
+        "variants": {
+            "model_index.json": 1,
+            "unet/config.json": 1,
+            "unet/diffusion_pytorch_model.safetensors": 30,
+            "unet/diffusion_pytorch_model.fp16.safetensors": 15,
+            "unet/diffusion_pytorch_model.bin": 30,
+            "vae/config.json": 1,
+            "vae/diffusion_pytorch_model.safetensors": 7,
+            "root.safetensors": 99,
+        },
+        "no_index": {"a.safetensors": 5, "b/c.bin": 6},
+    }
+
+    @pytest.mark.parametrize(
+        "name,variant,skip",
+        [
+            (name, variant, skip)
+            for name in CASES
+            for variant, skip in [
+                (None, None),
+                ("fp16", None),
+                (None, {"vae"}),
+                ("fp16", {"vae"}),
+            ]
+            # diffusers refuses a variant no file carries
+            if not (variant and name == "plain")
+        ],
+    )
+    def test_the_bytes_are_the_sizes_of_the_selection(self, name, variant, skip):
+        from dw.plan_downloads import _load_bytes, diffusers_selection
+
+        siblings = self.files(self.CASES[name])
+        sizes = self.CASES[name]
+        selected = diffusers_selection(siblings, variant, skip)
+        assert selected == sorted(selected)
+        assert sum(sizes[n] for n in selected) == _load_bytes(siblings, variant, skip)
+
+    def test_a_skipped_component_is_not_selected(self):
+        from dw.plan_downloads import diffusers_selection
+
+        selected = diffusers_selection(self.files(self.CASES["plain"]), None, {"vae"})
+        assert not any(n.startswith("vae/") for n in selected)
+        assert "unet/diffusion_pytorch_model.safetensors" in selected
+
+    def test_the_variant_picks_its_file(self):
+        from dw.plan_downloads import diffusers_selection
+
+        selected = diffusers_selection(self.files(self.CASES["variants"]), "fp16")
+        assert "unet/diffusion_pytorch_model.fp16.safetensors" in selected
+        assert "unet/diffusion_pytorch_model.safetensors" not in selected
+        assert "root.safetensors" not in selected

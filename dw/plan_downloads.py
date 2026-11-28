@@ -930,6 +930,10 @@ def _load_bytes(siblings, variant=None, skip=None, components=None):
     `diffusers_selection`'s files, so the plan's size and a prefetch's file
     set (dw/hub_cache.py) come from one function (#1781)."""
     sizes = _sized(siblings)
+    if "model_index.json" not in sizes:
+        # Taken whole: sum every sized sibling, not the name-keyed map, so
+        # siblings without a name still count (the selection's upper bound).
+        return sum(s.size for s in siblings if getattr(s, "size", None))
     return sum(
         sizes[f] for f in diffusers_selection(siblings, variant, skip, components)
     )
