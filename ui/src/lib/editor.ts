@@ -285,8 +285,9 @@ export function requiredVariables(definition: unknown): Set<string> {
 /** The keys of a `variable_constraint` (`dw/workflow_schema.json`) that
  * `constraintHints` states in words. Every key the schema declares is here,
  * pinned by `editor.test.ts`: a key with no label would fall back to
- * `key: value`. `required` is the field's existing "required" mark and
- * `reason` follows the rule, so neither is a line of its own. */
+ * `key: value`. `required` is the field's existing "required" mark,
+ * `reason` follows the rule and `warn_if_default` only asks the server to
+ * warn (its `reason` says what), so none is a line of its own. */
 export const CONSTRAINT_LABELLED_KEYS = [
   'min_frames',
   'max_frames',
@@ -297,6 +298,7 @@ export const CONSTRAINT_LABELLED_KEYS = [
   'max_words_per_second',
   'seconds_from',
   'required',
+  'warn_if_default',
   'reason',
 ]
 

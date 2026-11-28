@@ -292,6 +292,17 @@ describe('constraintHints', () => {
     })
   })
 
+  it('draws no line of its own for warn_if_default', () => {
+    expect(
+      constraintHints({
+        variables: { prompt: 'x' },
+        variable_constraints: {
+          prompt: { warn_if_default: true, reason: 'says nothing of yours' },
+        },
+      }),
+    ).toEqual({})
+  })
+
   it('gives nothing for a workflow without constraints', () => {
     expect(constraintHints({ variables: { prompt: 'x' } })).toEqual({})
     expect(constraintHints(null)).toEqual({})
