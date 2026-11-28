@@ -26,6 +26,7 @@ from dw.log_setup import setup_logging, set_log_level
 from dw.settings import load_settings, resolve_path
 from dw.events import RunContext, WorkflowCancelled
 from dw import (
+    clear_library_tensor_caches,
     configure_torch,
     device_memory_stats,
     empty_device_cache,
@@ -773,6 +774,8 @@ class WorkflowWorker:
         # survive a memory clear and keep getting served for steps whose
         # models/components were just evicted
         step_cache.clear()
+        # Tensors the libraries memoized outlive the models that made them
+        clear_library_tensor_caches()
 
         # Reset state
         self.run_count = 0
