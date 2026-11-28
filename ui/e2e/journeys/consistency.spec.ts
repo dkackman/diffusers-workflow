@@ -152,7 +152,9 @@ test("each sidebar section's tab title and h1 are its sidebar label", async ({
   expect(items.length).toBe(14)
   for (const [href, label] of items) {
     await page.locator(`aside a[title][href="${href}"]`).click()
-    await expect(page).toHaveURL(new RegExp(`${href.replace(/\//g, '\\/')}$`))
+    await expect(page).toHaveURL(
+      new RegExp(`${href.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$`),
+    )
     const h1 = subject[href] ?? label
     if (subject[href] && h1 !== 'default' && h1 !== 'New workflow')
       expect(h1.toLowerCase()).toContain(label.toLowerCase())
