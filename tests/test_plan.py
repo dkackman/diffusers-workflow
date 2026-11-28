@@ -3729,7 +3729,7 @@ class TestLoadBytes:
         from dw.plan_downloads import _walk
 
         definition = json.load(open("workflows/templates/text-to-image.json"))
-        names, _v, _u, _f, _p, _w, skips = _walk(definition, None, None)
+        names, _v, _u, _f, _p, _w, skips, _folders = _walk(definition, None, None)
         assert skips["stable-diffusion-v1-5/stable-diffusion-v1-5"] == {
             "safety_checker"
         }
@@ -4063,3 +4063,127 @@ class TestMovedDriversPriceFromTheObservedDefault:
             ],
         }
         assert _borrowable_drivers(definition) == {"num_inference_steps"}
+
+
+H3_VAE = "ostris/ostris_h3_image_vae"
+H3_VAE_REV = "98d01c458011fb20f48c27a81ec260729daf4a3f"
+H3_VAE_FILES = {
+    ".gitattributes": 1519,
+    "README.md": 2291,
+    "config.json": 1975,
+    "diffusion_pytorch_model.safetensors": 1168516040,
+    "ostris_h3_image_vae_fp16.safetensors": 1168505512,
+}
+
+
+class TestAComponentFolderOfAnOverrideRepo:
+    """#1835: a component `load_components` moves to a repo with its own
+    `subfolder` fetches that folder at its pinned revision. A real cache
+    layout - a pinned-commit download writes a snapshot and no refs/main -
+    with only the hub's file list faked."""
+
+    @pytest.fixture
+    def hub(self, monkeypatch):
+        import dw.plan_downloads
+
+        asked = []
+
+        def fake_model_info(name, revision=None, **k):
+            asked.append((name, revision))
+            return _Info([_Sibling(n, s) for n, s in H3_VAE_FILES.items()])
+
+        monkeypatch.setattr(dw.plan_downloads, "model_info", fake_model_info)
+        return asked
+
+    def definition(self, **load_components):
+        arguments = {
+            "names": ["transformer", "vae"],
+            "pretrained_model_name_or_path": {
+                "transformer": "/models/transformer",
+                "vae": H3_VAE,
+            },
+            "subfolder": {"transformer": "transformer", "vae": ""},
+            "revision": {"vae": H3_VAE_REV},
+        }
+        arguments.update(load_components)
+        return {
+            "steps": [{"name": "generate", "pipeline": {"load_components": arguments}}]
+        }
+
+    def cache(self, root, *names):
+        snapshot = root / ("models--" + H3_VAE.replace("/", "--"))
+        snapshot = snapshot / "snapshots" / H3_VAE_REV
+        snapshot.mkdir(parents=True)
+        for name in names:
+            (snapshot / name).write_text("{}")
+
+    def required(self, root, definition=None, lookup_sizes=True):
+        from dw.plan_downloads import downloads_required
+
+        return downloads_required(
+            definition or self.definition(), None, None, str(root), lookup_sizes
+        )
+
+    @pytest.mark.parametrize("lookup_sizes", [True, False])
+    def test_the_cached_pinned_weights_are_no_download(
+        self, tmp_path, hub, lookup_sizes
+    ):
+        self.cache(tmp_path, "config.json", "diffusion_pytorch_model.safetensors")
+        assert self.required(tmp_path, lookup_sizes=lookup_sizes) == []
+
+    def test_uncached_is_the_files_a_load_fetches_at_the_revision(self, tmp_path, hub):
+        entries = self.required(tmp_path)
+        assert [
+            (e["repo"], e["filename"], e["revision"], e["gb"]) for e in entries
+        ] == [
+            (H3_VAE, "config.json", H3_VAE_REV, 0.01),
+            (H3_VAE, "diffusion_pytorch_model.safetensors", H3_VAE_REV, 1.09),
+        ]
+        assert hub == [(H3_VAE, H3_VAE_REV)]
+
+    def test_only_the_missing_file_is_listed(self, tmp_path, hub):
+        self.cache(tmp_path, "config.json")
+        assert [e["filename"] for e in self.required(tmp_path)] == [
+            "diffusion_pytorch_model.safetensors"
+        ]
+
+    def test_without_sizes_the_entry_names_the_revision(self, tmp_path, hub):
+        assert self.required(tmp_path, lookup_sizes=False) == [
+            {
+                "repo": H3_VAE,
+                "revision": H3_VAE_REV,
+                "gb": None,
+                "gated": None,
+                "access_blocked": None,
+            }
+        ]
+        assert hub == []
+
+    def test_a_repo_also_named_whole_is_listed_whole(self, tmp_path, hub):
+        definition = self.definition()
+        definition["steps"].append(
+            {"name": "other", "from_pretrained_arguments": {"model_name": H3_VAE}}
+        )
+        entries = self.required(tmp_path, definition)
+        assert [(e["repo"], e.get("filename")) for e in entries] == [(H3_VAE, None)]
+
+    @pytest.mark.parametrize(
+        "load_components",
+        [{"subfolder": {"vae": "../.."}}, {"revision": {"vae": "../../x"}}],
+    )
+    def test_a_part_that_climbs_is_not_looked_up(self, tmp_path, hub, load_components):
+        entries = self.required(tmp_path, self.definition(**load_components))
+        assert [(e["repo"], e.get("filename")) for e in entries] == [(H3_VAE, None)]
+
+    def test_a_prefetch_fetches_the_files_the_plan_listed(self, tmp_path, hub):
+        from dw.server.routes.system import prefetch_spec
+
+        assert [prefetch_spec(e) for e in self.required(tmp_path)] == [
+            {"repo_id": H3_VAE, "revision": H3_VAE_REV, "filename": name}
+            for name in ("config.json", "diffusion_pytorch_model.safetensors")
+        ]
+
+    def test_the_repo_is_still_named(self):
+        from dw.plan_downloads import repos_named
+
+        assert repos_named(self.definition(), None, None) == [H3_VAE]

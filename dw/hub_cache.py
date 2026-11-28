@@ -151,6 +151,100 @@ def _model_repo_incomplete(snapshot):
     return _component_incomplete(snapshot, None, class_name)
 
 
+# The files that mark a cached component folder, to find its snapshot by
+_FOLDER_MARKERS = (
+    "config.json",
+    "scheduler_config.json",
+    "tokenizer_config.json",
+    "preprocessor_config.json",
+)
+
+
+def folder_source(repo, component, resolved):
+    """The `(repo, subfolder, revision, variant, component)` of a component
+    `load_components` moves to `repo` with its own `subfolder` (`""` is the
+    repo root), from its `resolved` keywords (#1835), or None when it names
+    no subfolder or a part is not shaped to look up: they come from the
+    request, so neither may climb out of the repo's cache folder."""
+    subfolder = resolved.get("subfolder")
+    revision = resolved.get("revision")
+    variant = resolved.get("variant")
+    if not isinstance(subfolder, str):
+        return None
+    revision = revision if isinstance(revision, str) and revision else None
+    for part in (subfolder, revision or ""):
+        if part and not (
+            re.fullmatch(r"[\w.\-]+(/[\w.\-]+)*/?", part)
+            and not {".", ".."} & set(part.split("/"))
+        ):
+            return None
+    return (
+        repo,
+        subfolder.rstrip("/"),
+        revision,
+        variant if isinstance(variant, str) else None,
+        str(component),
+    )
+
+
+def folder_held(cached, cache_root, subfolder, variant, component):
+    """Whether a cached snapshot holds `subfolder` complete, by the #894
+    component rule, with the component's name standing for its class.
+    `cached(filename)` is the repo's cache lookup at the revision, so a
+    pinned commit needs no `refs/main`; the folder is found through a config
+    file of its own and must lie under `cache_root`."""
+    class_name = next(
+        (m for m in _WEIGHTLESS_CLASS_MARKERS if m.lower() in component.lower()),
+        "Model",
+    )
+    prefix = f"{subfolder}/" if subfolder else ""
+    for marker in _FOLDER_MARKERS:
+        path = cached(prefix + marker)
+        if path is None:
+            continue
+        try:
+            folder = validate_path(os.path.dirname(path), cache_root)
+        except SecurityError as e:
+            logger.debug(f"Cached folder not read: {e}")
+            return False
+        return not _component_incomplete(folder, variant, class_name)
+    return False
+
+
+def folder_files(siblings, subfolder, variant=None):
+    """The files a component load reads from `subfolder` (`""`: the root), of
+    a repo's file list: its own files, less the repo's prose. Where diffusers'
+    or transformers' weight name is there, no other weight file is - a
+    single-file export beside it is never loaded."""
+    prefix = f"{subfolder}/" if subfolder else ""
+    files = {}
+    for sibling in siblings:
+        name = getattr(sibling, "rfilename", None) or ""
+        rest = name[len(prefix) :]
+        if (
+            name.startswith(prefix)
+            and rest
+            and "/" not in rest
+            and not rest.endswith(".md")
+            and rest != ".gitattributes"
+        ):
+            files[rest] = sibling
+
+    def canonical(tag):
+        pattern = (
+            rf"(diffusion_pytorch_model|model){tag}(-\d{{5}}-of-\d{{5}})?\.safetensors"
+        )
+        return [name for name in files if re.fullmatch(pattern, name)]
+
+    tagged = canonical(rf"\.{re.escape(variant)}") if variant else []
+    weights = tagged or canonical("")
+    if weights:
+        keep = weights + [name for name in files if name.endswith(".json")]
+    else:
+        keep = list(files)
+    return [files[name] for name in sorted(keep)]
+
+
 def _is_component_spec(value):
     """Whether a model_index.json value names a component to load: a
     [library, class] pair of strings. The index also holds list-valued

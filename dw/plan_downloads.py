@@ -9,8 +9,9 @@ Everything here is a walk over the expanded definition: a `model_name` or
 command's `required_weights` hook, and the face models a chain whose `check`
 is on reads for its face_drop. A modular `model_name` whose `load_components`
 moves components to another repo is planned by component from its
-`modular_model_index.json` (#1343), not whole. The cache is read through `hub_cache` and
-`quantized_cache`, never a directory probe of the plan's own - a free
+`modular_model_index.json` (#1343), not whole; a repo one component is moved
+to with its own `subfolder`, by that folder's files at its pinned revision
+(#1835). The cache is read through `hub_cache` and `quantized_cache`, never a directory probe of the plan's own - a free
 pre-flight must not be an existence oracle for paths on the box. Nothing here
 knows a model; `dw/plan.py` assembles the answer into the plan beside the
 estimate and the fingerprint, and this module never imports it back.
@@ -33,12 +34,21 @@ from huggingface_hub.utils import (
 )
 
 from .hub_cache import (
+    _component_incomplete,
     blob_cached,
+    folder_files,
+    folder_held,
+    folder_source,
     index_components,
     repo_download_incomplete,
     scan_models,
 )
-from .quantized_cache import _SPEC_FIELDS, _cached_file, _per_component
+from .quantized_cache import (
+    _SPEC_FIELDS,
+    _cached_file,
+    _hub_cache_dir,
+    _per_component,
+)
 from . import references
 from .realize import read_sub_workflow
 from .security import validate_url
@@ -81,7 +91,7 @@ def downloads_required(expanded, base_dir, workflow_dir, cache_dir, lookup_sizes
     repo a task step declares through its command's `required_weights` hook
     (#975, dw/tasks/weights.py) - and the face models a checked chain's
     face_drop reads - listed once when a pipeline step loads it
-    too. A task that fetches one file of a repo declares the file, keyed by
+    too (a component folder: `_folder_plan`). A task that fetches one file of a repo declares the file, keyed by
     `(repo, filename, revision)`: it is checked in the cache file by file
     (`_cached_file` - a pinned commit needs no `refs/main`, and another
     cached file of the repo does not stand in for it), sized by a HEAD of
@@ -90,7 +100,7 @@ def downloads_required(expanded, base_dir, workflow_dir, cache_dir, lookup_sizes
     offline box is a state, not an error, so nothing here raises or logs
     above debug.
     """
-    names, variants, urls, files, partials, whole, skips = _walk(
+    names, variants, urls, files, partials, whole, skips, folders = _walk(
         expanded, base_dir, workflow_dir
     )
     present = {repo.get("repo_id") for repo in scan_models(cache_dir).get("repos", [])}
@@ -139,10 +149,14 @@ def downloads_required(expanded, base_dir, workflow_dir, cache_dir, lookup_sizes
             except _RepoNotFound:
                 entry["not_found"] = True
         required.append(entry)
+    planned = [e for f in folders for e in _folder_plan(*f, cache_dir, lookup_sizes)]
+    required += [e for i, e in enumerate(planned) if e not in planned[:i]]
+    keys = {(e["repo"], e.get("filename"), e.get("revision")) for e in planned}
     for repo, filename, revision in files:
         # A whole-repo entry for the same repo already covers the file; one
         # planned by component does not - an adapter is no component
-        if repo in listed_whole or not _is_repo_id(repo):
+        key = (repo, filename, revision)
+        if repo in listed_whole or key in keys or not _is_repo_id(repo):
             continue
         if _cached_file(repo, filename, revision or "main", cache_dir) is not None:
             continue
@@ -213,11 +227,15 @@ def repos_named(expanded, base_dir, workflow_dir):
     like a hub id - a local path, a URL, a reference left unresolved - is
     dropped by shape, as the plan drops it. What dw/model_use.py stamps when
     the run starts (#1445)."""
-    names, _variants, _urls, files, _partials, _whole, _skips = _walk(
+    names, _variants, _urls, files, _partials, _whole, _skips, folders = _walk(
         expanded, base_dir, workflow_dir
     )
     named = []
-    for name in [*names, *(repo for repo, _filename, _revision in files)]:
+    for name in [
+        *names,
+        *(folder[0] for folder in folders),
+        *(repo for repo, _filename, _revision in files),
+    ]:
         if isinstance(name, str) and name not in named and _is_repo_id(name):
             named.append(name)
     return named
@@ -225,8 +243,8 @@ def repos_named(expanded, base_dir, workflow_dir):
 
 def _walk(expanded, base_dir, workflow_dir):
     """The sources the expanded definition and each composed child name, as
-    `(names, variants, urls, files, partials, whole, skips)` - see `_collect_sources`
-    and `_collect_task_weights`."""
+    `(names, variants, urls, files, partials, whole, skips, folders)`. A repo
+    in `names` is whole, whatever its folders."""
     names = []
     variants = {}
     urls = []
@@ -234,7 +252,10 @@ def _walk(expanded, base_dir, workflow_dir):
     partials = {}
     whole = set()
     skips = {}
-    _collect_sources(expanded, names, variants, urls, files, partials, whole, skips)
+    folders = []
+    _collect_sources(
+        expanded, names, variants, urls, files, partials, whole, skips, folders
+    )
     _collect_task_weights(expanded, names, files, urls, whole)
     for path, _arguments in _sub_workflow_paths(expanded):
         raw = read_sub_workflow(path, base_dir, workflow_dir)
@@ -244,13 +265,25 @@ def _walk(expanded, base_dir, workflow_dir):
             child = json.loads(raw)
         except ValueError:
             continue
-        _collect_sources(child, names, variants, urls, files, partials, whole, skips)
+        _collect_sources(
+            child, names, variants, urls, files, partials, whole, skips, folders
+        )
         _collect_task_weights(child, names, files, urls, whole)
-    return names, variants, urls, files, partials, whole, skips
+    whole.update(folder[0] for folder in folders if folder[0] in names)
+    folders = [folder for folder in folders if folder[0] not in names]
+    return names, variants, urls, files, partials, whole, skips, folders
 
 
 def _collect_sources(
-    tree, names, variants, urls, files=None, partials=None, whole=None, skips=None
+    tree,
+    names,
+    variants,
+    urls,
+    files=None,
+    partials=None,
+    whole=None,
+    skips=None,
+    folders=None,
 ):
     """Every from_pretrained source in a tree, first-seen order, deduplicated.
     `variants` collects each name's requested `variant` (first-seen), used to
@@ -319,15 +352,17 @@ def _collect_sources(
             single = source.get(SINGLE_FILE_KEY)
             if isinstance(single, str) and _is_url(single) and single not in urls:
                 urls.append(single)
-        _collect_component_overrides(tree.get(LOAD_COMPONENTS_KEY), names, whole)
+        _collect_component_overrides(
+            tree.get(LOAD_COMPONENTS_KEY), names, whole, folders
+        )
         for value in tree.values():
             _collect_sources(
-                value, names, variants, urls, files, partials, whole, skips
+                value, names, variants, urls, files, partials, whole, skips, folders
             )
     elif isinstance(tree, list):
         for value in tree:
             _collect_sources(
-                value, names, variants, urls, files, partials, whole, skips
+                value, names, variants, urls, files, partials, whole, skips, folders
             )
 
 
@@ -382,22 +417,83 @@ def _collect_lora_source(lora, names, files, whole=None):
             whole.add(name)
 
 
-def _collect_component_overrides(arguments, names, whole=None):
+def _collect_component_overrides(arguments, names, whole=None, folders=None):
     """The repos a modular step's `load_components.pretrained_model_name_or_path`
     names: a string for every component, or a dict keyed by component name
     with an optional `default`. Diffusers merges it over each component's
     spec, so the repo is pulled mid-run (#981). An override repo is listed
     whole; the base repo it stands in for is planned by component when the
-    walk knows it (`_collect_sources`, `_component_plan`)."""
+    walk knows it (`_collect_sources`, `_component_plan`).
+
+    A named component with its own `subfolder` loads that folder alone, so it
+    goes to `folders` instead, as `folder_source` keys it (#1835)."""
     if not isinstance(arguments, dict):
         return
     value = arguments.get(OVERRIDE_KEY)
-    for name in value.values() if isinstance(value, dict) else [value]:
-        if isinstance(name, str):
-            if name not in names:
-                names.append(name)
-            if whole is not None:
-                whole.add(name)
+    for component, name in (
+        value.items() if isinstance(value, dict) else [(None, value)]
+    ):
+        if not isinstance(name, str):
+            continue
+        if folders is not None and component not in (None, "default"):
+            source = folder_source(
+                name, component, _per_component(arguments, component)
+            )
+            if source is not None and _is_repo_id(name):
+                if source not in folders:
+                    folders.append(source)
+                continue
+        if name not in names:
+            names.append(name)
+        if whole is not None:
+            whole.add(name)
+
+
+def _folder_plan(
+    repo, subfolder, revision, variant, component, cache_dir, lookup_sizes
+):
+    """One file entry per file of a component folder the cache lacks (none
+    when `folder_held`); without the hub's file list, one unsized repo entry."""
+
+    def cached(filename):
+        return _cached_file(repo, filename, revision or "main", cache_dir)
+
+    root = _hub_cache_dir(cache_dir)
+    if folder_held(cached, root, subfolder, variant, component):
+        return []
+    pin = {"revision": revision} if revision else {}
+    unlisted = {"repo": repo, "gb": None, "gated": None, "access_blocked": None, **pin}
+    if not lookup_sizes:
+        return [unlisted]
+    try:
+        info = model_info(
+            repo, revision=revision, files_metadata=True, timeout=SIZE_LOOKUP_TIMEOUT
+        )
+    except GatedRepoError as e:
+        logger.debug(f"Gate not accepted for {repo}: {e}")
+        return [{**unlisted, "gated": True, "access_blocked": True}]
+    except RepositoryNotFoundError as e:
+        logger.debug(f"No such repo {repo}: {e}")
+        return [{**unlisted, "not_found": True}]
+    except Exception as e:
+        logger.debug(f"No file list for {repo}: {e}")
+        return [unlisted]
+    if not (selected := folder_files(info.siblings or [], subfolder, variant)):
+        return [unlisted]
+    missing = [s for s in selected if cached(s.rfilename) is None]
+    gated = getattr(info, "gated", False) or False
+    blocked = _probe_gate_blocked(repo, missing) if gated and missing else False
+    return [
+        {
+            "repo": repo,
+            "filename": s.rfilename,
+            "revision": revision,
+            "gb": max(round(s.size / GIB, 2), 0.01) if s.size else None,
+            "gated": gated,
+            "access_blocked": blocked,
+        }
+        for s in missing
+    ]
 
 
 def _collect_task_weights(tree, names, files, urls, whole=None):
@@ -733,8 +829,6 @@ def _component_held(
     A component with no known class is not held: the list overstates."""
     if not isinstance(class_name, str):
         return False
-    from .hub_cache import _component_incomplete
-
     index_path = _cached_file(base, MODULAR_INDEX, revision or "main", cache_dir)
     if index_path is None:
         return False
