@@ -26,7 +26,19 @@ cp docs/*.md dw/docs/
 # tracked files go in: workflows/*/assets/ holds generated media (gitignored).
 rm -rf dw/examples
 mkdir -p dw/examples
-git ls-files -z -- workflows prompts loras | while IFS= read -r -d '' f; do
+# A checkout copies what git tracks. The Docker build has no .git and no git
+# (docker/Dockerfile's wheel stage), and its context is already a clean tree
+# (.dockerignore), so there every file under the three folders is copied,
+# bar the generated media git ignores (workflows/*/assets/)
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    list_examples() { git ls-files -z -- workflows prompts loras; }
+else
+    list_examples() {
+        find workflows prompts loras -type f \
+            -not -path 'workflows/*/assets/*' -print0
+    }
+fi
+list_examples | while IFS= read -r -d '' f; do
     mkdir -p "dw/examples/$(dirname "$f")"
     cp "$f" "dw/examples/$f"
 done
