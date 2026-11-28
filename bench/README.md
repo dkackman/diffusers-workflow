@@ -41,12 +41,12 @@ The workspace `bench` on mini-ai (`~/diffusers-workspace/bench`) runs the mps H3
 
 | Path in the workspace | What | Where it comes from |
 |---|---|---|
-| `assets/h3-prequantized-int8/text_encoder/` | int8 text encoder, about 33 GB (`MiniMaxAI/MiniMax-H3`, `text_encoder`) | lem's quantized cache, `<HF_HOME>/dw-quantized/<key>/`, key `8af1b3e94634…` |
-| `assets/h3-prequantized-int8/transformer/` | int8 transformer, about 32 GB (`MiniMaxAI/MiniMax-H3-Image`, `transformer_diffusers`) | the same, key `64d6f2b19b2a…` |
-| `outputs/` | run folders | `sync` creates it |
-| `workflows/bench/h3-image-mps-t2i.json` | stored as `bench/h3-image-mps-t2i` | byte for byte from `bench/workflows/` |
-| `workflows/bench/h3-image-mps-edit3.json` | stored as `bench/h3-image-mps-edit3` | the same |
-| `workflows/bench/h3-image-mps-t2i-ostris-vae.json` | stored as `bench/h3-image-mps-t2i-ostris-vae` | the same |
+| `./assets/h3-prequantized-int8/text_encoder/` | int8 text encoder, about 33 GB (`MiniMaxAI/MiniMax-H3`, `text_encoder`) | lem's quantized cache, `<HF_HOME>/dw-quantized/<key>/`, key `8af1b3e94634…` |
+| `./assets/h3-prequantized-int8/transformer/` | int8 transformer, about 32 GB (`MiniMaxAI/MiniMax-H3-Image`, `transformer_diffusers`) | the same, key `64d6f2b19b2a…` |
+| `./outputs/` | run folders | `sync` creates it |
+| `./workflows/bench/h3-image-mps-t2i.json` | stored as `bench/h3-image-mps-t2i` | byte for byte from `bench/workflows/` |
+| `./workflows/bench/h3-image-mps-edit3.json` | stored as `bench/h3-image-mps-edit3` | the same |
+| `./workflows/bench/h3-image-mps-t2i-ostris-vae.json` | stored as `bench/h3-image-mps-t2i-ostris-vae` | the same |
 
 The edit workflow also reads `cast/estela.jpg`, `cast/aurelio.jpg` and `bench/runner.png` as assets; on mini-ai they are in the shared library, `~/diffusers-workspace/common/assets/`.
 
