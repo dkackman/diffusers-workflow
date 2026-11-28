@@ -594,7 +594,10 @@ class DownloadManager:
 
     One thread per download; progress is fed by a tqdm-compatible tracker
     that hf_hub_download instantiates per file, so the counters aggregate
-    across the file pool. Cancellation raises out of the next progress tick (and aborts the xet session);
+    across the file pool. A file the cache already holds (hub's shared blob
+    store included) transfers nothing, so `_fetch_files` counts the rest of
+    each file as it lands: `downloaded` is bytes now in the cache, and a
+    download completes only with every file there (#1837). Cancellation raises out of the next progress tick (and aborts the xet session);
     huggingface_hub's partial files remain resumable, so a cancelled or
     failed download picks up where it stopped when retried.
 
@@ -851,23 +854,40 @@ def _fetch_files(
     file is in and no cancel came - without `refs/main`
     `repo_download_incomplete` reads the pull as unfinished and an offline
     load cannot resolve `main`. A cancelled pull writes no ref, and `ref`
-    None (a pinned commit, read by hash) writes none."""
+    None (a pinned commit, read by hash) writes none.
+
+    Raises RuntimeError, writing no ref, when a fetched file is not in the
+    cache at `commit` afterwards (#1837)."""
     from concurrent.futures import ThreadPoolExecutor
 
-    from huggingface_hub import hf_hub_download
+    from huggingface_hub import hf_hub_download, try_to_load_from_cache
 
     cancel_event = tqdm_class._cancel_event
+    missing = []
 
     def fetch(filename):
         if cancel_event.is_set():
             raise DownloadCancelled()
+        ticked = [0]
+        file_tracker = type("FileTracker", (tqdm_class,), {"_file_bytes": ticked})
         hf_hub_download(
             repo_id,
             filename=filename,
             revision=commit,
-            tqdm_class=tqdm_class,
+            tqdm_class=file_tracker,
             cache_dir=cache_dir,
         )
+        cached = try_to_load_from_cache(
+            repo_id, filename, cache_dir=cache_dir, revision=commit
+        )
+        if not isinstance(cached, str):
+            missing.append(filename)
+            return
+        # Bytes no progress tick reported: a cache or shared-store hit, or
+        # the part a resumed download already had
+        rest = os.path.getsize(cached) - ticked[0]
+        if rest > 0:
+            tqdm_class._manager._add_progress(tqdm_class._entry, rest)
 
     pool = ThreadPoolExecutor(max_workers=max_workers)
     try:
@@ -877,6 +897,11 @@ def _fetch_files(
         pool.shutdown(wait=True, cancel_futures=True)
     if cancel_event.is_set():
         raise DownloadCancelled()
+    if missing:
+        raise RuntimeError(
+            f"'{repo_id}' is incomplete: not in the cache after the download: "
+            + ", ".join(sorted(missing))
+        )
     if ref is not None:
         _write_ref(repo_id, ref, commit, cache_dir)
 
@@ -951,6 +976,8 @@ class _Tracker:
     _manager = None
     _entry = None
     _cancel_event = None
+    # One file's counted ticks, on the per-file class `_fetch_files` makes
+    _file_bytes = None
 
     def __init__(self, *args, **kwargs):
         self.n = 0
@@ -969,6 +996,8 @@ class _Tracker:
             self.n += n
             if self._counted:
                 self._manager._add_progress(self._entry, n)
+                if self._file_bytes is not None:
+                    self._file_bytes[0] += n
         return True
 
     def close(self):
