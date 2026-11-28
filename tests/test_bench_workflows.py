@@ -283,6 +283,9 @@ def test_the_narrated_take_copy_is_the_template_plus_the_exposed_keys():
         "experimental_latent_carry": False,
         "experimental_capstone": None,
         "anchor_every": None,
+        "anchor": "none",
+        "anchor_strength": None,
+        "anchor_mode": None,
     }
     inputs = {"image", "narration", "script", "scene", "speaker", "soundscape"}
     template = json.loads(

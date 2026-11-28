@@ -82,7 +82,8 @@ class DwH3LatentAnchorStep(ModularPipelineBlocks):
         return (
             "dw: rescales each channel of the unpacked video latents to the mean and std of `latent_anchor`'s "
             "latent - the anchor clip VAE-encoded on the canvas - before decode. Audio is untouched. Does "
-            "nothing without `latent_anchor`."
+            "nothing without `latent_anchor`. `latent_anchor_mode` 'contrast' (experimental) keeps the mean and only "
+            "shrinks contrast and detail to the anchor's."
         )
 
     @property
