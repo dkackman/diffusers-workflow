@@ -50,6 +50,7 @@ from diffusers.modular_pipelines.modular_pipeline import (
 from diffusers.modular_pipelines.modular_pipeline_utils import InputParam, OutputParam
 from diffusers.utils.torch_utils import randn_tensor
 
+from .placement import held_on_device
 from .h3_rules import (
     HELD_AUDIO_OUTPUT,
     HELD_AUDIO_RATE_OUTPUT,
@@ -670,7 +671,11 @@ def decode_first_frame(components, latents):
     hook = getattr(vae, "_hf_hook", None)
     if hook is not None and hasattr(hook, "pre_forward"):
         hook.pre_forward(vae)
-    clip = vae._decode_clip(latents.to(get_parameter_dtype(vae.post_quant_conv)))
+    # `_decode_clip` is not an entry point on-demand placement wraps, so an
+    # on-demand VAE would still rest in system memory here (#1785's first
+    # real take: "Input type CUDA and weight type CPU")
+    with held_on_device(vae):
+        clip = vae._decode_clip(latents.to(get_parameter_dtype(vae.post_quant_conv)))
     video = clip[:, :, vae.frame_pre_padding : vae.frame_pre_padding + 1]
     picture = decoded_pixels(components, video)[0, :, 0].permute(1, 2, 0)
     return (picture * 255).round().to(torch.uint8).cpu().numpy()
