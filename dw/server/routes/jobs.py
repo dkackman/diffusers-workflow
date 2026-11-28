@@ -49,9 +49,9 @@ from ..admission import (
     acknowledgement_form,
     admitted_note,
     admit_for,
+    admit_request,
     bound_plan_for,
     check_bound_acknowledgement,
-    validation_plan,
     value_paths,
 )
 from ..catalog import catalog_name_for, resolve_workflow_reference
@@ -887,55 +887,10 @@ def validate_workflow(
     repos not in the cache, and an estimate from the workflow's cost
     block."""
     state = http_request.app.state
-    if (request.workflow is None) == (request.workflow_path is None):
-        raise HTTPException(
-            status_code=400,
-            detail="Provide exactly one of workflow or workflow_path",
-        )
     try:
-        workspace = workspace_for(state, request.workspace or ws.name)
-        # Built from the file so relative paths inside it resolve against
-        # its own directory, exactly as a run would; (None, None) for an
-        # inline definition
-        resolved, source = resolve_workflow_reference(
-            request.workflow_path, sources_for(state, workspace)
+        admission, workspace, source, catalog_name = admit_request(
+            state, request, ws.name, sizes=sizes
         )
-        # The listing name the job history is keyed on, so the plan can
-        # quote what this box's own runs of it took (#154); an inline
-        # definition has none, so no history
-        catalog_name = catalog_name_for(resolved, source) if resolved else None
-        admission = admit_for(
-            state,
-            workspace,
-            workflow_path=resolved,
-            workflow=request.workflow,
-            arguments=request.arguments,
-            base_dir=request.base_dir,
-            output_dir=workspace.outputs,
-            # Confined to the source it came from, not to the writable
-            # root - an example is read where it lives
-            workflow_dir=source.root if source else workspace.workflows,
-            # `arguments` defaults to `{}` on the model, so an omitted
-            # field and an explicit `{}` are otherwise indistinguishable
-            # here - and the two mean different things: omitted is
-            # "check the document", explicit is "check a run with these
-            # arguments" (#364)
-            supplied="arguments" in request.model_fields_set,
-            catalog_name=catalog_name,
-            history_workspace=(workspace.name if source and source.writable else None),
-            plan_for=lambda candidate, vram_need: validation_plan(
-                state,
-                candidate,
-                vram_need,
-                request,
-                workspace,
-                source,
-                catalog_name,
-                sizes,
-            ),
-        )
-    except HTTPException:
-        raise
     except ValidatorFailure:
         # Not the schema's verdict on the workflow - validation_errors()
         # reports that by returning it. It is the validator itself
@@ -949,20 +904,6 @@ def validate_workflow(
             "errors": [{"path": None, "message": detail}],
             "warnings": [],
         }
-    except SecurityError as e:
-        # Messages the security layer writes itself - safe to surface
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception:
-        # Anything else could carry internals in its message; the log
-        # keeps the detail, the client gets the category. What is left
-        # here is resolving the request and loading the workflow (and
-        # the catalog it is checked against) - a check that fails after
-        # loading is a ValidatorFailure, answered above
-        logger.exception("Workflow could not be loaded for validation")
-        raise HTTPException(
-            status_code=400,
-            detail="The workflow could not be loaded - the server log has the detail",
-        )
     if admission.schema_errors:
         return {
             "valid": False,

@@ -4363,10 +4363,10 @@ class TestModelPrefetch:
         )
 
     def plan_with(self, monkeypatch, entries):
-        from dw.server.routes import system
+        from dw.server import admission
 
         monkeypatch.setattr(
-            system,
+            admission,
             "validation_plan",
             lambda *args, **kwargs: {"downloads_required": list(entries)},
         )
