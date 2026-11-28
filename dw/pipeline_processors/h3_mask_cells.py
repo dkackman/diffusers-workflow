@@ -16,7 +16,12 @@ Split from dw/pipeline_processors/h3_mask.py so that the blocks module
 (dw/pipeline_processors/h3_mask_steps.py, which `h3_mask.blocks()` imports on
 first use) reads `keep_rows` from here and never imports its own importer -
 the `import_cycles` ratchet in scripts/arch_metrics.py.
+
+`box_cells` puts a pixel box on the same grid, for the windowed generation's
+face-region keystone (#1188 S6, h3_windows.py).
 """
+
+import math
 
 import numpy as np
 
@@ -103,6 +108,26 @@ def keep_rows(mask, latent_frames, latent_height, latent_width, patch_size, grow
     return ~regenerate_cells(
         mask, latent_frames, latent_height, latent_width, patch_size, grow
     ).reshape(-1)
+
+
+def box_cells(box, height, width, latent_height, latent_width, patch_size, margin):
+    """The patch cells of one latent frame under a pixel box (x, y, w, h) on a
+    `height` x `width` canvas, grown by `margin` about its center and clipped
+    to the canvas: their flat indices, ascending, in `keep_rows`' row-major
+    order. A cell the grown box touches at all is in (`regenerate_cells`);
+    a box wholly off the canvas has none."""
+    x, y, w, h = box
+    cx, cy = x + w / 2, y + h / 2
+    left, right = (cx - w * margin / 2, cx + w * margin / 2)
+    top, bottom = (cy - h * margin / 2, cy + h * margin / 2)
+    mask = np.zeros((1, height, width), dtype=bool)
+    mask[
+        0,
+        max(0, math.floor(top)) : max(0, math.ceil(bottom)),
+        max(0, math.floor(left)) : max(0, math.ceil(right)),
+    ] = True
+    cells = regenerate_cells(mask, 1, latent_height, latent_width, patch_size, 0)
+    return np.flatnonzero(cells.reshape(-1))
 
 
 def listen_canvas(width, height, scale):
