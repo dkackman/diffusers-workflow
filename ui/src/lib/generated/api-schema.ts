@@ -4854,9 +4854,8 @@ export interface components {
             /**
              * Full
              * @description Probe gated access and downloads as admission does (Hub calls); false reads only what is on this box.
-             * @default false
              */
-            full: boolean;
+            full?: boolean;
             /**
              * Known Blocked
              * @description With `full=false`: targets the last full check found gated for this box, skipped without asking the Hub.
@@ -4974,10 +4973,12 @@ export interface components {
              */
             target?: string;
         };
-        /** PreferenceSet */
+        /**
+         * PreferenceSet
+         * @description The key as PUT stored it. Its own model, not a PreferenceEntry: PUT
+         *     never sets `used_by` or `contract`.
+         */
         PreferenceSet: {
-            /** @description With `resolve=true&full=true`, when the shipped file has one: the arguments the key's targets take. */
-            contract?: components["schemas"]["PreferenceContract"];
             /**
              * Etag
              * @description What `If-Match` on PUT or DELETE /api/preferences/{key} names.
@@ -4994,7 +4995,7 @@ export interface components {
             };
             /**
              * Resolutions
-             * @description With `resolve=true`: this host's pick per tier.
+             * @description This host's pick per tier.
              */
             resolutions?: {
                 [key: string]: components["schemas"]["PreferenceResolution"];
@@ -5005,11 +5006,6 @@ export interface components {
              * @enum {string}
              */
             source: "shipped" | "server";
-            /**
-             * Used By
-             * @description With `resolve=true&full=true`: the catalog workflows that reach this key, directly or through composed workflows, sorted.
-             */
-            used_by?: string[];
         };
         /**
          * PreferenceTierCheck

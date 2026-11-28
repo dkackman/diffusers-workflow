@@ -5937,7 +5937,6 @@
         "additionalProperties": false,
         "properties": {
           "full": {
-            "default": false,
             "description": "Probe gated access and downloads as admission does (Hub calls); false reads only what is on this box.",
             "title": "Full",
             "type": "boolean"
@@ -6125,11 +6124,8 @@
       },
       "PreferenceSet": {
         "additionalProperties": false,
+        "description": "The key as PUT stored it. Its own model, not a PreferenceEntry: PUT\nnever sets `used_by` or `contract`.",
         "properties": {
-          "contract": {
-            "$ref": "#/components/schemas/PreferenceContract",
-            "description": "With `resolve=true&full=true`, when the shipped file has one: the arguments the key's targets take."
-          },
           "etag": {
             "description": "What `If-Match` on PUT or DELETE /api/preferences/{key} names.",
             "title": "Etag",
@@ -6149,7 +6145,7 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/PreferenceResolution"
             },
-            "description": "With `resolve=true`: this host's pick per tier.",
+            "description": "This host's pick per tier.",
             "title": "Resolutions",
             "type": "object"
           },
@@ -6161,21 +6157,13 @@
             ],
             "title": "Source",
             "type": "string"
-          },
-          "used_by": {
-            "description": "With `resolve=true&full=true`: the catalog workflows that reach this key, directly or through composed workflows, sorted.",
-            "items": {
-              "type": "string"
-            },
-            "title": "Used By",
-            "type": "array"
           }
         },
         "required": [
+          "key",
           "source",
           "etag",
-          "ladder",
-          "key"
+          "ladder"
         ],
         "title": "PreferenceSet",
         "type": "object"
