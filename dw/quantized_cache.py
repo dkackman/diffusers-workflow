@@ -27,6 +27,12 @@ reader never sees half an entry and two workers saving the same key at once
 leave one. Pruning, `sdnq_optimize`, LoRAs and offload hooks all run after the
 save point, so an entry holds the untruncated component as quantized.
 
+**A hit is read ahead.** sdnq maps an entry's safetensors, so a weight comes
+off disk when something first touches it - for an offloaded transformer, the
+first denoise pass, in page faults. `prefetch_entry` reads the files into the
+page cache in order, on a thread beside the load, so a cold cache costs a
+sequential read instead (#1807: a first pass of 95 s against 17 s).
+
 **Two load paths** reach it, both from `load_component`
 (`dw/pipeline_processors/components.py`): a modular pipeline's
 `load_components()` (H3, `load_components` here), and one component's own
@@ -54,6 +60,7 @@ import os
 import re
 import secrets
 import shutil
+import threading
 import time
 from functools import lru_cache, partial
 from types import SimpleNamespace
@@ -73,6 +80,9 @@ EVENT = "quantized_cache"
 # 50 GiB is room for a model download, on a small one 10% is
 LOW_DISK_FLOOR_BYTES = 50 * 2**30
 LOW_DISK_FLOOR_FRACTION = 0.10
+
+# One read of a hit's read-ahead (`prefetch_entry`)
+_PREFETCH_CHUNK_BYTES = 16 * 2**20
 
 VERSIONED_PACKAGES = ("sdnq", "diffusers", "transformers", "torch")
 
@@ -412,6 +422,32 @@ def floor_bytes(total):
     return min(LOW_DISK_FLOOR_BYTES, int(LOW_DISK_FLOOR_FRACTION * total))
 
 
+def prefetch_entry(path):
+    """Start reading an entry's weight files into the page cache, and return
+    the daemon thread doing it. Only the cache is warmed: nothing is kept,
+    and a failure is the load's to report."""
+    thread = threading.Thread(
+        target=_read_weights, args=(path,), name="dw-quantized-prefetch", daemon=True
+    )
+    thread.start()
+    return thread
+
+
+def _read_weights(path):
+    buffer = bytearray(_PREFETCH_CHUNK_BYTES)
+    try:
+        for directory, _, files in os.walk(path):
+            for name in sorted(files):
+                if not name.endswith(".safetensors"):
+                    continue
+                weights = validate_path(os.path.join(directory, name), path)
+                with open(weights, "rb", buffering=0) as f:
+                    while f.readinto(buffer):
+                        pass
+    except Exception as e:
+        logger.debug(f"Quantized cache: could not read ahead {path}: {e}")
+
+
 def load_entry(root, key, model_cls, torch_dtype, device, config_arguments):
     """Load a hit, placed on `device`. None on a miss. An entry that fails to
     load is deleted, so the fresh quantize that follows can replace it, and
@@ -419,6 +455,7 @@ def load_entry(root, key, model_cls, torch_dtype, device, config_arguments):
     path = entry_path(root, key)
     if not os.path.isdir(path):
         return None
+    prefetch_entry(path)
     try:
         from sdnq import load_sdnq_model
 
