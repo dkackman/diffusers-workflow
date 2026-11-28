@@ -68,3 +68,50 @@ export function downloadNote(notes: string[]): { text: string } | null {
   }
   return null
 }
+
+/** One line of a prefetch's answer for what it did not start, and the page
+ * it links, when it has one */
+export type SkipLine = { text: string; href?: string }
+
+type Skipped = {
+  entry: { repo?: string | null; filename?: string }
+  reason: string
+  license_url?: string
+}
+
+/** The reasons the prefetch route gives (dw/server/routes/system.py
+ * `PREFETCH_*`); a URL checkpoint is the entry with no repo, as the route
+ * tells it (`prefetch_skip`) */
+const PREFETCH_GATED = 'gated, no access'
+const PREFETCH_NOT_FOUND = 'not_found'
+
+/** What a prefetch left alone, in words: URL checkpoints counted on one
+ * line, each gated repo with its license page, any other entry with its
+ * reason (#1781) */
+export function prefetchSkipLines(skipped: readonly Skipped[]): SkipLine[] {
+  const lines: SkipLine[] = []
+  const isUrl = (s: Skipped) => !s.entry.repo
+  const urls = skipped.filter(isUrl).length
+  for (const skip of skipped) {
+    const what = skip.entry.filename
+      ? `${skip.entry.repo}/${skip.entry.filename}`
+      : (skip.entry.repo ?? 'a checkpoint')
+    if (isUrl(skip)) continue
+    if (skip.reason === PREFETCH_GATED)
+      lines.push({
+        text: `gated, no access to ${skip.entry.repo}: accept its license`,
+        href: skip.license_url,
+      })
+    else if (skip.reason === PREFETCH_NOT_FOUND)
+      lines.push({ text: `${what} is not on the Hub` })
+    else lines.push({ text: `${what}: ${skip.reason}` })
+  }
+  if (urls)
+    lines.push({
+      text:
+        urls === 1
+          ? '1 checkpoint URL is fetched by its first job'
+          : `${urls} checkpoint URLs are fetched by its first job`,
+    })
+  return lines
+}

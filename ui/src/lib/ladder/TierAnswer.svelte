@@ -1,16 +1,28 @@
 <script lang="ts">
+  import { action } from '../action.svelte'
+  import { api } from '../api'
+  import { ApiError } from '../apiErrors'
   import type { Rung } from '../preferences'
   import { serverHref } from '../routes'
-  import { downloadNote, reasonText, refusalLead } from './preferenceCopy'
+  import type { PrefetchRequest, PrefetchResult } from '../types'
+  import ErrorLine from '../ui/ErrorLine.svelte'
+  import {
+    downloadNote,
+    prefetchSkipLines,
+    reasonText,
+    refusalLead,
+  } from './preferenceCopy'
 
   // One tier of a preference's read view: what this machine runs for it, the
   // models passed over and why, and the models after the pick, which are not
-  // checked here (#1762)
+  // checked here (#1762). A pick that downloads first offers Download now,
+  // which asks the server to fetch what its first job would (#1781)
   let {
     tier,
     isDefault,
     rung,
     names,
+    targetArguments,
   }: {
     tier: string
     isDefault: boolean
@@ -18,6 +30,8 @@
     rung: Rung | undefined
     /** The tier's targets by name, in ladder order */
     names: readonly string[]
+    /** The arguments the ladder gives the picked target, if any */
+    targetArguments?: Record<string, unknown>
   } = $props()
 
   const download = $derived(rung ? downloadNote(rung.notes) : null)
@@ -26,6 +40,46 @@
     const at = names.indexOf(rung.target)
     return at === -1 ? [] : names.slice(at + 1)
   })
+
+  // The prefetch's answer for the target it was asked for, and its 400.
+  // A read that picks another target drops both: they were about that one
+  let prefetched = $state<{ target: string; result: PrefetchResult } | null>(
+    null,
+  )
+  let refused = $state<{ target: string; error: unknown } | null>(null)
+  const result = $derived(
+    prefetched && prefetched.target === rung?.target ? prefetched.result : null,
+  )
+  const refusal = $derived(
+    refused && refused.target === rung?.target ? refused.error : null,
+  )
+  const skipLines = $derived(result ? prefetchSkipLines(result.skipped) : [])
+
+  const prefetch = action(
+    async (target: string) => {
+      refused = null
+      try {
+        const answer = await api.prefetch({
+          workflow_path: target,
+          ...(targetArguments && Object.keys(targetArguments).length
+            ? { arguments: targetArguments }
+            : {}),
+          // a ladder's tiers are the server's: draft, standard, best
+          tier: tier as PrefetchRequest['tier'],
+        })
+        prefetched = { target, result: answer }
+        return answer
+      } catch (e) {
+        // A 400 is the workflow refused: shown here, and the button stays
+        if (e instanceof ApiError && e.status === 400) {
+          refused = { target, error: e }
+          return null
+        }
+        throw e
+      }
+    },
+    { doing: (target) => `download ${target}` },
+  )
 </script>
 
 <div class="tier" data-tier={tier}>
@@ -46,14 +100,44 @@
         aria-hidden="true"
       ></span>
       <code>{rung.target}</code>
-      {#if download}
+      {#if download && result?.started.length}
+        <a class="note" href={serverHref('activity')}>downloading…</a>
+      {:else if download}
         <a class="note" href={serverHref('models', 'downloaded')}>
           {download.text}
         </a>
+        {#if !result}
+          <button
+            type="button"
+            class="quiet prefetch"
+            disabled={prefetch.busy}
+            onclick={() => rung.target && prefetch.run(rung.target)}
+          >
+            Download now
+          </button>
+        {/if}
       {:else}
         <span class="note">ready</span>
       {/if}
     </p>
+    {#if download && skipLines.length}
+      <ul class="prefetch-skipped">
+        {#each skipLines as line, i (i)}
+          <li class="muted">
+            {#if line.href}
+              <a href={line.href} target="_blank" rel="noopener noreferrer">
+                {line.text}
+              </a>
+            {:else}
+              {line.text}
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if refusal}
+      <ErrorLine error={refusal} doing="download {rung.target}" />
+    {/if}
   {/if}
   {#if rung?.skipped.length}
     <ul class="skipped">
@@ -118,7 +202,8 @@
   .note {
     color: var(--muted);
   }
-  .skipped {
+  .skipped,
+  .prefetch-skipped {
     margin: var(--space-1) 0 0;
     padding: 0;
     list-style: none;
