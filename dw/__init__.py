@@ -10,6 +10,7 @@ placement is explicit throughout dw.
 from .settings import resolve_path, load_settings
 from .log_setup import setup_logging
 import functools
+import gc
 import os
 import re
 import logging
@@ -310,6 +311,41 @@ def preferred_task_dtype(device=None):
         return None
 
     return torch.float16 if get_device_type(device) == "cuda" else torch.float32
+
+
+# Where transformers and diffusers memoize tensors: model, processor and
+# pipeline code. Their utils are left alone, since the lru_caches there are
+# warn-once and availability checks
+_TENSOR_CACHE_MODULES = (
+    "transformers.models.",
+    "transformers.image_processing",
+    "transformers.video_processing",
+    "diffusers.models.",
+    "diffusers.pipelines.",
+)
+
+
+def clear_library_tensor_caches():
+    """
+    Empty the module-level lru_caches of transformers and diffusers.
+
+    Those libraries memoize position embeddings and the like on the function
+    rather than on the model (SAM2's is 64 MB on the card), so the tensor
+    stays allocated after every reference to the model is gone (#1800).
+
+    Returns:
+        int: How many caches held something and were emptied
+    """
+    wrapper_type = type(functools.lru_cache(maxsize=1)(len))
+    cleared = 0
+    for obj in gc.get_objects():
+        if type(obj) is not wrapper_type:
+            continue
+        module = str(getattr(obj, "__module__", ""))
+        if module.startswith(_TENSOR_CACHE_MODULES) and obj.cache_info().currsize:
+            obj.cache_clear()
+            cleared += 1
+    return cleared
 
 
 def empty_device_cache(synchronize=False):
