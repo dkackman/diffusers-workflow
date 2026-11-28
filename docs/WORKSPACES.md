@@ -608,6 +608,15 @@ case, whether that entry is a workspace, a plain folder or a file
 (`409`): `Shots` beside `shots` would be one folder on a case-insensitive
 disk, and a folder that is not a workspace is never taken over.
 
+**A workspace root is a real directory.** A named workspace's root must be
+a real directory under the workspace root, not a symlink to one elsewhere.
+A symlinked root can still be listed and may serve some reads, but whatever
+resolves its root inside the workspace root refuses one that leads outside it
+with `Path outside allowed directory`: its requests (`set_request`,
+`get_request` and the list). Make the folder real, and put large media in it
+as a copy, even where the disk cost is high (the two int8 folders of the
+mps H3-Image bench are about 65 GB).
+
 **The shared asset library.** `common/assets/` holds assets that belong to
 no single workspace, such as a recurring cast's portraits and voice clips.
 It sits on every workspace's asset search path behind that workspace's own
