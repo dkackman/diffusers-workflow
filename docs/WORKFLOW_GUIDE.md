@@ -786,7 +786,9 @@ by the source, and `validate_workflow` names the entries to add or drop.
    declared type, and an `asset:`, `prompt:` or `output:` reference that names
    nothing in this workspace each come back at `arguments.<name>`. Without them
    the verdict is about the stored definition and its defaults;
-   `checked_arguments` in the answer says which it was. A literal H3
+   `checked_arguments` in the answer says which it was. An argument for a
+   declared variable that nothing reads (a saved run's `workflow.json` holds
+   its `seed` as a literal) is a warning there: the value has no effect. A literal H3
    `num_frames`, `width` or `height` the pipeline would refuse (5-15 s on the
    17n + 5 grid, so 124-345 frames; multiples of 32) is an error too
    (`dw/pipeline_limits.py`), beside the reference-set check

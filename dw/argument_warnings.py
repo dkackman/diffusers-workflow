@@ -1,8 +1,9 @@
 """Warnings about arguments a workflow writes that do nothing.
 
 An argument a pipeline's `__call__` does not accept, a variable no
-declaration names, and the task arguments that modify a behavior their
-neighbours switched off (`crossfade_ms` with nothing trimmed, and the like);
+declaration names, a caller's argument for a variable nothing reads, and the
+task arguments that modify a behavior their neighbours switched off
+(`crossfade_ms` with nothing trimmed, and the like);
 an argument a sub-workflow step passes that its child declares no variable
 for, and a required task argument whose variable is still null.
 Best effort and advisory: nothing here refuses a workflow.
@@ -14,8 +15,9 @@ from .introspection import (
     task_signature_errors,
     unknown_call_arguments,
 )
-from .presets import effective_variables
-from .variables import undeclared_variable_references
+from .preferences import TIER_ARGUMENT
+from .presets import effective_variables, selectors
+from .variables import undeclared_variable_references, variable_references
 
 
 def _resolved_value(arguments, key, values):
@@ -192,6 +194,58 @@ def _inert_match_levels_dbfs_warnings(step, command, arguments, values=None):
     return warnings
 
 
+def _read_variable_names(definition, values):
+    """The variable names a run of the written `definition` reads.
+
+    Read means: named by a "variable:" reference outside `variables`; named by
+    one inside a variable that is itself read (`values` are the variables the
+    run will see, the caller's arguments included); a preset selector, which
+    the run reads by name to choose a bundle; and `tier` when a step composes
+    a workflow, since a 'preference:' step, here or in a child, takes it by
+    name. A reference in a step the run would elide still counts.
+    """
+    pending = [
+        name
+        for key, value in definition.items()
+        if key != "variables"
+        for _, name in variable_references(value, key)
+    ]
+    pending.extend(selectors(definition))
+    steps = definition.get("steps")
+    if isinstance(steps, list) and any(
+        isinstance(step, dict) and "workflow" in step for step in steps
+    ):
+        pending.append(TIER_ARGUMENT)
+    read = set()
+    while pending:
+        name = pending.pop()
+        if name in read:
+            continue
+        read.add(name)
+        pending.extend(
+            inner for _, inner in variable_references(values.get(name), name)
+        )
+    return read
+
+
+def _unread_argument_warnings(definition, arguments, values):
+    """A caller's argument for a declared variable that nothing reads - a
+    saved run's workflow.json, resubmitted with `seed`, holds the seed as a
+    literal and takes the argument in silence (#1839). A warning: a variable
+    may go unread on purpose, in a template variant that drops a step. An
+    undeclared name is `argument_errors`' to refuse."""
+    declared = definition.get("variables")
+    if not isinstance(arguments, dict) or not isinstance(declared, dict):
+        return []
+    read = _read_variable_names(definition, values)
+    return [
+        f"arguments.{name}: argument '{name}' sets variable '{name}', which "
+        "nothing in this workflow reads - its value has no effect"
+        for name in arguments
+        if name in declared and name not in read
+    ]
+
+
 def workflow_argument_warnings(workflow_definition, arguments=None):
     """Best-effort pre-load check of a workflow's arguments.
 
@@ -221,6 +275,7 @@ def workflow_argument_warnings(workflow_definition, arguments=None):
             f"{path}: '{references.make_ref(references.VARIABLE, name)}' names no declared variable{hint}; "
             f"declared: {', '.join(declared) or '<none>'}"
         )
+    warnings.extend(_unread_argument_warnings(workflow_definition, arguments, values))
     for step in workflow_definition.get("steps", []):
         task = step.get("task")
         if task and isinstance(task.get("arguments"), dict):
