@@ -66,6 +66,48 @@
     "workflow_id_suffix": "-av2-na"
   },
   {
+    "name": "v2-full-0.25-s2-arc-s1166-r2",
+    "scene": "s2-arc",
+    "workflow": "s2-arc.json",
+    "arguments": {
+      "anchor": "segment_1",
+      "anchor_strength": 0.25
+    },
+    "seed": 1166,
+    "workflow_id_suffix": "-av2-f025-r2"
+  },
+  {
+    "name": "v2-no-anchor-s2-arc-s1166-r2",
+    "scene": "s2-arc",
+    "workflow": "s2-arc.json",
+    "arguments": {
+      "anchor": "none"
+    },
+    "seed": 1166,
+    "workflow_id_suffix": "-av2-na-r2"
+  },
+  {
+    "name": "v2-full-0.25-s2-arc-s2-r2",
+    "scene": "s2-arc",
+    "workflow": "s2-arc.json",
+    "arguments": {
+      "anchor": "segment_1",
+      "anchor_strength": 0.25
+    },
+    "seed": 2,
+    "workflow_id_suffix": "-av2-f025-r2"
+  },
+  {
+    "name": "v2-no-anchor-s2-arc-s2-r2",
+    "scene": "s2-arc",
+    "workflow": "s2-arc.json",
+    "arguments": {
+      "anchor": "none"
+    },
+    "seed": 2,
+    "workflow_id_suffix": "-av2-na-r2"
+  },
+  {
     "name": "v2-contrast-0.7-narrated-s1166",
     "scene": "s3-dialogue-walk",
     "workflow": "narrated-take.json",
@@ -147,6 +189,32 @@
     },
     "seed": 2,
     "workflow_id_suffix": "-av2n-na",
+    "note": "narrated take: run only if the s2-arc arms pass (#1814 S2)"
+  },
+  {
+    "name": "v2-no-anchor-narrated-s1166-r2",
+    "scene": "s3-dialogue-walk",
+    "workflow": "narrated-take.json",
+    "arguments": {
+      "stop_after": 12,
+      "shot": "dialogue",
+      "anchor": "none"
+    },
+    "seed": 1166,
+    "workflow_id_suffix": "-av2n-na-r2",
+    "note": "narrated take: run only if the s2-arc arms pass (#1814 S2)"
+  },
+  {
+    "name": "v2-no-anchor-narrated-s2-r2",
+    "scene": "s3-dialogue-walk",
+    "workflow": "narrated-take.json",
+    "arguments": {
+      "stop_after": 12,
+      "shot": "dialogue",
+      "anchor": "none"
+    },
+    "seed": 2,
+    "workflow_id_suffix": "-av2n-na-r2",
     "note": "narrated take: run only if the s2-arc arms pass (#1814 S2)"
   }
 ]
