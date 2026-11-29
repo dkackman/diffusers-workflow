@@ -233,9 +233,11 @@ dialogs. Estimates lean further on this box's own history.
 - `templates/qwen/transparent` writes a transparent (RGBA) PNG from
   Qwen-Image-2.1 (#1709), and the gallery reports alpha coverage (#1735).
 - `experimental_hybrid_windows` generates a long take in blended windows
-  with held audio, an ordered phase and a keystone anchor (#1569, #1570,
-  #1572). It is experimental and no template sets it; the bench record is
-  `bench/records/hybrid-windows.md`.
+  with held audio, an ordered phase and a keystone anchor, whole-frame or
+  face-only (#1569, #1570, #1572, #1784). It is experimental and no template
+  sets it: on the 60 s walking take the keystone holds the face, but the
+  background resets at every window start (#1188's close-out). The bench
+  record is `bench/records/hybrid-windows.md`.
 - MiniMax-H3-Image is measured on MPS (#1730), with MPS cost rows for
   Z-Image, its SDNQ build and Qwen-Image-2.1 (#1712) and measured CUDA rows
   for Z-Image SDNQ, FLUX 3 Klein and Krea 2 (#1711). A pre-quantized SDNQ
