@@ -1172,3 +1172,81 @@ and `r2-guide-control-last20s.mp4`.
   one is wanted.
 - **Cost:** anchor 0.25 took 69 min, against the control's 52 min (+32%).
   Round 2's anchor 0.5 took 68 min.
+
+## Anchor v2 arm 1, S2 (2026-11-29, #1824)
+
+Plan v3 of #1814, stage S2. The `contrast` anchor at strength 0.7 is run
+against two controls: the `full` anchor at 0.25 and no anchor. The shot is
+the S2 arc: 10 segments × 124 frames, 960x544, 5 steps, at seeds 1166 and 2.
+Each control was run twice at each seed (`-r2`) to measure the repeat spread
+(#1831).
+
+- **Run:** `bench/arms/anchor-v2-arm1.json` entries 1-10, on the lem bench
+  server (port 8766) at `1ec02724`, `cuda:0,cuda:1`.
+- **Driver:** `bench/driver.py run --measure`; record
+  `~/bench-workspace/anchor-v2-s2-record.json`.
+- **Checks:** every manifest has the requested seed and no reused steps.
+
+| arm | seed | job | seam look mean | seam look max | lightness segments | lightness seams | wall min |
+|---|---|---|---|---|---|---|---|
+| contrast 0.7 | 1166 | `6edf1e09f803` | 1.276 | 1.760 | 55.5 | 10.5 | 26.0 |
+| full 0.25 | 1166 | `173a7947295c` | 1.794 | 3.750 | 118.9 | -50.1 | 25.8 |
+| full 0.25 r2 | 1166 | `049ed819f8c0` | 1.794 | 3.750 | 118.9 | -50.1 | 23.4 |
+| no anchor | 1166 | `9a500b516ddd` | 1.108 | 1.850 | 65.8 | -0.6 | 18.1 |
+| no anchor r2 | 1166 | `4683ddbb841f` | 1.089 | 2.370 | 48.4 | 19.7 | 18.2 |
+| contrast 0.7 | 2 | `ee6a7fa3ca87` | 1.807 | 3.620 | 55.9 | -4.5 | 23.1 |
+| full 0.25 | 2 | `05541fa93e77` | 1.600 | 3.370 | 69.9 | -40.4 | 23.4 |
+| full 0.25 r2 | 2 | `1e0175b7da0c` | 1.373 | 2.800 | 60.7 | -27.2 | 23.1 |
+| no anchor | 2 | `56f50554f7aa` | 1.417 | 2.120 | 68.6 | -16.1 | 18.2 |
+| no anchor r2 | 2 | `1a3726ae0d04` | 1.328 | 2.020 | 69.3 | -12.2 | 18.0 |
+
+### Repeat spread
+
+The spread at a seed is the larger of the two controls' repeat gaps.
+
+- **Seam look mean:** 0.019 at seed 1166, all of it from no anchor. At seed 2
+  it is 0.227 from full 0.25 (no anchor's gap is 0.089).
+- **Full 0.25 at seed 1166 came out byte-identical.** It was a real 23-minute
+  run with no cache hits. The other three repeat pairs differ, so #1831
+  shows up at both seeds.
+
+### Look gate
+
+The difference is contrast minus the mean of the control's two runs.
+
+| seed | contrast − no anchor | contrast − full 0.25 | floor | spread | reading |
+|---|---|---|---|---|---|
+| 1166 | +0.177 | -0.519 | 0.07 | 0.019 | loses to no anchor |
+| 2 | +0.434 | +0.320 | 0.07 | 0.227 | loses to both |
+
+**Measured: fail.** Contrast 0.7 loses seam look to no anchor at both seeds,
+past both the floor and the spread. Under plan v3 the narrated take does not
+open.
+
+### Reported: per-segment lightness
+
+At seed 2, contrast's within-segment lightness drift is 55.9, against no
+anchor's 68.6 and 69.3, a difference past that seed's spread. At seed 1166 it
+is 55.5 against 65.8 and 48.4, which is inside no anchor's 17.3 spread.
+
+### Eye (Don, 2026-11-29)
+
+**Full 0.25 introduces artifacts, especially in the sky. Contrast and no
+anchor look about the same.** The look loss that was measured is not visible
+by eye. Contrast removes the damage the full anchor does on a moving camera,
+but it shows no visible gain over no anchor.
+
+The clips are `contrast-0.7-*`, `full-0.25-*` and `no-anchor-*` in Don's
+`~/Desktop/s2-anchor-v2/`.
+
+### Ruling (Don, 2026-11-29)
+
+**Option 1. The eye verdict overrides the measured look gate, and the
+narrated take opens.** Contrast is the arm that a moving camera can carry
+without visible damage, which full 0.25 can't. Its measured seam-look loss is
+not visible on screen.
+
+The narrated take runs entries 11-18 of `bench/arms/anchor-v2-arm1.json`, on
+`s3-dialogue-walk` at seeds 1166 and 2. Only the no-anchor control repeats
+(Q5). It is judged on `face_creep`, `face_drop` and Don's eye. Its record is
+`bench/records/narrated.md`.
