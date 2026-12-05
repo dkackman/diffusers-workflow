@@ -480,3 +480,28 @@ def test_verdict_missing_primary_is_clear_error():
 
     with pytest.raises(ValueError, match="missing from arm"):
         verdict.verdict({"a": 1.0}, {"b": 1.0}, {}, "a")
+
+
+def test_submit_publishes_composed_bench_workflows_first():
+    """An inline POST can't resolve a sub-workflow path from disk, so the
+    server must be given the file before the job names it (#1855)."""
+    calls = []
+
+    def fake(method, path, server, token, payload=None, params=None):
+        calls.append((method, path, payload, params))
+        return {"id": "job-1"}
+
+    orig = driver.http
+    driver.http = fake
+    try:
+        arm = driver.Arm("a", "s", "turn-away-probe.json", {}, 1)
+        driver.submit(arm, "http://h", "tok", "ws")
+    finally:
+        driver.http = orig
+    puts = [c for c in calls if c[0] == "PUT"]
+    assert [c[1] for c in puts] == ["/api/workflows/turn-away-reset.json"]
+    assert puts[0][2]["workflow"]["steps"]
+    assert puts[0][3] == {"workspace": "ws"}
+    assert calls.index(puts[0]) < next(
+        i for i, c in enumerate(calls) if c[1] == "/api/jobs"
+    )
