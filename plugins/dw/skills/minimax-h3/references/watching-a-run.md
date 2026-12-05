@@ -49,7 +49,9 @@ when `held_after` is still 13 or more, reroll.
 
 When choosing among several takes of one shot (seeds, or re-rolls), run this
 probe on each first and leave out any take this rule would reroll (13 or more
-`held_frames` after refill), and any take with a cut inside the shot (the
-`cut_ratio` check, ceiling 3.5, in `long-form/references/run-and-repair.md`).
-Choose among the rest by eye. These are repair thresholds, not a ranking: they
+`held_frames` after refill), and any take with a cut inside the shot. No
+`assess_output` probe reports a lone take's `cut_ratio` (a chain's
+per-segment check computes it), so look for the cut with `get_output_frames`
+across the take: a sudden change of scene, framing or subject between
+adjacent frames is a cut. Choose among the rest by eye. These are repair thresholds, not a ranking: they
 drop a broken take and don't order the good ones.
