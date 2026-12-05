@@ -1,0 +1,48 @@
+[
+    {
+        "name": "turn-away-orbit-off-s1166",
+        "scene": "s3-dialogue-walk",
+        "workflow": "turn-away-probe.json",
+        "arguments": {
+            "take": "output:BenchS3DialogueWalk/20261104-084517-6db94fb9/final/BenchS3DialogueWalk-chained_keyframe_to_video_audio.0-0.0.mp4"
+        },
+        "seed": 1166,
+        "workflow_id_suffix": "-ta-orbit-off-s1166",
+        "note": "#1853 / #1645 stage 1: one reset from the ~30 s s3-dialogue-walk guide chain at seed 1166 (counters.md ctl-guide-s3-s1166); bridge move orbit-off (the workflow's default bridge_prompt)"
+    },
+    {
+        "name": "turn-away-orbit-off-s2",
+        "scene": "s3-dialogue-walk",
+        "workflow": "turn-away-probe.json",
+        "arguments": {
+            "take": "output:BenchS3DialogueWalk/20261104-090907-773b20e5/final/BenchS3DialogueWalk-chained_keyframe_to_video_audio.0-0.0.mp4"
+        },
+        "seed": 2,
+        "workflow_id_suffix": "-ta-orbit-off-s2",
+        "note": "#1853 / #1645 stage 1: one reset from the ~30 s s3-dialogue-walk guide chain at seed 2 (counters.md ctl-guide-s3-s2); bridge move orbit-off (the workflow's default bridge_prompt)"
+    },
+    {
+        "name": "turn-away-pan-to-landmark-s1166",
+        "scene": "s3-dialogue-walk",
+        "workflow": "turn-away-probe.json",
+        "arguments": {
+            "take": "output:BenchS3DialogueWalk/20261104-084517-6db94fb9/final/BenchS3DialogueWalk-chained_keyframe_to_video_audio.0-0.0.mp4",
+            "bridge_prompt": "How the reference pictures align with the target video - Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the 5.17-second mark of the target video.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous shot. The video opens on <Picture 1>: the woman seen from behind, walking away from camera. The camera pans off her to the street ahead, holding for a moment on a tall old tree on the corner, then pans back as she turns toward the camera, and through the second half her face comes into view and settles into exactly the pose, position, framing and lighting of <Picture 2> as the video ends.\n\noverall_soundscape: Her footsteps and the ambience around her, shifting gently with the setting.\n\nnon_diegetic_music: none."
+        },
+        "seed": 1166,
+        "workflow_id_suffix": "-ta-pan-to-landmark-s1166",
+        "note": "#1853 / #1645 stage 1: one reset from the ~30 s s3-dialogue-walk guide chain at seed 1166 (counters.md ctl-guide-s3-s1166); bridge move pan-to-landmark"
+    },
+    {
+        "name": "turn-away-pan-to-landmark-s2",
+        "scene": "s3-dialogue-walk",
+        "workflow": "turn-away-probe.json",
+        "arguments": {
+            "take": "output:BenchS3DialogueWalk/20261104-090907-773b20e5/final/BenchS3DialogueWalk-chained_keyframe_to_video_audio.0-0.0.mp4",
+            "bridge_prompt": "How the reference pictures align with the target video - Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the 5.17-second mark of the target video.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous shot. The video opens on <Picture 1>: the woman seen from behind, walking away from camera. The camera pans off her to the street ahead, holding for a moment on a tall old tree on the corner, then pans back as she turns toward the camera, and through the second half her face comes into view and settles into exactly the pose, position, framing and lighting of <Picture 2> as the video ends.\n\noverall_soundscape: Her footsteps and the ambience around her, shifting gently with the setting.\n\nnon_diegetic_music: none."
+        },
+        "seed": 2,
+        "workflow_id_suffix": "-ta-pan-to-landmark-s2",
+        "note": "#1853 / #1645 stage 1: one reset from the ~30 s s3-dialogue-walk guide chain at seed 2 (counters.md ctl-guide-s3-s2); bridge move pan-to-landmark"
+    }
+]

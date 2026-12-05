@@ -1503,3 +1503,92 @@ How to read it:
   - The windows show MA's face sharpness swinging (64-112) where M's is steadier.
 - As in #1394, this is a dense-attention result on one seed and one take, and the
   shipped templates run sparse.
+
+## Anchor v2 arm 1: the narrated take (#1814 S2, #1824), 2026-11-30 to 2026-12-05
+
+This is the take that tests what the `contrast` anchor is for. Each arm runs
+on `s3-dialogue-walk` with the narration held: 12 segments, 86 s. The arms
+are entries 11-18 of `bench/arms/anchor-v2-arm1.json`, at seeds 1166 and 2:
+`contrast` 0.7, the `full` 0.25 anchor, and no anchor. Only the no-anchor
+control repeats (Q5). The take opened on Don's eye ruling of 2026-11-29
+(`counters.md` *Anchor v2 arm 1, S2*).
+
+**How it ran:**
+- On the lem bench server at `1ec02724`, `cuda:0,cuda:1`, one job at a time,
+  195-223 min each.
+- Four runs finished 2026-11-30. Full 0.25 at seed 2 was cut off by a reboot
+  and run again with the last three on 2026-12-04/05.
+- The driver's default `--timeout 7200` is shorter than one take, so the
+  first record marked every run `error` (`still running after 7200s`). It
+  was rebuilt from the server's job states and measured with `driver.py
+  measure`. The rest of the runs used `--timeout 18000`.
+- Every manifest has the requested seed and no reused steps, and all eight
+  outputs are distinct.
+
+| arm | seed | job | face creep | SFace first-last | `face_drop` seg 12 | seam look mean | saturation total |
+|---|---|---|---|---|---|---|---|
+| contrast 0.7 | 1166 | `64adc10af2ef` | **x0.85** | 0.739 | 0.199 | 0.658 | -3.56 |
+| full 0.25 | 1166 | `31a1ffeb7791` | x1.86 | 0.737 | 0.268 | 0.829 | -2.08 |
+| no anchor | 1166 | `400186539638` | x7.69 | 0.723 | 0.248 | 0.913 | -0.67 |
+| no anchor r2 | 1166 | `d583614574c0` | x5.92 | 0.702 | 0.359 | 0.875 | +0.08 |
+| contrast 0.7 | 2 | `bcc692b43053` | **x0.79** | 0.817 | 0.187 | 0.836 | -5.45 |
+| full 0.25 | 2 | `a15f708a7929` | x0.46 | 0.815 | 0.177 | 0.695 | -3.70 |
+| no anchor | 2 | `a5065e6fc09c` | x4.84 | 0.721 | 0.259 | 0.733 | -1.56 |
+| no anchor r2 | 2 | `ff7fdd4ee615` | x3.41 | 0.748 | 0.249 | 0.871 | -2.31 |
+
+**Where the columns come from:**
+- **Face creep:** `bench/face_creep.py`, the median face sharpness of the
+  last 1 s window over the first. Every arm at a seed shares the opening
+  segment, so the ratios compare directly. Seed 2's first window is a sharp
+  1 s spike (258), which lowers every seed-2 ratio alike.
+- **`face_drop`:** the chain's segment check, from the manifest.
+- **The other columns:** `bench/driver.py` measures.
+
+### Against the pass rule (read against the no-anchor repeat spread)
+
+- **Face creep falls, by far more than the spread.** At seed 1166 contrast is
+  x0.85 against no anchor's x7.69 and x5.92 (a spread of 1.77). At seed 2 it
+  is x0.79 against x4.84 and x3.41 (a spread of 1.43). Without an anchor the
+  face sharpens 3-8x over the take; contrast holds it flat. Full 0.25 also
+  holds it (x1.86, x0.46).
+- **`face_drop` is no worse:**
+  - At seed 1166, contrast ends at 0.199, under both no-anchor runs (0.248
+    and 0.359) and under full (0.268).
+  - At seed 2 it ends at 0.187, under no anchor (0.259 and 0.249, a spread
+    of 0.010) and 0.010 over full (0.177).
+- **Identity:** SFace from the first second to the last is level with no
+  anchor at seed 1166 (0.739 against 0.723 and 0.702). At seed 2 it is
+  better (0.817 against 0.721 and 0.748).
+- **Seam look (reported):**
+  - At seed 1166, contrast's 0.658 is under both no-anchor runs (0.913 and
+    0.875, a spread of 0.038).
+  - At seed 2, its 0.836 is inside no anchor's spread (0.733 to 0.871).
+  - On the narrated take, contrast does not lose seam look the way it
+    measured on the S2 arc.
+- **Saturation (reported): contrast drains colour more than the controls.**
+  Over the take it ends at -3.56 and -5.45, against no anchor's -0.67/+0.08
+  and -1.56/-2.31, past the spread at seed 1166. Full sits between them.
+  Check this by eye.
+- **Level step:** 1.259 dB on every arm. The narration is held, so this does
+  not separate the arms.
+
+**Measured: pass.** Contrast 0.7 stops the face-sharpness creep at both seeds,
+by far more than the repeat spread, with `face_drop` no worse and identity
+held. The open question for Don's eye is the extra loss of saturation. The
+clips are in Don's `~/Desktop/narrated-anchor-v2/`.
+
+## Turn-away probe (#1645 stage 1, #1853)
+
+Four turn-away resets (`bench/workflows/turn-away-probe.json`, which runs
+`turn-away-reset.json` from the last frame of an existing ~30 s
+s3-dialogue-walk guide chain), arms in `bench/arms/turn-away-probe.json`:
+seeds 1166 and 2 × bridge move orbit-off (the default `bridge_prompt`) and
+pan-to-landmark. `level` off, no `hold_audio`. Pending: Don starts the lem
+run; this table is filled in from it.
+
+| arm | job | seed | move | (a) no face, last 10 turn-away frames (YuNet) | (b) held frames / mean motion vs #1094 bridges | (c) bridge-last face_drift vs walker.png | (d) Don's eye |
+|---|---|---|---|---|---|---|---|
+| turn-away-orbit-off-s1166 | - | 1166 | orbit-off | - | - | - | - |
+| turn-away-orbit-off-s2 | - | 2 | orbit-off | - | - | - | - |
+| turn-away-pan-to-landmark-s1166 | - | 1166 | pan-to-landmark | - | - | - | - |
+| turn-away-pan-to-landmark-s2 | - | 2 | pan-to-landmark | - | - | - | - |

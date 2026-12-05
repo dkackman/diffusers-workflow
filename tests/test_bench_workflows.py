@@ -351,3 +351,64 @@ def test_the_face_encode_floor_pairs_share_a_shot_record():
             }
             for key in record["shot_record_keys"]:
                 assert arms[base][key] == arms[later][key], (clip["clip"], pair, key)
+
+
+TURN_AWAY = BENCH / "workflows" / "turn-away-reset.json"
+TURN_AWAY_VARIABLES = {
+    "image",
+    "reference",
+    "location_prompt",
+    "turn_prompt",
+    "hold_audio",
+    "level",
+}
+
+
+@pytest.mark.parametrize(
+    "path",
+    [TURN_AWAY, BENCH / "workflows" / "turn-away-probe.json"],
+    ids=lambda p: p.stem,
+)
+def test_the_turn_away_workflows_validate(path, monkeypatch, tmp_path):
+    # #1853: the reset composes templates/flux3/image-edit by catalog name,
+    # resolved on the bench server's library path and opened under an output
+    # dir, as test_every_arm_file_loads_and_each_arm_validates runs it
+    from dw.library import LIBRARY_PATH_ENV_VARS, WORKFLOWS_KIND
+    from dw.workflow import Workflow
+
+    monkeypatch.setenv(
+        LIBRARY_PATH_ENV_VARS[WORKFLOWS_KIND], str(BENCH.parent / "workflows")
+    )
+    definition = json.loads(path.read_text(encoding="utf-8"))
+    errors = Workflow(definition, str(tmp_path), str(path)).validation_errors({})
+    assert errors == []
+
+
+def test_the_turn_away_reset_declares_the_stage_variables():
+    definition = json.loads(TURN_AWAY.read_text(encoding="utf-8"))
+    assert TURN_AWAY_VARIABLES <= set(definition["variables"])
+    # present but off until stage 2's level step, and no narration by default
+    assert definition["variables"]["level"] is False
+    assert definition["variables"]["hold_audio"] is None
+    steps = [s["name"] for s in definition["steps"]]
+    assert steps == [
+        "turn_away",
+        "turn_away_last",
+        "location_edit",
+        "location_still",
+        "bridge",
+        "bridge_last",
+    ]
+    turn, bridge = definition["steps"][0], definition["steps"][4]
+    assert "last_image" not in turn["pipeline"]["arguments"]
+    assert turn["pipeline"]["arguments"]["hold_audio"] == "variable:hold_audio"
+    assert bridge["pipeline"]["arguments"]["image"] == "previous_result:turn_away_last"
+    assert bridge["pipeline"]["arguments"]["last_image"] == (
+        "previous_result:location_still"
+    )
+    variables = definition["variables"]
+    assert (variables["width"], variables["height"], variables["num_frames"]) == (
+        960,
+        544,
+        124,
+    )
