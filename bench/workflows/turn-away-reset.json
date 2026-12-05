@@ -218,6 +218,7 @@
         {
             "name": "location_edit",
             "release_models": true,
+            "release_pipeline": true,
             "workflow": {
                 "path": "templates/flux3/image-edit",
                 "arguments": {

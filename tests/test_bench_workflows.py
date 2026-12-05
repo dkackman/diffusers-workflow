@@ -400,6 +400,9 @@ def test_the_turn_away_reset_declares_the_stage_variables():
         "bridge_last",
     ]
     turn, bridge = definition["steps"][0], definition["steps"][4]
+    # Klein loads whole onto the card; without the release the H3 bridge
+    # after it ran out of memory on a 24 GB card (#1853 probe, 2026-12-05)
+    assert definition["steps"][2]["release_pipeline"] is True
     assert "last_image" not in turn["pipeline"]["arguments"]
     assert turn["pipeline"]["arguments"]["hold_audio"] == "variable:hold_audio"
     assert bridge["pipeline"]["arguments"]["image"] == "previous_result:turn_away_last"
