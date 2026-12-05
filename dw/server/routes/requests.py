@@ -9,7 +9,7 @@ error it carries. Registered after the library router.
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from ..api_models import LedgerList, LedgerRequest
-from ..api_models_library import (
+from ..api_models_requests import (
     LedgerDeleted,
     NoteAdd,
     NoteDeleted,

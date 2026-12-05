@@ -9,6 +9,10 @@ Strict under DW_STRICT_RESPONSES=1 - the test suite, the e2e fixture server
 and the OpenAPI dump - so an undeclared key fails a test, and the generated
 types carry no index signature that would let a removed field type-check.
 
+The models live in `api_models_library.py` (library, assets, gallery, preferences),
+`api_models_requests.py` (the requests ledger, `LedgerAccepted` through `NoteDeleted`),
+`api_models_system.py` and `api_models_base.py`; this module re-exports them.
+
 Routes declare `response_model_exclude_unset=True`: a key the handler did
 not emit stays absent rather than arriving as null.
 """
@@ -67,6 +71,13 @@ from .api_models_library import (
     Uploaded,
     Kept,
     AssetDeleted,
+    GalleryLinkedJob,
+    StarSet,
+    NoteSet,
+    NoteRead,
+)
+
+from .api_models_requests import (
     LedgerAccepted,
     LedgerNoteRef,
     LedgerNote,
@@ -80,10 +91,6 @@ from .api_models_library import (
     NoteWritten,
     NoteDeleted,
     NotesChannelState,
-    GalleryLinkedJob,
-    StarSet,
-    NoteSet,
-    NoteRead,
 )
 
 from .api_models_system import (
@@ -99,7 +106,7 @@ from .api_models_system import (
     ServerInfo,
 )
 
-__all__ = [  # re-exported from api_models_library/_base/_system: import them from here
+__all__ = [  # re-exported from api_models_library/_requests/_base/_system: import them from here
     "WorkerInfo",
     "HealthInfo",
     "ServerAddress",

@@ -253,7 +253,7 @@ def test_a_hold_without_review_set_at_is_redirected_by_any_note(tmp_path, clock)
 
 
 def test_a_hand_edited_non_string_hold_reads_as_none(tmp_path, clock):
-    from dw.server.api_models_library import LedgerRequest
+    from dw.server.api_models_requests import LedgerRequest
 
     hold(tmp_path, clock)
     request = ledger._load(str(tmp_path))["cats"]
@@ -266,7 +266,7 @@ def test_a_hand_edited_non_string_hold_reads_as_none(tmp_path, clock):
 
 
 def test_a_request_stored_before_the_hold_still_reads(tmp_path, clock):
-    from dw.server.api_models_library import LedgerRequest
+    from dw.server.api_models_requests import LedgerRequest
 
     write(tmp_path, plan())
     request = ledger._load(str(tmp_path))["cats"]
