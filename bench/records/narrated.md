@@ -1503,3 +1503,19 @@ How to read it:
   - The windows show MA's face sharpness swinging (64-112) where M's is steadier.
 - As in #1394, this is a dense-attention result on one seed and one take, and the
   shipped templates run sparse.
+
+## Turn-away probe (#1645 stage 1, #1853)
+
+Four turn-away resets (`bench/workflows/turn-away-probe.json`, which runs
+`turn-away-reset.json` from the last frame of an existing ~30 s
+s3-dialogue-walk guide chain), arms in `bench/arms/turn-away-probe.json`:
+seeds 1166 and 2 × bridge move orbit-off (the default `bridge_prompt`) and
+pan-to-landmark. `level` off, no `hold_audio`. Pending: Don starts the lem
+run; this table is filled in from it.
+
+| arm | job | seed | move | (a) no face, last 10 turn-away frames (YuNet) | (b) held frames / mean motion vs #1094 bridges | (c) bridge-last face_drift vs walker.png | (d) Don's eye |
+|---|---|---|---|---|---|---|---|
+| turn-away-orbit-off-s1166 | - | 1166 | orbit-off | - | - | - | - |
+| turn-away-orbit-off-s2 | - | 2 | orbit-off | - | - | - | - |
+| turn-away-pan-to-landmark-s1166 | - | 1166 | pan-to-landmark | - | - | - | - |
+| turn-away-pan-to-landmark-s2 | - | 2 | pan-to-landmark | - | - | - | - |
