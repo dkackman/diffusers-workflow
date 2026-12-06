@@ -1671,3 +1671,91 @@ don't freeze): pass on Don's eye.**
 - Take the bridge's last frame from the `bridge` clip (`get_last_frame` on
   it), or give the composed step a still output: the PNG declared in
   `turn-away-reset.json` does not reach `final/` when it is composed.
+
+## Turn-away walk (#1645 stage 2, #1862)
+
+**Launch (Don runs it; no session does).** The reset runs at tier best and
+needs the whole 24 GB card, so:
+1. `systemctl --user stop dw-serve`
+2. Start the bench server with `BENCH_DEVICES=cuda:1` named explicitly, and run
+   `bench/arms/turn-away-walk.json` (four arms, one job each).
+3. `bench_server.sh stop`
+4. `systemctl --user start dw-serve`
+
+Lem estimate ~2.9 h (four resets ~24 min each, four openings ~19 min each);
+stop at 4 h and bring it back.
+
+**What each job does.** `turn-away-walk.json` takes chain 1 from one #1824
+narrated take (`output:` paths to its six segment files) and builds three
+arms from it:
+
+| Arm | Pieces | File |
+|---|---|---|
+| A | segments 1-6 (no reset) | `arm-a-no-reset` |
+| B | segments 1-4, then the next chain's opening (hard cut) | `arm-b-hard-cut` |
+| C | segments 1-4, the reset (turn-away + bridge), the opening | `arm-c-turn-away` |
+
+- Segments 1-4 end at frame 701 (29.25 s): the reset follows a chain of 30 s or
+  less (Don, S1).
+- The reset is `turn-away-reset.json` at 1344x768, int8, 20 steps, no turbo,
+  from the chain's last frame, with the speaker still
+  (`asset:bench/constitution-speaker.jpg`) as reference and as the bridge's
+  `last_image` (`reset-still-given.json`, no Klein: Q9). Its soundscape is
+  chain 1's park.
+- The narration (`bench/constitution-narration-retimed.wav`) is sliced by
+  frame at 24 fps: turn-away 702+124, bridge 826+124, opening 950+192. C's
+  audio runs 0-47.58 s with no gap.
+- The opening is `narrated-take.json` (`stop_after: 1`, dialogue) from the
+  speaker still. Its `script` is `"."`, so the retime keeps Whisper's own
+  words for the slice.
+- Each job renders its own opening, so the opening is rendered four times,
+  not two (the plan allows at most once per arm).
+
+**Why S1's numbers don't compare.** S1 measured identity against
+`walker.png`; S2's chain and still are the speaker still. Every SFace number
+here is against `constitution-speaker.jpg`.
+
+### Provenance
+
+| Arm | Job | Seed | Anchor | #1824 chain 1 job | Card | `dw-serve` stopped |
+|---|---|---|---|---|---|---|
+| walk-s1166-c07 | | 1166 | contrast 0.7 | `64adc10af2ef` | `cuda:1` | |
+| walk-s1166-na | | 1166 | none | `400186539638` | `cuda:1` | |
+| walk-s2-c07 | | 2 | contrast 0.7 | `bcc692b43053` | `cuda:1` | |
+| walk-s2-na | | 2 | none | `a5065e6fc09c` | `cuda:1` | |
+
+For each job, the manifest shows the requested seed, the still, and no reused
+steps. For each #1824 job, its `image` is the speaker still.
+
+### Measures (per arm; against the still)
+
+| Measure | s1166-c07 | s1166-na | s2-c07 | s2-na |
+|---|---|---|---|---|
+| Crunch: chain 1 `face_creep` (last 1 s / first 1 s, segments 1-4) | | | | |
+| Crunch: turn-away first 1 s vs chain 1 last 1 s | | | | |
+| Turn-away: first frame with no face (YuNet) | | | | |
+| Bridge: held frames out of 124 | | | | |
+| Bridge: mean motion | | | | |
+| Landing: bridge last 10 frames SFace | | | | |
+| Landing: seam jump/look, bridge to opening | | | | |
+| Re-entry: opening first 1 s SFace (passes by construction) | | | | |
+| Re-entry: opening segment mean SFace | | | | |
+| Re-entry: chain 1 first 1 s / A segments 5-6 at the same point | | | | |
+| Seams: B jump/look at each join | | | | |
+| Seams: C jump/look at each join | | | | |
+| Colour: saturation per piece | | | | |
+| Level: step at every join (warning threshold 3 dB) | | | | |
+| C audio length vs 47.58 s (within 0.1 s) | | | | |
+| Wall minutes | | | | |
+
+There are 12 assembled takes (A, B, C × 2 seeds × 2 anchors), on Don's
+desktop.
+
+**The gate is Don's eye on the videos, not contact sheets (#1571).** For each
+arm, he answers three questions:
+- Is C the same scene?
+- Does C read as a hidden cut where B reads as a hard one, or as a loop back
+  to the opening spot?
+- Is the crunch gone at re-entry?
+
+A row may be measured but unjudged until he watches.

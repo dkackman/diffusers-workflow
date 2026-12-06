@@ -113,23 +113,40 @@ def health(server, token):
     return http("GET", "/api/health", server, token)
 
 
+def _step_workflow_names(workflow, step):
+    """The workflow files one step can compose: its `workflow.path` (a
+    `variable:NAME` path read off the workflow's default for NAME) and any
+    `.json` string it passes down as an argument, which a sub-workflow can
+    use as its own step path (turn-away-reset's `still_workflow`, #1862)."""
+    spec = step.get("workflow") or {}
+    path = spec.get("path")
+    if isinstance(path, str) and path.startswith("variable:"):
+        path = (workflow.get("variables") or {}).get(path[len("variable:") :])
+    names = [path] if isinstance(path, str) else []
+    for value in (spec.get("arguments") or {}).values():
+        if isinstance(value, str) and value.endswith(".json"):
+            names.append(value)
+    return names
+
+
 def _composed_bench_workflows(workflow, seen=None):
-    """The bench workflows a workflow's steps compose by `workflow.path`, in
-    dependency order (a sub-workflow before the one that names it). A path
-    that names no file in bench/workflows is a catalog name the server
-    resolves itself."""
+    """The bench workflows a workflow's steps compose, in dependency order (a
+    sub-workflow before the one that names it). A name that is no file in
+    bench/workflows is a catalog name the server resolves itself."""
     seen = {} if seen is None else seen
     for step in workflow.get("steps") or []:
-        path = (step.get("workflow") or {}).get("path")
-        if not path or path in seen:
-            continue
-        name = path if path.endswith(".json") else f"{path}.json"
-        file = HERE / "workflows" / name
-        if "/" in name or ":" in name or not file.is_file():
-            continue
-        sub = json.loads(file.read_text())
-        _composed_bench_workflows(sub, seen)
-        seen[path] = (name, sub)
+        for path in _step_workflow_names(workflow, step):
+            if not path or path in seen:
+                continue
+            name = path if path.endswith(".json") else f"{path}.json"
+            file = HERE / "workflows" / name
+            if "/" in name or ":" in name or not file.is_file():
+                continue
+            seen[path] = None  # a cycle stops here
+            sub = json.loads(file.read_text())
+            _composed_bench_workflows(sub, seen)
+            seen.pop(path)
+            seen[path] = (name, sub)
     return seen
 
 

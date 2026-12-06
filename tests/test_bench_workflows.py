@@ -118,6 +118,9 @@ def test_every_arm_file_loads_and_each_arm_validates(path, monkeypatch, tmp_path
     monkeypatch.setenv(
         LIBRARY_PATH_ENV_VARS[WORKFLOWS_KIND], str(BENCH.parent / "workflows")
     )
+    # the bench card is 24 GB; a composed narrated-take projects 22.2 GB, past
+    # a smaller test machine's card (the turn-away walk, #1862)
+    monkeypatch.setattr("dw.validation.device_capacity_gb", lambda: 24.0)
 
     scenes = driver.load_scenes(BENCH / "scenes.json")
     arms = driver.load_arms(path)
@@ -357,61 +360,142 @@ TURN_AWAY = BENCH / "workflows" / "turn-away-reset.json"
 TURN_AWAY_VARIABLES = {
     "image",
     "reference",
+    "still",
+    "still_workflow",
     "location_prompt",
     "turn_prompt",
     "hold_audio",
+    "bridge_hold_audio",
     "level",
 }
+WALK = BENCH / "workflows" / "turn-away-walk.json"
 
 
-@pytest.mark.parametrize(
-    "path",
-    [TURN_AWAY, BENCH / "workflows" / "turn-away-probe.json"],
-    ids=lambda p: p.stem,
-)
-def test_the_turn_away_workflows_validate(path, monkeypatch, tmp_path):
+def _bench_validation(monkeypatch):
     # #1853: the reset composes templates/flux3/image-edit by catalog name,
     # resolved on the bench server's library path and opened under an output
-    # dir, as test_every_arm_file_loads_and_each_arm_validates runs it
+    # dir, as test_every_arm_file_loads_and_each_arm_validates runs it; the
+    # walk composes narrated-take, which fits the 24 GB bench card (#1862)
     from dw.library import LIBRARY_PATH_ENV_VARS, WORKFLOWS_KIND
-    from dw.workflow import Workflow
 
     monkeypatch.setenv(
         LIBRARY_PATH_ENV_VARS[WORKFLOWS_KIND], str(BENCH.parent / "workflows")
     )
+    monkeypatch.setattr("dw.validation.device_capacity_gb", lambda: 24.0)
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        TURN_AWAY,
+        BENCH / "workflows" / "turn-away-probe.json",
+        BENCH / "workflows" / "reset-still-klein.json",
+        BENCH / "workflows" / "reset-still-given.json",
+        WALK,
+    ],
+    ids=lambda p: p.stem,
+)
+def test_the_turn_away_workflows_validate(path, monkeypatch, tmp_path):
+    from dw.workflow import Workflow
+
+    _bench_validation(monkeypatch)
     definition = json.loads(path.read_text(encoding="utf-8"))
     errors = Workflow(definition, str(tmp_path), str(path)).validation_errors({})
     assert errors == []
 
 
+def test_the_reset_validates_with_a_given_still(monkeypatch, tmp_path):
+    """Stage 2 skips Klein: the still is the speaker, scaled to the bridge's
+    size (#1862)."""
+    from dw.workflow import Workflow
+
+    _bench_validation(monkeypatch)
+    definition = json.loads(TURN_AWAY.read_text(encoding="utf-8"))
+    arguments = {
+        "still": "asset:bench/constitution-speaker.jpg",
+        "still_workflow": "reset-still-given.json",
+    }
+    errors = Workflow(definition, str(tmp_path), str(TURN_AWAY)).validation_errors(
+        arguments
+    )
+    assert errors == []
+
+
 def test_the_turn_away_reset_declares_the_stage_variables():
     definition = json.loads(TURN_AWAY.read_text(encoding="utf-8"))
-    assert TURN_AWAY_VARIABLES <= set(definition["variables"])
+    variables = definition["variables"]
+    assert TURN_AWAY_VARIABLES <= set(variables)
     # present but off until stage 2's level step, and no narration by default
-    assert definition["variables"]["level"] is False
-    assert definition["variables"]["hold_audio"] is None
+    assert variables["level"] is False
+    assert variables["hold_audio"] is None
+    assert variables["bridge_hold_audio"] is None
+    assert variables["still"] is None
+    assert variables["still_workflow"] == "reset-still-klein.json"
     steps = [s["name"] for s in definition["steps"]]
     assert steps == [
         "turn_away",
         "turn_away_last",
-        "location_edit",
         "location_still",
         "bridge",
         "bridge_last",
+        "reset_clip",
     ]
-    turn, bridge = definition["steps"][0], definition["steps"][4]
+    turn, still, bridge = (definition["steps"][i] for i in (0, 2, 3))
     # Klein loads whole onto the card; without the release the H3 bridge
     # after it ran out of memory on a 24 GB card (#1853 probe, 2026-12-05)
-    assert definition["steps"][2]["release_pipeline"] is True
+    assert still["workflow"]["path"] == "variable:still_workflow"
+    assert still["release_pipeline"] is True
     assert "last_image" not in turn["pipeline"]["arguments"]
     assert turn["pipeline"]["arguments"]["hold_audio"] == "variable:hold_audio"
     assert bridge["pipeline"]["arguments"]["image"] == "previous_result:turn_away_last"
     assert bridge["pipeline"]["arguments"]["last_image"] == (
         "previous_result:location_still"
     )
-    variables = definition["variables"]
+    assert bridge["pipeline"]["arguments"]["hold_audio"] == (
+        "variable:bridge_hold_audio"
+    )
+    # a composed workflow's result is its last step: the joined reset
+    clip = definition["steps"][-1]["task"]
+    assert clip["command"] == "concat_videos"
+    assert clip["arguments"]["videos"] == [
+        "previous_result:turn_away",
+        "previous_result:bridge",
+    ]
     assert (variables["width"], variables["height"], variables["num_frames"]) == (
         960,
         544,
         124,
     )
+
+
+def test_the_walk_assembles_three_arms_from_one_chain():
+    """A: segments 1-6; B: 1-4 then the opening; C: 1-4, the reset, the
+    opening (#1645 stage 2)."""
+    definition = json.loads(WALK.read_text(encoding="utf-8"))
+    steps = {s["name"]: s for s in definition["steps"]}
+    seg = [f"variable:segment_{i}" for i in range(1, 7)]
+    videos = {
+        name: steps[name]["task"]["arguments"]["videos"]
+        for name in ("arm_a", "arm_b", "arm_c")
+    }
+    assert videos["arm_a"] == seg
+    assert videos["arm_b"] == seg[:4] + ["previous_result:opening"]
+    assert videos["arm_c"] == seg[:4] + [
+        "previous_result:reset",
+        "previous_result:opening",
+    ]
+    reset = steps["reset"]["workflow"]["arguments"]
+    assert reset["image"] == "previous_result:chain_last"
+    assert reset["still_workflow"] == "reset-still-given.json"
+    assert reset["hold_audio"] == "previous_result:turn_away_audio"
+    assert reset["bridge_hold_audio"] == "previous_result:bridge_audio"
+    assert steps["chain_last"]["task"]["arguments"]["video"] == "variable:segment_4"
+    # the narration picks up where segment 4 ends (frame 702) and runs on
+    # through the reset into the opening without a gap
+    slices = [
+        steps[n]["task"]["arguments"]
+        for n in ("turn_away_audio", "bridge_audio", "opening_audio")
+    ]
+    assert slices[0]["start_frame"] == 702
+    for before, after in zip(slices, slices[1:]):
+        assert after["start_frame"] == before["start_frame"] + before["num_frames"]

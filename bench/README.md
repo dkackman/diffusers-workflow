@@ -5,7 +5,7 @@ A second `dw.serve` on lem for benching long video takes, so the main server (th
 | | |
 |---|---|
 | Port | 8766 (`http://lem:8766`) |
-| Card | `cuda:1` (`BENCH_DEVICES` overrides); the main server runs on `cuda:0` only (systemd drop-in `~/.config/systemd/user/dw-serve.service.d/devices.conf`) |
+| Card | `cuda:1` (`BENCH_DEVICES` overrides). A bench run stops the main server first and starts it again after `bench_server.sh stop` (the launch steps in `records/narrated.md`, *Turn-away walk*): a long take needs the whole card |
 | Workspace | `/home/don/bench-workspace` |
 | Code | worktree `/home/don/dw-bench`, detached at `origin/<branch>`; the main checkout is never touched |
 | Token | `BENCH_TOKEN`, else `/home/don/.dw-bench-token` (mode 600) |

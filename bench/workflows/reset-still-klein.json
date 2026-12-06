@@ -1,0 +1,50 @@
+{
+    "id": "BenchResetStillKlein",
+    "description": "#1645 (#1853, #1862): the turn-away reset's default still, composed by turn-away-reset.json through its 'still_workflow' variable. FLUX 3 Klein image-edit (templates/flux3/image-edit) of 'reference' by 'location_prompt', rescaled to width x height. 'still' is declared so the reset can pass the same arguments to either still workflow; this one ignores it.",
+    "summary": "The reset still: a Klein edit of the reference, rescaled.",
+    "variables": {
+        "reference": "asset:bench/walker.png",
+        "location_prompt": "Keep this exact woman - her face, hair, clothing and build unchanged - and place her walking toward the camera, face clearly visible, on a quiet tree-lined street in late afternoon light, in a wide cinematic 16:9 frame.",
+        "still": null,
+        "seed": 1166,
+        "width": 960,
+        "height": 544
+    },
+    "seed": "variable:seed",
+    "steps": [
+        {
+            "name": "location_edit",
+            "release_models": true,
+            "release_pipeline": true,
+            "workflow": {
+                "path": "templates/flux3/image-edit",
+                "arguments": {
+                    "instruction": "variable:location_prompt",
+                    "image": "variable:reference",
+                    "seed": "variable:seed"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "intermediate",
+                "file_base_name": "location-edit"
+            }
+        },
+        {
+            "name": "location_still",
+            "task": {
+                "command": "resize_rescale",
+                "arguments": {
+                    "image": "previous_result:location_edit",
+                    "height": "variable:height",
+                    "width": "variable:width"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "final",
+                "file_base_name": "location-still"
+            }
+        }
+    ]
+}

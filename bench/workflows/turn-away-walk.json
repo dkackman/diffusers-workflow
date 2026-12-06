@@ -1,0 +1,211 @@
+{
+    "id": "BenchTurnAwayWalk",
+    "description": "#1645 stage 2 (#1862) bench: the narrated reset A/B for one #1824 chain-1 take (seed x anchor). Chain 1 is #1824's take at tier best; its segments 1-4 (frames 0-701, 29.25 s; 'segment_1'..'segment_4', output: references to the take's segment files) end where the reset starts, and segments 5-6 run A on to frame 1041. (1) The last frame of segment 4. (2) The narration ('narration', chain 1's own retimed wav) sliced by frame at 24 fps: the turn-away's 124 frames from 702, the bridge's 124 from 826, and the next chain's opening 192 from 950 (39.58 s). (3) The reset: turn-away-reset.json composed with the chain's last frame as 'image', 'still' (constitution-speaker.jpg, the picture chain 1 opened on, unedited: Q9) as the bridge's last_image via reset-still-given.json (no Klein), each render holding its narration slice, chain 1's park soundscape in both prompts, the bridge orbit-off, at chain 1's tier (1344x768, int8, 20 steps, no turbo, video_shift 12). Its result is the turn-away and bridge joined. (4) The next chain's opening: narrated-take.json, shot dialogue, stop_after 1, from the still itself (re-entry: Q9), on its narration slice. 'script' is '.': the slice starts mid-script and narration_lines folds every unmatched opening word of a full script into the first heard word, while a script with no words in it is no script (narration_retime.word_map), so the lines are Whisper's own text; narrated-take requires a non-empty script, which '.' is. (5) Assembly, concat_videos, trim 0, lufs: A = segments 1-6 (no reset), B = segments 1-4 cut straight to the opening (its narration skips the reset's 10.33 s), C = segments 1-4, the reset, the opening (the narration unbroken, 0 to 47.58 s). The opening is rendered once per job, so twice per seed (the plan's at-most-once-per-arm case). Bench only: no engine, template or plugin change. Defaults: the c07 seed-1166 take; the arms file names the other three.",
+    "variables": {
+        "segment_1": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-000.mp4",
+        "segment_2": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-001.mp4",
+        "segment_3": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-002.mp4",
+        "segment_4": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-003.mp4",
+        "segment_5": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-004.mp4",
+        "segment_6": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-005.mp4",
+        "narration": "asset:bench/constitution-narration-retimed.wav",
+        "still": "asset:bench/constitution-speaker.jpg",
+        "turn_prompt": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous handheld shot. The shot opens exactly on <Picture 1>: the woman walking and talking toward camera. She finishes her sentence, glances aside, and turns her head and shoulders fully away from the camera, walking on so that by the final seconds only the back of her head and shoulders are in frame and her face is not visible at all. The camera keeps pace behind her, steady, without orbiting around her.\n\noverall_soundscape: Quiet open-air park ambience under her voice: a soft steady breeze through the bare elm branches, the slow, even crunch of her shoes on the gravel, faint distant birdsong.\n\nnon_diegetic_music: none.",
+        "bridge_prompt": "How the reference pictures align with the target video - Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the 5.17-second mark of the target video.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous handheld shot. The video opens on <Picture 1>: the woman seen from behind, walking away from camera. The camera holds its distance and does not orbit around her; she turns back toward it, and through the second half her face comes into view and settles into exactly the pose, position, framing and lighting of <Picture 2> as the video ends.\n\noverall_soundscape: Quiet open-air park ambience under her voice: a soft steady breeze through the bare elm branches, the slow, even crunch of her shoes on the gravel, faint distant birdsong.\n\nnon_diegetic_music: none.",
+        "seed": 1166
+    },
+    "steps": [
+        {
+            "name": "chain_last",
+            "task": {
+                "command": "get_last_frame",
+                "arguments": {
+                    "video": "variable:segment_4"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "intermediate",
+                "file_base_name": "chain-last"
+            }
+        },
+        {
+            "name": "turn_away_audio",
+            "task": {
+                "command": "slice_audio",
+                "arguments": {
+                    "audio": "variable:narration",
+                    "start_frame": 702,
+                    "num_frames": 124,
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "audio/wav",
+                "subfolder": "intermediate",
+                "file_base_name": "turn-away-audio"
+            }
+        },
+        {
+            "name": "bridge_audio",
+            "task": {
+                "command": "slice_audio",
+                "arguments": {
+                    "audio": "variable:narration",
+                    "start_frame": 826,
+                    "num_frames": 124,
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "audio/wav",
+                "subfolder": "intermediate",
+                "file_base_name": "bridge-audio"
+            }
+        },
+        {
+            "name": "opening_audio",
+            "task": {
+                "command": "slice_audio",
+                "arguments": {
+                    "audio": "variable:narration",
+                    "start_frame": 950,
+                    "num_frames": 192,
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "audio/wav",
+                "subfolder": "intermediate",
+                "file_base_name": "opening-audio"
+            }
+        },
+        {
+            "name": "reset",
+            "release_models": true,
+            "release_pipeline": true,
+            "workflow": {
+                "path": "turn-away-reset.json",
+                "arguments": {
+                    "image": "previous_result:chain_last",
+                    "reference": "variable:still",
+                    "still": "variable:still",
+                    "still_workflow": "reset-still-given.json",
+                    "turn_prompt": "variable:turn_prompt",
+                    "bridge_prompt": "variable:bridge_prompt",
+                    "hold_audio": "previous_result:turn_away_audio",
+                    "bridge_hold_audio": "previous_result:bridge_audio",
+                    "width": 1344,
+                    "height": 768,
+                    "num_inference_steps": 20,
+                    "weights_dtype": "{int8}",
+                    "lora_model_name": null,
+                    "video_shift": 12.0,
+                    "seed": "variable:seed"
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "final",
+                "file_base_name": "reset"
+            }
+        },
+        {
+            "name": "opening",
+            "release_models": true,
+            "release_pipeline": true,
+            "workflow": {
+                "path": "narrated-take.json",
+                "arguments": {
+                    "image": "variable:still",
+                    "narration": "previous_result:opening_audio",
+                    "script": ".",
+                    "shot": "dialogue",
+                    "stop_after": 1,
+                    "seed": "variable:seed"
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "final",
+                "file_base_name": "opening"
+            }
+        },
+        {
+            "name": "arm_a",
+            "task": {
+                "command": "concat_videos",
+                "arguments": {
+                    "videos": [
+                        "variable:segment_1",
+                        "variable:segment_2",
+                        "variable:segment_3",
+                        "variable:segment_4",
+                        "variable:segment_5",
+                        "variable:segment_6"
+                    ],
+                    "trim_frames": 0,
+                    "match_levels": "lufs",
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "final",
+                "file_base_name": "arm-a-no-reset"
+            }
+        },
+        {
+            "name": "arm_b",
+            "task": {
+                "command": "concat_videos",
+                "arguments": {
+                    "videos": [
+                        "variable:segment_1",
+                        "variable:segment_2",
+                        "variable:segment_3",
+                        "variable:segment_4",
+                        "previous_result:opening"
+                    ],
+                    "trim_frames": 0,
+                    "match_levels": "lufs",
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "final",
+                "file_base_name": "arm-b-hard-cut"
+            }
+        },
+        {
+            "name": "arm_c",
+            "task": {
+                "command": "concat_videos",
+                "arguments": {
+                    "videos": [
+                        "variable:segment_1",
+                        "variable:segment_2",
+                        "variable:segment_3",
+                        "variable:segment_4",
+                        "previous_result:reset",
+                        "previous_result:opening"
+                    ],
+                    "trim_frames": 0,
+                    "match_levels": "lufs",
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "final",
+                "file_base_name": "arm-c-turn-away"
+            }
+        }
+    ]
+}

@@ -499,9 +499,44 @@ def test_submit_publishes_composed_bench_workflows_first():
     finally:
         driver.http = orig
     puts = [c for c in calls if c[0] == "PUT"]
-    assert [c[1] for c in puts] == ["/api/workflows/turn-away-reset.json"]
+    # the reset names its still by `variable:still_workflow`, read off the
+    # variable's default (#1862), and a sub-workflow goes before its parent
+    assert [c[1] for c in puts] == [
+        "/api/workflows/reset-still-klein.json",
+        "/api/workflows/turn-away-reset.json",
+    ]
     assert puts[0][2]["workflow"]["steps"]
     assert puts[0][3] == {"workspace": "ws"}
-    assert calls.index(puts[0]) < next(
+    assert calls.index(puts[-1]) < next(
         i for i, c in enumerate(calls) if c[1] == "/api/jobs"
     )
+
+
+def test_composed_bench_workflows_follow_variable_paths_and_json_arguments():
+    """The walk passes `still_workflow: reset-still-given.json` down to the
+    reset, whose still step's path is `variable:still_workflow`: both still
+    workflows, the reset and narrated-take must reach the server (#1862)."""
+    import json
+
+    walk = json.loads((driver.HERE / "workflows" / "turn-away-walk.json").read_text())
+    names = [n for n, _ in driver._composed_bench_workflows(walk).values()]
+    assert set(names) == {
+        "reset-still-klein.json",
+        "reset-still-given.json",
+        "turn-away-reset.json",
+        "narrated-take.json",
+    }
+    assert names.index("reset-still-klein.json") < names.index("turn-away-reset.json")
+    assert "turn-away-walk.json" not in names
+
+
+def test_composed_bench_workflows_skip_catalog_and_unknown_names():
+    workflow = {
+        "variables": {"w": "templates/flux3/image-edit"},
+        "steps": [
+            {"workflow": {"path": "variable:w"}},
+            {"workflow": {"path": "variable:missing"}},
+            {"workflow": {"path": "x.json", "arguments": {"a": "nope.json"}}},
+        ],
+    }
+    assert driver._composed_bench_workflows(workflow) == {}
