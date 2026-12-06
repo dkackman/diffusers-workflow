@@ -30,6 +30,7 @@ from . import text_takes  # noqa: F401 - registers split_takes
 from . import narration_check  # noqa: F401 - registers check_narration
 from . import narration_retime  # noqa: F401 - registers retime_narration, narration_lines
 from . import chain_repair  # noqa: F401 - registers chain_repair_cut
+from . import composite_masked  # noqa: F401 - registers composite_masked
 
 # The handlers by family, split out of this module when it outgrew the size
 # ceiling (#790). Each registers its commands on import, so these lines are
