@@ -8,7 +8,7 @@
         },
         "seed": 1166,
         "workflow_id_suffix": "-ta-orbit-off-s1166",
-        "note": "#1853 / #1645 stage 1: one reset from the ~30 s s3-dialogue-walk guide chain at seed 1166 (counters.md ctl-guide-s3-s1166); bridge move orbit-off (the workflow's default bridge_prompt)"
+        "note": "#1853 / #1645 stage 1: one reset from the ~26 s s3-dialogue-walk guide chain at seed 1166 (counters.md ctl-guide-s3-s1166); bridge move orbit-off (the workflow's default bridge_prompt)"
     },
     {
         "name": "turn-away-orbit-off-s2",
@@ -19,7 +19,7 @@
         },
         "seed": 2,
         "workflow_id_suffix": "-ta-orbit-off-s2",
-        "note": "#1853 / #1645 stage 1: one reset from the ~30 s s3-dialogue-walk guide chain at seed 2 (counters.md ctl-guide-s3-s2); bridge move orbit-off (the workflow's default bridge_prompt)"
+        "note": "#1853 / #1645 stage 1: one reset from the ~26 s s3-dialogue-walk guide chain at seed 2 (counters.md ctl-guide-s3-s2); bridge move orbit-off (the workflow's default bridge_prompt)"
     },
     {
         "name": "turn-away-pan-to-landmark-s1166",
@@ -31,7 +31,7 @@
         },
         "seed": 1166,
         "workflow_id_suffix": "-ta-pan-to-landmark-s1166",
-        "note": "#1853 / #1645 stage 1: one reset from the ~30 s s3-dialogue-walk guide chain at seed 1166 (counters.md ctl-guide-s3-s1166); bridge move pan-to-landmark"
+        "note": "#1853 / #1645 stage 1: one reset from the ~26 s s3-dialogue-walk guide chain at seed 1166 (counters.md ctl-guide-s3-s1166); bridge move pan-to-landmark"
     },
     {
         "name": "turn-away-pan-to-landmark-s2",
@@ -43,6 +43,6 @@
         },
         "seed": 2,
         "workflow_id_suffix": "-ta-pan-to-landmark-s2",
-        "note": "#1853 / #1645 stage 1: one reset from the ~30 s s3-dialogue-walk guide chain at seed 2 (counters.md ctl-guide-s3-s2); bridge move pan-to-landmark"
+        "note": "#1853 / #1645 stage 1: one reset from the ~26 s s3-dialogue-walk guide chain at seed 2 (counters.md ctl-guide-s3-s2); bridge move pan-to-landmark"
     }
 ]

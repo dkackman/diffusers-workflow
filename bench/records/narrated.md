@@ -1582,7 +1582,8 @@ clips are in Don's `~/Desktop/narrated-anchor-v2/`.
 Four turn-away resets (`bench/workflows/turn-away-probe.json`, which runs
 `turn-away-reset.json` from the last frame of an existing ~26 s
 s3-dialogue-walk guide chain, counters.md `ctl-guide-s3-s1166`, job
-20261104-084517-6db94fb9, and `ctl-guide-s3-s2`), arms in
+20261104-084517-6db94fb9, and `ctl-guide-s3-s2`, job
+20261104-090907-773b20e5), arms in
 `bench/arms/turn-away-probe.json`: seeds 1166 and 2 × bridge move orbit-off
 (the default `bridge_prompt`) and pan-to-landmark. `level` off, no
 `hold_audio`. 960x544, 124 frames per clip, 5 steps, int4 + the 4-step turbo
@@ -1599,8 +1600,13 @@ LoRA.
   At each seed, the two arms' turn-away clips are byte-identical. That's
   deterministic: the arms differ only in `bridge_prompt`, and the step cache
   was not hit.
-- The step `reset` saves a one-frame `...-reset.1-0.0.mp4` (the bridge's last
-  frame). It's harmless.
+- The plan's third output, the bridge's last frame, did not ship as a still
+  when the probe composes the reset. `turn-away-reset.json` declares it as a
+  PNG at `final/bridge-last`, but in the composed run the step `reset` saves
+  only a one-frame `...-reset.1-0.0.mp4` under the composed step's name: there
+  is no `bridge-last` file and no `bridge_last` manifest entry, and each of the
+  four manifests warns that `bridge_last` is a one-frame video. It doesn't
+  touch the S1 gate, but S2 chains from that frame (see *For S2*).
 
 | arm | job | seed | move | (a) faces found, last 10 turn-away frames (YuNet) | (b) bridge held frames / mean motion (turn-away's own) | (c) bridge-last SFace vs walker.png | (d) Don's eye |
 |---|---|---|---|---|---|---|---|
@@ -1615,7 +1621,11 @@ LoRA.
   (3.83 s) in every arm.
 - **(b):** `analyze_held_frames` through the bench server's assess route.
   Mean motion is the mean absolute frame-to-frame difference of
-  240x136 gray frames.
+  240x136 gray frames. The plan asked for mean motion against the #1094
+  bridges. That baseline was not measured: no #1094 bridge motion figure on
+  this measure is in the tree, and the arms were not re-run for one. The
+  turn-away clip's own mean motion (in brackets) stands in for it, as a
+  same-run, same-seed reference for "does the bridge move".
 - **(c):** SFace cosine between the mean feature of the bridge's last 10
   frames and `walker.png`; OpenCV's same-person threshold is 0.363. For
   scale: the guide chain's first frame is 0.429 and its last frame 0.242
@@ -1658,3 +1668,6 @@ don't freeze): pass on Don's eye.**
   0.7 against no anchor (#1814 ruling).
 - Measure re-entry identity on the next chain's opening, not only the
   bridge's last frames.
+- Take the bridge's last frame from the `bridge` clip (`get_last_frame` on
+  it), or give the composed step a still output: the PNG declared in
+  `turn-away-reset.json` does not reach `final/` when it is composed.
