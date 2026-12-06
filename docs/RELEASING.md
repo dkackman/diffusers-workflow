@@ -51,6 +51,14 @@ A PyPI install gets released `diffusers`, which may lag the newest pipelines; in
 
 GitHub generates notes from commits at tag time. The sections below are the hand-written notes: the newest is drafted at release prep and pasted into the GitHub release body once the tag has published (`gh release edit v<version> --notes-file ...`). Items a branch's author wants the next note to name go in a new section at the top.
 
+### Next
+
+- `composite_masked` puts an inpainter's output back into its source through
+  the mask (feathered, `feather` default 8): outside the mask the result is
+  the source's own bytes, at the source's size. `templates/inpaint`,
+  `templates/segment-and-inpaint` and `models/z-image-inpaint` end with it;
+  their raw inpaint moves to `intermediate` (#1856, #1859).
+
 ### 0.23.1
 
 <!-- Drafted at release prep (2026-11-28). Paste into the GitHub release body once the tag has published: gh release edit v0.23.1 --notes-file ... -->

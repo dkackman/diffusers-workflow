@@ -975,9 +975,13 @@ prompt.
 - **Put something new inside a mask** → a prompted inpainter,
   `models/z-image-inpaint` or `templates/inpaint.json`. The prompt names what
   to paint. Do not use one to erase: given a prompt for "empty background" it
-  paints a new object or a patch that does not match.
+  paints a new object or a patch that does not match. Each ends with a
+  `composite_masked` step, so outside the mask the result is the source's own
+  pixels at the source's size; the inpainter's raw output is saved under
+  `intermediate`.
 
-`docs/TASKS.md` *Object Removal* has the task's arguments and its mask rules.
+`docs/TASKS.md` *Object Removal* and *Composite into a Mask* have the tasks'
+arguments and their mask rules.
 
 ### A spoken scene breaking into a song
 

@@ -3374,13 +3374,13 @@ A validate's `downloads_required` lists `IDEA-Research/grounding-dino-base` and 
 | `threshold` | No | Detection confidence threshold (default: 0.3) |
 | `invert` | No | Invert the output mask (default: false) |
 
-Returns a grayscale PIL Image (mode "L"): white (255) for detected objects, black (0) for background. Of SAM2's three proposals per detected box, segment keeps the one SAM2 rates best, usually the whole object. To erase what it found, pass the mask to [`remove_object`](#object-removal), which chains with no `invert`. To paint something new in its place, pass it to a prompted inpainter such as FluxFillPipeline.
+Returns a grayscale PIL Image (mode "L"): white (255) for detected objects, black (0) for background. Of SAM2's three proposals per detected box, segment keeps the one SAM2 rates best, usually the whole object. To erase what it found, pass the mask to [`remove_object`](#object-removal), which chains with no `invert`. To paint something new in its place, pass it to a prompted inpainter such as FluxFillPipeline, then [`composite_masked`](#composite-into-a-mask) to keep everything outside the mask as the source's own pixels, at the source's size.
 
 **Examples:**
 
 - [segment.json](../workflows/templates/segment.json) — Segment an object from an image
 - [segment-and-remove.json](../workflows/templates/segment-and-remove.json) — Segment, then erase the object with `remove_object` (no prompt)
-- [segment-and-inpaint.json](../workflows/templates/segment-and-inpaint.json) — Segment, then repaint the masked region with a prompt
+- [segment-and-inpaint.json](../workflows/templates/segment-and-inpaint.json) — Segment, repaint the masked region with a prompt, then `composite_masked` the result back into the source
 
 ### track_people
 
@@ -3495,6 +3495,39 @@ Erase what a mask covers and fill the hole from the surrounding texture, with no
 
 - [remove-object.json](../workflows/templates/remove-object.json) — Erase what a supplied mask covers
 - [segment-and-remove.json](../workflows/templates/segment-and-remove.json) — Find an object by name, then erase it
+
+## Composite into a Mask
+
+Put a prompted inpainter's output back into its source through the mask. An inpainter (FluxFillPipeline, ZImageInpaintPipeline) re-encodes the whole frame: the pixels outside the mask come back close to the source but not equal to it, and at the pipeline's own size. `composite_masked` takes the masked region from the generated image and everything else from the source. It runs no model.
+
+```json
+{
+    "name": "composite",
+    "task": {
+        "command": "composite_masked",
+        "arguments": {
+            "image": "previous_result:load_image",
+            "generated": "previous_result:inpaint",
+            "mask": "previous_result:segment"
+        }
+    },
+    "result": { "content_type": "image/png", "subfolder": "final" }
+}
+```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `image` | Yes | The source image, the one the inpainter was given |
+| `generated` | Yes | The inpainter's output: an earlier step's image, or an `asset:`/`output:` reference. Resized (Lanczos) to the source's size |
+| `mask` | Yes | White where the generated image is kept, black where the source is |
+| `feather` | No | Pixels of blend outside the grown mask, a whole number 0 or above (default: 8); 0 is a hard edge |
+| `dilate` | No | Pixels to grow the mask by before the feather, a whole number 0 or above (default: 0) |
+
+**The mask** is read as [`remove_object`](#object-removal) reads it: grayscale, binarized at 128, resized (nearest) to the source, so a [`segment`](#object-segmentation) mask chains with no `invert`. An all-black mask gives the source back unchanged, with a warning in the job's events.
+
+**The output** is RGB at the source's size. The generated image's weight is 1 inside the grown mask and falls linearly to 0 across `feather` pixels outside it; every pixel further out is the source's own bytes. A negative or fractional `feather` or `dilate` is refused at validation.
+
+**Examples:** `inpaint.json`, `segment-and-inpaint.json` and `models/z-image-inpaint.json` end with this step, the inpainter's raw output saved under `intermediate` and the composite under `final`.
 
 ## Image Captioning
 
