@@ -1577,18 +1577,84 @@ by far more than the repeat spread, with `face_drop` no worse and identity
 held. The open question for Don's eye is the extra loss of saturation. The
 clips are in Don's `~/Desktop/narrated-anchor-v2/`.
 
-## Turn-away probe (#1645 stage 1, #1853)
+## Turn-away probe (#1645 stage 1, #1853), 2026-12-05
 
 Four turn-away resets (`bench/workflows/turn-away-probe.json`, which runs
-`turn-away-reset.json` from the last frame of an existing ~30 s
-s3-dialogue-walk guide chain), arms in `bench/arms/turn-away-probe.json`:
-seeds 1166 and 2 × bridge move orbit-off (the default `bridge_prompt`) and
-pan-to-landmark. `level` off, no `hold_audio`. Pending: Don starts the lem
-run; this table is filled in from it.
+`turn-away-reset.json` from the last frame of an existing ~26 s
+s3-dialogue-walk guide chain, counters.md `ctl-guide-s3-s1166`, job
+20261104-084517-6db94fb9, and `ctl-guide-s3-s2`), arms in
+`bench/arms/turn-away-probe.json`: seeds 1166 and 2 × bridge move orbit-off
+(the default `bridge_prompt`) and pan-to-landmark. `level` off, no
+`hold_audio`. 960x544, 124 frames per clip, 5 steps, int4 + the 4-step turbo
+LoRA.
 
-| arm | job | seed | move | (a) no face, last 10 turn-away frames (YuNet) | (b) held frames / mean motion vs #1094 bridges | (c) bridge-last face_drift vs walker.png | (d) Don's eye |
+**How it ran:**
+- lem bench server, `cuda:0`, ~8 min per arm.
+- The first attempt failed in every arm. First, the probe's sub-workflow
+  didn't resolve (#1855, fixed in the driver). Second, the `bridge` step ran
+  out of CUDA memory, because the Klein pipeline stayed whole on the card
+  (fixed by `release_pipeline` on `location_edit`, `10684cc4`). The rows are
+  the second run.
+- Every manifest has the requested seed, and no step is `reused` or elided.
+  At each seed, the two arms' turn-away clips are byte-identical. That's
+  deterministic: the arms differ only in `bridge_prompt`, and the step cache
+  was not hit.
+- The step `reset` saves a one-frame `...-reset.1-0.0.mp4` (the bridge's last
+  frame). It's harmless.
+
+| arm | job | seed | move | (a) faces found, last 10 turn-away frames (YuNet) | (b) bridge held frames / mean motion (turn-away's own) | (c) bridge-last SFace vs walker.png | (d) Don's eye |
 |---|---|---|---|---|---|---|---|
-| turn-away-orbit-off-s1166 | - | 1166 | orbit-off | - | - | - | - |
-| turn-away-orbit-off-s2 | - | 2 | orbit-off | - | - | - | - |
-| turn-away-pan-to-landmark-s1166 | - | 1166 | pan-to-landmark | - | - | - | - |
-| turn-away-pan-to-landmark-s2 | - | 2 | pan-to-landmark | - | - | - | - |
+| turn-away-orbit-off-s1166 | `aa3f6ac37948` | 1166 | orbit-off | 5/10 | 0 of 124 / 4.85 (7.99) | 0.320 | turns away, comes back to her |
+| turn-away-orbit-off-s2 | `acf6854858ad` | 2 | orbit-off | 4/10 | 2 of 124 / 5.30 (8.99) | 0.258 | turns away, comes back to her |
+| turn-away-pan-to-landmark-s1166 | `11a1225b01b6` | 1166 | pan-to-landmark | 5/10 | 4 of 124 / 10.16 (7.99) | 0.231 | turns away, comes back to her |
+| turn-away-pan-to-landmark-s2 | `b2a08ed28a2a` | 2 | pan-to-landmark | 4/10 | 4 of 124 / 14.62 (8.99) | 0.327 | turns away, comes back to her |
+
+**Where the columns come from:**
+- **(a):** YuNet (`face_detection_yunet_2023mar`, score 0.6) on each of the
+  turn-away's last 10 frames. The first frame with no face is frame 92
+  (3.83 s) in every arm.
+- **(b):** `analyze_held_frames` through the bench server's assess route.
+  Mean motion is the mean absolute frame-to-frame difference of
+  240x136 gray frames.
+- **(c):** SFace cosine between the mean feature of the bridge's last 10
+  frames and `walker.png`; OpenCV's same-person threshold is 0.363. For
+  scale: the guide chain's first frame is 0.429 and its last frame 0.242
+  against `walker.png`, and the Klein location stills are 0.638 (s1166)
+  and 0.579 (s2).
+- **(d):** Don's eye on the turn-away and bridge clips, 2026-12-05.
+
+**Gate (S2 is eligible if one move turns away on both seeds and its bridges
+don't freeze): pass on Don's eye.**
+- Every arm turns away and comes back to her. No bridge freezes: at most 4
+  held frames of 124, and the pan bridges move more than the turn-away itself.
+- (a) doesn't meet the plan's "no face in the last 10 frames": YuNet still
+  finds a face in 4-5 of them. The face leaves the frame from 3.83 s, but the
+  turned-away profile or the back of the head is still picked up on some
+  frames. The eye overrides the measure.
+
+**What Don saw, and why (2026-12-05):**
+- **The turn-away clip is crunchy and distorted in every arm.** This is
+  carried in, not caused by the probe. The chain's last frame, which the
+  turn-away starts from, is already crunchy: it carries the
+  face-sharpening creep `face_creep` measures on long chains (the anchor v2
+  narrated record above). Five turbo steps don't clean it up. The bridge
+  opens with the same crunch.
+- **The bridge's far end is a different scene and a different quality.** The
+  default `location_prompt` asks Klein to put her "on a quiet tree-lined
+  street in late afternoon light". The walk is on a stone street, so the
+  bridge lands somewhere else, in other light. A clean still is the point of
+  the reset, but a still from another place reads as a scene change, not a
+  hidden cut.
+- **Identity drops across the bridge.** The Klein still holds her
+  (0.58-0.64 against `walker.png`), but the bridge's last 10 frames come in
+  at 0.23-0.33, under the same-person threshold and level with the drifted
+  chain end (0.242). The re-entry doesn't land on the still's face.
+
+**For S2 (Don, 2026-12-05):**
+- Draw the reset still from the same scene: the chain's own clean first
+  frame or the scene keyframe, with the same street and light, edited only
+  so that she faces camera. Don't place her in a new location.
+- Run each reset after a chain of 30 s or less, with `anchor_mode: contrast`
+  0.7 against no anchor (#1814 ruling).
+- Measure re-entry identity on the next chain's opening, not only the
+  bridge's last frames.
