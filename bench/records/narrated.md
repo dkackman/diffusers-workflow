@@ -1839,3 +1839,113 @@ contrast 0.7 anchor, and lip sync breaks in every arm.
 - The opening's sync, with the same opening on more seeds, against the
   #1824 takes' first segment (a full script, not `"."`).
 - Only the contrast 0.7 anchor kept the scene. Whether S3 runs na at all.
+
+
+## Turn-away opening sync (#1645 stage 3, #1866)
+
+_Built by claude-opus-5-5 (anthropic), plan v8 S3. The run and its measures
+are still to come; this section holds the setup until then._
+
+**Launch (Don runs it; no session does).** The opening runs at tier best and
+needs the whole 24 GB card, so:
+1. `systemctl --user stop dw-serve`
+2. Start the bench server with `BENCH_DEVICES=cuda:1` named explicitly, and run
+   `bench/arms/turn-away-opening.json` (eight arms, one job each).
+3. `bench_server.sh stop`
+4. `systemctl --user start dw-serve`
+
+Lem estimate ~2.5 h (eight openings at ~19 min each). Stop at 3.5 h and bring
+it back.
+
+**Keep the s1166 and s2 run directories on lem**
+(`BenchTurnAwayOpening-s1166-*`, `BenchTurnAwayOpening-s2-*`). Stage 4 cites
+the winning mode's openings with `output:` and renders none itself.
+
+**What each job does.** `turn-away-opening.json` renders only the opening the
+v8 walk lands on:
+- It slices the narration (`bench/constitution-narration-retimed.wav`) by
+  frame at 24 fps, 702+192 (29.25-37.25 s), where #1824 chain 1's segment 4
+  ends. The narration is silent at 29.06-29.48 s, so the slice starts between
+  words.
+- The opening is `narrated-take.json` at tier best (1344x768, int8, 20 steps,
+  no turbo), `shot: dialogue`, `stop_after: 1`. Its `image` is the speaker
+  still (`asset:bench/constitution-speaker.jpg`), unedited.
+- `script` is the mode under test.
+
+| Arm | Seed | Script mode |
+|---|---|---|
+| opening-s1166-dot | 1166 | `"."` |
+| opening-s1166-cut | 1166 | cut script |
+| opening-s2-dot | 2 | `"."` |
+| opening-s2-cut | 2 | cut script |
+| opening-s7-dot | 7 | `"."` |
+| opening-s7-cut | 7 | cut script |
+| opening-s1645-dot | 1645 | `"."` |
+| opening-s1645-cut | 1645 | cut script |
+
+Seeds 7 and 1645 are the build's two new seeds.
+
+**The cut script, verbatim:**
+
+> Congress shall make no law respecting an establishment of religion, or prohibiting the free exercise
+
+It runs from the slice's first whole word to its last. Its word times come
+from Whisper (`openai/whisper-base`, `timestamps: "word"`, levelled as
+`check_script` levels a take). It was run on S2's arm A s1166-c07 audio,
+which holds the narration at 0 ms (`### Measures`, *Turn-away walk*):
+
+| Word | Start (s) | End (s) |
+|---|---|---|
+| (before the slice) "Amendment 1," | 27.96 | 29.06 |
+| **Congress** (first whole word) | 29.46 | 29.88 |
+| … | | |
+| **exercise** (last whole word) | 36.60 | 37.14 |
+| (after the slice) "thereof," | 37.26 | 38.12 |
+
+"thereof" starts 10 ms after the slice ends, so it is cut. The punctuation
+is the source script's (`narrated-take.json`'s `script`). The words agree with the
+retime's line split for segments 5 and 6 of the 192/170-frame chain, as
+`bench/workflows/seam-restore-control.json` holds it ("... or prohibiting
+the" / "free exercise thereof; ...").
+
+### Provenance
+
+_To fill from the run:_ each arm's job id, seed and script mode; each
+manifest's realized `image` (the speaker still), its narration slice
+(702+192), and an empty `elided_steps` (no reused steps); the card
+`cuda:1`; and that `dw-serve` was stopped.
+
+| Arm | Job | Seed | Script | Card | `dw-serve` stopped | Run directory |
+|---|---|---|---|---|---|---|
+
+### Measures (per opening)
+
+_To fill:_ the measures are taken on the Mac from each run's `final/` opening,
+with the same tools as *Turn-away walk*.
+- Whisper's line beside the cut script.
+- The opening's audio against its slice (lag, r).
+- SFace against `constitution-speaker.jpg`, for the first 1 s and the mean.
+
+| Arm | Whisper's line | Audio vs slice (lag, r) | SFace first 1 s | SFace mean |
+|---|---|---|---|---|
+
+**Reference row (no GPU).** This row covers the #1824 c07 takes over the same
+span (29.25-37.25 s, full script): `BenchNarratedTake-av2n-c07/20261130-003648-afb691a3`
+(s1166, job `64adc10af2ef`) and `BenchNarratedTake-av2n-c07/20261130-110506-964c9d5a`
+(s2, job `bcc692b43053`). Measure it from segments 5-6 as placed in S2's arm A.
+
+The 8 openings go on Don's desktop as `~/Desktop/s3-opening-sync/opening-s<seed>-<dot|cut>.mp4`.
+
+### Gate (Q14): Don's eye
+
+Don marks sync as held or lost for each opening. A script mode wins only if
+it holds sync on at least 3 of the 4 seeds. Stage 4 uses the mode that holds
+on more seeds. With no winner, stage 4 doesn't build and #1645 goes back to
+Don.
+
+| Seed | `"."` | cut script |
+|---|---|---|
+| 1166 | | |
+| 2 | | |
+| 7 | | |
+| 1645 | | |

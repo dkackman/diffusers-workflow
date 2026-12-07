@@ -499,3 +499,70 @@ def test_the_walk_assembles_three_arms_from_one_chain():
     assert slices[0]["start_frame"] == 702
     for before, after in zip(slices, slices[1:]):
         assert after["start_frame"] == before["start_frame"] + before["num_frames"]
+
+
+OPENING = BENCH / "workflows" / "turn-away-opening.json"
+OPENING_ARMS = BENCH / "arms" / "turn-away-opening.json"
+# the 702 slice's own words, its first whole word to its last (#1866)
+CUT_SCRIPT = (
+    "Congress shall make no law respecting an establishment of religion, "
+    "or prohibiting the free exercise"
+)
+
+
+def test_the_opening_probe_and_its_arms_validate(monkeypatch, tmp_path):
+    """#1645 stage 3 (#1866): the opening alone, on its own and with each
+    arm's arguments, on the 24 GB bench card."""
+    from dw.workflow import Workflow
+
+    _bench_validation(monkeypatch)
+    definition = json.loads(OPENING.read_text(encoding="utf-8"))
+    assert Workflow(definition, str(tmp_path), str(OPENING)).validation_errors({}) == []
+    for arm in driver.load_arms(OPENING_ARMS):
+        assert arm.workflow == OPENING.name
+        errors = Workflow(definition, str(tmp_path), str(OPENING)).validation_errors(
+            dict(arm.arguments)
+        )
+        assert errors == [], (arm.name, errors)
+
+
+def test_the_opening_runs_at_tier_best_on_the_702_slice():
+    definition = json.loads(OPENING.read_text(encoding="utf-8"))
+    steps = {s["name"]: s for s in definition["steps"]}
+    assert steps["opening_audio"]["task"]["command"] == "slice_audio"
+    assert steps["opening_audio"]["task"]["arguments"] == {
+        "audio": "variable:narration",
+        "start_frame": 702,
+        "num_frames": 192,
+        "fps": 24,
+    }
+    opening = steps["opening"]["workflow"]
+    assert opening["path"] == "narrated-take.json"
+    args = opening["arguments"]
+    assert args["narration"] == "previous_result:opening_audio"
+    assert args["image"] == "variable:still"
+    assert definition["variables"]["still"] == "asset:bench/constitution-speaker.jpg"
+    assert (args["tier"], args["shot"], args["stop_after"]) == ("best", "dialogue", 1)
+    assert args["script"] == "variable:script"
+    assert "lora_model_name" not in args
+    # tier best is 1344x768, int8, 20 steps, and narrated-take has no turbo
+    take = json.loads((BENCH / "workflows" / "narrated-take.json").read_text())
+    best = take["presets"]["tier"]["best"]
+    assert (best["width"], best["height"], best["num_inference_steps"]) == (
+        1344,
+        768,
+        20,
+    )
+    assert best["weights_dtype"] == "{int8}"
+    assert take["variables"]["lora_model_name"] is None
+
+
+def test_the_opening_arms_are_four_seeds_by_two_scripts():
+    arms = driver.load_arms(OPENING_ARMS)
+    assert len(arms) == 8
+    seeds = {a.seed for a in arms}
+    assert len(seeds) == 4 and {1166, 2} <= seeds
+    for seed in seeds:
+        scripts = sorted(a.arguments["script"] for a in arms if a.seed == seed)
+        assert scripts == sorted([".", CUT_SCRIPT]), seed
+    assert len({a.workflow_id_suffix for a in arms}) == 8
