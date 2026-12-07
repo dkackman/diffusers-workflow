@@ -1717,39 +1717,66 @@ here is against `constitution-speaker.jpg`.
 
 ### Provenance
 
-| Arm | Job | Seed | Anchor | #1824 chain 1 job | Card | `dw-serve` stopped |
-|---|---|---|---|---|---|---|
-| walk-s1166-c07 | | 1166 | contrast 0.7 | `64adc10af2ef` | `cuda:1` | |
-| walk-s1166-na | | 1166 | none | `400186539638` | `cuda:1` | |
-| walk-s2-c07 | | 2 | contrast 0.7 | `bcc692b43053` | `cuda:1` | |
-| walk-s2-na | | 2 | none | `a5065e6fc09c` | `cuda:1` | |
+Run 2026-12-06 20:26-23:09 UTC on the lem bench server (port 8766, `cuda:1`)
+at `5614515e`, with `bench/driver.py run --measure --timeout 14400`. `dw-serve`
+was stopped at launch and started again by a watcher when the driver exited.
 
-For each job, the manifest shows the requested seed, the still, and no reused
-steps. For each #1824 job, its `image` is the speaker still.
+| Arm | Job | Seed | Anchor | #1824 chain 1 job | Card | `dw-serve` stopped | Run directory |
+|---|---|---|---|---|---|---|---|
+| walk-s1166-c07 | `725d5485f396` | 1166 | contrast 0.7 | `64adc10af2ef` | `cuda:1` | yes | `BenchTurnAwayWalk-s1166-c07/20261206-202611-6c5f0d6e` |
+| walk-s1166-na | `b2611b7a4f3b` | 1166 | none | `400186539638` | `cuda:1` | yes | `BenchTurnAwayWalk-s1166-na/20261206-211200-1cb2db0c` |
+| walk-s2-c07 | `c48c7e7a9f14` | 2 | contrast 0.7 | `bcc692b43053` | `cuda:1` | yes | `BenchTurnAwayWalk-s2-c07/20261206-215108-9d640f03` |
+| walk-s2-na | `a16e70504496` | 2 | none | `a5065e6fc09c` | `cuda:1` | yes | `BenchTurnAwayWalk-s2-na/20261206-223002-148bc0b1` |
+
+Each manifest's `arguments.seed` is the requested seed, its `elided_steps` is
+empty (no reused steps), and its realized `still` is
+`asset:bench/constitution-speaker.jpg`. Each #1824 run directory
+(`BenchNarratedTake-av2n-{c07,na}/…`) holds `segment-000`-`005`, and its
+manifest `image` is the speaker still. The `na` seed-2 directory is the
+original take: the na-r2 reruns live in `BenchNarratedTake-av2n-na-r2/`.
+
+**The opening is the same clip in both anchors of a seed.** Its video MD5 is
+identical across c07 and na at each seed (it renders from the still on the
+seed, and chain 1 does not reach it). So an opening fault is a per-seed fault,
+seen twice.
 
 ### Measures (per arm; against the still)
 
+Measured on the Mac from the run's `final/` files. YuNet's largest face,
+SFace cosine to `constitution-speaker.jpg` (same person at >= 0.363),
+Laplacian variance of the face crop for sharpness (`cut_windows.py`'s measure).
+The scene row is the grey 64x36 thumbnail MAE (0-255) with the face region
+blanked. The audio rows cross-correlate 10 ms RMS envelopes.
+
 | Measure | s1166-c07 | s1166-na | s2-c07 | s2-na |
 |---|---|---|---|---|
-| Crunch: chain 1 `face_creep` (last 1 s / first 1 s, segments 1-4) | | | | |
-| Crunch: turn-away first 1 s vs chain 1 last 1 s | | | | |
-| Turn-away: first frame with no face (YuNet) | | | | |
-| Bridge: held frames out of 124 | | | | |
-| Bridge: mean motion | | | | |
-| Landing: bridge last 10 frames SFace | | | | |
-| Landing: seam jump/look, bridge to opening | | | | |
-| Re-entry: opening first 1 s SFace (passes by construction) | | | | |
-| Re-entry: opening segment mean SFace | | | | |
-| Re-entry: chain 1 first 1 s / A segments 5-6 at the same point | | | | |
-| Seams: B jump/look at each join | | | | |
-| Seams: C jump/look at each join | | | | |
-| Colour: saturation per piece | | | | |
-| Level: step at every join (warning threshold 3 dB) | | | | |
-| C audio length vs 47.58 s (within 0.1 s) | | | | |
-| Wall minutes | | | | |
+| Crunch: chain 1 face sharpness, last 1 s / first 1 s (segments 1-4) | 0.73 | 1.22 | 0.34 | 0.55 |
+| Crunch: turn-away first 1 s / chain 1 last 1 s sharpness | 0.78 | 1.09 | 0.88 | 0.96 |
+| Chain 1 SFace: first 1 s → last 1 s | 0.911 → 0.845 | 0.911 → 0.832 | 0.941 → 0.850 | 0.941 → 0.814 |
+| Turn-away: first frame with no face (of 124) | 63 | 57 | 81 | 72 |
+| Turn-away: frames with no face | 43 | 48 | 43 | 40 |
+| Bridge: frames with no face (of 124) | 37 | 39 | 20 | 18 |
+| Bridge: held frames, eps 1.0 (`held_frames.py`) | 2 | 0 | 1 (**hard cut at frame 96**) | 2 |
+| Landing: bridge last 10 frames SFace | 0.938 | 0.943 | 0.951 | 0.937 |
+| Scene: chain 1 last frame vs still | 19.8 | 22.3 | 40.1 | 43.3 |
+| Scene: bridge last frame vs still | 2.4 | 2.2 | 2.2 | 2.0 |
+| Re-entry: opening first 1 s SFace | 0.921 | 0.921 | 0.937 | 0.937 |
+| Re-entry: opening mean SFace | 0.923 | 0.923 | 0.933 | 0.933 |
+| Re-entry: A at the same point (39.58 s on) SFace | 0.766 | 0.760 | 0.780 | 0.706 |
+| Seams: C jump mean/max (driver) | 0.42/0.99 | 0.46/1.16 | 0.52/1.03 | 0.61/1.28 |
+| Seams: C look mean/max (driver) | 0.66/0.91 | 0.67/1.21 | 0.88/1.71 | 1.08/1.39 |
+| Level: C step max at a join (warn 3 dB) | 1.18 dB | 1.18 dB | 1.18 dB | 1.18 dB |
+| Audio: opening vs its narration slice (lag, r) | 0 ms, 1.00 | 0 ms, 1.00 | 0 ms, 1.00 | 0 ms, 1.00 |
+| Audio: opening as placed in B and in C (lag, r) | 0 ms, 1.00 | 0 ms, 1.00 | 0 ms, 1.00 | 0 ms, 1.00 |
+| Audio: C reset span vs narration 29.25-39.58 s (lag, r) | 0 ms, 1.00 | 0 ms, 1.00 | 0 ms, 1.00 | 0 ms, 1.00 |
+| C audio length (47.58 s) | 47.583 s | 47.583 s | 47.583 s | 47.583 s |
+| Wall minutes | 45.8 | 39.1 | 38.9 | 39.0 |
 
-There are 12 assembled takes (A, B, C × 2 seeds × 2 anchors), on Don's
-desktop.
+B's seams are not measured: the driver measures each job's final output, which
+is C. A and B are judged by eye.
+
+The 12 assembled takes (A, B, C × 2 seeds × 2 anchors) and the pieces are on
+Don's desktop (`~/Desktop/s2-turn-away-walk/`).
 
 **The gate is Don's eye on the videos, not contact sheets (#1571).** For each
 arm, he answers three questions:
@@ -1758,4 +1785,57 @@ arm, he answers three questions:
   to the opening spot?
 - Is the crunch gone at re-entry?
 
-A row may be measured but unjudged until he watches.
+### Don's verdict (2026-12-06)
+
+| Arm | Same scene? | Lip sync | Motion |
+|---|---|---|---|
+| s1166-c07 | yes (not flagged) | lost through the reset, **resumes** in the opening | a complete 360°, not a turn-away and back |
+| s1166-na | **no**: the scene changes, the building is different | as s1166-c07 | as s1166-c07 |
+| s2-c07 | **yes**: scene and character kept | lost | turns away and back |
+| s2-na | **no**: the scene resets | lost in C; **B loses it at 30 s** | |
+
+**S2 fails the gate.** The reset keeps the scene only with chain 1 under the
+contrast 0.7 anchor, and lip sync breaks in every arm.
+
+### Reading
+
+1. **Identity: the reset does what it was for.** The bridge lands on the
+   speaker (SFace 0.94-0.95 over its last 10 frames), and the opening holds
+   0.92-0.93. A at the same point is 0.71-0.78. The face measure says the
+   crunch is gone at re-entry. Don did not flag a crunch.
+2. **Scene: the measure doesn't explain the anchor split.** The bridge lands on
+   the still's scene every time (thumbnail MAE about 2). Chain 1's last frame
+   is far from the still in every arm. Seed decides most of that distance
+   (about 20 for 1166, about 42 for 2), and the na chain ends only 2.5-3
+   further out than c07. That's in the direction of "the na chain drifted,
+   so coming back reads as a new place", but too small to call. A thumbnail
+   MAE also mixes framing with setting. What changes the place is the reset
+   itself. Don saw the building change in na at both seeds and in neither c07
+   arm. Read that as the anchor, on 2 + 2 arms.
+3. **Lip sync through the reset is a design gap, not a fault.** The reset
+   holds its narration slice (29.25-39.58 s, aligned to 0 ms), but the
+   turn-away and the bridge are image-to-video renders with no speech of
+   their own. A face shows on 76-84 of the turn-away's 124 frames and
+   85-106 of the bridge's, all over running narration. Every arm will read
+   as out of sync there, whatever it renders.
+4. **The opening's sync is a seed property, not the assembly.** The opening's
+   audio is its narration slice at 0 ms in the clip, in B and in C. Don saw
+   seed 2's opening lose sync in B at 30 s, and seed 1166's resume sync. Each
+   is the same clip in both anchors. The script `"."` gave Whisper's line
+   ("the freedom of speech, or of the press, or the right of the people,
+   peace…"), which reads right for the slice. So `"."` is not shown to be the
+   cause, and not ruled out either: one seed in two lost sync.
+5. **The 360°.** The turn-away hides the face from frame 57-81 on, and the
+   s1166 bridges hide it again for 37-39 frames (the s2 bridges for 18-20).
+   Two back-to-back turns read as one full rotation. The s2-c07 bridge also
+   has a hard cut at frame 96, so it jumps to the still rather than arriving
+   there.
+
+**For S3 to settle** (to #1645):
+- What's under the reset: the park ambience with the narration paused (C's
+  narration then resumes at 29.25 s in the opening), or a face kept turned
+  away for the whole slice.
+- The bridge move: one turn in all, with the bridge only coming back.
+- The opening's sync, with the same opening on more seeds, against the
+  #1824 takes' first segment (a full script, not `"."`).
+- Only the contrast 0.7 anchor kept the scene. Whether S3 runs na at all.
