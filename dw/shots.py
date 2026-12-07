@@ -81,6 +81,7 @@ import copy
 from .events import emit_warning
 from .for_each import is_member_name
 from .references import PREVIOUS_RESULT, ref_name
+from .task_domains import frames_to_samples
 
 
 def shot_record(
@@ -232,7 +233,13 @@ def trimmed_shots(shots, head_trim, keep_frames=None):
 
 
 def nested_shots(
-    shots, frame_offset, sample_offset, native_rate, target_rate, fps=None
+    shots,
+    frame_offset,
+    sample_offset,
+    native_rate,
+    target_rate,
+    fps=None,
+    input_fps=None,
 ):
     """An input's own shots, offset onto where the whole input landed in a join.
 
@@ -242,7 +249,11 @@ def nested_shots(
     input's own track landed (`sample_offset`) and both rates are known -
     resampling a partial waveform inside the crossfaded region is not a
     measurement, so trimmed_shots already clears those before this runs.
-    Otherwise the sample side is cleared, same as without_samples.
+    Otherwise the sample side is cleared, same as without_samples - unless
+    the caller gives `input_fps`, the rate the input's own track was laid at:
+    a shot with no measured start (a `match_audio` chain's, or one a head trim
+    cleared) then starts where its frame falls in the input, so its audio is
+    not counted on the shot before it (#1865).
 
     A caller that knows the joined track's frame rate (`fps`) can have the
     sample side *derived* from each shot's new frame position
@@ -270,6 +281,10 @@ def nested_shots(
             entry["start_sample"] = round(entry["start_frame"] / fps * target_rate)
         elif rescale is not None and start_sample is not None:
             entry["start_sample"] = sample_offset + round(start_sample * rescale)
+        elif sample_offset is not None and input_fps and target_rate:
+            entry["start_sample"] = sample_offset + frames_to_samples(
+                shot["start_frame"], input_fps, target_rate
+            )
         else:
             entry["start_sample"] = None
             entry["num_samples"] = None

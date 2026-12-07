@@ -21,6 +21,7 @@ import os
 from unittest.mock import patch
 
 import numpy
+import torch
 from PIL import Image
 
 from dw.pipeline_processors.chain import run_chain
@@ -44,6 +45,12 @@ from dw.task_domains import frames_to_samples
 from dw.tasks.concat_videos import concat_videos
 from dw.tasks.dissolve_videos import dissolve_videos
 from dw.tasks.pair_audio import pair_audio
+from tests.test_chain import (
+    FakeAudioReference,
+    FakeImageReference,
+    FakePipeline,
+    modular_output,
+)
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DW_ROOT = os.path.join(REPO_ROOT, "dw")
@@ -377,12 +384,13 @@ class TestConcatVideosShots:
         sample_starts = [shot["start_sample"] for shot in result.shots]
         assert sample_starts[:2] == [0, 100]
 
-    def test_a_trimmed_inner_input_clips_and_clears_its_shots(self):
+    def test_a_trimmed_inner_input_clips_and_places_its_shots(self):
         """The same nested input, but trimmed as the second video - the
         trim can cut into or through an inner shot; one entirely inside it
         is dropped, one straddling it survives clipped and re-based, and
-        either way its sample fields are cleared because the crossfade
-        draws from the trimmed material (dw/shots.py's trimmed_shots)."""
+        either way its measured samples are cleared (dw/shots.py's
+        trimmed_shots) and the join places it by its frames, so the shot
+        before it keeps only its own audio (#1865)."""
         fps, sample_rate = 4, 100
         inner_shots = [
             shot_record("shot@a", 0, 2, start_sample=0, num_samples=50),
@@ -404,8 +412,44 @@ class TestConcatVideosShots:
         trimmed = result.shots[1]
         assert trimmed["start_frame"] == 4
         assert trimmed["num_frames"] == 5
-        assert trimmed["start_sample"] is None
-        assert trimmed["num_samples"] is None
+        assert (trimmed["start_sample"], trimmed["num_samples"]) == (100, 125)
+        assert result.shots[0]["num_samples"] == 100
+
+    def test_a_match_audio_chain_input_keeps_its_own_samples(self):
+        """#1865: a `match_audio` chain's shots carry no sample side. As a
+        later input, its audio was counted on the shot before it."""
+        arguments = {
+            "prompt": "test",
+            "num_frames": 8,
+            "references": [
+                FakeImageReference(Image.new("RGB", (8, 8))),
+                FakeAudioReference(torch.zeros(2, 500), 100),
+            ],
+        }
+        chain = {
+            "match_audio": True,
+            "fps": 4,
+            "trim_frames": 2,
+            "segment_argument": "references",
+        }
+        take = run_chain(FakePipeline(modular_output), chain, arguments)
+        assert all(shot["start_sample"] is None for shot in take.shots)
+        leading = AudioVideo(
+            [Image.new("RGB", (8, 8)) for _ in range(4)],
+            numpy.zeros((2, 100), dtype=numpy.float32),
+            100,
+            fps=4,
+        )
+
+        result = concat_videos([leading, take], fps=4)
+
+        # the take's segments are 8 + 6 + 6 frames at 25 samples a frame
+        assert [(s["start_sample"], s["num_samples"]) for s in result.shots] == [
+            (0, 100),
+            (100, 200),
+            (300, 150),
+            (450, 150),
+        ]
 
 
 # ---------------------------------------------------------------------------
