@@ -2014,8 +2014,8 @@ measures: the two modes gave the model the same line but for a comma.
 
 ## Turn-away walk v8 (#1645 stage 4, #1867)
 
-_Built by claude-opus-5-5 (anthropic), plan v8 S4. Not yet run: the tables
-below are for the run's record._
+_Built by claude-opus-5-5 (anthropic), plan v8 S4. Run 2026-12-07; Don's
+verdict owed._
 
 **Launch (Don runs it; no session does).** The reset runs at tier best and
 needs the whole 24 GB card, so:
@@ -2087,8 +2087,17 @@ renders no openings.
 
 | Arm | Job | Seed | Bridge seed | Card | `dw-serve` stopped | Run directory |
 |---|---|---|---|---|---|---|
-| walk-s1166-c07 | | 1166 | 1166 | | | |
-| walk-s2-c07 | | 2 | 2 | | | |
+| walk-s1166-c07 | `400948adb7c3` | 1166 | 1166 | `cuda:1` | yes | `BenchTurnAwayWalk-s1166-c07/20261207-164021-a58b5ffe` |
+| walk-s2-c07 | `5a2c9af42ebf` | 2 | 2 | `cuda:1` | yes | `BenchTurnAwayWalk-s2-c07/20261207-170840-be82f34d` |
+
+Run 2026-12-07 16:40-17:30 UTC on the lem bench server (port 8766, `cuda:1`
+only) at `bc9bde70`, with `bench/driver.py --server http://127.0.0.1:8766 run
+--measure --timeout 7200` (the driver's default server is the Mac's tunnel
+port, 18766; on lem it must be named). `dw-serve` was stopped at launch (no
+queued or running job) and started again by a watcher when the driver
+exited. Both jobs succeeded. Each manifest's `arguments` holds the requested
+`seed` and `bridge_seed` and the cited `opening`, and its `elided_steps` is
+empty. Neither bridge cut (step 4), so no re-render ran.
 
 Openings cited: S3's `d7c0078be676` (seed 1166) and `749bda24e451` (seed 2),
 both `"."`.
@@ -2097,22 +2106,53 @@ both `"."`.
 
 | Measure | s1166 | s2 |
 |---|---|---|
-| Turn-away: first frame with no face (of 124) | | |
-| Turn-away: Whisper on the reset's audio (expect no words) | | |
-| Bridge: held frames of 124 | | |
-| Bridge: largest within-clip cut ratio (`bench/cuts.py`, ceiling 3.5) | | |
-| Bridge: frames with no face | | |
-| Landing: SFace vs the still, bridge's last 10 frames | | |
-| Join bridge -> opening: frame jump / look | | |
-| Re-entry: opening SFace, first 1 s / mean (beside A) | | |
-| Seams in B / C (jump ratio) | | |
-| Saturation per piece (segments 1-4 / reset / opening) | | |
-| Audio: reset LUFS vs narration (target -31 vs -16) | | |
-| Audio: C length (47.58 ± 0.1 s) | | |
-| Audio: opening narration offset (0 ms) | | |
-| Wall minutes | | |
+| Turn-away: first frame with no face (of 124) | 70 | 74 |
+| Turn-away: frames with no face | 51 | 51 |
+| Turn-away: Whisper on the reset's audio (expect no words) | **words**: "To go our end is self-in-out." (0.0-2.4 s) | **words**: "So, I have to be on the back-on." (0.0-3.3 s) |
+| Bridge alone: Whisper | "Thank you for watching." at zero length (Whisper's silence hallucination: no speech) | same |
+| Bridge: held frames of 124 (`held_frames.py`, eps 1.0) | 2 (one run of 1) | 1 |
+| Bridge: largest within-clip cut ratio (`bench/cuts.py`, ceiling 3.5) | 1.09 (frame 77) | 1.19 (frame 87) |
+| Bridge: frames with no face | 22 | 17 |
+| Landing: SFace vs the still, bridge's last 10 frames | 0.952 (10/10 faces) | 0.962 (10/10) |
+| Join bridge -> opening: frame jump / look | 0.18 / 0.75 | 0.52 / 1.72 |
+| Re-entry: opening SFace, first 1 s / mean (beside A) | 0.911 / 0.896 (A at 39.58 s: 0.748) | 0.909 / 0.892 (A: 0.777) |
+| Seams in B / C at 29.25 s (jump ratio) | B 5.38 (look 3.17) / C 0.09 | B 10.12 (look 7.41) / C 0.22 |
+| Seams in C: turn-away -> bridge (jump / look) | 0.06 / 0.38 | 0.14 / 1.27 |
+| Saturation per piece (segments 1-4 / reset / opening) | 70.4 / 64.8 / 69.3 | 67.9 / 62.1 / 71.2 |
+| Audio: reset LUFS vs narration (target -31 vs -16) | -31.0 vs -15.9 (head), -16.0 (opening) | -31.0 vs -15.9, -16.0 |
+| Audio: level step at the reset joins (in / out) | 18.2 / 21.8 dB | 17.9 / 15.2 dB |
+| Audio: C length (47.58 ± 0.1 s) | 47.583 s (video and audio) | 47.583 s |
+| Audio: opening narration offset (0 ms) | 0 ms, r 1.00 against S3's opening | 0 ms, r 1.00 |
+| Wall minutes (driver) | 28.3 | 21.6 |
 
-The six takes (A, B and C at each seed) go to the desktop for Don.
+How measured: on the Mac from each run's `final/` files. YuNet 2023mar's
+largest face, SFace 2021dec cosine to `constitution-speaker.jpg` (landing:
+the mean feature of the last 10 frames; re-entry: the mean of per-frame
+cosines over C's frames 950-1141, and A's frames 950-973). Whisper is
+`openai/whisper-base` with word timestamps (whisper-small agrees on both
+resets). Seams are `dw.tasks.assess.analyze_seams` with the shot map given
+(192/170/170/170, then 124/124 and 192 in C, 192 in B). Loudness is ffmpeg
+`ebur128` over C's spans 0-29.25 s, 29.25-39.58 s and 39.58-47.58 s. The
+audio offset cross-correlates 10 ms RMS envelopes of C from 39.58 s against
+S3's opening file. Saturation is the mean HSV S (0-255).
+
+**The reset is not silent.** Both turn-aways open with about 2 s of H3's
+own speech at speech level (0.5 s RMS of -12 to -17 dBFS over 0.5-2.5 s of
+the reset file, then -42 to -57 dBFS). The prompt has her "finish her
+sentence" before she falls silent, and H3 makes up the sentence: the words
+are not the script's. In C that speech sits 15 LU under the narration it
+follows, inside the -31 LUFS bed. So the plan's turn-away check ("no speech
+heard in the reset") fails at both seeds. The s2 bridge's ambience is loud
+for the whole bridge (about -16 dBFS RMS), which Whisper reads as no speech.
+
+Everything else meets the plan. Neither bridge cuts, the landing holds the
+speaker (0.95-0.96), C's joins are smooth (largest jump 0.52) where B's are
+hard cuts (5.4 and 10.1), the reset sits exactly 15 LU under, C is
+47.583 s, and the narration resumes at 0 ms on the opening.
+
+The six takes (A, B and C at each seed), the reset pieces, the bridge-last
+frames and both S3 openings are on Don's desktop
+(`~/Desktop/s4-turn-away-walk-v8/`).
 
 ### Gate (Don's eye)
 
