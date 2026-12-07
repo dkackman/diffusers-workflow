@@ -9,27 +9,13 @@
             "segment_3": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-002.mp4",
             "segment_4": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-003.mp4",
             "segment_5": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-004.mp4",
-            "segment_6": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-005.mp4"
+            "segment_6": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-005.mp4",
+            "opening": "output:BenchTurnAwayOpening-s1166-dot/20261207-035230-26e71a86/final/opening-0.0.mp4",
+            "bridge_seed": 1166
         },
         "seed": 1166,
         "workflow_id_suffix": "-s1166-c07",
-        "note": "#1645 stage 2 (#1862): arms A (no reset), B (hard cut) and C (turn-away) from the #1824 c07 chain at seed 1166 (job 64adc10af2ef); launch: the reset needs the whole 24 GB card, so stop the main server first (systemctl --user stop dw-serve), run with BENCH_DEVICES=cuda:1 on the bench server, then bench_server.sh stop and systemctl --user start dw-serve"
-    },
-    {
-        "name": "walk-s1166-na",
-        "scene": "s3-dialogue-walk",
-        "workflow": "turn-away-walk.json",
-        "arguments": {
-            "segment_1": "output:BenchNarratedTake-av2n-na/20261130-075034-23327836/final/BenchNarratedTake-av2n-na-take.0.segment-000.mp4",
-            "segment_2": "output:BenchNarratedTake-av2n-na/20261130-075034-23327836/final/BenchNarratedTake-av2n-na-take.0.segment-001.mp4",
-            "segment_3": "output:BenchNarratedTake-av2n-na/20261130-075034-23327836/final/BenchNarratedTake-av2n-na-take.0.segment-002.mp4",
-            "segment_4": "output:BenchNarratedTake-av2n-na/20261130-075034-23327836/final/BenchNarratedTake-av2n-na-take.0.segment-003.mp4",
-            "segment_5": "output:BenchNarratedTake-av2n-na/20261130-075034-23327836/final/BenchNarratedTake-av2n-na-take.0.segment-004.mp4",
-            "segment_6": "output:BenchNarratedTake-av2n-na/20261130-075034-23327836/final/BenchNarratedTake-av2n-na-take.0.segment-005.mp4"
-        },
-        "seed": 1166,
-        "workflow_id_suffix": "-s1166-na",
-        "note": "#1645 stage 2 (#1862): arms A (no reset), B (hard cut) and C (turn-away) from the #1824 na chain at seed 1166 (job 400186539638); launch: the reset needs the whole 24 GB card, so stop the main server first (systemctl --user stop dw-serve), run with BENCH_DEVICES=cuda:1 on the bench server, then bench_server.sh stop and systemctl --user start dw-serve"
+        "note": "#1645 stage 4 (#1867), plan v8: arms A (no reset), B (hard cut) and C (turn-away, narration paused), from the #1824 c07 chain at seed 1166 (job 64adc10af2ef), with S3's '.' opening at seed 1166 (job d7c0078be676); launch: the reset needs the whole 24 GB card, so stop the main server first (systemctl --user stop dw-serve), run with BENCH_DEVICES=cuda:1 on the bench server, then bench_server.sh stop and systemctl --user start dw-serve (bench/records/narrated.md, Turn-away walk v8)"
     },
     {
         "name": "walk-s2-c07",
@@ -41,26 +27,12 @@
             "segment_3": "output:BenchNarratedTake-av2n-c07/20261130-110506-964c9d5a/final/BenchNarratedTake-av2n-c07-take.0.segment-002.mp4",
             "segment_4": "output:BenchNarratedTake-av2n-c07/20261130-110506-964c9d5a/final/BenchNarratedTake-av2n-c07-take.0.segment-003.mp4",
             "segment_5": "output:BenchNarratedTake-av2n-c07/20261130-110506-964c9d5a/final/BenchNarratedTake-av2n-c07-take.0.segment-004.mp4",
-            "segment_6": "output:BenchNarratedTake-av2n-c07/20261130-110506-964c9d5a/final/BenchNarratedTake-av2n-c07-take.0.segment-005.mp4"
+            "segment_6": "output:BenchNarratedTake-av2n-c07/20261130-110506-964c9d5a/final/BenchNarratedTake-av2n-c07-take.0.segment-005.mp4",
+            "opening": "output:BenchTurnAwayOpening-s2-dot/20261207-042542-0d5101b9/final/opening-0.0.mp4",
+            "bridge_seed": 2
         },
         "seed": 2,
         "workflow_id_suffix": "-s2-c07",
-        "note": "#1645 stage 2 (#1862): arms A (no reset), B (hard cut) and C (turn-away) from the #1824 c07 chain at seed 2 (job bcc692b43053); launch: the reset needs the whole 24 GB card, so stop the main server first (systemctl --user stop dw-serve), run with BENCH_DEVICES=cuda:1 on the bench server, then bench_server.sh stop and systemctl --user start dw-serve"
-    },
-    {
-        "name": "walk-s2-na",
-        "scene": "s3-dialogue-walk",
-        "workflow": "turn-away-walk.json",
-        "arguments": {
-            "segment_1": "output:BenchNarratedTake-av2n-na/20261205-011857-0a4c6d5a/final/BenchNarratedTake-av2n-na-take.0.segment-000.mp4",
-            "segment_2": "output:BenchNarratedTake-av2n-na/20261205-011857-0a4c6d5a/final/BenchNarratedTake-av2n-na-take.0.segment-001.mp4",
-            "segment_3": "output:BenchNarratedTake-av2n-na/20261205-011857-0a4c6d5a/final/BenchNarratedTake-av2n-na-take.0.segment-002.mp4",
-            "segment_4": "output:BenchNarratedTake-av2n-na/20261205-011857-0a4c6d5a/final/BenchNarratedTake-av2n-na-take.0.segment-003.mp4",
-            "segment_5": "output:BenchNarratedTake-av2n-na/20261205-011857-0a4c6d5a/final/BenchNarratedTake-av2n-na-take.0.segment-004.mp4",
-            "segment_6": "output:BenchNarratedTake-av2n-na/20261205-011857-0a4c6d5a/final/BenchNarratedTake-av2n-na-take.0.segment-005.mp4"
-        },
-        "seed": 2,
-        "workflow_id_suffix": "-s2-na",
-        "note": "#1645 stage 2 (#1862): arms A (no reset), B (hard cut) and C (turn-away) from the #1824 na chain at seed 2 (job a5065e6fc09c); launch: the reset needs the whole 24 GB card, so stop the main server first (systemctl --user stop dw-serve), run with BENCH_DEVICES=cuda:1 on the bench server, then bench_server.sh stop and systemctl --user start dw-serve"
+        "note": "#1645 stage 4 (#1867), plan v8: arms A (no reset), B (hard cut) and C (turn-away, narration paused), from the #1824 c07 chain at seed 2 (job bcc692b43053), with S3's '.' opening at seed 2 (job 749bda24e451); launch: the reset needs the whole 24 GB card, so stop the main server first (systemctl --user stop dw-serve), run with BENCH_DEVICES=cuda:1 on the bench server, then bench_server.sh stop and systemctl --user start dw-serve (bench/records/narrated.md, Turn-away walk v8)"
     }
 ]

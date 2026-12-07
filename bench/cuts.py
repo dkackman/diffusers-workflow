@@ -9,6 +9,9 @@ step (`analyze_seams`' arithmetic: the 90th percentile, floored at
 TYPICAL_DELTA_FLOOR) - the `jump_ratio` of a seam nobody marked - so a cut
 ceiling for the check can be set from the bench's own takes.
 
+A clip with no shots beside it (a bare render, such as a turn-away reset's
+bridge-0.0.mp4: #1867) is measured whole, as one segment.
+
 Usage (on lem, from a checkout, with the dw venv):
 
     python bench/cuts.py TAKE.mp4 ...
@@ -43,7 +46,8 @@ def inner_cut(thumbs, start, count):
 
 def take_cuts(path):
     media = read_media(path)
-    shots = shots_beside(path) or []
+    # No shot map: the clip is one segment, measured whole (#1867)
+    shots = shots_beside(path) or [{"start_frame": 0, "num_frames": len(media.thumbs)}]
     rows = []
     for index, shot in enumerate(shots):
         ratio, frame = inner_cut(

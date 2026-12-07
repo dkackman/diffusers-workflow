@@ -515,7 +515,9 @@ def test_submit_publishes_composed_bench_workflows_first():
 def test_composed_bench_workflows_follow_variable_paths_and_json_arguments():
     """The walk passes `still_workflow: reset-still-given.json` down to the
     reset, whose still step's path is `variable:still_workflow`: both still
-    workflows, the reset and narrated-take must reach the server (#1862)."""
+    workflows and the reset must reach the server (#1862). Since #1867 the
+    walk cites S3's opening instead of rendering one, so narrated-take is no
+    longer among them."""
     import json
 
     walk = json.loads((driver.HERE / "workflows" / "turn-away-walk.json").read_text())
@@ -524,7 +526,6 @@ def test_composed_bench_workflows_follow_variable_paths_and_json_arguments():
         "reset-still-klein.json",
         "reset-still-given.json",
         "turn-away-reset.json",
-        "narrated-take.json",
     }
     assert names.index("reset-still-klein.json") < names.index("turn-away-reset.json")
     assert "turn-away-walk.json" not in names

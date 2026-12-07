@@ -367,6 +367,7 @@ TURN_AWAY_VARIABLES = {
     "hold_audio",
     "bridge_hold_audio",
     "level",
+    "bridge_seed",
 }
 WALK = BENCH / "workflows" / "turn-away-walk.json"
 
@@ -454,6 +455,10 @@ def test_the_turn_away_reset_declares_the_stage_variables():
     assert bridge["pipeline"]["arguments"]["hold_audio"] == (
         "variable:bridge_hold_audio"
     )
+    # the bridge has its own seed, so a bridge with a cut re-renders at
+    # seed + 1000 alone in intent (#1867); by default it is the reset's seed
+    assert bridge["seed"] == "variable:bridge_seed"
+    assert variables["bridge_seed"] == variables["seed"]
     # a composed workflow's result is its last step: the joined reset
     clip = definition["steps"][-1]["task"]
     assert clip["command"] == "concat_videos"
@@ -469,36 +474,101 @@ def test_the_turn_away_reset_declares_the_stage_variables():
 
 
 def test_the_walk_assembles_three_arms_from_one_chain():
-    """A: segments 1-6; B: 1-4 then the opening; C: 1-4, the reset, the
-    opening (#1645 stage 2)."""
+    """A: segments 1-6; B: 1-4 then S3's opening; C: 1-4, the reset at
+    -31 LUFS, the opening, with the narration paused under the reset
+    (#1645 stage 4, #1867)."""
     definition = json.loads(WALK.read_text(encoding="utf-8"))
     steps = {s["name"]: s for s in definition["steps"]}
+    variables = definition["variables"]
     seg = [f"variable:segment_{i}" for i in range(1, 7)]
-    videos = {
-        name: steps[name]["task"]["arguments"]["videos"]
-        for name in ("arm_a", "arm_b", "arm_c")
-    }
-    assert videos["arm_a"] == seg
-    assert videos["arm_b"] == seg[:4] + ["previous_result:opening"]
-    assert videos["arm_c"] == seg[:4] + [
-        "previous_result:reset",
-        "previous_result:opening",
+
+    def join(name):
+        assert steps[name]["task"]["command"] == "concat_videos"
+        args = steps[name]["task"]["arguments"]
+        assert args["trim_frames"] == 0 and args["fps"] == 24, name
+        return args
+
+    assert join("arm_a")["videos"] == seg
+    assert join("arm_b")["videos"] == seg[:4] + ["variable:opening"]
+    for name in ("arm_a", "arm_b", "arm_c_head", "opening_levelled"):
+        assert join(name)["match_levels"] == "lufs", name
+        assert "match_levels_lufs" not in join(name), name
+    assert join("arm_c_head")["videos"] == seg[:4]
+    assert join("opening_levelled")["videos"] == ["variable:opening"]
+    bed = join("reset_bed")
+    assert bed["videos"] == ["previous_result:reset"]
+    assert bed["match_levels"] == "lufs"
+    assert bed["match_levels_lufs"] == "variable:reset_lufs"
+    # 15 LU under the narration, levelled at concat_videos' -16 default (Q16)
+    assert variables["reset_lufs"] == -31
+    arm_c = join("arm_c")
+    assert arm_c["videos"] == [
+        "previous_result:arm_c_head",
+        "previous_result:reset_bed",
+        "previous_result:opening_levelled",
     ]
+    # levelled per piece above; levelling the join would lift the ambience
+    assert arm_c["match_levels"] is None
+    assert steps["arm_c"]["result"]["file_base_name"] == "arm-c-turn-away"
+
     reset = steps["reset"]["workflow"]["arguments"]
     assert reset["image"] == "previous_result:chain_last"
     assert reset["still_workflow"] == "reset-still-given.json"
-    assert reset["hold_audio"] == "previous_result:turn_away_audio"
-    assert reset["bridge_hold_audio"] == "previous_result:bridge_audio"
+    assert reset["bridge_seed"] == "variable:bridge_seed"
+    # no narration under the reset: H3 makes its own ambience (Q10)
+    assert "hold_audio" not in reset and "bridge_hold_audio" not in reset
     assert steps["chain_last"]["task"]["arguments"]["video"] == "variable:segment_4"
-    # the narration picks up where segment 4 ends (frame 702) and runs on
-    # through the reset into the opening without a gap
-    slices = [
-        steps[n]["task"]["arguments"]
-        for n in ("turn_away_audio", "bridge_audio", "opening_audio")
-    ]
-    assert slices[0]["start_frame"] == 702
-    for before, after in zip(slices, slices[1:]):
-        assert after["start_frame"] == before["start_frame"] + before["num_frames"]
+    # S4 renders no opening and slices no narration (#1867)
+    assert set(steps) == {
+        "chain_last",
+        "reset",
+        "arm_a",
+        "arm_b",
+        "arm_c_head",
+        "reset_bed",
+        "opening_levelled",
+        "arm_c",
+    }
+    assert "narration" not in variables
+    assert variables["opening"].startswith("output:BenchTurnAwayOpening-s1166-dot/")
+    # the soundscape names no voice; the turn is one-sided, away then back
+    turn, bridge = variables["turn_prompt"], variables["bridge_prompt"]
+    for prompt in (turn, bridge):
+        assert "under her voice" not in prompt
+        assert "no voice and no speech" in prompt
+        assert "orbit" in prompt
+    assert "to her left" in turn and "falls silent" in turn
+    assert "to her right" in bridge and "no cut" in bridge
+
+
+WALK_ARMS = BENCH / "arms" / "turn-away-walk.json"
+WALK_RERENDER = BENCH / "arms" / "turn-away-walk-rerender.json"
+C07_RUNS = {
+    1166: "BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/",
+    2: "BenchNarratedTake-av2n-c07/20261130-110506-964c9d5a/",
+}
+
+
+@pytest.mark.parametrize(
+    "path, offset", [(WALK_ARMS, 0), (WALK_RERENDER, 1000)], ids=lambda p: str(p)
+)
+def test_the_walk_arms_are_the_c07_chains_with_s3s_dot_openings(path, offset):
+    """Chain 1 under contrast 0.7 only, at seeds 1166 and 2, each with S3's
+    '.' opening at its own seed (Q17); the re-render arms move only the
+    bridge, to seed + 1000 (#1867)."""
+    arms = driver.load_arms(path)
+    assert sorted(a.seed for a in arms) == [2, 1166]
+    for arm in arms:
+        args = arm.arguments
+        assert arm.workflow == WALK.name
+        for i in range(1, 7):
+            assert C07_RUNS[arm.seed] in args[f"segment_{i}"], (arm.name, i)
+        assert args["opening"].startswith(
+            f"output:BenchTurnAwayOpening-s{arm.seed}-dot/"
+        )
+        assert args["opening"].endswith("/final/opening-0.0.mp4")
+        assert args["bridge_seed"] == arm.seed + offset
+    assert len({a.workflow_id_suffix for a in arms}) == 2
 
 
 OPENING = BENCH / "workflows" / "turn-away-opening.json"

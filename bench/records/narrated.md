@@ -2011,3 +2011,113 @@ measures: the two modes gave the model the same line but for a comma.
 - **Which mode S4 uses is open.** The gate does not choose. This session's
   suggestion, not Don's ruling: `"."`, the workflow's default, since the cut
   script bought nothing visible on this slice.
+
+## Turn-away walk v8 (#1645 stage 4, #1867)
+
+_Built by claude-opus-5-5 (anthropic), plan v8 S4. Not yet run: the tables
+below are for the run's record._
+
+**Launch (Don runs it; no session does).** The reset runs at tier best and
+needs the whole 24 GB card, so:
+1. `systemctl --user stop dw-serve`
+2. Check that both S3 openings resolve under `/home/don/bench-workspace/outputs/`:
+   `BenchTurnAwayOpening-s1166-dot/20261207-035230-26e71a86/final/opening-0.0.mp4`
+   and `BenchTurnAwayOpening-s2-dot/20261207-042542-0d5101b9/final/opening-0.0.mp4`.
+3. Start the bench server with `BENCH_DEVICES=cuda:1` named explicitly, and run
+   `bench/arms/turn-away-walk.json` (two arms, one job each).
+4. For each arm, run `python bench/cuts.py` on the bridge: the composed
+   reset's 124-frame bridge file under `final/` (a composed run saves its
+   sub-steps as `...-reset.N-0.0.mp4`; see *Turn-away probe*). A clip with no
+   shot map is measured whole. A largest ratio over 3.5 (narrated-take's
+   `check.cut_ratio_max`) is a cut. Then run that seed's arm from
+   `bench/arms/turn-away-walk-rerender.json` alone (a one-arm copy of the
+   file), which renders the reset again with the bridge at seed + 1000. A
+   second cut is recorded as a failed C.
+5. Stop at 2 h and bring it back.
+6. `bench_server.sh stop`
+7. `systemctl --user start dw-serve`, last.
+
+Lem estimate ~50 min: two resets at ~24 min each; the joins take seconds. A
+re-render adds ~24 min, since the turn-away renders again on the same seed.
+
+**What each job does.** `turn-away-walk.json` takes chain 1 from one #1824
+narrated take under contrast 0.7 (`output:` paths to its six segment files).
+It cites S3's opening at the same seed in the `"."` mode (Don, Q17). S4
+renders no openings.
+
+| Arm | Pieces | Length | File |
+|---|---|---|---|
+| A | segments 1-6 (no reset) | 1042 frames, 43.42 s | `final/arm-a-no-reset` |
+| B | segments 1-4, then S3's opening (hard cut; the narration runs unbroken) | 894 frames, 37.25 s | `final/arm-b-hard-cut` |
+| C | segments 1-4, the reset (turn-away + bridge), S3's opening | 1142 frames, 47.58 s | `final/arm-c-turn-away` |
+
+| Arms file | Seed | Chain 1 (#1824 c07) | Opening (S3, `"."`) | Bridge seed |
+|---|---|---|---|---|
+| `turn-away-walk.json` | 1166 | `64adc10af2ef`, `20261130-003648-afb691a3` | `d7c0078be676` | 1166 |
+| `turn-away-walk.json` | 2 | `bcc692b43053`, `20261130-110506-964c9d5a` | `749bda24e451` | 2 |
+| `turn-away-walk-rerender.json` | 1166 | as above | as above | 2166 |
+| `turn-away-walk-rerender.json` | 2 | as above | as above | 1002 |
+
+- The reset is `turn-away-reset.json` at 1344x768, int8, 20 steps, no turbo,
+  from segment 4's last frame. The speaker still is its reference and the
+  bridge's `last_image` (`reset-still-given.json`, Q9).
+- **One turn in all (Q11).** The turn-away prompt has her finish her
+  sentence, fall silent and turn away to her left once. The bridge prompt
+  has her turn back to her right, undoing it, toward a camera that holds its
+  distance and doesn't orbit, in one continuous shot with no cut.
+- **Narration paused (Q10).** No narration is held on the reset: both
+  `hold_audio`s stay at the reset's null default. H3 makes its own sound
+  from the park soundscape, which names no voice: "no voice and no speech at
+  all: a soft steady breeze through the bare elm branches, the slow, even
+  crunch of her shoes on the gravel, faint distant birdsong."
+- **Levels (Q16).** A and B are `lufs`-levelled at concat_videos' default,
+  -16 LUFS. C can't be levelled as one join, because that would lift the
+  ambience to speech loudness. Instead, segments 1-4
+  (`intermediate/arm-c-head`) and the opening
+  (`intermediate/opening-levelled`) are each levelled to -16 LUFS, and the
+  reset (`intermediate/reset-bed`) to `reset_lufs`, -31 LUFS, 15 LU under.
+  C joins the three with `match_levels` off. The 15 LU step at each reset
+  join is wanted. concat_videos warns of it as a level spread, and that
+  warning is expected.
+- The opening's narration is S3's 702+192 slice, which starts at 29.25 s of
+  the source. In C it resumes 10.33 s later in the film, at 0 ms against the
+  opening's start.
+
+### Provenance
+
+| Arm | Job | Seed | Bridge seed | Card | `dw-serve` stopped | Run directory |
+|---|---|---|---|---|---|---|
+| walk-s1166-c07 | | 1166 | 1166 | | | |
+| walk-s2-c07 | | 2 | 2 | | | |
+
+Openings cited: S3's `d7c0078be676` (seed 1166) and `749bda24e451` (seed 2),
+both `"."`.
+
+### Measures (per arm)
+
+| Measure | s1166 | s2 |
+|---|---|---|
+| Turn-away: first frame with no face (of 124) | | |
+| Turn-away: Whisper on the reset's audio (expect no words) | | |
+| Bridge: held frames of 124 | | |
+| Bridge: largest within-clip cut ratio (`bench/cuts.py`, ceiling 3.5) | | |
+| Bridge: frames with no face | | |
+| Landing: SFace vs the still, bridge's last 10 frames | | |
+| Join bridge -> opening: frame jump / look | | |
+| Re-entry: opening SFace, first 1 s / mean (beside A) | | |
+| Seams in B / C (jump ratio) | | |
+| Saturation per piece (segments 1-4 / reset / opening) | | |
+| Audio: reset LUFS vs narration (target -31 vs -16) | | |
+| Audio: C length (47.58 ± 0.1 s) | | |
+| Audio: opening narration offset (0 ms) | | |
+| Wall minutes | | |
+
+The six takes (A, B and C at each seed) go to the desktop for Don.
+
+### Gate (Don's eye)
+
+- Does C read as one person turning away and back once, with no orbit and
+  no cut in the bridge?
+- Does the narration pause sit right under the reset, and resume cleanly on
+  the opening?
+- C against A and B: is the turn-away worth its 10.33 s?
