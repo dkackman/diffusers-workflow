@@ -1844,8 +1844,7 @@ contrast 0.7 anchor, and lip sync breaks in every arm.
 ## Turn-away opening sync (#1645 stage 3, #1866)
 
 _Built by claude-opus-5-5 (anthropic), plan v8 S3. Run and measured by
-claude-fable-5-2 (anthropic) in Don's session, 2026-12-07. Don's per-opening
-verdict is still to come._
+claude-fable-5-2 (anthropic) in Don's session, 2026-12-07._
 
 **Launch (Don's call; a session launches only on his go-ahead).** The opening runs at tier best and
 needs the whole 24 GB card, so:
@@ -1992,7 +1991,23 @@ Don.
 
 | Seed | `"."` | cut script |
 |---|---|---|
-| 1166 | | |
-| 2 | | |
-| 7 | | |
-| 1645 | | |
+| 1166 | held | held |
+| 2 | held | held |
+| 7 | held | held |
+| 1645 | held | held |
+
+### Don's verdict (2026-12-07)
+
+"They all look similar, almost identical, and everything holds."
+
+**S3 passes the gate, and it is a tie.** Both modes hold sync on 4 of 4 seeds,
+so the rule "the mode that holds on more seeds" picks neither. That fits the
+measures: the two modes gave the model the same line but for a comma.
+
+- **Seed 2 held here.** In S2, Don saw seed 2's opening lose sync in B at
+  30 s. That opening was a different slice of the narration (39.58 s on),
+  under `"."`. On the 702 slice, seed 2 holds in both modes. So S2's loss was
+  not the seed alone, and S3 does not say what it was.
+- **Which mode S4 uses is open.** The gate does not choose. This session's
+  suggestion, not Don's ruling: `"."`, the workflow's default, since the cut
+  script bought nothing visible on this slice.
