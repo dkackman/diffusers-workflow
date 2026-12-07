@@ -1843,10 +1843,11 @@ contrast 0.7 anchor, and lip sync breaks in every arm.
 
 ## Turn-away opening sync (#1645 stage 3, #1866)
 
-_Built by claude-opus-5-5 (anthropic), plan v8 S3. The run and its measures
-are still to come; this section holds the setup until then._
+_Built by claude-opus-5-5 (anthropic), plan v8 S3. Run and measured by
+claude-fable-5-2 (anthropic) in Don's session, 2026-12-07. Don's per-opening
+verdict is still to come._
 
-**Launch (Don runs it; no session does).** The opening runs at tier best and
+**Launch (Don's call; a session launches only on his go-ahead).** The opening runs at tier best and
 needs the whole 24 GB card, so:
 1. `systemctl --user stop dw-serve`
 2. Start the bench server with `BENCH_DEVICES=cuda:1` named explicitly, and run
@@ -1910,31 +1911,77 @@ the" / "free exercise thereof; ...").
 
 ### Provenance
 
-_To fill from the run:_ each arm's job id, seed and script mode; each
-manifest's realized `image` (the speaker still), its narration slice
-(702+192), and an empty `elided_steps` (no reused steps); the card
-`cuda:1`; and that `dw-serve` was stopped.
+Run 2026-12-07 03:52-06:06 UTC on the lem bench server (port 8766, `cuda:1`
+only) at `c9ce7d29`, with `bench/driver.py run --measure --timeout 12600`.
+`dw-serve` was stopped at launch (lem had no queued or running job) and
+started again by a watcher when the driver exited. All eight jobs succeeded,
+16.5-16.8 wall minutes each.
 
 | Arm | Job | Seed | Script | Card | `dw-serve` stopped | Run directory |
 |---|---|---|---|---|---|---|
+| opening-s1166-dot | `d7c0078be676` | 1166 | `"."` | `cuda:1` | yes | `BenchTurnAwayOpening-s1166-dot/20261207-035230-26e71a86` |
+| opening-s1166-cut | `02921da73e87` | 1166 | cut | `cuda:1` | yes | `BenchTurnAwayOpening-s1166-cut/20261207-040906-9c8ba73a` |
+| opening-s2-dot | `749bda24e451` | 2 | `"."` | `cuda:1` | yes | `BenchTurnAwayOpening-s2-dot/20261207-042542-0d5101b9` |
+| opening-s2-cut | `8bf285d89e27` | 2 | cut | `cuda:1` | yes | `BenchTurnAwayOpening-s2-cut/20261207-044219-2dc9194a` |
+| opening-s7-dot | `1785a04fd3dc` | 7 | `"."` | `cuda:1` | yes | `BenchTurnAwayOpening-s7-dot/20261207-045859-3d7b6cb5` |
+| opening-s7-cut | `3e28626d93fe` | 7 | cut | `cuda:1` | yes | `BenchTurnAwayOpening-s7-cut/20261207-051526-993d3810` |
+| opening-s1645-dot | `e93925f7fb6d` | 1645 | `"."` | `cuda:1` | yes | `BenchTurnAwayOpening-s1645-dot/20261207-053208-335229e1` |
+| opening-s1645-cut | `95626d330027` | 1645 | cut | `cuda:1` | yes | `BenchTurnAwayOpening-s1645-cut/20261207-054857-5992447b` |
+
+Each manifest's `arguments` holds the requested seed and script, its
+`elided_steps` is empty (no reused steps), and its `inputs` are
+`asset:bench/constitution-speaker.jpg` and
+`asset:bench/constitution-narration-retimed.wav`. Each run's `workflow.json`
+has the slice at `start_frame` 702, `num_frames` 192, with `tier: "best"`,
+`shot: dialogue` and `stop_after: 1`. The manifest's `device` reads `cuda`;
+the card is `cuda:1` because the bench server was started with
+`BENCH_DEVICES=cuda:1` and its health listed that one worker.
 
 ### Measures (per opening)
 
-_To fill:_ the measures are taken on the Mac from each run's `final/` opening,
-with the same tools as *Turn-away walk*.
-- Whisper's line beside the cut script.
-- The opening's audio against its slice (lag, r).
-- SFace against `constitution-speaker.jpg`, for the first 1 s and the mean.
+Measured on the Mac from each run's `final/opening-0.0.mp4`, with the same
+tools as *Turn-away walk*: Whisper (`openai/whisper-base`) on the opening's
+audio, 10 ms RMS envelopes cross-correlated against the narration at
+29.25-37.25 s, and YuNet's largest face with SFace cosine to
+`constitution-speaker.jpg`. A face is found on all 192 frames of every opening.
 
-| Arm | Whisper's line | Audio vs slice (lag, r) | SFace first 1 s | SFace mean |
-|---|---|---|---|---|
+Whisper's line is the same for all eight openings and both reference takes:
+
+> Congress shall make no law respecting an establishment of religion or prohibiting the free exercise
+
+It is the cut script without its comma.
+
+| Arm | Whisper's line vs cut script | Audio vs slice (lag, r) | SFace first 1 s | SFace mean | SFace lowest frame |
+|---|---|---|---|---|---|
+| opening-s1166-dot | same words, no comma | 0 ms, 1.00 | 0.916 | 0.897 | 0.730 |
+| opening-s1166-cut | same words, no comma | 0 ms, 1.00 | 0.901 | 0.891 | 0.670 |
+| opening-s2-dot | same words, no comma | 0 ms, 1.00 | 0.909 | 0.891 | 0.746 |
+| opening-s2-cut | same words, no comma | 0 ms, 1.00 | 0.919 | 0.913 | 0.768 |
+| opening-s7-dot | same words, no comma | 0 ms, 1.00 | 0.918 | 0.902 | 0.751 |
+| opening-s7-cut | same words, no comma | 0 ms, 1.00 | 0.917 | 0.887 | 0.764 |
+| opening-s1645-dot | same words, no comma | 0 ms, 1.00 | 0.884 | 0.900 | 0.594 |
+| opening-s1645-cut | same words, no comma | 0 ms, 1.00 | 0.902 | 0.903 | 0.801 |
+| reference: #1824 c07 s1166, 29.25-37.25 s | same words, no comma | 0 ms, 1.00 | 0.849 | 0.832 | 0.733 |
+| reference: #1824 c07 s2, 29.25-37.25 s | same words, no comma | 0 ms, 1.00 | 0.848 | 0.843 | 0.782 |
+
+**The two script modes gave the model almost the same line.** Each run's
+`narration-lines-0.json` holds the line its prompt carried. With `"."` it is
+Whisper's line above; with the cut script it is the script. They differ by one
+comma. So on this slice the modes test a comma and whatever else the script
+path changes, not two different texts. The clips do differ within a seed (the
+files are not the same size).
+
+None of these measures reads lip sync. The audio row says only that each clip
+carries its slice unshifted.
 
 **Reference row (no GPU).** This row covers the #1824 c07 takes over the same
 span (29.25-37.25 s, full script): `BenchNarratedTake-av2n-c07/20261130-003648-afb691a3`
 (s1166, job `64adc10af2ef`) and `BenchNarratedTake-av2n-c07/20261130-110506-964c9d5a`
-(s2, job `bcc692b43053`). Measure it from segments 5-6 as placed in S2's arm A.
+(s2, job `bcc692b43053`). It is measured from frames 702-893 of S2's arm A
+(`arm-a-no-reset-0.0.mp4` in each `BenchTurnAwayWalk-s<seed>-c07` run), the
+last two rows of the table above.
 
-The 8 openings go on Don's desktop as `~/Desktop/s3-opening-sync/opening-s<seed>-<dot|cut>.mp4`.
+The 8 openings are on Don's desktop as `~/Desktop/s3-opening-sync/opening-s<seed>-<dot|cut>.mp4`.
 
 ### Gate (Q14): Don's eye
 
