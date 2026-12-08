@@ -2015,7 +2015,7 @@ measures: the two modes gave the model the same line but for a comma.
 ## Turn-away walk v8 (#1645 stage 4, #1867)
 
 _Built by claude-opus-5-5 (anthropic), plan v8 S4. Run 2026-12-07; Don's
-verdict owed._
+verdict below._
 
 **Launch (Don runs it; no session does).** The reset runs at tier best and
 needs the whole 24 GB card, so:
@@ -2161,3 +2161,11 @@ frames and both S3 openings are on Don's desktop
 - Does the narration pause sit right under the reset, and resume cleanly on
   the opening?
 - C against A and B: is the turn-away worth its 10.33 s?
+
+### Don's verdict (2026-12-07)
+
+"The turn away has some quirks but is the best I've seen so far. There is
+some weird gibberish during the turn." The gibberish is the ~2 s of made-up
+speech the measures found at the head of each turn-away. Don asked whether a
+speaker who isn't walking would make all of this easier: a question for
+#1645, not a ruling.
