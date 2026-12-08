@@ -2169,3 +2169,12 @@ some weird gibberish during the turn." The gibberish is the ~2 s of made-up
 speech the measures found at the head of each turn-away. Don asked whether a
 speaker who isn't walking would make all of this easier: a question for
 #1645, not a ruling.
+
+**Gibberish fix, assembly only (Don, 2026-12-07).** The made-up speech ends
+2.2 s (s1166) and 2.6 s (s2) into the reset. `arm-c-turn-away-quiet.mp4` in
+each seed's desktop folder is C with its audio muted from 29.25 to 32.05 s
+and faded back in over 1 s (ffmpeg `volume`, video copied). Whisper-small on
+its 29.25-39.58 s span gives only the silence hallucination ("Thank you for
+watching"). The opening is unchanged, at -16.0 LUFS. The workflow is
+unchanged: a rerun still carries the speech, until a later stage mutes it in
+the assembly or drops "finishes her sentence" from the turn-away prompt.
