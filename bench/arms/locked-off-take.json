@@ -1,0 +1,56 @@
+[
+    {
+        "name": "locked-off-dialogue-s1166",
+        "scene": "s3-dialogue-walk",
+        "workflow": "locked-off-reframe.json",
+        "arguments": {
+            "tier": "best",
+            "shot": "dialogue",
+            "stop_after": 6,
+            "anchor": "segment_1",
+            "anchor_mode": "contrast",
+            "anchor_strength": 0.7,
+            "scene": "a close-up from the top of the shoulders up of the woman in <Picture 1>, centred, with close-cropped silver natural hair, small gold stud earrings, a charcoal grey wool overcoat over a cream turtleneck and a deep burgundy wool scarf, the bare elm-lined gravel path and the pale neoclassical stone building softly out of focus behind her, in soft overcast late-afternoon light with a muted earthy grade. She stands in place on the path, facing the camera and speaking to it, with only a small natural sway and the occasional small gesture of her hands, her eyes level on the lens, her face composed and grave. The camera is locked off on a tripod at exactly this framing and never moves: no travel, no pan, no tilt and no zoom.",
+            "soundscape": "Quiet open-air park ambience under her voice: a soft steady breeze through the bare elm branches, faint distant birdsong."
+        },
+        "seed": 1166,
+        "workflow_id_suffix": "-s5-lo",
+        "note": "#1868 (#1645 S5): the c07 take (contrast 0.7, segment_1) locked off - she stands and speaks to a tripod camera, no footsteps - 6 segments (43.42 s), plus B': its segments 1-4 hard-cut to a dialogue opening from a Klein medium close-up of the still on the 702+192 slice, script '.'."
+    },
+    {
+        "name": "locked-off-dialogue-s2",
+        "scene": "s3-dialogue-walk",
+        "workflow": "locked-off-reframe.json",
+        "arguments": {
+            "tier": "best",
+            "shot": "dialogue",
+            "stop_after": 6,
+            "anchor": "segment_1",
+            "anchor_mode": "contrast",
+            "anchor_strength": 0.7,
+            "scene": "a close-up from the top of the shoulders up of the woman in <Picture 1>, centred, with close-cropped silver natural hair, small gold stud earrings, a charcoal grey wool overcoat over a cream turtleneck and a deep burgundy wool scarf, the bare elm-lined gravel path and the pale neoclassical stone building softly out of focus behind her, in soft overcast late-afternoon light with a muted earthy grade. She stands in place on the path, facing the camera and speaking to it, with only a small natural sway and the occasional small gesture of her hands, her eyes level on the lens, her face composed and grave. The camera is locked off on a tripod at exactly this framing and never moves: no travel, no pan, no tilt and no zoom.",
+            "soundscape": "Quiet open-air park ambience under her voice: a soft steady breeze through the bare elm branches, faint distant birdsong."
+        },
+        "seed": 2,
+        "workflow_id_suffix": "-s5-lo",
+        "note": "#1868 (#1645 S5): seed 2 of the locked-off c07 take, plus its B' (the same Klein still, reframe_seed 1166)."
+    },
+    {
+        "name": "locked-off-standing-s1166",
+        "scene": "s3-dialogue-walk",
+        "workflow": "narrated-take.json",
+        "arguments": {
+            "tier": "best",
+            "shot": "standing",
+            "stop_after": 6,
+            "anchor": "segment_1",
+            "anchor_mode": "contrast",
+            "anchor_strength": 0.7,
+            "scene": "a close-up from the top of the shoulders up of the woman in <Picture 1>, centred, with close-cropped silver natural hair, small gold stud earrings, a charcoal grey wool overcoat over a cream turtleneck and a deep burgundy wool scarf, the bare elm-lined gravel path and the pale neoclassical stone building softly out of focus behind her, in soft overcast late-afternoon light with a muted earthy grade. She stands in place on the path, facing the camera and speaking to it, with only a small natural sway and the occasional small gesture of her hands, her eyes level on the lens, her face composed and grave. The camera is locked off on a tripod at exactly this framing and never moves: no travel, no pan, no tilt and no zoom.",
+            "soundscape": "Quiet open-air park ambience under her voice: a soft steady breeze through the bare elm branches, faint distant birdsong."
+        },
+        "seed": 1166,
+        "workflow_id_suffix": "-s5-lo",
+        "note": "#1868 (#1645 S5): the seed-1166 locked-off take with shot 'standing' (keystone segment_1, slot last) in place of 'dialogue' - nothing else differs; no B' on it."
+    }
+]

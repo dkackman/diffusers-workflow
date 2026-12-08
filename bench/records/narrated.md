@@ -2178,3 +2178,100 @@ its 29.25-39.58 s span gives only the silence hallucination ("Thank you for
 watching"). The opening is unchanged, at -16.0 LUFS. The workflow is
 unchanged: a rerun still carries the speech, until a later stage mutes it in
 the assembly or drops "finishes her sentence" from the turn-away prompt.
+
+## Locked-off speaker (#1645 stage 5, #1868)
+
+_Built by claude-opus-5-5 (anthropic), plan v10 S5. Not yet run; the
+measures and Don's verdict are owed._
+
+**Launch (Don runs it; no session does).** Every job runs at tier best and
+needs the whole 24 GB card, so:
+1. `systemctl --user stop dw-serve`
+2. Start the bench server with `BENCH_DEVICES=cuda:1` named explicitly, and run
+   `bench/arms/locked-off-take.json` (three arms, one job each) with
+   `--timeout 12000`. A dialogue job is a 1.9 h take plus a Klein edit and a
+   ~19 min opening, which runs past the driver's 7200 s default.
+3. Stop at 8 h and bring it back.
+4. `bench_server.sh stop`
+5. `systemctl --user start dw-serve`, last.
+
+Lem estimate ~6.4 h: three takes at ~1.9 h each, two openings at ~19 min,
+and one Klein edit per dialogue job (a minute or two each).
+
+**Mechanism: one composed job per seed** (the plan's preferred one).
+`bench/workflows/locked-off-reframe.json` renders the still, the opening, the
+take and B' in one job. That means no second arms file and no run directory
+to fill in at launch. The standing arm runs `narrated-take.json` directly
+with the same take arguments, and gets no B'.
+
+| Arm | Workflow | Seed | Shot | Outputs under `final/` |
+|---|---|---|---|---|
+| `locked-off-dialogue-s1166` | `locked-off-reframe.json` | 1166 | dialogue | `reframe-still`, `opening`, `take`, `b-prime-reframe-cut` |
+| `locked-off-dialogue-s2` | `locked-off-reframe.json` | 2 | dialogue | as above |
+| `locked-off-standing-s1166` | `narrated-take.json` | 1166 | standing (keystone `segment_1`, last slot) | the take |
+
+**What each job does.**
+- **The take.** #1824's c07 arguments (anchor `segment_1`, `contrast` 0.7)
+  at `stop_after` 6, which is 1042 frames, 43.42 s, the length of S4's A.
+  It starts from the speaker still, on the default narration, at tier best
+  (1344x768, int8, 20 steps, no turbo). Two overrides take the walk out:
+  - `scene`: the still's close-up, with her standing in place on the path
+    and speaking to the camera. She has a small natural sway and the
+    occasional small gesture. The camera is locked off on a tripod at the
+    still's framing: no travel, pan, tilt or zoom.
+  - `soundscape`: the park without footsteps, "a soft steady breeze through
+    the bare elm branches, faint distant birdsong".
+
+  The three arms' arguments are identical except for `shot` and the seed.
+- **The still** (`final/reframe-still`). One FLUX 3 Klein edit of
+  `constitution-speaker.jpg`, one shot size closer: a medium close-up from
+  mid-chest up, with the face larger in the frame.
+  - It runs at `reframe_seed` 1166 in both seeds' jobs, so both openings
+    should start from the same picture. The record checks that the two files
+    match.
+  - Klein pulled the framing back before (*Keyframe v1*: face width 274 px
+    against the still's 361), so the prompt asks outright for a larger face.
+- **The opening** (`final/opening`). `narrated-take` from that still at
+  tier best, `shot: dialogue`, `stop_after` 1. As in S3, it runs on the
+  narration sliced at 702+192 frames (29.25-37.25 s), with script `"."`
+  (Q17). Its scene is the take's locked-off scene, framed as the medium
+  close-up.
+- **B'** (`final/b-prime-reframe-cut`). The take's frames 0-701, then the
+  opening as a hard cut at 29.25 s.
+  - Frames 0-701 are segments 1-4 (29.25 s), cut by `trim_video` from the
+    joined take, so they keep the chain's 80 ms audio crossfades at their
+    joins.
+  - `concat_videos` joins the two with trim 0, levelled to -16 LUFS.
+  - B' is 894 frames, 37.25 s, and the narration runs unbroken across the
+    cut.
+
+  The still and the opening render before the take, so a Klein or opening
+  failure shows within minutes.
+
+**Measures owed, per take.** Each sits beside #1824's c07 walk at the same
+seed (`64adc10af2ef` at 1166, `bcc692b43053` at 2), and the standing take
+also sits beside the seed-1166 dialogue take:
+- provenance;
+- SFace, first 1 s against last 1 s, and face creep (`bench/face_creep.py`);
+- scene MAE per segment, from `bench/scene_mae.py` on the segment last
+  frames 191, 361, 531, 701, 871 and 1041;
+- seam jump and look;
+- saturation per segment;
+- `face_drop`;
+- wall minutes.
+
+**Measures owed, for B'.**
+- the edited still, and its SFace against the still;
+- the cut's jump ratio at 29.25 s (frame 702);
+- face size before and after the cut;
+- the opening's SFace;
+- the narration at 0 ms across the cut.
+
+The takes, the B' cuts, S4's quiet C and #1824's A go on Don's desktop. The
+gate is Don's eye beside S4's best C, and its outcome picks S6's recipe.
+
+`bench/scene_mae.py` runs as
+`python -I bench/scene_mae.py <yunet.onnx> <still.png> <label>=<clip.mp4> ...`.
+`--frames i,j,...` overrides the segment ends. It blanks the union of YuNet's
+largest face in the still and in the frame, each grown by a quarter of its
+size on every side.

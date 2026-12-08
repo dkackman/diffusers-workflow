@@ -393,6 +393,7 @@ def _bench_validation(monkeypatch):
         BENCH / "workflows" / "reset-still-klein.json",
         BENCH / "workflows" / "reset-still-given.json",
         WALK,
+        BENCH / "workflows" / "locked-off-reframe.json",
     ],
     ids=lambda p: p.stem,
 )
@@ -636,3 +637,108 @@ def test_the_opening_arms_are_four_seeds_by_two_scripts():
         scripts = sorted(a.arguments["script"] for a in arms if a.seed == seed)
         assert scripts == sorted([".", CUT_SCRIPT]), seed
     assert len({a.workflow_id_suffix for a in arms}) == 8
+
+
+LOCKED_OFF = BENCH / "workflows" / "locked-off-reframe.json"
+LOCKED_OFF_ARMS = BENCH / "arms" / "locked-off-take.json"
+
+
+def test_the_locked_off_arms_validate(monkeypatch, tmp_path):
+    """#1645 stage 5 (#1868): each arm's arguments on its own workflow."""
+    from dw.workflow import Workflow
+
+    _bench_validation(monkeypatch)
+    for arm in driver.load_arms(LOCKED_OFF_ARMS):
+        path = BENCH / "workflows" / arm.workflow
+        definition = json.loads(path.read_text(encoding="utf-8"))
+        errors = Workflow(definition, str(tmp_path), str(path)).validation_errors(
+            dict(arm.arguments)
+        )
+        assert errors == [], (arm.name, errors)
+
+
+def test_each_locked_off_take_is_c07_at_six_segments_with_no_walk():
+    arms = driver.load_arms(LOCKED_OFF_ARMS)
+    assert len(arms) == 3
+    for arm in arms:
+        args = arm.arguments
+        assert arm.scene == "s3-dialogue-walk"
+        assert (args["tier"], args["stop_after"]) == ("best", 6)
+        assert (args["anchor"], args["anchor_mode"], args["anchor_strength"]) == (
+            "segment_1",
+            "contrast",
+            0.7,
+        )
+        scene = args["scene"].lower()
+        assert "walk" not in scene and "dolly" not in scene, arm.name
+        assert "locked off" in scene and "stands in place" in scene
+        assert "crunch" not in args["soundscape"] and "shoes" not in args["soundscape"]
+    # the composed take passes the arm's take arguments through unchanged
+    definition = json.loads(LOCKED_OFF.read_text(encoding="utf-8"))
+    take = {s["name"]: s for s in definition["steps"]}["take"]["workflow"]
+    assert take["path"] == "narrated-take.json"
+    for key in ("tier", "shot", "scene", "soundscape", "stop_after", "anchor"):
+        assert take["arguments"][key] == f"variable:{key}"
+    assert take["arguments"]["anchor_mode"] == "variable:anchor_mode"
+    assert take["arguments"]["anchor_strength"] == "variable:anchor_strength"
+    assert take["arguments"]["image"] == "variable:image"
+    assert definition["variables"]["image"] == "asset:bench/constitution-speaker.jpg"
+
+
+def test_the_standing_arm_is_the_s1166_dialogue_arm_but_for_shot():
+    arms = {a.name: a for a in driver.load_arms(LOCKED_OFF_ARMS)}
+    dialogue = [a for a in arms.values() if a.arguments["shot"] == "dialogue"]
+    assert sorted(a.seed for a in dialogue) == [2, 1166]
+    standing = [a for a in arms.values() if a.arguments["shot"] == "standing"]
+    assert len(standing) == 1 and standing[0].seed == 1166
+    control = next(a for a in dialogue if a.seed == 1166)
+    assert {**standing[0].arguments, "shot": "dialogue"} == dict(control.arguments)
+    # the dialogue arms differ by seed only
+    assert dialogue[0].arguments == dialogue[1].arguments
+    assert all(a.workflow == LOCKED_OFF.name for a in dialogue)
+    # standing gets no B': it runs the take alone
+    assert standing[0].workflow == "narrated-take.json"
+
+
+def test_b_prime_opens_on_the_702_slice_from_the_edited_still():
+    definition = json.loads(LOCKED_OFF.read_text(encoding="utf-8"))
+    assert not LOCKED_OFF.name.startswith("s")
+    steps = {s["name"]: s for s in definition["steps"]}
+    edit = steps["reframe_still"]["workflow"]
+    assert edit["path"] == "templates/flux3/image-edit"
+    assert edit["arguments"]["image"] == "variable:image"
+    # one still for both seeds: the edit's seed is not the arm's
+    assert edit["arguments"]["seed"] == "variable:reframe_seed"
+    assert isinstance(definition["variables"]["reframe_seed"], int)
+    assert "medium close-up" in definition["variables"]["reframe_prompt"]
+    assert steps["opening_audio"]["task"]["arguments"] == {
+        "audio": "variable:narration",
+        "start_frame": 702,
+        "num_frames": 192,
+        "fps": 24,
+    }
+    opening = steps["opening"]["workflow"]
+    assert opening["path"] == "narrated-take.json"
+    args = opening["arguments"]
+    assert args["image"] == "previous_result:reframe_still"
+    assert args["narration"] == "previous_result:opening_audio"
+    assert (args["tier"], args["shot"], args["stop_after"]) == ("best", "dialogue", 1)
+    assert definition["variables"][args["script"].split(":", 1)[1]] == "."
+    head = steps["take_head"]["task"]
+    assert head["command"] == "trim_video"
+    assert head["arguments"]["video"] == "previous_result:take"
+    # segments 1-4: 192 + 3 x 170
+    assert (head["arguments"]["start_frame"], head["arguments"]["num_frames"]) == (
+        0,
+        702,
+    )
+    cut = steps["b_prime"]["task"]
+    assert cut["command"] == "concat_videos"
+    assert cut["arguments"]["videos"] == [
+        "previous_result:take_head",
+        "previous_result:opening",
+    ]
+    assert (cut["arguments"]["trim_frames"], cut["arguments"]["match_levels"]) == (
+        0,
+        "lufs",
+    )
