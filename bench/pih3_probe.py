@@ -1,0 +1,347 @@
+"""pi-H3 (LakonLab's 4-step DWD adapter) on dw's MiniMax-H3 snapshot, for #1874 (stage A of #1871; outside dw).
+
+A measurement probe, not engine code. It asks one question: does the pi-H3 1.5 4-step
+DWD adapter load on dw's own MiniMax-H3 snapshot and make a clip on a 24 GB RTX 3090,
+and at what cost. It follows LakonLab's `demo/` pipeline at the pinned commit:
+
+- base: dw's MiniMax-H3 snapshot (`--base`, a local diffusers directory), loaded through
+  LakonLab's `MiniMaxH3DWDBlocks` modular pipeline in bfloat16;
+- adapter: `load_lakonlab_adapter(pipe, 'Lakonik/pi-H3', subfolder=
+  'pi_h3_1_5_4step_dwd_adapter')`, the adapter fetched first with `snapshot_download`
+  so its revision and every file's sha256 go in the record;
+- schedulers: `FlowEulerODEScheduler`, video shift 12, audio shift 3, both
+  `max_raw_t=1.0`, `final_step_size_scale=0.5`; 4 steps;
+- attention: dense (SM86 has no Sol-Attn), varlen for the DWD pixel refiner, as the demo;
+- quantization: LakonLab `quantize_frozen_linears(type=--quant)` on the transformer and
+  the text encoder (no FP8 on SM86, so int8);
+- offload: none unless `--offload`, which moves the text encoder to the CPU between
+  prompts (the gradio demo's `--offload`);
+- `image=` the first frame, fitted to the canvas (LANCZOS, as the demo).
+
+It writes `<out>/<label>.mp4` (video with audio, 24 fps) and `<out>/<label>.json`: load
+time, wall time of the generation, peak `torch.cuda.max_memory_allocated` (load and
+generation), every setting, the torch / diffusers / LakonLab versions and the adapter
+pin. A failure (load, adapter, OOM) is written to the same JSON with its error and the
+peak so far, so a stop path is still recorded. RECORD lines are printed as it goes.
+
+LakonLab and the adapter are third-party: LakonLab lives in its own clone and side venv
+(`~/pih3-probe`), never dw's venv, and this runs with `python -I`.
+
+usage: CUDA_VISIBLE_DEVICES=1 ~/pih3-probe/venv/bin/python -I pih3_probe.py
+           --base ~/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/<rev>
+           --image face.png --prompt-file prompt3.txt
+           --height 544 --width 960 --frames 124 --seed 1
+           --label 960x544 --out ~/pih3-probe/out
+"""
+
+import argparse
+import gc
+import hashlib
+import json
+import os
+import platform
+import subprocess
+import sys
+import time
+import traceback
+from pathlib import Path
+
+ADAPTER_REPO = "Lakonik/pi-H3"
+ADAPTER_SUBFOLDER = "pi_h3_1_5_4step_dwd_adapter"
+FPS = 24
+# LakonLab's demo excludes these from quantization: the LoRA and the output heads stay bf16.
+TRANSFORMER_EXCLUDE = ["lora", "norm_out", "proj_out", "dwd_linear_head"]
+TEXT_ENCODER_EXCLUDE = ["lm_head"]
+# The demo's RGB colour encoder for the DWD pixel head.
+COLOR_MEAN = (-0.03, -0.088, -0.188)
+COLOR_STD = (0.458, 0.448, 0.45)
+
+
+def log(*parts):
+    print(*parts, flush=True)
+
+
+def record(label, stage, **fields):
+    log("RECORD", json.dumps({"label": label, "stage": stage, **fields}))
+
+
+def gib(n):
+    return round(n / 2**30, 3)
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def git_sha(path):
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(path), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return out.stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def parse_args():
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("--base", required=True, help="dw's MiniMax-H3 snapshot directory")
+    p.add_argument("--image", required=True, help="first frame (image=)")
+    p.add_argument("--prompt-file", required=True, help="the prompt, UTF-8 text")
+    p.add_argument("--height", type=int, default=544)
+    p.add_argument("--width", type=int, default=960)
+    p.add_argument("--frames", type=int, default=124, help="17n+5")
+    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--steps", type=int, default=4)
+    p.add_argument("--video-shift", type=float, default=12.0)
+    p.add_argument("--audio-shift", type=float, default=3.0)
+    p.add_argument("--quant", default="int8", choices=["int8", "int8_convrot", "none"])
+    p.add_argument(
+        "--offload", action="store_true", help="text encoder to CPU between prompts"
+    )
+    p.add_argument(
+        "--adapter-revision", default=None, help="pin the adapter (default: main)"
+    )
+    p.add_argument(
+        "--lakonlab", default=None, help="the LakonLab clone, for its commit SHA"
+    )
+    p.add_argument("--label", required=True)
+    p.add_argument("--out", required=True)
+    return p.parse_args()
+
+
+def fetch_adapter(revision):
+    """Download the adapter subfolder; return (local dir, resolved commit, {file: sha256})."""
+    from huggingface_hub import snapshot_download
+
+    local = Path(
+        snapshot_download(
+            ADAPTER_REPO, revision=revision, allow_patterns=[f"{ADAPTER_SUBFOLDER}/*"]
+        )
+    )
+    files = {
+        str(f.relative_to(local)): sha256(f)
+        for f in sorted((local / ADAPTER_SUBFOLDER).rglob("*"))
+        if f.is_file()
+    }
+    return local, local.name, files
+
+
+def load(args, entry):
+    import torch
+    from diffusers.modular_pipelines import ComponentsManager
+    from lakonlab.models.architectures.diffusers.attention import (
+        default_attention_backend,
+        set_attention_backends,
+    )
+    from lakonlab.models.diffusions.schedulers import FlowEulerODEScheduler
+    from lakonlab.ops import quantize_frozen_linears
+    from lakonlab.pipelines.pipeline_minimax_h3 import MiniMaxH3DWDBlocks
+    from lakonlab.pipelines.utils import load_lakonlab_adapter
+
+    adapter_dir, adapter_rev, adapter_files = fetch_adapter(args.adapter_revision)
+    entry["adapter"] = {
+        "repo": ADAPTER_REPO,
+        "subfolder": ADAPTER_SUBFOLDER,
+        "revision": adapter_rev,
+        "sha256": adapter_files,
+    }
+    record(args.label, "adapter", **entry["adapter"])
+
+    pipe = MiniMaxH3DWDBlocks().init_pipeline(
+        args.base, components_manager=ComponentsManager()
+    )
+    pipe.load_components(
+        names=[
+            "text_encoder",
+            "tokenizer",
+            "processor",
+            "vae",
+            "audio_vae",
+            "transformer",
+        ],
+        dtype=torch.bfloat16,
+        trust_remote_code=True,
+    )
+    record(args.label, "base-loaded")
+
+    load_lakonlab_adapter(pipe, str(adapter_dir), subfolder=ADAPTER_SUBFOLDER)
+    record(args.label, "adapter-loaded")
+
+    if args.quant != "none":
+        quantize_frozen_linears(
+            pipe.transformer, exclude_keys=TRANSFORMER_EXCLUDE, type=args.quant
+        )
+        quantize_frozen_linears(
+            pipe.text_encoder, exclude_keys=TEXT_ENCODER_EXCLUDE, type=args.quant
+        )
+        record(args.label, "quantized", type=args.quant)
+
+    set_attention_backends(
+        pipe.transformer,
+        backend=default_attention_backend("dense"),
+        overrides={"self.dwd_pixel_refiner": default_attention_backend("varlen")},
+    )
+
+    pipe.update_components(
+        scheduler=FlowEulerODEScheduler(
+            shift=args.video_shift, max_raw_t=1.0, final_step_size_scale=0.5
+        ),
+        audio_scheduler=FlowEulerODEScheduler(
+            shift=args.audio_shift, max_raw_t=1.0, final_step_size_scale=0.5
+        ),
+    )
+
+    if args.offload:
+        from accelerate import cpu_offload_with_hook
+
+        for name in ("transformer", "vae", "audio_vae"):
+            getattr(pipe, name).to("cuda")
+        _, hook = cpu_offload_with_hook(pipe.text_encoder, execution_device="cuda")
+        pipe.transformer.register_forward_pre_hook(lambda *_: hook.offload())
+    else:
+        pipe.to("cuda")
+    return pipe
+
+
+def generate(args, pipe):
+    import torch
+    from diffusers.utils import encode_video, load_image
+    from lakonlab.models.architectures import RGBColorEncoder
+    from PIL import Image, ImageOps
+
+    prompt = Path(args.prompt_file).read_text(encoding="utf-8").strip()
+    image = ImageOps.fit(
+        load_image(args.image).convert("RGB"),
+        (args.width, args.height),
+        Image.Resampling.LANCZOS,
+    )
+    color_encoder = RGBColorEncoder(
+        use_affine_norm=True, mean=COLOR_MEAN, std=COLOR_STD
+    ).cuda()
+
+    out = pipe(
+        prompt=prompt,
+        image=image,
+        height=args.height,
+        width=args.width,
+        num_frames=args.frames,
+        num_inference_steps=args.steps,
+        generator=torch.Generator().manual_seed(args.seed),
+        output=["dwd_pixels", "audio", "sampling_rate"],
+    )
+    video = color_encoder.decode(out.pop("dwd_pixels")).add_(1).mul_(0.5)
+    mp4 = Path(args.out) / f"{args.label}.mp4"
+    encode_video(
+        video[0].permute(1, 2, 3, 0).float().clamp(0, 1).cpu().numpy(),
+        fps=FPS,
+        output_path=str(mp4),
+        audio=out["audio"][0],
+        audio_sample_rate=out["sampling_rate"],
+    )
+    return prompt, mp4
+
+
+def main():
+    args = parse_args()
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    json_path = out_dir / f"{args.label}.json"
+
+    from lakonlab.utils.env import apply_default_env
+
+    apply_default_env()
+
+    import diffusers
+    import torch
+
+    entry = {
+        "label": args.label,
+        "settings": {
+            k: v for k, v in vars(args).items() if k not in ("out", "label", "lakonlab")
+        },
+        "fixed": {
+            "dtype": "bfloat16",
+            "attention": "dense (dwd_pixel_refiner: varlen)",
+            "scheduler": "FlowEulerODEScheduler max_raw_t=1.0 final_step_size_scale=0.5",
+            "transformer_quant_exclude": TRANSFORMER_EXCLUDE,
+            "text_encoder_quant_exclude": TEXT_ENCODER_EXCLUDE,
+            "fps": FPS,
+        },
+        "versions": {
+            "python": platform.python_version(),
+            "torch": torch.__version__,
+            "cuda": torch.version.cuda,
+            "diffusers": diffusers.__version__,
+            "lakonlab": git_sha(args.lakonlab) if args.lakonlab else None,
+        },
+        "device": torch.cuda.get_device_name(0),
+        "visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"),
+    }
+    record(args.label, "start", **entry["versions"], device=entry["device"])
+
+    def finish(status, **fields):
+        entry.update(status=status, **fields)
+        json_path.write_text(json.dumps(entry, indent=2) + "\n", encoding="utf-8")
+        record(
+            args.label, status, **{k: v for k, v in fields.items() if k != "traceback"}
+        )
+
+    torch.cuda.reset_peak_memory_stats()
+    t0 = time.perf_counter()
+    try:
+        pipe = load(args, entry)
+        torch.cuda.synchronize()
+    except Exception as e:  # noqa: BLE001 - a stop path is recorded, not raised
+        finish(
+            "load-failed",
+            error=f"{type(e).__name__}: {e}",
+            traceback=traceback.format_exc(),
+            load_s=round(time.perf_counter() - t0, 1),
+            peak_load_gib=gib(torch.cuda.max_memory_allocated()),
+        )
+        return 1
+    entry["load_s"] = round(time.perf_counter() - t0, 1)
+    entry["peak_load_gib"] = gib(torch.cuda.max_memory_allocated())
+    entry["resident_gib"] = gib(torch.cuda.memory_allocated())
+    record(
+        args.label,
+        "loaded",
+        load_s=entry["load_s"],
+        peak_load_gib=entry["peak_load_gib"],
+    )
+
+    gc.collect()
+    torch.cuda.reset_peak_memory_stats()
+    t0 = time.perf_counter()
+    try:
+        prompt, mp4 = generate(args, pipe)
+        torch.cuda.synchronize()
+    except Exception as e:  # noqa: BLE001 - an OOM is the "doesn't fit" verdict, recorded
+        finish(
+            "generate-failed",
+            error=f"{type(e).__name__}: {e}",
+            traceback=traceback.format_exc(),
+            wall_s=round(time.perf_counter() - t0, 1),
+            peak_generate_gib=gib(torch.cuda.max_memory_allocated()),
+        )
+        return 1
+    finish(
+        "ok",
+        prompt=prompt,
+        mp4=str(mp4),
+        wall_s=round(time.perf_counter() - t0, 1),
+        peak_generate_gib=gib(torch.cuda.max_memory_allocated()),
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
