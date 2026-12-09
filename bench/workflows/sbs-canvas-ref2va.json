@@ -1,0 +1,228 @@
+{
+  "id": "BenchSbsCanvasRef2va",
+  "summary": "#1870 stage 1 arm B: side-by-side canvas, ref2va with source_video and mask.",
+  "description": "#1875 (stage 1 of #1870), arm B: templates/minimax/replace-performer's swap step at develop 155ba0ae as one unchained step on the side-by-side canvas, with one still of the swapped character (the t26 stranger, the same man arm A's prompt describes) as <Picture 1>; ref2v turbo 8-step LoRA, 9 steps, seed 1870. The canvas (bench/sbs_canvas.py compose) is 1024x896: the source scaled to 448x256 at x=288 in rows 0-255 with black bars either side, and rows 256-895 black; 'mask_image' is black (kept) over rows 0-255 and white (drawn) over rows 256-895, all on the 32 px cell grid, with mask_grow 0 so no kept cell is redrawn. Rows 256-319 are a guard band the crop drops; rows 320-895 are the 1024x576 output. The canvas is silent, so 'hold_audio' ('audio_source') is the source clip itself. num_frames is the source's 124 (17n + 5). bench/sbs_canvas.py crop cuts rows 320-895 and puts the source audio back; g1 measures the strip, bench/sbs_flow.py g2 the motion (bench/records/side-by-side-canvas.md).",
+  "cost_drivers": [
+    "num_inference_steps",
+    "width",
+    "height",
+    "weights_dtype",
+    "lora_model_name",
+    "attention_backend",
+    "cache"
+  ],
+  "vram_estimate": {
+    "base_gb": 15.7,
+    "bytes_per_voxel": 28.71,
+    "bytes_per_guide_voxel": 28.71,
+    "voxel_variables": [
+      "width",
+      "height",
+      "num_frames"
+    ],
+    "reason": "copied from replace-performer's estimate; the canvas render is one step at width x height x num_frames with the canvas as its guide (bytes_per_guide_voxel)",
+    "gb_per_reference": 1.0,
+    "bytes_per_reference_voxel": 40
+  },
+  "variables": {
+    "source_video": "asset:bench/sbs/canvas.mp4",
+    "mask_image": "asset:bench/sbs/canvas-mask.png",
+    "audio_source": "asset:bench/t16/deflect-cut.mp4",
+    "refine_strength": 1.0,
+    "mask_grow": 0,
+    "num_frames": 124,
+    "width": 1024,
+    "height": 896,
+    "prompt": "subject_definitions:\n<Subject 1> is the man in <Picture 1>, man in his early 60s with short greying dark hair, round wire-rimmed glasses, a full grey-and-dark beard, wearing a mustard corduroy jacket over a dark green crew-neck t-shirt.\n\nsummary:\n[reference generation] A split-screen frame. A small video panel centred at the top, between black bars, plays a 1990s sitcom close-up of a shaved-head man reading a magazine; the large panel below it shows <Subject 1> performing the same moment with exactly the same timing, head movement and mouth movement, as a performance copy.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - the face, glasses, beard, hair, corduroy jacket and proportions of <Picture 1> are kept exactly, newly animated to move and speak; the backdrop of <Picture 1> is not used.\n\ndetailed_description:\nThe frame is split. [Top panel] A small inset at the top centre, flanked by black bars, plays a medium close-up from a 1990s multi-camera sitcom: a shaved-head man seated on an olive-green couch in front of a brick wall reads an open magazine and answers without looking up. A thin dark band separates the inset from the large panel below. [Bottom panel] The large 16:9 panel below shows <Subject 1> (a man in his early 60s with short greying dark hair, round wire-rimmed glasses, a full grey-and-dark beard, wearing a mustard corduroy jacket over a dark green crew-neck t-shirt) in the same framing, seated at the end of an olive-green couch in front of a brick wall, warm even studio lighting, holding an open magazine just below the frame line. He copies the top panel's performance beat for beat: [0.0s-1.2s] he reads, head tilted down, still; [1.2s-4.2s] he says the line in a flat, low, unhurried baritone, <d>[English] Technically? The freezer has a defrost cycle.</d>, his jaw and head moving exactly as the man in the top panel does; [4.2s-5.2s] on the last word he turns a page. Both panels hold static cameras throughout.\n\noverall_soundscape:\nA bright, close television-studio room tone, a soft page turn and a wave of live studio-audience laughter as the line lands.\n\nnon_diegetic_music:\nN/A",
+    "references": [
+      {
+        "reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3ImageReference",
+        "from_file": "asset:bench/t26-stranger.jpg"
+      }
+    ],
+    "seed": 1870,
+    "num_inference_steps": 9,
+    "video_shift": 12.0,
+    "audio_shift": 3.0,
+    "weights_dtype": "{int4}",
+    "lora_scale": 1.0,
+    "lora_alpha": null,
+    "lora_model_name": "lightx2v/Minimax-h3-Turbo",
+    "lora_weight_name": "minimax_h3_ref2v_turbo_8step_v1.0_768p_bf16.safetensors",
+    "lora_adapter_name": "turbo",
+    "attention_backend": "sparse",
+    "sparse_tau": 0.5,
+    "sparse_topk": 0.15,
+    "cache": null
+  },
+  "variable_constraints": {
+    "width": {
+      "modulus": 32,
+      "remainder": 0,
+      "reason": "MiniMax-H3's pipeline refuses a `width` or `height` that is not a multiple of 32, and only after the weights have loaded; refused here instead, with no 'snap', since rounding would be a silent change to the size asked for"
+    },
+    "height": {
+      "modulus": 32,
+      "remainder": 0,
+      "reason": "MiniMax-H3's pipeline refuses a `width` or `height` that is not a multiple of 32, and only after the weights have loaded; refused here instead, with no 'snap', since rounding would be a silent change to the size asked for"
+    },
+    "num_frames": {
+      "modulus": 17,
+      "remainder": 5,
+      "min_frames": 124,
+      "max_frames": 345,
+      "snap": "up",
+      "reason": "the video VAE encodes 17 * n + 5 frames, and MiniMax-H3 generates between 5 and 15 seconds at 24 fps"
+    }
+  },
+  "seed": "variable:seed",
+  "steps": [
+    {
+      "name": "canvas",
+      "pipeline": {
+        "configuration": {
+          "component_type": "ModularPipeline",
+          "pre_load_modules": [
+            "sdnq"
+          ],
+          "load_components": {
+            "dtype": "torch.bfloat16",
+            "quantization_config": {
+              "transformer_ref": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "variable:weights_dtype",
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "use_quantized_matmul": true,
+                  "dequantize_fp32": false,
+                  "modules_to_not_convert": [
+                    "proj_in",
+                    "audio_proj_in",
+                    "context_embedder",
+                    "time_embedder",
+                    "time_proj",
+                    "token_refiner",
+                    "norm_out",
+                    "proj_out",
+                    "audio_proj_out"
+                  ]
+                }
+              },
+              "text_encoder": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "variable:weights_dtype",
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "dequantize_fp32": false,
+                  "modules_to_not_convert": [
+                    ".model.visual",
+                    "lm_head"
+                  ]
+                }
+              },
+              "vae": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "{int8}",
+                  "quant_conv": true,
+                  "use_quantized_matmul_conv": true,
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "dequantize_fp32": false
+                }
+              }
+            }
+          },
+          "components": {
+            "transformer_ref": {
+              "attention_backend": "variable:attention_backend",
+              "sparse_tau": "variable:sparse_tau",
+              "sparse_topk": "variable:sparse_topk",
+              "group_offload": {
+                "offload_type": "block_level",
+                "num_blocks_per_group": 1,
+                "use_stream": true,
+                "record_stream": true,
+                "low_cpu_mem_usage": true
+              }
+            },
+            "text_encoder": {
+              "remove_modules": [
+                "lm_head"
+              ]
+            },
+            "text_encoder.model": {
+              "truncate_layers": {
+                "language_model.layers": 51
+              },
+              "group_offload": {
+                "offload_type": "leaf_level"
+              }
+            },
+            "vae": {
+              "device": "cuda",
+              "residency": "on_demand"
+            },
+            "audio_vae": {
+              "device": "cuda",
+              "residency": "on_demand"
+            }
+          },
+          "cache": "variable:cache"
+        },
+        "from_pretrained_arguments": {
+          "model_name": "MiniMaxAI/MiniMax-H3",
+          "workflow": "ref2va"
+        },
+        "loras": [
+          {
+            "model_name": "variable:lora_model_name",
+            "weight_name": "variable:lora_weight_name",
+            "adapter_name": "variable:lora_adapter_name",
+            "scale": "variable:lora_scale",
+            "alpha": "variable:lora_alpha"
+          }
+        ],
+        "scheduler": {
+          "shift": "variable:video_shift"
+        },
+        "audio_scheduler": {
+          "shift": "variable:audio_shift"
+        },
+        "arguments": {
+          "prompt": "variable:prompt",
+          "references": "variable:references",
+          "source_video": "variable:source_video",
+          "mask_grow": "variable:mask_grow",
+          "hold_audio": "variable:audio_source",
+          "refine_strength": "variable:refine_strength",
+          "num_frames": "variable:num_frames",
+          "width": "variable:width",
+          "height": "variable:height",
+          "num_inference_steps": "variable:num_inference_steps",
+          "output": [
+            "videos",
+            "audio",
+            "sampling_rate"
+          ],
+          "mask_image": "variable:mask_image"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "final",
+        "file_base_name": "canvas"
+      },
+      "seed": "variable:seed"
+    }
+  ]
+}
