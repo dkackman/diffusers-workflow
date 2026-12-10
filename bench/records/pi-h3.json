@@ -1,0 +1,320 @@
+{
+ "issue": 1874,
+ "feature": 1871,
+ "measured": "2026-12-10 (lem, cuda:1)",
+ "by": "claude-opus-5-5 via anthropic",
+ "assets": {
+  "pih3-960x544-s1": {
+   "reference": "asset:uploads/pih3/pih3-960x544-s1.mp4",
+   "workspace": "probe-1871",
+   "sha256": "3b828cd51209dd79edbffd3e0f4156a5fa756a8019f66f0954acf0f66705ba9f"
+  },
+  "pih3-1344x768-s1": {
+   "reference": "asset:uploads/pih3/pih3-1344x768-s1.mp4",
+   "workspace": "probe-1871",
+   "sha256": "b49345811544c4182785333f53001558bb27ae1e13cbc571257ad2e0c6e0c46b"
+  }
+ },
+ "runs": [
+  {
+   "label": "pih3-960x544-s1",
+   "settings": {
+    "base": "/home/don/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc",
+    "image": "static-stripes.jpg",
+    "prompt_file": "prompt3.txt",
+    "height": 544,
+    "width": 960,
+    "frames": 124,
+    "seed": 1,
+    "steps": 4,
+    "video_shift": 12.0,
+    "audio_shift": 3.0,
+    "quant": "int8",
+    "offload": "group",
+    "adapter_revision": null
+   },
+   "fixed": {
+    "dtype": "bfloat16",
+    "attention": "dense (dwd_pixel_refiner: varlen)",
+    "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
+    "transformer_quant_exclude": [
+     "lora",
+     "norm_out",
+     "proj_out",
+     "dwd_linear_head"
+    ],
+    "text_encoder_quant_exclude": [
+     "lm_head"
+    ],
+    "fps": 24
+   },
+   "versions": {
+    "python": "3.10.22",
+    "torch": "2.10.0+cu128",
+    "cuda": "12.8",
+    "diffusers": "0.40.0",
+    "lakonlab": "c379a26a5748feea5d709bdff00b75662c72a9ae"
+   },
+   "device": "NVIDIA GeForce RTX 3090",
+   "visible_devices": "1",
+   "adapter": {
+    "repo": "Lakonik/pi-H3",
+    "subfolder": "pi_h3_1_5_4step_dwd_adapter",
+    "revision": "dc5e89e06d898f014f705e6b1108fa5b25f3b396",
+    "sha256": {
+     "pi_h3_1_5_4step_dwd_adapter/config.json": "794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab",
+     "pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors": "92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b"
+    }
+   },
+   "load_s": 153.6,
+   "peak_load_gib": 10.264,
+   "resident_gib": 10.264,
+   "status": "ok",
+   "prompt": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous static shot. The shot opens exactly on <Picture 1>: a young woman in a plain dark grey sweater stands centered in front of a flat painted wall of bold diagonal rainbow stripes with a black circle at upper left and a teal square at lower right. She breathes calmly, blinks, shifts her weight slightly and turns her head a little left and right, staying in place at the center of the frame. The painted wall stays exactly as it is, evenly lit by soft studio light. The camera is locked off on a tripod and never moves.\n\noverall_soundscape: Quiet studio room tone, the soft rustle of a wool sweater, calm breathing.\n\nnon_diegetic_music: A soft, slow solo piano with a warm string pad underneath, quiet and unhurried.",
+   "mp4": "out/pih3-960x544-s1.mp4",
+   "wall_s": 91.0,
+   "peak_generate_gib": 16.229,
+   "file": "pih3-960x544-s1.json"
+  },
+  {
+   "label": "pih3-1344x768-s1",
+   "settings": {
+    "base": "/home/don/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc",
+    "image": "static-stripes.jpg",
+    "prompt_file": "prompt3.txt",
+    "height": 768,
+    "width": 1344,
+    "frames": 124,
+    "seed": 1,
+    "steps": 4,
+    "video_shift": 12.0,
+    "audio_shift": 3.0,
+    "quant": "int8",
+    "offload": "group",
+    "adapter_revision": null
+   },
+   "fixed": {
+    "dtype": "bfloat16",
+    "attention": "dense (dwd_pixel_refiner: varlen)",
+    "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
+    "transformer_quant_exclude": [
+     "lora",
+     "norm_out",
+     "proj_out",
+     "dwd_linear_head"
+    ],
+    "text_encoder_quant_exclude": [
+     "lm_head"
+    ],
+    "fps": 24
+   },
+   "versions": {
+    "python": "3.10.22",
+    "torch": "2.10.0+cu128",
+    "cuda": "12.8",
+    "diffusers": "0.40.0",
+    "lakonlab": "c379a26a5748feea5d709bdff00b75662c72a9ae"
+   },
+   "device": "NVIDIA GeForce RTX 3090",
+   "visible_devices": "1",
+   "adapter": {
+    "repo": "Lakonik/pi-H3",
+    "subfolder": "pi_h3_1_5_4step_dwd_adapter",
+    "revision": "dc5e89e06d898f014f705e6b1108fa5b25f3b396",
+    "sha256": {
+     "pi_h3_1_5_4step_dwd_adapter/config.json": "794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab",
+     "pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors": "92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b"
+    }
+   },
+   "load_s": 157.3,
+   "peak_load_gib": 10.264,
+   "resident_gib": 10.264,
+   "status": "ok",
+   "prompt": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous static shot. The shot opens exactly on <Picture 1>: a young woman in a plain dark grey sweater stands centered in front of a flat painted wall of bold diagonal rainbow stripes with a black circle at upper left and a teal square at lower right. She breathes calmly, blinks, shifts her weight slightly and turns her head a little left and right, staying in place at the center of the frame. The painted wall stays exactly as it is, evenly lit by soft studio light. The camera is locked off on a tripod and never moves.\n\noverall_soundscape: Quiet studio room tone, the soft rustle of a wool sweater, calm breathing.\n\nnon_diegetic_music: A soft, slow solo piano with a warm string pad underneath, quiet and unhurried.",
+   "mp4": "out/pih3-1344x768-s1.mp4",
+   "wall_s": 238.3,
+   "peak_generate_gib": 17.718,
+   "file": "pih3-1344x768-s1.json"
+  },
+  {
+   "label": "pih3-960x544-s1",
+   "settings": {
+    "base": "/home/don/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc",
+    "image": "static-stripes.jpg",
+    "prompt_file": "prompt3.txt",
+    "height": 544,
+    "width": 960,
+    "frames": 124,
+    "seed": 1,
+    "steps": 4,
+    "video_shift": 12.0,
+    "audio_shift": 3.0,
+    "quant": "int8",
+    "offload": "group",
+    "adapter_revision": null
+   },
+   "fixed": {
+    "dtype": "bfloat16",
+    "attention": "dense (dwd_pixel_refiner: varlen)",
+    "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
+    "transformer_quant_exclude": [
+     "lora",
+     "norm_out",
+     "proj_out",
+     "dwd_linear_head"
+    ],
+    "text_encoder_quant_exclude": [
+     "lm_head"
+    ],
+    "fps": 24
+   },
+   "versions": {
+    "python": "3.10.22",
+    "torch": "2.10.0+cu128",
+    "cuda": "12.8",
+    "diffusers": "0.40.0",
+    "lakonlab": "c379a26a5748feea5d709bdff00b75662c72a9ae"
+   },
+   "device": "NVIDIA GeForce RTX 3090",
+   "visible_devices": "1",
+   "adapter": {
+    "repo": "Lakonik/pi-H3",
+    "subfolder": "pi_h3_1_5_4step_dwd_adapter",
+    "revision": "dc5e89e06d898f014f705e6b1108fa5b25f3b396",
+    "sha256": {
+     "pi_h3_1_5_4step_dwd_adapter/config.json": "794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab",
+     "pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors": "92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b"
+    }
+   },
+   "load_s": 148.6,
+   "peak_load_gib": 10.264,
+   "resident_gib": 10.264,
+   "status": "generate-failed",
+   "error": "RuntimeError: Expected all tensors to be on the same device, but got index is on cuda:0, different from other tensors on cpu (when checking argument in method wrapper_CUDA__index_select)",
+   "traceback": "Traceback (most recent call last):\n  File \"/home/don/pih3-probe/pih3_probe.py\", line 354, in main\n    prompt, mp4 = generate(args, pipe)\n  File \"/home/don/pih3-probe/pih3_probe.py\", line 259, in generate\n    out = pipe(\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 2927, in __call__\n    _, state = self._blocks(self, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 1145, in __call__\n    pipeline, state = block(pipeline, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 785, in __call__\n    return block(pipeline, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/minimax_h3/encoders.py\", line 300, in __call__\n    block_state.prompt_embeds = get_qwen3vl_prompt_embeds(\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/minimax_h3/encoders.py\", line 91, in get_qwen3vl_prompt_embeds\n    outputs = text_encoder.model(\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1776, in _wrapped_call_impl\n    return self._call_impl(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1787, in _call_impl\n    return forward_call(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/transformers/utils/generic.py\", line 939, in wrapper\n    output = func(self, *args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/transformers/models/qwen3_vl/modeling_qwen3_vl.py\", line 1167, in forward\n    inputs_embeds = self.get_input_embeddings()(input_ids)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1776, in _wrapped_call_impl\n    return self._call_impl(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1787, in _call_impl\n    return forward_call(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/sparse.py\", line 191, in forward\n    return F.embedding(\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/functional.py\", line 2567, in embedding\n    return torch.embedding(weight, input, padding_idx, scale_grad_by_freq, sparse)\nRuntimeError: Expected all tensors to be on the same device, but got index is on cuda:0, different from other tensors on cpu (when checking argument in method wrapper_CUDA__index_select)\n",
+   "wall_s": 0.1,
+   "peak_generate_gib": 10.27,
+   "file": "attempt1-960x544-groupblock-te.json"
+  },
+  {
+   "label": "pih3-960x544-s1",
+   "settings": {
+    "base": "/home/don/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc",
+    "image": "static-stripes.jpg",
+    "prompt_file": "prompt3.txt",
+    "height": 544,
+    "width": 960,
+    "frames": 124,
+    "seed": 1,
+    "steps": 4,
+    "video_shift": 12.0,
+    "audio_shift": 3.0,
+    "quant": "int8",
+    "offload": "group",
+    "adapter_revision": null
+   },
+   "fixed": {
+    "dtype": "bfloat16",
+    "attention": "dense (dwd_pixel_refiner: varlen)",
+    "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
+    "transformer_quant_exclude": [
+     "lora",
+     "norm_out",
+     "proj_out",
+     "dwd_linear_head"
+    ],
+    "text_encoder_quant_exclude": [
+     "lm_head"
+    ],
+    "fps": 24
+   },
+   "versions": {
+    "python": "3.10.22",
+    "torch": "2.10.0+cu128",
+    "cuda": "12.8",
+    "diffusers": "0.40.0",
+    "lakonlab": "c379a26a5748feea5d709bdff00b75662c72a9ae"
+   },
+   "device": "NVIDIA GeForce RTX 3090",
+   "visible_devices": "1",
+   "adapter": {
+    "repo": "Lakonik/pi-H3",
+    "subfolder": "pi_h3_1_5_4step_dwd_adapter",
+    "revision": "dc5e89e06d898f014f705e6b1108fa5b25f3b396",
+    "sha256": {
+     "pi_h3_1_5_4step_dwd_adapter/config.json": "794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab",
+     "pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors": "92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b"
+    }
+   },
+   "load_s": 161.1,
+   "peak_load_gib": 10.264,
+   "resident_gib": 10.264,
+   "status": "generate-failed",
+   "error": "ValueError: Pointer argument (at 1) cannot be accessed from Triton (cpu tensor?)",
+   "traceback": "Traceback (most recent call last):\n  File \"/home/don/pih3-probe/pih3_probe.py\", line 362, in main\n    prompt, mp4 = generate(args, pipe)\n  File \"/home/don/pih3-probe/pih3_probe.py\", line 267, in generate\n    out = pipe(\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 2927, in __call__\n    _, state = self._blocks(self, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 1145, in __call__\n    pipeline, state = block(pipeline, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 1145, in __call__\n    pipeline, state = block(pipeline, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/pipelines/pipeline_minimax_h3.py\", line 168, in __call__\n    block_state.dwd_pixels = block_state.dwd_head(features, (\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/models/architectures/dwd_head.py\", line 417, in forward_dwd_head\n    pixels = self.dwd_pixel_refiner(pixels, features, token_grid_size)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1776, in _wrapped_call_impl\n    return self._call_impl(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1787, in _call_impl\n    return forward_call(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/models/architectures/sol_h3/sol_h3.py\", line 94, in forward\n    x = self.feature_expand(features.to(self.register_tokens.dtype))  # feature_expand may be quantized\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1776, in _wrapped_call_impl\n    return self._call_impl(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1787, in _call_impl\n    return forward_call(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/quant/quant.py\", line 587, in forward\n    out = _int8_linear(x_2d, self.qweight, self.qscale, self.bias, self.convrot_groupsize, self.inv_smooth)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 698, in __call__\n    return self._opoverload(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_ops.py\", line 819, in __call__\n    return self._op(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/autograd.py\", line 112, in autograd_impl\n    result = forward_no_grad(*args, Metadata(keyset, keyword_only_args))\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/autograd.py\", line 41, in forward_no_grad\n    result = op.redispatch(keyset & _C._after_autograd_keyset, *args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_ops.py\", line 826, in redispatch\n    return self._handle.redispatch_boxed(keyset, *args, **kwargs)  # type: ignore[return-value]\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 347, in backend_impl\n    result = self._backend_fns[device_type](*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_compile.py\", line 54, in inner\n    return disable_fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_dynamo/eval_frame.py\", line 1181, in _fn\n    return fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 382, in wrapped_fn\n    return fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/quant/quant.py\", line 553, in _int8_linear\n    return _int8_linear_forward(x, qweight, qscale, bias, group_size, inv_smooth)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/quant/quant.py\", line 543, in _int8_linear_forward\n    _int8_mm_kernel[grid](\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/runtime/jit.py\", line 370, in <lambda>\n    return lambda *args, **kwargs: self.run(grid=grid, warmup=False, *args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/runtime/autotuner.py\", line 240, in run\n    benchmark()\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/runtime/autotuner.py\", line 229, in benchmark\n    timings = {config: self._bench(*args, config=config, **kwargs) for config in pruned_configs}\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/runtime/autotuner.py\", line 229, in <dictcomp>\n    timings = {config: self._bench(*args, config=config, **kwargs) for config in pruned_configs}\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/runtime/autotuner.py\", line 164, in _bench\n    return self.do_bench(kernel_call, quantiles=(0.5, 0.2, 0.8))\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/testing.py\", line 149, in do_bench\n    fn()\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/runtime/autotuner.py\", line 150, in kernel_call\n    self.fn.run(\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/runtime/jit.py\", line 744, in run\n    kernel.run(grid_0, grid_1, grid_2, stream, kernel.function, kernel.packed_metadata, launch_metadata,\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/backends/nvidia/driver.py\", line 713, in __call__\n    self.launch(gridX, gridY, gridZ, stream, function, self.launch_cooperative_grid, self.launch_pdl,\nValueError: Pointer argument (at 1) cannot be accessed from Triton (cpu tensor?)\n",
+   "wall_s": 81.5,
+   "peak_generate_gib": 15.091,
+   "file": "attempt2-960x544-dwdhead-cpu.json"
+  },
+  {
+   "label": "pih3-1344x768-s1",
+   "settings": {
+    "base": "/home/don/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc",
+    "image": "static-stripes.jpg",
+    "prompt_file": "prompt3.txt",
+    "height": 768,
+    "width": 1344,
+    "frames": 124,
+    "seed": 1,
+    "steps": 4,
+    "video_shift": 12.0,
+    "audio_shift": 3.0,
+    "quant": "int8",
+    "offload": "group",
+    "adapter_revision": null
+   },
+   "fixed": {
+    "dtype": "bfloat16",
+    "attention": "dense (dwd_pixel_refiner: varlen)",
+    "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
+    "transformer_quant_exclude": [
+     "lora",
+     "norm_out",
+     "proj_out",
+     "dwd_linear_head"
+    ],
+    "text_encoder_quant_exclude": [
+     "lm_head"
+    ],
+    "fps": 24
+   },
+   "versions": {
+    "python": "3.10.22",
+    "torch": "2.10.0+cu128",
+    "cuda": "12.8",
+    "diffusers": "0.40.0",
+    "lakonlab": "c379a26a5748feea5d709bdff00b75662c72a9ae"
+   },
+   "device": "NVIDIA GeForce RTX 3090",
+   "visible_devices": "1",
+   "adapter": {
+    "repo": "Lakonik/pi-H3",
+    "subfolder": "pi_h3_1_5_4step_dwd_adapter",
+    "revision": "dc5e89e06d898f014f705e6b1108fa5b25f3b396",
+    "sha256": {
+     "pi_h3_1_5_4step_dwd_adapter/config.json": "794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab",
+     "pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors": "92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b"
+    }
+   },
+   "load_s": 167.3,
+   "peak_load_gib": 10.264,
+   "resident_gib": 10.264,
+   "status": "generate-failed",
+   "error": "OutOfMemoryError: CUDA out of memory. Tried to allocate 1.14 GiB. GPU 0 has a total capacity of 23.56 GiB of which 593.69 MiB is free. Process 52792 has 1.86 GiB memory in use. Including non-PyTorch memory, this process has 20.97 GiB memory in use. Of the allocated memory 20.36 GiB is allocated by PyTorch, and 91.19 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)",
+   "traceback": "Traceback (most recent call last):\n  File \"/home/don/pih3-probe/pih3_probe.py\", line 379, in main\n    prompt, mp4 = generate(args, pipe)\n  File \"/home/don/pih3-probe/pih3_probe.py\", line 284, in generate\n    out = pipe(\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 2927, in __call__\n    _, state = self._blocks(self, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 1145, in __call__\n    pipeline, state = block(pipeline, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 1145, in __call__\n    pipeline, state = block(pipeline, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/pipelines/pipeline_minimax_h3.py\", line 168, in __call__\n    block_state.dwd_pixels = block_state.dwd_head(features, (\n  File \"/home/don/pih3-probe/pih3_probe.py\", line 260, in onloaded_dwd_head\n    return dwd_head(*a, **kw)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/models/architectures/dwd_head.py\", line 417, in forward_dwd_head\n    pixels = self.dwd_pixel_refiner(pixels, features, token_grid_size)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1776, in _wrapped_call_impl\n    return self._call_impl(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1787, in _call_impl\n    return forward_call(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/models/architectures/sol_h3/sol_h3.py\", line 96, in forward\n    return self.decode(x, global_tokens)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/models/architectures/sol_h3/sol_h3.py\", line 109, in decode\n    x, g = block(x, g, *args)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1776, in _wrapped_call_impl\n    return self._call_impl(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1787, in _call_impl\n    return forward_call(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/models/architectures/sol_h3/model.py\", line 225, in forward\n    x = x + self.ff(self.norm2(x.float()).to(x.dtype)) * self.scale2\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1776, in _wrapped_call_impl\n    return self._call_impl(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1787, in _call_impl\n    return forward_call(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/models/architectures/sol_h3/model.py\", line 207, in forward\n    return swiglu_linear(self.w2, x)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/activation.py\", line 56, in swiglu_linear\n    return linear(x[..., :x.size(-1) // 2])\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1776, in _wrapped_call_impl\n    return self._call_impl(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1787, in _call_impl\n    return forward_call(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/quant/quant.py\", line 587, in forward\n    out = _int8_linear(x_2d, self.qweight, self.qscale, self.bias, self.convrot_groupsize, self.inv_smooth)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 698, in __call__\n    return self._opoverload(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_ops.py\", line 819, in __call__\n    return self._op(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/autograd.py\", line 112, in autograd_impl\n    result = forward_no_grad(*args, Metadata(keyset, keyword_only_args))\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/autograd.py\", line 41, in forward_no_grad\n    result = op.redispatch(keyset & _C._after_autograd_keyset, *args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_ops.py\", line 826, in redispatch\n    return self._handle.redispatch_boxed(keyset, *args, **kwargs)  # type: ignore[return-value]\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 347, in backend_impl\n    result = self._backend_fns[device_type](*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_compile.py\", line 54, in inner\n    return disable_fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_dynamo/eval_frame.py\", line 1181, in _fn\n    return fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 382, in wrapped_fn\n    return fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/quant/quant.py\", line 553, in _int8_linear\n    return _int8_linear_forward(x, qweight, qscale, bias, group_size, inv_smooth)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/quant/quant.py\", line 530, in _int8_linear_forward\n    x_8, x_scale = quantize_int8_rowwise(x, group_size, inv_smooth)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/quant/quant.py\", line 522, in quantize_int8_rowwise\n    return _quantize_int8_rowwise(x.contiguous(), group_size, col_scale)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 698, in __call__\n    return self._opoverload(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_ops.py\", line 819, in __call__\n    return self._op(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 347, in backend_impl\n    result = self._backend_fns[device_type](*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_compile.py\", line 54, in inner\n    return disable_fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_dynamo/eval_frame.py\", line 1181, in _fn\n    return fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 382, in wrapped_fn\n    return fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/triton.py\", line 190, in backend_fn\n    return fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/quant/quant.py\", line 505, in _quantize_int8_rowwise\n    q = torch.empty_like(x, dtype=torch.int8)\ntorch.OutOfMemoryError: CUDA out of memory. Tried to allocate 1.14 GiB. GPU 0 has a total capacity of 23.56 GiB of which 593.69 MiB is free. Process 52792 has 1.86 GiB memory in use. Including non-PyTorch memory, this process has 20.97 GiB memory in use. Of the allocated memory 20.36 GiB is allocated by PyTorch, and 91.19 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)\n",
+   "wall_s": 189.9,
+   "peak_generate_gib": 20.927,
+   "file": "attempt1-1344x768-oom-decode.json"
+  }
+ ]
+}

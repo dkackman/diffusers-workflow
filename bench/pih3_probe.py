@@ -17,7 +17,8 @@ and at what cost. It follows LakonLab's `demo/` pipeline at the pinned commit:
 - offload: `--offload none` (all resident), `text` (the text encoder to the CPU between
   prompts, the gradio demo's `--offload`) or `group` (diffusers group offload with a CUDA
   stream: block level, one block at a time, on the transformer, its DWD heads moved to
-  the card at decode; leaf level on the text encoder: each is about 31 GB in int8, more than a 3090's 24 GB);
+  the card and the video VAE off it at decode; leaf level on the text encoder: each
+  is about 31 GB in int8, more than a 3090's 24 GB);
 - load order: the transformer is loaded, given the adapter and quantized before the
   text encoder is loaded, so host RAM never holds both bf16 copies (about 125 GB);
 - `image=` the first frame, fitted to the canvas (LANCZOS, as the demo).
@@ -249,6 +250,14 @@ def load(args, entry):
         dwd_head = pipe.transformer.forward_dwd_head
 
         def onloaded_dwd_head(*a, **kw):
+            # the video VAE only encodes the first frame (DWD decodes pixels itself), so
+            # it leaves the card before the pixel refiner's full-canvas pass
+            before = torch.cuda.memory_allocated() / 2**30
+            pipe.vae.to("cpu")
+            gc.collect()
+            torch.cuda.empty_cache()
+            after = torch.cuda.memory_allocated() / 2**30
+            print(f"pre-decode allocated {before:.2f} -> {after:.2f} GiB (vae to cpu)")
             for name in (
                 "dwd_linear_head",
                 "first_frame_dwd_linear_head",
