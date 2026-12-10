@@ -10,12 +10,16 @@ and at what cost. It follows LakonLab's `demo/` pipeline at the pinned commit:
   'pi_h3_1_5_4step_dwd_adapter')`, the adapter fetched first with `snapshot_download`
   so its revision and every file's sha256 go in the record;
 - schedulers: `FlowEulerODEScheduler`, video shift 12, audio shift 3, both
-  `max_raw_t=1.0`, `final_step_size_scale=0.5`; 4 steps;
+  `num_train_timesteps=1`, `max_raw_t=1.0`, `final_step_size_scale=0.5`; 4 steps;
 - attention: dense (SM86 has no Sol-Attn), varlen for the DWD pixel refiner, as the demo;
 - quantization: LakonLab `quantize_frozen_linears(type=--quant)` on the transformer and
   the text encoder (no FP8 on SM86, so int8);
-- offload: none unless `--offload`, which moves the text encoder to the CPU between
-  prompts (the gradio demo's `--offload`);
+- offload: `--offload none` (all resident), `text` (the text encoder to the CPU between
+  prompts, the gradio demo's `--offload`) or `group` (diffusers group offload with a CUDA
+  stream: block level, one block at a time, on the transformer, its DWD heads moved to
+  the card at decode; leaf level on the text encoder: each is about 31 GB in int8, more than a 3090's 24 GB);
+- load order: the transformer is loaded, given the adapter and quantized before the
+  text encoder is loaded, so host RAM never holds both bf16 copies (about 125 GB);
 - `image=` the first frame, fitted to the canvas (LANCZOS, as the demo).
 
 It writes `<out>/<label>.mp4` (video with audio, 24 fps) and `<out>/<label>.json`: load
@@ -104,7 +108,10 @@ def parse_args():
     p.add_argument("--audio-shift", type=float, default=3.0)
     p.add_argument("--quant", default="int8", choices=["int8", "int8_convrot", "none"])
     p.add_argument(
-        "--offload", action="store_true", help="text encoder to CPU between prompts"
+        "--offload",
+        default="none",
+        choices=["none", "text", "group"],
+        help="text: text encoder to CPU between prompts; group: block-level group offload",
     )
     p.add_argument(
         "--adapter-revision", default=None, help="pin the adapter (default: main)"
@@ -159,14 +166,7 @@ def load(args, entry):
         args.base, components_manager=ComponentsManager()
     )
     pipe.load_components(
-        names=[
-            "text_encoder",
-            "tokenizer",
-            "processor",
-            "vae",
-            "audio_vae",
-            "transformer",
-        ],
+        names=["tokenizer", "processor", "vae", "audio_vae", "transformer"],
         dtype=torch.bfloat16,
         trust_remote_code=True,
     )
@@ -175,14 +175,23 @@ def load(args, entry):
     load_lakonlab_adapter(pipe, str(adapter_dir), subfolder=ADAPTER_SUBFOLDER)
     record(args.label, "adapter-loaded")
 
+    pipe.transformer.requires_grad_(False)
     if args.quant != "none":
         quantize_frozen_linears(
             pipe.transformer, exclude_keys=TRANSFORMER_EXCLUDE, type=args.quant
         )
+    gc.collect()
+    pipe.load_components(
+        names=["text_encoder"], dtype=torch.bfloat16, trust_remote_code=True
+    )
+    pipe.text_encoder.requires_grad_(False)
+    if args.quant != "none":
         quantize_frozen_linears(
             pipe.text_encoder, exclude_keys=TEXT_ENCODER_EXCLUDE, type=args.quant
         )
-        record(args.label, "quantized", type=args.quant)
+    gc.collect()
+    torch.cuda.empty_cache()
+    record(args.label, "quantized", type=args.quant)
 
     set_attention_backends(
         pipe.transformer,
@@ -192,20 +201,65 @@ def load(args, entry):
 
     pipe.update_components(
         scheduler=FlowEulerODEScheduler(
-            shift=args.video_shift, max_raw_t=1.0, final_step_size_scale=0.5
+            num_train_timesteps=1,
+            shift=args.video_shift,
+            max_raw_t=1.0,
+            final_step_size_scale=0.5,
         ),
         audio_scheduler=FlowEulerODEScheduler(
-            shift=args.audio_shift, max_raw_t=1.0, final_step_size_scale=0.5
+            num_train_timesteps=1,
+            shift=args.audio_shift,
+            max_raw_t=1.0,
+            final_step_size_scale=0.5,
         ),
     )
 
-    if args.offload:
+    if args.offload == "text":
         from accelerate import cpu_offload_with_hook
 
         for name in ("transformer", "vae", "audio_vae"):
             getattr(pipe, name).to("cuda")
         _, hook = cpu_offload_with_hook(pipe.text_encoder, execution_device="cuda")
         pipe.transformer.register_forward_pre_hook(lambda *_: hook.offload())
+    elif args.offload == "group":
+        from diffusers.hooks import apply_group_offloading
+
+        for name in ("vae", "audio_vae"):
+            getattr(pipe, name).to("cuda")
+        apply_group_offloading(
+            pipe.transformer,
+            onload_device=torch.device("cuda"),
+            offload_device=torch.device("cpu"),
+            offload_type="block_level",
+            num_blocks_per_group=1,
+            use_stream=True,
+        )
+        # leaf level: the pipeline calls the Qwen3-VL encoder's inner `.model` directly,
+        # past a block-level root hook, so every leaf module carries its own onload
+        apply_group_offloading(
+            pipe.text_encoder,
+            onload_device=torch.device("cuda"),
+            offload_device=torch.device("cpu"),
+            offload_type="leaf_level",
+            use_stream=True,
+        )
+        # the decode step calls the bound `transformer.forward_dwd_head` directly, past
+        # the root hook that onloads the transformer's non-block modules, so its heads
+        # and pixel refiner are moved to the card before it runs
+        dwd_head = pipe.transformer.forward_dwd_head
+
+        def onloaded_dwd_head(*a, **kw):
+            for name in (
+                "dwd_linear_head",
+                "first_frame_dwd_linear_head",
+                "dwd_pixel_refiner",
+            ):
+                head = getattr(pipe.transformer, name, None)
+                if head is not None:
+                    head.to("cuda")
+            return dwd_head(*a, **kw)
+
+        pipe.transformer.forward_dwd_head = onloaded_dwd_head
     else:
         pipe.to("cuda")
     return pipe
@@ -270,7 +324,7 @@ def main():
         "fixed": {
             "dtype": "bfloat16",
             "attention": "dense (dwd_pixel_refiner: varlen)",
-            "scheduler": "FlowEulerODEScheduler max_raw_t=1.0 final_step_size_scale=0.5",
+            "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
             "transformer_quant_exclude": TRANSFORMER_EXCLUDE,
             "text_encoder_quant_exclude": TEXT_ENCODER_EXCLUDE,
             "fps": FPS,
