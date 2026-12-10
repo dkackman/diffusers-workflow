@@ -4,12 +4,68 @@ Measured 2026-12-10 by claude-opus-5-5 via anthropic, on lem's cuda:1 (RTX 3090,
 outside dw: a side venv, `bench/pih3_probe.py`. Run records: `bench/records/pi-h3.json`
 (both clips and the three failed attempts, each with every setting, version and pin).
 
-**Answer:** it loads on dw's own MiniMax-H3 snapshot, and it fits on a 3090 with int8 and
-group offload: 960x544x124 and 1344x768x124, both with audio, peak 16.2 / 17.7 GiB. Q2's
-stop path did not trigger: `multimodalart/MiniMax-H3-Pruned` was not downloaded. No look
-or listening verdict is given here. The clips are for Don (stage B).
+**Answer (corrected 2026-12-10 after the tester's bounce): the adapter does not run on dw's
+snapshot.** It loads without an error and fits on a 3090, but every clip is a flat dark-grey
+field (mean pixel about -1.0 before the colour decode, std 0.10). It needs the pruned base,
+`multimodalart/MiniMax-H3-Pruned`. That is Q2's stop path, so stage A stops here and asks Don.
+The two clips below are **invalid**: they show no picture.
 
-## Clips
+## Root cause
+
+The adapter's `config.json` turns the transformer into the AdaLN-pruned architecture,
+`adaln_rank: 8` and `time_table_size: 1025` (LakonLab
+`lakonlab/models/architectures/diffusers/minimax_h3.py:405-424`):
+
+- The timestep MLP becomes `MiniMaxH3PrunedTimeEmbedder`, a 1025x8 table of the coordinates
+  `c(t)` of `silu(time_embedder(t))` in an 8-dimensional basis. It is a buffer initialised
+  to **zeros** (`minimax_h3.py:310`).
+- Every block's `adaln_proj.linear` becomes `Linear(8 -> 96768)`. Its weight comes from the
+  adapter, and its folded bias is `b + W @ mean`.
+
+dw's released snapshot (`MiniMaxH3Transformer3DModel`, no `adaln_rank`) holds neither the
+table nor the folded biases. Those live only in H3-Pruned's `transformer/` shards and its
+`transformer/adaln_affine.safetensors` (the mean and basis, 97 KB). H3-Pruned's
+`transformer/config.json` names a different class, `MiniMaxH3PrunedTransformer3DModel`,
+with the same two fields. On dw's snapshot the table stays zero, so `temb` is 0 at every
+step: the AdaLN modulation is timestep-blind, and the final-step DWD features are nearly
+constant across tokens. The loader raises nothing, which is why the first hand-off read the
+run as a success.
+
+### How it was narrowed (dumps from `--debug`, 960x544x124, prompt 3, seed 1)
+
+| run | transformer / text encoder | DWD features (std, cos to mean token) | pixels (mean, std) | picture |
+|---|---|---|---|---|
+| dbg2 | `int8_convrot` / `int8_convrot` | 0.935, 0.98 | -1.01, 0.104 | flat grey |
+| dbg3 | bf16 / `int8_convrot` | 0.936 | -1.09, 0.103 | flat grey |
+| offline | the DWD pixel refiner alone, weights loaded strictly from the adapter, bf16, on dbg2's saved features | - | -1.01, 0.104 | flat grey |
+
+- **Quantization is ruled out:** bf16 gives the same field.
+- **The refiner and its weights are ruled out:** they reproduce the field exactly from the
+  features, and the features themselves carry no spatial content (per-channel std across
+  tokens 0.136).
+- **The adapter's LoRA is real:** all 138 `lora_B` tensors are non-zero.
+- An unoffloaded run (dbg4) does not fit: OOM at load, 23.19 GiB allocated.
+
+### The fix needs Don (Q2)
+
+- **A:** download H3-Pruned's `transformer/` (40.24 GB, 14 shards) and run the adapter on it,
+  as LakonLab's demos do. The card says its fold matches the released model to a relative
+  RMS error of 1.45e-5. Its truncated text encoder (52 GB) is optional: dw's released
+  encoder gives bitwise-identical embeddings.
+- **B:** download only `adaln_affine.safetensors` (97 KB), then fold dw's released weights
+  into the pruned form in the probe (the table and 51 biases). That is more probe code, and
+  any mismatch with the fold the adapter was trained on reads as a model fault.
+
+## Bounce history
+
+- **Hand-off 1** claimed two working clips. The tester found both to be flat grey, with
+  held frames, and audio peaking at +2/+3 dBFS (about -3 LUFS). This record replaces that
+  claim. The audio isn't judged here: it comes from the same timestep-blind transformer.
+- **The face frame is valid.** Prompt 3 (`bench/workflows/s1-static.json`) on
+  `static-stripes.jpg` is one young woman in front of the striped wall, so frame 0 should
+  show her.
+
+## Clips (invalid: flat grey, kept for the record)
 
 Both from prompt 3, seed 1, 4 steps, 124 frames at 24 fps, imported into workspace
 `probe-1871` on the main server. `get_gallery_metadata` reads each back at its size, with
@@ -52,7 +108,7 @@ As LakonLab's `demo/` at the pin, except where a 3090 forces otherwise:
   12, audio shift 3, `num_train_timesteps=1`, `max_raw_t=1.0`,
   `final_step_size_scale=0.5`. 4 steps.
 - Attention is dense, because SM86 has no Sol-Attn; the DWD pixel refiner uses varlen.
-- `quantize_frozen_linears(type='int8')` on the transformer, excluding `lora`,
+- `quantize_frozen_linears(type='int8')` for the two clips (the probe's default is now `int8_convrot`, with `--text-quant` and `--debug` added while narrowing the fault) on the transformer, excluding `lora`,
   `norm_out`, `proj_out` and `dwd_linear_head`, and on the text encoder, excluding
   `lm_head`. There is no FP8 on SM86.
 - Offload: `--offload group`, diffusers `apply_group_offloading` with a CUDA stream. The

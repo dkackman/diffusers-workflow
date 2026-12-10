@@ -107,7 +107,15 @@ def parse_args():
     p.add_argument("--steps", type=int, default=4)
     p.add_argument("--video-shift", type=float, default=12.0)
     p.add_argument("--audio-shift", type=float, default=3.0)
-    p.add_argument("--quant", default="int8", choices=["int8", "int8_convrot", "none"])
+    p.add_argument(
+        "--quant", default="int8_convrot", choices=["int8", "int8_convrot", "none"]
+    )
+    p.add_argument(
+        "--text-quant",
+        default=None,
+        choices=["int8", "int8_convrot", "none"],
+        help="the text encoder's quantization (default: --quant)",
+    )
     p.add_argument(
         "--offload",
         default="none",
@@ -119,6 +127,11 @@ def parse_args():
     )
     p.add_argument(
         "--lakonlab", default=None, help="the LakonLab clone, for its commit SHA"
+    )
+    p.add_argument(
+        "--debug",
+        action="store_true",
+        help="log finite/std of the text encoder and transformer outputs, save frame 0",
     )
     p.add_argument("--label", required=True)
     p.add_argument("--out", required=True)
@@ -186,13 +199,14 @@ def load(args, entry):
         names=["text_encoder"], dtype=torch.bfloat16, trust_remote_code=True
     )
     pipe.text_encoder.requires_grad_(False)
-    if args.quant != "none":
+    text_quant = args.text_quant or args.quant
+    if text_quant != "none":
         quantize_frozen_linears(
-            pipe.text_encoder, exclude_keys=TEXT_ENCODER_EXCLUDE, type=args.quant
+            pipe.text_encoder, exclude_keys=TEXT_ENCODER_EXCLUDE, type=text_quant
         )
     gc.collect()
     torch.cuda.empty_cache()
-    record(args.label, "quantized", type=args.quant)
+    record(args.label, "quantized", type=args.quant, text_type=text_quant)
 
     set_attention_backends(
         pipe.transformer,
@@ -266,12 +280,85 @@ def load(args, entry):
                 head = getattr(pipe.transformer, name, None)
                 if head is not None:
                     head.to("cuda")
+            if args.debug:
+                debug_dwd_head(args, pipe.transformer, dwd_head, *a, **kw)
             return dwd_head(*a, **kw)
 
         pipe.transformer.forward_dwd_head = onloaded_dwd_head
     else:
         pipe.to("cuda")
     return pipe
+
+
+def tensor_stats(x):
+    """finite fraction, mean and std of a tensor, for the --debug trace."""
+    x = x.detach().float()
+    finite = x.isfinite()
+    y = x[finite]
+    return {
+        "shape": list(x.shape),
+        "finite": round(finite.float().mean().item(), 4),
+        "mean": round(y.mean().item(), 4) if y.numel() else None,
+        "std": round(y.std().item(), 4) if y.numel() > 1 else None,
+    }
+
+
+def first_tensor(out):
+    import torch
+
+    if isinstance(out, torch.Tensor):
+        return out
+    if isinstance(out, dict):
+        out = list(out.values())
+    if isinstance(out, (list, tuple)):
+        for item in out:
+            found = first_tensor(item)
+            if found is not None:
+                return found
+    for name in ("last_hidden_state", "sample"):
+        if hasattr(out, name):
+            return getattr(out, name)
+    return None
+
+
+def add_debug_hooks(args, pipe):
+    """Log each text encoder and transformer call's output: a NaN or a collapsed std
+    there says the grey field comes from conditioning or denoise, not the decode."""
+
+    def hook(name):
+        def run(_module, _inputs, out):
+            t = first_tensor(out)
+            if t is not None:
+                record(args.label, "debug", module=name, **tensor_stats(t))
+
+        return run
+
+    pipe.text_encoder.model.register_forward_hook(hook("text_encoder.model"))
+    pipe.transformer.register_forward_hook(hook("transformer"))
+
+
+def debug_dwd_head(args, transformer, dwd_head, features, token_grid_size):
+    """Log the DWD decode's inputs and save them, so the pixel refiner (the 4-step DWD
+    adapter has no linear head) can be rerun offline on the same features."""
+    import torch
+
+    record(args.label, "debug", module="dwd.features", **tensor_stats(features))
+    record(args.label, "debug", module="dwd.grid", grid=list(token_grid_size))
+    for name, p in transformer.named_parameters():
+        if name.startswith(("dwd_linear_head", "first_frame_dwd_linear_head")):
+            record(
+                args.label,
+                "debug",
+                module=f"param.{name}",
+                device=str(p.device),
+                dtype=str(p.dtype),
+                **tensor_stats(p),
+            )
+    torch.save(
+        {"features": features.cpu(), "grid": list(token_grid_size)},
+        Path(args.out) / f"{args.label}-features.pt",
+    )
+    torch.cuda.empty_cache()
 
 
 def generate(args, pipe):
@@ -286,6 +373,8 @@ def generate(args, pipe):
         (args.width, args.height),
         Image.Resampling.LANCZOS,
     )
+    if args.debug:
+        add_debug_hooks(args, pipe)
     color_encoder = RGBColorEncoder(
         use_affine_norm=True, mean=COLOR_MEAN, std=COLOR_STD
     ).cuda()
@@ -300,8 +389,17 @@ def generate(args, pipe):
         generator=torch.Generator().manual_seed(args.seed),
         output=["dwd_pixels", "audio", "sampling_rate"],
     )
-    video = color_encoder.decode(out.pop("dwd_pixels")).add_(1).mul_(0.5)
+    pixels = out.pop("dwd_pixels")
+    if args.debug:
+        record(args.label, "debug", module="dwd_pixels", **tensor_stats(pixels))
+    video = color_encoder.decode(pixels).add_(1).mul_(0.5)
     mp4 = Path(args.out) / f"{args.label}.mp4"
+    if args.debug:
+        record(args.label, "debug", module="video", **tensor_stats(video))
+        frame0 = video[0, :, 0].permute(1, 2, 0).float().clamp(0, 1).mul(255).byte()
+        Image.fromarray(frame0.cpu().numpy()).save(
+            Path(args.out) / f"{args.label}-frame0.png"
+        )
     encode_video(
         video[0].permute(1, 2, 3, 0).float().clamp(0, 1).cpu().numpy(),
         fps=FPS,

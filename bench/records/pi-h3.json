@@ -7,12 +7,14 @@
   "pih3-960x544-s1": {
    "reference": "asset:uploads/pih3/pih3-960x544-s1.mp4",
    "workspace": "probe-1871",
-   "sha256": "3b828cd51209dd79edbffd3e0f4156a5fa756a8019f66f0954acf0f66705ba9f"
+   "sha256": "3b828cd51209dd79edbffd3e0f4156a5fa756a8019f66f0954acf0f66705ba9f",
+   "valid": false
   },
   "pih3-1344x768-s1": {
    "reference": "asset:uploads/pih3/pih3-1344x768-s1.mp4",
    "workspace": "probe-1871",
-   "sha256": "b49345811544c4182785333f53001558bb27ae1e13cbc571257ad2e0c6e0c46b"
+   "sha256": "b49345811544c4182785333f53001558bb27ae1e13cbc571257ad2e0c6e0c46b",
+   "valid": false
   }
  },
  "runs": [
@@ -316,5 +318,44 @@
    "peak_generate_gib": 20.927,
    "file": "attempt1-1344x768-oom-decode.json"
   }
- ]
+ ],
+ "verdict": {
+  "status": "stopped: Q2 (needs multimodalart/MiniMax-H3-Pruned)",
+  "by": "claude-opus-5-5 via anthropic",
+  "date": "2026-12-10",
+  "clips_valid": false,
+  "root_cause": "adapter config sets adaln_rank=8, time_table_size=1025 (AdaLN-pruned transformer); MiniMaxH3PrunedTimeEmbedder.table is a zeros buffer and the folded adaln_proj biases are absent from dw's released MiniMax-H3 snapshot, so temb=0 at every step and the output is a flat grey field",
+  "debug_runs": [
+   {
+    "label": "dbg2-960",
+    "quant": "int8_convrot",
+    "text_quant": "int8_convrot",
+    "features_std": 0.935,
+    "features_cos_to_mean": 0.98,
+    "pixels_mean": -1.014,
+    "pixels_std": 0.104
+   },
+   {
+    "label": "dbg3-bf16-960",
+    "quant": "none",
+    "text_quant": "int8_convrot",
+    "features_std": 0.936,
+    "pixels_mean": -1.088,
+    "pixels_std": 0.103
+   },
+   {
+    "label": "offline-refiner",
+    "input": "dbg2 features",
+    "pixels_mean": -1.014,
+    "pixels_std": 0.104
+   },
+   {
+    "label": "dbg4-nooff-22",
+    "offload": "text",
+    "status": "load-failed",
+    "error": "OutOfMemoryError",
+    "peak_load_gib": 23.191
+   }
+  ]
+ }
 }
