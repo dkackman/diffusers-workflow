@@ -419,10 +419,9 @@ def video_metadata_tags(metadata):
 
 def _read_video_metadata(path):
     """The record a saved video's VIDEO_METADATA_TAG holds, or None."""
-    import av
+    from .media import container_tag
 
-    with av.open(path) as container:
-        text = container.metadata.get(VIDEO_METADATA_TAG)
+    text = container_tag(path, VIDEO_METADATA_TAG)
     if text is None or len(text.encode("utf-8")) > MAX_VIDEO_METADATA_BYTES:
         return None
     return text

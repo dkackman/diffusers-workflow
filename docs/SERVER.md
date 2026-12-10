@@ -524,7 +524,7 @@ them instead.
   notes, a star (`S`), **Keep as asset** (promotes it into the asset library
   under a stable name, so a later workflow carries `asset:<name>` rather than
   a run id that pruning would break), and **open as workflow**, which loads
-  an `embed_metadata` image's embedded definition into the editor with its
+  an `embed_metadata` image's or video's embedded definition into the editor with its
   seed pinned. Each tile has a checkbox (shift-click extends a range,
   **Select all** takes what the filter shows); a selection downloads as one
   zip, is deleted in bulk (anything that fails to delete stays selected), or,
@@ -1304,7 +1304,8 @@ blend toward, `minutes` is left alone and `low_confidence` is set instead.
   queue an enhancement as an ordinary job whose saved text file is the
   result
 - `GET /api/gallery`, `GET /api/gallery/{name}/metadata`,
-  `DELETE /api/gallery/{name}` — outputs and their embedded metadata (the
+  `DELETE /api/gallery/{name}` — outputs and their embedded metadata (an image's or an
+  mp4/mov's, when its result set `embed_metadata`; the
   metadata's `linked_jobs` lists every job linked to a request whose manifest
   lists the file, a step-cache reuse included, so a note can name the take). Delete
   takes a file, or a run directory (`<workflow>/<run id>`) to remove the whole

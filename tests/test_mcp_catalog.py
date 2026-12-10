@@ -302,9 +302,10 @@ def test_gallery_metadata_reads_an_asset_and_says_the_numbers_are_inputs():
 
 
 def test_gallery_metadata_points_at_get_job_workflow_when_embedded_is_null():
-    """#384: a video output's 'metadata' is always null (only an image
-    embeds it), and the job that made it is known - the hint has to name
-    the actual recovery route rather than leave the caller with null."""
+    """#384, #1879: a video saved without `embed_metadata` has null
+    'metadata', and the job that made it is known - the hint says why
+    (the file wasn't saved with embed_metadata) and names the recovery
+    route rather than leave the caller with null."""
     body = {
         "name": "templates/minimax/dialogue-short/20260923-185419-650e12db/final/x.mp4",
         "source": "output",
@@ -318,13 +319,15 @@ def test_gallery_metadata_points_at_get_job_workflow_when_embedded_is_null():
 
     result = catalog.get_gallery_metadata(client, body["name"])
 
-    assert "get_job_workflow" in result["next"]
-    assert "c68bc29607ec" in result["next"]
+    assert "wasn't saved with embed_metadata" in result["next"]
+    assert 'get_job_workflow(job_id="c68bc29607ec")' in result["next"]
+    # #1879: a video can carry it now, so the hint must not say it never does
+    assert "video, audio" not in result["next"]
 
 
 def test_gallery_metadata_null_hint_does_not_claim_a_png_carries_it():
-    """#903: a task step's PNG has null metadata; the hint must not say
-    images carry it."""
+    """#903, #1879: a PNG with null metadata was saved without the flag;
+    the hint must not say every image carries it."""
     body = {
         "name": "ws/20261014-104901-39d691b0/ws-frame.0-0.0.png",
         "source": "output",
@@ -337,9 +340,28 @@ def test_gallery_metadata_null_hint_does_not_claim_a_png_carries_it():
 
     result = catalog.get_gallery_metadata(client, body["name"])
 
-    assert "only an image" not in result["next"]
-    assert "task step" in result["next"]
+    assert "only an image" not in result["next"].lower()
+    assert "wasn't saved with embed_metadata" in result["next"]
     assert "6cee0715fc6f" in result["next"]
+
+
+def test_gallery_metadata_with_embedded_video_metadata_adds_no_null_hint():
+    """#1879: a video saved with embed_metadata answers its recipe, and
+    nothing points the caller elsewhere for it."""
+    body = {
+        "name": "ws/20261210-104901-39d691b0/clip.mp4",
+        "source": "output",
+        "metadata": {"step_name": "clip", "seed": 1, "workflow": {}},
+        "job": {"id": "6cee0715fc6f", "status": "succeeded"},
+        "media": {"kind": "video", "duration_seconds": 2.0},
+    }
+    client, _ = scripted(
+        {("GET", "/api/gallery/" + body["name"] + "/metadata"): (200, body)}
+    )
+
+    result = catalog.get_gallery_metadata(client, body["name"])
+
+    assert "get_job_workflow" not in result.get("next", "")
 
 
 def test_gallery_metadata_says_a_kept_asset_has_no_recorded_job():

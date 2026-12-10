@@ -89,6 +89,14 @@ def media_duration(path):
         return _container_duration(container)
 
 
+def container_tag(path, key):
+    """The container-level metadata tag `key` (a string), or None - read
+    from the header alone. How a saved .mp4/.mov's generation record (the
+    `dw` tag `faststart` writes, #1879) is read back."""
+    with av.open(path) as container:
+        return container.metadata.get(key)
+
+
 def container_fps(path):
     """The picture stream's frame rate from the container's headers alone, or
     None for a file with no picture stream (or none it declares) - what turns

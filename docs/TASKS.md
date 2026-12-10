@@ -4289,7 +4289,7 @@ The IFNet v4.13 architecture is vendored; the weights download on first use. A v
 
 ## Metadata Embedding
 
-Embed generation parameters in saved images. Enable by setting `embed_metadata: true` in a step's result configuration:
+Embed generation parameters in saved images and videos. Enable by setting `embed_metadata: true` in a step's result configuration:
 
 ```json
 {
@@ -4304,8 +4304,11 @@ Embed generation parameters in saved images. Enable by setting `embed_metadata: 
 | ------ | ------- | ----- |
 | PNG | Text chunk (`parameters` key) | Always available |
 | JPEG/WebP | EXIF UserComment | Through piexif, a core dependency |
+| MP4/MOV (`video/mp4`, `video/quicktime`) | `dw` container tag, plus a readable `comment` | Written in the faststart remux through PyAV; a file that remux can't read is kept untagged |
 
-The metadata is JSON: the step name, the whole workflow and its seed, and the step's model name (a pipeline step) or `task_command` (a task step) with its arguments.
+A video's `comment` is one readable line, not JSON: `<prompt> Negative prompt: <neg> Steps: N, Seed: S, Model: M`, with absent parts left out. `get_gallery_metadata` reads the `dw` tag back (ignoring one over 1 MB). Audio results are not tagged.
+
+The metadata (the `dw` tag's value for a video) is JSON: the step name, the whole workflow and its seed, and the step's model name (a pipeline step) or `task_command` (a task step) with its arguments.
 
 **Example:** [embed-metadata.json](../workflows/templates/embed-metadata.json) — Generate with Flux and embed parameters in PNG.
 

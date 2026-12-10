@@ -1643,7 +1643,7 @@
                     ]
                 },
                 "embed_metadata": {
-                    "description": "Whether to embed generation parameters as metadata in saved images (PNG info chunks or EXIF). Only applies to image content types.",
+                    "description": "Whether to embed generation parameters as metadata in saved files: images (PNG info chunk or EXIF) and video/mp4 or video/quicktime (a 'dw' container tag holding the record, plus a readable 'comment' line). get_gallery_metadata reads it back. Not applied to audio.",
                     "type": "boolean",
                     "default": false
                 },

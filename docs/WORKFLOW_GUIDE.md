@@ -1438,9 +1438,12 @@ what they run at. A declared `fps` always wins over the carried one and
 warns when the two differ, which is how a deliberate slow motion is written.
 For audio, add `"sample_rate": 44100` when the waveform doesn't
 already carry a rate of its own (a declared rate always wins). Setting `embed_metadata: true`
-on an image result embeds the step's model name and arguments as generation metadata -
+on an image or video result embeds the step's model name and arguments as generation metadata -
 PNG info chunks for `image/png`, EXIF `UserComment` (via `piexif`) for `image/jpeg` and
-`image/webp`.
+`image/webp`, and for `video/mp4` and `video/quicktime` a `dw` container tag holding the same
+JSON plus a readable `comment` line (prompt, negative prompt, steps, seed, model) that video
+viewers show. `get_gallery_metadata` reads either back, for an output or a kept asset. Audio
+results are not tagged.
 
 A pipeline that generates a video with its own audio track (LTX-2, or a modular pipeline
 whose `output` asks for both `videos` and `audio`) is muxed into one `video/mp4` file
@@ -3434,10 +3437,10 @@ Omit `seed` entirely to let the workflow draw a random one at run time. The seed
 actually used - drawn or named - is recorded in its `manifest.json`, so a run you liked
 can be reproduced after the fact.
 
-An image saved with `embed_metadata` carries as `seed` the one it was rendered under: a
+An image or video saved with `embed_metadata` carries as `seed` the one it was rendered under: a
 `pipeline.seed`, a step's, or the one a composed child ran with. Where that differs from
 the run's own seed, `workflow_seed` holds the run's: pin that one on the embedded
-workflow to reproduce the image.
+workflow to reproduce the file.
 
 Beside that manifest the run also writes `workflow.json` — the *realized*
 workflow, meaning the one that actually ran. Every mutable input is pinned into

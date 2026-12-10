@@ -321,11 +321,11 @@ def get_gallery_metadata(
     the file holds - duration, sample rate, channels, fps, size, peak and
     mean level in dBFS.
 
-    Only an image (PNG/JPEG/WebP) carries embedded metadata; `metadata` is
-    always null for audio and video, since neither format has a slot this
-    writer uses. `job` is the fallback recipe when one is known - `next`
-    then names `get_job_workflow(job_id)`, which reads the run's realized
-    workflow instead. A kept asset (`source: "asset"`) carries `job` too
+    A file carries embedded metadata only when its step's result set
+    `embed_metadata: true` - an image (PNG/JPEG/WebP) or a video
+    (.mp4/.mov); audio never does. `job` is the fallback recipe when one is
+    known - `next` then names `get_job_workflow(job_id)`, which reads the
+    run's realized workflow instead. A kept asset (`source: "asset"`) carries `job` too
     when `keep_output` recorded one at keep time - `run_id`/`version` are
     that source run's own, not the asset's; a kept asset with no recorded
     job (kept before this, or from a file with no job history) still
@@ -359,7 +359,8 @@ def get_gallery_metadata(
     if body.get("metadata") is None:
         if job and job.get("status") == "forgotten":
             hints.append(
-                "metadata is null because this file has none embedded, and "
+                "metadata is null because this file wasn't saved with "
+                "embed_metadata, and "
                 f"its job {job.get('id')} is no longer in the server's "
                 "history (status 'forgotten'), so get_job_workflow would "
                 "answer 'Unknown job'. What remains is this file's own "
@@ -368,16 +369,17 @@ def get_gallery_metadata(
             )
         elif job and job.get("id"):
             hints.append(
-                "metadata is null because this file has none embedded - a "
-                "pipeline's image carries it, but video, audio and an image "
-                "a task step wrote (get_last_frame, a crop) do not. "
+                "metadata is null because this file wasn't saved with "
+                "embed_metadata (a result's `embed_metadata: true` embeds "
+                "it in an image or video; audio never carries it). "
                 "This file's job is known, and "
                 f'get_job_workflow(job_id="{job["id"]}") returns the exact '
                 "workflow, arguments and seed that produced it."
             )
         elif body.get("source") == "asset":
             hints.append(
-                "metadata is null and this is a kept asset with no "
+                "metadata is null because this file wasn't saved with "
+                "embed_metadata, and this is a kept asset with no "
                 "recorded job - it was kept before provenance tracking, "
                 "or from a file with no job history of its own."
             )
