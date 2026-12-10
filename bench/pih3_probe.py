@@ -161,6 +161,43 @@ def fetch_adapter(revision):
     return local, local.name, files
 
 
+def _load_folded_biases(transformer, transformer_dir):
+    """Load the pruned checkpoint's `*.folded_bias` tensors as the AdaLN `linear.bias`.
+
+    LakonLab renames them in `_fix_state_dict_keys_on_load`, a hook this diffusers'
+    `from_pretrained` never calls, so the biases are left uninitialized (on meta) and the
+    adapter loader's `.to(device)` fails. Refuse if any parameter or buffer stays on meta.
+    """
+    import torch
+    from safetensors import safe_open
+
+    index = json.loads(
+        (transformer_dir / "diffusion_pytorch_model.safetensors.index.json").read_text()
+    )["weight_map"]
+    by_shard = {}
+    for key, shard in index.items():
+        if key.endswith(".folded_bias"):
+            by_shard.setdefault(shard, []).append(key)
+    fixed = {}
+    for shard, keys in by_shard.items():
+        with safe_open(str(transformer_dir / shard), framework="pt") as f:
+            for key in keys:
+                fixed[key.removesuffix("folded_bias") + "linear.bias"] = f.get_tensor(
+                    key
+                ).to(torch.bfloat16)
+    result = transformer.load_state_dict(fixed, strict=False, assign=True)
+    if result.unexpected_keys:
+        raise RuntimeError(f"unexpected folded-bias keys: {result.unexpected_keys[:5]}")
+    on_meta = [
+        name
+        for name, t in [*transformer.named_parameters(), *transformer.named_buffers()]
+        if t.is_meta
+    ]
+    if on_meta:
+        raise RuntimeError(f"{len(on_meta)} tensors still on meta: {on_meta[:5]}")
+    return len(fixed)
+
+
 def load(args, entry):
     import torch
     from diffusers.modular_pipelines import ComponentsManager
@@ -193,11 +230,24 @@ def load(args, entry):
     # the adapter is trained on the AdaLN-pruned transformer: its time table and folded
     # biases live only in H3-Pruned's `transformer/`, so --transformer-base points there;
     # dw's released transformer loads but leaves the table zero (a timestep-blind model).
-    # LakonLab's own class loads it (the spec's type hint), never the repo's remote code.
-    transformer_kwargs = {"dtype": torch.bfloat16, "trust_remote_code": False}
+    # The spec's type hint is diffusers' stock class, which can't take the pruned shapes,
+    # so the pruned weights load into LakonLab's own H3 class (the one the adapter loader
+    # maps H3 to), never the repo's remote code.
     if args.transformer_base:
-        transformer_kwargs["pretrained_model_name_or_path"] = args.transformer_base
-    pipe.load_components(names=["transformer"], **transformer_kwargs)
+        from lakonlab.pipelines.utils import LOCAL_CLASS_MAPPING
+
+        transformer_cls = LOCAL_CLASS_MAPPING["MiniMaxH3Transformer3DModel"]
+        transformer = transformer_cls.from_pretrained(
+            args.transformer_base,
+            subfolder="transformer",
+            torch_dtype=torch.bfloat16,
+        )
+        _load_folded_biases(transformer, Path(args.transformer_base) / "transformer")
+        pipe.update_components(transformer=transformer)
+    else:
+        pipe.load_components(
+            names=["transformer"], dtype=torch.bfloat16, trust_remote_code=True
+        )
     record(
         args.label,
         "base-loaded",
