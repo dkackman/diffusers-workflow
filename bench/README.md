@@ -78,6 +78,8 @@ A new `records/*.md` owes its row in a family's `plugins/dw/skills/<family>/refe
 
 `encode_cadence.py run --out-dir <dir> [--clip <clip> ...]` encodes a deterministic synthetic line-art pan, and any real clip given, four ways on the CPU: dw's audio path (`writers.encode_video`), its silent path (`export_to_video`), libx264 `bf=0` and libx264 crf 18. It decodes each and reports PSNR and SSIM against the source, B-frame against P-frame PSNR, the strongest short period in the per-frame PSNR, and file size; `report` prints the table. Its record is `records/encode-cadence.md` (#1748, #1752).
 
+`sbs_canvas.py compose <source> --out-dir <dir>` lays a clip out as a side-by-side canvas (the source as a 448x256 strip at the top of a 1024x896 frame, a guard band, a 1024x576 region to draw) and writes its 32 px-grid mask; `crop` cuts the drawn region out of a render and puts the source audio back, and `g1` measures how well the render kept the strip (PSNR). `sbs_flow.py g2 <canvas> <render>` correlates the strip's motion with the drawn region's (DIS flow, as `temporal_flicker.py`). The arms are `workflows/sbs-canvas-*.json` and the record is `records/side-by-side-canvas.md` (#1870, #1875).
+
 ## Measures
 
 `python bench/driver.py measure <record>` re-measures a record's succeeded runs; `report` prints them as a table. Each run's `measures`:

@@ -59,6 +59,7 @@ EXEMPT = {
     "hybrid-windows.md": "a flag-gated engine experiment with no template; its walk verdict is Don's and pending, and it settles #1188's S4-or-not (#1571)",
     "h3-dmad.md": "a LoRA probe stopped at its load check (0 tensors mapped); it settles no intent row, only that DMAD isn't adopted (#1584)",
     "pi-h3.md": "a side-venv adapter probe with no template; its intents row is #1871 stage B's, after Don's verdict on the clips (#1874)",
+    "side-by-side-canvas.md": "a bench probe with no template; its verdict settles #1870's re-plan (stage 1, #1875)",
 }
 
 
