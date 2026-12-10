@@ -34,11 +34,13 @@ from .writers import (
     _artifact_size,
     _file_size_mb,
     as_audio_track,
+    EMBEDDABLE_VIDEO_CONTENT_TYPES,
     embed_image_metadata,
     flatten_alpha_for,
     frames_for_encoding,
     normalize_audio,
     output_file_path,
+    video_metadata_tags,
     write_audio,
     write_json_file,
     write_text_file,
@@ -193,7 +195,7 @@ class Result:
         logger.debug(f"Initialized Result with definition: {result_definition}")
 
     def set_metadata(self, metadata):
-        """Set metadata to embed in saved image artifacts.
+        """Set metadata to embed in saved image and video artifacts.
 
         Args:
             metadata: Dict of generation parameters to embed
@@ -632,11 +634,26 @@ class Result:
                 macro_block_size=VIDEO_MACRO_BLOCK,
             )
         # Every writer leaves the MP4's index at the end, where a browser
-        # has to fetch the whole clip before it can play any of it
-        if output_path.lower().endswith(".mp4") and is_av_available():
+        # has to fetch the whole clip before it can play any of it; the
+        # same remux carries the generation metadata into the file (#1879)
+        tags = self._video_metadata_tags(content_type)
+        lower = output_path.lower()
+        if (lower.endswith(".mp4") or (tags and lower.endswith(".mov"))) and (
+            is_av_available()
+        ):
             from .media import faststart
 
-            faststart(output_path)
+            faststart(output_path, tags=tags)
+
+    def _video_metadata_tags(self, content_type):
+        """The tags a video saved with `embed_metadata` carries, else None."""
+        if (
+            self.metadata is None
+            or not self.result_definition.get("embed_metadata", False)
+            or content_type not in EMBEDDABLE_VIDEO_CONTENT_TYPES
+        ):
+            return None
+        return video_metadata_tags(self.metadata)
 
     def _write_audio_file(
         self, output_dir, artifact, file_base_name, content_type, extension, output_path
