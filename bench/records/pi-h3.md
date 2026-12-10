@@ -1,14 +1,48 @@
-# pi-H3: the 4-step DWD adapter on dw's H3 snapshot, on a 3090 (#1871 stage A, #1874)
+# pi-H3: the 4-step DWD adapter on the AdaLN-pruned H3, on a 3090 (#1871 stage A, #1874)
 
 Measured 2026-12-10 by claude-opus-5-5 via anthropic, on lem's cuda:1 (RTX 3090, 24 GB),
 outside dw: a side venv, `bench/pih3_probe.py`. Run records: `bench/records/pi-h3.json`
-(both clips and the three failed attempts, each with every setting, version and pin).
+(every clip and failed attempt, each with every setting, version and pin).
 
-**Answer (corrected 2026-12-10 after the tester's bounce): the adapter does not run on dw's
-snapshot.** It loads without an error and fits on a 3090, but every clip is a flat dark-grey
-field (mean pixel about -1.0 before the colour decode, std 0.10). It needs the pruned base,
-`multimodalart/MiniMax-H3-Pruned`. That is Q2's stop path, so stage A stops here and asks Don.
-The two clips below are **invalid**: they show no picture.
+**Answer (route A, 2026-12-10): it runs and fits.** On the AdaLN-pruned base
+(`multimodalart/MiniMax-H3-Pruned`'s `transformer/` only, everything else from dw's
+snapshot), with int8 and group offload, the 4-step DWD adapter makes both clips on one 3090,
+with a real picture and audio. The first two clips, made on dw's own snapshot, are flat grey
+and stay in the record as invalid (below).
+
+## Clips (valid: the pruned base)
+
+Prompt 3, seed 1, 4 steps, 124 frames at 24 fps, `--quant int8 --offload group`,
+`PYTORCH_ALLOC_CONF=expandable_segments:True`, imported into workspace `probe-1871`.
+`get_gallery_metadata` reads each back at its size, with 124 frames, 5.175 s, and a
+32 kHz stereo audio stream of the same length, and no findings. Frames 0, 62 and 123 show
+the young woman in front of the striped wall, as prompt 3 asks. The adapter's time table
+loads non-zero (abs mean 0.0339; it was 0 on dw's snapshot).
+
+| clip | asset | load | generate (wall) | peak load | peak generate | audio peak / LUFS | mp4 sha256 |
+|---|---|---|---|---|---|---|---|
+| 960x544x124 | `asset:uploads/pih3/pih3p-960x544-s1.mp4` | 149.7 s | 109.5 s | 10.26 GiB | 15.09 GiB | -1.8 dBFS / -12.4 | `ee73a363021b855fad52d603261eb991e119f236efd444cf2a1ede477bc8f008` |
+| 1344x768x124 | `asset:uploads/pih3/pih3p-1344x768-s1.mp4` | 159.6 s | 625.6 s | 10.26 GiB | 17.72 GiB | -4.1 dBFS / -16.3 | `f8f4a5deffa114a0e8a0606712607b68099b8fa434c44e7ffd9ea5d1b3430615` |
+
+- The 1344 denoise ran at 41.7 s/step under block-level offload; most of its wall time is
+  the 4 steps and the full-canvas DWD decode. The 960 clip is about a sixth of that.
+- cuda:1's dw-serve worker held nothing during these runs (4 MiB used before each).
+- No audio levelling: the probe writes the pipeline's audio as it comes. Neither clip
+  reaches full scale now.
+
+### How the pruned base is loaded
+
+- `transformer/` is loaded into LakonLab's own H3 class (`LOCAL_CLASS_MAPPING`,
+  `_MiniMaxH3Transformer3DModelMod`, `adaln_rank` 8), **not** the repo's
+  `modeling_minimax_h3_pruned.py` remote code. diffusers' stock class can't take the pruned
+  shapes (`norm_out.linear.weight` [10752, 8]).
+- The checkpoint stores the AdaLN biases as `*.folded_bias`. LakonLab renames them in
+  `_fix_state_dict_keys_on_load`, which diffusers 0.40's `from_pretrained` never calls, so
+  the probe loads them itself as `adaln_proj.linear.bias` and refuses to go on if any tensor
+  stays on meta (the first attempt failed in the adapter loader's `.to(device)`).
+- The probe refuses to run if the time table is all zeros after the adapter loads.
+- Text encoder, tokenizer, processor and both VAEs are dw's snapshot: no 52 GB text
+  encoder download.
 
 ## Root cause
 
@@ -46,7 +80,7 @@ run as a success.
 - **The adapter's LoRA is real:** all 138 `lora_B` tensors are non-zero.
 - An unoffloaded run (dbg4) does not fit: OOM at load, 23.19 GiB allocated.
 
-### The fix needs Don (Q2)
+### The fix (Q2; Don ruled route A)
 
 - **A:** download H3-Pruned's `transformer/` (40.24 GB, 14 shards) and run the adapter on it,
   as LakonLab's demos do. The card says its fold matches the released model to a relative
@@ -56,7 +90,9 @@ run as a success.
   into the pruned form in the probe (the table and 51 biases). That is more probe code, and
   any mismatch with the fold the adapter was trained on reads as a model fault.
 
-## Bounce history
+## The grey clips (dw's snapshot, invalid)
+
+### Bounce history
 
 - **Hand-off 1** claimed two working clips. The tester found both to be flat grey, with
   held frames, and audio peaking at +2/+3 dBFS (about -3 LUFS). This record replaces that
@@ -65,7 +101,7 @@ run as a success.
   `static-stripes.jpg` is one young woman in front of the striped wall, so frame 0 should
   show her.
 
-## Clips (invalid: flat grey, kept for the record)
+### Clips (invalid: flat grey, kept for the record)
 
 Both from prompt 3, seed 1, 4 steps, 124 frames at 24 fps, imported into workspace
 `probe-1871` on the main server. `get_gallery_metadata` reads each back at its size, with
@@ -94,9 +130,11 @@ Both from prompt 3, seed 1, 4 steps, 124 frames at 24 fps, imported into workspa
   - `config.json` sha256 `794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab`
   - `diffusion_pytorch_model.safetensors` sha256
     `92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b`
-- **Base** dw's own `MiniMaxAI/MiniMax-H3` snapshot
-  `12253298adb81e36757eabebb81d2ba1c0cc70cc` (refs/main in lem's HF cache): no new base
-  download.
+- **Base transformer** `multimodalart/MiniMax-H3-Pruned`, `transformer/` only, revision
+  `1a0ef5e65b639e84af81d883817968532180e9c7` (38 GB: 14 shards and
+  `adaln_affine.safetensors`), downloaded per Don's route A ruling.
+- **Rest of the base** dw's own `MiniMaxAI/MiniMax-H3` snapshot
+  `12253298adb81e36757eabebb81d2ba1c0cc70cc` (refs/main in lem's HF cache).
 - **Stack** (side venv): Python 3.10.22 (uv-managed), torch 2.10.0+cu128 (CUDA 12.8),
   diffusers 0.40.0, transformers 5.16.1, accelerate 1.15.0, uv 0.13.13.
 
@@ -125,7 +163,7 @@ As LakonLab's `demo/` at the pin, except where a 3090 forces otherwise:
     CPU. DWD decodes pixels itself, so the VAE only encodes the first frame. The log
     shows allocated memory going from 10.69 to 0.99 GiB. The 960 clip ran before this was
     added and fit without it.
-- The 1344 run had `PYTORCH_ALLOC_CONF=expandable_segments:True`; the 960 run didn't.
+- The grey 1344 run and both pruned-base runs had `PYTORCH_ALLOC_CONF=expandable_segments:True`; the grey 960 run didn't.
 - Staged load: the transformer is loaded, given the adapter and quantized before the
   text encoder is loaded, so 125 GB of host RAM never holds both bf16 copies (about
   62 GB each).
@@ -136,6 +174,8 @@ As LakonLab's `demo/` at the pin, except where a 3090 forces otherwise:
 |---|---|---|---|
 | 960, 1 | `RuntimeError: Expected all tensors to be on the same device ... index is on cuda:0 ... cpu (index_select)` | Qwen3-VL embedding, block-level offload on the text encoder | leaf level on the text encoder |
 | 960, 2 | `ValueError: Pointer argument (at 1) cannot be accessed from Triton (cpu tensor?)` after 81.5 s, peak 15.09 GiB | `MiniMaxH3DWDDecodeStep`: int8 `feature_expand` in the pixel refiner, weights still on CPU | DWD heads onloaded at decode |
+| pruned 960, 1 | `ValueError: norm_out.linear.weight expected shape [10752, 2688], got [10752, 8]` | the modular spec's stock diffusers class | load into LakonLab's class |
+| pruned 960, 2 | `NotImplementedError: Cannot copy out of meta tensor` | `load_lakonlab_adapter`'s `.to(device)`: the `folded_bias` keys never loaded | the probe loads them |
 | 1344, 1 | `OutOfMemoryError: ... Tried to allocate 1.14 GiB ... 593.69 MiB is free`, after 189.9 s, peak 20.93 GiB | DWD decode (`quantize_int8_rowwise` in the refiner); denoise had finished | video VAE off the card before decode, expandable segments |
 
 The 4-step denoise itself fit at both sizes. Only the full-canvas DWD decode was tight
@@ -176,14 +216,18 @@ git -C LakonLab checkout c379a26a5748feea5d709bdff00b75662c72a9ae
 (cd LakonLab && ../uvtool/bin/uv pip install -e . --no-build-isolation)
 cp <dw checkout>/bench/pih3_probe.py .   # plus prompt3.txt and static-stripes.jpg (above)
 
+venv/bin/hf download multimodalart/MiniMax-H3-Pruned --revision 1a0ef5e65b639e84af81d883817968532180e9c7 \
+  --include 'transformer/*'
 S=~/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc
+P=~/.cache/huggingface/hub/models--multimodalart--MiniMax-H3-Pruned/snapshots/1a0ef5e65b639e84af81d883817968532180e9c7
 PYTORCH_ALLOC_CONF=expandable_segments:True CUDA_VISIBLE_DEVICES=1 HF_HUB_DISABLE_TELEMETRY=1 \
-  venv/bin/python -I pih3_probe.py --base $S --image static-stripes.jpg --prompt-file prompt3.txt \
-  --height 768 --width 1344 --frames 124 --seed 1 --offload group --lakonlab LakonLab \
-  --label pih3-1344x768-s1 --out out
+  venv/bin/python -I pih3_probe.py --base $S --transformer-base $P --image static-stripes.jpg \
+  --prompt-file prompt3.txt --height 768 --width 1344 --frames 124 --seed 1 --offload group \
+  --quant int8 --lakonlab LakonLab --label pih3p-1344x768-s1 --out out-pruned
 ```
 
-For the 960 clip, use `--height 544 --width 960 --label pih3-960x544-s1`. The adapter
+For the 960 clip, use `--height 544 --width 960 --label pih3p-960x544-s1`. Without
+`--transformer-base` the probe now refuses at load (zero time table). The adapter
 comes from the Hub at run time, and the probe records the revision it got. Nothing here
-touches dw's venv, its engine or the main server, beyond the two uploads to
-`probe-1871`.
+touches dw's venv, its engine or the main server, beyond the four clips placed in
+`probe-1871`'s assets.
