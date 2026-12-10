@@ -98,6 +98,12 @@ def git_sha(path):
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--base", required=True, help="dw's MiniMax-H3 snapshot directory")
+    p.add_argument(
+        "--transformer-base",
+        default=None,
+        help="the transformer's repo root (multimodalart/MiniMax-H3-Pruned snapshot); "
+        "default: --base",
+    )
     p.add_argument("--image", required=True, help="first frame (image=)")
     p.add_argument("--prompt-file", required=True, help="the prompt, UTF-8 text")
     p.add_argument("--height", type=int, default=544)
@@ -180,14 +186,38 @@ def load(args, entry):
         args.base, components_manager=ComponentsManager()
     )
     pipe.load_components(
-        names=["tokenizer", "processor", "vae", "audio_vae", "transformer"],
+        names=["tokenizer", "processor", "vae", "audio_vae"],
         dtype=torch.bfloat16,
         trust_remote_code=True,
     )
-    record(args.label, "base-loaded")
+    # the adapter is trained on the AdaLN-pruned transformer: its time table and folded
+    # biases live only in H3-Pruned's `transformer/`, so --transformer-base points there;
+    # dw's released transformer loads but leaves the table zero (a timestep-blind model).
+    # LakonLab's own class loads it (the spec's type hint), never the repo's remote code.
+    transformer_kwargs = {"dtype": torch.bfloat16, "trust_remote_code": False}
+    if args.transformer_base:
+        transformer_kwargs["pretrained_model_name_or_path"] = args.transformer_base
+    pipe.load_components(names=["transformer"], **transformer_kwargs)
+    record(
+        args.label,
+        "base-loaded",
+        transformer_class=type(pipe.transformer).__name__,
+        adaln_rank=pipe.transformer.config.get("adaln_rank"),
+    )
 
     load_lakonlab_adapter(pipe, str(adapter_dir), subfolder=ADAPTER_SUBFOLDER)
-    record(args.label, "adapter-loaded")
+    table = getattr(pipe.transformer.time_embedder, "table", None)
+    entry["time_table_abs_mean"] = (
+        None if table is None else round(table.float().abs().mean().item(), 6)
+    )
+    record(
+        args.label, "adapter-loaded", time_table_abs_mean=entry["time_table_abs_mean"]
+    )
+    if entry["time_table_abs_mean"] == 0:
+        raise RuntimeError(
+            "time_embedder.table is all zeros after the adapter: the transformer is not "
+            "the AdaLN-pruned base (pass --transformer-base <H3-Pruned snapshot>)"
+        )
 
     pipe.transformer.requires_grad_(False)
     if args.quant != "none":
