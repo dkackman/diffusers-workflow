@@ -134,6 +134,74 @@ def video_extension_errors(workflow_definition, source_indices=None):
 IMAGE_KEYS = ("image", "last_image")
 
 
+def _is_image_key(key):
+    return isinstance(key, str) and (key == "image" or key.endswith("_image"))
+
+
+def _video_in_image_problem(value):
+    """Why this string cannot go to an image argument because it names a
+    video file, or None - also None whenever its extension is not knowable."""
+    if not isinstance(value, str) or value.startswith(("http://", "https://")):
+        return None
+    if references.is_ref(references.UNRESOLVED, value) or references.is_ref(
+        (references.CONSTANT, references.PROMPT), value
+    ):
+        return None
+    parts = value.rsplit(".", 1)
+    if len(parts) != 2 or not parts[1] or "/" in parts[1]:
+        return None
+    if f".{parts[1].lower()}" not in ALLOWED_VIDEO_EXTENSIONS:
+        return None
+    return (
+        f"'{value}' is a video, and an image argument loads still images - "
+        f"take a still from it with get_first_frame or get_last_frame "
+        f"(save: false) and reference that"
+    )
+
+
+def _image_values(value, path):
+    if isinstance(value, dict):
+        if is_media_reference(value):
+            return
+        for key, item in value.items():
+            if _is_image_key(key):
+                yield from _image_key_values(item, path + (key,))
+            else:
+                yield from _image_values(item, path + (key,))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _image_values(item, path + (index,))
+
+
+def _image_key_values(value, path):
+    if isinstance(value, str):
+        yield path, value
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _image_key_values(item, path + (index,))
+
+
+def image_extension_errors(workflow_definition, source_indices=None):
+    """The reverse of `video_extension_errors`: every `image` / `*_image`
+    argument given a literal path or `asset:`/`output:` name with a video
+    extension, which `fetch_image` refuses at run time, as [{path, message}]."""
+    errors = []
+    for _, step, _, source, where in references.iter_steps(
+        workflow_definition.get("steps"), source_indices
+    ):
+        for path, value in _image_values(step, ()):
+            problem = _video_in_image_problem(value)
+            if problem is None:
+                continue
+            errors.append(
+                {
+                    "path": render_path(("steps", source) + path),
+                    "message": f"{problem}{where}",
+                }
+            )
+    return errors
+
+
 def video_into_image_errors(workflow_definition, source_indices=None):
     """Every pipeline or workflow-step `image`/`last_image` argument fed
     `previous_result:<step>` of an earlier step whose `result.content_type` is
@@ -185,4 +253,8 @@ def video_into_image_errors(workflow_definition, source_indices=None):
     return errors
 
 
-__all__ = ["video_extension_errors", "video_into_image_errors"]
+__all__ = [
+    "video_extension_errors",
+    "video_into_image_errors",
+    "image_extension_errors",
+]

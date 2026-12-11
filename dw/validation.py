@@ -121,7 +121,11 @@ from .variables import (
     set_variables,
     undeclared_variable_references,
 )
-from .video_extensions import video_extension_errors, video_into_image_errors
+from .video_extensions import (
+    image_extension_errors,
+    video_extension_errors,
+    video_into_image_errors,
+)
 from .video_size_errors import stills_memory_errors, video_size_errors
 from .window_count_errors import window_count_errors
 from .vram_estimate import vram_estimate_errors
@@ -394,6 +398,7 @@ ERROR_CHECKS = [
         lambda c: (
             video_extension_errors(c.expanded, c.source_indices)
             + video_into_image_errors(c.expanded, c.source_indices)
+            + image_extension_errors(c.expanded, c.source_indices)
         ),
     ),
     # hold_audio on a pipeline with no H3 hold blocks, or holding something
