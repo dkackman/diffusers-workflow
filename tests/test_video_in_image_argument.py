@@ -62,8 +62,11 @@ def test_declared_still_argument_refused_under_its_task():
         wf({"video": "a.mp4", "reference": "p.mp4"}, "analyze_face_drift")
     )
     assert [e["path"] for e in refused] == ["steps[0].task.arguments.reference"]
-    assert image_extension_errors(
-        wf({"video": "a.mp4", "reference": "p.png"}, "analyze_face_drift")
-    ) == []
+    assert (
+        image_extension_errors(
+            wf({"video": "a.mp4", "reference": "p.png"}, "analyze_face_drift")
+        )
+        == []
+    )
     # the same name on a task that does not declare it is left alone
     assert image_extension_errors(wf({"reference": "p.mp4"}, "measure_sync")) == []
