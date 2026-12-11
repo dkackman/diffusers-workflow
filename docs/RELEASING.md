@@ -72,6 +72,14 @@ GitHub generates notes from commits at tag time. The sections below are the hand
   swallowed (a bad `load_components.revision`, a missing file, the Hub
   unreachable). It used to stay unset until a later block died on
   `NoneType` - the class #1219 fixed for out-of-memory only (#1877, #1881).
+- A model fully in the Hugging Face cache loads while the Hub is unreachable.
+  A component load that fails to reach the Hub (not a 4xx/5xx it answered,
+  not an out-of-memory) is retried once from the local cache, for the
+  revision asked for, and the job warns `hub_unreachable_cached` with the
+  cached commit it loaded. A sharded checkpoint used to fail outright, since
+  diffusers asks the Hub for it unguarded. A model not fully cached fails
+  with "the Hub was unreachable and ... is not fully in the local cache" and
+  the network error (#1877, #1882).
 
 ### 0.23.1
 

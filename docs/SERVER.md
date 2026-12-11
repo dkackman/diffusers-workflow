@@ -808,6 +808,21 @@ Each server holds a lock under `servers/` beside `jobs.sqlite` for its
 lifetime, so a second server sharing the database never closes a live
 sibling's jobs as tombstones.
 
+### When the Hub is unreachable
+
+A model the job asks for that is fully in the Hugging Face cache still loads
+while the Hub is down. A component load that fails because the Hub could not
+be reached (a refused or timed-out connection, a name that will not resolve;
+not a 401/403/404 or 5xx the Hub answered with, and not an out-of-memory) is
+retried once from the local cache only, for the revision the workflow asked
+for: an unpinned one is the cached `main`. The job carries a
+`hub_unreachable_cached` warning naming the `component`, `repo`, `revision`
+and the cached `commit` it loaded, so a run that used a possibly stale `main`
+says so. When the files are not all on disk the job fails with "the Hub was
+unreachable and `<repo>` at `<revision>` is not fully in the local cache" and
+the network error. A load that already set `local_files_only` is not retried
+(`dw/hub_outage.py`).
+
 ### Step timing
 
 A pipeline step's manifest entry carries `timing`, where its time went; the
