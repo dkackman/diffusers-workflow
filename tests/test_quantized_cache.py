@@ -23,6 +23,7 @@ from huggingface_hub.file_download import repo_folder_name
 from torch import nn
 
 import dw.quantized_cache as qc
+from dw import component_load
 from dw.events import RunContext, activate_context, deactivate_context
 
 sdnq = pytest.importorskip("sdnq")
@@ -1699,8 +1700,6 @@ def test_load_components_raises_on_oom_diffusers_swallowed():
 
     import pytest
 
-    from dw import quantized_cache
-
     class Pipe:
         def load_components(self, **kwargs):
             logging.getLogger("diffusers.modular_pipelines.modular_pipeline").warning(
@@ -1709,21 +1708,240 @@ def test_load_components_raises_on_oom_diffusers_swallowed():
             )
 
     with pytest.raises(RuntimeError, match="out of memory.*transformer"):
-        quantized_cache._load_checked(Pipe(), {})
+        component_load.load_checked(Pipe(), {})
 
 
-def test_load_components_ignores_non_oom_failure():
+def _spec(name, path="org/repo", method="from_pretrained", **fields):
+    return SimpleNamespace(
+        name=name,
+        pretrained_model_name_or_path=path,
+        default_creation_method=method,
+        subfolder=fields.get("subfolder"),
+        revision=fields.get("revision"),
+        variant=None,
+    )
+
+
+class _SwallowingPipe:
+    """diffusers' modular load_components, as it behaves: a component whose
+    load raises is logged as "Failed to create component" and left None."""
+
+    def __init__(self, specs, failing=(), registered=(), workflows=None):
+        self._component_specs = {spec.name: spec for spec in specs}
+        self.failing = dict(failing)
+        self.workflows = workflows or {}
+        for name in self._component_specs:
+            setattr(self, name, object() if name in registered else None)
+        self.loaded = []
+
+    @property
+    def blocks(self):
+        workflows = self.workflows
+
+        class Blocks:
+            def get_workflow(self, workflow):
+                return SimpleNamespace(
+                    expected_components=[
+                        SimpleNamespace(name=name) for name in workflows[workflow]
+                    ]
+                )
+
+        return Blocks()
+
+    def load_components(self, names=None, workflow=None, **kwargs):
+        import logging
+
+        for name in component_load.names_to_load(
+            self, {"names": names, "workflow": workflow}
+        ):
+            spec = self._component_specs[name]
+            if not spec.pretrained_model_name_or_path:
+                continue
+            if name in self.failing:
+                logging.getLogger(
+                    "diffusers.modular_pipelines.modular_pipeline"
+                ).warning(
+                    f"Failed to create component {name}:\n- Component spec: x\n"
+                    "Traceback:\n"
+                    "Traceback (most recent call last):\n"
+                    '  File "x.py", line 1, in load\n'
+                    "    spec.load()\n"
+                    f"{self.failing[name]}\n"
+                )
+                continue
+            self.loaded.append(name)
+            setattr(self, name, object())
+
+
+def test_load_components_raises_on_non_oom_failure_diffusers_swallowed():
+    """Any swallowed failure, not only OOM, fails the load naming the
+    component, where it loads from and the error diffusers swallowed."""
+    import pytest
+
+    pipe = _SwallowingPipe(
+        [_spec("transformer"), _spec("vae", subfolder="vae")],
+        failing={
+            "transformer": "huggingface_hub.errors.RevisionNotFoundError: 404 "
+            "Client Error.\n\nRevision Not Found for url: x.\nInvalid rev id: nope"
+        },
+    )
+    with pytest.raises(RuntimeError) as raised:
+        component_load.load_checked(pipe, {"revision": {"transformer": "nope"}})
+    message = str(raised.value)
+    assert "transformer from org/repo at revision nope" in message
+    assert "RevisionNotFoundError: 404 Client Error." in message
+    assert "Invalid rev id: nope" in message
+    assert "vae" not in message
+    assert "out of memory" not in message
+
+
+def test_load_components_names_every_failed_component_in_one_error():
+    import pytest
+
+    pipe = _SwallowingPipe(
+        [_spec("transformer"), _spec("vae"), _spec("text_encoder")],
+        failing={"transformer": "OSError: gone", "vae": "ValueError: bad"},
+    )
+    with pytest.raises(
+        RuntimeError, match="transformer.*OSError: gone.*vae.*ValueError: bad"
+    ):
+        component_load.load_checked(
+            pipe, {"names": ["transformer", "vae", "text_encoder"]}
+        )
+
+
+def test_load_components_raises_when_a_component_is_left_unset_unlogged():
+    """diffusers rewording its warning must not let a failure through: the
+    check reads what is still None, not the log."""
+    import pytest
+
+    class SilentPipe(_SwallowingPipe):
+        def load_components(self, **kwargs):
+            pass
+
+    with pytest.raises(
+        RuntimeError, match="vae from org/repo: diffusers left it unset"
+    ):
+        component_load.load_checked(SilentPipe([_spec("vae")]), {})
+
+
+def test_load_components_keeps_the_oom_advice_beside_other_failures():
+    import pytest
+
+    pipe = _SwallowingPipe(
+        [_spec("transformer"), _spec("vae")],
+        failing={
+            "transformer": "torch.OutOfMemoryError: CUDA out of memory.",
+            "vae": "ValueError: bad",
+        },
+    )
+    with pytest.raises(RuntimeError) as raised:
+        component_load.load_checked(pipe, {})
+    message = str(raised.value)
+    assert "CUDA out of memory while loading component(s) transformer" in message
+    assert "release_models" in message
+    assert "vae from org/repo: ValueError: bad" in message
+
+
+def test_load_components_tolerates_what_diffusers_skips_on_purpose():
+    """A spec with no pretrained path, a from_config spec, and a component a
+    workflow= selection leaves out all stay None without failing the load."""
+    pipe = _SwallowingPipe(
+        [
+            _spec("transformer"),
+            _spec("vae"),
+            _spec("guider", path=None),
+            _spec("scheduler", method="from_config"),
+        ],
+        workflows={"t2v": ["transformer"]},
+    )
+    component_load.load_checked(pipe, {"workflow": "t2v"})
+    assert pipe.loaded == ["transformer"]
+    assert pipe.vae is None and pipe.guider is None and pipe.scheduler is None
+
+    named = _SwallowingPipe([_spec("transformer"), _spec("guider", path=None)])
+    component_load.load_checked(named, {"names": ["transformer", "guider"]})
+    assert named.guider is None
+
+
+def test_load_components_tolerates_a_failure_outside_the_selection():
+    """A component a workflow= selection filters out is never asked for, so
+    even a logged failure for it (diffusers would not load it) is no failure."""
     import logging
 
-    from dw import quantized_cache
-
-    class Pipe:
+    class Pipe(_SwallowingPipe):
         def load_components(self, **kwargs):
-            logging.getLogger("diffusers.modular_pipelines.modular_pipeline").warning(
+            super().load_components(**kwargs)
+            logging.getLogger("diffusers").warning(
                 "Failed to create component vae:\nTraceback:\nValueError: nope"
             )
 
-    quantized_cache._load_checked(Pipe(), {})
+    pipe = Pipe(
+        [_spec("transformer"), _spec("vae")], workflows={"t2v": ["transformer"]}
+    )
+    component_load.load_checked(pipe, {"workflow": "t2v"})
+
+
+def test_load_components_tolerates_reused_and_registered_components():
+    """A component already registered (reused from an earlier step, or a
+    cache hit) is not in the default set and is not None after the load."""
+    pipe = _SwallowingPipe(
+        [_spec("transformer"), _spec("vae")],
+        registered=["vae"],
+        failing={"vae": "ValueError: never loaded"},
+    )
+    component_load.load_checked(pipe, {})
+    assert pipe.loaded == ["transformer"]
+
+
+def test_load_components_tolerates_a_pipeline_without_specs():
+    import logging
+
+    class Pipe:
+        def load_components(self, **kwargs):
+            logging.getLogger("diffusers").warning(
+                "Failed to create component vae:\nTraceback:\nValueError: nope"
+            )
+
+    component_load.load_checked(Pipe(), {})
+
+
+def test_a_cache_hit_is_not_a_failed_load(tmp_path, monkeypatch):
+    """The cache path: a hit registered before the load is not asked for
+    again, so it never reads as a failure."""
+    monkeypatch.setattr(qc, "enabled", lambda: True)
+    monkeypatch.setattr(qc, "cache_root", lambda: str(tmp_path))
+    hit = object()
+    pipe = _SwallowingPipe([_spec("transformer"), _spec("vae")])
+    candidate = SimpleNamespace(name="vae", load_id=None, unsupported=lambda: None)
+    monkeypatch.setattr(qc, "_candidates", lambda pipeline, arguments: [candidate])
+    monkeypatch.setattr(qc, "_lookup", lambda root, c: (hit, None))
+    monkeypatch.setattr(qc, "emit", lambda *a, **k: None)
+
+    def update_components(**components):
+        for name, component in components.items():
+            setattr(pipe, name, component)
+
+    pipe.update_components = update_components
+    qc.load_components(pipe, {"names": ["transformer", "vae"]})
+    assert pipe.vae is hit and pipe.loaded == ["transformer"]
+
+
+def test_a_real_modular_load_failure_fails_the_load(tmp_path):
+    """No fakes of diffusers: a real modular pipeline's component whose
+    files aren't there is swallowed by diffusers' load_components, and the
+    load fails naming it and the error diffusers logged."""
+    import pytest
+
+    from dw.pipeline_processors.h3_windows import DwH3StreamedVideoDecodeStep
+
+    pipeline = DwH3StreamedVideoDecodeStep().init_pipeline()
+    pipeline._component_specs["vae"].pretrained_model_name_or_path = str(tmp_path)
+    with pytest.raises(RuntimeError) as raised:
+        component_load.load_checked(pipeline, {"names": ["vae"]})
+    message = str(raised.value)
+    assert f"vae from {tmp_path}" in message
+    assert "config.json" in message
 
 
 def test_load_components_raises_on_oom_after_a_leading_newline():
@@ -1733,8 +1951,6 @@ def test_load_components_raises_on_oom_after_a_leading_newline():
 
     import pytest
 
-    from dw import quantized_cache
-
     class Pipe:
         def load_components(self, **kwargs):
             logging.getLogger("diffusers.modular_pipelines.modular_pipeline").warning(
@@ -1743,4 +1959,4 @@ def test_load_components_raises_on_oom_after_a_leading_newline():
             )
 
     with pytest.raises(RuntimeError, match="out of memory.*transformer"):
-        quantized_cache._load_checked(Pipe(), {})
+        component_load.load_checked(Pipe(), {})

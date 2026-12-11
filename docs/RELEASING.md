@@ -58,6 +58,11 @@ GitHub generates notes from commits at tag time. The sections below are the hand
   the source's own bytes, at the source's size. `templates/inpaint`,
   `templates/segment-and-inpaint` and `models/z-image-inpaint` end with it;
   their raw inpaint moves to `intermediate` (#1856, #1859).
+- A component whose load fails on a modular pipeline fails the job while it
+  loads, naming the component, where it loads from and the error diffusers
+  swallowed (a bad `load_components.revision`, a missing file, the Hub
+  unreachable). It used to stay unset until a later block died on
+  `NoneType` - the class #1219 fixed for out-of-memory only (#1877, #1881).
 
 ### 0.23.1
 

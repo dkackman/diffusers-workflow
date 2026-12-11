@@ -43,12 +43,8 @@ from .hub_cache import (
     repo_download_incomplete,
     scan_models,
 )
-from .quantized_cache import (
-    _SPEC_FIELDS,
-    _cached_file,
-    _hub_cache_dir,
-    _per_component,
-)
+from .component_load import SPEC_FIELDS, per_component
+from .quantized_cache import _cached_file, _hub_cache_dir
 from . import references
 from .realize import read_sub_workflow
 from .security import validate_url
@@ -436,9 +432,7 @@ def _collect_component_overrides(arguments, names, whole=None, folders=None):
         if not isinstance(name, str):
             continue
         if folders is not None and component not in (None, "default"):
-            source = folder_source(
-                name, component, _per_component(arguments, component)
-            )
+            source = folder_source(name, component, per_component(arguments, component))
             if source is not None and _is_repo_id(name):
                 if source not in folders:
                     folders.append(source)
@@ -690,7 +684,7 @@ def _component_plan(
     lists `base` whole as before - an overstatement, never a miss.
 
     The index names each component's loading spec; `load_components` is laid
-    over it per component (`_per_component`, a dict keyed by name with a
+    over it per component (`per_component`, a dict keyed by name with a
     `default`), the way diffusers merges them at load. A component left on
     `base` is kept, by subfolder; one moved to another repo is that repo's
     entry, listed whole by the walk. `elsewhere` is a repo the index itself
@@ -708,10 +702,10 @@ def _component_plan(
         if not (isinstance(value, (list, tuple)) and len(value) == 3):
             continue
         spec = value[2] if isinstance(value[2], dict) else {}
-        resolved = _per_component(load_components, component)
+        resolved = per_component(load_components, component)
         overlay = {
             field: resolved[field]
-            for field in _SPEC_FIELDS
+            for field in SPEC_FIELDS
             if isinstance(resolved.get(field), str)
         }
         repo = overlay.get(OVERRIDE_KEY) or spec.get(OVERRIDE_KEY) or base

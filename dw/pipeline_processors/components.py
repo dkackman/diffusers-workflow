@@ -83,12 +83,13 @@ def configure_components(pipeline, configuration, default_device, reused_compone
 
         component = get_component(pipeline, component_name)
         if component is None:
-            # Registered but unloaded (e.g. a components map reused across workflow
-            # selections, or a component diffusers warned-and-skipped past at load) -
-            # skip just this entry rather than aborting the whole run
+            # Registered but deliberately unloaded (a components map reused across
+            # workflow selections) - skip just this entry. A component whose load
+            # failed never gets here: the load itself fails
+            # (component_load.load_checked)
             logger.warning(
-                f"Component '{component_name}' is not loaded (workflow selection "
-                "may not use it) - skipping its configuration"
+                f"Component '{component_name}' not loaded: this workflow selection "
+                "doesn't use it - skipping its configuration"
             )
             continue
 
@@ -457,11 +458,12 @@ def get_component(pipeline, component_name):
     offloaded.
 
     A modular pipeline registers a component it has not loaded (a workflow selection
-    that does not use it, or one diffusers warned-and-skipped past) as a None-valued
-    attribute rather than omitting it entirely - that is a real attribute, not a typo,
-    so it is returned as None rather than raising. A missing attribute is still a hard
-    error: it means the name itself is wrong. Callers decide what "unloaded" should
-    mean for them (skip with a warning, skip silently, ...); this just tells them apart.
+    that does not use it) as a None-valued attribute rather than omitting it entirely -
+    that is a real attribute, not a typo, so it is returned as None rather than
+    raising. A component whose load failed fails the load instead
+    (`component_load.load_checked`), so it never reaches here as None. A missing
+    attribute is still a hard error: it means the name itself is wrong. Callers
+    decide what "unloaded" should mean for them (skip with a warning, skip silently, ...); this just tells them apart.
 
     Args:
         pipeline: The loaded pipeline
