@@ -32,15 +32,21 @@ read under the noise floor in `bench/records/noise-floor.md`, *Correction
 | `shot: static_long` | guide, `keystone: segment_1`, `keystone_slot: last` | `structural.md`, *Keystone slot*: holds the backdrop at 1.1-1.5x segment 1 for 120 s on two seeds, no pop; Don's call (2026-11-06): not a loop |
 | `shot: moving` | guide, no counters | `counters.md`: every guide counter loses seam look on S2 |
 | `shot: dialogue` | guide, no counters | `counters.md`: every counter ties or loses on S3 |
+| `narrated-take`'s `shot: dialogue` | guide, `anchor: segment_1`, `anchor_mode: contrast`, `anchor_strength` 0.7 | `narrated.md`, *Anchor v2 arm 1*: face creep x0.85/x0.79 against no anchor's x7.69/x5.92 and x4.84/x3.41; *Turn-away walk*: kept the scene through the turn-away; *Locked-off speaker*: 30 s or less between resets; promoted in #1814 plan v5 |
 
+The first four rows are `templates/minimax/chained-segments`'s; the last is
+`templates/minimax/narrated-take`'s (*Narrated take levers* below).
 `shot` is a preset, so any variable you pass still wins. To turn the anchor
 off on a static shot, pass `anchor_strength: null` too, or use `shot: moving`.
 
-**Anchor strength.** Use 0.25, not 0.5. The numbers tie, but by eye 0.5
-dissolves the face into a white mask by 62 s. 0.25 keeps the face about 20 s
-longer and never loses the eyes (`counters.md`, *Round 3*, *The call*). The
-anchor is a static-shot lever only. On the arc it lost seam look at every
-strength.
+**Anchor strength (chained-segments).** Use 0.25, not 0.5. The numbers tie,
+but by eye 0.5 dissolves the face into a white mask by 62 s. 0.25 keeps the
+face about 20 s longer and never loses the eyes (`counters.md`, *Round 3*,
+*The call*). On `chained-segments` the full anchor is a static-shot lever
+only: on the arc it lost seam look at every strength, and contrast 0.7 lost
+seam look there too (`counters.md`, *Look gate*). The narrated take is the
+exception: its `dialogue` default is the contrast anchor at 0.7, measured on
+its own record (*Narrated take levers*).
 
 ## Knobs, not defaults
 
@@ -95,9 +101,25 @@ Each verdict is `bench/records/narrated.md` (a narrated take of about 86 s, 12
 segments, seed 1 unless said, tier `best`). No arm cleared face, lip sync and
 motion together at 86 s, and nothing is measured past 86 s.
 
-- **`shot: dialogue`** (guide continuity, the default): the narration holds
-  unbroken, the face is etched by about 30 s and `face_drop` steps up at
-  segment 6 (36 s). Good for a take of about 30 s.
+- **`shot: dialogue`** (the default): guide continuity with the contrast
+  anchor, `anchor: segment_1`, `anchor_mode: contrast`, `anchor_strength`
+  0.7 (promoted in #1814 plan v5). The narration holds unbroken. Contrast
+  stops the face sharpening: face creep x0.85 and x0.79 against no anchor's
+  x7.69/x5.92 and x4.84/x3.41, with `face_drop` no worse and identity held
+  (*Anchor v2 arm 1*). Through a turn-away it kept the scene where the
+  unanchored chain changed it (*Turn-away walk*). It does not make a long
+  take: keep 30 s or less (4 segments) between resets, a cut or a
+  turn-away, since a grid-like distortion builds on the face by 43 s even
+  under the anchor (*Locked-off speaker*). Without the anchor the face is
+  etched by about 30 s and `face_drop` steps up at segment 6 (36 s). Its
+  cost: colour drains a little more than with no anchor (saturation -3.56
+  and -5.45 over the take, against -0.67/+0.08 and -1.56/-2.31); check it
+  by eye.
+  - **Turn it off** with all three keys together: `anchor: "none"`,
+    `anchor_strength: null`, `anchor_mode: null`. `"none"` alone is refused,
+    since the preset's strength and mode survive it. Or use `shot: standing`.
+    A take started before #1886 ran unanchored: resume it with the same
+    three keys, or its later segments render anchored.
 - **`shot: standing`** (`keystone: segment_1`, `keystone_slot: last`, no
   keyframes): face and backdrop hold to 85 s, `face_drop` within 0.015 (seed 1; on seed 1362 it held 65.6 s, at most 0.027, `bench/records/drill.md`). She
   stands; each segment eases back to the opening frame. The keyframe-free way
@@ -202,7 +224,8 @@ dropped, and **unmeasured** means no bench verdict yet.
   static_long`; cut anything else at about 30 s. The anchor's
   gain holds to 6-8 segments, 25-33 s, and turns into a different failure
   past that (`counters.md`, *Two minutes*; *Round 3* confirms it at anchor
-  0.25). A seam where the chain resets on its own shows as a visible jump,
+  0.25). The narrated take's contrast anchor keeps the same span: 30 s or
+  less between resets (`narrated.md`, *Locked-off speaker*). A seam where the chain resets on its own shows as a visible jump,
   not a cure (seam 26 of the round-2 two-minute control). The cut itself is `minimax-h3`'s
   `references/cuts.md`.
 - *Community:* speed LoRAs add crunch over a long chain. **Unmeasured.** The

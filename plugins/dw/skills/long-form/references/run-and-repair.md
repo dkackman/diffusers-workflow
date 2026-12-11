@@ -113,7 +113,11 @@ k-1 and k+1, and splices it into the take.
    from 2 to N-1), that segment's own prompt, and the chain's settings:
    the canvas, steps, LoRA and `weights_dtype`. For a static chain, also
    pass `latent_anchor`, an `output:` reference to segment 1's file, and
-   `latent_anchor_strength` 0.25.
+   `latent_anchor_strength` 0.25. For a contrast take (`narrated-take`'s
+   `shot: dialogue`), pass `latent_anchor` (segment 1's file),
+   `latent_anchor_mode: contrast` and `latent_anchor_strength` 0.7, or the
+   repaired segment renders unanchored and its face sharpens against its
+   neighbours.
 3. Check that the two new seams are as good as the chain's own, with
    `assess_output(probe="analyze_seams")`.
 
@@ -174,13 +178,17 @@ seed 1; about 18-19 min per segment on dialogue and walk_keyframed; standing too
    `get_output_audio` before spending GPU time on picture.
 2. **Probe.** Validate the take with `stop_after` set: 4 segments for
    `shot: dialogue`, up to 12 for `shot: standing`. The estimate prices only
-   those segments. Pick `shot` by length: `dialogue` is good for about 30 s;
+   those segments. Pick `shot` by length: `dialogue` (the default, the
+   contrast anchor at 0.7) holds 30 s or less between resets, a cut or a
+   turn-away (`levers.md`, *Narrated take levers*, has its off-switch);
    `standing` holds to about 85 s (she stands, and each segment eases back to
    the opening frame); `walk_keyframed` pans the backdrop on a lateral camera arc (she stands; no walk, by Don's eye), and needs one hand-built
    keyframe per segment, each with an open, mid-word mouth.
 3. **Judge.** Read each shot's `face_drop`, which is recorded and never
-   failed. It is the face's drift from segment 1: `dialogue` read 0.003-0.057
-   to 30 s, then 0.146 at 36 s, where an eye first calls the face etched;
+   failed. It is the face's drift from segment 1: unanchored, `dialogue`
+   read 0.003-0.057 to 30 s, then 0.146 at 36 s, where an eye first calls
+   the face etched (with the contrast anchor it ended 86 s at 0.199 and
+   0.187, *Anchor v2 arm 1*);
    `standing` stayed within 0.015 to 85 s (seed 1; on seed 1362 it held 65.6 s, at most 0.027, `bench/records/drill.md`); `walk_keyframed` stayed at or under
    0.041 on two seeds. A rising `face_drop` is the face, so the tool is
    `get_output_frames(at=...)` late in the take; seams are
@@ -190,7 +198,9 @@ seed 1; about 18-19 min per segment on dialogue and walk_keyframed; standing too
    of the probe's last kept segment and `stop_after` cleared to `null`. Only
    the segments after it render.
 5. **Repair.** One bad segment is re-rendered in place with
-   `templates/minimax/repair-segment` (the take keeps its segments). A face
+   `templates/minimax/repair-segment` (the take keeps its segments). On a
+   `dialogue` take, pass the contrast anchor as *Repair one segment in
+   place* says: `latent_anchor_mode: contrast`, strength 0.7. A face
    that drifted on its own is not repaired this way:
    `templates/minimax/face-repair` had no reference to aim at and was dropped.
 
@@ -221,7 +231,8 @@ its 6 cuts (`bench/records/drill.md`, *Cold drill: the Gettysburg Address*).
    voice, one room tone and one level across every cut; a narration made per
    passage gives none of those.
 2. **Passages.** Use `shot: standing` for a monologue to camera, and
-   `shot: dialogue` only for a passage under 30 s. Split the script at
+   `shot: dialogue` (the contrast anchor) only for a passage of 30 s or
+   less. Split the script at
    paragraph or section breaks so each passage fits its preset. At the
    retimed pace (about 126 words a minute, `bench/records/narrated.md`) that
    is about 175 words for `shot: standing` (about 85 s) and about 60 words

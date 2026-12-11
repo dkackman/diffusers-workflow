@@ -2418,6 +2418,63 @@ class TestLongFormSkill:
             body = _flat(_read(os.path.join(LONG_FORM_DIR, "references", name)))
             assert "bench/records/narrated.md" in body, name
 
+    def test_the_narrated_take_names_the_promoted_contrast_anchor(self):
+        """#1814 S4 (#1887): the narrated recipe names the `dialogue` preset's
+        contrast 0.7 anchor and its 30 s span between resets, beside the 35 s
+        rule; the levers say how to turn it off and that colour drains; a
+        repair passes the contrast anchor; the records carry the supersede
+        rows and the promotion note."""
+        refs = os.path.join(LONG_FORM_DIR, "references")
+        skill = _flat(_read(os.path.join(LONG_FORM_DIR, "SKILL.md")))
+        for phrase in (
+            "`anchor_mode: contrast`",
+            "strength 0.7",
+            "30 s or less between resets",
+            "a cut or a turn-away",
+            "colour drains",
+            "drifts past about 35 s",
+            "chains of 35 s or less",
+        ):
+            assert phrase in skill, phrase
+
+        levers = _flat(_read(os.path.join(refs, "levers.md")))
+        assert "The anchor is a static-shot lever only." not in levers
+        narrated = levers[levers.index("## Narrated take levers") :]
+        dialogue = narrated[: narrated.index("**`shot: standing`**")]
+        for phrase in (
+            "`anchor_mode: contrast`",
+            "0.7",
+            "30 s or less (4 segments) between resets",
+            "colour drains",
+            '`anchor: "none"`',
+            "`anchor_strength: null`",
+            "`anchor_mode: null`",
+            "`shot: standing`",
+            "*Anchor v2 arm 1*",
+        ):
+            assert phrase in dialogue, phrase
+        assert "experimental" not in dialogue
+        assert "static-shot" not in dialogue
+        table = levers[levers.index("## Defaults") : levers.index("## Knobs")]
+        assert "`narrated-take`'s `shot: dialogue`" in table
+        assert "`anchor_mode: contrast`, `anchor_strength` 0.7" in table
+
+        repair = _flat(_read(os.path.join(refs, "run-and-repair.md")))
+        step = repair[
+            repair.index("## Repair one segment in place") : repair.index(
+                "## A chain that died"
+            )
+        ]
+        assert "`latent_anchor_mode: contrast`" in step
+        assert "`latent_anchor_strength` 0.7" in step
+
+        records = os.path.join(REPO_ROOT, "bench", "records")
+        counters = _read(os.path.join(records, "counters.md"))
+        assert counters.count("*(Superseded 2026-12-11 for the narrated take only") == 3
+        promo = _read(os.path.join(records, "narrated.md"))
+        assert "### Promotion (2026-12-11, #1814 plan v5)" in promo
+        assert "issues/1814#issuecomment-7243427005" in promo
+
     def test_the_passage_procedure_names_its_tools(self):
         """#1311 stage #1336: the multi-passage procedure names its narration,
         its cut and its join, where it once said "the tools named above" and

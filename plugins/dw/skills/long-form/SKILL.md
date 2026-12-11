@@ -23,7 +23,7 @@ This skill is written for dw `0.24.0-alpha.1`; `get_server_info`'s `plugin` says
 
 1. `get_server_info`: the device. H3 is CUDA-first. On a 24 GB Mac,
    `templates/minimax/chained-segments` at its defaults is refused
-   (about 18.3 GB projected against 17.8 GB; the device reports the real limit). Lower the
+   (about 18.3 GB projected against 17.8 GB). Lower the
    canvas to 768x448; it fits under guide continuity. `num_frames`
    cannot drop below 124 (`docs/ACCELERATION.md`, *MPS*).
 2. `list_workflows(shape="sequence")` and `list_workflows(traits="chained")`:
@@ -86,13 +86,15 @@ Set `shot` on `templates/minimax/chained-segments` from the shot's
 
 - **A speaking subject in one place is a narrated take.** Make the
   narration with `templates/narration-retime`, listen, then run
-  `templates/minimax/narrated-take`. `shot: standing` (a monologue to
-  camera) holds about 85 s (`bench/records/narrated.md`), `dialogue`
-  about 30 s; `walk_keyframed` needs a keyframe per segment. Longer is
-  passages joined as cuts: one `narration-long` track,
-  `slice_audio`, a take each, `concat_videos`; run end to end once
-  (`bench/records/drill.md`). Procedure:
-  `references/run-and-repair.md`, *A narrated take*.
+  `templates/minimax/narrated-take`. Default `shot: dialogue` sets
+  `anchor: segment_1`, `anchor_mode: contrast`, strength 0.7.
+  It stops the face sharpening and keeps the scene through a turn-away;
+  colour drains a little. Keep 30 s or less between resets, a cut or a
+  turn-away (`bench/records/narrated.md`, *Anchor v2 arm 1*). `shot:
+  standing` (to camera) holds about 85 s; `walk_keyframed` needs a
+  keyframe per segment. Longer is passages joined as cuts; run end to end
+  once (`bench/records/drill.md`). Procedure:
+  `references/run-and-repair.md`; off-switch: `references/levers.md`.
 
 Rules that bite:
 
@@ -111,7 +113,9 @@ Rules that bite:
   passed every seam: the drift is in the carry
   (`bench/records/drill.md`, ask 1). Before quoting a longer "single
   take", say it will not hold, and offer chains of 35 s or less joined
-  by cuts (the *Cuts* row; `minimax-h3` has the cut rules).
+  by cuts (the *Cuts* row; `minimax-h3` has the cut rules). The narrated
+  take's anchor does not lift it: 30 s or less between resets (a grid by
+  43 s, `narrated.md`, *Locked-off speaker*).
 - **Cap an LTX-2.5 chain at about 15-20 s (3-4 segments).** At 36 s the
   subject was replaced by about 30 s and streaks grew from 20 s. Cut and
   start the next shot from a fresh still of the subject. `last_frame`
@@ -134,12 +138,11 @@ Turn on the per-segment check for any chain you mean to keep: pass
 - `jump_ratio`, `look_ratio` and `cut_ratio` re-roll a failing segment at a
   new seed, from the same carry.
 - `audio_dbfs` re-rolls a segment (segment 1 too) whose generated audio reads
-  under `audio_dbfs_min`, -70 dBFS by default: dropout segments read -88, the
-  quietest real one -57. Held audio is not measured. Set
-  `"audio_dbfs_min": null` for a step that asks for silence. The re-roll
-  is not guaranteed to bring sound back (both seeds read about -89 on the
-  repro), so don't spend `retries` on it: `chain_segment_silent` reports
-  the segment either way.
+  under `audio_dbfs_min`, -70 dBFS by default. Held audio is not measured.
+  Set `"audio_dbfs_min": null` for a step that asks for silence. The
+  re-roll may not bring sound back, so don't spend `retries` on it:
+  `chain_segment_silent` reports the segment either way
+  (`references/run-and-repair.md`).
 - `face_drop` (narrated take) is recorded, never failed: read it per segment
   (`references/run-and-repair.md`).
 - `texture_ratio` is warn-only: the drift is in the carry, so a re-roll
@@ -215,7 +218,5 @@ from `validate_workflow`, never these.
 
 ## Sources
 
-The bench records `counters.md`, `check.md`, `repair.md`, `structural.md`,
-`noise-floor.md`, `determinism.md`, `words.md`, `for-don.md` and `narrated.md` under
-`bench/records/`.
-`docs/WORKFLOW_GUIDE.md`, *Checking each segment*. `docs/TASKS.md`.
+`bench/records/` (each reference names its record);
+`docs/WORKFLOW_GUIDE.md`, *Checking each segment*; `docs/TASKS.md`.

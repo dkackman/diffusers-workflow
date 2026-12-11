@@ -1577,6 +1577,19 @@ by far more than the repeat spread, with `face_drop` no worse and identity
 held. The open question for Don's eye is the extra loss of saturation. The
 clips are in Don's `~/Desktop/narrated-anchor-v2/`.
 
+### Promotion (2026-12-11, #1814 plan v5)
+
+Contrast 0.7 is now the default of `templates/minimax/narrated-take`'s
+`shot: dialogue` preset (`anchor: segment_1`, `anchor_mode: contrast`,
+`anchor_strength` 0.7; #1886), on this arm and #1645's *Turn-away walk*
+(it kept the scene through the turn-away) below. It is not a long-take fix:
+keep 30 s or less between resets, a cut or a turn-away (*Locked-off
+speaker*: a grid builds on the face by 43 s under the anchor). Colour drains
+a little more than with no anchor. It is not promoted for
+`templates/minimax/chained-segments`, where `counters.md`'s *Look gate*
+verdict stands. The plan:
+https://github.com/dkackman/diffusers-workflow/issues/1814#issuecomment-7243427005
+
 ## Turn-away probe (#1645 stage 1, #1853), 2026-12-05
 
 Four turn-away resets (`bench/workflows/turn-away-probe.json`, which runs
