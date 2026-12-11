@@ -29,6 +29,7 @@ fully static shape is checked; tasks take a video per frame and are left alone.
 
 from . import references
 from .argument_media import is_media_reference
+from .locations import TASK_STILL_ARGUMENTS
 from .for_each import cross_entry_key, render_path
 from .security import ALLOWED_IMAGE_EXTENSIONS, ALLOWED_VIDEO_EXTENSIONS
 
@@ -134,8 +135,10 @@ def video_extension_errors(workflow_definition, source_indices=None):
 IMAGE_KEYS = ("image", "last_image")
 
 
-def _is_image_key(key):
-    return isinstance(key, str) and (key == "image" or key.endswith("_image"))
+def _is_image_key(key, stills=()):
+    return isinstance(key, str) and (
+        key == "image" or key.endswith("_image") or key in stills
+    )
 
 
 def _video_in_image_problem(value):
@@ -159,18 +162,18 @@ def _video_in_image_problem(value):
     )
 
 
-def _image_values(value, path):
+def _image_values(value, path, stills=()):
     if isinstance(value, dict):
         if is_media_reference(value):
             return
         for key, item in value.items():
-            if _is_image_key(key):
+            if _is_image_key(key, stills):
                 yield from _image_key_values(item, path + (key,))
             else:
-                yield from _image_values(item, path + (key,))
+                yield from _image_values(item, path + (key,), stills)
     elif isinstance(value, list):
         for index, item in enumerate(value):
-            yield from _image_values(item, path + (index,))
+            yield from _image_values(item, path + (index,), stills)
 
 
 def _image_key_values(value, path):
@@ -183,13 +186,16 @@ def _image_key_values(value, path):
 
 def image_extension_errors(workflow_definition, source_indices=None):
     """The reverse of `video_extension_errors`: every `image` / `*_image`
-    argument given a literal path or `asset:`/`output:` name with a video
+    argument, and a task's declared `still_arguments` (#1893), given a literal path or `asset:`/`output:` name with a video
     extension, which `fetch_image` refuses at run time, as [{path, message}]."""
     errors = []
     for _, step, _, source, where in references.iter_steps(
         workflow_definition.get("steps"), source_indices
     ):
-        for path, value in _image_values(step, ()):
+        task = step.get("task") if isinstance(step, dict) else None
+        command = task.get("command") if isinstance(task, dict) else None
+        stills = TASK_STILL_ARGUMENTS.get(command, ()) if command else ()
+        for path, value in _image_values(step, (), stills):
             problem = _video_in_image_problem(value)
             if problem is None:
                 continue

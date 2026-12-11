@@ -511,6 +511,7 @@ def _handle_crop_face_track(task, arguments, previous_pipelines):
     domains={"threshold": FINITE, "samples_per_shot": POSITIVE},
     whole_numbers=("samples_per_shot",),
     media_arguments=("reference",),
+    still_arguments=("reference",),
     static_check=face_drift_errors,
 )
 def _handle_analyze_face_drift(task, arguments, previous_pipelines):

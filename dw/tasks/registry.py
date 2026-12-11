@@ -155,6 +155,7 @@ def register_command(
     choices=None,
     static_check=None,
     media_arguments=(),
+    still_arguments=(),
     weight_file_arguments=(),
     whole_numbers=(),
     required_weights=None,
@@ -218,6 +219,8 @@ def register_command(
         media_arguments: Names of arguments that name a file to read but not
             by the media-key convention (`dw/locations.py`) - confined like
             a media key at validation (#630)
+        still_arguments: Names of arguments that load one still picture, a
+            video file named for one is refused at validation (#1893)
         weight_file_arguments: Names of arguments that name a file inside
             the command's model repo (a `filename` the Hub download
             joins onto the cache) - refused at validation unless a plain relative
@@ -255,6 +258,7 @@ def register_command(
         cost, domains, choices, static_check, required_weights
     ) | _named_arguments(
         media_arguments=media_arguments,
+        still_arguments=still_arguments,
         weight_file_arguments=weight_file_arguments,
         whole_numbers=whole_numbers,
     )

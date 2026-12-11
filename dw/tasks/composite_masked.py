@@ -151,6 +151,7 @@ def composite_masked(
     domains={"feather": NON_NEGATIVE, "dilate": NON_NEGATIVE},
     whole_numbers=("feather", "dilate"),
     media_arguments=("generated", "mask"),
+    still_arguments=("generated", "mask"),
     cost={"fixed_seconds": 1, "per_input_second": 0},
 )
 def _handle_composite_masked(task, arguments, previous_pipelines):

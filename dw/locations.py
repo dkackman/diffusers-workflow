@@ -84,6 +84,11 @@ PIPELINE_MEDIA_ARGUMENTS = ("latent_anchor", "keystone_images")
 # commands' `videos` list (SE-F045, GHSA-75fh-g499-53cf)
 TASK_MEDIA_ARGUMENTS = RegistryTable("media_arguments")
 
+# Of those, the task arguments that load one still picture whatever their name
+# (`register_command(still_arguments=...)`): a video file named for one is
+# refused at validate (dw/video_extensions.py, #1893)
+TASK_STILL_ARGUMENTS = RegistryTable("still_arguments")
+
 # Task arguments that name a file inside the command's model repo by a name
 # other than `weight_name` - the spandrel and RIFE commands' `filename`
 # (`register_command(weight_file_arguments=...)`). hf_hub_download joins it

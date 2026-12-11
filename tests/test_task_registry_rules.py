@@ -19,7 +19,7 @@ import dw.task_domains as task_domains
 import dw.task_problems as task_problems
 import dw.tasks.task  # noqa: F401 - registers every command, as validation does
 from dw.introspection import describe_task
-from dw.locations import TASK_MEDIA_ARGUMENTS
+from dw.locations import TASK_MEDIA_ARGUMENTS, TASK_STILL_ARGUMENTS
 from dw.task_domains import (
     TASK_ARGUMENT_CHOICES,
     TASK_ARGUMENT_DOMAINS,
@@ -104,6 +104,12 @@ def test_every_static_check_is_registered_to_exactly_one_command():
 def test_every_media_argument_is_a_parameter_of_its_command():
     for command, names in TASK_MEDIA_ARGUMENTS.items():
         assert set(names) <= _parameters(command), command
+
+
+def test_every_still_argument_is_a_media_argument_of_its_command():
+    assert TASK_STILL_ARGUMENTS
+    for command, names in TASK_STILL_ARGUMENTS.items():
+        assert set(names) <= set(TASK_MEDIA_ARGUMENTS.get(command, ())), command
 
 
 def test_every_choice_is_a_parameter_of_its_command():

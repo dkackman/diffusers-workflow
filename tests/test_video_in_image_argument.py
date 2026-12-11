@@ -52,3 +52,18 @@ def test_template_refuses_video_landing_still(tmp_path):
         },
     )
     assert any("ep.mp4" in str(e) and "video" in str(e) for e in errors), errors
+
+
+def test_declared_still_argument_refused_under_its_task():
+    """analyze_face_drift's `reference` loads a still under another name (#1893)."""
+    import dw.tasks.task  # noqa: F401 - registers every command
+
+    refused = image_extension_errors(
+        wf({"video": "a.mp4", "reference": "p.mp4"}, "analyze_face_drift")
+    )
+    assert [e["path"] for e in refused] == ["steps[0].task.arguments.reference"]
+    assert image_extension_errors(
+        wf({"video": "a.mp4", "reference": "p.png"}, "analyze_face_drift")
+    ) == []
+    # the same name on a task that does not declare it is left alone
+    assert image_extension_errors(wf({"reference": "p.mp4"}, "measure_sync")) == []
