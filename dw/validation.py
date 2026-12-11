@@ -396,9 +396,9 @@ ERROR_CHECKS = [
     Check(
         "video_extensions",
         lambda c: (
-            video_extension_errors(c.expanded, c.source_indices)
+            video_extension_errors(c.expanded, c.source_indices, c.definition)
             + video_into_image_errors(c.expanded, c.source_indices)
-            + image_extension_errors(c.expanded, c.source_indices)
+            + image_extension_errors(c.expanded, c.source_indices, c.definition)
         ),
     ),
     # hold_audio on a pipeline with no H3 hold blocks, or holding something

@@ -105,7 +105,74 @@ def _video_values(value, path):
             yield from _video_values(item, path + (index,))
 
 
-def video_extension_errors(workflow_definition, source_indices=None):
+def _fed_variable(written, source, path):
+    """The declared variable the value at `path` in written step `source`
+    came through (`"video": "variable:segment"`), or None - None too when
+    the written step cannot be walked to it (a for_each member, whose
+    written form is its template).
+
+    The checks here walk the substituted definition, where a template's
+    `variable:segment` already reads as the caller's file, so advice to
+    edit the step is advice a template caller cannot take (#1896). Naming
+    the variable lets the message say what to pass instead, and the error
+    carries a `variable` key as a null-variable task argument does (#364).
+    """
+    if not isinstance(written, dict) or not isinstance(source, int):
+        return None
+    steps = written.get("steps")
+    declared = written.get("variables")
+    if not isinstance(steps, list) or not isinstance(declared, dict):
+        return None
+    if not 0 <= source < len(steps):
+        return None
+    value = steps[source]
+    for part in path + (None,):
+        name = references.ref_name(references.VARIABLE, value)
+        if name is not None:
+            return name if name in declared else None
+        if part is None:
+            return None
+        if isinstance(part, int) and isinstance(value, list) and part < len(value):
+            value = value[part]
+        elif isinstance(part, str) and isinstance(value, dict):
+            value = value.get(part)
+        else:
+            return None
+    return None
+
+
+def _video_fed_message(value, variable):
+    """The refusal for a file a variable hands to a video argument."""
+    ext = f".{value.rsplit('.', 1)[-1].lower()}"
+    what = "a still image" if ext in ALLOWED_IMAGE_EXTENSIONS else "not a video file"
+    return (
+        f"'{value}' was passed to variable '{variable}', which feeds a video "
+        f"argument, and it is {what} - pass a video to '{variable}'"
+    )
+
+
+def _image_fed_message(value, variable):
+    """The refusal for a video file a variable hands to an image argument."""
+    return (
+        f"'{value}' was passed to variable '{variable}', which feeds an image "
+        f"argument, and it is a video - pass a still image to '{variable}'"
+    )
+
+
+def _error(source, path, where, problem, value, written, fed_message):
+    """One {path, message} refusal, worded for the variable that fed it
+    when there is one (with a `variable` key), and for the step otherwise."""
+    entry = {"path": render_path(("steps", source) + path)}
+    variable = _fed_variable(written, source, path)
+    if variable is None:
+        entry["message"] = f"{problem}{where}"
+    else:
+        entry["message"] = f"{fed_message(value, variable)}{where}"
+        entry["variable"] = variable
+    return entry
+
+
+def video_extension_errors(workflow_definition, source_indices=None, written=None):
     """Every video argument whose extension `fetch_video` will refuse, for
     every case that extension is knowable before the run, as
     [{path, message}].
@@ -113,7 +180,9 @@ def video_extension_errors(workflow_definition, source_indices=None):
     Walks the substituted, expanded definition, the same convention
     `reference_name_errors` and `task_argument_errors` follow: `source_indices`
     maps an expanded step back to the one the author wrote, and a path inside
-    a `for_each` member names the member.
+    a `for_each` member names the member. `written`, the definition before
+    substitution, names the variable a refused value was passed through
+    (`_fed_variable`).
     """
     errors = []
     for _, step, _, source, where in references.iter_steps(
@@ -124,10 +193,7 @@ def video_extension_errors(workflow_definition, source_indices=None):
             if problem is None:
                 continue
             errors.append(
-                {
-                    "path": render_path(("steps", source) + path),
-                    "message": f"{problem}{where}",
-                }
+                _error(source, path, where, problem, value, written, _video_fed_message)
             )
     return errors
 
@@ -184,10 +250,11 @@ def _image_key_values(value, path):
             yield from _image_key_values(item, path + (index,))
 
 
-def image_extension_errors(workflow_definition, source_indices=None):
+def image_extension_errors(workflow_definition, source_indices=None, written=None):
     """The reverse of `video_extension_errors`: every `image` / `*_image`
     argument, and a task's declared `still_arguments` (#1893), given a literal path or `asset:`/`output:` name with a video
-    extension, which `fetch_image` refuses at run time, as [{path, message}]."""
+    extension, which `fetch_image` refuses at run time, as [{path, message}].
+    `written` names a variable that fed it, as there."""
     errors = []
     for _, step, _, source, where in references.iter_steps(
         workflow_definition.get("steps"), source_indices
@@ -200,10 +267,7 @@ def image_extension_errors(workflow_definition, source_indices=None):
             if problem is None:
                 continue
             errors.append(
-                {
-                    "path": render_path(("steps", source) + path),
-                    "message": f"{problem}{where}",
-                }
+                _error(source, path, where, problem, value, written, _image_fed_message)
             )
     return errors
 
