@@ -1,0 +1,18 @@
+[
+    {
+        "name": "walk-v11-s1166-c07",
+        "scene": "s3-dialogue-walk",
+        "workflow": "turn-away-walk-v11.json",
+        "arguments": {
+            "segment_1": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-000.mp4",
+            "segment_2": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-001.mp4",
+            "segment_3": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-002.mp4",
+            "segment_4": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-003.mp4",
+            "script": ".",
+            "bridge_seed": 1166
+        },
+        "seed": 1166,
+        "workflow_id_suffix": "-s1166-c07",
+        "note": "#1645 stage 6 (#1885), plan v11: C' only - the #1824 c07 chain at seed 1166 (job 64adc10af2ef, segments 1-4), a Klein reset still a few steps on (Q6), the turn-away with 'finishes her sentence' dropped and its first 2.8 s muted (Q22), and a '.' opening from the edited still; launch: Klein, the reset and the opening each need the whole 24 GB card, so stop the main server first (systemctl --user stop dw-serve), run with BENCH_DEVICES=cuda:1 on the bench server, stop at 1.5 h, then bench_server.sh stop and systemctl --user start dw-serve (bench/records/narrated.md, Turn-away walk v11)"
+    }
+]

@@ -742,3 +742,125 @@ def test_b_prime_opens_on_the_702_slice_from_the_edited_still():
         0,
         "lufs",
     )
+
+
+WALK_V11 = BENCH / "workflows" / "turn-away-walk-v11.json"
+WALK_V11_ARMS = BENCH / "arms" / "turn-away-walk-v11.json"
+
+
+def test_the_v11_walk_and_its_arm_validate(monkeypatch, tmp_path):
+    """#1645 stage 6 (#1885): the workflow alone and with the arm's arguments."""
+    from dw.workflow import Workflow
+
+    _bench_validation(monkeypatch)
+    definition = json.loads(WALK_V11.read_text(encoding="utf-8"))
+    assert (
+        Workflow(definition, str(tmp_path), str(WALK_V11)).validation_errors({}) == []
+    )
+    arms = driver.load_arms(WALK_V11_ARMS)
+    assert len(arms) == 1
+    arm = arms[0]
+    assert (arm.workflow, arm.seed, arm.scene) == (
+        WALK_V11.name,
+        1166,
+        "s3-dialogue-walk",
+    )
+    errors = Workflow(definition, str(tmp_path), str(WALK_V11)).validation_errors(
+        dict(arm.arguments)
+    )
+    assert errors == []
+    for i in range(1, 5):
+        assert C07_RUNS[1166] in arm.arguments[f"segment_{i}"], i
+        assert C07_RUNS[1166] in definition["variables"][f"segment_{i}"], i
+
+
+def test_the_v11_turn_away_is_already_silent():
+    variables = json.loads(WALK_V11.read_text(encoding="utf-8"))["variables"]
+    turn = variables["turn_prompt"]
+    assert "finish" not in turn.lower()
+    assert "talking" not in turn.lower()
+    assert "to her left, once" in turn and "no voice and no speech" in turn
+    # the bridge is S4's, unchanged
+    s4 = json.loads(WALK.read_text(encoding="utf-8"))["variables"]
+    assert variables["bridge_prompt"] == s4["bridge_prompt"]
+
+
+def test_the_v11_still_feeds_the_bridge_and_the_opening():
+    definition = json.loads(WALK_V11.read_text(encoding="utf-8"))
+    steps = {s["name"]: s for s in definition["steps"]}
+    order = [s["name"] for s in definition["steps"]]
+    assert order[0] == "reset_still"
+    still = steps["reset_still"]["workflow"]
+    assert still["path"] == "reset-still-klein.json"
+    assert still["arguments"]["reference"] == "variable:speaker"
+    assert (still["arguments"]["width"], still["arguments"]["height"]) == (1344, 768)
+    assert definition["variables"]["speaker"] == "asset:bench/constitution-speaker.jpg"
+    assert steps["reset_still"]["release_models"] is True
+    reset = steps["reset"]["workflow"]["arguments"]
+    assert reset["still"] == "previous_result:reset_still"
+    # Klein runs once: the reset lands on the given still
+    assert reset["still_workflow"] == "reset-still-given.json"
+    assert reset["image"] == "previous_result:chain_last"
+    opening = steps["opening"]["workflow"]
+    assert opening["path"] == "narrated-take.json"
+    args = opening["arguments"]
+    assert args["image"] == "previous_result:reset_still"
+    assert args["narration"] == "previous_result:opening_audio"
+    assert (args["tier"], args["shot"], args["stop_after"]) == ("best", "dialogue", 1)
+    assert definition["variables"]["script"] == "."
+    sliced = steps["opening_audio"]["task"]
+    assert sliced["command"] == "slice_audio"
+    assert (sliced["arguments"]["start_frame"], sliced["arguments"]["num_frames"]) == (
+        702,
+        192,
+    )
+
+
+def test_the_v11_reset_is_muted_over_its_first_2_8_s_then_faded_in():
+    definition = json.loads(WALK_V11.read_text(encoding="utf-8"))
+    steps = {s["name"]: s for s in definition["steps"]}
+    order = [s["name"] for s in definition["steps"]]
+    mute = steps["reset_mute"]["task"]
+    assert mute["command"] == "gain_audio"
+    assert mute["arguments"]["audio"] == "previous_result:reset"
+    assert mute["arguments"]["gain_db"] <= -96
+    assert (
+        mute["arguments"]["start_seconds"],
+        mute["arguments"]["duration_seconds"],
+    ) == (
+        0.0,
+        2.8,
+    )
+    # the 1 s fade-in: contiguous gain_audio steps from 2.8 s, rising to 0 dB
+    fades = [n for n in order if n.startswith("reset_fade_")]
+    edge, previous, gains = 2.8, "reset_mute", []
+    for name in fades:
+        task = steps[name]["task"]
+        assert task["command"] == "gain_audio"
+        assert task["arguments"]["audio"] == f"previous_result:{previous}"
+        assert task["arguments"]["start_seconds"] == pytest.approx(edge)
+        edge += task["arguments"]["duration_seconds"]
+        gains.append(task["arguments"]["gain_db"])
+        previous = name
+    assert edge == pytest.approx(3.8)
+    assert gains == sorted(gains) and gains[-1] < 0
+    paired = steps["reset_paired"]["task"]
+    assert paired["command"] == "pair_audio"
+    assert paired["arguments"] == {
+        "video": "previous_result:reset",
+        "audio": f"previous_result:{previous}",
+        "fit": "video",
+    }
+    bed = steps["reset_bed"]["task"]["arguments"]
+    assert bed["videos"] == ["previous_result:reset_paired"]
+    assert bed["match_levels_lufs"] == "variable:reset_lufs"
+    assert definition["variables"]["reset_lufs"] == -31
+    assert order.index("reset_paired") < order.index("reset_bed")
+    take = steps["take"]["task"]["arguments"]
+    assert take["videos"] == [
+        "previous_result:head",
+        "previous_result:reset_bed",
+        "previous_result:opening_levelled",
+    ]
+    assert take["match_levels"] is None
+    assert order[-1] == "take"

@@ -2454,3 +2454,79 @@ same shot size, so a reframe cut from it does not hide a reset.
 `--frames i,j,...` overrides the segment ends. It blanks the union of YuNet's
 largest face in the still and in the frame, each grown by a quarter of its
 size on every side.
+
+## Turn-away walk v11 (#1645 stage 6, #1885)
+
+_Built by claude-opus-5-5 (anthropic), plan v11 S6. Not yet run; the
+provenance, the measures and Don's verdict come after the run._
+
+**Launch (Don runs it; no session does).** Klein, the reset and the opening
+each need the whole 24 GB card, so:
+1. `systemctl --user stop dw-serve`
+2. Check that the c07 chain resolves under `/home/don/bench-workspace/outputs/`:
+   `BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-000.mp4`
+   through `...segment-003.mp4`, and that `bench/constitution-speaker.jpg` and
+   `bench/constitution-narration-retimed.wav` are server assets.
+3. Start the bench server with `BENCH_DEVICES=cuda:1` named explicitly, and run
+   `bench/arms/turn-away-walk-v11.json` (one arm, one job):
+   `bench/driver.py --server http://127.0.0.1:8766 run --measure --timeout 7200`.
+4. Run `python bench/cuts.py` on the bridge: the composed reset's 124-frame
+   bridge file under `final/` (`...-reset.N-0.0.mp4`, as in *Turn-away walk
+   v8*). A largest ratio over 3.5 is a cut, recorded as a failed C'. There is
+   no re-render arm in v11.
+5. Stop at 1.5 h and bring it back.
+6. `bench_server.sh stop`
+7. `systemctl --user start dw-serve`, last.
+
+Lem estimate ~50 min: Klein ~2 min, the reset ~25 min, the opening ~19 min.
+The mute, the fades, the pairing and the joins take seconds.
+
+**What the job does.** `turn-away-walk-v11.json`, in step order:
+
+| Step | What | Saved as |
+|---|---|---|
+| `reset_still` | `reset-still-klein.json`: one FLUX 3 Klein edit of `constitution-speaker.jpg` by `still_prompt` (same woman, path, trees, light and framing, a few steps further on, facing camera, mouth closed and neutral), rescaled to 1344x768 | `final/reset-still` |
+| `chain_last` | the last frame of c07 segment 4 | `intermediate/chain-last` |
+| `reset` | `turn-away-reset.json` from that frame at tier best (1344x768, int8, 20 steps, no turbo, `video_shift` 12), landing on the edited still through `reset-still-given.json`, so Klein runs once; both audio holds null | `final/reset` |
+| `opening_audio`, `opening` | `narrated-take.json`, tier best, `shot: dialogue`, `stop_after 1`, from the edited still, on the narration's 702+192 slice (29.25-37.25 s), script `"."` | `final/opening` |
+| `head` | c07 segments 1-4, -16 LUFS | `intermediate/head` |
+| `reset_mute` | `gain_audio` -120 dB over 0-2.8 s of the reset's soundtrack (Q22) | not saved |
+| `reset_fade_1`..`_5` | the 1 s fade-in, stepped: -30, -20, -12, -6, -2 dB over 0.2 s each, 2.8-3.8 s | `intermediate/reset-muted-audio` (last step) |
+| `reset_paired` | `pair_audio` puts that track back on the reset's frames (`fit: video`) | `intermediate/reset-muted` |
+| `reset_bed` | the muted reset levelled to `reset_lufs`, -31 LUFS | `intermediate/reset-bed` |
+| `opening_levelled` | the opening at -16 LUFS | `intermediate/opening-levelled` |
+| `take` | head, reset bed, opening joined with `match_levels` off | `final/c-prime-turn-away` |
+
+| Arms file | Seed | Chain 1 (#1824 c07) | Bridge seed | C' length |
+|---|---|---|---|---|
+| `turn-away-walk-v11.json` | 1166 | `64adc10af2ef`, `20261130-003648-afb691a3` | 1166 | 702+248+192 = 1142 frames, 47.58 s |
+
+- **Already silent (Q22).** The turn-away prompt is S4's with "walking and
+  talking" and "finishes her sentence and falls silent" dropped: she opens
+  already silent, lips closed, turns away to her left once and does not speak
+  at any point. The bridge prompt is S4's verbatim.
+- **The mute (Q22).** S4's gibberish ended 2.2 s (s1166) and 2.6 s (s2) into
+  the reset, and Don's hand mute was 0-2.8 s of it plus a 1 s fade.
+  `fade_audio` only fades from a track's head or tail, so the fade-in at
+  2.8 s is five `gain_audio` steps instead.
+- **The opening is rendered here,** not cited from S3: it starts from the
+  edited still, which no earlier run has.
+
+### Measures owed
+
+- Provenance: job, seed, card, the manifest's arguments, `elided_steps` empty.
+- The edited still: SFace against `constitution-speaker.jpg`, and its face
+  width against the original's 361 px.
+- Whisper on the reset's audio after the mute: no words beyond the known
+  silence hallucination.
+- The bridge's cut ratio (ceiling 3.5).
+- Landing: SFace of the bridge's last 10 frames against the edited still.
+- The bridge-to-opening jump and look.
+- Re-entry: SFace over the opening's first 1 s, and its mean.
+- C': its length, the narration at 0 ms on the opening, the reset at -31 LUFS.
+- C' beside S4's quiet C on Don's desktop.
+
+### Gate (Don's eye)
+
+Does she land a few steps on, in the same place and light? Are the gibberish
+and the moving lips gone from the reset? Is the turn one turn, with no orbit?
