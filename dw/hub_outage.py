@@ -1,0 +1,196 @@
+"""A component load during a Hugging Face Hub outage (#1877).
+
+With the Hub unreachable, huggingface_hub's own per-file downloads fall back
+to the local cache, but diffusers' sharded-checkpoint path calls
+`model_info()` unguarded unless `local_files_only` is set, so a component
+whose every file is on disk still fails to load. A load that failed with a
+*connection-class* error - the Hub could not be reached at all, not a 4xx or
+5xx it answered with, and not an out-of-memory - is retried once with
+`local_files_only=True`. That reads only what is on disk for the revision the
+workflow asked for (an unpinned `main` is the cached `main`).
+
+A retry that loads emits the job warning `hub_unreachable_cached`, naming the
+component, repo, revision asked for and the cached commit it loaded. A retry
+that finds the files missing fails with "the Hub was unreachable and `<repo>`
+at `<revision>` is not fully in the local cache", carrying the network error.
+
+Two callers: `component_load.load_checked` (the modular path, where diffusers
+swallows the exception and only its logged text is left, so the test reads
+that text, whole) and `pipeline_processors.components.load_component` (the
+standard path, where the exception itself is tested along its cause chain).
+"""
+
+import logging
+import re
+import socket
+
+from .events import emit_warning
+
+logger = logging.getLogger("dw")
+
+WARNING_KIND = "hub_unreachable_cached"
+
+# Where a logged traceback starts: diffusers' own "Traceback:" line, or
+# Python's header. format_exc() puts the first chained cause after the former
+_TRACEBACK_START = re.compile(r"^Traceback\b", re.MULTILINE)
+
+# The Hub could not be reached: a refused or timed-out connection, a
+# transport failure, or a name that would not resolve
+_CONNECTION_TEXT = re.compile(
+    r"\b(?:ConnectError|ConnectTimeout|TransportError|ConnectionError)\b"
+    r"|Connection refused|getaddrinfo|\[Errno -[23]\]|\[Errno 8\] nodename"
+    r"|Name or service not known|Temporary failure in name resolution"
+    r"|nodename nor servname"
+)
+# The Hub answered (a 4xx/5xx), or the load ran out of memory: never an
+# outage. `LocalEntryNotFoundError` - huggingface_hub's "not on the Hub and
+# not in the cache" during an outage - is not an `EntryNotFoundError` here
+_NOT_UNREACHABLE_TEXT = re.compile(
+    r"\b[45]\d\d (?:Client|Server) Error"
+    r"|(?<![A-Za-z])(?:RepositoryNotFoundError|RevisionNotFoundError"
+    r"|EntryNotFoundError|GatedRepoError|HfHubHTTPError)"
+    r"|OutOfMemoryError|out of memory",
+)
+
+
+def _connection_types():
+    types = [socket.gaierror, ConnectionRefusedError]
+    try:
+        import httpx
+
+        types.append(httpx.TransportError)
+    except ImportError:  # pragma: no cover - huggingface_hub depends on it
+        pass
+    try:
+        import requests
+
+        types.append(requests.exceptions.ConnectionError)
+    except ImportError:  # pragma: no cover
+        pass
+    return tuple(types)
+
+
+def _answered_or_oom(error):
+    from huggingface_hub.errors import HfHubHTTPError
+
+    status = getattr(getattr(error, "response", None), "status_code", None)
+    if isinstance(error, HfHubHTTPError) and status is not None:
+        return True
+    return _NOT_UNREACHABLE_TEXT.search(type(error).__name__) is not None
+
+
+def is_connection_error(error):
+    """Whether an exception, or anything in its cause/context chain, says
+    the Hub could not be reached - and nothing in it says the Hub answered
+    or memory ran out."""
+    connection = _connection_types()
+    seen = set()
+    found = False
+    while error is not None and id(error) not in seen:
+        seen.add(id(error))
+        if _answered_or_oom(error):
+            return False
+        if isinstance(error, connection):
+            found = True
+        error = error.__cause__ or error.__context__
+    return found
+
+
+def _exception_lines(message):
+    """A logged failure's exception lines, every chained cause included. A
+    frame's indented source line (huggingface_hub's own `except
+    RepositoryNotFoundError`) names errors nothing raised, so it is left out."""
+    start = _TRACEBACK_START.search(message)
+    if start is None:
+        return message.splitlines()
+    return [
+        line
+        for line in message[start.start() :].splitlines()
+        if line and not line[0].isspace()
+    ]
+
+
+def connection_error_line(message):
+    """The exception line in diffusers' whole logged failure - its traceback,
+    chained causes included, never the shortened text a user is shown - that
+    says the Hub could not be reached; None when it doesn't, or when a line
+    says the Hub answered or memory ran out. diffusers wraps the error
+    (`Unable to load <name> using load method: ...`), so only the text is
+    left to read."""
+    lines = _exception_lines(message)
+    if any(_NOT_UNREACHABLE_TEXT.search(line) for line in lines):
+        return None
+    return next((line for line in lines if _CONNECTION_TEXT.search(line)), None)
+
+
+def is_connection_message(message):
+    """Whether diffusers' logged failure says the Hub could not be reached."""
+    return connection_error_line(message) is not None
+
+
+def not_cached_message(repo, revision):
+    return (
+        f"the Hub was unreachable and `{repo}` at `{revision or 'main'}` is not "
+        "fully in the local cache"
+    )
+
+
+class NotCachedError(RuntimeError):
+    """The Hub was unreachable and the files a load needs are not on disk."""
+
+
+def _cached_commit(repo, revision, subfolder, cache_dir):
+    from .quantized_cache import resolve_commit
+
+    try:
+        return resolve_commit(repo, revision, cache_dir, subfolder)
+    except Exception:
+        return None
+
+
+def report_cached(component, repo, revision, subfolder=None, cache_dir=None):
+    """The job warning for a component the retry loaded from the cache."""
+    commit = _cached_commit(repo, revision, subfolder, cache_dir)
+    emit_warning(
+        f"The Hugging Face Hub was unreachable: {component} loaded from the local "
+        f"cache, {repo} at {revision or 'main'} (cached commit "
+        f"{commit or 'unknown'})",
+        kind=WARNING_KIND,
+        component=component,
+        repo=str(repo),
+        revision=revision or "main",
+        commit=commit,
+    )
+
+
+def from_pretrained_or_cached(component_name, component_type, model_name, arguments):
+    """`component_type.from_pretrained(model_name, **arguments)`, retried once
+    from the local cache when it failed because the Hub could not be reached."""
+    try:
+        return component_type.from_pretrained(model_name, **arguments)
+    except Exception as error:
+        if arguments.get("local_files_only") or not is_connection_error(error):
+            raise
+        revision = arguments.get("revision")
+        logger.warning(
+            f"The Hub was unreachable loading {component_name} ({error}); "
+            "retrying from the local cache"
+        )
+        try:
+            component = component_type.from_pretrained(
+                model_name, **{**arguments, "local_files_only": True}
+            )
+        except OSError as missing:
+            # huggingface_hub's LocalEntryNotFoundError, diffusers' and
+            # transformers' EnvironmentError: a file the load needs isn't
+            # on disk. Anything else (an OOM, say) is its own failure
+            logger.debug(f"Cache retry of {component_name} failed: {missing}")
+            raise NotCachedError(not_cached_message(model_name, revision)) from error
+        report_cached(
+            component_name,
+            model_name,
+            revision,
+            arguments.get("subfolder"),
+            arguments.get("cache_dir"),
+        )
+        return component

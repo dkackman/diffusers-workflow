@@ -7,9 +7,11 @@ the cause (`NoneType`, a missing LoRA adapter). `load_checked` reads the set of
 components the call is asked to load before it runs, and fails the load with
 one error naming every one still None after it - its repo and the error
 diffusers swallowed, read off that warning. An out-of-memory keeps its own
-advice (#1219). What diffusers skips on purpose stays tolerated: a spec with no
-pretrained path, a component a `workflow=` selection leaves out, and one
-already registered (reused from an earlier step, or a quantized-cache hit).
+advice (#1219). One left None because the Hub could not be reached is retried
+from the local cache before that (#1877, `dw.hub_outage`). What diffusers skips
+on purpose stays tolerated: a spec with no pretrained path, a component a
+`workflow=` selection leaves out, and one already registered (reused from an
+earlier step, or a quantized-cache hit).
 
 `names_to_load` and `per_component` read the call the way diffusers does;
 `dw.quantized_cache` and `dw.plan_downloads` share them.
@@ -17,6 +19,8 @@ already registered (reused from an earlier step, or a quantized-cache hit).
 
 import logging
 import re
+
+from . import hub_outage
 
 logger = logging.getLogger("dw")
 
@@ -110,6 +114,7 @@ class _SwallowedFailures(logging.Handler):
     def __init__(self):
         super().__init__(level=logging.WARNING)
         self.errors = {}
+        self.messages = {}
         self.oom = []
 
     def emit(self, record):
@@ -122,6 +127,8 @@ class _SwallowedFailures(logging.Handler):
             return
         name = match.group(1) or match.group(2)
         self.errors[name] = _swallowed_error(message)
+        # Whole, for the Hub-outage test: the shortened text is for display
+        self.messages[name] = message
         if _is_oom(message) and name not in self.oom:
             self.oom.append(name)
 
@@ -148,12 +155,18 @@ def _asked_to_load(pipeline, arguments):
     ]
 
 
-def _component_source(spec, arguments, name):
-    """`repo` or `repo@revision` (and `/subfolder`) one component loads from."""
+def _component_fields(spec, arguments, name):
+    """The spec fields one component loads with, the call's overrides applied."""
     fields = {field: getattr(spec, field, None) for field in SPEC_FIELDS}
     fields.update(
         per_component({k: v for k, v in arguments.items() if k in SPEC_FIELDS}, name)
     )
+    return fields
+
+
+def _component_source(spec, arguments, name):
+    """`repo` or `repo@revision` (and `/subfolder`) one component loads from."""
+    fields = _component_fields(spec, arguments, name)
     source = str(fields["pretrained_model_name_or_path"])
     if fields["subfolder"]:
         source += f"/{fields['subfolder']}"
@@ -195,11 +208,8 @@ def _raise_failed(pipeline, arguments, asked, handler):
     raise RuntimeError(" ".join(parts))
 
 
-def load_checked(pipeline, arguments):
-    """`pipeline.load_components`, failing the load when a component it was
-    asked for is left unset - diffusers swallows a component's load error and
-    only logs it, and the job would otherwise die later on the missing one."""
-    asked = _asked_to_load(pipeline, arguments)
+def _load_capturing(pipeline, arguments):
+    """`pipeline.load_components(**arguments)`, returning what it swallowed."""
     handler = _SwallowedFailures()
     diffusers_logger = logging.getLogger("diffusers")
     previous_level = diffusers_logger.level
@@ -211,4 +221,72 @@ def load_checked(pipeline, arguments):
     finally:
         diffusers_logger.removeHandler(handler)
         diffusers_logger.setLevel(previous_level)
+    return handler
+
+
+def _unreachable(pipeline, arguments, asked, handler):
+    """The asked-for components left unset because the Hub could not be
+    reached, read off diffusers' whole swallowed message, that a cache-only
+    retry hasn't been tried for (the call didn't set `local_files_only`)."""
+    return [
+        name
+        for name in asked
+        if getattr(pipeline, name, None) is None
+        and name not in handler.oom
+        and name in handler.messages
+        and not per_component(arguments, name).get("local_files_only")
+        and hub_outage.is_connection_message(handler.messages[name])
+    ]
+
+
+def _retry_unreachable(pipeline, arguments, asked, handler):
+    """Load once more from the local cache only what failed because the Hub
+    could not be reached (#1877). A component the retry loads is reported as
+    `hub_unreachable_cached`; one it can't is "not fully in the local cache",
+    with the Hub error it first failed on."""
+    if asked is None:
+        return
+    names = _unreachable(pipeline, arguments, asked, handler)
+    if not names:
+        return
+    logger.warning(
+        f"The Hub was unreachable loading {', '.join(names)}; retrying from the "
+        "local cache"
+    )
+    retry_arguments = {
+        key: value
+        for key, value in arguments.items()
+        if key not in ("names", "workflow", "local_files_only")
+    }
+    retry = _load_capturing(
+        pipeline, {**retry_arguments, "names": names, "local_files_only": True}
+    )
+    specs = pipeline._component_specs
+    for name in names:
+        fields = _component_fields(specs[name], arguments, name)
+        repo, revision = fields["pretrained_model_name_or_path"], fields["revision"]
+        if getattr(pipeline, name, None) is not None:
+            handler.errors.pop(name, None)
+            hub_outage.report_cached(
+                name, repo, revision, fields["subfolder"], arguments.get("cache_dir")
+            )
+        elif name in retry.oom:
+            handler.oom.append(name)
+        else:
+            network = hub_outage.connection_error_line(handler.messages[name])
+            handler.errors[name] = (
+                f"{hub_outage.not_cached_message(repo, revision)} "
+                f"(the Hub error: {network.strip()})"
+            )
+
+
+def load_checked(pipeline, arguments):
+    """`pipeline.load_components`, failing the load when a component it was
+    asked for is left unset - diffusers swallows a component's load error and
+    only logs it, and the job would otherwise die later on the missing one. A
+    component the Hub being unreachable left unset is retried from the local
+    cache first (`dw.hub_outage`)."""
+    asked = _asked_to_load(pipeline, arguments)
+    handler = _load_capturing(pipeline, arguments)
+    _retry_unreachable(pipeline, arguments, asked, handler)
     _raise_failed(pipeline, arguments, asked, handler)

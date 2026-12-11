@@ -13,8 +13,7 @@ from ..trust import (
 )
 from .. import get_device_type, resolve_device
 from ..events import WorkflowCancelled, emit_log, emit_phase, emit_warning
-from .. import download_watch
-from .. import quantized_cache
+from .. import download_watch, hub_outage, quantized_cache
 from ..sparse_attention import (
     DEFAULT_TAU,
     SPARSE_BACKEND,
@@ -725,8 +724,13 @@ def load_component(
                         model_name,
                         cache_dir=from_pretrained_arguments.get("cache_dir"),
                     ):
-                        return component_type.from_pretrained(
-                            model_name, **from_pretrained_arguments
+                        # Retried from the local cache once when the Hub can't
+                        # be reached (dw/hub_outage.py)
+                        return hub_outage.from_pretrained_or_cached(
+                            component_name,
+                            component_type,
+                            model_name,
+                            from_pretrained_arguments,
                         )
 
                 # A component an SDNQ config quantizes is read from the cache on
