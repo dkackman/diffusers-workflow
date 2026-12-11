@@ -2181,8 +2181,9 @@ the assembly or drops "finishes her sentence" from the turn-away prompt.
 
 ## Locked-off speaker (#1645 stage 5, #1868)
 
-_Built by claude-opus-5-5 (anthropic), plan v10 S5. Not yet run; the
-measures and Don's verdict are owed._
+_Built by claude-opus-5-5 (anthropic), plan v10 S5. Run 2026-12-10; the
+measures (S5r, #1884, claude-opus-5-5 via anthropic) and Don's verdict are
+below._
 
 **Launch (Don runs it; no session does).** Every job runs at tier best and
 needs the whole 24 GB card, so:
@@ -2248,27 +2249,205 @@ with the same take arguments, and gets no B'.
   The still and the opening render before the take, so a Klein or opening
   failure shows within minutes.
 
-**Measures owed, per take.** Each sits beside #1824's c07 walk at the same
-seed (`64adc10af2ef` at 1166, `bcc692b43053` at 2), and the standing take
-also sits beside the seed-1166 dialogue take:
-- provenance;
-- SFace, first 1 s against last 1 s, and face creep (`bench/face_creep.py`);
-- scene MAE per segment, from `bench/scene_mae.py` on the segment last
-  frames 191, 361, 531, 701, 871 and 1041;
-- seam jump and look;
-- saturation per segment;
-- `face_drop`;
-- wall minutes.
+**Measures, per take.** Each sits beside #1824's c07 walk at the same seed
+(`64adc10af2ef` at 1166, `bcc692b43053` at 2), cut to the same 1042 frames.
+The standing take also sits beside the seed-1166 dialogue take. Measures
+cover provenance, SFace (first 1 s against last 1 s), face creep, scene MAE
+per segment, seam jump and look, saturation per segment, `face_drop` and
+wall minutes.
 
-**Measures owed, for B'.**
-- the edited still, and its SFace against the still;
-- the cut's jump ratio at 29.25 s (frame 702);
-- face size before and after the cut;
-- the opening's SFace;
-- the narration at 0 ms across the cut.
+**Measures, for B'.** They cover the edited still and its SFace against the
+still, the cut's jump ratio at 29.25 s (frame 702), face size before and
+after the cut, the opening's SFace, and the narration's offset across the
+cut.
 
-The takes, the B' cuts, S4's quiet C and #1824's A go on Don's desktop. The
-gate is Don's eye beside S4's best C, and its outcome picks S6's recipe.
+The takes, the B' cuts, S4's quiet C and #1824's A went on Don's desktop
+(`~/Desktop/s5-locked-off/`). The gate was Don's eye beside S4's best C, and
+its outcome picks S6's recipe.
+
+### Provenance
+
+| Arm | Job | Seed | Device | Succeeded | Run directory (under `outputs/`) |
+|---|---|---|---|---|---|
+| `locked-off-dialogue-s1166` | `b68a9a8f6b92` | 1166 | `cuda:1` | yes | `BenchLockedOffReframe-s5-lo/20261210-020523-ccf7e5a7` |
+| `locked-off-dialogue-s2` | `6d19d7713700` | 2 | `cuda:1` | yes | `BenchLockedOffReframe-s5-lo/20261210-042202-dff23ede` |
+| `locked-off-standing-s1166` (first launch) | `5f68ab149e04` | 1166 | `cuda:1` | **no** | `BenchNarratedTake-s5-lo/20261210-063736-d31660e2` |
+| `locked-off-standing-s1166` (re-run) | `30a7ef136da7` | 1166 | `cuda:1` | yes | `BenchNarratedTake-s5-lo/20261210-121618-d31660e2` |
+| c07 walk (#1824), s1166 | `64adc10af2ef` | 1166 | | yes | `BenchNarratedTake-av2n-c07/20261130-003648-afb691a3` |
+| c07 walk (#1824), s2 | `bcc692b43053` | 2 | | yes | `BenchNarratedTake-av2n-c07/20261130-110506-964c9d5a` |
+
+The arms were launched with `bench/driver.py` at `1dcd31c6` on the lem bench
+server (`BENCH_DEVICES=cuda:1`). They ran 2026-12-10, from 02:05 to 14:49 UTC.
+Every manifest records dw 0.24.0-alpha.1, an empty `elided_steps`, the
+speaker still and the narration as inputs, and the `scene` and `soundscape`
+overrides.
+
+- **The failed launch.** The first standing launch, `5f68ab149e04`, failed
+  after 14 min with an empty `final/`. Its error was "Step 'take': 'NoneType'
+  object has no attribute 'config'", caused by the network outage filed as
+  #1877. `30a7ef136da7` re-ran it with the same arguments.
+- **A retry in the standing take.** Segment 2's first attempt failed its
+  check with `cut_ratio` 12.0, against a ceiling of 3.5. The take re-rendered
+  it at seed 1001169, and every other segment passed on its first attempt.
+- **Both dialogue jobs, segment 1.** The s2 job's `scaffold` step is marked
+  `reused`. The reframe still runs at `reframe_seed` 1166 in both jobs, and
+  both stills are byte-identical (md5 `4cad2859…`), as planned.
+- **Standing, segment 1.** The standing take's segment 1 is the dialogue
+  s1166 take's segment 1: the mean absolute difference over its frames is
+  0.11/255. The arms part from segment 2 on (18.6/255).
+- **Desktop copies.** The files on Don's desktop match the lem `final/`
+  files by md5.
+
+### Measures (per take, 1042 frames, 43.42 s)
+
+| Measure | Dialogue s1166 | Dialogue s2 | Standing s1166 | c07 walk s1166 | c07 walk s2 |
+|---|---|---|---|---|---|
+| SFace, first 1 s vs last 1 s | 0.754 | 0.766 | **0.921** | 0.806 | 0.863 |
+| Face creep (last 1 s / first 1 s sharpness) | x0.64 (293 -> 187) | x0.65 (321 -> 209) | x0.61 (293 -> 179) | x0.82 (109 -> 90) | x0.47 (259 -> 122) |
+| Face width, first 1 s -> last 1 s (px; the still's is 362) | 358 -> 487 | 355 -> 437 | 358 -> 349 | 355 -> 315 | 358 -> 274 |
+| Scene MAE at frames 191 / 361 / 531 / 701 / 871 / 1041 | 25.3 / 26.3 / 26.2 / 26.8 / 27.1 / 29.8 | 19.8 / 24.3 / 26.6 / 26.9 / 27.9 / 27.8 | 25.3 / **4.4 / 4.3 / 5.0 / 5.2 / 4.5** | 22.7 / 24.1 / 25.5 / 29.6 / 27.6 / 27.6 | 27.7 / 30.3 / 32.5 / 38.9 / 40.4 / 40.4 |
+| Seam jump ratio, seams 1-5 | 0.79 / 0.57 / 1.19 / 0.48 / 0.68 | 0.59 / 0.56 / 1.11 / 0.48 / 0.79 | 0.83 / 0.55 / 0.64 / 0.64 / 0.45 | 0.49 / 0.65 / 1.00 / 0.67 / 0.86 | 0.70 / 0.84 / 1.03 / 0.53 / 0.76 |
+| Seam look ratio, seams 1-5 | 0.41 / 0.38 / 0.40 / 0.30 / 0.36 | 0.44 / 0.36 / 0.25 / 0.13 / 0.52 | 0.40 / 0.63 / 0.43 / 1.54 / 0.37 | 0.41 / 0.66 / 0.91 / 1.00 / 0.76 | 0.43 / 0.98 / 1.71 / 1.30 / 1.08 |
+| Saturation per segment 1-6 | 69.3 / 71.3 / 73.3 / 75.4 / 76.9 / 78.6 | 70.1 / 72.1 / 73.5 / 75.1 / 76.0 / 78.3 | 69.3 / 70.9 / 71.0 / 72.3 / 71.7 / 73.3 | 68.6 / 70.3 / 71.7 / 72.6 / 72.8 / 73.1 | 69.4 / 70.2 / 68.3 / 64.5 / 60.7 / 61.6 |
+| `face_drop`, segments 2-6 | 0.064 / 0.068 / 0.076 / 0.093 / 0.162 | 0.015 / 0.049 / 0.073 / **0.458 / 0.465** | 0.025 / 0.022 / -0.005 / 0.005 / 0.013 | 0.016 / 0.037 / 0.052 / 0.062 / 0.139 | 0.013 / 0.028 / 0.043 / 0.052 / 0.117 |
+| Wall minutes (driver, whole job) | 136.7 (take, still, opening, B') | 135.5 (same) | 152.9 (take only, with segment 2 rendered twice) | | |
+
+**What the measures show.**
+- **The dialogue takes push in.** A locked-off camera should hold the
+  still's framing. Instead the face grows about 20-35% over 43 s: in the
+  s1166 take, from 358 px to 418-441 px around 29 s and 487 px in the
+  last second; the s2 take, from 355 px to 437 px, noisily (335-478 px
+  from 26 s on). The scene MAE sits at 20-30 for the whole take, where the
+  standing take's sits at 4-5.
+- **The standing take holds the framing after segment 1.** Its segment 1
+  is the dialogue take's, with the same push-in to about 420 px, and
+  its re-rendered segment 2 holds that until about 14 s. From about 15 s
+  on, the face sits at 342-361 px, the still's size, and the scene
+  matches the still at MAE 4-5 (at the last frames of segments 2-6). It also holds identity best: SFace 0.921,
+  and `face_drop` stays at or under 0.025 in every segment.
+- **Sharpness creep is worse locked-off than walking at s1166.** It is
+  x0.61-0.65 on all three locked-off takes, against the walk's x0.82. At s2
+  the walk's own creep is x0.47, so that comparison doesn't hold across
+  seeds.
+- **The s2 dialogue take loses the face late.** Its `face_drop` jumps from
+  0.073 to 0.458 at segment 5 and stays there (0.465). This is the take
+  Don's "grid-like distortions by the end" applies to most.
+- **Saturation climbs on the dialogue takes.** It rises steadily by about
+  +9 S over the six segments at both seeds. Standing (+4) and the s1166
+  walk (+4.5) climb less, and the s2 walk falls (-8).
+- **No seam is near a cut.** The largest jump ratio is 1.19, and the
+  largest look ratio is 1.54 (standing, seam 4).
+
+### Measures (B')
+
+| Measure | s1166 | s2 |
+|---|---|---|
+| Reframe still (both seeds, one file): size, face width, SFace vs the speaker still | 1344x768, 363 px (the still's: 362), 0.928 | same file |
+| B' length | 894 frames (37.25 s) | 894 frames |
+| Cut at 29.25 s (frame 702): jump / look ratio, level step | 15.20 / 4.34, 0.77 dB | 15.22 / 4.64, 0.77 dB |
+| Face width, take's last 0.5 s before the cut -> opening's first 0.5 s | 424 -> 349 px (**-18%**) | 425 -> 357 px (-16%) |
+| Face width over the opening, per second (29.25-37.25 s) | 357, 347, 360, 374, 373, 381, 367, 367 | 358, 350, 355, 374, 352, 349, 342, 351 |
+| SFace vs the speaker still: take's last 1 s before the cut | 0.719 | 0.654 |
+| Opening SFace, first 1 s / mean (faces found) | 0.875 / 0.894 (192/192) | 0.874 / 0.857 (192/192) |
+| Opening saturation (mean S) | 80.6 | 81.9 |
+| Narration offset against the narration file (before / after the cut) | 0 ms / 0 ms (r 1.00 both) | 0 ms / 0 ms (r 1.00) |
+
+**What the B' measures show.**
+- **The reframe did not reframe.** Klein's edit keeps the still's face size
+  (363 px against 362). It was asked for a medium close-up with a larger
+  face and returned the same shot size, though not a copy (SFace 0.928).
+  *Keyframe v1*'s problem (Klein pulling back to 274 px) is gone, but the
+  intended push-in did not happen either.
+- **The cut is a pull-back, measured.** By 29.25 s the dialogue take has
+  pushed in to about 424 px. The opening starts from the still's framing at
+  about 350 px. So the cut itself moves the camera back by 16-18%.
+  - The s1166 opening then pushes in again, from 347 px at 30.2 s to 381 px
+    by 34.2 s.
+  - Don saw "a slight, abrupt zoom-in at around 31 s". The measure doesn't
+    settle whether that is the opening's own push-in or a reading of the
+    cut itself.
+- **The opening restores identity.** Opening SFace is 0.87-0.89, against
+  0.65-0.72 in the take's last second before the cut.
+- **The narration is unbroken.** The envelope correlation is 0 ms at r 1.00
+  on both sides of the cut. The level step at the cut is 0.77 dB.
+
+**How measured.** All measures ran on the Mac from each run's `final/`
+files. The take's own files were used, not the driver's record, which
+measured B' as the dialogue jobs' output.
+- **Faces.** YuNet 2023mar's largest face at score 0.6, then SFace 2021dec
+  cosine to `constitution-speaker.jpg`.
+- **Creep and first/last SFace.** `bench/face_creep.py`.
+- **Scene MAE.** `bench/scene_mae.py` against `constitution-speaker.jpg`.
+- **Seams.** `dw.tasks.assess.analyze_seams` with the shot map 192/170×5,
+  and with the opening as a `hard_cut` shot at frame 702 in B'.
+- **Saturation.** The mean HSV S (0-255) over every fourth frame of each
+  segment.
+- **Face width.** The median YuNet box width per 1 s window.
+- **Narration offset.** 10 ms RMS envelopes of B' cross-correlated against
+  `constitution-narration-retimed.wav`, over 22-29 s and 29.25-36.25 s.
+- **Other sources.** `face_drop` comes from each manifest's per-segment
+  `check`, and wall minutes from the driver record.
+- **The c07 columns.** They are #1824's c07 takes cut to segments 1-6: S4's
+  `arm-a-no-reset` files from `BenchTurnAwayWalk-s1166-c07/20261207-164021-a58b5ffe`
+  and `BenchTurnAwayWalk-s2-c07/20261207-170840-be82f34d`. The anchor v2
+  table's c07 figures (x0.85 and x0.79 creep) are over all 86 s, so they
+  differ from these.
+
+### Gate (Don's eye)
+
+1. Does locked-off hold the face, scene and sync to 43 s?
+2. Does a static frame show the creep more plainly?
+3. Standing against guide-only: which holds better?
+4. Does B' read as an ordinary reframe cut?
+
+### Don's verdict (2026-12-10)
+
+Watched side by side with S4's A (no reset) and S4's quiet C, both seeds
+(#1645, 2026-12-10T23:58:30Z; his notes, lightly cleaned up):
+
+- "**Dialogue takes, s1166 and s2:** the background holds and so does lip
+  sync. By the end her face picks up some **grid-like distortions**."
+- "**Standing take, s1166:** the same, with perhaps **less distortion at
+  the end**."
+- "**B', s1166:** a slight, **abrupt zoom-in at around 31 s**. The face
+  holds, but is a little shiny."
+- "**B', s2:** the same as, or similar to, s1166."
+- "**Walk with no reset (A), both seeds:** the background and the walking
+  hold. She gets a bit distorted by the end, but it is **the best so far**."
+- "**Turn-away (quiet C), both seeds:** for a second or two before the turn
+  her lips move with no audio. Her face then resets (it had been getting
+  smooth). The background audio changes on s2. s1166 does a **full 360°
+  camera move** after the turn. After that, both pick up with a better face
+  and good lip sync."
+
+**The gate answered.** This is the session's reading, not Don's wording,
+with what the measures add:
+1. **The scene and sync hold, the face doesn't.** A grid-like texture
+   builds by the end. The measures agree: creep is x0.61-0.65, and the s2
+   take's `face_drop` is 0.46 from segment 5. "The background holds" also
+   needs a qualifier: the dialogue takes push in steadily (face +20-35%).
+2. **Yes, the static frame shows creep more plainly.** At s1166, creep is
+   worse locked-off (x0.64) than walking (x0.82).
+3. **Standing is slightly better at the end.** The measures make the
+   difference larger than the eye did. Standing keeps the still's framing
+   (scene MAE 4-5) and identity (SFace 0.921, `face_drop` ≤ 0.025), against
+   the dialogue take's 0.754.
+4. **B' does not read as an ordinary reframe cut.** It reads as an abrupt
+   zoom-in. The face holds across it (opening SFace 0.87-0.89). The reframe
+   still kept the original's shot size, so the cut returns to the still's
+   framing from a take that had pushed in.
+
+**Route: the walk** (plan v11 Q23, ruled by Don at defaults,
+2026-12-11T00:21Z). The walk recipe is the turn-away reset between anchored
+chains of about 30 s. Locked-off gets no recipe.
+
+**The stationary finding (a finding only, no recipe).** A locked-off
+speaker holds the scene and lip sync to 43 s, but not the face. The texture
+creep shows more plainly on a static frame. The dialogue shot drifts into a
+push-in that the scene prompt's "no zoom" doesn't stop. The standing shot
+holds both framing and identity best, but still creeps in sharpness
+(x0.61). A Klein "one size closer" edit of the speaker still returns the
+same shot size, so a reframe cut from it does not hide a reset.
 
 `bench/scene_mae.py` runs as
 `python -I bench/scene_mae.py <yunet.onnx> <still.png> <label>=<clip.mp4> ...`.
