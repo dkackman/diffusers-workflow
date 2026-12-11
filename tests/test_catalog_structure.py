@@ -699,7 +699,9 @@ def test_no_stale_entry_in_the_allowlist():
 # composing templates hand their child's run-affecting values down as parent
 # variables (image_workflow, video_width, video_height, num_frames, ...), and
 # the compact listing carries every variable name.
-COMPACT_BUDGET = 16_055
+# Then to 16_295 (measured 16_272, 2026-12-11) for #1645 S7 (#1888):
+# `minimax/turn-away-reset`, one new entry, the narrated walk's hidden reset.
+COMPACT_BUDGET = 16_295
 # The shape=sequence listing to 1_650 (measured 1_642) for
 # `minimax/replace-performer` (#1374), the catalog's only sequence that recasts
 # a take.

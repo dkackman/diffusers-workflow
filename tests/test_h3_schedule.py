@@ -231,8 +231,10 @@ def test_each_template_steps_its_adapters_nfe(path):
 # Templates that run the base model at 20 steps by choice, not for want of an
 # adapter: narrated-take is a dialogue take, and the turbo LoRA flattens H3
 # voices and lip sync, so it runs the base schedule the constitution-walk-2
-# takes were rendered on (bench/records/narrated.md)
-BASE_SCHEDULE_BY_CHOICE = {"narrated-take.json"}
+# takes were rendered on (bench/records/narrated.md); turn-away-reset is that
+# walk's hidden reset, rendered on the same base schedule S6 measured it at
+# (#1885, bench/workflows/turn-away-reset.json)
+BASE_SCHEDULE_BY_CHOICE = {"narrated-take.json", "turn-away-reset.json"}
 
 
 @pytest.mark.parametrize("path", H3_TEMPLATES)
