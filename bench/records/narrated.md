@@ -2457,8 +2457,8 @@ size on every side.
 
 ## Turn-away walk v11 (#1645 stage 6, #1885)
 
-_Built by claude-opus-5-5 (anthropic), plan v11 S6. Not yet run; the
-provenance, the measures and Don's verdict come after the run._
+_Built by claude-opus-5-5 (anthropic), plan v11 S6. Run 2026-12-11; the
+measures (claude-opus-5-5 via anthropic) and Don's verdict are below._
 
 **Launch (Don runs it; no session does).** Klein, the reset and the opening
 each need the whole 24 GB card, so:
@@ -2512,21 +2512,146 @@ The mute, the fades, the pairing and the joins take seconds.
 - **The opening is rendered here,** not cited from S3: it starts from the
   edited still, which no earlier run has.
 
-### Measures owed
+### Provenance
 
-- Provenance: job, seed, card, the manifest's arguments, `elided_steps` empty.
-- The edited still: SFace against `constitution-speaker.jpg`, and its face
-  width against the original's 361 px.
-- Whisper on the reset's audio after the mute: no words beyond the known
-  silence hallucination.
-- The bridge's cut ratio (ceiling 3.5).
-- Landing: SFace of the bridge's last 10 frames against the edited still.
-- The bridge-to-opening jump and look.
-- Re-entry: SFace over the opening's first 1 s, and its mean.
-- C': its length, the narration at 0 ms on the opening, the reset at -31 LUFS.
-- C' beside S4's quiet C on Don's desktop.
+| Arm | Job | Seed | Bridge seed | Card | `dw-serve` stopped | Run directory (under `outputs/`) |
+|---|---|---|---|---|---|---|
+| `walk-v11-s1166-c07` | `775e793c44bd` | 1166 | 1166 | `cuda:1` (RTX 3090) | yes | `BenchTurnAwayWalkV11-s1166-c07/20261211-132747-19339b37` |
+
+- **The run.** Don launched it 2026-12-11 on the lem bench server
+  (`cuda:1` only), from a bench tree at develop `49573931`. It ran 13:27 to
+  14:07 UTC: **39.4 min wall**, against the ~50 min estimate and the 1.5 h
+  stop. The job succeeded.
+- **Arguments** (`get_job`): the four c07 segments as `output:` paths into
+  `BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/`
+  (`...segment-000.mp4` to `...segment-003.mp4`), `seed` 1166,
+  `bridge_seed` 1166 and `script` `"."`.
+- **Steps.** Every step in the table above has a manifest entry. None is
+  marked `reused`, and none is missing. `elided_steps` is not in
+  `get_job`'s response, so it was not read from the manifest file.
+- **The failed first launch.** `f7ea9f7daff4` (2026-12-10, evening) failed
+  in seconds with a CUDA OOM in Klein's upsampler. #1890's pi-H3 probe was
+  holding 7.5 GB of `cuda:1` at the time, so it was not an S6 defect.
+- **Desktop copies.** `~/Desktop/s6-turn-away-v11/` holds C'
+  (`1-c-prime-turn-away-v11-s1166.mp4`, 1142 frames at 24 fps), the reset
+  still, S4's quiet C and walk A at s1166.
+
+### Measures
+
+| Measure | s1166 |
+|---|---|
+| Edited still: size, face width (the original's: 362 px), face position | 1344x768, **355 px**, box at (491, 113) against (490, 110) |
+| Edited still: SFace vs `constitution-speaker.jpg` | **0.927** |
+| Edited still: whole-frame MAE vs the original, mean HSV S (original 64.8) | 9.9/255, **73.2** |
+| Turn-away as rendered, before the mute: mean level (job warning) | **-55.4 dBFS**: near-silent; H3 made no speech |
+| Reset in C', 0-2.8 s: 0.5 s RMS | -94 dBFS, then digital silence to 2.5 s; -70 at 2.5-3.0 s, -46 at 3.0-3.5 s (the stepped fade) |
+| Whisper on the reset's audio (29.25-39.58 s of C') | base: "You"; small: "Thank you so much for watching, and don't forget to like and subscribe..." at zero length. Both are the silence hallucination: **no words** |
+| Whisper on the turn-away and bridge spans alone (raw and peak-normalised) | the same hallucination family only ("Thank you (so much) for watching", "You") |
+| Turn-away: frames with no face (of 124) | 62 |
+| Bridge: largest within-clip cut ratio (`bench/cuts.py` on `final/bridge-0.0.mp4`, ceiling 3.5; Don's run) | **1.51** (frame 60): no cut |
+| Bridge: frames with no face (of 124) | 23 |
+| Landing: SFace, mean feature of the bridge's last 10 frames vs the edited still | **0.963** (10/10 faces; per frame 0.952-0.962) |
+| Landing: the same vs `constitution-speaker.jpg` | 0.943 |
+| Join bridge -> opening (39.58 s): jump / look | **0.44 / 1.03** (S4 s1166: 0.18 / 0.75) |
+| Join segment 4 -> turn-away (29.25 s): jump / look | 0.12 / 0.75 |
+| Join turn-away -> bridge (34.42 s): jump / look, level step | 0.16 / 0.40, **6.2 dB** |
+| Re-entry: opening SFace vs `constitution-speaker.jpg`, first 1 s / mean | **0.883 / 0.844** (192/192 faces; S4 s1166: 0.911 / 0.896) |
+| Re-entry: the same vs the edited still | 0.900 / 0.866 |
+| Head's last 1 s (before the reset) vs `constitution-speaker.jpg` | 0.855 |
+| Opening: median face width | 334 px |
+| Saturation (mean S): head / reset / opening | 70.7 / 66.0 / **79.0** (S4 s1166: 70.4 / 64.8 / 69.3) |
+| Audio: LUFS head / reset / opening (target -16 / -31 / -16) | -15.9 / **-31.0** / -16.0 (the reset after the mute, 32.05-39.58 s: -31.0) |
+| Audio: level step at the reset joins (in / out) | 19.8 / 13.9 dB |
+| Audio: C' length (47.58 ± 0.1 s) | **47.583 s** (1142 frames; audio 47.583 s) |
+| Audio: opening narration offset (0 ms) | **0 ms**, r 1.00 against the narration's 29.25 s slice |
+| Seams in the head, 1-3: jump | 0.49 / 0.65 / 1.00 (c07's own) |
+| Wall minutes (whole job) | 39.4 |
+
+How measured: on the Mac from the desktop copy of C' (cut by frame: head
+0-701, turn-away 702-825, bridge 826-949, opening 950-1141) and
+`reset-still.png`, except where a row names another source.
+- **Faces.** YuNet 2023mar's largest face at score 0.6, SFace 2021dec
+  cosine. Landing is the mean feature of the last 10 frames; re-entry and
+  the head's last second are means of per-frame cosines.
+- **Whisper.** `openai/whisper-base` and `whisper-small` with word
+  timestamps, English, on each span raw and peak-normalised to -6 dBFS (so
+  the -31 LUFS bed is heard at speech level).
+- **Seams.** `dw.tasks.assess.analyze_seams` with the shot map
+  192/170/170/170/124/124/192.
+- **Loudness.** ffmpeg `ebur128` over 0-29.25, 29.25-39.58 and
+  39.58-47.58 s. **Offset.** 10 ms RMS envelopes of C' from 39.58 s
+  cross-correlated against `constitution-narration-retimed.wav` from
+  29.25 s. **Saturation.** Mean HSV S (0-255) over every fourth frame.
+
+**What the measures show.**
+- **The gibberish is gone at its source.** With "finishes her sentence"
+  dropped, H3 rendered the turn-away near-silent (-55.4 dBFS mean before
+  any mute). The mute then holds 0-2.8 s at digital silence, and Whisper
+  hears only its silence hallucination in every span. The mute is now a
+  guard, not the fix.
+- **The still keeps the framing, not visibly the place.** Klein's edit
+  holds her identity (0.927) and the original's shot: face 355 px against
+  362, its box within 4 px of the original's. Whether she stands "a few
+  steps on" is for the eye: the whole frame differs from the original by
+  9.9/255, and the edit is warmer (S 73.2 against 64.8).
+- **The landing holds.** The bridge ends on the edited still at 0.963, with
+  no cut inside it (1.51).
+- **Re-entry is a step, not a cut.** The bridge-to-opening join is
+  jump 0.44, look 1.03, larger than S4's 0.18 / 0.75 but far under a cut
+  (S4's B was 5.4). The look step is mostly saturation: the opening runs at
+  S 79.0 against the reset's 66.0, carrying the still's warmer grade. This
+  is the "slight visual reset of the background" Don saw.
+- **The background-sound change sits at the turn-away -> bridge join.** The
+  reset bed is levelled as one unit, so the turn-away's near-silent ambience
+  and the bridge's louder one (-41.6 dBFS mean, the job's warning) keep a
+  6.2 dB step at 34.42 s. The loudest 0.5 s of the reset, -26.6 dBFS at
+  5.0-5.5 s into it, straddles that join. The job warned that `match_levels`
+  can't level inside a joined input. S7 can level the two shots apart.
+- **Identity at re-entry is a little lower than S4's.** 0.883 / 0.844
+  against S4's 0.911 / 0.896, measured against the original still. Against
+  the edited still it is 0.900 / 0.866. Both stay above the head's last
+  second (0.855).
+- **Everything else meets the plan.** The reset sits at -31.0 LUFS between
+  -15.9 and -16.0, C' is 47.583 s, and the narration resumes at 0 ms.
 
 ### Gate (Don's eye)
 
 Does she land a few steps on, in the same place and light? Are the gibberish
 and the moving lips gone from the reset? Is the turn one turn, with no orbit?
+
+### Don's verdict (2026-12-11)
+
+Watched beside S4's quiet C and walk A (no reset), both at s1166 (#1885,
+2026-12-11T17:02Z; his notes, lightly cleaned up):
+
+- "**C' (v11):** **no gibberish and no silent lip sync.** During the turn
+  the **background sound changes** (a bird chirp, maybe a bell), then it
+  goes back to her speaking, with a **slight visual reset of the
+  background**."
+- "**S4 quiet C:** the silent lip sync is shorter, and there is no
+  background sound during the turn. It includes the **360° camera pan**."
+- "**Walk A (no reset):** the same as in earlier no-reset takes. The walk
+  and the background are good. By the end she is smooth-skinned, though not
+  totally degraded."
+
+Don did not say pass or fail in so many words, and his notes name no
+blocker in C'.
+
+**The gate answered.** This is the session's reading, not Don's wording,
+with what the measures add:
+1. **She lands in the same place and light,** with a slight background
+   reset at re-entry. The measures put it at look 1.03 at the join, mostly
+   the still's warmer grade (S +13 at re-entry).
+2. **The gibberish and the silent lips are gone** (Q22). The prompt change
+   alone made the turn-away near-silent, and the mute keeps 0-2.8 s at
+   digital silence.
+3. **One turn, no orbit, at this seed.** S4's 360° move did not recur. One
+   seed can't rule it out (plan v11, *Risks*).
+
+**Carried to S7.**
+- **The ambience step.** Level the turn-away and the bridge apart, so the
+  6.2 dB step at their join (the "bird chirp, maybe a bell") goes. A bell
+  is not in the soundscape prompt; birdsong is.
+- **The still's grade.** The edited still runs warmer than the original
+  (S 73.2 against 64.8), and the opening carries it. Matching the edit's
+  colour to the chain's last frame is a candidate, measured at the join.
