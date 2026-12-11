@@ -248,6 +248,14 @@ block-level group offload: compute-bound, not PCIe-bound.
   warm worker.
 - **`text_kv`**: no measurable effect on Ref2VA.
 - **`taylorseer`**: OOM at this canvas with 4 references.
+- **pi-H3 (4-step DWD adapter)** is not a speed lever. It is a 4-step adapter that runs
+  on the AdaLN-pruned H3 in LakonLab's own stack, outside dw. At 960x544x124 on a 3090 it
+  took 97-377 s to generate, plus 2.5-3 min of load in every process. The shipping
+  turbo-4step `image-to-video` took 87-89 s cached (106 s cold).
+  - Its face hold was better on 5 of 6 matched clips, but one fight clip lost the face
+    entirely.
+  - dw doesn't run it: it would need a second transformer and a non-VAE latent path.
+  - Use the turbo LoRA.
 - **Did a speed setting change the output?** Run it with and without the setting (same seed) and pass both to `compare_outputs`; read the PSNR against the bands in the workflow guide's *Assessing a run's output* (about 44 dB is rerun noise, 23-27 dB is changed numerics with the same shot, about 19 dB is a re-staged shot). An H3 chain can differ rerun to rerun at one seed (workflow guide, the H3 guides section), so for a chain run the baseline twice too and count only a difference well outside that gap.
 
 Open: `first_block` 0.08-0.10 at 30 steps (speed against face cost);

@@ -1,4 +1,4 @@
-# pi-H3: the 4-step DWD adapter on the AdaLN-pruned H3, on a 3090 (#1871 stage A, #1874)
+# pi-H3: the 4-step DWD adapter on the AdaLN-pruned H3, on a 3090 (#1871 stages A and B, #1874, #1890)
 
 Measured 2026-12-10 by claude-opus-5-5 via anthropic, on lem's cuda:1 (RTX 3090, 24 GB),
 outside dw: a side venv, `bench/pih3_probe.py`. Run records: `bench/records/pi-h3.json`
@@ -9,6 +9,148 @@ outside dw: a side venv, `bench/pih3_probe.py`. Run records: `bench/records/pi-h
 snapshot), with int8 and group offload, the 4-step DWD adapter makes both clips on one 3090,
 with a real picture and audio. The first two clips, made on dw's own snapshot, are flat grey
 and stay in the record as invalid (below).
+
+## Stage B: pi-H3 against shipping turbo-4step at 960x544 (#1890)
+
+Measured 2026-12-11 UTC on lem by claude-opus-5-5 via anthropic. Every clip, job, setting,
+hash and score is in `pi-h3.json` under `stage_b`. All 14 clips are in workspace
+`probe-1871`.
+
+**Proposed verdict: don't adopt.** pi-H3 holds the face better than the turbo arm on 5 of 6
+matched clips, each past the floor. But it is slower per clip, not faster. One fight clip
+loses the face entirely (min -0.118). Adopting it would mean a second 38 GB transformer, a
+torch 2.10 / Py3.10 dependency and a non-VAE latent path through every H3 template (below).
+Don's verdict is pending. The side venv, adapter and pruned base on lem stay until it comes.
+
+### Arms
+
+| | pi-H3 | turbo-4step (shipping) | dialogue path |
+|---|---|---|---|
+| how it ran | `bench/pih3_probe.py`, one process per clip, cuda:1 | dw job, inline `templates/minimax/image-to-video.json`, cuda:0 | same template, cuda:0 |
+| transformer | AdaLN-pruned base `multimodalart/MiniMax-H3-Pruned` @1a0ef5e6 + pi-H3 4-step DWD adapter @dc5e89e0 | released H3 + FL2VA turbo-4step v1.2 LoRA | released H3, no LoRA |
+| quant | int8 transformer and text encoder (torchao) | int4 SDNQ transformer and text encoder, int8 VAE | same as turbo |
+| attention | dense (native; varlen in the DWD refiner) | `sparse` | `sparse` |
+| offload | group (block level) | group | group |
+| steps / shift | 4, video 12 / audio 3 | 5, 6 / 3 | 12, 12 / 3 |
+| scheduler | LakonLab `FlowEulerODEScheduler` (final_step_size_scale 0.5) | the template's flow-match Euler | same |
+| decoder | DWD pixel refiner (no VAE latents) | H3 VAE | H3 VAE |
+| stack | torch 2.10, Py3.10, diffusers 0.40, LakonLab c379a26a | dw's venv | dw's venv |
+| clips | P1-P3 × seeds 1, 2 (P3 seed 1 is stage A's clip) | P1-P3 × seeds 1, 2 | P2 × seeds 1, 2 |
+
+All runs are 960x544x124 at 24 fps, from the same first frame per prompt, the same prompt
+text and the same seeds.
+- **P1:** a new fight prompt for this stage. Its first frame is a Klein still from dw job
+  `23db3a229a0f`, seed 1871.
+- **P2:** the dialogue walk, `bench/workflows/s3-dialogue-walk.json`'s `prompt` with
+  `asset:bench/walker.png`.
+- **P3:** stage A's static striped wall.
+
+### Per clip
+
+SFace is the similarity to the first frame from one `analyze_face_drift` job
+(`6a6e65ceeb0c`, run `20261211-025131-649ff9d9`, 16 samples per clip, threshold 0.363); every
+sample found a face except pi-H3 P1 s2 (14 of 16). Wall is the probe JSON's
+generate time for pi-H3 (its load, paid once per process, is separate) and the dw job's
+`started_at`→`finished_at` for the others.
+
+| clip | wall s | pi-H3 load s | SFace median | SFace min | Δ median vs turbo | Δ min vs turbo | motion |
+|---|---|---|---|---|---|---|---|
+| pi-H3 P1 s1 | 97.0 | 149.1 | 0.811 | **-0.118** | +0.137 | -0.127 | 15.9 |
+| pi-H3 P1 s2 | 181.4 | 155.3 | 0.801 | 0.296 | +0.109 | +0.148 | 17.2 |
+| pi-H3 P2 s1 | 187.9 | 170.8 | 0.451 | 0.361 | +0.036 | +0.127 | 2.8 |
+| pi-H3 P2 s2 | 174.0 | 181.4 | 0.395 | 0.214 | -0.109 | -0.178 | 3.2 |
+| pi-H3 P3 s1 (stage A) | 109.5 | 149.7 | 0.800 | 0.745 | +0.057 | +0.099 | 1.3 |
+| pi-H3 P3 s2 | 377.2 | 181.0 | 0.791 | 0.716 | +0.068 | +0.037 | 1.6 |
+| turbo P1 s1 | 106.2 (5.9 load, cold) | | 0.674 | 0.009 | | | 13.3 |
+| turbo P1 s2 | 87.1 | | 0.692 | 0.148 | | | 13.5 |
+| turbo P2 s1 | 88.1 | | 0.415 | 0.234 | | | 3.7 |
+| turbo P2 s2 | 86.7 | | 0.504 | 0.392 | | | 3.6 |
+| turbo P3 s1 | 89.1 | | 0.743 | 0.646 | | | 1.7 |
+| turbo P3 s2 | 86.7 | | 0.723 | 0.679 | | | 2.0 |
+| dialogue P2 s1 | 165.6 (6.0 load) | | 0.433 | 0.322 | | | 2.8 |
+| dialogue P2 s2 | 159.9 | | 0.510 | 0.375 | | | 2.7 |
+
+**Every delta is past the floor** (median 0.016, min 0.030; `face-encode-floor.md`):
+- Median: 5 of 6 for pi-H3, 1 (P2 s2) for turbo.
+- Min: 4 of 6 for pi-H3, 2 for turbo (P1 s1, P2 s2).
+
+| arm | median of medians | mean median | lowest min | mean min |
+|---|---|---|---|---|
+| pi-H3 | 0.796 | 0.675 | -0.118 | 0.369 |
+| turbo-4step | 0.683 | 0.625 | 0.009 | 0.351 |
+| dialogue (12 steps, no LoRA) | 0.472 | 0.472 | 0.322 | 0.349 |
+
+**Motion** is the mean absolute frame-to-frame difference (0-255). It is there so a higher
+SFace can't be read as a stiller clip. pi-H3 moves as much as turbo or more on the fight,
+and the same on P2 and P3. So its higher face scores aren't bought by freezing.
+
+**Media:** all 14 clips are 960x544, 124 frames at 24 fps, with one 32 kHz stereo audio
+stream. Frame 0 against the first frame (resized to 960x544) is 30.3-33.8 dB PSNR for every
+clip. Both checks were decoded with PyAV in dw's venv on lem, since lem has no ffprobe.
+
+### Wall time
+
+- **turbo-4step:** 86.7-89.1 s per clip with the model cached, 106.2 s cold. Each pass is
+  about 12.1 s; the phases are encode ~16 s, denoise ~49-52 s, decode ~19 s.
+- **pi-H3:** 97.0-377.2 s generate, plus 149-181 s of load in every process.
+  - The spread is not the model. lem was under host memory pressure during the run: PSI
+    memory full avg60 31.7 and avg300 35.7, about 566 MB in swap.
+  - dw's cuda:0 worker held Klein (19.5 GB host) the whole time.
+  - Another session's job hit cuda:1 at 02:12 and failed after 8 s.
+  - Its two fastest clips (97.0, 109.5 s) are the honest number. Even they are slower
+    than turbo's cached 87 s.
+- **Dialogue path:** 160-166 s. 12 passes at about 11.0 s.
+
+pi-H3's best case is about 10-25% slower than turbo per clip once loaded. Its load is 2.5
+min per process, against dw's cached worker. Its 4 steps don't buy the time back. The
+likely causes are the DWD pixel refiner's full-canvas decode and dense int8 attention
+against int4 `sparse`. Neither was timed apart here: the probe records only load and
+generate.
+
+### Adoption cost (if Don rules adopt)
+
+- **Dependency:** LakonLab (torch 2.10, Py3.10). It is a second stack beside dw's venv, or
+  a torch move for all of dw.
+- **Trust:** `lakonlab` on the trust allowlist, as third-party model code.
+- **Engine:**
+  - a hook for `load_lakonlab_adapter`;
+  - a pruned-transformer loader that maps `*.folded_bias` and loads into LakonLab's H3 class
+    (`adaln_rank` 8), since diffusers' stock class can't take the pruned shapes;
+  - the `FlowEulerODEScheduler`.
+- **Disk:** a second 38 GB H3 transformer (the pruned base) beside the released one.
+- **DWD-aware path:** the chain latent carry, `h3_latent_upscale`, tiles and guides all
+  assume VAE latents. Each would need a DWD route or be closed to pi-H3 clips. That is
+  every long-form and refine template.
+
+### Verdict detail
+
+- **For adopting:** pi-H3 holds the face better on 5 of 6 clips. The gain is largest on the
+  fight (+0.11 to +0.14 median), and the motion is no less.
+- **Against adopting:**
+  - It loses the face entirely on one fight clip: min -0.118, where turbo's worst is 0.009.
+  - It is worse on P2 s2 by more than the gain on P2 s1.
+  - It is slower per clip.
+  - Its cost touches every H3 path above.
+- The turbo arm's gap to pi-H3 is smaller than the gap from either to the dialogue path:
+  P2's faces score 0.40-0.51 in every arm. So the walk prompt's faces are hard for all
+  three arms, not just turbo.
+- **Proposed:** don't adopt. Keep pi-H3 on #1873's revisit list for a release that ships
+  the adapter on the released base and in diffusers' own scheduler.
+
+### Deviations
+
+- **Asset names:** uploads named `uploads/...` landed at `asset:uploads/uploads/ab/...`
+  (walker, stripes). The references above use the names as stored.
+- **Stage A's clip reused:** P3 seed 1 for pi-H3 is stage A's `pih3p-960x544-s1.mp4`, as
+  the plan says. Its timings are stage A's.
+- **Load is not comparable:** pi-H3 reloads in every process, by the plan's per-clip mode.
+  dw's worker caches the model after the first job. The table keeps pi-H3's load separate
+  for this reason.
+- **Different cards:** pi-H3 ran on cuda:1 and dw on cuda:0. Both are RTX 3090s.
+- **Memory pressure:** the pi-H3 runs were not re-run under a quieter host, and the spread
+  is recorded as measured (above).
+- **Clean-up waits:** the deletion of `~/pih3-probe` (venv, adapter) and the pruned base
+  snapshot on lem waits for Don's verdict, per the plan.
 
 ## Clips (valid: the pruned base)
 

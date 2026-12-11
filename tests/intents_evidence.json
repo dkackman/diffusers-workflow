@@ -78,6 +78,7 @@
     "A final hit written as played through keeps the players going to the note's end": "outside band-video run, unprobed on dw: #1528",
     "Opening wide and moving in at once beats a long static wide": "outside band-video run, unprobed on dw: #1528",
     "Hand-checking a music video's last lyric lines and held notes catches squeezed final words": "outside band-video run, unprobed on dw: #1528",
-    "Hold a walker's screen direction across a cut by writing the travel as frame sides in every shot": "`bench/records/continuity-grammar.md` (PRELIMINARY)"
+    "Hold a walker's screen direction across a cut by writing the travel as frame sides in every shot": "`bench/records/continuity-grammar.md` (PRELIMINARY)",
+    "The pi-H3 4-step DWD adapter makes a 960x544 H3 clip faster than the shipping turbo-4step LoRA": "`bench/records/pi-h3.md`"
   }
 }
