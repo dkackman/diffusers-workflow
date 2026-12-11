@@ -61,7 +61,7 @@
 
   const kindOf = (path: string) => kinds[path] ?? null
 
-  // The metadata each image and timeline embeds, and the run's inputs
+  // The metadata each image, tagged video and timeline embeds, and the run's inputs
   // (runMetadata.ts): read as the run's files arrive, and again when the
   // gallery moves, which asks only what is new or failed
   const readRun = runMetadataReader()

@@ -174,7 +174,7 @@ it('fetches an .otioz once and renders its timeline strip', async () => {
   expect(
     screen.queryByRole('link', { name: 'Download media/b.mp4' }),
   ).toBeNull()
-  expect(calls).toEqual(['run1/cut.otioz'])
+  expect(calls).toEqual(['run1/cut.otioz', 'run1/a.mp4', 'run1/b.mp4'])
 })
 
 it('offers "Note this file" on each output only when the page gives onnote', async () => {
