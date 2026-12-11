@@ -176,27 +176,34 @@ seed 1; about 18-19 min per segment on dialogue and walk_keyframed; standing too
    `num_frames` and `guide_frames` must equal the take's (192 and 22), or
    the segment boundaries land in the wrong places. Listen to it with
    `get_output_audio` before spending GPU time on picture.
-2. **Probe.** Validate the take with `stop_after` set: 4 segments for
-   `shot: dialogue`, up to 12 for `shot: standing`. The estimate prices only
-   those segments. Pick `shot` by length: `dialogue` (the default, the
-   contrast anchor at 0.7) holds 30 s or less between resets, a cut or a
-   turn-away (`levers.md`, *Narrated take levers*, has its off-switch);
-   `standing` holds to about 85 s (she stands, and each segment eases back to
-   the opening frame); `walk_keyframed` pans the backdrop on a lateral camera arc (she stands; no walk, by Don's eye), and needs one hand-built
+2. **Probe.** Validate the take with `stop_after` set to 4 segments or
+   fewer (about 30 s), for `shot: dialogue` and `shot: standing` alike. The
+   estimate prices only those segments. Both presets hold 30 s or less
+   between resets, a cut or a turn-away, so length does not choose between
+   them: a passage longer than about 30 s is passages joined as cuts, or a
+   walk, never one longer take. `dialogue` (the default, the contrast
+   anchor at 0.7; `levers.md`, *Narrated take levers*, has its off-switch)
+   is the speaker in motion; `standing` is the speaker held in one place
+   (each segment eases back to the opening frame). Its `face_drop` stayed
+   low over a measured 85 s take (`bench/records/narrated.md`), but that is
+   a measurement, not a take length to offer: a locked-off face still
+   creeps in sharpness and showed a grid by 43 s (`levers.md`, *The
+   stationary finding*; *Locked-off speaker*). `walk_keyframed` pans the backdrop on a lateral camera arc (she stands; no walk, by Don's eye), and needs one hand-built
    keyframe per segment, each with an open, mid-word mouth.
 3. **Judge.** Read each shot's `face_drop`, which is recorded and never
    failed. It is the face's drift from segment 1: unanchored, `dialogue`
    read 0.003-0.057 to 30 s, then 0.146 at 36 s, where an eye first calls
    the face etched (with the contrast anchor it ended 86 s at 0.199 and
    0.187, *Anchor v2 arm 1*);
-   `standing` stayed within 0.015 to 85 s (seed 1; on seed 1362 it held 65.6 s, at most 0.027, `bench/records/drill.md`); `walk_keyframed` stayed at or under
+   `standing` measured within 0.015 over an 85 s bench take (seed 1; on seed 1362 within 0.027 over 65.6 s, `bench/records/drill.md`), yet its face crept all the same, so a low reading never stretches a take past about 30 s; `walk_keyframed` stayed at or under
    0.041 on two seeds. A rising `face_drop` is the face, so the tool is
    `get_output_frames(at=...)` late in the take; seams are
    `assess_output(probe="analyze_seams")`. Lip sync is judged by eye
    (`measure_lip_sync` is a coarse take-level indicator, not a segment check).
 4. **Continue.** Run again with `resume_from` set to the `output:` reference
    of the probe's last kept segment and `stop_after` cleared to `null`. Only
-   the segments after it render.
+   the segments after it render. The whole take still stays within 4
+   segments (about 30 s): a longer passage is the next take after a cut.
 5. **Repair.** One bad segment is re-rendered in place with
    `templates/minimax/repair-segment` (the take keeps its segments). On a
    `dialogue` take, pass the contrast anchor as *Repair one segment in

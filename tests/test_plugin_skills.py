@@ -2561,6 +2561,31 @@ class TestLongFormSkill:
         ):
             assert phrase in finding, phrase
 
+    def test_the_probe_offers_no_locked_off_take_past_30_s(self):
+        """#1645 S8f (#1897): the narrated take's Probe step once offered
+        `stop_after` up to 12 for `shot: standing` and said standing "holds to
+        about 85 s", a locked-off take of 85 s, against the ~30 s rule
+        (C-F1592 bullet 6). The 85 s stays only as a measurement."""
+        body = _flat(
+            _read(os.path.join(LONG_FORM_DIR, "references", "run-and-repair.md"))
+        )
+        probe = body[body.index("2. **Probe.**") :]
+        probe = probe[: probe.index("3. **Judge.**")]
+        for stale in ("up to 12", "holds to about 85 s", "Pick `shot` by length"):
+            assert stale not in probe, stale
+        for phrase in (
+            "4 segments or fewer (about 30 s)",
+            "`shot: standing` alike",
+            "not a take length to offer",
+            "*The stationary finding*",
+        ):
+            assert phrase in probe, phrase
+        levers = _flat(_read(LONG_FORM_LEVERS))
+        standing = levers[levers.index("- **`shot: standing`**") :]
+        standing = standing[: standing.index("- **The stationary finding**")]
+        assert "hold to 85 s" not in standing
+        assert "not a take length to offer" in standing
+
     def test_the_hidden_cut_sits_beside_the_hard_cut(self):
         """#1645 S8 (#1889): minimax-h3's cuts reference names the turn-away
         reset as a hidden cut, and cinematography the motivated turn-away."""

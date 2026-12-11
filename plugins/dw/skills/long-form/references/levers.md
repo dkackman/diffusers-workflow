@@ -121,11 +121,12 @@ motion together at 86 s, and nothing is measured past 86 s.
     A take started before #1886 ran unanchored: resume it with the same
     three keys, or its later segments render anchored.
 - **`shot: standing`** (`keystone: segment_1`, `keystone_slot: last`, no
-  keyframes): face and backdrop hold to 85 s, `face_drop` within 0.015
-  (seed 1; on seed 1362 it held 65.6 s, at most 0.027,
-  `bench/records/drill.md`). She stands; each segment eases back to the
-  opening frame. `face_drop` is not the whole face: it still creeps in
-  sharpness (below), so keep it to 30 s or less between cuts too.
+  keyframes): over a measured 85 s bench take, framing held and
+  `face_drop` stayed within 0.015 (seed 1; on seed 1362, within 0.027 over
+  65.6 s, `bench/records/drill.md`). She stands; each segment eases back to
+  the opening frame. `face_drop` is not the whole face: it still creeps in
+  sharpness (below), so keep it to 30 s or less between cuts too. The 85 s
+  is a measurement, not a take length to offer.
 - **The stationary finding** (`bench/records/narrated.md`, *Locked-off
   speaker*; a finding, no recipe): a locked-off speaker past about 30 s
   shows face creep more plainly than a walking one, even under contrast
