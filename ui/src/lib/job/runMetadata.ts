@@ -2,10 +2,11 @@
 // generation metadata embedded in each image and the summary of each .otioz
 // timeline, keyed by file - per file rather than per step, since each image
 // of a batch carries its own seed - and the run's inputs, which are the same
-// whichever output asks. Images and timelines only: the metadata route
-// decodes an audio or video file whole to probe it, and nothing it would
-// report is shown. A run that wrote neither (video and audio only, as H3
-// and LTX do) asks its first output once, for the inputs alone.
+// whichever output asks. Images, videos and timelines: a video carries its
+// recipe when it was saved with embed_metadata. Audio is untagged, so it is
+// not asked (the route decodes an audio file whole to probe it). A run that
+// wrote none of those (audio only) asks its first output once, for the
+// inputs alone.
 import { api } from '../api'
 import type { GalleryInput, GalleryMetadata } from '../types'
 
@@ -26,7 +27,8 @@ export const isBundle = (file: string) => file.toLowerCase().endsWith('.otioz')
 /** The files of `files` the panel asks about, by what `kindOf` says each is */
 function lookups(files: string[], kindOf: (file: string) => string | null) {
   const asked = files.filter(
-    (file) => kindOf(file) === 'image' || isBundle(file),
+    (file) =>
+      kindOf(file) === 'image' || kindOf(file) === 'video' || isBundle(file),
   )
   return { asked, probe: asked.length ? [] : files.slice(0, 1) }
 }

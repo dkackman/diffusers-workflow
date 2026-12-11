@@ -94,6 +94,24 @@ it('shows the recipe open, with copy buttons on the prompt and seed', async () =
   expect(galleryMetadata).toHaveBeenCalledWith('demo/r1/a.png', 'studio')
 })
 
+it("a tagged clip shows its embedded prompt and seed, not its job's, and can open as a workflow", async () => {
+  reply.meta = meta({
+    name: 'demo/r1/a.mp4',
+    metadata: {
+      workflow: { id: 'clip', steps: [] },
+      seed: 99,
+      arguments: { prompt: 'embedded waves', seed: 99 },
+    },
+    job: { id: 'j1', status: 'succeeded' },
+    media: { kind: 'video', duration_seconds: 5 },
+  })
+  panel({ name: 'demo/r1/a.mp4' })
+  await screen.findByText('embedded waves')
+  expect(screen.queryByText('waves at dusk')).toBeNull()
+  expect(screen.getByText('99')).toBeTruthy()
+  expect(screen.getByRole('button', { name: /Open as workflow/ })).toBeTruthy()
+})
+
 it('a job that left history is not linked', async () => {
   getJob.mockImplementationOnce(() =>
     Promise.reject(new ApiError('Job not found', 404)),

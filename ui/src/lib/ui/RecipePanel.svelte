@@ -1,7 +1,7 @@
 <script lang="ts">
   // "What made this": one read of a file's metadata, and of the job that
   // made it when it is still on record (it names the workflow by its file,
-  // and a video embeds no recipe), shown open, every argument listed. A page adds its own lines (notes,
+  // and a clip that embeds no recipe takes its rows from it), shown open, every argument listed. A page adds its own lines (notes,
   // findings) through `children`, which is handed the same read and a way
   // to read it again (after a note is saved), so the page makes no
   // metadata call of its own. Links name the file's own
@@ -188,7 +188,7 @@
           {/each}
         </dl>
       {/if}
-      <!-- An image's recipe is what it embeds: its job's read is not missed -->
+      <!-- An image's (or a tagged clip's) recipe is what it embeds: its job's read is not missed -->
       {#if jobId && job.status === 'error' && !m.metadata}
         <ErrorLine error={job.error} doing="load the job that made this file" />
       {/if}

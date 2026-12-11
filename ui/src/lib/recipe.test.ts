@@ -83,6 +83,28 @@ it("a clip's rows come from its job's arguments", () => {
   ])
 })
 
+it("a tagged clip's embedded rows win over its job's arguments", () => {
+  const rows = recipeRows(
+    meta({
+      name: 'portraits/r1/a.mp4',
+      metadata: {
+        workflow: { id: 'clip' },
+        seed: 99,
+        arguments: { prompt: 'embedded waves', seed: 99 },
+      },
+      job: { id: 'j9', status: 'succeeded' },
+      media: { kind: 'video', duration_seconds: 5 },
+    }),
+    job({ arguments: { prompt: 'job waves', seed: 7 } }),
+    'studio',
+  )
+  const values = rows.map((r) => r.value)
+  expect(values).toContain('embedded waves')
+  expect(values).toContain('99')
+  expect(values).not.toContain('job waves')
+  expect(values).not.toContain('7')
+})
+
 it('the Workflow row is the job file name, else the run, never the embedded id', () => {
   const rows = recipeRows(
     meta({

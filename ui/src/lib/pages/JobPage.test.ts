@@ -193,7 +193,7 @@ function unsavedRows(container: HTMLElement) {
   )
 }
 
-it('shows each image with its model and seed, its recipe in the viewer, and never probes a video', async () => {
+it('shows each image with its model and seed, its recipe in the viewer, and asks a video too', async () => {
   metadata.byFile['a.png'] = {
     model_name: 'org/model',
     seed: 7,
@@ -206,9 +206,10 @@ it('shows each image with its model and seed, its recipe in the viewer, and neve
   render(JobPage, { jobId: 'j1' })
   const tile = await screen.findByLabelText('Open a.png')
   await waitFor(() => expect(tile).toHaveTextContent('org/model · seed 7'))
-  // The metadata route decodes a video whole to probe it, and the page
-  // shows nothing a probe would report
-  expect(api.galleryMetadata.mock.calls.map((c) => c[0])).toEqual(['a.png'])
+  expect(api.galleryMetadata.mock.calls.map((c) => c[0])).toEqual([
+    'a.png',
+    'clip.mp4',
+  ])
   await fireEvent.click(tile)
   const sheet = await screen.findByRole('dialog', { name: 'a.png' })
   await waitFor(() => expect(sheet).toHaveTextContent('a cat'))
@@ -216,6 +217,18 @@ it('shows each image with its model and seed, its recipe in the viewer, and neve
   expect(
     within(sheet).getByRole('link', { name: 'Download' }).getAttribute('href'),
   ).toBe('/api/gallery/a.png/download')
+})
+
+it('shows a tagged video its seed line, and an untagged one none', async () => {
+  metadata.byFile['a.mp4'] = { seed: 12, arguments: { prompt: 'waves' } }
+  detail.job = {
+    ...job([{ step: 'film', files: ['a.mp4', 'b.mp4'] }]),
+    output_kinds: { 'a.mp4': 'video', 'b.mp4': 'video' },
+  }
+  render(JobPage, { jobId: 'j1' })
+  const tile = await screen.findByLabelText('Open a.mp4')
+  await waitFor(() => expect(tile).toHaveTextContent('seed 12'))
+  expect(screen.getByLabelText('Open b.mp4')).not.toHaveTextContent('seed')
 })
 
 it('a bare S stars the open file, as its star says, and S again unstars it', async () => {
@@ -802,7 +815,7 @@ it('leaves the subfolder layout alone when no step has a role', async () => {
   expect(container.querySelector('.roles')).toBeNull()
 })
 
-it('reads Made from off the first output of a video-only run, probing once', async () => {
+it('reads Made from off the first output of a video-only run, asking each video', async () => {
   metadata.inputs = [{ reference: 'asset:face.png', kind: 'asset' }]
   detail.job = {
     ...job([{ step: 'film', files: ['a.mp4', 'b.mp4'], role: 'final' }]),
@@ -813,7 +826,10 @@ it('reads Made from off the first output of a video-only run, probing once', asy
   expect(container.querySelector('.madefrom .role-tag')?.textContent).toBe(
     'Input',
   )
-  expect(api.galleryMetadata.mock.calls.map((c) => c[0])).toEqual(['a.mp4'])
+  expect(api.galleryMetadata.mock.calls.map((c) => c[0])).toEqual([
+    'a.mp4',
+    'b.mp4',
+  ])
 })
 
 it('shows your note on the job when the job has a run', async () => {
