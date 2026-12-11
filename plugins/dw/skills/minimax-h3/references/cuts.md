@@ -21,6 +21,22 @@ audio reference, not a repeated description. Duck a score burying
 voice-over rather than raising the world track - a `gain_audio` step per
 shot, negative `gain_db`.
 
+## A hidden cut: the turn-away reset
+
+Beside the hard cut there is a hidden one, for a narrated walk past about
+30 s: the speaker turns away from the camera, walks on, and turns back onto
+a new still, so the reset happens while her face is out of view.
+`templates/minimax/turn-away-reset` renders it from the last segment of an
+anchored chain, landing on a FLUX 3 Klein still of her a few steps on; the
+next chain opens from that still. Join it levelled apart (-16 LUFS for the
+chains, -31 for the reset, `match_levels` off). Measured once
+(`bench/records/narrated.md`, *Turn-away walk v11*): identity held across it
+and Don heard no gibberish, but the background sound changes during the
+turn. A locked-off speaker gets the hard cut instead, at a real change of
+size: a reframe to the same size reads as a zoom (*Locked-off speaker*).
+`long-form` has the run order (`references/run-and-repair.md`, *A narrated
+walk*).
+
 ## Dialogue into a song
 
 Not a concat: sing each shot to a `slice_audio`

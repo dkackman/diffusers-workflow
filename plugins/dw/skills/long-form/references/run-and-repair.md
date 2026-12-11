@@ -235,8 +235,12 @@ its 6 cuts (`bench/records/drill.md`, *Cold drill: the Gettysburg Address*).
    less. Split the script at
    paragraph or section breaks so each passage fits its preset. At the
    retimed pace (about 126 words a minute, `bench/records/narrated.md`) that
-   is about 175 words for `shot: standing` (about 85 s) and about 60 words
-   for `shot: dialogue` (about 30 s). Cut
+   is about 60 words (about 30 s) for either preset. `shot: standing` holds
+   `face_drop` to about 85 s, but a locked-off face creeps in sharpness more
+   plainly than a walking one (x0.61-0.65 against x0.82 over a 43 s take) and Don saw
+   grid-like distortion by the end (`bench/records/narrated.md`, *Locked-off
+   speaker*): never promise one locked-off take past about 30 s. The drill's
+   41.0 s and 65.6 s passages predate that finding. Cut
    the retimed track at those section-break pauses with `slice_audio`
    (`start_seconds`/`duration_seconds`, the cut in the middle of the pause;
    the retime report's `words` give the times), and `keep_output` each slice.
@@ -245,7 +249,11 @@ its 6 cuts (`bench/records/drill.md`, *Cold drill: the Gettysburg Address*).
 3. **Takes.** Run one `templates/minimax/narrated-take` per passage: that
    passage's slice as `narration`, that passage's text as `script`, and **a
    different still or angle** for each. A cut to the same still reads as a
-   reset. Make the second angle from the first still: `templates/image-edit`
+   reset, and so does one the same size: Klein's "one size closer" returned
+   the same face width (363 px), and that cut read as an abrupt zoom
+   (*Locked-off speaker*). Measure the new still's face width against the
+   take's before running it. Make the second angle from the first still:
+   `templates/image-edit`
    with the new framing as its instruction, or the same FLUX 3 Klein portrait
    prompt on the same seed with only the framing changed (closer, wider, or
    turned). On a CUDA host with about 70 GB of host RAM, the
@@ -276,6 +284,48 @@ its 6 cuts (`bench/records/drill.md`, *Cold drill: the Gettysburg Address*).
    at the passage cuts, and `get_output_audio` (`start`, `duration`) across
    each cut, listening for a hole of silence or a step in level. Then
    `export_timeline` (below) if an editor is wanted.
+
+### A narrated walk: chains joined by a turn-away reset
+
+A speaker who can walk gets a hidden cut instead: anchored chains of 30 s or
+less, and between each pair a `templates/minimax/turn-away-reset` that turns
+her away from the camera and back onto a new still. Measured once, as
+`bench/records/narrated.md`, *Turn-away walk v11* (47.58 s, seed 1166): she
+read the same across the reset (landing SFace 0.963, re-entry 0.883 and
+0.844), no gibberish and no silent lips by Don's eye; he heard the background
+sound change during the turn and saw the background reset slightly. Run it in
+this order:
+
+1. **Narration.** One `templates/narration-retime` track for the whole
+   script, as in *Passages* above. Slice it with `slice_audio` at a pause
+   near each 30 s mark: one slice per chain. The narration pauses for the
+   reset (about 10.3 s each), so the piece runs that much longer than the
+   track.
+2. **Chain.** `templates/minimax/narrated-take`, `shot: dialogue` (the
+   contrast anchor), on the first slice, `keep_segments: true`, no more than
+   4 segments (`stop_after` 4 on a longer slice). Judge it as above.
+3. **Its last segment.** The chain's last kept segment file, as an
+   `output:` reference (the `get_job` listing names it).
+4. **The landing still.** `templates/flux3/image-edit` of the speaker still:
+   the same person, place, light and framing, a few steps further on, facing
+   camera, mouth closed. Check it with `get_output_image` before any video:
+   the measured edit kept identity (SFace 0.927) and face size (355 px
+   against 362) but came back a little warmer (saturation 73.2 against
+   64.8), and that read as a look step of 1.03 at the re-entry.
+5. **The reset.** `templates/minimax/turn-away-reset`: `segment` the last
+   segment, `landing_still` the still, `reference` the speaker still
+   (about 25 min on a 3090). Read `landing_identity`, and look at the turn
+   with `get_output_frames`: a turn can come back as an orbit around her;
+   re-render it on the next `seed`.
+6. **The next chain** opens from the landing still: `narrated-take` again,
+   `image` the still, `narration` the next slice. Repeat 3-6 per 30 s.
+7. **Join.** Level each chain to -16 LUFS (`normalize_audio`, then
+   `pair_audio` back onto its frames); the reset is already at its
+   `reset_lufs`, -31. One `concat_videos` call: `videos` [chain, reset,
+   chain, ...], `trim_frames: 0`, `match_levels: null` (off: `"lufs"` would
+   lift the reset's bed to speech level), `fps: 24`. Judge the joins with
+   `get_output_frames(seams=...)` and listen across each reset with
+   `get_output_audio`.
 
 ## Finish the cut in one job
 

@@ -121,9 +121,25 @@ motion together at 86 s, and nothing is measured past 86 s.
     A take started before #1886 ran unanchored: resume it with the same
     three keys, or its later segments render anchored.
 - **`shot: standing`** (`keystone: segment_1`, `keystone_slot: last`, no
-  keyframes): face and backdrop hold to 85 s, `face_drop` within 0.015 (seed 1; on seed 1362 it held 65.6 s, at most 0.027, `bench/records/drill.md`). She
-  stands; each segment eases back to the opening frame. The keyframe-free way
-  to a longer take.
+  keyframes): face and backdrop hold to 85 s, `face_drop` within 0.015
+  (seed 1; on seed 1362 it held 65.6 s, at most 0.027,
+  `bench/records/drill.md`). She stands; each segment eases back to the
+  opening frame. `face_drop` is not the whole face: it still creeps in
+  sharpness (below), so keep it to 30 s or less between cuts too.
+- **The stationary finding** (`bench/records/narrated.md`, *Locked-off
+  speaker*; a finding, no recipe): a locked-off speaker past about 30 s
+  shows face creep more plainly than a walking one, even under contrast
+  0.7. Over a 43 s take creep was x0.61-0.65 on all three locked-off takes
+  against the walk's x0.82, and Don saw grid-like distortion on the face by
+  the end; `shot: standing` held framing and identity best (SFace 0.921)
+  and still crept (x0.61). The dialogue shot drifts into a push-in
+  (+20-35%) that "no zoom" in the prompt doesn't stop. A hard reframe cut
+  reads as a zoom: Klein's "one size closer" edit returned the same face
+  width (363 px against 362), and Don saw an abrupt zoom-in at the cut.
+  So don't promise a locked-off take past about 30 s: offer passages of 30
+  s or less at a real size change, or, if the piece can walk, the
+  turn-away walk (`templates/minimax/turn-away-reset`; `run-and-repair.md`,
+  *A narrated walk*).
 - **`shot: walk_keyframed`** (the moving keystone, `keyframes`): the face
   holds to 85 s (`face_drop` at most 0.041 on two seeds) with the cleanest
   seams. It costs one hand-built keyframe per segment. A closed-mouth keyframe
@@ -148,8 +164,8 @@ motion together at 86 s, and nothing is measured past 86 s.
   clean take: one narration for the whole script (`templates/narration-long`
   from one `templates/generate-speech` reference when the user has no voice
   clip, retimed once with `templates/narration-retime`), cut into passages
-  with `slice_audio`, one take per passage (`shot: standing` for a monologue
-  to camera, `dialogue` only under 30 s) from a different still or angle,
+  with `slice_audio`, one take per passage of 30 s or less (`shot: standing`
+  for a monologue to camera) from a different still or angle,
   joined by `concat_videos` at `trim_frames: 0`, `match_levels: "lufs"`, then
   judged at each cut with `analyze_seams` and by ear (`run-and-repair.md`,
   *A narrated take*). `chained-segments` with a voice H3 invents per passage

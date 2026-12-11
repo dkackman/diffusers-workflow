@@ -2475,6 +2475,111 @@ class TestLongFormSkill:
         assert "### Promotion (2026-12-11, #1814 plan v5)" in promo
         assert "issues/1814#issuecomment-7243427005" in promo
 
+    def test_the_narrated_walk_names_the_turn_away_reset(self):
+        """#1645 S8 (#1889): long-form's walk row and rule name the
+        turn-away-reset template between anchored chains of 30 s or less,
+        the Klein landing still and the join levels, cited to
+        bench/records/narrated.md; the 35 s rule offers the reset for a walk
+        and keeps the hard cut for everything else."""
+        skill = _flat(_read(os.path.join(LONG_FORM_DIR, "SKILL.md")))
+        row = next(
+            line
+            for line in _read(os.path.join(LONG_FORM_DIR, "SKILL.md")).splitlines()
+            if line.startswith("| Narrated walk |")
+        )
+        assert "`templates/minimax/turn-away-reset`" in row
+        walk = skill[skill.index("**A narrated walk**") :]
+        walk = walk[: walk.index("Rules that bite")]
+        for phrase in (
+            "`templates/minimax/turn-away-reset`",
+            "chains of 30 s or less",
+            "Klein still a few steps on",
+            "the next chain opens from it",
+            "-16 / -31 LUFS",
+            "`match_levels` off",
+            "bench/records/narrated.md",
+            "*Turn-away walk v11*",
+        ):
+            assert phrase in walk, phrase
+        assert (
+            "offer a walk past about 30 s the turn-away reset, everything else "
+            "the hard cut" in skill
+        )
+        assert "never promise one locked-off take past 30 s" in skill
+        assert os.path.isfile(
+            os.path.join(
+                REPO_ROOT, "workflows", "templates", "minimax", "turn-away-reset.json"
+            )
+        )
+
+    def test_the_walk_run_order_is_in_run_and_repair(self):
+        """#1645 S8 (#1889): chain, last segment, still, reset, next chain,
+        then one join at -16 / -31 with match_levels off."""
+        rr = _flat(
+            _read(os.path.join(LONG_FORM_DIR, "references", "run-and-repair.md"))
+        )
+        section = rr[rr.index("### A narrated walk: chains joined by a turn-away") :]
+        section = section[: section.index("## Finish the cut in one job")]
+        order = [
+            "**Chain.**",
+            "**Its last segment.**",
+            "**The landing still.**",
+            "**The reset.**",
+            "**The next chain**",
+            "**Join.**",
+        ]
+        positions = [section.index(step) for step in order]
+        assert positions == sorted(positions)
+        for phrase in (
+            "`keep_segments: true`",
+            "`templates/flux3/image-edit`",
+            "`landing_still`",
+            "-16 LUFS",
+            "-31",
+            "`match_levels: null`",
+            "`trim_frames: 0`",
+            "orbit",
+            "*Turn-away walk v11*",
+        ):
+            assert phrase in section, phrase
+
+    def test_the_levers_carry_the_stationary_finding(self):
+        """#1645 S8 (#1889): a locked-off speaker past about 30 s creeps more
+        plainly even under contrast 0.7, and a hard reframe cut reads as a
+        zoom (bench/records/narrated.md, Locked-off speaker)."""
+        levers = _flat(_read(LONG_FORM_LEVERS))
+        finding = levers[levers.index("**The stationary finding**") :]
+        finding = finding[: finding.index("- **`shot: walk_keyframed`**")]
+        for phrase in (
+            "*Locked-off speaker*",
+            "past about 30 s",
+            "even under contrast 0.7",
+            "x0.61-0.65",
+            "reads as a zoom",
+            "don't promise a locked-off take past about 30 s",
+            "`templates/minimax/turn-away-reset`",
+        ):
+            assert phrase in finding, phrase
+
+    def test_the_hidden_cut_sits_beside_the_hard_cut(self):
+        """#1645 S8 (#1889): minimax-h3's cuts reference names the turn-away
+        reset as a hidden cut, and cinematography the motivated turn-away."""
+        cuts = _flat(
+            _read(os.path.join(os.path.dirname(H3_SKILL), "references", "cuts.md"))
+        )
+        hidden = cuts[cuts.index("## A hidden cut: the turn-away reset") :]
+        hidden = hidden[: hidden.index("## Dialogue into a song")]
+        for phrase in (
+            "Beside the hard cut",
+            "`templates/minimax/turn-away-reset`",
+            "bench/records/narrated.md",
+            "`match_levels` off",
+        ):
+            assert phrase in hidden, phrase
+        cine = _flat(_read(CINE_SKILL))
+        assert "A motivated turn-away hides a cut" in cine
+        assert "`templates/minimax/turn-away-reset`" in cine
+
     def test_the_passage_procedure_names_its_tools(self):
         """#1311 stage #1336: the multi-passage procedure names its narration,
         its cut and its join, where it once said "the tools named above" and
