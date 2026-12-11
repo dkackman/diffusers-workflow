@@ -63,7 +63,7 @@ def anchor_statistics(components, frames, height, width):
 
 def anchor_contrast_statistics(components, frames, height, width):
     """(std, high-frequency energy) per latent channel of `frames` encoded as
-    `encode_anchor` does - what the `contrast` mode (#1814, experimental)
+    `encode_anchor` does - what the `contrast` mode (#1814)
     holds a render to."""
     encoded = encode_anchor(components, frames, height, width)
     _, std = channel_statistics(encoded)
@@ -82,8 +82,9 @@ class DwH3LatentAnchorStep(ModularPipelineBlocks):
         return (
             "dw: rescales each channel of the unpacked video latents to the mean and std of `latent_anchor`'s "
             "latent - the anchor clip VAE-encoded on the canvas - before decode. Audio is untouched. Does "
-            "nothing without `latent_anchor`. `latent_anchor_mode` 'contrast' (experimental) keeps the mean and only "
-            "shrinks contrast and detail to the anchor's."
+            "nothing without `latent_anchor`. `latent_anchor_mode` 'contrast' keeps the mean and only "
+            "shrinks contrast and detail to the anchor's (measured on the narrated take, for 30 s or less "
+            "between resets)."
         )
 
     @property
@@ -114,9 +115,10 @@ class DwH3LatentAnchorStep(ModularPipelineBlocks):
                 name=LATENT_ANCHOR_MODE_INPUT,
                 default=None,
                 description=(
-                    "Experimental. What the rescale does: 'full' (or unset) matches each channel's mean and "
+                    "What the rescale does: 'full' (or unset) matches each channel's mean and "
                     "std; 'contrast' keeps the mean, only ever shrinks std to the anchor's, and damps 3x3 "
-                    "high-frequency energy down to the anchor's."
+                    "high-frequency energy down to the anchor's, so detail does not grow. Measured on the "
+                    "narrated take, for 30 s or less between resets."
                 ),
             ),
             InputParam(name="height", type_hint=int, required=True),

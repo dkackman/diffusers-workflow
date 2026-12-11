@@ -1,4 +1,4 @@
-"""The experimental `anchor_mode` / `latent_anchor_mode` of MiniMax-H3's latent
+"""The `anchor_mode` / `latent_anchor_mode` of MiniMax-H3's latent
 anchor (#1814 S1, #1823): `contrast` keeps the mean, only shrinks std and damps
 high-frequency energy down to the anchor's; `full` (and unset) is today's
 mean-and-std match. The arithmetic, the refusals at validate and at run, the

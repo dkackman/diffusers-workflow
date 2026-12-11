@@ -167,7 +167,7 @@ a paired VAE encode, so the guide's hold loosens toward its start.
 ### [KadoBOT/ComfyUI-H3-Continuity-Studio](https://github.com/KadoBOT/ComfyUI-H3-Continuity-Studio)
 
 MIT licence, commit 7042f48. Method only, no code was copied. It inspired the
-experimental `contrast` mode of the latent anchor (`latent_anchor_mode`,
+`contrast` mode of the latent anchor (`latent_anchor_mode`,
 `chain.anchor_mode`,
 [dw/pipeline_processors/h3_anchor_stats.py](../dw/pipeline_processors/h3_anchor_stats.py);
 [#1814](https://github.com/dkackman/diffusers-workflow/issues/1814)): match contrast

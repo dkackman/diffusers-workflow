@@ -706,7 +706,10 @@ COMPACT_BUDGET = 16_055
 # Then to 1_675 (measured 1_656) on 2026-11-26 for assemble-and-score's
 # bed_start_seconds/bed_seconds/bed_gain (#1719): three variables in the
 # sequence listing's variable names, the template's room-tone loop.
-FILTERED_BUDGET = 1_675
+# Then to 1_700 (measured 1_686) on 2026-12-10 for narrated-take's anchor,
+# anchor_strength and anchor_mode (#1814 S3, #1886): its 'dialogue' preset
+# anchors, and the three-key off-switch needs the names listed.
+FILTERED_BUDGET = 1_700
 
 
 def _tokens(payload):

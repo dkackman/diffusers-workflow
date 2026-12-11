@@ -2290,20 +2290,23 @@ first segment's look. Segment 1 itself is not corrected. `"anchor_strength": 0.5
 `latent_anchor_strength` on those segments, for a chain that should hold its look
 without flattening a deliberate change in light.
 
-`"anchor_mode": "contrast"` (a step's `latent_anchor_mode`) is experimental (#1814) and in
-no preset or template until it is benched. The default, `"full"` (or unset), is the match
-above. `contrast` keeps each channel's mean, so the brightness and colour are left alone;
+`"anchor_mode": "contrast"` (a step's `latent_anchor_mode`, #1814) is the narrated take's
+default: `templates/minimax/narrated-take`'s `dialogue` shot runs it at `anchor_strength`
+0.7. The default, `"full"` (or unset), is the match above. `contrast` keeps each channel's mean, so the brightness and colour are left alone;
 it only lowers each channel's standard deviation to segment 1's (never raises it), then
 damps the fine-detail energy of each latent frame down to segment 1's. It is meant for
 moving shots, where the light legitimately changes and a full match would flatten it.
-`anchor_strength` blends the result as before. It needs `anchor: "segment_1"` (a step: a
+`anchor_strength` blends the result as before. Measured on the narrated take, it damps
+the high-frequency growth a long chain builds, for 30 s or less between resets (a cut or a
+turn-away); past that the face still degrades. It drains colour saturation a little more
+than no anchor. It needs `anchor: "segment_1"` (a step: a
 `latent_anchor`) and is refused without one; any other value is refused, naming `full` and
 `contrast`.
 
 | Rule | Value |
 |---|---|
 | `anchor` | `none` (default) or `segment_1`; anything else is refused, naming the values |
-| `anchor_mode` | experimental (#1814): `full` (default) or `contrast`; refused without `anchor: "segment_1"`, and any other value is refused naming both. A step's `latent_anchor_mode` is the same, and needs a `latent_anchor` |
+| `anchor_mode` | `full` (default) or `contrast`; refused without `anchor: "segment_1"`, and any other value is refused naming both. A step's `latent_anchor_mode` is the same, and needs a `latent_anchor` |
 | `anchor_strength` | a number in [0, 1] (default 1, the full match); refused outside it, and refused without `anchor: "segment_1"`. A step's `latent_anchor_strength` is the same number, and needs a `latent_anchor` |
 | `segment_1` continuity | `last_frame` or `guide`; refused with any other |
 | where | MiniMax-H3 `t2va` or `fl2va`, where `guides` run; `latent_anchor` and `segment_1` are refused on `ref2va`, on a step that passes `references` (that call runs ref2va), and on a non-H3 step |
@@ -3037,7 +3040,7 @@ joined into a single file:
   guide*).
 - `anchor_strength` — with `anchor: "segment_1"`, how far that match goes: 0 to 1,
   default 1 (the full match).
-- `anchor_mode` — experimental (#1814), with `anchor: "segment_1"`: `full` (default) or
+- `anchor_mode` — with `anchor: "segment_1"` (#1814): `full` (default) or
   `contrast`, which keeps the mean and only shrinks contrast and fine detail to segment 1's
   (see *Anchoring a chain's colour*).
 - `carry_frames` — with `last_segment`, bound the carry to the last N frames of the

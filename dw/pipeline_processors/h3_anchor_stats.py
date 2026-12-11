@@ -83,8 +83,8 @@ def anchor_hf_energy(latents):
 
 def match_channel_contrast(latents, anchor_std, anchor_energy, strength=1.0):
     """`latents` (B, C, T, H, W) held to the anchor's contrast and detail per
-    channel without moving its mean (the `contrast` anchor mode, #1814,
-    experimental), in float32 and returned in the latent's own dtype:
+    channel without moving its mean (the `contrast` anchor mode, #1814),
+    in float32 and returned in the latent's own dtype:
 
     1. std only shrinks - a channel above `anchor_std` is scaled about its own
        mean down to it; one at or below it is left alone;

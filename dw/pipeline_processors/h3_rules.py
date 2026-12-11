@@ -280,7 +280,7 @@ LATENT_ANCHOR_INPUT = "latent_anchor"
 # How far the match goes (#1190): 1 (default) is the full per-channel match, 0
 # leaves the latent alone; a blend in between
 LATENT_ANCHOR_STRENGTH_INPUT = "latent_anchor_strength"
-# What the match does (#1814, experimental): "full" (default) moves each
+# What the match does (#1814): "full" (default) moves each
 # channel's mean and std onto the anchor's; "contrast" keeps the mean, only
 # ever shrinks std, and damps high-frequency energy down to the anchor's
 LATENT_ANCHOR_MODE_INPUT = "latent_anchor_mode"

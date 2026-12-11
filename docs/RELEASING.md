@@ -53,6 +53,15 @@ GitHub generates notes from commits at tag time. The sections below are the hand
 
 ### Next
 
+- `templates/minimax/narrated-take`'s `dialogue` shot (the default) now runs
+  the latent anchor: `anchor: segment_1`, `anchor_mode: contrast` at
+  `anchor_strength` 0.7. It damps the high-frequency growth a long chain
+  builds, for 30 s or less between resets, and drains saturation a little.
+  Turn it off with `anchor: none`, `anchor_strength: null` and
+  `anchor_mode: null`, or `shot: standing`; a take started before this
+  change needs that off-switch to resume unanchored. `anchor_mode` is no
+  longer marked experimental, and `minimax/repair-segment` gains
+  `latent_anchor_mode` for repairing a contrast take (#1814, #1886).
 - `composite_masked` puts an inpainter's output back into its source through
   the mask (feathered, `feather` default 8): outside the mask the result is
   the source's own bytes, at the source's size. `templates/inpaint`,

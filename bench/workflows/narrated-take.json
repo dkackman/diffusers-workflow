@@ -19,6 +19,7 @@
     "tier",
     "continuity",
     "shot",
+    "anchor",
     "num_frames",
     "num_inference_steps",
     "width",

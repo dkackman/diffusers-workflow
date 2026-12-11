@@ -307,8 +307,7 @@ class ChainConfig:
         if self.anchor_strength is not None:
             _raise_chain_problem(anchor_strength_problem(self.anchor_strength))
             self.anchor_strength = float(self.anchor_strength)
-        # What each later segment's match does (#1814, experimental); None is
-        # 'full'
+        # What each later segment's match does (#1814); None is 'full'
         self.anchor_mode = chain_definition.get("anchor_mode")
         if self.anchor_mode is not None:
             _raise_chain_problem(anchor_mode_problem(self.anchor_mode))

@@ -280,15 +280,16 @@ def test_the_narrated_take_copy_is_the_template_plus_the_exposed_keys():
     """bench/workflows/narrated-take.json is templates/minimax/narrated-take
     with the experimental chain keys read from variables (whose defaults are
     the template's own chain) and the CP0 inputs as defaults - nothing else,
-    so the control arm runs the template as shipped."""
-    # keystone, keystone_slot and keyframes are the template's own (Task 11a)
+    so the control arm runs the template as shipped - but for the 'dialogue'
+    shot preset, which the copy keeps unanchored as it was when its arms ran
+    (#1886 put the contrast anchor in the template's), so a recorded arm
+    reruns as recorded."""
+    # keystone, keystone_slot and keyframes are the template's own (Task 11a);
+    # anchor, anchor_strength and anchor_mode too since #1886
     exposed = {
         "experimental_latent_carry": False,
         "experimental_capstone": None,
         "anchor_every": None,
-        "anchor": "none",
-        "anchor_strength": None,
-        "anchor_mode": None,
     }
     inputs = {"image", "narration", "script", "scene", "speaker", "soundscape"}
     template = json.loads(
@@ -309,6 +310,13 @@ def test_the_narrated_take_copy_is_the_template_plus_the_exposed_keys():
         template.pop(key)
         copy.pop(key)
     copy.pop("summary")
+    assert copy["presets"]["shot"].pop("dialogue") == {"continuity": "guide"}
+    assert template["presets"]["shot"].pop("dialogue") == {
+        "continuity": "guide",
+        "anchor": "segment_1",
+        "anchor_strength": 0.7,
+        "anchor_mode": "contrast",
+    }
     assert copy == template
 
 

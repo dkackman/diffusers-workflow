@@ -2408,6 +2408,12 @@ class TestLongFormSkill:
             )
         )
         assert spec["presets"]["shot"]["standing"]["keystone_slot"] == "last"
+        # #1886: the default 'dialogue' shot anchors at contrast 0.7
+        dialogue = spec["presets"]["shot"]["dialogue"]
+        assert (dialogue["anchor_mode"], dialogue["anchor_strength"]) == (
+            "contrast",
+            0.7,
+        )
         for name in ("run-and-repair.md", "levers.md"):
             body = _flat(_read(os.path.join(LONG_FORM_DIR, "references", name)))
             assert "bench/records/narrated.md" in body, name

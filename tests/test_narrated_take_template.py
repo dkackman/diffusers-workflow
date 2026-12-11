@@ -168,3 +168,103 @@ def test_a_held_track_that_is_not_required_is_still_missing(tmp_path):
     workflow = workflow_from_definition(definition, str(tmp_path))
     messages = [str(e.get("message")) for e in workflow_errors(workflow)]
     assert any("match_audio chain needs a 'hold_audio'" in m for m in messages)
+
+
+# #1814 S3 (#1886): the default 'dialogue' shot anchors at contrast 0.7, for
+# 30 s or less between resets; the three-key off-switch turns it off
+
+ANCHOR_KEYS = ("anchor", "anchor_strength", "anchor_mode")
+OFF = {"anchor": "none", "anchor_strength": None, "anchor_mode": None}
+
+
+def _chain(tmp_path, arguments):
+    workflow = workflow_from_definition(load(), str(tmp_path))
+    expanded = workflow.expanded_definition(copy.deepcopy(arguments))
+    return steps_by_name(expanded)["take"]["pipeline"]["chain"]
+
+
+def test_the_shot_presets_carry_the_anchor_on_dialogue_only():
+    presets = load()["presets"]["shot"]
+    assert presets["dialogue"] == {
+        "continuity": "guide",
+        "anchor": "segment_1",
+        "anchor_strength": 0.7,
+        "anchor_mode": "contrast",
+    }
+    assert presets["standing"] == {
+        "continuity": "guide",
+        "keystone": "segment_1",
+        "keystone_slot": "last",
+    }
+    assert presets["walk_keyframed"] == presets["standing"]
+    definition = load()
+    assert {k: definition["variables"][k] for k in ANCHOR_KEYS} == OFF
+    chain = steps_by_name(definition)["take"]["pipeline"]["chain"]
+    for key in ANCHOR_KEYS:
+        assert chain[key] == f"variable:{key}"
+    assert "anchor" in definition["cost_drivers"]
+
+
+@pytest.mark.parametrize("shot", [None, "dialogue"])
+def test_dialogue_resolves_to_the_contrast_anchor(tmp_path, shot):
+    arguments = dict(ARGUMENTS) | ({"shot": shot} if shot else {})
+    chain = _chain(tmp_path, arguments)
+    assert (chain["anchor"], chain["anchor_strength"], chain["anchor_mode"]) == (
+        "segment_1",
+        0.7,
+        "contrast",
+    )
+    assert chain["continuity"] == "guide"
+    assert _errors(tmp_path, arguments) == []
+
+
+@pytest.mark.parametrize("shot", ["standing", "walk_keyframed"])
+def test_the_keystone_shots_carry_no_anchor(tmp_path, shot):
+    chain = _chain(tmp_path, ARGUMENTS | {"shot": shot})
+    assert chain["anchor"] == "none"
+    assert chain.get("anchor_strength") is None and chain.get("anchor_mode") is None
+
+
+def test_the_three_key_off_switch_validates_clean(tmp_path):
+    arguments = ARGUMENTS | OFF
+    assert _errors(tmp_path, arguments) == []
+    chain = _chain(tmp_path, arguments)
+    assert chain["anchor"] == "none"
+    assert chain.get("anchor_strength") is None and chain.get("anchor_mode") is None
+
+
+def test_anchor_none_alone_is_refused_naming_the_strength(tmp_path):
+    messages = [
+        str(e.get("message")) for e in _errors(tmp_path, ARGUMENTS | {"anchor": "none"})
+    ]
+    assert any("anchor_strength" in m for m in messages), messages
+
+
+def test_a_mode_on_standing_is_refused_naming_the_anchor(tmp_path):
+    messages = [
+        str(e.get("message"))
+        for e in _errors(
+            tmp_path, ARGUMENTS | {"shot": "standing", "anchor_mode": "contrast"}
+        )
+    ]
+    assert any("anchor_mode needs anchor 'segment_1'" in m for m in messages), messages
+
+
+def test_a_passed_variable_beats_the_dialogue_preset(tmp_path):
+    chain = _chain(tmp_path, ARGUMENTS | {"anchor_mode": "full"})
+    assert (chain["anchor"], chain["anchor_mode"]) == ("segment_1", "full")
+    assert chain["anchor_strength"] == 0.7
+
+
+def test_the_description_states_the_anchor_its_span_and_its_off_switch():
+    description = load()["description"]
+    for phrase in (
+        "anchor 'segment_1', anchor_mode 'contrast', anchor_strength 0.7",
+        "30 s or less between resets",
+        "grid-like distortion",
+        "drains colour saturation",
+        "anchor 'none', anchor_strength null and anchor_mode null",
+        "'shot' 'standing'",
+        "resume it with that three-key off-switch",
+    ):
+        assert phrase in description, phrase

@@ -16,7 +16,7 @@ right after `after_denoise` has unpacked the video rows and before decode, so it
 reads the normalized video latent the decoder denormalizes; audio latents are
 never touched. By default a full
 match; `latent_anchor_strength` (#1190) blends it with the untouched latent, and the
-experimental `latent_anchor_mode` "contrast" (#1814) keeps each channel's mean, only
+`latent_anchor_mode` "contrast" (#1814) keeps each channel's mean, only
 shrinks its std, and damps high-frequency energy to the anchor's.
 
 The block is inserted at load into every t2va/fl2va core-denoise sequence
