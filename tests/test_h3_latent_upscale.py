@@ -592,3 +592,23 @@ class TestTargetSizeRefusedAtValidate:
             target_latent_size(latents, width, height)
         # validate names the step; the run's failure names it the same way (#1719)
         assert message.startswith("Step 'up': " + str(refused.value).rstrip("."))
+
+
+def test_a_decoder_vae_that_fails_to_load_fails_the_load(tmp_path, monkeypatch):
+    """The decode's own `vae` load goes through quantized_cache's check: a
+    vae diffusers swallowed fails the load naming it, rather than leaving a
+    None VAE for the decode to trip on (#1881)."""
+    from dw.pipeline_processors import h3_windows
+
+    real_step = h3_windows.DwH3StreamedVideoDecodeStep
+
+    class MissingVaeStep(real_step):
+        def init_pipeline(self, model_name=None, **kwargs):
+            pipeline = super().init_pipeline()
+            spec = pipeline._component_specs["vae"]
+            spec.pretrained_model_name_or_path = str(tmp_path)
+            return pipeline
+
+    monkeypatch.setattr(h3_windows, "DwH3StreamedVideoDecodeStep", MissingVaeStep)
+    with pytest.raises(RuntimeError, match=r"vae from .*config\.json"):
+        hlu._load_decoder("cpu", "org/not-a-repo")
