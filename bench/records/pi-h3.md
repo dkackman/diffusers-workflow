@@ -16,11 +16,15 @@ Measured 2026-12-11 UTC on lem by claude-opus-5-5 via anthropic. Every clip, job
 hash and score is in `pi-h3.json` under `stage_b`. All 14 clips are in workspace
 `probe-1871`.
 
-**Proposed verdict: don't adopt.** pi-H3 holds the face better than the turbo arm on 5 of 6
+**Verdict (Don, 2026-12-11): don't adopt.** pi-H3 holds the face better than the turbo arm on 5 of 6
 matched clips, each past the floor. But it is slower per clip, not faster. One fight clip
 loses the face entirely (min -0.118). Adopting it would mean a second 38 GB transformer, a
 torch 2.10 / Py3.10 dependency and a non-VAE latent path through every H3 template (below).
-Don's verdict is pending. The side venv, adapter and pruned base on lem stay until it comes.
+Don's look at the side-by-sides agreed with the measure, and only that far: on the fight (P1) he
+could hardly tell the arms apart. On the walk (P2) turbo's eyes were distorted and pi-H3's
+better, and on the stationary stripes shot (P3) the same held, by less. A gain in the eyes on
+people shots doesn't carry the adoption cost. The side venv, adapter and pruned base were
+removed from lem on 2026-12-11, and #1873 closed as not fired.
 
 ### Arms
 
@@ -134,7 +138,7 @@ generate.
 - The turbo arm's gap to pi-H3 is smaller than the gap from either to the dialogue path:
   P2's faces score 0.40-0.51 in every arm. So the walk prompt's faces are hard for all
   three arms, not just turbo.
-- **Proposed:** don't adopt. Keep pi-H3 on #1873's revisit list for a release that ships
+- **Ruled (Don, 2026-12-11):** don't adopt. #1873 is closed. Revisit only if a release ships
   the adapter on the released base and in diffusers' own scheduler.
 
 ### Deviations
@@ -149,8 +153,9 @@ generate.
 - **Different cards:** pi-H3 ran on cuda:1 and dw on cuda:0. Both are RTX 3090s.
 - **Memory pressure:** the pi-H3 runs were not re-run under a quieter host, and the spread
   is recorded as measured (above).
-- **Clean-up waits:** the deletion of `~/pih3-probe` (venv, adapter) and the pruned base
-  snapshot on lem waits for Don's verdict, per the plan.
+- **Clean-up done (2026-12-11):** `~/pih3-probe` (venv, LakonLab, probe outputs; 9 GB) and the
+  `MiniMax-H3-Pruned` and `pi-H3` cache repos with their blobs (44 GB) were deleted from lem after
+  Don's verdict. The clips in workspace `probe-1871` stay as evidence.
 
 ## Clips (valid: the pruned base)
 
