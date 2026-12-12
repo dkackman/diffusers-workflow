@@ -11,6 +11,8 @@ import copy
 import json
 from pathlib import Path
 
+from dw import introspection, references, video_extensions
+from dw.introspection import task_signature_errors
 from dw.validation import workflow_errors
 from dw.video_extensions import image_extension_errors, video_extension_errors
 from dw.workflow import workflow_from_definition
@@ -110,3 +112,72 @@ class TestTemplate:
             self._errors(tmp_path, segment=VIDEO, reference=STILL, landing_still=STILL)
             == []
         )
+
+
+class TestOneOwner:
+    """`references.fed_variable` is the one owner of "which declared variable
+    fed this argument": the #364 null-argument refusal and the #1896
+    wrong-media refusals both ask it, and both name the same variable for the
+    same written shape (architecture map, *Variable-fed refusals*)."""
+
+    def test_both_callers_name_the_variable_through_the_one_owner(self, monkeypatch):
+        written = {
+            "variables": {"audio": None, "segment": None},
+            "steps": [
+                {
+                    "name": "a",
+                    "task": {
+                        "command": "resample_audio",
+                        "arguments": {
+                            "audio": "variable:audio",
+                            "target_sample_rate": 16000,
+                        },
+                    },
+                },
+                {
+                    "name": "v",
+                    "task": {
+                        "command": "resize_rescale",
+                        "arguments": {"video": "variable:segment"},
+                    },
+                },
+            ],
+        }
+        expanded = copy.deepcopy(written)
+        del expanded["steps"][0]["task"]["arguments"]["audio"]
+        expanded["steps"][1]["task"]["arguments"]["video"] = STILL
+
+        asked = []
+        real = references.fed_variable
+
+        def spy(written_definition, source, path):
+            asked.append((source, tuple(path)))
+            return real(written_definition, source, path)
+
+        monkeypatch.setattr(references, "fed_variable", spy)
+        null = [
+            e
+            for e in task_signature_errors(expanded, written_definition=written)
+            if e["path"] == "steps[0].task.arguments.audio"
+        ]
+        media = video_extension_errors(expanded, None, written)
+
+        assert [e["variable"] for e in null] == ["audio"], null
+        assert [e["variable"] for e in media] == ["segment"], media
+        assert (0, ("task", "arguments", "audio")) in asked
+        assert (1, ("task", "arguments", "video")) in asked
+
+    def test_no_caller_keeps_its_own_copy(self):
+        for module in (introspection, video_extensions):
+            assert not [
+                name for name in vars(module) if name.endswith("fed_variable")
+            ], module.__name__
+
+    def test_a_for_each_member_or_a_bad_index_names_nothing(self):
+        written = _written({"video": "variable:segment"}, ["segment"])
+        path = ("task", "arguments", "video")
+        assert references.fed_variable(written, 0, path) == "segment"
+        assert references.fed_variable(written, None, path) is None
+        assert references.fed_variable(written, 1, path) is None
+        assert references.fed_variable(written, -1, path) is None
+        assert references.fed_variable(None, 0, path) is None

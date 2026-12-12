@@ -105,42 +105,6 @@ def _video_values(value, path):
             yield from _video_values(item, path + (index,))
 
 
-def _fed_variable(written, source, path):
-    """The declared variable the value at `path` in written step `source`
-    came through (`"video": "variable:segment"`), or None - None too when
-    the written step cannot be walked to it (a for_each member, whose
-    written form is its template).
-
-    The checks here walk the substituted definition, where a template's
-    `variable:segment` already reads as the caller's file, so advice to
-    edit the step is advice a template caller cannot take (#1896). Naming
-    the variable lets the message say what to pass instead, and the error
-    carries a `variable` key as a null-variable task argument does (#364).
-    """
-    if not isinstance(written, dict) or not isinstance(source, int):
-        return None
-    steps = written.get("steps")
-    declared = written.get("variables")
-    if not isinstance(steps, list) or not isinstance(declared, dict):
-        return None
-    if not 0 <= source < len(steps):
-        return None
-    value = steps[source]
-    for part in path + (None,):
-        name = references.ref_name(references.VARIABLE, value)
-        if name is not None:
-            return name if name in declared else None
-        if part is None:
-            return None
-        if isinstance(part, int) and isinstance(value, list) and part < len(value):
-            value = value[part]
-        elif isinstance(part, str) and isinstance(value, dict):
-            value = value.get(part)
-        else:
-            return None
-    return None
-
-
 def _video_fed_message(value, variable):
     """The refusal for a file a variable hands to a video argument."""
     ext = f".{value.rsplit('.', 1)[-1].lower()}"
@@ -163,7 +127,7 @@ def _error(source, path, where, problem, value, written, fed_message):
     """One {path, message} refusal, worded for the variable that fed it
     when there is one (with a `variable` key), and for the step otherwise."""
     entry = {"path": render_path(("steps", source) + path)}
-    variable = _fed_variable(written, source, path)
+    variable = references.fed_variable(written, source, path)
     if variable is None:
         entry["message"] = f"{problem}{where}"
     else:
@@ -182,7 +146,7 @@ def video_extension_errors(workflow_definition, source_indices=None, written=Non
     maps an expanded step back to the one the author wrote, and a path inside
     a `for_each` member names the member. `written`, the definition before
     substitution, names the variable a refused value was passed through
-    (`_fed_variable`).
+    (`references.fed_variable`).
     """
     errors = []
     for _, step, _, source, where in references.iter_steps(
