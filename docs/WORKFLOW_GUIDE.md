@@ -93,6 +93,12 @@ as `run_workflow`'s `arguments`:
 python -m dw.run my_workflow.json prompt="a cat" steps=50
 ```
 
+The command line sends every value as a string, which the server converts to the
+type of the variable's default. The one exception is `name=null`: exactly that word
+is sent as JSON `null` and clears the variable (`stop_after=null`,
+`lora_model_name=null`), so the four-letter string itself cannot be sent from the
+command line; pass it as `run_workflow`'s `arguments` or over the API.
+
 A variable name matches `^[a-zA-Z_][a-zA-Z0-9_-]*$`: a letter or underscore, then
 letters, digits, underscores or hyphens.
 
@@ -3170,7 +3176,8 @@ this server's observed cost, as a resume's is. The estimate quotes a probe for t
 segments it renders: k of N of the take's figure (segments k0+1..k of N for a probe
 that resumes k0 kept ones), and for a `match_audio` chain, whose N comes from the track,
 k - k0 times the per-segment figure; `stop_after` may be a digit string
-(`python -m dw.run ... stop_after=12`).
+(`python -m dw.run ... stop_after=12`), and `stop_after=null` there clears it for the
+resume.
 
 The chain runs inside one iteration of the step, so it composes with
 `previous_result` fan-out (three keyframes in, three chained videos out), and a

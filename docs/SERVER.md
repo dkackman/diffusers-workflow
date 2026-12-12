@@ -135,7 +135,9 @@ python -m dw.validate workflows/models/flux-dev.json
 ```
 
 `dw.run` takes `WORKFLOW [name=value ...] [--server URL] [--workspace NAME]
-[--token TOKEN]` - `--server` defaults to `DW_MCP_URL`, else
+[--token TOKEN]`. A value is sent as a string and converted by the server to the
+variable's type; `name=null` (exactly that word) is sent as JSON `null` and clears
+the variable. `--server` defaults to `DW_MCP_URL`, else
 `http://127.0.0.1:8765`; `--token` to `DW_API_TOKEN`. Where the output lands,
 which workspace's `prompts:`/`asset:` references resolve, and the output
 layout are all `dw.serve` flags (`--workspace`, `--output-dir`,
