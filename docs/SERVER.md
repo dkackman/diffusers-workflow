@@ -1008,7 +1008,9 @@ shared with a pipeline step is listed once, a reference or local-path argument
 gives none). Acknowledgements compare entries by `repo`. An entry takes one of
 four shapes:
 
-- **Repo** - `{repo, gb, gated, access_blocked}`, a whole repo.
+- **Repo** - `{repo, gb, gated, access_blocked}`, a whole repo. A step that
+  pins `from_pretrained_arguments.revision` adds `revision`: the entry is
+  checked in the cache, sized and prefetched at that revision, not at `main`.
 - **File** - `{repo, filename, revision, gb, gated, access_blocked}`, a task
   that fetches one file rather than a whole repo. `revision` is a
   40-character commit pin or `null` for `main`; `gb` is that one file's size,
@@ -1019,8 +1021,10 @@ four shapes:
   count); a whole-repo entry for the same repo subsumes it.
 - **Components** - `{repo, components, revision, gb, gated, access_blocked}`,
   a modular step's own `model_name` when its `load_components` loads some
-  components from another repo (`pretrained_model_name_or_path`, which is
-  listed whole). `components` are the subfolders left on `model_name` by its
+  components from another repo (`pretrained_model_name_or_path`: a repo
+  named for every component is listed whole, one named for a component is
+  that component's folder, as file entries at its `revision` - its own
+  `subfolder`, or the folder named as the component). `components` are the subfolders left on `model_name` by its
   `modular_model_index.json` with the overrides laid over it, `revision` the
   one `load_components` names for them (`null` for `main`), and `gb` only
   their files not cached. Nothing left to fetch gives no entry; an index that

@@ -69,11 +69,12 @@ def names_to_load(pipeline, arguments):
 
 def folder_source(repo, component, resolved):
     """The `(repo, subfolder, revision, variant, component)` of a component
-    `load_components` moves to `repo` with its own `subfolder` (`""` is the
-    repo root), from its `resolved` keywords (#1835), or None when it names
-    no subfolder or a part is not shaped to look up: they come from the
-    request, so neither may climb out of the repo's cache folder."""
-    subfolder = resolved.get("subfolder")
+    `load_components` moves to `repo`, from its `resolved` keywords (#1835):
+    its own `subfolder` (`""` is the repo root), or with none the folder
+    named as the component, where its spec puts it (#1899). None when a part
+    is not shaped to look up: they come from the request, so neither may
+    climb out of the repo's cache folder."""
+    subfolder = resolved.get("subfolder", str(component))
     revision = resolved.get("revision")
     variant = resolved.get("variant")
     if not isinstance(subfolder, str):

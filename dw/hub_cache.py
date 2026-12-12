@@ -114,15 +114,22 @@ def _repo_folder_name(repo_id, repo_type="model"):
     return f"{repo_type}s--{repo_id.replace('/', '--')}"
 
 
-def _snapshot_dir(repo_dir):
-    """The snapshot directory `refs/main` currently points at, or None -
-    a repo dir with no readable ref or no matching snapshot folder is
-    itself a sign the pull never finished."""
-    try:
-        with open(os.path.join(repo_dir, "refs", "main")) as f:
-            commit = f.read().strip()
-    except OSError:
-        return None
+def _snapshot_dir(repo_dir, revision=None):
+    """The snapshot directory `revision` names (`refs/main` when None): a
+    commit hash by its own folder, a branch through its ref. None with no
+    readable ref or no matching snapshot folder, itself a sign the pull
+    never finished, and for a revision that is neither."""
+    commit = revision or "main"
+    if not _COMMIT_HASH.match(commit):
+        if not _REF_NAME.match(commit):
+            return None
+        try:
+            with open(
+                validate_path(os.path.join(repo_dir, "refs", commit), repo_dir)
+            ) as f:
+                commit = f.read().strip()
+        except (OSError, SecurityError):
+            return None
     snapshot = os.path.join(repo_dir, "snapshots", commit)
     return snapshot if os.path.isdir(snapshot) else None
 
@@ -395,7 +402,7 @@ def _component_incomplete(folder, variant, class_name=None):
 
 
 def repo_download_incomplete(
-    repo_id, cache_dir=None, variant=None, skip=(), unchanged=None
+    repo_id, cache_dir=None, variant=None, skip=(), unchanged=None, revision=None
 ):
     """Whether repo_id, though listed by `scan_models`, is left over from an
     interrupted pull rather than fully fetched (#382): a cancelled
@@ -424,6 +431,9 @@ def repo_download_incomplete(
     rest and leaves its folder out, and the next load of it links the cached
     blobs. `unchanged`, when given, is asked whether the hub still serves
     those files (their repo-relative names) as cached.
+
+    `revision` checks that snapshot instead (a commit, or a branch through
+    its ref): a pinned load reads it alone, so no other snapshot stands in.
     """
     resolved = _resolved_cache_dir(cache_dir)
     try:
@@ -445,7 +455,7 @@ def repo_download_incomplete(
         except OSError:
             return True
 
-    snapshot = _snapshot_dir(repo_dir)
+    snapshot = _snapshot_dir(repo_dir, revision)
     if snapshot is None:
         return True
 
@@ -468,8 +478,10 @@ def repo_download_incomplete(
         if not _component_incomplete(folder, variant, class_name):
             continue
         # A folder that is there but short is a pull that stopped part way
-        if os.path.exists(folder) or not _held_elsewhere(
-            repo_dir, key, variant, class_name, unchanged
+        if (
+            os.path.exists(folder)
+            or revision
+            or not _held_elsewhere(repo_dir, key, variant, class_name, unchanged)
         ):
             return True
     return False
