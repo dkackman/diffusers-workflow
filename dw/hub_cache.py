@@ -648,13 +648,18 @@ def download_spec(spec):
 
 def _spec_key(spec):
     """What makes two downloads the same one: the repo, the revision (none
-    is main), and the subset or file. The selection is not part of it: a
-    snapshot and a diffusers pull of one repo are one download in flight."""
+    is main), the subset or file, and for a diffusers selection its variant
+    and skips, which choose other files (#1899); a snapshot's last part is
+    None, and it stands for every selection of the repo (`start`)."""
+    selection = None
+    if spec.get("selection") == "diffusers":
+        selection = (spec.get("variant"), tuple(spec.get("skip") or ()))
     return (
         spec["repo_id"],
         spec.get("revision") or "main",
         tuple(spec.get("components") or ()),
         spec.get("filename"),
+        selection,
     )
 
 
@@ -717,7 +722,9 @@ class DownloadManager:
         cancel_event = threading.Event()
         with self._lock:
             for entry in self._downloads.values():
-                if entry["_key"] == key and entry["status"] == "downloading":
+                # The same download, or the snapshot (every file) of its repo
+                same = entry["_key"] in (key, (*key[:4], None))
+                if same and entry["status"] == "downloading":
                     raise DownloadInFlight(
                         f"{_spec_label(spec)} is already downloading", _public(entry)
                     )
@@ -949,11 +956,6 @@ def _fetch_files(
 
 
 _COMMIT_HASH = re.compile(r"^[0-9a-f]{40}$")
-
-
-def _write_main_ref(repo_id, commit, cache_dir=None):
-    """Point repo_id's `refs/main` at `commit` (`_write_ref`)."""
-    _write_ref(repo_id, "main", commit, cache_dir)
 
 
 def _write_ref(repo_id, ref, commit, cache_dir=None):

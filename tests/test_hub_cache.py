@@ -819,7 +819,34 @@ class TestDownloadManagerSpecs:
         for download_id in ids:
             self.wait_done(manager, download_id)
 
-    def test_a_legacy_snapshot_and_a_diffusers_selection_collide(self):
+    def test_another_variant_or_skip_of_one_repo_is_its_own_download(self):
+        # #1899: a prefetch needing fp16 was answered with the plain pull in
+        # flight, and its files were never fetched
+        from dw.hub_cache import DownloadInFlight
+
+        manager, gate, fetched = _blocking_manager()
+        plain = {"repo_id": "acme/x", "selection": "diffusers"}
+        try:
+            ids = [
+                manager.start(plain)["id"],
+                manager.start({**plain, "variant": "fp16"})["id"],
+                manager.start({**plain, "skip": ["safety_checker"]})["id"],
+            ]
+            assert len(set(ids)) == 3
+            with pytest.raises(DownloadInFlight) as raised:
+                manager.start({**plain, "variant": "fp16"})
+            assert raised.value.download["id"] == ids[1]
+            # A snapshot is every file: the selection in flight is not it
+            ids.append(manager.start("acme/x")["id"])
+            assert len(set(ids)) == 4
+        finally:
+            gate.set()
+        for download_id in ids:
+            self.wait_done(manager, download_id)
+
+    @pytest.mark.parametrize("selected", [{}, {"variant": "fp16"}, {"skip": ["vae"]}])
+    def test_a_legacy_snapshot_and_a_diffusers_selection_collide(self, selected):
+        # The snapshot is every file, so it covers any selection of the repo
         import threading
 
         from dw.hub_cache import DownloadInFlight, DownloadManager
@@ -834,7 +861,9 @@ class TestDownloadManagerSpecs:
         try:
             first = manager.start("acme/x")
             with pytest.raises(DownloadInFlight) as raised:
-                manager.start({"repo_id": "acme/x", "selection": "diffusers"})
+                manager.start(
+                    {"repo_id": "acme/x", "selection": "diffusers", **selected}
+                )
             assert raised.value.download["id"] == first["id"]
         finally:
             gate.set()
