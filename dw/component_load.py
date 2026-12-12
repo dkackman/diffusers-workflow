@@ -301,10 +301,10 @@ def _retry_unreachable(pipeline, arguments, asked, handler):
             handler.oom.append(name)
         else:
             network = hub_outage.connection_error_line(handler.messages[name])
-            handler.errors[name] = (
-                f"{hub_outage.not_cached_message(repo, revision)} "
-                f"(the Hub error: {network.strip()})"
+            not_cached = hub_outage.not_cached_message(
+                repo, revision, retry.errors.get(name)
             )
+            handler.errors[name] = f"{not_cached} (the Hub error: {network.strip()})"
 
 
 def load_checked(pipeline, arguments):

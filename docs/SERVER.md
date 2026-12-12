@@ -822,8 +822,8 @@ for: an unpinned one is the cached `main`. The job carries a
 `hub_unreachable_cached` warning naming the `component`, `repo`, `revision`
 and the cached `commit` it loaded, so a run that used a possibly stale `main`
 says so. When the files are not all on disk the job fails with "the Hub was
-unreachable and `<repo>` at `<revision>` is not fully in the local cache" and
-the network error. A load that already set `local_files_only` is not retried
+unreachable and `<repo>` at `<revision>` is not fully in the local cache", what
+the cache-only retry itself failed with, and the network error. A load that already set `local_files_only` is not retried
 (`dw/hub_outage.py`).
 
 ### Step timing

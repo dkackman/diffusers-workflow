@@ -345,9 +345,23 @@ def test_an_unreachable_hub_and_an_uncached_model_says_so(model):
         hub_outage.from_pretrained_or_cached("vae", model, "org/repo", {})
     assert str(raised.value) == (
         "the Hub was unreachable and `org/repo` at `main` is not fully in the "
-        "local cache"
+        "local cache (the cache-only retry failed with: not in the cache)"
     )
     assert raised.value.__cause__ is model.online_error
+
+
+def test_a_cache_retry_that_fails_otherwise_says_what_it_failed_with(model):
+    # Not a missing file: the message must not leave it at "not fully cached"
+    model.online_error = _connect_error()
+    model.offline_error = OSError(
+        "Error while deserializing header: MetadataIncompleteBuffer\nsecond line"
+    )
+    with pytest.raises(hub_outage.NotCachedError) as raised:
+        hub_outage.from_pretrained_or_cached("vae", model, "org/repo", {})
+    assert str(raised.value).endswith(
+        "(the cache-only retry failed with: Error while deserializing header: "
+        "MetadataIncompleteBuffer second line)"
+    )
 
 
 @pytest.mark.parametrize(
@@ -459,6 +473,10 @@ def test_a_modular_load_not_in_the_cache_names_it_and_the_network_error(no_commi
     assert "`org/repo` at `v2` is not fully in the local cache" in message
     assert "httpx.ConnectError: [Errno 61] Connection refused" in message
     assert "NoneType" not in message
+    assert (
+        "the cache-only retry failed with: huggingface_hub.errors."
+        "LocalEntryNotFoundError: not in the cache" in message
+    )
 
 
 def test_a_modular_hub_answer_is_not_retried(no_commit):

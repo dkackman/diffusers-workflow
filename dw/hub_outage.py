@@ -11,8 +11,9 @@ workflow asked for (an unpinned `main` is the cached `main`).
 
 A retry that loads emits the job warning `hub_unreachable_cached`, naming the
 component, repo, revision asked for and the cached commit it loaded. A retry
-that finds the files missing fails with "the Hub was unreachable and `<repo>`
-at `<revision>` is not fully in the local cache", carrying the network error.
+that fails does so with "the Hub was unreachable and `<repo>` at `<revision>`
+is not fully in the local cache", carrying the network error and what the
+retry itself failed with (a missing file, usually; not always).
 
 The offline reads of the hub cache live here too: `_cached_file` and
 `resolve_commit` (the commit a revision names on disk), which the retry's
@@ -143,11 +144,23 @@ def is_connection_message(message):
     return connection_error_line(message) is not None
 
 
-def not_cached_message(repo, revision):
-    return (
+# How much of the cache-only retry's own error a message carries
+_RETRY_DETAIL_CHARS = 400
+
+
+def not_cached_message(repo, revision, retry_error=None):
+    """The failure of a cache-only retry, with what the retry itself failed
+    with: a file not on disk is the usual reason, never the only one."""
+    message = (
         f"the Hub was unreachable and `{repo}` at `{revision or 'main'}` is not "
         "fully in the local cache"
     )
+    detail = " ".join(str(retry_error or "").split())
+    if len(detail) > _RETRY_DETAIL_CHARS:
+        detail = detail[:_RETRY_DETAIL_CHARS] + "..."
+    if detail:
+        message += f" (the cache-only retry failed with: {detail})"
+    return message
 
 
 class NotCachedError(RuntimeError):
@@ -243,7 +256,9 @@ def from_pretrained_or_cached(component_name, component_type, model_name, argume
             # transformers' EnvironmentError: a file the load needs isn't
             # on disk. Anything else (an OOM, say) is its own failure
             logger.debug(f"Cache retry of {component_name} failed: {missing}")
-            raise NotCachedError(not_cached_message(model_name, revision)) from error
+            raise NotCachedError(
+                not_cached_message(model_name, revision, missing)
+            ) from error
         report_cached(
             component_name,
             model_name,
