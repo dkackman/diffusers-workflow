@@ -4310,6 +4310,8 @@ A video's `comment` is one readable line, not JSON: `<prompt> Negative prompt: <
 
 The metadata (the `dw` tag's value for a video) is JSON: the step name, the whole workflow and its seed, and the step's model name (a pipeline step) or `task_command` (a task step) with its arguments.
 
+The arguments are the ones the step ran with, except that a file is named the way a workflow names it, never by the server's path: an `asset:` or `output:` input reads `asset:a.mp4`, not the directory it resolved to. A path under the home directory, the workspace, an asset library or the output root that no reference resolves to keeps its file name only. The `workflow` block is the workflow as it was written, so a path written into it literally is embedded as written.
+
 **Example:** [embed-metadata.json](../workflows/templates/embed-metadata.json) — Generate with Flux and embed parameters in PNG.
 
 ## QR Code Generation
