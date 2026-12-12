@@ -207,3 +207,24 @@ def test_a_record_at_the_limit_is_written_whole_and_warns_nothing(monkeypatch):
 
     assert json.loads(tags["dw"]) == METADATA
     assert warnings == []
+
+
+def test_control_characters_do_not_cut_the_comment_short(tmp_path):
+    """A NUL in the prompt ended the comment tag at it (#1899)."""
+    metadata = {
+        **METADATA,
+        "arguments": {
+            "prompt": "a cat\x00 on\x07 a\x1b mat\x7f,\ttabbed\nand a second line",
+            "negative_prompt": "blur\x00ry",
+            "num_inference_steps": 8,
+        },
+    }
+
+    path = _save(tmp_path, metadata=metadata)
+
+    assert _tags(path)["comment"] == (
+        "a cat on a mat,\ttabbed\nand a second line Negative prompt: blurry "
+        "Steps: 8, Seed: 42, Model: some/model"
+    )
+    # the record itself is JSON, which escapes them: the prompt is intact
+    assert writers.read_embedded_metadata(path) == metadata

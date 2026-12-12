@@ -378,10 +378,17 @@ EMBEDDABLE_VIDEO_CONTENT_TYPES = ("video/mp4", "video/quicktime")
 MAX_VIDEO_METADATA_BYTES = 1024 * 1024
 
 
+# C0 controls and DEL, tab and newline excepted: a container tag is a C
+# string, so a NUL ends the comment at it, and the rest have no business
+# in a line a viewer shows (#1899)
+_COMMENT_CONTROLS = {c: None for c in (*range(32), 127) if c not in (9, 10)}
+
+
 def generation_summary(metadata):
     """One readable line for a viewer's comment field, not JSON:
     `<prompt> Negative prompt: <neg> Steps: N, Seed: S, Model: M`, each
-    part left out when the metadata lacks it. '' when it has none."""
+    part left out when the metadata lacks it. '' when it has none. Control
+    characters other than tab and newline are left out (_COMMENT_CONTROLS)."""
     arguments = metadata.get("arguments") or {}
     if not isinstance(arguments, dict):
         arguments = {}
@@ -403,7 +410,7 @@ def generation_summary(metadata):
     ]
     if settings:
         parts.append(", ".join(settings))
-    return " ".join(parts)
+    return " ".join(parts).translate(_COMMENT_CONTROLS)
 
 
 def _video_metadata_record(metadata):
