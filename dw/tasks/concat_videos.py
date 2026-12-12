@@ -213,6 +213,10 @@ def _joined_tracks(
                 len(frames) - start_frame,
                 start_sample if has_audio else None,
                 sample_rate,
+                # The input's own rate, not an override's: its audio is
+                # kept whole, so an inner shot sits where its frame fell in
+                # the input as it was written (#1899)
+                getattr(video, "fps", None) or fps,
                 hard_cut=not continuous_joins,
             )
         )
@@ -438,6 +442,7 @@ def _shot_records_for(
     frame_count,
     start_sample,
     sample_rate,
+    input_fps,
     hard_cut=True,
 ):
     """The shot records one input contributes to the joined picture."""
@@ -449,6 +454,7 @@ def _shot_records_for(
             start_sample,
             getattr(video, "sample_rate", None),
             sample_rate,
+            input_fps=input_fps,
         )
     else:
         video_shots = [shot_record(name, start_frame, frame_count, start_sample or 0)]

@@ -1,18 +1,17 @@
 """The server's own routes: what diffusers and the engine offer (pipelines,
 tasks, classes, the workflow schema, the guides), the model cache and its
-downloads, the diffusers updater, memory, health, how this server is
-reachable, and the preferences store (below).
+downloads, the diffusers updater, memory, health and how this server is
+reachable. The preferences store's routes are `preferences.py`, beside this.
 
 State comes from `request.app.state`, never a closure: `downloads` and
 `updater` are per app, so two apps in one process keep their own.
 """
 
-import json
 import logging
 from contextlib import contextmanager
-from typing import Any, Optional
+from typing import Literal, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel, Field
@@ -34,10 +33,11 @@ from ..api_models import (
     ModelDeleted,
     ModelDownload,
     ModelDownloads,
+    PrefetchResult,
     ServerInfo,
 )
-from ... import disk_caches, model_use, preferences
-from ...hub_cache import delete_model, scan_models
+from ... import disk_caches, model_use
+from ...hub_cache import DownloadInFlight, delete_model, scan_models
 from ...introspection import (
     describe_class,
     describe_pipeline,
@@ -47,27 +47,17 @@ from ...introspection import (
     list_tasks,
 )
 from ...log_setup import log_storage_stats
-from ...preference_usage import preference_users
 from ...schema import SchemaSectionError, load_schema, schema_section
+from ...schema import format_validation_errors
 from ...security import InvalidInputError, validate_commit_hash
 from ... import __version__
 from ...trust import workflows_are_trusted
-from ...workflow import workflow_from_definition
 from ...workspace import Workspace
 from .. import guides
 from .. import updater as updater_module
-from ..api_models_library import (
-    DefaultTierSet,
-    DefaultTierWrite,
-    PreferenceCheck,
-    PreferenceCheckRequest,
-    PreferenceReset,
-    PreferenceSet,
-    PreferencesRead,
-)
-from ..changes import MODELS, NO_CHANGE, WORKFLOWS, ChangeRoute, writes
-from ..deps import internal_error, selected_workspace, sources_for
-from ..preconditions import check_if_match, content_etag_of
+from ..changes import MODELS, NO_CHANGE, ChangeRoute, writes
+from ..admission import ValidatorFailure, WorkflowRequest, admit_request
+from ..deps import selected_workspace
 from ..guides import GuideError
 from ..jobs import JobsActive, WorkerBusy
 from ..netinfo import local_addresses
@@ -213,6 +203,18 @@ def get_models():
     return cache
 
 
+def _refuse_during_update(state):
+    """409 for a download while pip replaces diffusers or dw, or dw waits to
+    restart: the other half of the update routes' own refusal (#1899)."""
+    refusal = state.dw_updater.submission_refusal()
+    if refusal or state.updater.status()["status"] == "running":
+        raise HTTPException(
+            status_code=409,
+            detail="A dw or diffusers update is running, or dw is waiting to "
+            "restart - start the download once it is done",
+        )
+
+
 class DownloadRequest(BaseModel):
     repo_id: str = Field(description="Hub repo to download, e.g. org/model")
 
@@ -227,10 +229,119 @@ class DownloadRequest(BaseModel):
 def start_download(request: Request, body: DownloadRequest):
     """Start a background snapshot download into the hub cache."""
     state = request.app.state
+    _refuse_during_update(state)
     try:
         return state.downloads.start(body.repo_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+class PrefetchRequest(WorkflowRequest):
+    """A workflow and its arguments, as /api/validate takes them, plus the
+    preference tier its untiered `preference:` steps resolve at."""
+
+    tier: Optional[Literal["draft", "standard", "best"]] = Field(
+        default=None,
+        description="The tier a `preference:` step that names none resolves "
+        "at; the server's default tier when omitted.",
+    )
+
+
+# Why a plan entry is not started (the prefetch's `skipped[].reason`)
+PREFETCH_URL = "fetched on first run"
+PREFETCH_GATED = "gated, no access"
+PREFETCH_NOT_FOUND = "not_found"
+
+
+def prefetch_spec(entry):
+    """The download spec for one `downloads_required` entry - the file, the
+    subfolders or the whole repo the plan sized, at its revision - or None
+    for an entry the prefetch does not start (`prefetch_skip`)."""
+    spec = {"repo_id": entry["repo"], "revision": entry.get("revision")}
+    if entry.get("filename"):
+        spec["filename"] = entry["filename"]
+    elif entry.get("components"):
+        spec["components"] = entry["components"]
+    else:
+        # The diffusers selection, with the plan's variant and skips: the
+        # files the entry's `gb` counts, not the whole repo
+        spec["selection"] = "diffusers"
+        spec["variant"] = entry.get("variant")
+        spec["skip"] = entry.get("skip")
+    return spec
+
+
+def prefetch_skip(entry):
+    """Why the prefetch leaves `entry` alone, as a `skipped` row, or None
+    when it starts it."""
+    if not entry.get("repo"):
+        return {"entry": entry, "reason": PREFETCH_URL}
+    if entry.get("not_found"):
+        return {"entry": entry, "reason": PREFETCH_NOT_FOUND}
+    if entry.get("access_blocked"):
+        return {
+            "entry": entry,
+            "reason": PREFETCH_GATED,
+            "license_url": f"https://huggingface.co/{entry['repo']}",
+        }
+    return None
+
+
+@router.post(
+    "/api/models/prefetch",
+    status_code=202,
+    response_model=PrefetchResult,
+    response_model_exclude_unset=True,
+)
+@writes(MODELS)
+def prefetch_models(
+    http_request: Request,
+    body: PrefetchRequest,
+    ws: Workspace = Depends(selected_workspace),
+):
+    """Start downloading what a run of this workflow would fetch (#1781).
+    Validates it as /api/validate does, sizes included; an invalid
+    workflow is a 400 and starts nothing. Otherwise each hub entry of the
+    plan's `downloads_required` starts one download - the file, the
+    subfolders or the diffusers selection of the repo, at its revision -
+    and `skipped` names the rest: a URL (fetched on first run), a gated
+    repo this token cannot read (with its license page), a repo the hub
+    does not have. An entry already downloading is reported as that
+    download. Nothing missing is `started: []`."""
+    state = http_request.app.state
+    _refuse_during_update(state)
+    try:
+        admission = admit_request(
+            state, body, ws.name, sizes=True, default_tier=body.tier
+        ).admission
+    except ValidatorFailure:
+        raise HTTPException(
+            status_code=400,
+            detail="The workflow could not be validated - the server log has the detail",
+        )
+    if not admission.ok:
+        raise HTTPException(
+            status_code=400, detail=format_validation_errors(admission.errors)
+        )
+    if admission.plan is None:
+        # Best effort upstream; without a plan there is no list to start
+        raise HTTPException(
+            status_code=400,
+            detail="No download plan could be built - the server log has the detail",
+        )
+    started, skipped = [], []
+    for entry in admission.plan.get("downloads_required") or []:
+        skip = prefetch_skip(entry)
+        if skip is not None:
+            skipped.append(skip)
+            continue
+        try:
+            started.append(state.downloads.start(prefetch_spec(entry)))
+        except DownloadInFlight as e:
+            started.append(e.download)
+        except ValueError as e:
+            skipped.append({"entry": entry, "reason": str(e)})
+    return {"started": started, "skipped": skipped}
 
 
 @router.get(
@@ -729,318 +840,3 @@ def _storage(state):
         logger.debug("Could not read log storage", exc_info=True)
         logs = None
     return {"job_history": job_history, "logs": logs}
-
-
-# --- The preferences store over HTTP: GET, PUT and DELETE /api/preferences.
-#
-# The store is `dw/preferences.py`'s: the shipped ladders, with this server's
-# overlay (the settings directory's preferences.json) replacing whole keys.
-# These routes are the overlay's only writer. A PUT is refused with 422 when
-# its ladder is the wrong shape, names a workflow the catalog does not hold,
-# or gives a target arguments its workflow refuses; whether a target fits
-# this host is not a refusal here - that is validate's, which names every skip.
-# `If-Match` is opt-in, as on the note routes, and a stale one is a 412.
-#
-# Resolutions answered here use the host's device and smallest card, without
-# the gated-access and download probe admission adds, so a read makes no Hub
-# calls. The exception is the full read (`resolve=true&full=true`, the
-# Preferences page's): it resolves as admission does, probe included - a
-# probe that fails is logged and skips nothing - and adds which catalog
-# workflows use each key and the key's shipped contract. PUT and DELETE
-# answer as the plain resolve does. A job already queued keeps the target
-# admission pinned into it.
-
-# A stale If-Match: 412 Precondition Failed (the note routes predate this and
-# answer 409)
-STALE = 412
-
-# The inline workflow targets are opened from: no steps of its own, only a
-# place in the workspace for resolve_sub_workflow_reference to search from
-_OPENER = {
-    "id": "preferences",
-    "steps": [
-        {
-            "name": "noop",
-            "pipeline": {"configuration": {}},
-        }
-    ],
-}
-
-
-def _key_bytes(store, key):
-    ladders = store.get("preferences") or {}
-    if key not in ladders:
-        return b"null"
-    return json.dumps(
-        {"source": store["sources"].get(key), "ladder": ladders[key]},
-        sort_keys=True,
-    ).encode("utf-8")
-
-
-def _key_etag(store, key):
-    return content_etag_of(_key_bytes(store, key))
-
-
-def _tier_etag(store):
-    return content_etag_of(store["default_tier"].encode("utf-8"))
-
-
-def _host(request):
-    host = preferences.default_host()
-    manager = getattr(request.app.state, "job_manager", None)
-    smallest = getattr(manager, "smallest_card_gb", None)
-    if callable(smallest):
-        try:
-            card = smallest()
-        except Exception:  # noqa: BLE001 - the host's own figure stands
-            card = None
-        if card:
-            host.smallest_card_gb = card
-    return host
-
-
-def _full_host(request):
-    """`_host`, with the gated-access and download probe admission adds
-    (dw/server/admission.py)."""
-    host = _host(request)
-    host.gate_check = preferences.downloads_gate_check()
-    return host
-
-
-def _opener(ws: Workspace):
-    """`open_target(name)` the way a workflow in `ws` opens a preference
-    target, opening each name once."""
-    workflow = workflow_from_definition(
-        json.loads(json.dumps(_OPENER)), ws.outputs, None, ws.workflows
-    )
-    return workflow._open_preference_target
-
-
-def _entry(request, ws, store, key, resolve, full=None):
-    """One key's answer. `full`, the full read's per-request facts
-    ({"host", "used_by"}), resolves on its host and adds `used_by` and the
-    shipped `contract`."""
-    entry = {
-        "source": store["sources"][key],
-        "etag": _key_etag(store, key),
-        "ladder": store["preferences"][key],
-    }
-    if resolve:
-        host = full["host"] if full else _host(request)
-        entry["resolutions"] = preferences.resolutions(key, store, host, _opener(ws))
-    if resolve and full:
-        entry["used_by"] = full["used_by"].get(key, [])
-        contract = (store.get("contracts") or {}).get(key)
-        if isinstance(contract, dict):
-            entry["contract"] = {
-                "required": list(contract.get("required") or []),
-                "optional": list(contract.get("optional") or []),
-            }
-    return entry
-
-
-def _unknown(store, key):
-    known = ", ".join(sorted(store.get("preferences") or {})) or "<none>"
-    return HTTPException(
-        status_code=404,
-        detail=f"Unknown preference '{key}'; known keys: {known}",
-    )
-
-
-def _key_expectation(request, key):
-    if request.headers.get("if-match") is None:
-        return None
-    label = f"Preference '{key}'"
-    return lambda store: check_if_match(
-        request, _key_bytes(store, key), label, status_code=STALE
-    )
-
-
-def _checked_key(key):
-    try:
-        return preferences.check_key(key)
-    except preferences.PreferenceError as e:
-        raise HTTPException(status_code=422, detail=str(e))
-
-
-@router.get(
-    "/api/preferences",
-    response_model=PreferencesRead,
-    response_model_exclude_unset=True,
-)
-def get_preferences(
-    request: Request,
-    response: Response,
-    key: Optional[str] = Query(None, description="One key only"),
-    resolve: bool = Query(
-        False, description="Add this host's pick per tier to each key"
-    ),
-    full: bool = Query(
-        False,
-        description="With resolve: resolve as admission does (gated access, "
-        "download notes) and add used_by and contract",
-    ),
-    ws: Workspace = Depends(selected_workspace),
-):
-    """The merged ladders - shipped, with this server's overlay replacing
-    whole keys - each with its `source` and etag, and `default_tier`."""
-    store = preferences.load_preferences()
-    if key is not None:
-        _checked_key(key)
-        if key not in store["preferences"]:
-            raise _unknown(store, key)
-        response.headers["ETag"] = _key_etag(store, key)
-    keys = [key] if key is not None else sorted(store["preferences"])
-    facts = None
-    if resolve and full:
-        # Once per request, not per key
-        facts = {
-            "host": _full_host(request),
-            "used_by": preference_users(sources_for(request.app.state, ws)),
-        }
-    return {
-        "default_tier": store["default_tier"],
-        "etag": _tier_etag(store),
-        "preferences": {k: _entry(request, ws, store, k, resolve, facts) for k in keys},
-    }
-
-
-@router.post(
-    "/api/preferences/{key}/check",
-    response_model=PreferenceCheck,
-    response_model_exclude_unset=True,
-)
-@NO_CHANGE("a dry run of an unsaved ladder; writes nothing")
-def check_preference(
-    request: Request,
-    key: str,
-    body: PreferenceCheckRequest = Body(),
-    ws: Workspace = Depends(selected_workspace),
-):
-    """What saving `ladder` under `key` would give, without saving it: this
-    host's pick per tier, the targets after it, each target a PUT would
-    refuse and each argument of the key's shipped contract a target does not
-    take. A key not in the store is allowed; a ladder of the wrong shape is
-    a 422. `full=false` makes no Hub calls - a target in `known_blocked` is
-    skipped as gated - and `full=true` probes as admission does."""
-    _checked_key(key)
-    if body.full:
-        host = _full_host(request)
-    else:
-        host = _host(request)
-        host.gate_check = preferences.skip_known_blocked(
-            preferences.downloads_gate_check(lookup_sizes=False),
-            body.known_blocked,
-        )
-    store = preferences.load_preferences()
-    contract = (store.get("contracts") or {}).get(key)
-    try:
-        tiers = preferences.check_draft(
-            key,
-            body.ladder,
-            store,
-            host,
-            _opener(ws),
-            contract if isinstance(contract, dict) else None,
-        )
-    except preferences.PreferenceError as e:
-        raise HTTPException(status_code=422, detail=str(e))
-    return {"tiers": tiers}
-
-
-@router.put(
-    "/api/preferences/{key}",
-    response_model=PreferenceSet,
-    response_model_exclude_unset=True,
-)
-@writes(WORKFLOWS, shared=True)
-def put_preference(
-    request: Request,
-    key: str,
-    ladder: dict[str, Any] = Body(
-        description="Tier -> an ordered list of targets: a workflow name, or "
-        "{workflow, arguments?, devices?}"
-    ),
-    ws: Workspace = Depends(selected_workspace),
-):
-    """Replace a key's ladder in this server's overlay (a new key adds one).
-
-    Refused with 422 when the ladder is the wrong shape, names a workflow
-    not in the catalog, or gives a target arguments it refuses; with 412
-    when `If-Match` no longer names the key as it stands. The answer carries
-    this host's pick per tier, so a ladder nothing on this host fits shows
-    validate's refusal now."""
-    _checked_key(key)
-    try:
-        preferences.check_ladder(key, ladder, _opener(ws))
-    except preferences.PreferenceError as e:
-        raise HTTPException(status_code=422, detail=str(e))
-    expect = _key_expectation(request, key)
-
-    def change(merged, document):
-        if expect:
-            expect(merged)
-        document["preferences"][key] = ladder
-
-    try:
-        store = preferences.update_overlay(change)
-    except OSError:
-        raise internal_error(f"Could not write preference '{key}'")
-    return {"key": key, **_entry(request, ws, store, key, True)}
-
-
-@router.delete(
-    "/api/preferences/{key}",
-    response_model=PreferenceReset,
-    response_model_exclude_unset=True,
-)
-@writes(WORKFLOWS, shared=True)
-def delete_preference(
-    request: Request,
-    key: str,
-    ws: Workspace = Depends(selected_workspace),
-):
-    """Reset a key to what ships: drop this server's ladder for it. A key
-    only the server had is gone after; one it never overrode is unchanged."""
-    _checked_key(key)
-    expect = _key_expectation(request, key)
-
-    def change(merged, document):
-        if key not in merged["preferences"]:
-            raise _unknown(merged, key)
-        if expect:
-            expect(merged)
-        document["preferences"].pop(key, None)
-
-    try:
-        store = preferences.update_overlay(change)
-    except OSError:
-        raise internal_error(f"Could not reset preference '{key}'")
-    if key not in store["preferences"]:
-        return {"key": key, "removed": True}
-    return {"key": key, "removed": False, **_entry(request, ws, store, key, True)}
-
-
-@router.put("/api/preferences", response_model=DefaultTierSet)
-@writes(WORKFLOWS, shared=True)
-def put_default_tier(request: Request, body: DefaultTierWrite = Body()):
-    """Set the tier a `preference:` reference without `tier` resolves at.
-    `If-Match` names the etag GET /api/preferences answers beside it."""
-    tier = body.default_tier
-    expecting = request.headers.get("if-match") is not None
-
-    def change(merged, document):
-        if expecting:
-            check_if_match(
-                request,
-                merged["default_tier"].encode("utf-8"),
-                "The default tier",
-                status_code=STALE,
-            )
-        document["default_tier"] = tier
-
-    try:
-        store = preferences.update_overlay(change)
-    except OSError:
-        raise internal_error("Could not write the default tier")
-    return {"default_tier": store["default_tier"], "etag": _tier_etag(store)}

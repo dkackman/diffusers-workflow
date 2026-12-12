@@ -29,6 +29,7 @@ fully static shape is checked; tasks take a video per frame and are left alone.
 
 from . import references
 from .argument_media import is_media_reference
+from .locations import TASK_STILL_ARGUMENTS
 from .for_each import cross_entry_key, render_path
 from .security import ALLOWED_IMAGE_EXTENSIONS, ALLOWED_VIDEO_EXTENSIONS
 
@@ -104,7 +105,38 @@ def _video_values(value, path):
             yield from _video_values(item, path + (index,))
 
 
-def video_extension_errors(workflow_definition, source_indices=None):
+def _video_fed_message(value, variable):
+    """The refusal for a file a variable hands to a video argument."""
+    ext = f".{value.rsplit('.', 1)[-1].lower()}"
+    what = "a still image" if ext in ALLOWED_IMAGE_EXTENSIONS else "not a video file"
+    return (
+        f"'{value}' was passed to variable '{variable}', which feeds a video "
+        f"argument, and it is {what} - pass a video to '{variable}'"
+    )
+
+
+def _image_fed_message(value, variable):
+    """The refusal for a video file a variable hands to an image argument."""
+    return (
+        f"'{value}' was passed to variable '{variable}', which feeds an image "
+        f"argument, and it is a video - pass a still image to '{variable}'"
+    )
+
+
+def _error(source, path, where, problem, value, written, fed_message):
+    """One {path, message} refusal, worded for the variable that fed it
+    when there is one (with a `variable` key), and for the step otherwise."""
+    entry = {"path": render_path(("steps", source) + path)}
+    variable = references.fed_variable(written, source, path)
+    if variable is None:
+        entry["message"] = f"{problem}{where}"
+    else:
+        entry["message"] = f"{fed_message(value, variable)}{where}"
+        entry["variable"] = variable
+    return entry
+
+
+def video_extension_errors(workflow_definition, source_indices=None, written=None):
     """Every video argument whose extension `fetch_video` will refuse, for
     every case that extension is knowable before the run, as
     [{path, message}].
@@ -112,7 +144,9 @@ def video_extension_errors(workflow_definition, source_indices=None):
     Walks the substituted, expanded definition, the same convention
     `reference_name_errors` and `task_argument_errors` follow: `source_indices`
     maps an expanded step back to the one the author wrote, and a path inside
-    a `for_each` member names the member.
+    a `for_each` member names the member. `written`, the definition before
+    substitution, names the variable a refused value was passed through
+    (`references.fed_variable`).
     """
     errors = []
     for _, step, _, source, where in references.iter_steps(
@@ -123,15 +157,83 @@ def video_extension_errors(workflow_definition, source_indices=None):
             if problem is None:
                 continue
             errors.append(
-                {
-                    "path": render_path(("steps", source) + path),
-                    "message": f"{problem}{where}",
-                }
+                _error(source, path, where, problem, value, written, _video_fed_message)
             )
     return errors
 
 
 IMAGE_KEYS = ("image", "last_image")
+
+
+def _is_image_key(key, stills=()):
+    return isinstance(key, str) and (
+        key == "image" or key.endswith("_image") or key in stills
+    )
+
+
+def _video_in_image_problem(value):
+    """Why this string cannot go to an image argument because it names a
+    video file, or None - also None whenever its extension is not knowable."""
+    if not isinstance(value, str) or value.startswith(("http://", "https://")):
+        return None
+    if references.is_ref(references.UNRESOLVED, value) or references.is_ref(
+        (references.CONSTANT, references.PROMPT), value
+    ):
+        return None
+    parts = value.rsplit(".", 1)
+    if len(parts) != 2 or not parts[1] or "/" in parts[1]:
+        return None
+    if f".{parts[1].lower()}" not in ALLOWED_VIDEO_EXTENSIONS:
+        return None
+    return (
+        f"'{value}' is a video, and an image argument loads still images - "
+        f"take a still from it with get_first_frame or get_last_frame "
+        f"(save: false) and reference that"
+    )
+
+
+def _image_values(value, path, stills=()):
+    if isinstance(value, dict):
+        if is_media_reference(value):
+            return
+        for key, item in value.items():
+            if _is_image_key(key, stills):
+                yield from _image_key_values(item, path + (key,))
+            else:
+                yield from _image_values(item, path + (key,), stills)
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _image_values(item, path + (index,), stills)
+
+
+def _image_key_values(value, path):
+    if isinstance(value, str):
+        yield path, value
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _image_key_values(item, path + (index,))
+
+
+def image_extension_errors(workflow_definition, source_indices=None, written=None):
+    """The reverse of `video_extension_errors`: every `image` / `*_image`
+    argument, and a task's declared `still_arguments` (#1893), given a literal path or `asset:`/`output:` name with a video
+    extension, which `fetch_image` refuses at run time, as [{path, message}].
+    `written` names a variable that fed it, as there."""
+    errors = []
+    for _, step, _, source, where in references.iter_steps(
+        workflow_definition.get("steps"), source_indices
+    ):
+        task = step.get("task") if isinstance(step, dict) else None
+        command = task.get("command") if isinstance(task, dict) else None
+        stills = TASK_STILL_ARGUMENTS.get(command, ()) if command else ()
+        for path, value in _image_values(step, (), stills):
+            problem = _video_in_image_problem(value)
+            if problem is None:
+                continue
+            errors.append(
+                _error(source, path, where, problem, value, written, _image_fed_message)
+            )
+    return errors
 
 
 def video_into_image_errors(workflow_definition, source_indices=None):
@@ -185,4 +287,20 @@ def video_into_image_errors(workflow_definition, source_indices=None):
     return errors
 
 
-__all__ = ["video_extension_errors", "video_into_image_errors"]
+def media_extension_errors(workflow_definition, source_indices=None, written=None):
+    """The three checks of this module as the one list `validation_errors`
+    reports under `video_extensions`: a still in a video argument, a video
+    step fed to an image argument, then a video in an image argument."""
+    return (
+        video_extension_errors(workflow_definition, source_indices, written)
+        + video_into_image_errors(workflow_definition, source_indices)
+        + image_extension_errors(workflow_definition, source_indices, written)
+    )
+
+
+__all__ = [
+    "media_extension_errors",
+    "video_extension_errors",
+    "video_into_image_errors",
+    "image_extension_errors",
+]

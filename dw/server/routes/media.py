@@ -94,17 +94,19 @@ def gallery_metadata(
     envelope: bool = False,
     interval_seconds: float = 1.0,
     include_workflow: bool = True,
+    probe: bool = True,
     ws: Workspace = Depends(selected_workspace),
 ):
     """Generation metadata embedded in a saved image ('workflow' inside
     it is the full definition the editor can reopen), plus the job that
     produced the file when history remembers one, plus - for audio and
     video - what the file itself holds: duration, format and level,
-    which is how an agent that cannot listen checks a track. Only an
-    image embeds 'metadata' this way - it is always null for audio and
-    video, since neither format has a slot this writer uses; recover
-    the recipe from 'job' (GET /api/jobs/{id}/workflow) when one is
-    known, or from nothing when it isn't (a kept asset has no job).
+    which is how an agent that cannot listen checks a track. 'metadata'
+    is embedded only in a file whose step's result set `embed_metadata` -
+    an image (PNG chunk or EXIF) or an .mp4/.mov (its 'dw' container tag,
+    #1879); audio never carries it. When it is null, recover the recipe
+    from 'job' (GET /api/jobs/{id}/workflow) when one is known, or from
+    nothing when it isn't (a kept asset with no recorded job).
 
     `envelope=true` adds the soundtrack's level second by second, which
     is what says *where* in a track something is - whether a shot is
@@ -121,7 +123,10 @@ def gallery_metadata(
     trimmed to the container duration), with the `sample_format` and
     `frames` hashed: proof two tracks are sample-identical, comparable
     only when `sample_format`, `frames`, `sample_rate` and `channels`
-    all agree (#1139). Only this route computes it.
+    all agree (#1139). Only this route computes it. `probe=false` skips
+    all of that for an audio or video file - nothing is decoded or
+    hashed, and `media` is null - for a caller that wants only the
+    embedded `metadata`, the job and the run's inputs (#1899).
 
     An image's `media` is its measured `{kind, width, height, mode}`,
     read from the file header (#922) - not the width/height arguments
@@ -163,7 +168,9 @@ def gallery_metadata(
     extension = os.path.splitext(path)[1].lower()
     kind = MEDIA_KINDS.get(extension)
     try:
-        if kind in ("audio", "video"):
+        if kind in ("audio", "video") and not probe:
+            media = None
+        elif kind in ("audio", "video"):
             media = probe_media(
                 path,
                 envelope=envelope,

@@ -174,6 +174,28 @@ class TestRunEntryPoint:
         assert len(executes) == 1
         assert executes[0]["arguments"] == {"prompt": "a cat"}
 
+    def test_a_bare_null_clears_a_variable(self, server):
+        """#1899: `name=null` is JSON null, not the string - the only way the
+        CLI can clear a variable (`stop_after=null`, `lora_model_name=null`)."""
+        with server(success_script) as local:
+            client = _bridge(local.app)
+            code = run_module.main(["Basic", "prompt=null"], client=client)
+            assert code == 0
+            manager = local.app.state.job_manager
+            executes = [
+                c for c in manager.worker_manager.commands if c["type"] == "execute"
+            ]
+        assert executes[0]["arguments"] == {"prompt": None}
+
+    @pytest.mark.parametrize("value", ["Null", "NULL", "none", "nullable", '"null"'])
+    def test_only_the_exact_word_null_is_null(self, value):
+        parsed = run_module._parse_variables([f"prompt={value}", "seed=null"])
+        assert parsed == {"prompt": value, "seed": None}
+
+    def test_the_help_says_what_null_means(self):
+        help_text = " ".join(run_module._build_parser().format_help().split())
+        assert "name=null" in help_text
+
     def test_a_bad_pair_is_refused_before_any_request(self, capsys):
         calls = []
 

@@ -25,6 +25,7 @@ import dataclasses
 import logging
 
 import torch
+from diffusers.models.modeling_utils import get_parameter_dtype
 from diffusers.modular_pipelines.minimax_h3.before_denoise import (
     MiniMaxH3PrepareLayoutStep,
     MiniMaxH3SetTimestepsStep,
@@ -49,6 +50,7 @@ from diffusers.modular_pipelines.modular_pipeline import (
 from diffusers.modular_pipelines.modular_pipeline_utils import InputParam, OutputParam
 from diffusers.utils.torch_utils import randn_tensor
 
+from .placement import held_on_device
 from .h3_rules import (
     HELD_AUDIO_OUTPUT,
     HELD_AUDIO_RATE_OUTPUT,
@@ -627,6 +629,58 @@ def streamed_decode(vae, z, finish, piece_clips=DECODE_PIECE_CLIPS):
         start += piece
 
 
+def _channel_stat(values, device):
+    """A per-channel statistic (the VAE's latent or the pipeline's pixel mean
+    or std) shaped to broadcast over (B, C, T, H, W)."""
+    return torch.tensor(values, device=device).view(1, -1, 1, 1, 1)
+
+
+def denormalized_latents(components, latents):
+    """The denoiser's normalized video latents as the VAE decodes them, as
+    the stock video decode step scales them."""
+    config = components.vae.config
+    device = components._execution_device
+    return latents * _channel_stat(config.latents_std, device) + _channel_stat(
+        config.latents_mean, device
+    )
+
+
+def decoded_pixels(components, video):
+    """The VAE's decoded video in 0..1, as the stock video decode step scales
+    and clamps it before the post-processing."""
+    device = components._execution_device
+    return (
+        video.float() * _channel_stat(components.pixel_std, device)
+        + _channel_stat(components.pixel_mean, device)
+    ).clamp(0, 1)
+
+
+def decode_first_frame(components, latents):
+    """One latent frame, (1, C, 1, h, w) as the denoiser holds it, as the
+    take's first frame: an (H, W, 3) RGB uint8 picture.
+
+    The public `vae.decode` chunks by clips and has no chunk for a lone
+    latent frame (with `token_drop` it decodes none), so this decodes it as
+    one clip with the VAE's clip decoder and keeps the frame past the causal
+    padding, running the offload hook `decode` would. The decoder is causal
+    in time, so this is the stock decode's frame 0 of any clip that begins
+    with this latent, to float rounding: tests/test_h3_latent_encode.py pins
+    it against `MiniMaxH3VideoDecodeStep`."""
+    vae = components.vae
+    latents = denormalized_latents(components, latents.to(components._execution_device))
+    hook = getattr(vae, "_hf_hook", None)
+    if hook is not None and hasattr(hook, "pre_forward"):
+        hook.pre_forward(vae)
+    # `_decode_clip` is not an entry point on-demand placement wraps, so an
+    # on-demand VAE would still rest in system memory here (#1785's first
+    # real take: "Input type CUDA and weight type CPU")
+    with held_on_device(vae):
+        clip = vae._decode_clip(latents.to(get_parameter_dtype(vae.post_quant_conv)))
+    video = clip[:, :, vae.frame_pre_padding : vae.frame_pre_padding + 1]
+    picture = decoded_pixels(components, video)[0, :, 0].permute(1, 2, 0)
+    return (picture * 255).round().to(torch.uint8).cpu().numpy()
+
+
 class DwH3StreamedVideoDecodeStep(MiniMaxH3VideoDecodeStep):
     """H3's video decode, a piece of the take at a time (`streamed_decode`).
 
@@ -651,28 +705,13 @@ class DwH3StreamedVideoDecodeStep(MiniMaxH3VideoDecodeStep):
         output_type = block_state.output_type
         if output_type not in ("pil", "np"):
             return super().__call__(components, state)
-        device = components._execution_device
-        config = components.vae.config
-        latents_mean = torch.tensor(config.latents_mean, device=device).view(
-            1, -1, 1, 1, 1
-        )
-        latents_std = torch.tensor(config.latents_std, device=device).view(
-            1, -1, 1, 1, 1
-        )
-        latents = block_state.latents * latents_std + latents_mean
-        pixel_mean = torch.tensor(components.pixel_mean, device=device).view(
-            1, -1, 1, 1, 1
-        )
-        pixel_std = torch.tensor(components.pixel_std, device=device).view(
-            1, -1, 1, 1, 1
-        )
+        latents = denormalized_latents(components, block_state.latents)
         pieces = []
 
         def finish(video):
-            video = (video.float() * pixel_std + pixel_mean).clamp(0, 1)
             pieces.append(
                 components.video_processor.postprocess_video(
-                    video, output_type=output_type
+                    decoded_pixels(components, video), output_type=output_type
                 )
             )
 

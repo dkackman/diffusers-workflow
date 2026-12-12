@@ -8,12 +8,12 @@
         "num_inference_steps": 15,
         "guidance_scale": 2.0,
         "strength": 0.75,
-        "width": 96,
-        "height": 96,
+        "width": 1024,
+        "height": 1024,
         "seed": null
     },
     "id": "FluxImg2Img",
-    "description": "Image-to-image with FLUX.1 dev - restyles an input image toward the prompt.",
+    "description": "Image-to-image with FLUX.1 dev - restyles an input image toward the prompt. The input is resized to 'width' x 'height' (1024 x 1024, the pipeline's own default).",
     "seed": "variable:seed",
     "steps": [
         {
@@ -45,6 +45,8 @@
                     "num_images_per_prompt": "variable:num_images_per_prompt",
                     "guidance_scale": "variable:guidance_scale",
                     "strength": "variable:strength",
+                    "width": "variable:width",
+                    "height": "variable:height",
                     "num_inference_steps": "variable:num_inference_steps",
                     "max_sequence_length": 512
                 }

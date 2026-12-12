@@ -699,14 +699,19 @@ def test_no_stale_entry_in_the_allowlist():
 # composing templates hand their child's run-affecting values down as parent
 # variables (image_workflow, video_width, video_height, num_frames, ...), and
 # the compact listing carries every variable name.
-COMPACT_BUDGET = 16_055
+# Then to 16_295 (measured 16_272, 2026-12-11) for #1645 S7 (#1888):
+# `minimax/turn-away-reset`, one new entry, the narrated walk's hidden reset.
+COMPACT_BUDGET = 16_295
 # The shape=sequence listing to 1_650 (measured 1_642) for
 # `minimax/replace-performer` (#1374), the catalog's only sequence that recasts
 # a take.
 # Then to 1_675 (measured 1_656) on 2026-11-26 for assemble-and-score's
 # bed_start_seconds/bed_seconds/bed_gain (#1719): three variables in the
 # sequence listing's variable names, the template's room-tone loop.
-FILTERED_BUDGET = 1_675
+# Then to 1_700 (measured 1_686) on 2026-12-10 for narrated-take's anchor,
+# anchor_strength and anchor_mode (#1814 S3, #1886): its 'dialogue' preset
+# anchors, and the three-key off-switch needs the names listed.
+FILTERED_BUDGET = 1_700
 
 
 def _tokens(payload):

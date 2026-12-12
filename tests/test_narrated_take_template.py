@@ -168,3 +168,174 @@ def test_a_held_track_that_is_not_required_is_still_missing(tmp_path):
     workflow = workflow_from_definition(definition, str(tmp_path))
     messages = [str(e.get("message")) for e in workflow_errors(workflow)]
     assert any("match_audio chain needs a 'hold_audio'" in m for m in messages)
+
+
+# #1814 S3 (#1886): the default 'dialogue' shot anchors at contrast 0.7, for
+# 30 s or less between resets; the three-key off-switch turns it off
+
+ANCHOR_KEYS = ("anchor", "anchor_strength", "anchor_mode")
+OFF = {"anchor": "none", "anchor_strength": None, "anchor_mode": None}
+
+
+def _chain(tmp_path, arguments):
+    workflow = workflow_from_definition(load(), str(tmp_path))
+    expanded = workflow.expanded_definition(copy.deepcopy(arguments))
+    return steps_by_name(expanded)["take"]["pipeline"]["chain"]
+
+
+def test_the_shot_presets_carry_the_anchor_on_dialogue_only():
+    presets = load()["presets"]["shot"]
+    assert presets["dialogue"] == {
+        "continuity": "guide",
+        "anchor": "segment_1",
+        "anchor_strength": 0.7,
+        "anchor_mode": "contrast",
+    }
+    assert presets["standing"] == {
+        "continuity": "guide",
+        "keystone": "segment_1",
+        "keystone_slot": "last",
+    }
+    assert presets["walk_keyframed"] == presets["standing"]
+    definition = load()
+    assert {k: definition["variables"][k] for k in ANCHOR_KEYS} == OFF
+    chain = steps_by_name(definition)["take"]["pipeline"]["chain"]
+    for key in ANCHOR_KEYS:
+        assert chain[key] == f"variable:{key}"
+    assert "anchor" in definition["cost_drivers"]
+
+
+@pytest.mark.parametrize("shot", [None, "dialogue"])
+def test_dialogue_resolves_to_the_contrast_anchor(tmp_path, shot):
+    arguments = dict(ARGUMENTS) | ({"shot": shot} if shot else {})
+    chain = _chain(tmp_path, arguments)
+    assert (chain["anchor"], chain["anchor_strength"], chain["anchor_mode"]) == (
+        "segment_1",
+        0.7,
+        "contrast",
+    )
+    assert chain["continuity"] == "guide"
+    assert _errors(tmp_path, arguments) == []
+
+
+@pytest.mark.parametrize("shot", ["standing", "walk_keyframed"])
+def test_the_keystone_shots_carry_no_anchor(tmp_path, shot):
+    chain = _chain(tmp_path, ARGUMENTS | {"shot": shot})
+    assert chain["anchor"] == "none"
+    assert chain.get("anchor_strength") is None and chain.get("anchor_mode") is None
+
+
+def test_the_three_key_off_switch_validates_clean(tmp_path):
+    arguments = ARGUMENTS | OFF
+    assert _errors(tmp_path, arguments) == []
+    chain = _chain(tmp_path, arguments)
+    assert chain["anchor"] == "none"
+    assert chain.get("anchor_strength") is None and chain.get("anchor_mode") is None
+
+
+def test_anchor_none_alone_is_refused_naming_the_strength(tmp_path):
+    messages = [
+        str(e.get("message")) for e in _errors(tmp_path, ARGUMENTS | {"anchor": "none"})
+    ]
+    assert any("anchor_strength" in m for m in messages), messages
+
+
+def test_a_mode_on_standing_is_refused_naming_the_anchor(tmp_path):
+    messages = [
+        str(e.get("message"))
+        for e in _errors(
+            tmp_path, ARGUMENTS | {"shot": "standing", "anchor_mode": "contrast"}
+        )
+    ]
+    assert any("anchor_mode needs anchor 'segment_1'" in m for m in messages), messages
+
+
+def test_a_passed_variable_beats_the_dialogue_preset(tmp_path):
+    chain = _chain(tmp_path, ARGUMENTS | {"anchor_mode": "full"})
+    assert (chain["anchor"], chain["anchor_mode"]) == ("segment_1", "full")
+    assert chain["anchor_strength"] == 0.7
+
+
+def test_the_description_states_the_anchor_its_span_and_its_off_switch():
+    description = load()["description"]
+    for phrase in (
+        "anchor 'segment_1', anchor_mode 'contrast', anchor_strength 0.7",
+        "30 s or less between resets",
+        "grid-like distortion",
+        "drains colour saturation",
+        "anchor 'none', anchor_strength null and anchor_mode null",
+        "'shot' 'standing'",
+        "resume it with 'shot' 'dialogue_unanchored'",
+    ):
+        assert phrase in description, phrase
+
+
+# #1899: the unanchored dialogue take is a `shot` of its own, so one plain
+# string (all `python -m dw.run` can send) turns the anchor off
+
+
+def test_dialogue_unanchored_is_dialogue_without_the_anchor(tmp_path):
+    presets = load()["presets"]["shot"]
+    assert presets["dialogue_unanchored"] == {
+        "continuity": "guide",
+        "anchor": "none",
+        "anchor_strength": None,
+        "anchor_mode": None,
+    }
+    # the string is all the CLI sends: no null rides with it
+    arguments = ARGUMENTS | {"shot": "dialogue_unanchored"}
+    assert _errors(tmp_path, arguments) == []
+    chain = _chain(tmp_path, arguments)
+    assert chain["continuity"] == "guide"
+    assert chain["anchor"] == "none"
+    assert chain.get("anchor_strength") is None and chain.get("anchor_mode") is None
+    assert chain["keystone"] == "none"
+    # ...and it is the three-key form's equal
+    assert chain == _chain(tmp_path, ARGUMENTS | OFF)
+
+
+def test_the_description_names_the_unanchored_shot_as_the_off_switch():
+    description = load()["description"]
+    for phrase in (
+        "'shot' has four presets",
+        "To turn it off use 'shot' 'dialogue_unanchored'",
+        "The same in JSON is all three of anchor 'none'",
+        "the two nulls without 'none' leave the preset's anchor 'segment_1' on",
+    ):
+        assert phrase in description, phrase
+
+
+# #1899: the catalog description and the workflow guide agree with the
+# long-form skill (#1897): no shot is offered past about 30 s, and the 85 s
+# stays as a measurement only
+
+GUIDE = TEMPLATE.parents[3] / "docs" / "WORKFLOW_GUIDE.md"
+
+
+def _narrated_guide_section():
+    text = GUIDE.read_text(encoding="utf-8")
+    section = text[text.index("### A narrated long take") :]
+    return " ".join(section[: section.index("\n## ")].split())
+
+
+@pytest.mark.parametrize(
+    "text", [lambda: load()["description"], _narrated_guide_section]
+)
+def test_standing_is_not_offered_past_30_s(text):
+    text = text()
+    for stale in ("up to 12", "holds face and backdrop to about 85 s"):
+        assert stale not in text, stale
+    for phrase in ("4 segments or fewer", "a measurement, not a take length to offer"):
+        assert phrase in text, phrase
+
+
+def test_the_guide_describes_the_dialogue_anchor_default():
+    section = _narrated_guide_section()
+    assert "Good for a take of about 30 s." not in section
+    for phrase in (
+        "`anchor_mode: contrast`",
+        "`anchor_strength` 0.7",
+        "30 s or less between resets",
+        "`shot: dialogue_unanchored`",
+    ):
+        assert phrase in section, phrase

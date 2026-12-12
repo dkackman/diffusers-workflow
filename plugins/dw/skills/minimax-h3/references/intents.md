@@ -50,6 +50,7 @@ The record behind each row stays in the dw repo, in
 | New sound for a finished picture, new audio over the source's own frames | `templates/minimax/add-sound` | `long-form/references/audio.md` § New sound for a finished picture: the H3 audio pass | confirmed |
 | Stochastic sampling makes a turbo chain burn less |  | `references/quality-and-speed.md` § What does not help | refuted |
 | SelfLift or TST speeds or cleans a chain at no quality cost |  | `references/quality-and-speed.md` § Speed levers | refuted |
+| The pi-H3 4-step DWD adapter makes a 960x544 H3 clip faster than the shipping turbo-4step LoRA | `templates/minimax/image-to-video` | `references/quality-and-speed.md` § Speed levers | refuted |
 | A single reference's backdrop and framing bleed into a reference-to-video clip, so crop or blur it first | `templates/minimax/reference-to-video` | `references/per-character.md` § Probed and not a rule | refuted |
 | The words check tells the dialogue takes worth keeping from the ones to re-render | `templates/minimax/chained-segments` | `long-form/references/run-and-repair.md` § The per-segment check | refuted |
 | A group member described but given no reference is drawn as a stranger or a clone | `templates/minimax/reference-to-video` | `references/staging.md` § Probed and not a rule | refuted |

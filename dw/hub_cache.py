@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 import uuid
+from types import SimpleNamespace
 
 from huggingface_hub import constants, scan_cache_dir
 from huggingface_hub.utils import CacheNotFound
@@ -113,15 +114,22 @@ def _repo_folder_name(repo_id, repo_type="model"):
     return f"{repo_type}s--{repo_id.replace('/', '--')}"
 
 
-def _snapshot_dir(repo_dir):
-    """The snapshot directory `refs/main` currently points at, or None -
-    a repo dir with no readable ref or no matching snapshot folder is
-    itself a sign the pull never finished."""
-    try:
-        with open(os.path.join(repo_dir, "refs", "main")) as f:
-            commit = f.read().strip()
-    except OSError:
-        return None
+def _snapshot_dir(repo_dir, revision=None):
+    """The snapshot directory `revision` names (`refs/main` when None): a
+    commit hash by its own folder, a branch through its ref. None with no
+    readable ref or no matching snapshot folder, itself a sign the pull
+    never finished, and for a revision that is neither."""
+    commit = revision or "main"
+    if not _COMMIT_HASH.match(commit):
+        if not _REF_NAME.match(commit):
+            return None
+        try:
+            with open(
+                validate_path(os.path.join(repo_dir, "refs", commit), repo_dir)
+            ) as f:
+                commit = f.read().strip()
+        except (OSError, SecurityError):
+            return None
     snapshot = os.path.join(repo_dir, "snapshots", commit)
     return snapshot if os.path.isdir(snapshot) else None
 
@@ -149,6 +157,179 @@ def _model_repo_incomplete(snapshot):
     if not isinstance(class_name, str):
         return False
     return _component_incomplete(snapshot, None, class_name)
+
+
+# The files that mark a cached component folder, to find its snapshot by
+_FOLDER_MARKERS = (
+    "config.json",
+    "scheduler_config.json",
+    "tokenizer_config.json",
+    "preprocessor_config.json",
+)
+
+
+# The file a pipeline repo names its components in
+MODEL_INDEX = "model_index.json"
+
+
+def diffusers_selection(siblings, variant=None, skip=None, components=None):
+    """The file names a diffusers `from_pretrained` of a repo fetches, from
+    its file list (only files with a known size are considered). A repo
+    with a `model_index.json` gives the file set diffusers itself selects (`variant_compatible_siblings` under `_get_ignore_patterns`,
+    the calls `DiffusionPipeline.download` makes): one weight format per
+    component, the requested `variant` with a plain-file fallback, root
+    checkpoints left out, a component named in `skip` (passed as null) left
+    out. `components` is what the index declares: only those folders are held
+    to the one-format rule, as in `download`, so a folder the index does not
+    name (an ONNX or OpenVINO export) cannot push the selection to pickled
+    weights (#1745); None takes every folder. A repo without a
+    `model_index.json` (a modular or single-checkpoint
+    repo) is taken whole, an upper bound (#1580). Diffusers is imported
+    here, not at module load, to keep it off the validate import path."""
+    sizes = _sized(siblings)
+    if MODEL_INDEX not in sizes:
+        return sorted(sizes)
+    from diffusers.pipelines.pipeline_loading_utils import (
+        _get_ignore_patterns,
+        filter_model_files,
+        variant_compatible_siblings,
+    )
+
+    skip = set(skip or ())
+    filenames = set(sizes)
+    folders = {f.split("/")[0] for f in filenames if "/" in f}
+    if components is not None:
+        folders &= set(components)
+    model_folders = {
+        f.rpartition("/")[0] for f in filter_model_files(filenames)
+    } & folders
+    try:
+        ignore = _get_ignore_patterns(
+            list(skip),
+            model_folders,
+            filenames,
+            True,
+            False,
+            False,
+            False,
+            False,
+            variant,
+        )
+    except EnvironmentError:
+        # No complete safetensors set: diffusers falls back to pickled weights
+        ignore = _get_ignore_patterns(
+            list(skip),
+            model_folders,
+            filenames,
+            False,
+            True,
+            False,
+            False,
+            False,
+            variant,
+        )
+    chosen, _ = variant_compatible_siblings(
+        filenames, variant=variant, ignore_patterns=ignore
+    )
+    selected = set(chosen) | {MODEL_INDEX}
+    selected |= {f for f in filenames if f.split("/")[0] in folders - model_folders}
+    selected |= {f"{k}/config.json" for k in model_folders}
+    return sorted(
+        f for f in selected & filenames if f.split("/")[0] not in skip or "/" not in f
+    )
+
+
+def _sized(siblings):
+    """{rfilename: size} of the siblings whose size is known."""
+    return {
+        getattr(s, "rfilename", None) or "": s.size
+        for s in siblings
+        if getattr(s, "size", None)
+    }
+
+
+def _load_bytes(siblings, variant=None, skip=None, components=None):
+    """Bytes a diffusers `from_pretrained` of a repo fetches: the sizes of
+    `diffusers_selection`'s files, so the plan's size and a prefetch's file
+    set come from one function (#1781)."""
+    sizes = _sized(siblings)
+    if MODEL_INDEX not in sizes:
+        # Taken whole: sum every sized sibling, not the name-keyed map, so
+        # siblings without a name still count (the selection's upper bound).
+        return sum(s.size for s in siblings if getattr(s, "size", None))
+    return sum(
+        sizes[f] for f in diffusers_selection(siblings, variant, skip, components)
+    )
+
+
+def folder_held(cached, cache_root, subfolder, variant, component):
+    """Whether a cached snapshot holds `subfolder` complete, by the #894
+    component rule, with the component's name standing for its class.
+    `cached(filename)` is the repo's cache lookup at the revision, so a
+    pinned commit needs no `refs/main`; the folder is found through a config
+    file of its own and must lie under `cache_root`."""
+    class_name = next(
+        (m for m in _WEIGHTLESS_CLASS_MARKERS if m.lower() in component.lower()),
+        "Model",
+    )
+    prefix = f"{subfolder}/" if subfolder else ""
+    for marker in _FOLDER_MARKERS:
+        path = cached(prefix + marker)
+        if path is None:
+            continue
+        try:
+            folder = validate_path(os.path.dirname(path), cache_root)
+        except SecurityError as e:
+            logger.debug(f"Cached folder not read: {e}")
+            return False
+        return not _component_incomplete(folder, variant, class_name)
+    return False
+
+
+def folder_selection(siblings, subfolder, variant=None):
+    """The siblings a component load reads from `subfolder` (`""`: the root)
+    of a repo's file list: `diffusers_selection` over that
+    folder standing in as a pipeline's one declared component, so a folder and
+    a whole repo are selected by one rule (#1835). Only the folder's own
+    files, less the repo's prose. A folder none of whose weights the selection
+    takes (no weight name diffusers knows) is taken whole, an upper bound.
+    Empty when there is nothing there, or diffusers would accept no file set
+    (a variant the folder's weights do not have)."""
+    from diffusers.pipelines.pipeline_loading_utils import filter_model_files
+
+    prefix = f"{subfolder}/" if subfolder else ""
+    files = {}
+    for sibling in siblings:
+        name = getattr(sibling, "rfilename", None) or ""
+        rest = name[len(prefix) :]
+        if (
+            name.startswith(prefix)
+            and rest
+            and "/" not in rest
+            and not rest.endswith(".md")
+            and rest != ".gitattributes"
+        ):
+            files[rest] = sibling
+    weights = set(filter_model_files(files))
+    # Names alone decide the selection; the 1s stand for the sizes it needs
+    stand_in = [SimpleNamespace(rfilename=MODEL_INDEX, size=1)] + [
+        SimpleNamespace(rfilename=f"component/{name}", size=1) for name in files
+    ]
+    try:
+        selected = diffusers_selection(
+            stand_in,
+            # A weightless folder (a scheduler) has no variant to ask for
+            variant if weights else None,
+            None,
+            {"component"},
+        )
+    except (EnvironmentError, ValueError) as e:
+        logger.debug(f"No file set for folder {subfolder!r}: {e}")
+        return []
+    chosen = {n.partition("/")[2] for n in selected if n.startswith("component/")}
+    if weights and not weights & chosen:
+        chosen = set(files)
+    return [files[name] for name in sorted(chosen)]
 
 
 def _is_component_spec(value):
@@ -235,7 +416,7 @@ def _component_incomplete(folder, variant, class_name=None):
 
 
 def repo_download_incomplete(
-    repo_id, cache_dir=None, variant=None, skip=(), unchanged=None
+    repo_id, cache_dir=None, variant=None, skip=(), unchanged=None, revision=None
 ):
     """Whether repo_id, though listed by `scan_models`, is left over from an
     interrupted pull rather than fully fetched (#382): a cancelled
@@ -264,6 +445,9 @@ def repo_download_incomplete(
     rest and leaves its folder out, and the next load of it links the cached
     blobs. `unchanged`, when given, is asked whether the hub still serves
     those files (their repo-relative names) as cached.
+
+    `revision` checks that snapshot instead (a commit, or a branch through
+    its ref): a pinned load reads it alone, so no other snapshot stands in.
     """
     resolved = _resolved_cache_dir(cache_dir)
     try:
@@ -285,7 +469,7 @@ def repo_download_incomplete(
         except OSError:
             return True
 
-    snapshot = _snapshot_dir(repo_dir)
+    snapshot = _snapshot_dir(repo_dir, revision)
     if snapshot is None:
         return True
 
@@ -308,8 +492,10 @@ def repo_download_incomplete(
         if not _component_incomplete(folder, variant, class_name):
             continue
         # A folder that is there but short is a pull that stopped part way
-        if os.path.exists(folder) or not _held_elsewhere(
-            repo_dir, key, variant, class_name, unchanged
+        if (
+            os.path.exists(folder)
+            or revision
+            or not _held_elsewhere(repo_dir, key, variant, class_name, unchanged)
         ):
             return True
     return False
@@ -382,20 +568,134 @@ class DownloadCancelled(Exception):
     """Raised inside a download's progress callback to abort it."""
 
 
+class DownloadInFlight(ValueError):
+    """`start` was asked for a spec already downloading; `download` is that
+    download's status dict."""
+
+    def __init__(self, message, download):
+        super().__init__(message)
+        self.download = download
+
+
+# A revision or subfolder a spec names: hub-shaped, never a path escape
+_SPEC_PART = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._\-/]*$")
+# A ref this manager writes under the repo's refs/ folder: one plain name
+_REF_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._\-]*$")
+
+
+def _spec_part(value, what):
+    if (
+        not isinstance(value, str)
+        or not _SPEC_PART.match(value)
+        or ".." in value.split("/")
+        or value.endswith("/")
+    ):
+        raise ValueError(f"Invalid {what}: {value!r}")
+    return value
+
+
+def download_spec(spec):
+    """A download spec, checked and normalised: a repo id (a whole snapshot,
+    POST /api/models/download) or a dict `{repo_id, revision?, components?,
+    filename?, variant?, skip?, selection?}` (POST /api/models/prefetch,
+    #1781). Its `kind` is `file` with a filename, `components` with
+    components, else `repo`; a `repo` with `selection: "diffusers"` fetches
+    the file set a diffusers load selects (`diffusers_selection`)
+    rather than every file. Raises ValueError for a spec that is none of
+    these."""
+    from huggingface_hub.utils import HFValidationError, validate_repo_id
+
+    if isinstance(spec, str):
+        spec = {"repo_id": spec}
+    if not isinstance(spec, dict):
+        raise ValueError("A download spec is a repo id or an object")
+    repo_id = spec.get("repo_id")
+    if not isinstance(repo_id, str):
+        raise ValueError("A download spec names its repo_id")
+    try:
+        validate_repo_id(repo_id)
+    except HFValidationError as e:
+        raise ValueError(str(e))
+    revision = spec.get("revision")
+    if revision is not None:
+        _spec_part(revision, "revision")
+    components = spec.get("components")
+    filename = spec.get("filename")
+    if components is not None and filename is not None:
+        raise ValueError("A download is components or a file, not both")
+    normal = {"repo_id": repo_id, "revision": revision}
+    if filename is not None:
+        normal["kind"] = "file"
+        normal["filename"] = _spec_part(filename, "filename")
+    elif components is not None:
+        if not isinstance(components, (list, tuple)) or not components:
+            raise ValueError("components is a non-empty list of subfolders")
+        normal["kind"] = "components"
+        normal["components"] = sorted({_spec_part(c, "component") for c in components})
+    else:
+        normal["kind"] = "repo"
+        normal["selection"] = (
+            "diffusers" if spec.get("selection") == "diffusers" else "snapshot"
+        )
+        variant = spec.get("variant")
+        if variant is not None:
+            normal["variant"] = _spec_part(variant, "variant")
+        skip = spec.get("skip")
+        if skip:
+            normal["skip"] = sorted({_spec_part(c, "component") for c in skip})
+    return normal
+
+
+def _spec_key(spec):
+    """What makes two downloads the same one: the repo, the revision (none
+    is main), the subset or file, and for a diffusers selection its variant
+    and skips, which choose other files (#1899); a snapshot's last part is
+    None, and it stands for every selection of the repo (`start`)."""
+    selection = None
+    if spec.get("selection") == "diffusers":
+        selection = (spec.get("variant"), tuple(spec.get("skip") or ()))
+    return (
+        spec["repo_id"],
+        spec.get("revision") or "main",
+        tuple(spec.get("components") or ()),
+        spec.get("filename"),
+        selection,
+    )
+
+
+def _spec_label(spec):
+    if spec.get("filename"):
+        return f"'{spec['repo_id']}/{spec['filename']}'"
+    if spec.get("components"):
+        return f"'{spec['repo_id']}' (components: {', '.join(spec['components'])})"
+    return f"'{spec['repo_id']}'"
+
+
 class DownloadManager:
-    """Background snapshot downloads into the hub cache, with progress.
+    """Background downloads into the hub cache, with progress.
 
     One thread per download; progress is fed by a tqdm-compatible tracker
-    that snapshot_download instantiates per file, so the counters aggregate
-    across the file pool. Cancellation raises out of the next progress tick (and aborts the xet session);
+    that hf_hub_download instantiates per file, so the counters aggregate
+    across the file pool. A file the cache already holds (hub's shared blob
+    store included) transfers nothing, so `_fetch_files` counts the rest of
+    each file as it lands: `downloaded` is bytes now in the cache, and a
+    download completes only with every file there (#1837). Cancellation raises out of the next progress tick (and aborts the xet session);
     huggingface_hub's partial files remain resumable, so a cancelled or
     failed download picks up where it stopped when retried.
+
+    A download is one spec (`download_spec`): a whole snapshot (`kind`
+    `repo`, every file at main, `download_fn`), or, from the prefetch
+    (#1781), the diffusers selection of a repo, some of its component
+    subfolders, or one file, each at a revision - listed by `select_fn`
+    and fetched by `fetch_fn`. Every kind lives in this one manager, so the
+    `is_active()` guards see them all.
     """
 
     KEEP_FINISHED = 20
 
-    def __init__(self, download_fn=None, info_fn=None):
-        # Injectable for tests - the defaults reach the network
+    def __init__(self, download_fn=None, info_fn=None, select_fn=None, fetch_fn=None):
+        # Injectable for tests - the defaults reach the network. `select_fn`
+        # has none: the server passes `plan_downloads._select_files`
         if download_fn is None or info_fn is None:
             from huggingface_hub import HfApi
 
@@ -405,29 +705,33 @@ class DownloadManager:
             )
         self._download_fn = download_fn
         self._info_fn = info_fn
+        self._select_fn = select_fn
+        self._fetch_fn = fetch_fn or _fetch_files
         self._lock = threading.Lock()
         self._downloads = {}
         # The server's `Changes`, set by create_app; a terminal download bumps it
         self.changes = None
 
-    def start(self, repo_id):
-        """Begin downloading repo_id; returns the download's status dict.
-        Raises ValueError for an invalid repo id or one already in flight."""
-        from huggingface_hub.utils import HFValidationError, validate_repo_id
-
-        try:
-            validate_repo_id(repo_id)
-        except HFValidationError as e:
-            raise ValueError(str(e))
+    def start(self, spec):
+        """Begin downloading `spec` (a repo id or a `download_spec` dict);
+        returns the download's status dict. Raises ValueError for an invalid
+        spec and DownloadInFlight (a ValueError) for one already in flight."""
+        spec = download_spec(spec)
+        key = _spec_key(spec)
 
         cancel_event = threading.Event()
         with self._lock:
             for entry in self._downloads.values():
-                if entry["repo_id"] == repo_id and entry["status"] == "downloading":
-                    raise ValueError(f"'{repo_id}' is already downloading")
+                # The same download, or the snapshot (every file) of its repo
+                same = entry["_key"] in (key, (*key[:4], None))
+                if same and entry["status"] == "downloading":
+                    raise DownloadInFlight(
+                        f"{_spec_label(spec)} is already downloading", _public(entry)
+                    )
             entry = {
                 "id": uuid.uuid4().hex[:12],
-                "repo_id": repo_id,
+                "repo_id": spec["repo_id"],
+                "kind": spec["kind"],
                 "status": "downloading",
                 "downloaded": 0,
                 "total": None,
@@ -441,7 +745,13 @@ class DownloadManager:
                 # the moment the id is visible, and assigning it after the
                 # lock left a window where cancelling raised KeyError
                 "_cancel": cancel_event,
+                "_spec": spec,
+                "_key": key,
             }
+            # Only what the spec names, so a snapshot's entry reads as before
+            for field in ("components", "filename", "revision"):
+                if spec.get(field) is not None:
+                    entry[field] = spec[field]
             self._downloads[entry["id"]] = entry
             self._prune()
 
@@ -452,19 +762,20 @@ class DownloadManager:
         return self.status(entry["id"])
 
     def _run(self, entry, cancel_event):
+        spec = entry["_spec"]
         try:
-            try:
-                info = self._info_fn(entry["repo_id"])
-                total = sum(sibling.size or 0 for sibling in (info.siblings or []))
+            tracker = _tracker_class(self, entry, cancel_event)
+            if spec["kind"] == "repo" and spec["selection"] == "snapshot":
+                self._run_snapshot(entry, tracker)
+            else:
+                # The listing is the download's own: a repo that cannot be
+                # listed, or a file it does not hold, fails the download
+                names, sizes, commit, ref = self._select_fn(spec)
                 with self._lock:
-                    entry["total"] = total or None
-            except Exception as e:
-                # Size is cosmetic; the download itself decides success
-                logger.debug(f"No size metadata for {entry['repo_id']}: {e}")
-
-            self._download_fn(
-                entry["repo_id"], tqdm_class=_tracker_class(self, entry, cancel_event)
-            )
+                    entry["total"] = sum(size or 0 for size in sizes) or None
+                if cancel_event.is_set():
+                    raise DownloadCancelled()
+                self._fetch_fn(spec["repo_id"], names, commit, ref, tracker)
             self._finish(entry, "completed")
         except DownloadCancelled:
             self._finish(entry, "cancelled")
@@ -475,6 +786,17 @@ class DownloadManager:
                 self._finish(entry, "cancelled")
             else:
                 self._finish(entry, "failed", str(e))
+
+    def _run_snapshot(self, entry, tracker):
+        try:
+            info = self._info_fn(entry["repo_id"])
+            total = sum(sibling.size or 0 for sibling in (info.siblings or []))
+            with self._lock:
+                entry["total"] = total or None
+        except Exception as e:
+            # Size is cosmetic; the download itself decides success
+            logger.debug(f"No size metadata for {entry['repo_id']}: {e}")
+        self._download_fn(entry["repo_id"], tqdm_class=tracker)
 
     def _finish(self, entry, status, error=None):
         with self._lock:
@@ -554,7 +876,21 @@ class DownloadManager:
 
 
 def _download_repo(repo_id, tqdm_class, max_workers=4, cache_dir=None):
-    """Fetch every file of repo_id, stopping promptly on a cancel (#899).
+    """Fetch every file of repo_id at `main`, through `_fetch_files`, which
+    writes `refs/main` once every file is in and no cancel came."""
+    from huggingface_hub import HfApi
+
+    # repo_info's default revision is `main` - the ref written after
+    info = HfApi().repo_info(repo_id)
+    files = [sibling.rfilename for sibling in info.siblings or []]
+    _fetch_files(repo_id, files, info.sha, "main", tqdm_class, max_workers, cache_dir)
+
+
+def _fetch_files(
+    repo_id, filenames, commit, ref, tqdm_class, max_workers=4, cache_dir=None
+):
+    """Fetch `filenames` of repo_id at `commit`, stopping promptly on a
+    cancel (#899), then point `ref` at the commit.
 
     Stands in for `snapshot_download`, whose file pool runs every queued file
     to the end after a cancel (its worker threads swallow the tracker's
@@ -562,48 +898,73 @@ def _download_repo(repo_id, tqdm_class, max_workers=4, cache_dir=None):
     Here each file checks the cancel event before it starts, so a cancel
     leaves at most the aborted in-flight files behind.
 
-    Every file is pinned to the commit `repo_info` resolved for `main`, and
-    hf_hub_download writes no ref for a commit-hash revision, so this writes
-    `refs/main` itself once every file is in and no cancel came - without it
+    Every file is pinned to `commit`, and hf_hub_download writes no ref for
+    a commit-hash revision, so this writes `refs/<ref>` itself once every
+    file is in and no cancel came - without `refs/main`
     `repo_download_incomplete` reads the pull as unfinished and an offline
-    load cannot resolve `main`. A cancelled pull writes no ref."""
+    load cannot resolve `main`. A cancelled pull writes no ref, and `ref`
+    None (a pinned commit, read by hash) writes none.
+
+    Raises RuntimeError, writing no ref, when a fetched file is not in the
+    cache at `commit` afterwards (#1837)."""
     from concurrent.futures import ThreadPoolExecutor
 
-    from huggingface_hub import HfApi, hf_hub_download
+    from huggingface_hub import hf_hub_download, try_to_load_from_cache
 
     cancel_event = tqdm_class._cancel_event
-    # repo_info's default revision is `main` - the ref written below
-    info = HfApi().repo_info(repo_id)
-    files = [sibling.rfilename for sibling in info.siblings or []]
+    missing = []
 
     def fetch(filename):
         if cancel_event.is_set():
             raise DownloadCancelled()
+        ticked = [0]
+        file_tracker = type("FileTracker", (tqdm_class,), {"_file_bytes": ticked})
         hf_hub_download(
             repo_id,
             filename=filename,
-            revision=info.sha,
-            tqdm_class=tqdm_class,
+            revision=commit,
+            tqdm_class=file_tracker,
             cache_dir=cache_dir,
         )
+        cached = try_to_load_from_cache(
+            repo_id, filename, cache_dir=cache_dir, revision=commit
+        )
+        if not isinstance(cached, str):
+            missing.append(filename)
+            return
+        # Bytes no progress tick reported: a cache or shared-store hit, or
+        # the part a resumed download already had
+        rest = os.path.getsize(cached) - ticked[0]
+        if rest > 0:
+            tqdm_class._manager._add_progress(tqdm_class._entry, rest)
 
     pool = ThreadPoolExecutor(max_workers=max_workers)
     try:
-        for future in [pool.submit(fetch, name) for name in files]:
+        for future in [pool.submit(fetch, name) for name in filenames]:
             future.result()
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
     if cancel_event.is_set():
         raise DownloadCancelled()
-    _write_main_ref(repo_id, info.sha, cache_dir)
+    if missing:
+        raise RuntimeError(
+            f"'{repo_id}' is incomplete: not in the cache after the download: "
+            + ", ".join(sorted(missing))
+        )
+    if ref is not None:
+        _write_ref(repo_id, ref, commit, cache_dir)
 
 
 _COMMIT_HASH = re.compile(r"^[0-9a-f]{40}$")
 
 
-def _write_main_ref(repo_id, commit, cache_dir=None):
-    """Point repo_id's `refs/main` at `commit`, atomically: a temp file in
-    the refs folder, then os.replace over the ref."""
+def _write_ref(repo_id, ref, commit, cache_dir=None):
+    """Point repo_id's `refs/<ref>` at `commit`, atomically: a temp file in
+    the refs folder, then os.replace over the ref. A ref that is not one
+    plain name (`refs/pr/1`) is left unwritten: a load by hash still works."""
+    if not isinstance(ref, str) or not _REF_NAME.match(ref):
+        logger.debug(f"Not writing ref {ref!r} for {repo_id}")
+        return
     if not isinstance(commit, str) or not _COMMIT_HASH.match(commit):
         # The ref names a snapshot folder; anything but a commit hash is
         # not a value to write into the cache
@@ -613,9 +974,9 @@ def _write_main_ref(repo_id, commit, cache_dir=None):
         os.path.join(resolved, _repo_folder_name(repo_id)), resolved
     )
     refs_dir = validate_path(os.path.join(repo_dir, "refs"), repo_dir)
-    ref_path = validate_path(os.path.join(refs_dir, "main"), refs_dir)
+    ref_path = validate_path(os.path.join(refs_dir, ref), refs_dir)
     os.makedirs(refs_dir, exist_ok=True)
-    fd, tmp_path = tempfile.mkstemp(dir=refs_dir, prefix=".main.", suffix=".tmp")
+    fd, tmp_path = tempfile.mkstemp(dir=refs_dir, prefix=f".{ref}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w") as f:
             f.write(commit)
@@ -659,6 +1020,8 @@ class _Tracker:
     _manager = None
     _entry = None
     _cancel_event = None
+    # One file's counted ticks, on the per-file class `_fetch_files` makes
+    _file_bytes = None
 
     def __init__(self, *args, **kwargs):
         self.n = 0
@@ -677,6 +1040,8 @@ class _Tracker:
             self.n += n
             if self._counted:
                 self._manager._add_progress(self._entry, n)
+                if self._file_bytes is not None:
+                    self._file_bytes[0] += n
         return True
 
     def close(self):

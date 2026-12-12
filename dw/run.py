@@ -33,6 +33,9 @@ from .security import (
 # the cadence every other poller in this codebase already uses.
 POLL_SECONDS = 1.0
 
+# `name=null` on the command line: JSON null, case-sensitive, the whole value
+NULL_WORD = "null"
+
 TERMINAL_STATUSES = frozenset({"succeeded", "failed", "cancelled"})
 
 # The exact prefix of dw/server/catalog.py's resolve_workflow_reference() 400 -
@@ -58,7 +61,11 @@ def _build_parser():
     parser.add_argument(
         "variables",
         nargs="*",
-        help="Optional parameters in name=value format",
+        help="Optional parameters in name=value format. Every value is sent "
+        "as a string for the server to convert to the variable's type, but "
+        "for name=null (exactly that word), which is sent as JSON null and "
+        "clears the variable; the four-letter string itself cannot be sent "
+        "from here",
     )
     parser.add_argument(
         "--server",
@@ -81,7 +88,10 @@ def _build_parser():
 
 def _parse_variables(pairs):
     """Validated name=value pairs, as string arguments - the server coerces
-    them exactly as the in-process run used to."""
+    them exactly as the in-process run used to. The one value that is not a
+    string is a bare `null`, sent as JSON null: no string says "unset" to a
+    variable declared null (it is used as given), so `stop_after=null` or
+    `lora_model_name=null` could not be sent at all (#1899)."""
     variables = {}
     for pair in pairs:
         if "=" not in pair:
@@ -94,7 +104,9 @@ def _parse_variables(pairs):
             )
         except SecurityError as e:
             raise _CliError(f"Error: Invalid variable input: {e}")
-        variables[validated_name] = validated_value
+        variables[validated_name] = (
+            None if validated_value == NULL_WORD else validated_value
+        )
     return variables
 
 

@@ -582,7 +582,7 @@ count `seam_level_step_db_*` on scenes without a held voice or music bed
 
 | idea | verdict | numbers |
 |---|---|---|
-| #1190 anchor strength | **default for static shots, 0.25** (guide, `anchor: segment_1`, `anchor_strength: 0.25`), chains up to about 6-8 segments. Not for moving camera or dialogue walk. | S1 texture 0.367 vs 0.536 (`0a40c41af97c`) and 0.325 vs 0.455 (`93dd359dc11e`), floor 0.081. S2 look loses at every strength (2.03-3.50 vs 1.29, floor 0.07). S3 inside the floor. 0.5 dissolves the face at length (`107859a31bc1`). |
+| #1190 anchor strength | **default for static shots, 0.25** (guide, `anchor: segment_1`, `anchor_strength: 0.25`), chains up to about 6-8 segments. Not for moving camera or dialogue walk. *(Superseded 2026-12-11 for the narrated take only, #1814 plan v5: "not for dialogue walk" stands for turbo `chained-segments`; `templates/minimax/narrated-take`'s `shot: dialogue` defaults to the contrast anchor at 0.7, on `narrated.md` *Anchor v2 arm 1* (#1824) and #1645's *Turn-away walk* and *Locked-off speaker*.)* | S1 texture 0.367 vs 0.536 (`0a40c41af97c`) and 0.325 vs 0.455 (`93dd359dc11e`), floor 0.081. S2 look loses at every strength (2.03-3.50 vs 1.29, floor 0.07). S3 inside the floor. 0.5 dissolves the face at length (`107859a31bc1`). |
 | #1189 hand-over backoff | **cut** | S1 texture 0.462 vs 0.536 (inside 0.081); S2 look 1.43 vs 1.29 (floor 0.07, loses); S3 texture 0.337 vs 0.067 (floor 0.23, loses). Round 1 only; nothing to carry. |
 | #1187 keystone as keyframe | **cut** as a short-take counter. *(Superseded 2026-11-06: at two minutes the keystone at slot `last` is the static long-take default, `shot: static_long` on `templates/minimax/chained-segments`, Don's "not a loop", 43a0fb87/d555a373; see `structural.md` *Keystone slot*.)* | Seed 2 texture 0.448 vs 0.455 (tie, `ab59d503fd4d`); with anchor 0.25 no gain over anchor alone (0.311 vs 0.325); with anchor 0.5 every seam worse (jump 1.30/1.07 vs 1.05/0.90, `e5c7b013538f`, `08e32162985c`); S2 look loses (1.40 vs 1.29). |
 | #1032 sharpest of last 4 (`carry_pick`) | **cut** | S1 texture 0.533 vs 0.569 on a 0.036 floor (no visible change, `ae932366ea0e`); S2 freezes the arc (`9713480482bc`). |
@@ -605,7 +605,7 @@ as" (the recommendation) unless Don overrules it in `for-don.md`.
 | static, alternative set | `continuity: last_frame`, `look_hold: true`, `anchor: segment_1`, `anchor_strength: 0.25`. Offered as a knob, not the default. | `835379468ec3`, `41355297a083` (0.25); `d8b17df7dfb9`, `c8bfadf286ce` (0.5); look_hold alone `be3f574df3db`, `b7ca6da7d075` | **Don's call, recommended: not the default.** It measures best on S1 and looks cleanest, but it changes the continuity, carries a mid-texture cost on both seeds, has not run at two minutes, and its look_hold holds a moving camera back. |
 | static, longer than about 30 s | Cut it into shots of about 30 s or less. The chain gets no counter beyond the static row. | two-minute takes `8d1614ced27a` (control), `107859a31bc1` (anchor 0.5) | **Settled:** no counter set tested gives a usable two-minute static take (the control burns, anchor 0.5 dissolves the face). This is the drift gap that opens the design's second group. *(Superseded 2026-11-06: a static take past about 30 s is built as `shot: static_long` (guide, keystone `segment_1` at slot `last`, anchor off), which holds 120 s on two seeds; `structural.md` *Keystone slot*.)* |
 | **moving camera** (arc, dolly; S2) | `continuity: guide`, no counters. Never `last_frame` with `look_hold` or `carry_pick`. | guide controls `dedd341c9108`, `01146e925c94`; every round-1 S2 arm; look_hold motion loss `242358078691`, `a3d6a044fd6b` | **Settled.** Every guide counter loses seam look; both last_frame counters hold the camera back, on both seeds for look_hold. |
-| **dialogue walk** (speaking subject in motion; S3) | `continuity: guide`, no counters. | guide controls `c0b92d0d0cd4`, `64b4a78c74a2`; every round-1 S3 arm | **Settled.** Every counter is inside S3's wide floor or loses, and none looks better. |
+| **dialogue walk** (speaking subject in motion; S3) | `continuity: guide`, no counters. | guide controls `c0b92d0d0cd4`, `64b4a78c74a2`; every round-1 S3 arm | **Settled.** Every counter is inside S3's wide floor or loses, and none looks better. *(Superseded 2026-12-11 for the narrated take only, #1814 plan v5: this stands for turbo `chained-segments`; `narrated-take`'s `shot: dialogue` carries the contrast anchor at 0.7, on `narrated.md` *Anchor v2 arm 1* (#1824) and #1645.)* |
 
 ## Re-scored under R35 (2026-11-05)
 
@@ -1172,3 +1172,89 @@ and `r2-guide-control-last20s.mp4`.
   one is wanted.
 - **Cost:** anchor 0.25 took 69 min, against the control's 52 min (+32%).
   Round 2's anchor 0.5 took 68 min.
+
+## Anchor v2 arm 1, S2 (2026-11-29, #1824)
+
+Plan v3 of #1814, stage S2. The `contrast` anchor at strength 0.7 is run
+against two controls: the `full` anchor at 0.25 and no anchor. The shot is
+the S2 arc: 10 segments × 124 frames, 960x544, 5 steps, at seeds 1166 and 2.
+Each control was run twice at each seed (`-r2`) to measure the repeat spread
+(#1831).
+
+- **Run:** `bench/arms/anchor-v2-arm1.json` entries 1-10, on the lem bench
+  server (port 8766) at `1ec02724`, `cuda:0,cuda:1`.
+- **Driver:** `bench/driver.py run --measure`; record
+  `~/bench-workspace/anchor-v2-s2-record.json`.
+- **Checks:** every manifest has the requested seed and no reused steps.
+
+| arm | seed | job | seam look mean | seam look max | lightness segments | lightness seams | wall min |
+|---|---|---|---|---|---|---|---|
+| contrast 0.7 | 1166 | `6edf1e09f803` | 1.276 | 1.760 | 55.5 | 10.5 | 26.0 |
+| full 0.25 | 1166 | `173a7947295c` | 1.794 | 3.750 | 118.9 | -50.1 | 25.8 |
+| full 0.25 r2 | 1166 | `049ed819f8c0` | 1.794 | 3.750 | 118.9 | -50.1 | 23.4 |
+| no anchor | 1166 | `9a500b516ddd` | 1.108 | 1.850 | 65.8 | -0.6 | 18.1 |
+| no anchor r2 | 1166 | `4683ddbb841f` | 1.089 | 2.370 | 48.4 | 19.7 | 18.2 |
+| contrast 0.7 | 2 | `ee6a7fa3ca87` | 1.807 | 3.620 | 55.9 | -4.5 | 23.1 |
+| full 0.25 | 2 | `05541fa93e77` | 1.600 | 3.370 | 69.9 | -40.4 | 23.4 |
+| full 0.25 r2 | 2 | `1e0175b7da0c` | 1.373 | 2.800 | 60.7 | -27.2 | 23.1 |
+| no anchor | 2 | `56f50554f7aa` | 1.417 | 2.120 | 68.6 | -16.1 | 18.2 |
+| no anchor r2 | 2 | `1a3726ae0d04` | 1.328 | 2.020 | 69.3 | -12.2 | 18.0 |
+
+### Repeat spread
+
+The spread at a seed is the larger of the two controls' repeat gaps.
+
+- **Seam look mean:** 0.019 at seed 1166, all of it from no anchor. At seed 2
+  it is 0.227 from full 0.25 (no anchor's gap is 0.089).
+- **Full 0.25 at seed 1166 came out byte-identical.** It was a real 23-minute
+  run with no cache hits. The other three repeat pairs differ, so #1831
+  shows up at both seeds.
+
+### Look gate
+
+The difference is contrast minus the mean of the control's two runs.
+
+| seed | contrast − no anchor | contrast − full 0.25 | floor | spread | reading |
+|---|---|---|---|---|---|
+| 1166 | +0.177 | -0.519 | 0.07 | 0.019 | loses to no anchor |
+| 2 | +0.434 | +0.320 | 0.07 | 0.227 | loses to both |
+
+**Measured: fail.** Contrast 0.7 loses seam look to no anchor at both seeds,
+past both the floor and the spread. Under plan v3 the narrated take does not
+open.
+
+*(Superseded 2026-12-11 for the narrated take only, #1814 plan v5: "contrast
+loses S2 look" stands for turbo `chained-segments`, where contrast is not
+promoted. On the narrated take contrast did not lose seam look
+(`narrated.md`, *Anchor v2 arm 1*, #1824) and kept the scene through a
+turn-away (#1645, *Turn-away walk*), so it is `narrated-take`'s `shot:
+dialogue` default, with 30 s or less between resets (*Locked-off
+speaker*).)*
+
+### Reported: per-segment lightness
+
+At seed 2, contrast's within-segment lightness drift is 55.9, against no
+anchor's 68.6 and 69.3, a difference past that seed's spread. At seed 1166 it
+is 55.5 against 65.8 and 48.4, which is inside no anchor's 17.3 spread.
+
+### Eye (Don, 2026-11-29)
+
+**Full 0.25 introduces artifacts, especially in the sky. Contrast and no
+anchor look about the same.** The look loss that was measured is not visible
+by eye. Contrast removes the damage the full anchor does on a moving camera,
+but it shows no visible gain over no anchor.
+
+The clips are `contrast-0.7-*`, `full-0.25-*` and `no-anchor-*` in Don's
+`~/Desktop/s2-anchor-v2/`.
+
+### Ruling (Don, 2026-11-29)
+
+**Option 1. The eye verdict overrides the measured look gate, and the
+narrated take opens.** Contrast is the arm that a moving camera can carry
+without visible damage, which full 0.25 can't. Its measured seam-look loss is
+not visible on screen.
+
+The narrated take runs entries 11-18 of `bench/arms/anchor-v2-arm1.json`, on
+`s3-dialogue-walk` at seeds 1166 and 2. Only the no-anchor control repeats
+(Q5). It is judged on `face_creep`, `face_drop` and Don's eye. Its record is
+`bench/records/narrated.md`.

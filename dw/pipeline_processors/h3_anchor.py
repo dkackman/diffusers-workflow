@@ -14,7 +14,10 @@ position, and the generated latent is moved onto them:
 The step (`DwH3LatentAnchorStep`, dw/pipeline_processors/h3_anchor_steps.py) runs
 right after `after_denoise` has unpacked the video rows and before decode, so it
 reads the normalized video latent the decoder denormalizes; audio latents are
-never touched. A full match: there is no strength knob.
+never touched. By default a full
+match; `latent_anchor_strength` (#1190) blends it with the untouched latent, and the
+`latent_anchor_mode` "contrast" (#1814) keeps each channel's mean, only
+shrinks its std, and damps high-frequency energy to the anchor's.
 
 The block is inserted at load into every t2va/fl2va core-denoise sequence
 (`insert_latent_anchor`) and passes the latent through untouched when no

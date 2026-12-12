@@ -42,7 +42,9 @@ BENCH_RECORDS = sorted(glob.glob(os.path.join(REPO_ROOT, "bench", "records", "*.
 # A bench record no index row cites, and why. Each serves neither an H3 nor an
 # LTX-2.5 result, or is the bench's own infrastructure.
 EXEMPT = {
+    "seam-flash.md": "an engine-question measurement with no template; its verdict settles #1833's plan (stage A, #1834)",
     "h3-image.md": "MiniMax H3-Image stills: a family with no intents index",
+    "h3-image-ostris-vae.md": "MiniMax H3-Image stills (no intents index): a VAE A/B Don judged no visible win, so #1782 shipped nothing",
     "longcat-avatar.md": "LongCat avatar: a family with no intents index",
     "face-encode-floor.md": "infrastructure: the face-score encode floor every face margin must clear",
     "noise-floor.md": "infrastructure: the bench's seed and rerun floors that verdicts are read against",
@@ -56,6 +58,7 @@ EXEMPT = {
     "sol-h3-vae.md": "an engine-question probe with no template; its verdict settles #1574's build-or-not (#1583)",
     "hybrid-windows.md": "a flag-gated engine experiment with no template; its walk verdict is Don's and pending, and it settles #1188's S4-or-not (#1571)",
     "h3-dmad.md": "a LoRA probe stopped at its load check (0 tensors mapped); it settles no intent row, only that DMAD isn't adopted (#1584)",
+    "side-by-side-canvas.md": "a bench probe with no template; its verdict settles #1870's re-plan (stage 1, #1875)",
 }
 
 

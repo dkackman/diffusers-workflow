@@ -375,6 +375,26 @@ def test_a_warning_source_that_raises_is_said_and_refuses_nothing(server, monkey
         assert "sentinel after the failure" in submitted.json()["warnings"]
 
 
+def test_an_argument_for_an_unread_variable_warns_on_validate_and_submit(server):
+    """A saved run holds its seed as a literal, so resubmitting it with
+    `seed` changes nothing: said, never refused (#1839)."""
+    workflow = valid_workflow()
+    workflow["variables"]["seed"] = 1166
+    workflow["seed"] = 1166
+    body = {"workflow": workflow, "arguments": {"seed": 2}}
+    expected = (
+        "arguments.seed: argument 'seed' sets variable 'seed', which nothing "
+        "in this workflow reads - its value has no effect"
+    )
+    with server() as client:
+        answer = client.post("/api/validate?sizes=false", json=body).json()
+        submitted = client.post("/api/jobs", json=body)
+    assert answer["valid"] is True, answer
+    assert expected in answer["warnings"]
+    assert submitted.status_code == 201, submitted.text
+    assert expected in submitted.json()["warnings"]
+
+
 def test_a_check_failing_after_loading_is_not_called_a_construction_failure(
     server, monkeypatch
 ):

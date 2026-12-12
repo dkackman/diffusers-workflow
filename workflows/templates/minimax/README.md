@@ -20,6 +20,15 @@ Music3 has the same kind of authority: the caption format is MiniMax's
 (a genre router, 18 family indexes and 1,000 example captions) and the tag
 vocabulary is on its model card; audited 2026-09-08.
 
+**Licence.** MiniMax-H3, and Pika H3 Flex (the `../pika-h3/` templates, an adapter
+under the same licence), are licensed under the MiniMax H3 Community License
+([LICENSE](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE), dated
+August 2, 2026), which grants use only outside the European Union, the United Kingdom,
+the Republic of Korea and the United States (its §V.4 covers Outputs too); commercial use
+above US$20M yearly revenue needs MiniMax's prior written authorization (§IV.1); read it
+before use. MiniMax-Music3's licence has no territory clause. See
+[docs/ATTRIBUTIONS.md](../../../docs/ATTRIBUTIONS.md).
+
 An agent driving this family from Claude Code has the `minimax-h3` and
 `minimax-music3` skills of the [dw plugin](../../../plugins/dw/README.md), which
 choose among these templates and point at the guides.
@@ -166,9 +175,10 @@ segments means half the compounding.
 | [chain-matched-to-audio.json](chain-matched-to-audio.json) | `match_audio`: a supplied track decides the length, and the final video is muxed against the original, seamless track |
 | [chain-video-continuity.json](chain-video-continuity.json) | `last_segment` continuity: the previous segment's tail rides along as a video reference, carrying motion and voice across the seam |
 | [chain-matched-and-aligned.json](chain-matched-and-aligned.json) | Everything together for a long soundtrack-driven take, with per-segment prompts and crash-safe `save_segments` |
-| [narrated-take.json](narrated-take.json) | A long take of one speaker held to a narration retimed with `templates/narration-retime`: a `narration_lines` step writes one prompt and line per segment, the guide chain matches and holds the track, and a `stop_after` probe is continued with `resume_from` |
-| [repair-segment.json](repair-segment.json) | Re-rendering one interior segment of a finished chain (run with `keep_segments` on) between its neighbours, held to both by guides with their audio, and splicing it into the take itself, so everything outside the span stays the take's |
+| [narrated-take.json](narrated-take.json) | A long take of one speaker held to a narration retimed with `templates/narration-retime`: a `narration_lines` step writes one prompt and line per segment, the guide chain matches and holds the track, and a `stop_after` probe is continued with `resume_from`. The default `shot: dialogue` anchors each later segment to segment 1 (contrast, 0.7); `shot: dialogue_unanchored` is the way to run, or resume, the same take without the anchor |
+| [repair-segment.json](repair-segment.json) | Re-rendering one segment of a finished chain (run with `keep_segments` on), any from the second to the last, between its neighbours, held to both by guides with their audio (the last segment to the one before it only), and splicing it into the take itself, so everything outside the span stays the take's |
 | [h3-seam-pass.json](h3-seam-pass.json) | Smoothing the seam jumps of a finished chain or passage: the whole take re-denoised at low strength (`refine_strength` 0.3) in overlapping windows fused at every step, with its own soundtrack kept. About 36-40 GPU-min per minute of take and 16 GiB peak; it smooths seams and is not a burn fix |
+| [turn-away-reset.json](turn-away-reset.json) | A hidden reset between two chains of a narrated walk, past about 30 s: from the chain's last `segment` (a video, by `output:`) she falls silent and turns away (`turn_direction`, default `left`), and a bridge turns her back onto `landing_still`, the picture the next chain opens from. The turn-away's first 2.8 s are muted with a 1 s fade-in, and each half is levelled to `reset_lufs` (-31) on its own, so the clip joins the session's head and opening (each a `narrated-take` run at -16 LUFS) in one `concat_videos` call with `match_levels` null. `landing_identity` scores the bridge's face against `reference`. Two 1344x768 int8 renders, about 25 min on a 3090; an orbit instead of a turn is re-rendered on the next `seed` (#1645 S6, `bench/records/narrated.md`) |
 
 The four chain templates, `dialogue-short` and `music-video` take a `tier`
 variable (default `standard`) that moves canvas, steps and weights together

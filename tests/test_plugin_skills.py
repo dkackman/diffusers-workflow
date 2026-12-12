@@ -2408,9 +2408,211 @@ class TestLongFormSkill:
             )
         )
         assert spec["presets"]["shot"]["standing"]["keystone_slot"] == "last"
+        # #1886: the default 'dialogue' shot anchors at contrast 0.7
+        dialogue = spec["presets"]["shot"]["dialogue"]
+        assert (dialogue["anchor_mode"], dialogue["anchor_strength"]) == (
+            "contrast",
+            0.7,
+        )
         for name in ("run-and-repair.md", "levers.md"):
             body = _flat(_read(os.path.join(LONG_FORM_DIR, "references", name)))
             assert "bench/records/narrated.md" in body, name
+
+    def test_the_narrated_take_names_the_promoted_contrast_anchor(self):
+        """#1814 S4 (#1887): the narrated recipe names the `dialogue` preset's
+        contrast 0.7 anchor and its 30 s span between resets, beside the 35 s
+        rule; the levers say how to turn it off and that colour drains; a
+        repair passes the contrast anchor; the records carry the supersede
+        rows and the promotion note."""
+        refs = os.path.join(LONG_FORM_DIR, "references")
+        skill = _flat(_read(os.path.join(LONG_FORM_DIR, "SKILL.md")))
+        for phrase in (
+            "`anchor_mode: contrast`",
+            "strength 0.7",
+            "30 s or less between resets",
+            "a cut or a turn-away",
+            "colour drains",
+            "drifts past about 35 s",
+            "chains of 35 s or less",
+            # #1899: the unanchored take is a shot of its own
+            "off: `shot: dialogue_unanchored`",
+        ):
+            assert phrase in skill, phrase
+
+        levers = _flat(_read(os.path.join(refs, "levers.md")))
+        assert "The anchor is a static-shot lever only." not in levers
+        narrated = levers[levers.index("## Narrated take levers") :]
+        dialogue = narrated[: narrated.index("**`shot: standing`**")]
+        for phrase in (
+            "`anchor_mode: contrast`",
+            "0.7",
+            "30 s or less (4 segments) between resets",
+            "colour drains",
+            '`anchor: "none"`',
+            "`anchor_strength: null`",
+            "`anchor_mode: null`",
+            "`shot: standing`",
+            "*Anchor v2 arm 1*",
+            # #1899: the preset first, the three keys as its JSON equal, and
+            # the two-null trap named
+            "**Turn it off** with `shot: dialogue_unanchored`",
+            "The same in JSON is three keys together",
+            "Never pass the two nulls without",
+            "resume it with `shot: dialogue_unanchored`",
+        ):
+            assert phrase in dialogue, phrase
+        assert "experimental" not in dialogue
+        assert "static-shot" not in dialogue
+        table = levers[levers.index("## Defaults") : levers.index("## Knobs")]
+        assert "`narrated-take`'s `shot: dialogue`" in table
+        assert "`anchor_mode: contrast`, `anchor_strength` 0.7" in table
+
+        repair = _flat(_read(os.path.join(refs, "run-and-repair.md")))
+        step = repair[
+            repair.index("## Repair one segment in place") : repair.index(
+                "## A chain that died"
+            )
+        ]
+        assert "`latent_anchor_mode: contrast`" in step
+        assert "`latent_anchor_strength` 0.7" in step
+        assert "it is `shot: dialogue_unanchored`" in repair
+
+        records = os.path.join(REPO_ROOT, "bench", "records")
+        counters = _read(os.path.join(records, "counters.md"))
+        assert counters.count("*(Superseded 2026-12-11 for the narrated take only") == 3
+        promo = _read(os.path.join(records, "narrated.md"))
+        assert "### Promotion (2026-12-11, #1814 plan v5)" in promo
+        assert "issues/1814#issuecomment-7243427005" in promo
+
+    def test_the_narrated_walk_names_the_turn_away_reset(self):
+        """#1645 S8 (#1889): long-form's walk row and rule name the
+        turn-away-reset template between anchored chains of 30 s or less,
+        the Klein landing still and the join levels, cited to
+        bench/records/narrated.md; the 35 s rule offers the reset for a walk
+        and keeps the hard cut for everything else."""
+        skill = _flat(_read(os.path.join(LONG_FORM_DIR, "SKILL.md")))
+        row = next(
+            line
+            for line in _read(os.path.join(LONG_FORM_DIR, "SKILL.md")).splitlines()
+            if line.startswith("| Narrated walk |")
+        )
+        assert "`templates/minimax/turn-away-reset`" in row
+        walk = skill[skill.index("**A narrated walk**") :]
+        walk = walk[: walk.index("Rules that bite")]
+        for phrase in (
+            "`templates/minimax/turn-away-reset`",
+            "chains of 30 s or less",
+            "Klein still a few steps on",
+            "the next chain opens from it",
+            "-16 / -31 LUFS",
+            "`match_levels` off",
+            "bench/records/narrated.md",
+            "*Turn-away walk v11*",
+        ):
+            assert phrase in walk, phrase
+        assert (
+            "offer a walk past about 30 s the turn-away reset, everything else "
+            "the hard cut" in skill
+        )
+        assert "never promise one locked-off take past 30 s" in skill
+        assert os.path.isfile(
+            os.path.join(
+                REPO_ROOT, "workflows", "templates", "minimax", "turn-away-reset.json"
+            )
+        )
+
+    def test_the_walk_run_order_is_in_run_and_repair(self):
+        """#1645 S8 (#1889): chain, last segment, still, reset, next chain,
+        then one join at -16 / -31 with match_levels off."""
+        rr = _flat(
+            _read(os.path.join(LONG_FORM_DIR, "references", "run-and-repair.md"))
+        )
+        section = rr[rr.index("### A narrated walk: chains joined by a turn-away") :]
+        section = section[: section.index("## Finish the cut in one job")]
+        order = [
+            "**Chain.**",
+            "**Its last segment.**",
+            "**The landing still.**",
+            "**The reset.**",
+            "**The next chain**",
+            "**Join.**",
+        ]
+        positions = [section.index(step) for step in order]
+        assert positions == sorted(positions)
+        for phrase in (
+            "`keep_segments: true`",
+            "`templates/flux3/image-edit`",
+            "`landing_still`",
+            "-16 LUFS",
+            "-31",
+            "`match_levels: null`",
+            "`trim_frames: 0`",
+            "orbit",
+            "*Turn-away walk v11*",
+        ):
+            assert phrase in section, phrase
+
+    def test_the_levers_carry_the_stationary_finding(self):
+        """#1645 S8 (#1889): a locked-off speaker past about 30 s creeps more
+        plainly even under contrast 0.7, and a hard reframe cut reads as a
+        zoom (bench/records/narrated.md, Locked-off speaker)."""
+        levers = _flat(_read(LONG_FORM_LEVERS))
+        finding = levers[levers.index("**The stationary finding**") :]
+        finding = finding[: finding.index("- **`shot: walk_keyframed`**")]
+        for phrase in (
+            "*Locked-off speaker*",
+            "past about 30 s",
+            "even under contrast 0.7",
+            "x0.61-0.65",
+            "reads as a zoom",
+            "don't promise a locked-off take past about 30 s",
+            "`templates/minimax/turn-away-reset`",
+        ):
+            assert phrase in finding, phrase
+
+    def test_the_probe_offers_no_locked_off_take_past_30_s(self):
+        """#1645 S8f (#1897): the narrated take's Probe step once offered
+        `stop_after` up to 12 for `shot: standing` and said standing "holds to
+        about 85 s", a locked-off take of 85 s, against the ~30 s rule
+        (C-F1592 bullet 6). The 85 s stays only as a measurement."""
+        body = _flat(
+            _read(os.path.join(LONG_FORM_DIR, "references", "run-and-repair.md"))
+        )
+        probe = body[body.index("2. **Probe.**") :]
+        probe = probe[: probe.index("3. **Judge.**")]
+        for stale in ("up to 12", "holds to about 85 s", "Pick `shot` by length"):
+            assert stale not in probe, stale
+        for phrase in (
+            "4 segments or fewer (about 30 s)",
+            "`shot: standing` alike",
+            "not a take length to offer",
+            "*The stationary finding*",
+        ):
+            assert phrase in probe, phrase
+        levers = _flat(_read(LONG_FORM_LEVERS))
+        standing = levers[levers.index("- **`shot: standing`**") :]
+        standing = standing[: standing.index("- **The stationary finding**")]
+        assert "hold to 85 s" not in standing
+        assert "not a take length to offer" in standing
+
+    def test_the_hidden_cut_sits_beside_the_hard_cut(self):
+        """#1645 S8 (#1889): minimax-h3's cuts reference names the turn-away
+        reset as a hidden cut, and cinematography the motivated turn-away."""
+        cuts = _flat(
+            _read(os.path.join(os.path.dirname(H3_SKILL), "references", "cuts.md"))
+        )
+        hidden = cuts[cuts.index("## A hidden cut: the turn-away reset") :]
+        hidden = hidden[: hidden.index("## Dialogue into a song")]
+        for phrase in (
+            "Beside the hard cut",
+            "`templates/minimax/turn-away-reset`",
+            "bench/records/narrated.md",
+            "`match_levels` off",
+        ):
+            assert phrase in hidden, phrase
+        cine = _flat(_read(CINE_SKILL))
+        assert "A motivated turn-away hides a cut" in cine
+        assert "`templates/minimax/turn-away-reset`" in cine
 
     def test_the_passage_procedure_names_its_tools(self):
         """#1311 stage #1336: the multi-passage procedure names its narration,
@@ -3340,3 +3542,29 @@ class TestContinuityNote:
                 for row in rows
             ), family
             assert not any("key light" in row for row in rows), family
+
+
+TERRITORIES = ("European Union", "United Kingdom", "Republic of Korea", "United States")
+
+
+class TestMiniMaxLicenceTerritory:
+    """#1825: both MiniMax skills say the licence grants use only outside the
+    EU, the UK, the Republic of Korea and the US, Outputs included (§V.4), with
+    each licence's own authorization threshold (§IV.1)."""
+
+    def test_the_h3_image_skill_names_the_territories_and_us_1m(self):
+        text = h3_image_text()
+        assert "MiniMax-H3-Image Community License" in text
+        for territory in TERRITORIES:
+            assert territory in text
+        assert "Outputs" in text and "§V.4" in text
+        assert "US$1M" in text and "hosted service" in text
+
+    def test_the_h3_skill_names_the_territories_and_us_20m_for_pika_too(self):
+        text = " ".join(skill_body(H3_SKILL).split())
+        assert "MiniMax H3 Community License" in text
+        assert "Pika H3 Flex" in text
+        for territory in TERRITORIES:
+            assert territory in text
+        assert "Outputs" in text and "§V.4" in text
+        assert "US$20M" in text

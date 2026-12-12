@@ -1,0 +1,1360 @@
+{
+ "issue": 1874,
+ "feature": 1871,
+ "measured": "2026-12-10 (lem, cuda:1)",
+ "by": "claude-opus-5-5 via anthropic",
+ "assets": {
+  "pih3-960x544-s1": {
+   "reference": "asset:uploads/pih3/pih3-960x544-s1.mp4",
+   "workspace": "probe-1871",
+   "sha256": "3b828cd51209dd79edbffd3e0f4156a5fa756a8019f66f0954acf0f66705ba9f",
+   "valid": false
+  },
+  "pih3-1344x768-s1": {
+   "reference": "asset:uploads/pih3/pih3-1344x768-s1.mp4",
+   "workspace": "probe-1871",
+   "sha256": "b49345811544c4182785333f53001558bb27ae1e13cbc571257ad2e0c6e0c46b",
+   "valid": false
+  },
+  "pih3p-960x544-s1": {
+   "reference": "asset:uploads/pih3/pih3p-960x544-s1.mp4",
+   "workspace": "probe-1871",
+   "sha256": "ee73a363021b855fad52d603261eb991e119f236efd444cf2a1ede477bc8f008",
+   "valid": true,
+   "media": {
+    "width": 960,
+    "height": 544,
+    "frame_count": 124,
+    "fps": 24.0,
+    "duration_seconds": 5.175,
+    "sample_rate": 32000,
+    "channels": 2,
+    "peak_dbfs": -1.77,
+    "integrated_lufs": -12.37
+   }
+  },
+  "pih3p-1344x768-s1": {
+   "reference": "asset:uploads/pih3/pih3p-1344x768-s1.mp4",
+   "workspace": "probe-1871",
+   "sha256": "f8f4a5deffa114a0e8a0606712607b68099b8fa434c44e7ffd9ea5d1b3430615",
+   "valid": true,
+   "media": {
+    "width": 1344,
+    "height": 768,
+    "frame_count": 124,
+    "fps": 24.0,
+    "duration_seconds": 5.175,
+    "sample_rate": 32000,
+    "channels": 2,
+    "peak_dbfs": -4.13,
+    "integrated_lufs": -16.27
+   }
+  }
+ },
+ "runs": [
+  {
+   "label": "pih3-960x544-s1",
+   "settings": {
+    "base": "/home/don/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc",
+    "image": "static-stripes.jpg",
+    "prompt_file": "prompt3.txt",
+    "height": 544,
+    "width": 960,
+    "frames": 124,
+    "seed": 1,
+    "steps": 4,
+    "video_shift": 12.0,
+    "audio_shift": 3.0,
+    "quant": "int8",
+    "offload": "group",
+    "adapter_revision": null
+   },
+   "fixed": {
+    "dtype": "bfloat16",
+    "attention": "dense (dwd_pixel_refiner: varlen)",
+    "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
+    "transformer_quant_exclude": [
+     "lora",
+     "norm_out",
+     "proj_out",
+     "dwd_linear_head"
+    ],
+    "text_encoder_quant_exclude": [
+     "lm_head"
+    ],
+    "fps": 24
+   },
+   "versions": {
+    "python": "3.10.22",
+    "torch": "2.10.0+cu128",
+    "cuda": "12.8",
+    "diffusers": "0.40.0",
+    "lakonlab": "c379a26a5748feea5d709bdff00b75662c72a9ae"
+   },
+   "device": "NVIDIA GeForce RTX 3090",
+   "visible_devices": "1",
+   "adapter": {
+    "repo": "Lakonik/pi-H3",
+    "subfolder": "pi_h3_1_5_4step_dwd_adapter",
+    "revision": "dc5e89e06d898f014f705e6b1108fa5b25f3b396",
+    "sha256": {
+     "pi_h3_1_5_4step_dwd_adapter/config.json": "794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab",
+     "pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors": "92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b"
+    }
+   },
+   "load_s": 153.6,
+   "peak_load_gib": 10.264,
+   "resident_gib": 10.264,
+   "status": "ok",
+   "prompt": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous static shot. The shot opens exactly on <Picture 1>: a young woman in a plain dark grey sweater stands centered in front of a flat painted wall of bold diagonal rainbow stripes with a black circle at upper left and a teal square at lower right. She breathes calmly, blinks, shifts her weight slightly and turns her head a little left and right, staying in place at the center of the frame. The painted wall stays exactly as it is, evenly lit by soft studio light. The camera is locked off on a tripod and never moves.\n\noverall_soundscape: Quiet studio room tone, the soft rustle of a wool sweater, calm breathing.\n\nnon_diegetic_music: A soft, slow solo piano with a warm string pad underneath, quiet and unhurried.",
+   "mp4": "out/pih3-960x544-s1.mp4",
+   "wall_s": 91.0,
+   "peak_generate_gib": 16.229,
+   "file": "pih3-960x544-s1.json"
+  },
+  {
+   "label": "pih3-1344x768-s1",
+   "settings": {
+    "base": "/home/don/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc",
+    "image": "static-stripes.jpg",
+    "prompt_file": "prompt3.txt",
+    "height": 768,
+    "width": 1344,
+    "frames": 124,
+    "seed": 1,
+    "steps": 4,
+    "video_shift": 12.0,
+    "audio_shift": 3.0,
+    "quant": "int8",
+    "offload": "group",
+    "adapter_revision": null
+   },
+   "fixed": {
+    "dtype": "bfloat16",
+    "attention": "dense (dwd_pixel_refiner: varlen)",
+    "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
+    "transformer_quant_exclude": [
+     "lora",
+     "norm_out",
+     "proj_out",
+     "dwd_linear_head"
+    ],
+    "text_encoder_quant_exclude": [
+     "lm_head"
+    ],
+    "fps": 24
+   },
+   "versions": {
+    "python": "3.10.22",
+    "torch": "2.10.0+cu128",
+    "cuda": "12.8",
+    "diffusers": "0.40.0",
+    "lakonlab": "c379a26a5748feea5d709bdff00b75662c72a9ae"
+   },
+   "device": "NVIDIA GeForce RTX 3090",
+   "visible_devices": "1",
+   "adapter": {
+    "repo": "Lakonik/pi-H3",
+    "subfolder": "pi_h3_1_5_4step_dwd_adapter",
+    "revision": "dc5e89e06d898f014f705e6b1108fa5b25f3b396",
+    "sha256": {
+     "pi_h3_1_5_4step_dwd_adapter/config.json": "794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab",
+     "pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors": "92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b"
+    }
+   },
+   "load_s": 157.3,
+   "peak_load_gib": 10.264,
+   "resident_gib": 10.264,
+   "status": "ok",
+   "prompt": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous static shot. The shot opens exactly on <Picture 1>: a young woman in a plain dark grey sweater stands centered in front of a flat painted wall of bold diagonal rainbow stripes with a black circle at upper left and a teal square at lower right. She breathes calmly, blinks, shifts her weight slightly and turns her head a little left and right, staying in place at the center of the frame. The painted wall stays exactly as it is, evenly lit by soft studio light. The camera is locked off on a tripod and never moves.\n\noverall_soundscape: Quiet studio room tone, the soft rustle of a wool sweater, calm breathing.\n\nnon_diegetic_music: A soft, slow solo piano with a warm string pad underneath, quiet and unhurried.",
+   "mp4": "out/pih3-1344x768-s1.mp4",
+   "wall_s": 238.3,
+   "peak_generate_gib": 17.718,
+   "file": "pih3-1344x768-s1.json"
+  },
+  {
+   "label": "pih3-960x544-s1",
+   "settings": {
+    "base": "/home/don/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc",
+    "image": "static-stripes.jpg",
+    "prompt_file": "prompt3.txt",
+    "height": 544,
+    "width": 960,
+    "frames": 124,
+    "seed": 1,
+    "steps": 4,
+    "video_shift": 12.0,
+    "audio_shift": 3.0,
+    "quant": "int8",
+    "offload": "group",
+    "adapter_revision": null
+   },
+   "fixed": {
+    "dtype": "bfloat16",
+    "attention": "dense (dwd_pixel_refiner: varlen)",
+    "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
+    "transformer_quant_exclude": [
+     "lora",
+     "norm_out",
+     "proj_out",
+     "dwd_linear_head"
+    ],
+    "text_encoder_quant_exclude": [
+     "lm_head"
+    ],
+    "fps": 24
+   },
+   "versions": {
+    "python": "3.10.22",
+    "torch": "2.10.0+cu128",
+    "cuda": "12.8",
+    "diffusers": "0.40.0",
+    "lakonlab": "c379a26a5748feea5d709bdff00b75662c72a9ae"
+   },
+   "device": "NVIDIA GeForce RTX 3090",
+   "visible_devices": "1",
+   "adapter": {
+    "repo": "Lakonik/pi-H3",
+    "subfolder": "pi_h3_1_5_4step_dwd_adapter",
+    "revision": "dc5e89e06d898f014f705e6b1108fa5b25f3b396",
+    "sha256": {
+     "pi_h3_1_5_4step_dwd_adapter/config.json": "794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab",
+     "pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors": "92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b"
+    }
+   },
+   "load_s": 148.6,
+   "peak_load_gib": 10.264,
+   "resident_gib": 10.264,
+   "status": "generate-failed",
+   "error": "RuntimeError: Expected all tensors to be on the same device, but got index is on cuda:0, different from other tensors on cpu (when checking argument in method wrapper_CUDA__index_select)",
+   "traceback": "Traceback (most recent call last):\n  File \"/home/don/pih3-probe/pih3_probe.py\", line 354, in main\n    prompt, mp4 = generate(args, pipe)\n  File \"/home/don/pih3-probe/pih3_probe.py\", line 259, in generate\n    out = pipe(\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 2927, in __call__\n    _, state = self._blocks(self, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 1145, in __call__\n    pipeline, state = block(pipeline, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 785, in __call__\n    return block(pipeline, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/minimax_h3/encoders.py\", line 300, in __call__\n    block_state.prompt_embeds = get_qwen3vl_prompt_embeds(\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/minimax_h3/encoders.py\", line 91, in get_qwen3vl_prompt_embeds\n    outputs = text_encoder.model(\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1776, in _wrapped_call_impl\n    return self._call_impl(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1787, in _call_impl\n    return forward_call(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/transformers/utils/generic.py\", line 939, in wrapper\n    output = func(self, *args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/transformers/models/qwen3_vl/modeling_qwen3_vl.py\", line 1167, in forward\n    inputs_embeds = self.get_input_embeddings()(input_ids)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1776, in _wrapped_call_impl\n    return self._call_impl(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1787, in _call_impl\n    return forward_call(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/sparse.py\", line 191, in forward\n    return F.embedding(\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/functional.py\", line 2567, in embedding\n    return torch.embedding(weight, input, padding_idx, scale_grad_by_freq, sparse)\nRuntimeError: Expected all tensors to be on the same device, but got index is on cuda:0, different from other tensors on cpu (when checking argument in method wrapper_CUDA__index_select)\n",
+   "wall_s": 0.1,
+   "peak_generate_gib": 10.27,
+   "file": "attempt1-960x544-groupblock-te.json"
+  },
+  {
+   "label": "pih3-960x544-s1",
+   "settings": {
+    "base": "/home/don/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc",
+    "image": "static-stripes.jpg",
+    "prompt_file": "prompt3.txt",
+    "height": 544,
+    "width": 960,
+    "frames": 124,
+    "seed": 1,
+    "steps": 4,
+    "video_shift": 12.0,
+    "audio_shift": 3.0,
+    "quant": "int8",
+    "offload": "group",
+    "adapter_revision": null
+   },
+   "fixed": {
+    "dtype": "bfloat16",
+    "attention": "dense (dwd_pixel_refiner: varlen)",
+    "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
+    "transformer_quant_exclude": [
+     "lora",
+     "norm_out",
+     "proj_out",
+     "dwd_linear_head"
+    ],
+    "text_encoder_quant_exclude": [
+     "lm_head"
+    ],
+    "fps": 24
+   },
+   "versions": {
+    "python": "3.10.22",
+    "torch": "2.10.0+cu128",
+    "cuda": "12.8",
+    "diffusers": "0.40.0",
+    "lakonlab": "c379a26a5748feea5d709bdff00b75662c72a9ae"
+   },
+   "device": "NVIDIA GeForce RTX 3090",
+   "visible_devices": "1",
+   "adapter": {
+    "repo": "Lakonik/pi-H3",
+    "subfolder": "pi_h3_1_5_4step_dwd_adapter",
+    "revision": "dc5e89e06d898f014f705e6b1108fa5b25f3b396",
+    "sha256": {
+     "pi_h3_1_5_4step_dwd_adapter/config.json": "794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab",
+     "pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors": "92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b"
+    }
+   },
+   "load_s": 161.1,
+   "peak_load_gib": 10.264,
+   "resident_gib": 10.264,
+   "status": "generate-failed",
+   "error": "ValueError: Pointer argument (at 1) cannot be accessed from Triton (cpu tensor?)",
+   "traceback": "Traceback (most recent call last):\n  File \"/home/don/pih3-probe/pih3_probe.py\", line 362, in main\n    prompt, mp4 = generate(args, pipe)\n  File \"/home/don/pih3-probe/pih3_probe.py\", line 267, in generate\n    out = pipe(\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 2927, in __call__\n    _, state = self._blocks(self, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 1145, in __call__\n    pipeline, state = block(pipeline, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 1145, in __call__\n    pipeline, state = block(pipeline, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/pipelines/pipeline_minimax_h3.py\", line 168, in __call__\n    block_state.dwd_pixels = block_state.dwd_head(features, (\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/models/architectures/dwd_head.py\", line 417, in forward_dwd_head\n    pixels = self.dwd_pixel_refiner(pixels, features, token_grid_size)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1776, in _wrapped_call_impl\n    return self._call_impl(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1787, in _call_impl\n    return forward_call(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/models/architectures/sol_h3/sol_h3.py\", line 94, in forward\n    x = self.feature_expand(features.to(self.register_tokens.dtype))  # feature_expand may be quantized\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1776, in _wrapped_call_impl\n    return self._call_impl(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1787, in _call_impl\n    return forward_call(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/quant/quant.py\", line 587, in forward\n    out = _int8_linear(x_2d, self.qweight, self.qscale, self.bias, self.convrot_groupsize, self.inv_smooth)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 698, in __call__\n    return self._opoverload(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_ops.py\", line 819, in __call__\n    return self._op(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/autograd.py\", line 112, in autograd_impl\n    result = forward_no_grad(*args, Metadata(keyset, keyword_only_args))\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/autograd.py\", line 41, in forward_no_grad\n    result = op.redispatch(keyset & _C._after_autograd_keyset, *args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_ops.py\", line 826, in redispatch\n    return self._handle.redispatch_boxed(keyset, *args, **kwargs)  # type: ignore[return-value]\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 347, in backend_impl\n    result = self._backend_fns[device_type](*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_compile.py\", line 54, in inner\n    return disable_fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_dynamo/eval_frame.py\", line 1181, in _fn\n    return fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 382, in wrapped_fn\n    return fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/quant/quant.py\", line 553, in _int8_linear\n    return _int8_linear_forward(x, qweight, qscale, bias, group_size, inv_smooth)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/quant/quant.py\", line 543, in _int8_linear_forward\n    _int8_mm_kernel[grid](\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/runtime/jit.py\", line 370, in <lambda>\n    return lambda *args, **kwargs: self.run(grid=grid, warmup=False, *args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/runtime/autotuner.py\", line 240, in run\n    benchmark()\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/runtime/autotuner.py\", line 229, in benchmark\n    timings = {config: self._bench(*args, config=config, **kwargs) for config in pruned_configs}\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/runtime/autotuner.py\", line 229, in <dictcomp>\n    timings = {config: self._bench(*args, config=config, **kwargs) for config in pruned_configs}\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/runtime/autotuner.py\", line 164, in _bench\n    return self.do_bench(kernel_call, quantiles=(0.5, 0.2, 0.8))\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/testing.py\", line 149, in do_bench\n    fn()\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/runtime/autotuner.py\", line 150, in kernel_call\n    self.fn.run(\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/runtime/jit.py\", line 744, in run\n    kernel.run(grid_0, grid_1, grid_2, stream, kernel.function, kernel.packed_metadata, launch_metadata,\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/triton/backends/nvidia/driver.py\", line 713, in __call__\n    self.launch(gridX, gridY, gridZ, stream, function, self.launch_cooperative_grid, self.launch_pdl,\nValueError: Pointer argument (at 1) cannot be accessed from Triton (cpu tensor?)\n",
+   "wall_s": 81.5,
+   "peak_generate_gib": 15.091,
+   "file": "attempt2-960x544-dwdhead-cpu.json"
+  },
+  {
+   "label": "pih3-1344x768-s1",
+   "settings": {
+    "base": "/home/don/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc",
+    "image": "static-stripes.jpg",
+    "prompt_file": "prompt3.txt",
+    "height": 768,
+    "width": 1344,
+    "frames": 124,
+    "seed": 1,
+    "steps": 4,
+    "video_shift": 12.0,
+    "audio_shift": 3.0,
+    "quant": "int8",
+    "offload": "group",
+    "adapter_revision": null
+   },
+   "fixed": {
+    "dtype": "bfloat16",
+    "attention": "dense (dwd_pixel_refiner: varlen)",
+    "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
+    "transformer_quant_exclude": [
+     "lora",
+     "norm_out",
+     "proj_out",
+     "dwd_linear_head"
+    ],
+    "text_encoder_quant_exclude": [
+     "lm_head"
+    ],
+    "fps": 24
+   },
+   "versions": {
+    "python": "3.10.22",
+    "torch": "2.10.0+cu128",
+    "cuda": "12.8",
+    "diffusers": "0.40.0",
+    "lakonlab": "c379a26a5748feea5d709bdff00b75662c72a9ae"
+   },
+   "device": "NVIDIA GeForce RTX 3090",
+   "visible_devices": "1",
+   "adapter": {
+    "repo": "Lakonik/pi-H3",
+    "subfolder": "pi_h3_1_5_4step_dwd_adapter",
+    "revision": "dc5e89e06d898f014f705e6b1108fa5b25f3b396",
+    "sha256": {
+     "pi_h3_1_5_4step_dwd_adapter/config.json": "794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab",
+     "pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors": "92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b"
+    }
+   },
+   "load_s": 167.3,
+   "peak_load_gib": 10.264,
+   "resident_gib": 10.264,
+   "status": "generate-failed",
+   "error": "OutOfMemoryError: CUDA out of memory. Tried to allocate 1.14 GiB. GPU 0 has a total capacity of 23.56 GiB of which 593.69 MiB is free. Process 52792 has 1.86 GiB memory in use. Including non-PyTorch memory, this process has 20.97 GiB memory in use. Of the allocated memory 20.36 GiB is allocated by PyTorch, and 91.19 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)",
+   "traceback": "Traceback (most recent call last):\n  File \"/home/don/pih3-probe/pih3_probe.py\", line 379, in main\n    prompt, mp4 = generate(args, pipe)\n  File \"/home/don/pih3-probe/pih3_probe.py\", line 284, in generate\n    out = pipe(\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 2927, in __call__\n    _, state = self._blocks(self, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 1145, in __call__\n    pipeline, state = block(pipeline, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/diffusers/modular_pipelines/modular_pipeline.py\", line 1145, in __call__\n    pipeline, state = block(pipeline, state)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/utils/_contextlib.py\", line 124, in decorate_context\n    return func(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/pipelines/pipeline_minimax_h3.py\", line 168, in __call__\n    block_state.dwd_pixels = block_state.dwd_head(features, (\n  File \"/home/don/pih3-probe/pih3_probe.py\", line 260, in onloaded_dwd_head\n    return dwd_head(*a, **kw)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/models/architectures/dwd_head.py\", line 417, in forward_dwd_head\n    pixels = self.dwd_pixel_refiner(pixels, features, token_grid_size)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1776, in _wrapped_call_impl\n    return self._call_impl(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1787, in _call_impl\n    return forward_call(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/models/architectures/sol_h3/sol_h3.py\", line 96, in forward\n    return self.decode(x, global_tokens)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/models/architectures/sol_h3/sol_h3.py\", line 109, in decode\n    x, g = block(x, g, *args)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1776, in _wrapped_call_impl\n    return self._call_impl(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1787, in _call_impl\n    return forward_call(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/models/architectures/sol_h3/model.py\", line 225, in forward\n    x = x + self.ff(self.norm2(x.float()).to(x.dtype)) * self.scale2\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1776, in _wrapped_call_impl\n    return self._call_impl(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1787, in _call_impl\n    return forward_call(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/models/architectures/sol_h3/model.py\", line 207, in forward\n    return swiglu_linear(self.w2, x)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/activation.py\", line 56, in swiglu_linear\n    return linear(x[..., :x.size(-1) // 2])\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1776, in _wrapped_call_impl\n    return self._call_impl(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/nn/modules/module.py\", line 1787, in _call_impl\n    return forward_call(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/quant/quant.py\", line 587, in forward\n    out = _int8_linear(x_2d, self.qweight, self.qscale, self.bias, self.convrot_groupsize, self.inv_smooth)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 698, in __call__\n    return self._opoverload(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_ops.py\", line 819, in __call__\n    return self._op(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/autograd.py\", line 112, in autograd_impl\n    result = forward_no_grad(*args, Metadata(keyset, keyword_only_args))\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/autograd.py\", line 41, in forward_no_grad\n    result = op.redispatch(keyset & _C._after_autograd_keyset, *args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_ops.py\", line 826, in redispatch\n    return self._handle.redispatch_boxed(keyset, *args, **kwargs)  # type: ignore[return-value]\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 347, in backend_impl\n    result = self._backend_fns[device_type](*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_compile.py\", line 54, in inner\n    return disable_fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_dynamo/eval_frame.py\", line 1181, in _fn\n    return fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 382, in wrapped_fn\n    return fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/quant/quant.py\", line 553, in _int8_linear\n    return _int8_linear_forward(x, qweight, qscale, bias, group_size, inv_smooth)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/quant/quant.py\", line 530, in _int8_linear_forward\n    x_8, x_scale = quantize_int8_rowwise(x, group_size, inv_smooth)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/quant/quant.py\", line 522, in quantize_int8_rowwise\n    return _quantize_int8_rowwise(x.contiguous(), group_size, col_scale)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 698, in __call__\n    return self._opoverload(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_ops.py\", line 819, in __call__\n    return self._op(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 347, in backend_impl\n    result = self._backend_fns[device_type](*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_compile.py\", line 54, in inner\n    return disable_fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_dynamo/eval_frame.py\", line 1181, in _fn\n    return fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/custom_ops.py\", line 382, in wrapped_fn\n    return fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/venv/lib/python3.10/site-packages/torch/_library/triton.py\", line 190, in backend_fn\n    return fn(*args, **kwargs)\n  File \"/home/don/pih3-probe/LakonLab/lakonlab/ops/quant/quant.py\", line 505, in _quantize_int8_rowwise\n    q = torch.empty_like(x, dtype=torch.int8)\ntorch.OutOfMemoryError: CUDA out of memory. Tried to allocate 1.14 GiB. GPU 0 has a total capacity of 23.56 GiB of which 593.69 MiB is free. Process 52792 has 1.86 GiB memory in use. Including non-PyTorch memory, this process has 20.97 GiB memory in use. Of the allocated memory 20.36 GiB is allocated by PyTorch, and 91.19 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://pytorch.org/docs/stable/notes/cuda.html#environment-variables)\n",
+   "wall_s": 189.9,
+   "peak_generate_gib": 20.927,
+   "file": "attempt1-1344x768-oom-decode.json"
+  },
+  {
+   "label": "pih3p-960x544-s1",
+   "settings": {
+    "base": "/home/don/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc",
+    "transformer_base": "/home/don/.cache/huggingface/hub/models--multimodalart--MiniMax-H3-Pruned/snapshots/1a0ef5e65b639e84af81d883817968532180e9c7",
+    "image": "static-stripes.jpg",
+    "prompt_file": "prompt3.txt",
+    "height": 544,
+    "width": 960,
+    "frames": 124,
+    "seed": 1,
+    "steps": 4,
+    "video_shift": 12.0,
+    "audio_shift": 3.0,
+    "quant": "int8",
+    "text_quant": null,
+    "offload": "group",
+    "adapter_revision": null,
+    "debug": false
+   },
+   "fixed": {
+    "dtype": "bfloat16",
+    "attention": "dense (dwd_pixel_refiner: varlen)",
+    "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
+    "transformer_quant_exclude": [
+     "lora",
+     "norm_out",
+     "proj_out",
+     "dwd_linear_head"
+    ],
+    "text_encoder_quant_exclude": [
+     "lm_head"
+    ],
+    "fps": 24
+   },
+   "versions": {
+    "python": "3.10.22",
+    "torch": "2.10.0+cu128",
+    "cuda": "12.8",
+    "diffusers": "0.40.0",
+    "lakonlab": "c379a26a5748feea5d709bdff00b75662c72a9ae"
+   },
+   "device": "NVIDIA GeForce RTX 3090",
+   "visible_devices": "1",
+   "adapter": {
+    "repo": "Lakonik/pi-H3",
+    "subfolder": "pi_h3_1_5_4step_dwd_adapter",
+    "revision": "dc5e89e06d898f014f705e6b1108fa5b25f3b396",
+    "sha256": {
+     "pi_h3_1_5_4step_dwd_adapter/config.json": "794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab",
+     "pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors": "92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b"
+    }
+   },
+   "time_table_abs_mean": 0.033895,
+   "load_s": 149.7,
+   "peak_load_gib": 10.264,
+   "resident_gib": 10.264,
+   "status": "ok",
+   "prompt": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous static shot. The shot opens exactly on <Picture 1>: a young woman in a plain dark grey sweater stands centered in front of a flat painted wall of bold diagonal rainbow stripes with a black circle at upper left and a teal square at lower right. She breathes calmly, blinks, shifts her weight slightly and turns her head a little left and right, staying in place at the center of the frame. The painted wall stays exactly as it is, evenly lit by soft studio light. The camera is locked off on a tripod and never moves.\n\noverall_soundscape: Quiet studio room tone, the soft rustle of a wool sweater, calm breathing.\n\nnon_diegetic_music: A soft, slow solo piano with a warm string pad underneath, quiet and unhurried.",
+   "mp4": "out-pruned/pih3p-960x544-s1.mp4",
+   "wall_s": 109.5,
+   "peak_generate_gib": 15.091,
+   "mp4_sha256": "ee73a363021b855fad52d603261eb991e119f236efd444cf2a1ede477bc8f008"
+  },
+  {
+   "label": "pih3p-1344x768-s1",
+   "settings": {
+    "base": "/home/don/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc",
+    "transformer_base": "/home/don/.cache/huggingface/hub/models--multimodalart--MiniMax-H3-Pruned/snapshots/1a0ef5e65b639e84af81d883817968532180e9c7",
+    "image": "static-stripes.jpg",
+    "prompt_file": "prompt3.txt",
+    "height": 768,
+    "width": 1344,
+    "frames": 124,
+    "seed": 1,
+    "steps": 4,
+    "video_shift": 12.0,
+    "audio_shift": 3.0,
+    "quant": "int8",
+    "text_quant": null,
+    "offload": "group",
+    "adapter_revision": null,
+    "debug": false
+   },
+   "fixed": {
+    "dtype": "bfloat16",
+    "attention": "dense (dwd_pixel_refiner: varlen)",
+    "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
+    "transformer_quant_exclude": [
+     "lora",
+     "norm_out",
+     "proj_out",
+     "dwd_linear_head"
+    ],
+    "text_encoder_quant_exclude": [
+     "lm_head"
+    ],
+    "fps": 24
+   },
+   "versions": {
+    "python": "3.10.22",
+    "torch": "2.10.0+cu128",
+    "cuda": "12.8",
+    "diffusers": "0.40.0",
+    "lakonlab": "c379a26a5748feea5d709bdff00b75662c72a9ae"
+   },
+   "device": "NVIDIA GeForce RTX 3090",
+   "visible_devices": "1",
+   "adapter": {
+    "repo": "Lakonik/pi-H3",
+    "subfolder": "pi_h3_1_5_4step_dwd_adapter",
+    "revision": "dc5e89e06d898f014f705e6b1108fa5b25f3b396",
+    "sha256": {
+     "pi_h3_1_5_4step_dwd_adapter/config.json": "794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab",
+     "pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors": "92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b"
+    }
+   },
+   "time_table_abs_mean": 0.033895,
+   "load_s": 159.6,
+   "peak_load_gib": 10.264,
+   "resident_gib": 10.264,
+   "status": "ok",
+   "prompt": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous static shot. The shot opens exactly on <Picture 1>: a young woman in a plain dark grey sweater stands centered in front of a flat painted wall of bold diagonal rainbow stripes with a black circle at upper left and a teal square at lower right. She breathes calmly, blinks, shifts her weight slightly and turns her head a little left and right, staying in place at the center of the frame. The painted wall stays exactly as it is, evenly lit by soft studio light. The camera is locked off on a tripod and never moves.\n\noverall_soundscape: Quiet studio room tone, the soft rustle of a wool sweater, calm breathing.\n\nnon_diegetic_music: A soft, slow solo piano with a warm string pad underneath, quiet and unhurried.",
+   "mp4": "out-pruned/pih3p-1344x768-s1.mp4",
+   "wall_s": 625.6,
+   "peak_generate_gib": 17.718,
+   "mp4_sha256": "f8f4a5deffa114a0e8a0606712607b68099b8fa434c44e7ffd9ea5d1b3430615"
+  }
+ ],
+ "verdict": {
+  "status": "runs: adapter on the AdaLN-pruned base fits a 3090 at 960x544x124 and 1344x768x124",
+  "by": "claude-opus-5-5 via anthropic",
+  "date": "2026-12-10",
+  "clips_valid": true,
+  "base": {
+   "transformer": "multimodalart/MiniMax-H3-Pruned transformer/ only, revision 1a0ef5e65b639e84af81d883817968532180e9c7, 38 GB, loaded into LakonLab _MiniMaxH3Transformer3DModelMod (not the repo remote code); folded_bias -> adaln_proj.linear.bias loaded by the probe",
+   "rest": "dw MiniMaxAI/MiniMax-H3 snapshot 12253298adb81e36757eabebb81d2ba1c0cc70cc (text encoder, tokenizer, processor, video and audio VAEs)"
+  },
+  "time_table_abs_mean": 0.033895,
+  "previous": {
+   "status": "superseded: stopped at Q2, route A ruled go",
+   "by": "claude-opus-5-5 via anthropic",
+   "date": "2026-12-10",
+   "clips_valid": false,
+   "root_cause": "adapter config sets adaln_rank=8, time_table_size=1025 (AdaLN-pruned transformer); MiniMaxH3PrunedTimeEmbedder.table is a zeros buffer and the folded adaln_proj biases are absent from dw's released MiniMax-H3 snapshot, so temb=0 at every step and the output is a flat grey field",
+   "debug_runs": [
+    {
+     "label": "dbg2-960",
+     "quant": "int8_convrot",
+     "text_quant": "int8_convrot",
+     "features_std": 0.935,
+     "features_cos_to_mean": 0.98,
+     "pixels_mean": -1.014,
+     "pixels_std": 0.104
+    },
+    {
+     "label": "dbg3-bf16-960",
+     "quant": "none",
+     "text_quant": "int8_convrot",
+     "features_std": 0.936,
+     "pixels_mean": -1.088,
+     "pixels_std": 0.103
+    },
+    {
+     "label": "offline-refiner",
+     "input": "dbg2 features",
+     "pixels_mean": -1.014,
+     "pixels_std": 0.104
+    },
+    {
+     "label": "dbg4-nooff-22",
+     "offload": "text",
+     "status": "load-failed",
+     "error": "OutOfMemoryError",
+     "peak_load_gib": 23.191
+    }
+   ]
+  }
+ },
+ "stage_b": {
+  "issue": 1890,
+  "measured": "2026-12-11 UTC (lem)",
+  "by": "claude-opus-5-5 via anthropic",
+  "workspace": "probe-1871",
+  "floors": {
+   "median": 0.016,
+   "min": 0.03,
+   "source": "bench/records/face-encode-floor.md"
+  },
+  "scoring": {
+   "job": "6a6e65ceeb0c",
+   "run_id": "20261211-025131-649ff9d9",
+   "command": "analyze_face_drift",
+   "threshold": 0.363,
+   "samples_per_shot": 16,
+   "steps": 14,
+   "device": "cuda:1"
+  },
+  "prompts": {
+   "P1": {
+    "source": "new for #1890 (fight)",
+    "sha256": "587c410371c01b75932a8fd1853f5d100d1b71d09c5c7ae4df88b2425915a6ad",
+    "first_frame_sha256": "ad088adc9d6317feada576acc924b3cab7dba430b8b0911ae2bf388198217089",
+    "first_frame_source": "Klein still, dw job 23db3a229a0f, seed 1871"
+   },
+   "P2": {
+    "source": "bench/workflows/s3-dialogue-walk.json variables.prompt",
+    "sha256": "18e3df20d82ac433b23a5eb2f0a4c51ff939e5eb15e56617a27f04cab4963e6a",
+    "first_frame_sha256": "bf94c05a8ba6780b073da234fb965b4f0fc895a2ac013c4428c7e7b277d77527",
+    "first_frame_source": "asset:bench/walker.png"
+   },
+   "P3": {
+    "source": "stage A's prompt3.txt",
+    "sha256": "137cbca295171c8c4a64d8025e67f0a4513db33e12815c8d3af4fb079caf2d11",
+    "first_frame_sha256": "69e31c90fdfa714d11ad5a63219c0425bbd7b000c2e1eac493cf05c010c48bc7",
+    "first_frame_source": "stage A's static-stripes.jpg"
+   }
+  },
+  "pih3_mode": "per clip: one bench/pih3_probe.py process per clip (load paid every clip), CUDA_VISIBLE_DEVICES=1",
+  "baseline_workflow": "inline: workflows/templates/minimax/image-to-video.json verbatim, id MiniMaxH3I2V_ab1890; turbo arm at template defaults; dialogue arm lora null, num_inference_steps 12, video_shift 12, audio_shift 3",
+  "arms": {
+   "pih3": {
+    "clips": 6,
+    "median_of_medians": 0.7955,
+    "mean_median": 0.6748,
+    "lowest_min": -0.118,
+    "mean_min": 0.369
+   },
+   "turbo": {
+    "clips": 6,
+    "median_of_medians": 0.683,
+    "mean_median": 0.6252,
+    "lowest_min": 0.009,
+    "mean_min": 0.3513
+   },
+   "dialogue": {
+    "clips": 2,
+    "median_of_medians": 0.4715,
+    "mean_median": 0.4715,
+    "lowest_min": 0.322,
+    "mean_min": 0.3485
+   }
+  },
+  "pih3_minus_turbo": {
+   "p1_s1": {
+    "median": 0.137,
+    "min": -0.127,
+    "median_past_floor": true,
+    "min_past_floor": true
+   },
+   "p1_s2": {
+    "median": 0.109,
+    "min": 0.148,
+    "median_past_floor": true,
+    "min_past_floor": true
+   },
+   "p2_s1": {
+    "median": 0.036,
+    "min": 0.127,
+    "median_past_floor": true,
+    "min_past_floor": true
+   },
+   "p2_s2": {
+    "median": -0.109,
+    "min": -0.178,
+    "median_past_floor": true,
+    "min_past_floor": true
+   },
+   "p3_s1": {
+    "median": 0.057,
+    "min": 0.099,
+    "median_past_floor": true,
+    "min_past_floor": true
+   },
+   "p3_s2": {
+    "median": 0.068,
+    "min": 0.037,
+    "median_past_floor": true,
+    "min_past_floor": true
+   }
+  },
+  "clips": {
+   "dialogue_p2_s1": {
+    "arm": "dialogue",
+    "prompt": "P2",
+    "seed": 1,
+    "first_frame": "asset:uploads/uploads/ab/walker.png",
+    "sface": {
+     "median": 0.433,
+     "min": 0.322,
+     "frames_sampled": 16,
+     "faces_found": 16
+    },
+    "frame0_psnr_db": 33.2,
+    "motion_mean_abs_diff": 2.75,
+    "media": {
+     "width": 960,
+     "height": 544,
+     "frames": 124,
+     "fps": 24,
+     "audio": "1 stream, 32000 Hz, 2 ch"
+    },
+    "video": "output:MiniMaxH3I2V_ab1890/20261211-024405-003d00a4/final/MiniMaxH3I2V_ab1890-keyframe_to_video_audio.0-0.0.mp4",
+    "job": "fe7d7b683d4a",
+    "run_id": "20261211-024405-003d00a4",
+    "wall_s": 165.6,
+    "phases_s": {
+     "load": 6.0,
+     "denoise": 121.4
+    },
+    "model_cached": false,
+    "device": "cuda:0 RTX 3090"
+   },
+   "dialogue_p2_s2": {
+    "arm": "dialogue",
+    "prompt": "P2",
+    "seed": 2,
+    "first_frame": "asset:uploads/uploads/ab/walker.png",
+    "sface": {
+     "median": 0.51,
+     "min": 0.375,
+     "frames_sampled": 16,
+     "faces_found": 16
+    },
+    "frame0_psnr_db": 32.9,
+    "motion_mean_abs_diff": 2.68,
+    "media": {
+     "width": 960,
+     "height": 544,
+     "frames": 124,
+     "fps": 24,
+     "audio": "1 stream, 32000 Hz, 2 ch"
+    },
+    "video": "output:MiniMaxH3I2V_ab1890/20261211-024709-4283f786/final/MiniMaxH3I2V_ab1890-keyframe_to_video_audio.0-0.0.mp4",
+    "job": "b39523e9b189",
+    "run_id": "20261211-024709-4283f786",
+    "wall_s": 159.9,
+    "phases_s": {
+     "denoise": 121.8
+    },
+    "model_cached": true,
+    "device": "cuda:0 RTX 3090"
+   },
+   "pih3_p1_s1": {
+    "arm": "pih3",
+    "prompt": "P1",
+    "seed": 1,
+    "first_frame": "asset:uploads/ab/fight.jpg",
+    "sface": {
+     "median": 0.811,
+     "min": -0.118,
+     "frames_sampled": 16,
+     "faces_found": 16
+    },
+    "frame0_psnr_db": 30.6,
+    "motion_mean_abs_diff": 15.86,
+    "media": {
+     "width": 960,
+     "height": 544,
+     "frames": 124,
+     "fps": 24,
+     "audio": "1 stream, 32000 Hz, 2 ch"
+    },
+    "video": "asset:uploads/pih3/pih3-p1-s1.mp4",
+    "load_s": 149.1,
+    "generate_wall_s": 97.0,
+    "peak_generate_gib": 15.096,
+    "probe_record": {
+     "label": "pih3-p1-s1",
+     "settings": {
+      "base": "/home/don/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc",
+      "transformer_base": "/home/don/.cache/huggingface/hub/models--multimodalart--MiniMax-H3-Pruned/snapshots/1a0ef5e65b639e84af81d883817968532180e9c7",
+      "image": "fight.jpg",
+      "prompt_file": "prompt1.txt",
+      "height": 544,
+      "width": 960,
+      "frames": 124,
+      "seed": 1,
+      "steps": 4,
+      "video_shift": 12.0,
+      "audio_shift": 3.0,
+      "quant": "int8",
+      "text_quant": null,
+      "offload": "group",
+      "adapter_revision": null,
+      "debug": false
+     },
+     "fixed": {
+      "dtype": "bfloat16",
+      "attention": "dense (dwd_pixel_refiner: varlen)",
+      "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
+      "transformer_quant_exclude": [
+       "lora",
+       "norm_out",
+       "proj_out",
+       "dwd_linear_head"
+      ],
+      "text_encoder_quant_exclude": [
+       "lm_head"
+      ],
+      "fps": 24
+     },
+     "versions": {
+      "python": "3.10.22",
+      "torch": "2.10.0+cu128",
+      "cuda": "12.8",
+      "diffusers": "0.40.0",
+      "lakonlab": "c379a26a5748feea5d709bdff00b75662c72a9ae"
+     },
+     "device": "NVIDIA GeForce RTX 3090",
+     "visible_devices": "1",
+     "adapter": {
+      "repo": "Lakonik/pi-H3",
+      "subfolder": "pi_h3_1_5_4step_dwd_adapter",
+      "revision": "dc5e89e06d898f014f705e6b1108fa5b25f3b396",
+      "sha256": {
+       "pi_h3_1_5_4step_dwd_adapter/config.json": "794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab",
+       "pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors": "92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b"
+      }
+     },
+     "time_table_abs_mean": 0.033895,
+     "load_s": 149.1,
+     "peak_load_gib": 10.264,
+     "resident_gib": 10.264,
+     "status": "ok",
+     "prompt": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous handheld shot. The shot opens exactly on <Picture 1>: a boxer in his thirties with a short dark beard, in a grey vest and red gloves, faces his opponent in a dim gym ring, guard up beside his face. The boxer (S1) slips a jab, then fires a fast left-right combination and a hook into his opponent's guard, his head snapping back as a counter-punch glances off his gloves, sweat flying from his brow. He bounces on his toes, exhales sharply through his teeth and presses forward again, his eyes locked on his opponent. The camera tracks the exchange with small amplitude at fast speed, keeping his face in frame throughout.\n\noverall_soundscape: Sharp leather slaps of gloves landing on gloves, quick squeaks of shoes on canvas, hard exhalations, the creak of the ring ropes and a muffled gym murmur.\n\nnon_diegetic_music: None.",
+     "mp4": "out-ab/pih3-p1-s1.mp4",
+     "wall_s": 97.0,
+     "peak_generate_gib": 15.096
+    }
+   },
+   "pih3_p1_s2": {
+    "arm": "pih3",
+    "prompt": "P1",
+    "seed": 2,
+    "first_frame": "asset:uploads/ab/fight.jpg",
+    "sface": {
+     "median": 0.801,
+     "min": 0.296,
+     "frames_sampled": 16,
+     "faces_found": 14
+    },
+    "frame0_psnr_db": 30.4,
+    "motion_mean_abs_diff": 17.24,
+    "media": {
+     "width": 960,
+     "height": 544,
+     "frames": 124,
+     "fps": 24,
+     "audio": "1 stream, 32000 Hz, 2 ch"
+    },
+    "video": "asset:uploads/pih3/pih3-p1-s2.mp4",
+    "load_s": 155.3,
+    "generate_wall_s": 181.4,
+    "peak_generate_gib": 15.096,
+    "probe_record": {
+     "label": "pih3-p1-s2",
+     "settings": {
+      "base": "/home/don/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc",
+      "transformer_base": "/home/don/.cache/huggingface/hub/models--multimodalart--MiniMax-H3-Pruned/snapshots/1a0ef5e65b639e84af81d883817968532180e9c7",
+      "image": "fight.jpg",
+      "prompt_file": "prompt1.txt",
+      "height": 544,
+      "width": 960,
+      "frames": 124,
+      "seed": 2,
+      "steps": 4,
+      "video_shift": 12.0,
+      "audio_shift": 3.0,
+      "quant": "int8",
+      "text_quant": null,
+      "offload": "group",
+      "adapter_revision": null,
+      "debug": false
+     },
+     "fixed": {
+      "dtype": "bfloat16",
+      "attention": "dense (dwd_pixel_refiner: varlen)",
+      "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
+      "transformer_quant_exclude": [
+       "lora",
+       "norm_out",
+       "proj_out",
+       "dwd_linear_head"
+      ],
+      "text_encoder_quant_exclude": [
+       "lm_head"
+      ],
+      "fps": 24
+     },
+     "versions": {
+      "python": "3.10.22",
+      "torch": "2.10.0+cu128",
+      "cuda": "12.8",
+      "diffusers": "0.40.0",
+      "lakonlab": "c379a26a5748feea5d709bdff00b75662c72a9ae"
+     },
+     "device": "NVIDIA GeForce RTX 3090",
+     "visible_devices": "1",
+     "adapter": {
+      "repo": "Lakonik/pi-H3",
+      "subfolder": "pi_h3_1_5_4step_dwd_adapter",
+      "revision": "dc5e89e06d898f014f705e6b1108fa5b25f3b396",
+      "sha256": {
+       "pi_h3_1_5_4step_dwd_adapter/config.json": "794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab",
+       "pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors": "92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b"
+      }
+     },
+     "time_table_abs_mean": 0.033895,
+     "load_s": 155.3,
+     "peak_load_gib": 10.264,
+     "resident_gib": 10.264,
+     "status": "ok",
+     "prompt": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous handheld shot. The shot opens exactly on <Picture 1>: a boxer in his thirties with a short dark beard, in a grey vest and red gloves, faces his opponent in a dim gym ring, guard up beside his face. The boxer (S1) slips a jab, then fires a fast left-right combination and a hook into his opponent's guard, his head snapping back as a counter-punch glances off his gloves, sweat flying from his brow. He bounces on his toes, exhales sharply through his teeth and presses forward again, his eyes locked on his opponent. The camera tracks the exchange with small amplitude at fast speed, keeping his face in frame throughout.\n\noverall_soundscape: Sharp leather slaps of gloves landing on gloves, quick squeaks of shoes on canvas, hard exhalations, the creak of the ring ropes and a muffled gym murmur.\n\nnon_diegetic_music: None.",
+     "mp4": "out-ab/pih3-p1-s2.mp4",
+     "wall_s": 181.4,
+     "peak_generate_gib": 15.096
+    }
+   },
+   "pih3_p2_s1": {
+    "arm": "pih3",
+    "prompt": "P2",
+    "seed": 1,
+    "first_frame": "asset:uploads/uploads/ab/walker.png",
+    "sface": {
+     "median": 0.451,
+     "min": 0.361,
+     "frames_sampled": 16,
+     "faces_found": 16
+    },
+    "frame0_psnr_db": 33.8,
+    "motion_mean_abs_diff": 2.82,
+    "media": {
+     "width": 960,
+     "height": 544,
+     "frames": 124,
+     "fps": 24,
+     "audio": "1 stream, 32000 Hz, 2 ch"
+    },
+    "video": "asset:uploads/pih3/pih3-p2-s1.mp4",
+    "load_s": 170.8,
+    "generate_wall_s": 187.9,
+    "peak_generate_gib": 15.091,
+    "probe_record": {
+     "label": "pih3-p2-s1",
+     "settings": {
+      "base": "/home/don/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc",
+      "transformer_base": "/home/don/.cache/huggingface/hub/models--multimodalart--MiniMax-H3-Pruned/snapshots/1a0ef5e65b639e84af81d883817968532180e9c7",
+      "image": "walker.png",
+      "prompt_file": "prompt2.txt",
+      "height": 544,
+      "width": 960,
+      "frames": 124,
+      "seed": 1,
+      "steps": 4,
+      "video_shift": 12.0,
+      "audio_shift": 3.0,
+      "quant": "int8",
+      "text_quant": null,
+      "offload": "group",
+      "adapter_revision": null,
+      "debug": false
+     },
+     "fixed": {
+      "dtype": "bfloat16",
+      "attention": "dense (dwd_pixel_refiner: varlen)",
+      "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
+      "transformer_quant_exclude": [
+       "lora",
+       "norm_out",
+       "proj_out",
+       "dwd_linear_head"
+      ],
+      "text_encoder_quant_exclude": [
+       "lm_head"
+      ],
+      "fps": 24
+     },
+     "versions": {
+      "python": "3.10.22",
+      "torch": "2.10.0+cu128",
+      "cuda": "12.8",
+      "diffusers": "0.40.0",
+      "lakonlab": "c379a26a5748feea5d709bdff00b75662c72a9ae"
+     },
+     "device": "NVIDIA GeForce RTX 3090",
+     "visible_devices": "1",
+     "adapter": {
+      "repo": "Lakonik/pi-H3",
+      "subfolder": "pi_h3_1_5_4step_dwd_adapter",
+      "revision": "dc5e89e06d898f014f705e6b1108fa5b25f3b396",
+      "sha256": {
+       "pi_h3_1_5_4step_dwd_adapter/config.json": "794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab",
+       "pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors": "92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b"
+      }
+     },
+     "time_table_abs_mean": 0.033895,
+     "load_s": 170.8,
+     "peak_load_gib": 10.264,
+     "resident_gib": 10.264,
+     "status": "ok",
+     "prompt": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous shot. The shot opens exactly on <Picture 1>: a woman in her early thirties with shoulder-length dark hair, in a long olive coat, walks toward the camera down a quiet cobblestone street at golden hour. She walks toward the camera down the cobblestone street, slow and steady, glancing up at the lamps. The woman (S1), a warm, low female alto voice, calm and unhurried, says <d>[English] I told myself I would not come back here.</d> The camera holds a steady medium shot at eye level, keeping pace with her as she walks.\n\noverall_soundscape: Soft footsteps on cobblestones, a faint breeze, distant street ambience.\n\nnon_diegetic_music: None.",
+     "mp4": "out-ab/pih3-p2-s1.mp4",
+     "wall_s": 187.9,
+     "peak_generate_gib": 15.091
+    }
+   },
+   "pih3_p2_s2": {
+    "arm": "pih3",
+    "prompt": "P2",
+    "seed": 2,
+    "first_frame": "asset:uploads/uploads/ab/walker.png",
+    "sface": {
+     "median": 0.395,
+     "min": 0.214,
+     "frames_sampled": 16,
+     "faces_found": 16
+    },
+    "frame0_psnr_db": 33.8,
+    "motion_mean_abs_diff": 3.16,
+    "media": {
+     "width": 960,
+     "height": 544,
+     "frames": 124,
+     "fps": 24,
+     "audio": "1 stream, 32000 Hz, 2 ch"
+    },
+    "video": "asset:uploads/pih3/pih3-p2-s2.mp4",
+    "load_s": 181.4,
+    "generate_wall_s": 174.0,
+    "peak_generate_gib": 15.091,
+    "probe_record": {
+     "label": "pih3-p2-s2",
+     "settings": {
+      "base": "/home/don/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc",
+      "transformer_base": "/home/don/.cache/huggingface/hub/models--multimodalart--MiniMax-H3-Pruned/snapshots/1a0ef5e65b639e84af81d883817968532180e9c7",
+      "image": "walker.png",
+      "prompt_file": "prompt2.txt",
+      "height": 544,
+      "width": 960,
+      "frames": 124,
+      "seed": 2,
+      "steps": 4,
+      "video_shift": 12.0,
+      "audio_shift": 3.0,
+      "quant": "int8",
+      "text_quant": null,
+      "offload": "group",
+      "adapter_revision": null,
+      "debug": false
+     },
+     "fixed": {
+      "dtype": "bfloat16",
+      "attention": "dense (dwd_pixel_refiner: varlen)",
+      "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
+      "transformer_quant_exclude": [
+       "lora",
+       "norm_out",
+       "proj_out",
+       "dwd_linear_head"
+      ],
+      "text_encoder_quant_exclude": [
+       "lm_head"
+      ],
+      "fps": 24
+     },
+     "versions": {
+      "python": "3.10.22",
+      "torch": "2.10.0+cu128",
+      "cuda": "12.8",
+      "diffusers": "0.40.0",
+      "lakonlab": "c379a26a5748feea5d709bdff00b75662c72a9ae"
+     },
+     "device": "NVIDIA GeForce RTX 3090",
+     "visible_devices": "1",
+     "adapter": {
+      "repo": "Lakonik/pi-H3",
+      "subfolder": "pi_h3_1_5_4step_dwd_adapter",
+      "revision": "dc5e89e06d898f014f705e6b1108fa5b25f3b396",
+      "sha256": {
+       "pi_h3_1_5_4step_dwd_adapter/config.json": "794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab",
+       "pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors": "92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b"
+      }
+     },
+     "time_table_abs_mean": 0.033895,
+     "load_s": 181.4,
+     "peak_load_gib": 10.264,
+     "resident_gib": 10.264,
+     "status": "ok",
+     "prompt": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous shot. The shot opens exactly on <Picture 1>: a woman in her early thirties with shoulder-length dark hair, in a long olive coat, walks toward the camera down a quiet cobblestone street at golden hour. She walks toward the camera down the cobblestone street, slow and steady, glancing up at the lamps. The woman (S1), a warm, low female alto voice, calm and unhurried, says <d>[English] I told myself I would not come back here.</d> The camera holds a steady medium shot at eye level, keeping pace with her as she walks.\n\noverall_soundscape: Soft footsteps on cobblestones, a faint breeze, distant street ambience.\n\nnon_diegetic_music: None.",
+     "mp4": "out-ab/pih3-p2-s2.mp4",
+     "wall_s": 174.0,
+     "peak_generate_gib": 15.091
+    }
+   },
+   "pih3_p3_s1": {
+    "arm": "pih3",
+    "prompt": "P3",
+    "seed": 1,
+    "first_frame": "asset:uploads/uploads/ab/static-stripes.jpg",
+    "sface": {
+     "median": 0.8,
+     "min": 0.745,
+     "frames_sampled": 16,
+     "faces_found": 16
+    },
+    "frame0_psnr_db": 30.3,
+    "motion_mean_abs_diff": 1.3,
+    "media": {
+     "width": 960,
+     "height": 544,
+     "frames": 124,
+     "fps": 24,
+     "audio": "1 stream, 32000 Hz, 2 ch"
+    },
+    "video": "asset:uploads/pih3/pih3p-960x544-s1.mp4",
+    "load_s": 149.7,
+    "generate_wall_s": 109.5,
+    "stage_a_clip": true,
+    "note": "stage A's clip, reused (its run is in runs[])"
+   },
+   "pih3_p3_s2": {
+    "arm": "pih3",
+    "prompt": "P3",
+    "seed": 2,
+    "first_frame": "asset:uploads/uploads/ab/static-stripes.jpg",
+    "sface": {
+     "median": 0.791,
+     "min": 0.716,
+     "frames_sampled": 16,
+     "faces_found": 16
+    },
+    "frame0_psnr_db": 30.6,
+    "motion_mean_abs_diff": 1.63,
+    "media": {
+     "width": 960,
+     "height": 544,
+     "frames": 124,
+     "fps": 24,
+     "audio": "1 stream, 32000 Hz, 2 ch"
+    },
+    "video": "asset:uploads/pih3/pih3-p3-s2.mp4",
+    "load_s": 181.0,
+    "generate_wall_s": 377.2,
+    "peak_generate_gib": 15.091,
+    "probe_record": {
+     "label": "pih3-p3-s2",
+     "settings": {
+      "base": "/home/don/.cache/huggingface/hub/models--MiniMaxAI--MiniMax-H3/snapshots/12253298adb81e36757eabebb81d2ba1c0cc70cc",
+      "transformer_base": "/home/don/.cache/huggingface/hub/models--multimodalart--MiniMax-H3-Pruned/snapshots/1a0ef5e65b639e84af81d883817968532180e9c7",
+      "image": "static-stripes.jpg",
+      "prompt_file": "prompt3.txt",
+      "height": 544,
+      "width": 960,
+      "frames": 124,
+      "seed": 2,
+      "steps": 4,
+      "video_shift": 12.0,
+      "audio_shift": 3.0,
+      "quant": "int8",
+      "text_quant": null,
+      "offload": "group",
+      "adapter_revision": null,
+      "debug": false
+     },
+     "fixed": {
+      "dtype": "bfloat16",
+      "attention": "dense (dwd_pixel_refiner: varlen)",
+      "scheduler": "FlowEulerODEScheduler num_train_timesteps=1 max_raw_t=1.0 final_step_size_scale=0.5",
+      "transformer_quant_exclude": [
+       "lora",
+       "norm_out",
+       "proj_out",
+       "dwd_linear_head"
+      ],
+      "text_encoder_quant_exclude": [
+       "lm_head"
+      ],
+      "fps": 24
+     },
+     "versions": {
+      "python": "3.10.22",
+      "torch": "2.10.0+cu128",
+      "cuda": "12.8",
+      "diffusers": "0.40.0",
+      "lakonlab": "c379a26a5748feea5d709bdff00b75662c72a9ae"
+     },
+     "device": "NVIDIA GeForce RTX 3090",
+     "visible_devices": "1",
+     "adapter": {
+      "repo": "Lakonik/pi-H3",
+      "subfolder": "pi_h3_1_5_4step_dwd_adapter",
+      "revision": "dc5e89e06d898f014f705e6b1108fa5b25f3b396",
+      "sha256": {
+       "pi_h3_1_5_4step_dwd_adapter/config.json": "794b2c0d7b1bdb3a1ce65530ccd892c068fe3b079e698aa099ed7ab05df7efab",
+       "pi_h3_1_5_4step_dwd_adapter/diffusion_pytorch_model.safetensors": "92fcc236b3dbe780e698f250795a51f40bf63f00d954af089da1d20677822d6b"
+      }
+     },
+     "time_table_abs_mean": 0.033895,
+     "load_s": 181.0,
+     "peak_load_gib": 10.264,
+     "resident_gib": 10.264,
+     "status": "ok",
+     "prompt": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous static shot. The shot opens exactly on <Picture 1>: a young woman in a plain dark grey sweater stands centered in front of a flat painted wall of bold diagonal rainbow stripes with a black circle at upper left and a teal square at lower right. She breathes calmly, blinks, shifts her weight slightly and turns her head a little left and right, staying in place at the center of the frame. The painted wall stays exactly as it is, evenly lit by soft studio light. The camera is locked off on a tripod and never moves.\n\noverall_soundscape: Quiet studio room tone, the soft rustle of a wool sweater, calm breathing.\n\nnon_diegetic_music: A soft, slow solo piano with a warm string pad underneath, quiet and unhurried.",
+     "mp4": "out-ab/pih3-p3-s2.mp4",
+     "wall_s": 377.2,
+     "peak_generate_gib": 15.091
+    }
+   },
+   "turbo_p1_s1": {
+    "arm": "turbo",
+    "prompt": "P1",
+    "seed": 1,
+    "first_frame": "asset:uploads/ab/fight.jpg",
+    "sface": {
+     "median": 0.674,
+     "min": 0.009,
+     "frames_sampled": 16,
+     "faces_found": 16
+    },
+    "frame0_psnr_db": 30.5,
+    "motion_mean_abs_diff": 13.3,
+    "media": {
+     "width": 960,
+     "height": 544,
+     "frames": 124,
+     "fps": 24,
+     "audio": "1 stream, 32000 Hz, 2 ch"
+    },
+    "video": "output:MiniMaxH3I2V_ab1890/20261211-023208-878becbe/final/MiniMaxH3I2V_ab1890-keyframe_to_video_audio.0-0.0.mp4",
+    "job": "7b7ef86f5d3d",
+    "run_id": "20261211-023208-878becbe",
+    "wall_s": 106.2,
+    "phases_s": {
+     "load": 5.9,
+     "encode": 22.1,
+     "denoise": 51.9,
+     "decode": 19.6
+    },
+    "model_cached": false,
+    "device": "cuda:0 RTX 3090"
+   },
+   "turbo_p1_s2": {
+    "arm": "turbo",
+    "prompt": "P1",
+    "seed": 2,
+    "first_frame": "asset:uploads/ab/fight.jpg",
+    "sface": {
+     "median": 0.692,
+     "min": 0.148,
+     "frames_sampled": 16,
+     "faces_found": 16
+    },
+    "frame0_psnr_db": 30.5,
+    "motion_mean_abs_diff": 13.49,
+    "media": {
+     "width": 960,
+     "height": 544,
+     "frames": 124,
+     "fps": 24,
+     "audio": "1 stream, 32000 Hz, 2 ch"
+    },
+    "video": "output:MiniMaxH3I2V_ab1890/20261211-023410-3a05edc0/final/MiniMaxH3I2V_ab1890-keyframe_to_video_audio.0-0.0.mp4",
+    "job": "4b7474d103d5",
+    "run_id": "20261211-023410-3a05edc0",
+    "wall_s": 87.1,
+    "phases_s": {
+     "load": 0.0,
+     "encode": 16.5,
+     "denoise": 48.6,
+     "decode": 19.2
+    },
+    "model_cached": true,
+    "device": "cuda:0 RTX 3090"
+   },
+   "turbo_p2_s1": {
+    "arm": "turbo",
+    "prompt": "P2",
+    "seed": 1,
+    "first_frame": "asset:uploads/uploads/ab/walker.png",
+    "sface": {
+     "median": 0.415,
+     "min": 0.234,
+     "frames_sampled": 16,
+     "faces_found": 16
+    },
+    "frame0_psnr_db": 32.8,
+    "motion_mean_abs_diff": 3.68,
+    "media": {
+     "width": 960,
+     "height": 544,
+     "frames": 124,
+     "fps": 24,
+     "audio": "1 stream, 32000 Hz, 2 ch"
+    },
+    "video": "output:MiniMaxH3I2V_ab1890/20261211-023629-28ff6741/final/MiniMaxH3I2V_ab1890-keyframe_to_video_audio.0-0.0.mp4",
+    "job": "5b9747764777",
+    "run_id": "20261211-023629-28ff6741",
+    "wall_s": 88.1,
+    "phases_s": {
+     "encode": 16.3,
+     "denoise": 50.0,
+     "decode": 19.3
+    },
+    "model_cached": true,
+    "device": "cuda:0 RTX 3090"
+   },
+   "turbo_p2_s2": {
+    "arm": "turbo",
+    "prompt": "P2",
+    "seed": 2,
+    "first_frame": "asset:uploads/uploads/ab/walker.png",
+    "sface": {
+     "median": 0.504,
+     "min": 0.392,
+     "frames_sampled": 16,
+     "faces_found": 16
+    },
+    "frame0_psnr_db": 32.6,
+    "motion_mean_abs_diff": 3.58,
+    "media": {
+     "width": 960,
+     "height": 544,
+     "frames": 124,
+     "fps": 24,
+     "audio": "1 stream, 32000 Hz, 2 ch"
+    },
+    "video": "output:MiniMaxH3I2V_ab1890/20261211-023814-5486b8cb/final/MiniMaxH3I2V_ab1890-keyframe_to_video_audio.0-0.0.mp4",
+    "job": "0e2307d03f2d",
+    "run_id": "20261211-023814-5486b8cb",
+    "wall_s": 86.7,
+    "phases_s": {
+     "encode": 16.3,
+     "denoise": 48.5,
+     "decode": 19.3
+    },
+    "model_cached": true,
+    "device": "cuda:0 RTX 3090"
+   },
+   "turbo_p3_s1": {
+    "arm": "turbo",
+    "prompt": "P3",
+    "seed": 1,
+    "first_frame": "asset:uploads/uploads/ab/static-stripes.jpg",
+    "sface": {
+     "median": 0.743,
+     "min": 0.646,
+     "frames_sampled": 16,
+     "faces_found": 16
+    },
+    "frame0_psnr_db": 30.8,
+    "motion_mean_abs_diff": 1.69,
+    "media": {
+     "width": 960,
+     "height": 544,
+     "frames": 124,
+     "fps": 24,
+     "audio": "1 stream, 32000 Hz, 2 ch"
+    },
+    "video": "output:MiniMaxH3I2V_ab1890/20261211-024015-ac229ba2/final/MiniMaxH3I2V_ab1890-keyframe_to_video_audio.0-0.0.mp4",
+    "job": "25a1826dba22",
+    "run_id": "20261211-024015-ac229ba2",
+    "wall_s": 89.1,
+    "phases_s": {
+     "encode": 16.2,
+     "denoise": 51.1,
+     "decode": 19.3
+    },
+    "model_cached": true,
+    "device": "cuda:0 RTX 3090"
+   },
+   "turbo_p3_s2": {
+    "arm": "turbo",
+    "prompt": "P3",
+    "seed": 2,
+    "first_frame": "asset:uploads/uploads/ab/static-stripes.jpg",
+    "sface": {
+     "median": 0.723,
+     "min": 0.679,
+     "frames_sampled": 16,
+     "faces_found": 16
+    },
+    "frame0_psnr_db": 30.7,
+    "motion_mean_abs_diff": 2.04,
+    "media": {
+     "width": 960,
+     "height": 544,
+     "frames": 124,
+     "fps": 24,
+     "audio": "1 stream, 32000 Hz, 2 ch"
+    },
+    "video": "output:MiniMaxH3I2V_ab1890/20261211-024202-0c16ec08/final/MiniMaxH3I2V_ab1890-keyframe_to_video_audio.0-0.0.mp4",
+    "job": "d24b0688a1d6",
+    "run_id": "20261211-024202-0c16ec08",
+    "wall_s": 86.7,
+    "phases_s": {
+     "encode": 16.3,
+     "denoise": 48.6,
+     "decode": 19.4
+    },
+    "model_cached": true,
+    "device": "cuda:0 RTX 3090"
+   }
+  }
+ }
+}

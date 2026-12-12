@@ -210,6 +210,7 @@ export const WRITES = [
   'cancelJob',
   'submitJob',
   'startDownload',
+  'prefetch',
   'cancelDownload',
   'deleteModel',
   'updateDiffusers',

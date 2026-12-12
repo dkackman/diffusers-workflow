@@ -356,3 +356,76 @@ def test_the_cut_reaches_the_render_arguments(tmp_path, match_audio):
     else:
         assert arguments["hold_audio"] is None
         assert arguments["guides"][0]["audio"] is True
+
+
+class TestLatentAnchorMode:
+    """#1814 S3 (#1886): a repair of a contrast take carries the mode, so the
+    repaired segment is not held by the `full` match its neighbours were not."""
+
+    ANCHOR = "output:templates/minimax/narrated-take/run/final/segment-1.mp4"
+
+    def test_the_mode_is_a_variable_threaded_to_the_render(self):
+        import json
+
+        definition = json.loads(TEMPLATE.read_text())
+        assert definition["variables"]["latent_anchor_mode"] is None
+        threaded = [
+            step["pipeline"]["arguments"]
+            for step in definition["steps"]
+            if "latent_anchor" in (step.get("pipeline") or {}).get("arguments", {})
+        ]
+        assert len(threaded) == 1
+        assert threaded[0]["latent_anchor_mode"] == "variable:latent_anchor_mode"
+        assert (
+            threaded[0]["latent_anchor_strength"] == "variable:latent_anchor_strength"
+        )
+
+    def test_a_contrast_repair_validates(self):
+        assert (
+            template_errors(
+                {
+                    "latent_anchor": self.ANCHOR,
+                    "latent_anchor_strength": 0.7,
+                    "latent_anchor_mode": "contrast",
+                }
+            )
+            == []
+        )
+
+    def test_a_mode_without_an_anchor_is_refused(self):
+        errors = template_errors({"latent_anchor_mode": "contrast"})
+        assert any(
+            "latent_anchor_mode" in e["message"] and "latent_anchor" in e["message"]
+            for e in errors
+        ), errors
+
+    def test_the_description_says_to_pass_it_for_a_contrast_take(self):
+        import json
+
+        description = json.loads(TEMPLATE.read_text())["description"]
+        for phrase in (
+            "'latent_anchor_mode'",
+            "latent_anchor_mode 'contrast'",
+            "latent_anchor_strength 0.7",
+        ):
+            assert phrase in description, phrase
+
+
+def test_the_long_form_skill_states_the_templates_segment_range():
+    """#1899: the template repairs segment 2 to N (the last with a head guide
+    only, `TestCut` above and tests/test_chain_repair.py); the skill said 2 to
+    N-1 and sent a last-segment repair to a re-render of the whole take."""
+    root = TEMPLATE.parents[3]
+    description = __import__("json").loads(TEMPLATE.read_text())["description"]
+    assert "'segment' is 1-based, 2 to N" in description
+    skill = root / "plugins/dw/skills/long-form"
+    body = " ".join(
+        (skill / "references/run-and-repair.md").read_text(encoding="utf-8").split()
+    )
+    assert "N-1" not in body
+    assert "from 2 to N" in body
+    assert "the last segment with the head guide only" in body
+    readme = (root / "workflows/templates/minimax/README.md").read_text(
+        encoding="utf-8"
+    )
+    assert "Re-rendering one interior segment" not in readme

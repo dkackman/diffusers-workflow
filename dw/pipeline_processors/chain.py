@@ -101,6 +101,7 @@ from .h3_rules import (
     GUIDES_INPUT,
     HOLD_AUDIO_INPUT,
     LATENT_ANCHOR_INPUT,
+    LATENT_ANCHOR_MODE_INPUT,
     LATENT_ANCHOR_STRENGTH_INPUT,
 )
 
@@ -974,6 +975,8 @@ def _segment_arguments(
             segment_arguments[LATENT_ANCHOR_INPUT] = anchor_frames
             if config.anchor_strength is not None:
                 segment_arguments[LATENT_ANCHOR_STRENGTH_INPUT] = config.anchor_strength
+            if config.anchor_mode is not None:
+                segment_arguments[LATENT_ANCHOR_MODE_INPUT] = config.anchor_mode
     elif keystone is not None:  # segment 1's own keystone_images entry
         place_keystone(segment_arguments, keystone, config.keystone_slot)
     return segment_arguments

@@ -19,11 +19,11 @@ has no verdict yet: quote no number for it.
 
 ## Before anything
 
-This skill is written for dw `0.23.1`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.24.0-alpha.3`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device. H3 is CUDA-first. On a 24 GB Mac,
    `templates/minimax/chained-segments` at its defaults is refused
-   (about 18.3 GB projected against 17.8 GB; the device reports the real limit). Lower the
+   (about 18.3 GB projected against 17.8 GB). Lower the
    canvas to 768x448; it fits under guide continuity. `num_frames`
    cannot drop below 124 (`docs/ACCELERATION.md`, *MPS*).
 2. `list_workflows(shape="sequence")` and `list_workflows(traits="chained")`:
@@ -50,6 +50,7 @@ its own item (`check-NN`, `export`), not to what it reads.
 | Cuts | place, time or angle changes, or a beat allows a cut | `templates/minimax/dialogue-short`, `templates/minimax/music-video`, `templates/minimax/shots-batch`, then `templates/assemble-and-score` |
 | Chain | one action, line or camera move must cross the ceiling unbroken | `templates/minimax/chained-segments`; LTX: `templates/ltx2/chained-segments`, `templates/ltx2/extend-clip` |
 | Narrated take | a speaking subject in one place, held to a narration | `templates/narration-retime`, then `templates/minimax/narrated-take` |
+| Narrated walk | a speaker walking, past 30 s | `narrated-take` chains, `templates/minimax/turn-away-reset` between |
 | Bridge | a cut must land on a fixed frame | `templates/minimax/first-and-last-frame`, `templates/minimax/last-frame-only` |
 
 Prefer cuts. A cut resets drift but drops the face to about a quarter of
@@ -69,12 +70,11 @@ Set `shot` on `templates/minimax/chained-segments` from the shot's
 
 - **`shot: static`** (locked-off camera, subject in front; `move: static`):
   guide, `anchor: segment_1`, `anchor_strength` 0.25. It beat the guide
-  control on two seeds and at two minutes (`bench/records/counters.md`,
-  *Round 3*). Don ruled it the static default (`bench/records/for-don.md`).
+  control (`bench/records/counters.md`, *Round 3*). Don ruled it the
+  static default (`bench/records/for-don.md`).
 - **`shot: static_long`** (a static take past about 30 s): guide,
-  `keystone: segment_1`, `keystone_slot: last`. Backdrop and face held for
-  two minutes on two seeds, no pop; the subject eases back to the opening
-  pose every 4.25 s, at about +17% wall. Don ruled slot `last` the static
+  `keystone: segment_1`, `keystone_slot: last`. Held two
+  minutes at about +17% wall. Don ruled slot `last` the static
   long-take default: not a loop (`bench/records/structural.md`, *Keystone
   slot*). `keystone_slot: first` (plain keystone, a mid-shot pop) and
   `keystone: none` stay knobs. Never use it on a moving shot.
@@ -85,24 +85,30 @@ Set `shot` on `templates/minimax/chained-segments` from the shot's
   guide (`carry_audio`).
 
 - **A speaking subject in one place is a narrated take.** Make the
-  narration with `templates/narration-retime`, listen, then run
-  `templates/minimax/narrated-take`. `shot: standing` (a monologue to
-  camera) holds about 85 s (`bench/records/narrated.md`), `dialogue`
-  about 30 s; `walk_keyframed` needs a keyframe per segment. Longer is
-  passages joined as cuts: one `narration-long` track,
-  `slice_audio`, a take each, `concat_videos`; run end to end once
-  (`bench/records/drill.md`). Procedure:
-  `references/run-and-repair.md`, *A narrated take*.
+  narration with `templates/narration-retime`, listen, run
+  `templates/minimax/narrated-take`. Default `shot: dialogue` anchors
+  (`anchor_mode: contrast`, strength 0.7): the face stops sharpening;
+  colour drains a little. Keep 30 s or less between
+  resets, a cut or a turn-away (`bench/records/narrated.md`, *Anchor v2
+  arm 1*), `shot: standing` too: never promise one locked-off take past
+  30 s (a grid by 43 s, *Locked-off speaker*). Longer is passages joined
+  as cuts, or a walk; run end to end once (`bench/records/drill.md`).
+  Procedure: `references/run-and-repair.md`; off:
+  `shot: dialogue_unanchored` (`levers.md`).
+- **A narrated walk** is anchored chains of 30 s or less; between them
+  `templates/minimax/turn-away-reset` lands on a Klein still a few steps
+  on, and the next chain opens from it. Levels -16 / -31 LUFS,
+  `match_levels` off (`bench/records/narrated.md`, *Turn-away walk v11*;
+  `references/run-and-repair.md`, *A narrated walk*).
 
 Rules that bite:
 
 - **Never use `last_frame` with `look_hold` or `carry_pick` on an H3
-  camera move.** It froze the orbit on seed 1166 and held it back on seed 2. The
-  "wins" were a camera that moved less (`bench/records/counters.md`,
+  camera move.** The "wins" were a camera that moved less (`bench/records/counters.md`,
   *Eye notes (S2)*).
 - **A static take past about 30 s is `shot: static_long`, not `static`.**
-  With anchor 0.25 the backdrop crusts from about 42 s, the face softens
-  from 52 s, and it is a mask by about 104 s; without the anchor the burn
+  With anchor 0.25 the backdrop crusts from about 42 s and it is a mask
+  by about 104 s; without the anchor the burn
   starts at 24 s (`bench/records/counters.md`, *Round 3*). `static_long`
   is measured to 120 s; past that, cut into shots.
 - **An H3 take of any other shot type drifts past about 35 s.** A 90 s
@@ -111,9 +117,11 @@ Rules that bite:
   passed every seam: the drift is in the carry
   (`bench/records/drill.md`, ask 1). Before quoting a longer "single
   take", say it will not hold, and offer chains of 35 s or less joined
-  by cuts (the *Cuts* row; `minimax-h3` has the cut rules).
-- **Cap an LTX-2.5 chain at about 15-20 s (3-4 segments).** At 36 s the
-  subject was replaced by about 30 s and streaks grew from 20 s. Cut and
+  by cuts (the *Cuts* row; `minimax-h3` has the cut rules). The narrated
+  take's anchor does not lift it: offer a walk past about 30 s the
+  turn-away reset, everything else the hard cut.
+- **Cap an LTX-2.5 chain at about 15-20 s (3-4 segments).** At 36 s
+  the subject was replaced. Cut and
   start the next shot from a fresh still of the subject. `last_frame`
   stays the LTX default (`bench/records/ltx.md`); `ltx-2.5` has the rest.
 
@@ -134,12 +142,11 @@ Turn on the per-segment check for any chain you mean to keep: pass
 - `jump_ratio`, `look_ratio` and `cut_ratio` re-roll a failing segment at a
   new seed, from the same carry.
 - `audio_dbfs` re-rolls a segment (segment 1 too) whose generated audio reads
-  under `audio_dbfs_min`, -70 dBFS by default: dropout segments read -88, the
-  quietest real one -57. Held audio is not measured. Set
-  `"audio_dbfs_min": null` for a step that asks for silence. The re-roll
-  is not guaranteed to bring sound back (both seeds read about -89 on the
-  repro), so don't spend `retries` on it: `chain_segment_silent` reports
-  the segment either way.
+  under `audio_dbfs_min`, -70 dBFS by default. Held audio is not measured.
+  Set `"audio_dbfs_min": null` for a step that asks for silence. The
+  re-roll may not bring sound back, so don't spend `retries` on it:
+  `chain_segment_silent` reports the segment either way
+  (`references/run-and-repair.md`).
 - `face_drop` (narrated take) is recorded, never failed: read it per segment
   (`references/run-and-repair.md`).
 - `texture_ratio` is warn-only: the drift is in the carry, so a re-roll
@@ -156,7 +163,7 @@ Turn on the per-segment check for any chain you mean to keep: pass
   prompt's `<d>`. A warning with `every_attempt_failed: true` means the
   carry is the cause: repair with `repair-segment`, not more `retries`.
 
-One bad interior segment in a kept take:
+One bad segment (2 to N) in a kept take:
 `templates/minimax/repair-segment` re-renders it between its neighbours
 (`bench/records/repair.md`; needs `keep_segments: true`).
 `references/run-and-repair.md` has both procedures, their costs, and the
@@ -172,8 +179,7 @@ GPU-min per minute of it: `templates/minimax/h3-seam-pass`, not a burn fix.
 - Music longer than one Music 3 track (300 s practical):
   `templates/minimax/music-long`. The lyric, not the ceiling, sets a
   track's length, so a score past about 90 s is `music-long` sections
-  too: tag-only instrumental bodies asked for 280 s and 300 s came back
-  91 s (13 tags) and 62 s (9 tags) (`bench/records/drill.md`).
+  too (`bench/records/drill.md`).
 - Narration longer than one TTS take (about 40 s of speech):
   `templates/narration-long`, or `split_takes`, then
   `templates/narration-from-takes` to edit the takes first.
@@ -197,7 +203,7 @@ from `validate_workflow`, never these.
    A saved copy has no `cost` row (`basis: unknown`): validate the template
    with the same arguments and scale by the worst case over N. For passages
    joined as cuts, sum the `plan.estimate`s; the H3 chain estimate
-   runs high (18.3 min quoted, 7 run: `bench/records/drill.md`).
+   runs high (`bench/records/drill.md`).
    Get the go-ahead, then `run_workflow` with `acknowledged_cost`.
 2. `wait_for_job`, then `get_job`. `subfolder`: `final` is the take or
    the cut, `intermediate` the scratch; kept segment files sit beside the
@@ -209,13 +215,11 @@ from `validate_workflow`, never these.
    the subject never enters, against segment 1. Listen:
    `get_output_audio`. Hand the user the gallery `url`.
    Run `analyze_held_frames` on every take (`minimax-h3`).
-4. For an editor, `export_timeline` writes the cut as an OTIO `.otioz` that
-   DaVinci Resolve 18.5+ imports with one clip per shot
+4. For an editor, `export_timeline` writes the cut as an OTIO `.otioz`, one clip per shot
+   (Resolve 18.5+)
    (`references/run-and-repair.md`).
 
 ## Sources
 
-The bench records `counters.md`, `check.md`, `repair.md`, `structural.md`,
-`noise-floor.md`, `determinism.md`, `words.md`, `for-don.md` and `narrated.md` under
-`bench/records/`.
-`docs/WORKFLOW_GUIDE.md`, *Checking each segment*. `docs/TASKS.md`.
+`bench/records/` (each reference names its record);
+`docs/WORKFLOW_GUIDE.md`, *Checking each segment*; `docs/TASKS.md`.

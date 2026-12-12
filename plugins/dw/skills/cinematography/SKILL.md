@@ -69,6 +69,11 @@ each family's format with a camera already in it - `ltx2/`, `kandinsky6/`,
 Holding sides, eyelines, screen direction or the light's side across a cut:
 `references/continuity.md`, with what was measured on which family.
 
+A motivated turn-away hides a cut: the subject turns from the camera, and the
+shot resets while the face is out of view. For a narrated H3 walk past about
+30 s it is `templates/minimax/turn-away-reset` (`long-form`, *Narrated walk*;
+`bench/records/narrated.md`, *Turn-away walk v11*).
+
 ## A hint, not a promise
 
 Every value here is a hint, not a promise. The models were trained on

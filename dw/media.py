@@ -89,6 +89,14 @@ def media_duration(path):
         return _container_duration(container)
 
 
+def container_tag(path, key):
+    """The container-level metadata tag `key` (a string), or None - read
+    from the header alone. How a saved .mp4/.mov's generation record (the
+    `dw` tag `faststart` writes, #1879) is read back."""
+    with av.open(path) as container:
+        return container.metadata.get(key)
+
+
 def container_fps(path):
     """The picture stream's frame rate from the container's headers alone, or
     None for a file with no picture stream (or none it declares) - what turns
@@ -315,7 +323,13 @@ def decode_soundtrack(path):
     return numpy.ascontiguousarray(to_float32(samples).T), rate
 
 
-def faststart(path):
+# What a demuxer reports of the file-type box, not metadata the file
+# carries: copied onto the remux, `use_metadata_tags` writes them as tags and
+# a reader then answers each twice, `major_brand: 'isom;isom'` (#1899)
+_BRAND_TAGS = ("major_brand", "minor_version", "compatible_brands")
+
+
+def faststart(path, tags=None):
     """Rewrite an MP4 in place with its index (the moov atom) ahead of the
     media data, as ffmpeg's `-movflags +faststart` does. Neither diffusers
     writer takes muxer options, and both leave the index at the end - so a
@@ -323,16 +337,34 @@ def faststart(path):
     can show one frame, and cannot start playing until the whole clip has
     arrived. A stream copy: no frame or sample is re-encoded.
 
+    `tags` adds container metadata (dw.writers.video_metadata_tags, #1879);
+    `use_metadata_tags` makes the muxer keep a custom key. A `.mov` path is
+    remuxed as QuickTime rather than MP4.
+
     Best effort, like every other finish on a saved output: a remux that
-    fails keeps the file as written and logs why."""
+    fails keeps the file as written, untagged, and logs why - a tag never
+    fails a save."""
     temporary = f"{path}.faststart"
+    movflags = "+faststart+use_metadata_tags" if tags else "+faststart"
+    container_format = "mov" if path.lower().endswith(".mov") else "mp4"
     try:
         with av.open(path) as source:
             streams = [s for s in source.streams if s.type in ("video", "audio")]
             with av.open(
-                temporary, mode="w", format="mp4", options={"movflags": "+faststart"}
+                temporary,
+                mode="w",
+                format=container_format,
+                options={"movflags": movflags},
             ) as target:
-                target.metadata.update(source.metadata)
+                target.metadata.update(
+                    {
+                        key: value
+                        for key, value in source.metadata.items()
+                        if key.lower() not in _BRAND_TAGS
+                    }
+                )
+                if tags:
+                    target.metadata.update(tags)
                 copies = {s.index: target.add_stream_from_template(s) for s in streams}
                 for packet in source.demux(streams):
                     # demux ends each stream with an empty flush packet
@@ -345,6 +377,8 @@ def faststart(path):
         logger.warning(
             f"Kept {path} as written; moving its index to the front failed: {e}"
         )
+        if tags:
+            logger.debug(f"Left {path} without its generation metadata tags")
         if os.path.exists(temporary):
             os.remove(temporary)
 

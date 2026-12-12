@@ -84,9 +84,9 @@ Each segment is measured before it is kept (segment 1 for `audio_dbfs` and
     `every_attempt_failed: true`, every seed spoke the line wrong, so the
     cause may be in the carry, which a fresh seed inherits: repair that
     segment with `repair-segment` (below) rather than raise `retries`.
-    That needs `keep_segments: true` and an interior segment (2 to N-1);
-    segment 1 or N can't be repaired in place, so re-render the take or
-    split the line differently across `prompts`.
+    That needs `keep_segments: true` and a segment from 2 to N; segment 1
+    can't be repaired in place, so re-render the take or split the line
+    differently across `prompts`.
   - **`line_clipped_at_head`** in the findings means the line opened inside
     the guide's head trim, so its first words were cut from the take. A
     fresh seed starts the line at the same place: move the line later in
@@ -104,16 +104,21 @@ Each segment is measured before it is kept (segment 1 for `audio_dbfs` and
 
 ## Repair one segment in place
 
-`templates/minimax/repair-segment` re-renders interior segment k between
-k-1 and k+1, and splices it into the take.
+`templates/minimax/repair-segment` re-renders segment k between k-1 and
+k+1, and splices it into the take. It repairs the last segment with the
+head guide only (k-1's frames, nothing after), and refuses segment 1.
 
 1. Run the chain with `keep_segments: true`. Without it there are no
    segment files to repair from.
 2. Pass `chain_take` (an `output:` reference to the take), `segment` (k,
-   from 2 to N-1), that segment's own prompt, and the chain's settings:
+   from 2 to N), that segment's own prompt, and the chain's settings:
    the canvas, steps, LoRA and `weights_dtype`. For a static chain, also
    pass `latent_anchor`, an `output:` reference to segment 1's file, and
-   `latent_anchor_strength` 0.25.
+   `latent_anchor_strength` 0.25. For a contrast take (`narrated-take`'s
+   `shot: dialogue`), pass `latent_anchor` (segment 1's file),
+   `latent_anchor_mode: contrast` and `latent_anchor_strength` 0.7, or the
+   repaired segment renders unanchored and its face sharpens against its
+   neighbours.
 3. Check that the two new seams are as good as the chain's own, with
    `assess_output(probe="analyze_seams")`.
 
@@ -172,25 +177,39 @@ seed 1; about 18-19 min per segment on dialogue and walk_keyframed; standing too
    `num_frames` and `guide_frames` must equal the take's (192 and 22), or
    the segment boundaries land in the wrong places. Listen to it with
    `get_output_audio` before spending GPU time on picture.
-2. **Probe.** Validate the take with `stop_after` set: 4 segments for
-   `shot: dialogue`, up to 12 for `shot: standing`. The estimate prices only
-   those segments. Pick `shot` by length: `dialogue` is good for about 30 s;
-   `standing` holds to about 85 s (she stands, and each segment eases back to
-   the opening frame); `walk_keyframed` pans the backdrop on a lateral camera arc (she stands; no walk, by Don's eye), and needs one hand-built
+2. **Probe.** Validate the take with `stop_after` set to 4 segments or
+   fewer (about 30 s), for `shot: dialogue` and `shot: standing` alike. The
+   estimate prices only those segments. Both presets hold 30 s or less
+   between resets, a cut or a turn-away, so length does not choose between
+   them: a passage longer than about 30 s is passages joined as cuts, or a
+   walk, never one longer take. `dialogue` (the default, the contrast
+   anchor at 0.7; without the anchor it is `shot: dialogue_unanchored`,
+   which is also how a take started before #1886 is resumed: `levers.md`,
+   *Narrated take levers*) is the speaker in motion; `standing` is the speaker held in one place
+   (each segment eases back to the opening frame). Its `face_drop` stayed
+   low over a measured 85 s take (`bench/records/narrated.md`), but that is
+   a measurement, not a take length to offer: a locked-off face still
+   creeps in sharpness and showed a grid by 43 s (`levers.md`, *The
+   stationary finding*; *Locked-off speaker*). `walk_keyframed` pans the backdrop on a lateral camera arc (she stands; no walk, by Don's eye), and needs one hand-built
    keyframe per segment, each with an open, mid-word mouth.
 3. **Judge.** Read each shot's `face_drop`, which is recorded and never
-   failed. It is the face's drift from segment 1: `dialogue` read 0.003-0.057
-   to 30 s, then 0.146 at 36 s, where an eye first calls the face etched;
-   `standing` stayed within 0.015 to 85 s (seed 1; on seed 1362 it held 65.6 s, at most 0.027, `bench/records/drill.md`); `walk_keyframed` stayed at or under
+   failed. It is the face's drift from segment 1: unanchored, `dialogue`
+   read 0.003-0.057 to 30 s, then 0.146 at 36 s, where an eye first calls
+   the face etched (with the contrast anchor it ended 86 s at 0.199 and
+   0.187, *Anchor v2 arm 1*);
+   `standing` measured within 0.015 over an 85 s bench take (seed 1; on seed 1362 within 0.027 over 65.6 s, `bench/records/drill.md`), yet its face crept all the same, so a low reading never stretches a take past about 30 s; `walk_keyframed` stayed at or under
    0.041 on two seeds. A rising `face_drop` is the face, so the tool is
    `get_output_frames(at=...)` late in the take; seams are
    `assess_output(probe="analyze_seams")`. Lip sync is judged by eye
    (`measure_lip_sync` is a coarse take-level indicator, not a segment check).
 4. **Continue.** Run again with `resume_from` set to the `output:` reference
    of the probe's last kept segment and `stop_after` cleared to `null`. Only
-   the segments after it render.
+   the segments after it render. The whole take still stays within 4
+   segments (about 30 s): a longer passage is the next take after a cut.
 5. **Repair.** One bad segment is re-rendered in place with
-   `templates/minimax/repair-segment` (the take keeps its segments). A face
+   `templates/minimax/repair-segment` (the take keeps its segments). On a
+   `dialogue` take, pass the contrast anchor as *Repair one segment in
+   place* says: `latent_anchor_mode: contrast`, strength 0.7. A face
    that drifted on its own is not repaired this way:
    `templates/minimax/face-repair` had no reference to aim at and was dropped.
 
@@ -221,11 +240,16 @@ its 6 cuts (`bench/records/drill.md`, *Cold drill: the Gettysburg Address*).
    voice, one room tone and one level across every cut; a narration made per
    passage gives none of those.
 2. **Passages.** Use `shot: standing` for a monologue to camera, and
-   `shot: dialogue` only for a passage under 30 s. Split the script at
+   `shot: dialogue` (the contrast anchor) only for a passage of 30 s or
+   less. Split the script at
    paragraph or section breaks so each passage fits its preset. At the
    retimed pace (about 126 words a minute, `bench/records/narrated.md`) that
-   is about 175 words for `shot: standing` (about 85 s) and about 60 words
-   for `shot: dialogue` (about 30 s). Cut
+   is about 60 words (about 30 s) for either preset. `shot: standing` holds
+   `face_drop` to about 85 s, but a locked-off face creeps in sharpness more
+   plainly than a walking one (x0.61-0.65 against x0.82 over a 43 s take) and Don saw
+   grid-like distortion by the end (`bench/records/narrated.md`, *Locked-off
+   speaker*): never promise one locked-off take past about 30 s. The drill's
+   41.0 s and 65.6 s passages predate that finding. Cut
    the retimed track at those section-break pauses with `slice_audio`
    (`start_seconds`/`duration_seconds`, the cut in the middle of the pause;
    the retime report's `words` give the times), and `keep_output` each slice.
@@ -234,7 +258,11 @@ its 6 cuts (`bench/records/drill.md`, *Cold drill: the Gettysburg Address*).
 3. **Takes.** Run one `templates/minimax/narrated-take` per passage: that
    passage's slice as `narration`, that passage's text as `script`, and **a
    different still or angle** for each. A cut to the same still reads as a
-   reset. Make the second angle from the first still: `templates/image-edit`
+   reset, and so does one the same size: Klein's "one size closer" returned
+   the same face width (363 px), and that cut read as an abrupt zoom
+   (*Locked-off speaker*). Measure the new still's face width against the
+   take's before running it. Make the second angle from the first still:
+   `templates/image-edit`
    with the new framing as its instruction, or the same FLUX 3 Klein portrait
    prompt on the same seed with only the framing changed (closer, wider, or
    turned). On a CUDA host with about 70 GB of host RAM, the
@@ -265,6 +293,48 @@ its 6 cuts (`bench/records/drill.md`, *Cold drill: the Gettysburg Address*).
    at the passage cuts, and `get_output_audio` (`start`, `duration`) across
    each cut, listening for a hole of silence or a step in level. Then
    `export_timeline` (below) if an editor is wanted.
+
+### A narrated walk: chains joined by a turn-away reset
+
+A speaker who can walk gets a hidden cut instead: anchored chains of 30 s or
+less, and between each pair a `templates/minimax/turn-away-reset` that turns
+her away from the camera and back onto a new still. Measured once, as
+`bench/records/narrated.md`, *Turn-away walk v11* (47.58 s, seed 1166): she
+read the same across the reset (landing SFace 0.963, re-entry 0.883 and
+0.844), no gibberish and no silent lips by Don's eye; he heard the background
+sound change during the turn and saw the background reset slightly. Run it in
+this order:
+
+1. **Narration.** One `templates/narration-retime` track for the whole
+   script, as in *Passages* above. Slice it with `slice_audio` at a pause
+   near each 30 s mark: one slice per chain. The narration pauses for the
+   reset (about 10.3 s each), so the piece runs that much longer than the
+   track.
+2. **Chain.** `templates/minimax/narrated-take`, `shot: dialogue` (the
+   contrast anchor), on the first slice, `keep_segments: true`, no more than
+   4 segments (`stop_after` 4 on a longer slice). Judge it as above.
+3. **Its last segment.** The chain's last kept segment file, as an
+   `output:` reference (the `get_job` listing names it).
+4. **The landing still.** `templates/flux3/image-edit` of the speaker still:
+   the same person, place, light and framing, a few steps further on, facing
+   camera, mouth closed. Check it with `get_output_image` before any video:
+   the measured edit kept identity (SFace 0.927) and face size (355 px
+   against 362) but came back a little warmer (saturation 73.2 against
+   64.8), and that read as a look step of 1.03 at the re-entry.
+5. **The reset.** `templates/minimax/turn-away-reset`: `segment` the last
+   segment, `landing_still` the still, `reference` the speaker still
+   (about 25 min on a 3090). Read `landing_identity`, and look at the turn
+   with `get_output_frames`: a turn can come back as an orbit around her;
+   re-render it on the next `seed`.
+6. **The next chain** opens from the landing still: `narrated-take` again,
+   `image` the still, `narration` the next slice. Repeat 3-6 per 30 s.
+7. **Join.** Level each chain to -16 LUFS (`normalize_audio`, then
+   `pair_audio` back onto its frames); the reset is already at its
+   `reset_lufs`, -31. One `concat_videos` call: `videos` [chain, reset,
+   chain, ...], `trim_frames: 0`, `match_levels: null` (off: `"lufs"` would
+   lift the reset's bed to speech level), `fps: 24`. Judge the joins with
+   `get_output_frames(seams=...)` and listen across each reset with
+   `get_output_audio`.
 
 ## Finish the cut in one job
 

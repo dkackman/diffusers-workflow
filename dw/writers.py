@@ -369,14 +369,118 @@ def _as_stereo(audio, quiet=False):
     return audio.unsqueeze(0).repeat(2, 1)
 
 
-def read_embedded_metadata(path):
-    """The generation metadata a saved image carries, or None.
+# The container tag a saved video's generation record goes in (#1879): a
+# custom key, kept by the mov muxer's `use_metadata_tags` (dw.media.faststart)
+VIDEO_METADATA_TAG = "dw"
+VIDEO_METADATA_EXTENSIONS = (".mp4", ".mov")
+EMBEDDABLE_VIDEO_CONTENT_TYPES = ("video/mp4", "video/quicktime")
+# A tag bigger than this is not read: an uploaded asset is untrusted input
+MAX_VIDEO_METADATA_BYTES = 1024 * 1024
 
-    The read-side mirror of embed_image_metadata: the 'parameters' PNG
-    text chunk, or the EXIF UserComment for JPEG/WebP. Returns the parsed
-    dict, or None when the file has no metadata this writer produced.
+
+# C0 controls and DEL, tab and newline excepted: a container tag is a C
+# string, so a NUL ends the comment at it, and the rest have no business
+# in a line a viewer shows (#1899)
+_COMMENT_CONTROLS = {c: None for c in (*range(32), 127) if c not in (9, 10)}
+
+
+def generation_summary(metadata):
+    """One readable line for a viewer's comment field, not JSON:
+    `<prompt> Negative prompt: <neg> Steps: N, Seed: S, Model: M`, each
+    part left out when the metadata lacks it. '' when it has none. Control
+    characters other than tab and newline are left out (_COMMENT_CONTROLS)."""
+    arguments = metadata.get("arguments") or {}
+    if not isinstance(arguments, dict):
+        arguments = {}
+    parts = []
+    prompt = arguments.get("prompt")
+    if isinstance(prompt, str) and prompt:
+        parts.append(prompt)
+    negative = arguments.get("negative_prompt")
+    if isinstance(negative, str) and negative:
+        parts.append(f"Negative prompt: {negative}")
+    settings = [
+        f"{label}: {value}"
+        for label, value in (
+            ("Steps", arguments.get("num_inference_steps")),
+            ("Seed", metadata.get("seed")),
+            ("Model", metadata.get("model_name")),
+        )
+        if value is not None and not isinstance(value, (dict, list))
+    ]
+    if settings:
+        parts.append(", ".join(settings))
+    return " ".join(parts).translate(_COMMENT_CONTROLS)
+
+
+def _video_metadata_record(metadata):
+    """The JSON the VIDEO_METADATA_TAG carries, kept to the size the reader
+    accepts: over MAX_VIDEO_METADATA_BYTES the `workflow` block goes first
+    (the step's own arguments and seed stay), and a record still over it is
+    not written at all - None. Either way the job is warned, since a tag the
+    reader refuses would read as a file saved without one (#1899)."""
+    text = json.dumps(metadata, default=str)
+    size = len(text.encode("utf-8"))
+    if size <= MAX_VIDEO_METADATA_BYTES:
+        return text
+    over = (
+        f"The generation metadata for this video is {size} bytes, over the "
+        f"{MAX_VIDEO_METADATA_BYTES} a saved video's metadata is read back at"
+    )
+    if "workflow" in metadata:
+        slim = {k: v for k, v in metadata.items() if k != "workflow"}
+        text = json.dumps(slim, default=str)
+        if len(text.encode("utf-8")) <= MAX_VIDEO_METADATA_BYTES:
+            emit_warning(
+                f"{over} - embedded without its workflow block (the step's "
+                f"arguments and seed are kept)"
+            )
+            return text
+    emit_warning(f"{over} - not embedded, so the file carries no generation metadata")
+    return None
+
+
+def video_metadata_tags(metadata):
+    """The container tags a saved video carries for `metadata`: the
+    round-trip record under VIDEO_METADATA_TAG (the JSON an image embeds,
+    within MAX_VIDEO_METADATA_BYTES - `_video_metadata_record`) and the
+    readable `comment` line."""
+    tags = {}
+    record = _video_metadata_record(metadata)
+    if record is not None:
+        tags[VIDEO_METADATA_TAG] = record
+    summary = generation_summary(metadata)
+    if summary:
+        tags["comment"] = summary
+    return tags
+
+
+def _read_video_metadata(path):
+    """The record a saved video's VIDEO_METADATA_TAG holds, or None."""
+    from .media import container_tag
+
+    text = container_tag(path, VIDEO_METADATA_TAG)
+    if text is None or len(text.encode("utf-8")) > MAX_VIDEO_METADATA_BYTES:
+        return None
+    return text
+
+
+def read_embedded_metadata(path):
+    """The generation metadata a saved image or video carries, or None.
+
+    The read-side mirror of embed_image_metadata and video_metadata_tags:
+    the 'parameters' PNG text chunk, the EXIF UserComment for JPEG/WebP,
+    or an .mp4/.mov's VIDEO_METADATA_TAG container tag (one over
+    MAX_VIDEO_METADATA_BYTES is ignored). Returns the parsed dict, or
+    None when the file has no metadata this writer produced. Never raises.
     """
     try:
+        if os.path.splitext(path)[1].lower() in VIDEO_METADATA_EXTENSIONS:
+            text = _read_video_metadata(path)
+            if text is None:
+                return None
+            parsed = json.loads(text)
+            return parsed if isinstance(parsed, dict) else None
         from PIL import Image
 
         with Image.open(path) as image:

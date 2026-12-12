@@ -761,31 +761,6 @@ def null_variable_task_argument_message(command, missing_arg, variable_name):
     )
 
 
-def _null_fed_variable(written_steps, source_index, key, declared_variables):
-    """The variable name, if the argument at `key` was written as
-    `variable:<name>` naming a declared variable - the shape that makes a
-    "missing" required argument actually a null-variable one (#364). None
-    otherwise, including when `written_steps` can't be indexed (a for_each
-    template step, whose members are checked by `item:`/`gather:` instead).
-    """
-    if not isinstance(source_index, int) or source_index >= len(written_steps):
-        return None
-    step = written_steps[source_index]
-    if not isinstance(step, dict):
-        return None
-    task = step.get("task")
-    if not isinstance(task, dict):
-        return None
-    arguments = task.get("arguments")
-    if not isinstance(arguments, dict):
-        return None
-    value = arguments.get(key)
-    name = references.ref_name(references.VARIABLE, value)
-    if name is None:
-        return None
-    return name if name in declared_variables else None
-
-
 def task_signature_errors(
     workflow_definition, source_indices=None, written_definition=None
 ):
@@ -829,17 +804,6 @@ def task_signature_errors(
     """
     from .for_each import render_path
     from .tasks.task import task_command_info
-
-    written_steps = (
-        (written_definition or {}).get("steps") or []
-        if isinstance(written_definition, dict)
-        else []
-    )
-    declared_variables = (
-        (written_definition or {}).get("variables") or {}
-        if isinstance(written_definition, dict)
-        else {}
-    )
 
     errors = []
     for _, _, task, source, where in references.iter_steps(
@@ -885,8 +849,8 @@ def task_signature_errors(
 
         if missing:
             key = missing[0]
-            variable = _null_fed_variable(
-                written_steps, source, key, declared_variables
+            variable = references.fed_variable(
+                written_definition, source, ("task", "arguments", key)
             )
             if variable is not None:
                 report(

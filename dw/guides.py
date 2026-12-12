@@ -102,7 +102,9 @@ from .pipeline_processors.h3_rules import (
     GUIDE_NOISE_INPUT,
     HOLD_AUDIO_INPUT,
     LATENT_ANCHOR_INPUT,
+    LATENT_ANCHOR_MODE_INPUT,
     LATENT_ANCHOR_STRENGTH_INPUT,
+    anchor_mode_problem,
     anchor_strength_problem,
     RENDER_GRID,
     guide_end_problem,
@@ -432,6 +434,24 @@ def _strength_argument_errors(arguments, base, where):
     return [{"path": path, "message": f"{problem}{where}"}] if problem else []
 
 
+def _mode_argument_errors(arguments, base, where):
+    """A `latent_anchor_mode` argument that is not a mode, or with no
+    `latent_anchor` for it to set (#1814), as [{path, message}]."""
+    if not isinstance(arguments, dict):
+        return []
+    mode = arguments.get(LATENT_ANCHOR_MODE_INPUT)
+    if mode is None:
+        return []
+    path = render_path(base + ("arguments", LATENT_ANCHOR_MODE_INPUT))
+    problem = anchor_mode_problem(mode)
+    if problem is None and arguments.get(LATENT_ANCHOR_INPUT) is None:
+        problem = (
+            f"{LATENT_ANCHOR_MODE_INPUT} sets what {LATENT_ANCHOR_INPUT} "
+            f"does, and the step has no {LATENT_ANCHOR_INPUT}"
+        )
+    return [{"path": path, "message": f"{problem}{where}"}] if problem else []
+
+
 def anchor_errors(workflow_definition, source_indices=None):
     """Every latent statistics anchor refused before the run, as
     [{path, message}]: a `latent_anchor` argument on a step that cannot take
@@ -456,6 +476,7 @@ def anchor_errors(workflow_definition, source_indices=None):
                     }
                 )
         errors += _strength_argument_errors(arguments, base, where)
+        errors += _mode_argument_errors(arguments, base, where)
         chain = pipeline.get("chain")
         if not isinstance(chain, dict):
             continue
@@ -487,11 +508,13 @@ def _chain_rule_findings(chain, arguments, pipeline=None):
     arguments = arguments if isinstance(arguments, dict) else {}
     num_frames = arguments.get("num_frames")
     strength = chain.get("anchor_strength")
+    mode = chain.get("anchor_mode")
     findings = [
         (
             "anchor_strength",
             None if strength is None else anchor_strength_problem(strength),
         ),
+        ("anchor_mode", None if mode is None else anchor_mode_problem(mode)),
         ("carry_pick", chain_carry_pick_problem(chain, num_frames)),
         ("look_hold", chain_look_hold_problem(chain)),
         ("keystone", chain_keystone_problem(chain)),

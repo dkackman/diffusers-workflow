@@ -1,0 +1,200 @@
+{
+    "id": "BenchTurnAwayWalk",
+    "description": "#1645 stage 4 (#1867) bench, plan v8: the turn-away walk with the narration paused under the reset, one turn in all, chain 1 under contrast 0.7 at two seeds. Chain 1 is #1824's take at tier best; its segments 1-4 (frames 0-701, 29.25 s; 'segment_1'..'segment_4', output: references to the take's segment files) end where the reset starts, and segments 5-6 run A on to frame 1041. (1) The last frame of segment 4. (2) The reset: turn-away-reset.json from that frame, with 'still' (constitution-speaker.jpg, unedited: Q9) as the bridge's last_image via reset-still-given.json (no Klein), at chain 1's tier (1344x768, int8, 20 steps, no turbo, video_shift 12). Both audio holds are left at the reset's null default (Q10), so H3 makes its own sound from the prompts' park soundscape, which names no voice; the turn-away has her finish speaking, fall silent and turn away to her left, and the bridge has her turn back to her right toward a camera that holds its distance (Q11). 'bridge_seed' is the bridge's own seed: the arms pass the take's seed, and the re-render arms (turn-away-walk-rerender.json) pass seed + 1000 when a bridge has a cut in it. (3) The opening is not rendered here: 'opening' cites S3's (#1866) opening at the arm's seed in the '.' mode (Don, Q17), narrated-take on the narration's 702+192 slice (29.25-37.25 s) from the still. (4) Assembly, concat_videos, trim 0: A = segments 1-6 and B = segments 1-4 then the opening, each lufs-levelled at the default -16 LUFS (B's narration now runs unbroken). C can't be levelled that way, since 'lufs' would lift the reset's ambience to speech loudness: segments 1-4 and the opening are each levelled to -16 LUFS on their own (arm_c_head, opening_levelled), the reset to 'reset_lufs' (-31 LUFS, 15 LU under: Q16) on its own (reset_bed), and C joins the three with match_levels off, so the narration pauses for the reset's 10.33 s and resumes at 29.25 s in the opening (C is 1142 frames, 47.58 s). The 15 LU step at each reset join is wanted and is warned as a level spread. Bench only: no engine, template or plugin change. Defaults: the c07 seed-1166 take and its opening; the arms file names seed 2.",
+    "variables": {
+        "segment_1": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-000.mp4",
+        "segment_2": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-001.mp4",
+        "segment_3": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-002.mp4",
+        "segment_4": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-003.mp4",
+        "segment_5": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-004.mp4",
+        "segment_6": "output:BenchNarratedTake-av2n-c07/20261130-003648-afb691a3/final/BenchNarratedTake-av2n-c07-take.0.segment-005.mp4",
+        "still": "asset:bench/constitution-speaker.jpg",
+        "opening": "output:BenchTurnAwayOpening-s1166-dot/20261207-035230-26e71a86/final/opening-0.0.mp4",
+        "turn_prompt": "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous handheld shot. The shot opens exactly on <Picture 1>: the woman walking and talking toward camera. She finishes her sentence and falls silent. She turns her head and shoulders fully away from the camera to her left, once, and walks on in silence, so that by the final seconds only the back of her head and shoulders are in frame and her face is not visible at all. She does not speak again. The camera keeps pace behind her, steady, without orbiting around her.\n\noverall_soundscape: Quiet open-air park ambience, no voice and no speech at all: a soft steady breeze through the bare elm branches, the slow, even crunch of her shoes on the gravel, faint distant birdsong.\n\nnon_diegetic_music: none.",
+        "bridge_prompt": "How the reference pictures align with the target video - Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the 5.17-second mark of the target video.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous handheld shot with no cut. The video opens on <Picture 1>: the woman seen from behind, walking away from camera in silence. The camera holds its distance and does not orbit around her. She turns back once, to her right, toward the camera, undoing the turn that took her away rather than continuing it, and through the second half her face comes into view and settles into exactly the pose, position, framing and lighting of <Picture 2> as the video ends. She does not speak.\n\noverall_soundscape: Quiet open-air park ambience, no voice and no speech at all: a soft steady breeze through the bare elm branches, the slow, even crunch of her shoes on the gravel, faint distant birdsong.\n\nnon_diegetic_music: none.",
+        "seed": 1166,
+        "bridge_seed": 1166,
+        "reset_lufs": -31
+    },
+    "steps": [
+        {
+            "name": "chain_last",
+            "task": {
+                "command": "get_last_frame",
+                "arguments": {
+                    "video": "variable:segment_4"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "intermediate",
+                "file_base_name": "chain-last"
+            }
+        },
+        {
+            "name": "reset",
+            "release_models": true,
+            "release_pipeline": true,
+            "workflow": {
+                "path": "turn-away-reset.json",
+                "arguments": {
+                    "image": "previous_result:chain_last",
+                    "reference": "variable:still",
+                    "still": "variable:still",
+                    "still_workflow": "reset-still-given.json",
+                    "turn_prompt": "variable:turn_prompt",
+                    "bridge_prompt": "variable:bridge_prompt",
+                    "width": 1344,
+                    "height": 768,
+                    "num_inference_steps": 20,
+                    "weights_dtype": "{int8}",
+                    "lora_model_name": null,
+                    "video_shift": 12.0,
+                    "seed": "variable:seed",
+                    "bridge_seed": "variable:bridge_seed"
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "final",
+                "file_base_name": "reset"
+            }
+        },
+        {
+            "name": "arm_a",
+            "task": {
+                "command": "concat_videos",
+                "arguments": {
+                    "videos": [
+                        "variable:segment_1",
+                        "variable:segment_2",
+                        "variable:segment_3",
+                        "variable:segment_4",
+                        "variable:segment_5",
+                        "variable:segment_6"
+                    ],
+                    "trim_frames": 0,
+                    "match_levels": "lufs",
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "final",
+                "file_base_name": "arm-a-no-reset"
+            }
+        },
+        {
+            "name": "arm_b",
+            "task": {
+                "command": "concat_videos",
+                "arguments": {
+                    "videos": [
+                        "variable:segment_1",
+                        "variable:segment_2",
+                        "variable:segment_3",
+                        "variable:segment_4",
+                        "variable:opening"
+                    ],
+                    "trim_frames": 0,
+                    "match_levels": "lufs",
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "final",
+                "file_base_name": "arm-b-hard-cut"
+            }
+        },
+        {
+            "name": "arm_c_head",
+            "task": {
+                "command": "concat_videos",
+                "arguments": {
+                    "videos": [
+                        "variable:segment_1",
+                        "variable:segment_2",
+                        "variable:segment_3",
+                        "variable:segment_4"
+                    ],
+                    "trim_frames": 0,
+                    "match_levels": "lufs",
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "intermediate",
+                "file_base_name": "arm-c-head"
+            }
+        },
+        {
+            "name": "reset_bed",
+            "task": {
+                "command": "concat_videos",
+                "arguments": {
+                    "videos": [
+                        "previous_result:reset"
+                    ],
+                    "trim_frames": 0,
+                    "match_levels": "lufs",
+                    "match_levels_lufs": "variable:reset_lufs",
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "intermediate",
+                "file_base_name": "reset-bed"
+            }
+        },
+        {
+            "name": "opening_levelled",
+            "task": {
+                "command": "concat_videos",
+                "arguments": {
+                    "videos": [
+                        "variable:opening"
+                    ],
+                    "trim_frames": 0,
+                    "match_levels": "lufs",
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "intermediate",
+                "file_base_name": "opening-levelled"
+            }
+        },
+        {
+            "name": "arm_c",
+            "task": {
+                "command": "concat_videos",
+                "arguments": {
+                    "videos": [
+                        "previous_result:arm_c_head",
+                        "previous_result:reset_bed",
+                        "previous_result:opening_levelled"
+                    ],
+                    "trim_frames": 0,
+                    "match_levels": null,
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "final",
+                "file_base_name": "arm-c-turn-away"
+            }
+        }
+    ]
+}

@@ -1,0 +1,654 @@
+{
+    "id": "MiniMaxH3TurnAwayReset",
+    "shape": "shot",
+    "description": "A narrated walk's hidden reset between two chains, measured in #1645 (bench/records/narrated.md, 'Turn-away walk v11'): from the chain's last segment ('segment', a video, passed by `output:` from a chain run with `keep_segments` on) she falls silent, turns away to her 'turn_direction' side (left or right; default left) and walks on, and a bridge turns her back the other way onto the landing still ('landing_still', an image: the picture the next chain opens from, rescaled here to 'width' x 'height'). Two 124-frame fl2va renders at 1344x768, int8, 20 base steps, no LoRA (~25 min on a 3090). The prompts are fixed and written for a woman walking toward camera; 'soundscape' is the ambience both halves share, and should keep 'no voice and no speech at all', since only the turn-away's first 2.8 s are muted (-120 dB, then a 1 s fade-in in five gain steps); the halves are levelled apart, each to 'reset_lufs' (default -31), and joined with match_levels off. Output: 'reset' (the clip, about 10.3 s) and 'landing_identity' (SFace scores of the bridge's face against 'reference', the speaker's picture). A turn can come back as an orbit around her: look at it and re-render on the next 'seed'. Join it to the session's own head and opening (each a narrated-take run, levelled to -16 LUFS) with one concat_videos call: videos [head, reset, opening], trim_frames 0, match_levels null, fps 24.",
+    "summary": "Hidden reset for a narrated walk: turn away from the chain's last segment, turn back onto the landing still.",
+    "cost": [
+        {
+            "device": "cuda",
+            "name": "RTX 3090",
+            "vram_gb": 24,
+            "minutes": 25.0
+        }
+    ],
+    "vram_estimate": {
+        "base_gb": 16.3,
+        "bytes_per_voxel": 28.71,
+        "bytes_per_guide_voxel": 28.71,
+        "voxel_variables": [
+            "width",
+            "height",
+            "num_frames"
+        ],
+        "reason": "each half (turn_away, bridge) is one H3 fl2va run of a fixed 124 frames, so the ceiling is one half's: the t2va calibration (#324) - peak activation memory scales with width * height * num_frames - on the same pipeline setup as templates/minimax/narrated-take. The numbers are the fl2va identity's, guide rate included; neither half lays a guide, so that term adds nothing here"
+    },
+    "cost_drivers": [
+        "num_inference_steps",
+        "width",
+        "height",
+        "weights_dtype",
+        "lora_model_name",
+        "attention_backend",
+        "cache"
+    ],
+    "host_ram_gb": 69,
+    "seed": "variable:seed",
+    "presets": {
+        "turn_direction": {
+            "left": {
+                "away_side": "left",
+                "return_side": "right"
+            },
+            "right": {
+                "away_side": "right",
+                "return_side": "left"
+            }
+        }
+    },
+    "variable_constraints": {
+        "segment": {
+            "required": true,
+            "reason": "the reset opens on the last frame of the chain it follows: pass that chain's last segment, a video, by `output:` (run the chain with `keep_segments` on)"
+        },
+        "landing_still": {
+            "required": true,
+            "reason": "the bridge lands on this picture and the next chain opens from it, so without it the reset has nowhere to land"
+        },
+        "reference": {
+            "required": true,
+            "reason": "the speaker's reference picture; the landing_identity step scores the bridge's face against it"
+        },
+        "width": {
+            "modulus": 32,
+            "remainder": 0,
+            "reason": "MiniMax-H3's pipeline refuses a `width` or `height` that is not a multiple of 32, and only after the weights have loaded; refused here instead, with no 'snap', since rounding would be a silent change to the size asked for"
+        },
+        "height": {
+            "modulus": 32,
+            "remainder": 0,
+            "reason": "MiniMax-H3's pipeline refuses a `width` or `height` that is not a multiple of 32, and only after the weights have loaded; refused here instead, with no 'snap', since rounding would be a silent change to the size asked for"
+        }
+    },
+    "variables": {
+        "segment": null,
+        "reference": null,
+        "landing_still": null,
+        "soundscape": "Quiet open-air park ambience, no voice and no speech at all: a soft steady breeze through the bare elm branches, the slow, even crunch of her shoes on the gravel, faint distant birdsong.",
+        "turn_direction": "left",
+        "away_side": "left",
+        "return_side": "right",
+        "seed": 1166,
+        "reset_lufs": -31.0,
+        "width": 1344,
+        "height": 768,
+        "num_inference_steps": 20,
+        "video_shift": 12.0,
+        "audio_shift": 3.0,
+        "weights_dtype": "{int8}",
+        "lora_weight_name": "minimax_h3_fl2v_turbo_4step_v1.2_768p_bf16.safetensors",
+        "lora_model_name": null,
+        "lora_alpha": null,
+        "attention_backend": "sparse",
+        "sparse_tau": 0.5,
+        "sparse_topk": 0.15,
+        "cache": null
+    },
+    "steps": [
+        {
+            "name": "segment_last",
+            "task": {
+                "command": "get_last_frame",
+                "arguments": {
+                    "video": "variable:segment"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "save": false
+            }
+        },
+        {
+            "name": "landing",
+            "task": {
+                "command": "resize_rescale",
+                "arguments": {
+                    "image": "variable:landing_still",
+                    "width": "variable:width",
+                    "height": "variable:height"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "save": false
+            }
+        },
+        {
+            "name": "turn_away_prompt",
+            "task": {
+                "command": "compose_text",
+                "arguments": {
+                    "parts": [
+                        "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous handheld shot. The shot opens exactly on <Picture 1>: the woman walking toward camera, already silent, her lips closed. She turns her head and shoulders fully away from the camera to her ",
+                        "variable:away_side",
+                        ", once, and walks on in silence, so that by the final seconds only the back of her head and shoulders are in frame and her face is not visible at all. She does not speak at any point. The camera keeps pace behind her, steady, without orbiting around her.\n\noverall_soundscape:",
+                        " ",
+                        "variable:soundscape",
+                        "\n\nnon_diegetic_music: N/A"
+                    ],
+                    "separator": "",
+                    "skip_empty": false
+                }
+            },
+            "result": {
+                "content_type": "text/plain",
+                "save": false
+            }
+        },
+        {
+            "name": "bridge_prompt",
+            "task": {
+                "command": "compose_text",
+                "arguments": {
+                    "parts": [
+                        "How the reference pictures align with the target video - Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the 5.17-second mark of the target video.\n\nintegrated_multimodal_description: [Shot 1] Cinematic, live-action, one continuous handheld shot with no cut. The video opens on <Picture 1>: the woman seen from behind, walking away from camera in silence. The camera holds its distance and does not orbit around her. She turns back once, to her ",
+                        "variable:return_side",
+                        ", toward the camera, undoing the turn that took her away rather than continuing it, and through the second half her face comes into view and settles into exactly the pose, position, framing and lighting of <Picture 2> as the video ends. She does not speak.\n\noverall_soundscape:",
+                        " ",
+                        "variable:soundscape",
+                        "\n\nnon_diegetic_music: N/A"
+                    ],
+                    "separator": "",
+                    "skip_empty": false
+                }
+            },
+            "result": {
+                "content_type": "text/plain",
+                "save": false
+            }
+        },
+        {
+            "name": "turn_away",
+            "pipeline": {
+                "configuration": {
+                    "component_type": "ModularPipeline",
+                    "pre_load_modules": [
+                        "sdnq"
+                    ],
+                    "load_components": {
+                        "dtype": "torch.bfloat16",
+                        "quantization_config": {
+                            "transformer": {
+                                "configuration": {
+                                    "config_type": "sdnq.SDNQConfig"
+                                },
+                                "arguments": {
+                                    "weights_dtype": "variable:weights_dtype",
+                                    "quantization_device": "cuda",
+                                    "return_device": "cpu",
+                                    "use_quantized_matmul": true,
+                                    "dequantize_fp32": false,
+                                    "modules_to_not_convert": [
+                                        "proj_in",
+                                        "audio_proj_in",
+                                        "context_embedder",
+                                        "time_embedder",
+                                        "time_proj",
+                                        "token_refiner",
+                                        "norm_out",
+                                        "proj_out",
+                                        "audio_proj_out"
+                                    ]
+                                }
+                            },
+                            "text_encoder": {
+                                "configuration": {
+                                    "config_type": "sdnq.SDNQConfig"
+                                },
+                                "arguments": {
+                                    "weights_dtype": "variable:weights_dtype",
+                                    "quantization_device": "cuda",
+                                    "return_device": "cpu",
+                                    "dequantize_fp32": false,
+                                    "modules_to_not_convert": [
+                                        ".model.visual",
+                                        "lm_head"
+                                    ]
+                                }
+                            },
+                            "vae": {
+                                "configuration": {
+                                    "config_type": "sdnq.SDNQConfig"
+                                },
+                                "arguments": {
+                                    "weights_dtype": "{int8}",
+                                    "quant_conv": true,
+                                    "use_quantized_matmul_conv": true,
+                                    "quantization_device": "cuda",
+                                    "return_device": "cpu",
+                                    "dequantize_fp32": false
+                                }
+                            }
+                        }
+                    },
+                    "components": {
+                        "transformer": {
+                            "attention_backend": "variable:attention_backend",
+                            "sparse_tau": "variable:sparse_tau",
+                            "sparse_topk": "variable:sparse_topk",
+                            "group_offload": {
+                                "offload_type": "block_level",
+                                "num_blocks_per_group": 2,
+                                "use_stream": true,
+                                "record_stream": true,
+                                "low_cpu_mem_usage": true
+                            }
+                        },
+                        "text_encoder": {
+                            "remove_modules": [
+                                "lm_head"
+                            ]
+                        },
+                        "text_encoder.model": {
+                            "truncate_layers": {
+                                "language_model.layers": 51
+                            },
+                            "group_offload": {
+                                "offload_type": "leaf_level"
+                            }
+                        },
+                        "vae": {
+                            "device": "cuda",
+                            "residency": "on_demand"
+                        },
+                        "audio_vae": {
+                            "device": "cuda",
+                            "residency": "on_demand"
+                        }
+                    },
+                    "cache": "variable:cache"
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "MiniMaxAI/MiniMax-H3",
+                    "workflow": "fl2va"
+                },
+                "loras": [
+                    {
+                        "model_name": "variable:lora_model_name",
+                        "weight_name": "variable:lora_weight_name",
+                        "adapter_name": "turbo",
+                        "scale": 1.0,
+                        "alpha": "variable:lora_alpha"
+                    }
+                ],
+                "scheduler": {
+                    "shift": "variable:video_shift"
+                },
+                "audio_scheduler": {
+                    "shift": "variable:audio_shift"
+                },
+                "arguments": {
+                    "prompt": "previous_result:turn_away_prompt",
+                    "image": "previous_result:segment_last",
+                    "num_frames": 124,
+                    "width": "variable:width",
+                    "height": "variable:height",
+                    "num_inference_steps": "variable:num_inference_steps",
+                    "output": [
+                        "videos",
+                        "audio",
+                        "sampling_rate"
+                    ]
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "save": false
+            }
+        },
+        {
+            "name": "turn_away_last",
+            "task": {
+                "command": "get_last_frame",
+                "arguments": {
+                    "video": "previous_result:turn_away"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "save": false
+            }
+        },
+        {
+            "name": "bridge",
+            "pipeline": {
+                "configuration": {
+                    "component_type": "ModularPipeline",
+                    "pre_load_modules": [
+                        "sdnq"
+                    ],
+                    "load_components": {
+                        "dtype": "torch.bfloat16",
+                        "quantization_config": {
+                            "transformer": {
+                                "configuration": {
+                                    "config_type": "sdnq.SDNQConfig"
+                                },
+                                "arguments": {
+                                    "weights_dtype": "variable:weights_dtype",
+                                    "quantization_device": "cuda",
+                                    "return_device": "cpu",
+                                    "use_quantized_matmul": true,
+                                    "dequantize_fp32": false,
+                                    "modules_to_not_convert": [
+                                        "proj_in",
+                                        "audio_proj_in",
+                                        "context_embedder",
+                                        "time_embedder",
+                                        "time_proj",
+                                        "token_refiner",
+                                        "norm_out",
+                                        "proj_out",
+                                        "audio_proj_out"
+                                    ]
+                                }
+                            },
+                            "text_encoder": {
+                                "configuration": {
+                                    "config_type": "sdnq.SDNQConfig"
+                                },
+                                "arguments": {
+                                    "weights_dtype": "variable:weights_dtype",
+                                    "quantization_device": "cuda",
+                                    "return_device": "cpu",
+                                    "dequantize_fp32": false,
+                                    "modules_to_not_convert": [
+                                        ".model.visual",
+                                        "lm_head"
+                                    ]
+                                }
+                            },
+                            "vae": {
+                                "configuration": {
+                                    "config_type": "sdnq.SDNQConfig"
+                                },
+                                "arguments": {
+                                    "weights_dtype": "{int8}",
+                                    "quant_conv": true,
+                                    "use_quantized_matmul_conv": true,
+                                    "quantization_device": "cuda",
+                                    "return_device": "cpu",
+                                    "dequantize_fp32": false
+                                }
+                            }
+                        }
+                    },
+                    "components": {
+                        "transformer": {
+                            "attention_backend": "variable:attention_backend",
+                            "sparse_tau": "variable:sparse_tau",
+                            "sparse_topk": "variable:sparse_topk",
+                            "group_offload": {
+                                "offload_type": "block_level",
+                                "num_blocks_per_group": 2,
+                                "use_stream": true,
+                                "record_stream": true,
+                                "low_cpu_mem_usage": true
+                            }
+                        },
+                        "text_encoder": {
+                            "remove_modules": [
+                                "lm_head"
+                            ]
+                        },
+                        "text_encoder.model": {
+                            "truncate_layers": {
+                                "language_model.layers": 51
+                            },
+                            "group_offload": {
+                                "offload_type": "leaf_level"
+                            }
+                        },
+                        "vae": {
+                            "device": "cuda",
+                            "residency": "on_demand"
+                        },
+                        "audio_vae": {
+                            "device": "cuda",
+                            "residency": "on_demand"
+                        }
+                    },
+                    "cache": "variable:cache"
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "MiniMaxAI/MiniMax-H3",
+                    "workflow": "fl2va"
+                },
+                "loras": [
+                    {
+                        "model_name": "variable:lora_model_name",
+                        "weight_name": "variable:lora_weight_name",
+                        "adapter_name": "turbo",
+                        "scale": 1.0,
+                        "alpha": "variable:lora_alpha"
+                    }
+                ],
+                "scheduler": {
+                    "shift": "variable:video_shift"
+                },
+                "audio_scheduler": {
+                    "shift": "variable:audio_shift"
+                },
+                "arguments": {
+                    "prompt": "previous_result:bridge_prompt",
+                    "image": "previous_result:turn_away_last",
+                    "last_image": "previous_result:landing",
+                    "num_frames": 124,
+                    "width": "variable:width",
+                    "height": "variable:height",
+                    "num_inference_steps": "variable:num_inference_steps",
+                    "output": [
+                        "videos",
+                        "audio",
+                        "sampling_rate"
+                    ]
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "save": false
+            }
+        },
+        {
+            "name": "turn_away_mute",
+            "task": {
+                "command": "gain_audio",
+                "arguments": {
+                    "audio": "previous_result:turn_away",
+                    "gain_db": -120,
+                    "start_seconds": 0.0,
+                    "duration_seconds": 2.8
+                }
+            },
+            "result": {
+                "content_type": "audio/wav",
+                "save": false
+            }
+        },
+        {
+            "name": "turn_away_fade_1",
+            "task": {
+                "command": "gain_audio",
+                "arguments": {
+                    "audio": "previous_result:turn_away_mute",
+                    "gain_db": -30,
+                    "start_seconds": 2.8,
+                    "duration_seconds": 0.2
+                }
+            },
+            "result": {
+                "content_type": "audio/wav",
+                "save": false
+            }
+        },
+        {
+            "name": "turn_away_fade_2",
+            "task": {
+                "command": "gain_audio",
+                "arguments": {
+                    "audio": "previous_result:turn_away_fade_1",
+                    "gain_db": -20,
+                    "start_seconds": 3.0,
+                    "duration_seconds": 0.2
+                }
+            },
+            "result": {
+                "content_type": "audio/wav",
+                "save": false
+            }
+        },
+        {
+            "name": "turn_away_fade_3",
+            "task": {
+                "command": "gain_audio",
+                "arguments": {
+                    "audio": "previous_result:turn_away_fade_2",
+                    "gain_db": -12,
+                    "start_seconds": 3.2,
+                    "duration_seconds": 0.2
+                }
+            },
+            "result": {
+                "content_type": "audio/wav",
+                "save": false
+            }
+        },
+        {
+            "name": "turn_away_fade_4",
+            "task": {
+                "command": "gain_audio",
+                "arguments": {
+                    "audio": "previous_result:turn_away_fade_3",
+                    "gain_db": -6,
+                    "start_seconds": 3.4,
+                    "duration_seconds": 0.2
+                }
+            },
+            "result": {
+                "content_type": "audio/wav",
+                "save": false
+            }
+        },
+        {
+            "name": "turn_away_fade_5",
+            "task": {
+                "command": "gain_audio",
+                "arguments": {
+                    "audio": "previous_result:turn_away_fade_4",
+                    "gain_db": -2,
+                    "start_seconds": 3.6,
+                    "duration_seconds": 0.2
+                }
+            },
+            "result": {
+                "content_type": "audio/wav",
+                "save": false
+            }
+        },
+        {
+            "name": "turn_away_paired",
+            "task": {
+                "command": "pair_audio",
+                "arguments": {
+                    "video": "previous_result:turn_away",
+                    "audio": "previous_result:turn_away_fade_5",
+                    "fit": "video"
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "save": false
+            }
+        },
+        {
+            "name": "turn_away_bed",
+            "task": {
+                "command": "concat_videos",
+                "arguments": {
+                    "videos": [
+                        "previous_result:turn_away_paired"
+                    ],
+                    "trim_frames": 0,
+                    "match_levels": "lufs",
+                    "match_levels_lufs": "variable:reset_lufs",
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "save": false
+            }
+        },
+        {
+            "name": "bridge_bed",
+            "task": {
+                "command": "concat_videos",
+                "arguments": {
+                    "videos": [
+                        "previous_result:bridge"
+                    ],
+                    "trim_frames": 0,
+                    "match_levels": "lufs",
+                    "match_levels_lufs": "variable:reset_lufs",
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "save": false
+            }
+        },
+        {
+            "name": "reset",
+            "task": {
+                "command": "concat_videos",
+                "arguments": {
+                    "videos": [
+                        "previous_result:turn_away_bed",
+                        "previous_result:bridge_bed"
+                    ],
+                    "trim_frames": 0,
+                    "match_levels": null,
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "final",
+                "file_base_name": "reset"
+            }
+        },
+        {
+            "name": "landing_identity",
+            "task": {
+                "command": "analyze_face_drift",
+                "arguments": {
+                    "video": "previous_result:bridge_bed",
+                    "reference": "variable:reference",
+                    "threshold": 0.363,
+                    "samples_per_shot": 8
+                }
+            },
+            "result": {
+                "content_type": "application/json",
+                "subfolder": "final",
+                "file_base_name": "landing-identity"
+            }
+        }
+    ]
+}

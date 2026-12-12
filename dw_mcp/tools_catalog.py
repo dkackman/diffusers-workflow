@@ -331,9 +331,8 @@ class CatalogTools:
     ) -> dict:
         """Get the metadata embedded in a generated file: the exact
         workflow, arguments and seed that produced it, so a result can be
-        reproduced or edited and re-run. Only an image embeds it; for audio
-        and video `metadata` is null and `next` names
-        `get_job_workflow(job_id)` when known. `media` carries duration,
+        reproduced or edited and re-run. Without `embed_metadata` it is
+        null; `next` names `get_job_workflow(job_id)` when known. `media` carries duration,
         sample rate, channels, fps, size and level - how an agent that
         cannot listen checks a deliverable, or an image's measured
         `width`/`height`; `media.shots` places a joined video's shots.

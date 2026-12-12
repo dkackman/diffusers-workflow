@@ -182,3 +182,67 @@ To compare a with a+k, watch `a-blended-s1166.mp4` beside `ak-blended-key-s1166.
 - **The keystone closes arm a's early drift:** 0.172 / 0.160 becomes 0.028 / 0.038, with no burn. On the measures, a+k is the first windowed take in this repo to hold the face for 60 s.
 - **The keystone doesn't fix the ordered phase's late burn.** b+k still burns and fails the drift tier. Per the plan, the ordered phase is the suspect there, and it is cut from any promotion.
 - **a+k's pass now rests on Don's eye (Q4 again):** she walks, and there is no scene change at the seams. If she walks, the next plan version is a promotion of a+k. If the keystone has pinned her in place, it is a close-out that names #1645.
+- **Don's eye on S5 (2026-11-27), recorded by S7:** a+k fails on the seams. The face holds, with no burn, and she walks. But the background resets at every window start, about every 4.25 s, so she never gets anywhere relative to the scene. b+k is dropped.
+
+# S7: the face-only keystone (#1785)
+
+Feature #1188, plan v4, stage S7. This re-benches S5's take with S6's `anchor: "keystone_face"`. The keystone keeps only its rows under her YuNet face box (grown 1.5x) in each window's forward. The question it asks: is S5's reset caused by the keystone holding the background in place?
+
+**Verdict: no. S7 fails on the seams, as S5 did.** a+kf holds the face better than a+k on the measures, at both seeds. Don's eye: in all four takes her face holds and her walk is natural, but the background shifts and resets. Tracking the park bench on the right of the picture, it slides into frame and disappears. Since the keystone held none of the background, **the reset belongs to the windows themselves, not to the keystone**. That fits S3's arm a, which had no keystone: it "walks, but the seams change the scene" (#1571).
+
+## Setup
+
+- **Server:** the bench server on lem (`DW_EXPERIMENTAL_HYBRID_WINDOWS=1`, `BENCH_DEVICES=cuda:0,cuda:1`), with the main server and the loops stopped (Don, 2026-11-28).
+- **Workflow:** S5's a+k workflow as recorded, changing only `anchor` and the seed. Everything else is S5's: 1450 frames, the windows `{42, 12, pyramid, rebased}`, `switch_step` 0, turbo at 5 steps, the held narration.
+- **Arms:**
+  - a+kf at seeds 1166 and 2;
+  - a+k re-run at both seeds, to give the run-to-run spread (#1831, the rerun note on #1785).
+- **A fix during the bench.** a+kf's first take (`c4f92930073d`) failed: `Input type (CUDABFloat16Type) and weight type (CPUBFloat16Type)`. The first-frame decode calls the VAE's private `_decode_clip`, which on-demand placement doesn't wrap. It was fixed in `99da9070` (`placement.held_on_device`, merged as `2a08b67e`), and a+kf ran at that build.
+- **A seed slip during the bench.** The first seed-2 jobs (`1b33aa54b8c1`, `f3251101e8aa`) ran seed 1166, because the recorded workflow carries a literal `seed`. `1b33aa54b8c1` "succeeded" in 1 s from the step cache. Both were discarded and re-run with the seed set (filed as #1839). Every take below is checked from its manifest to have its own seed and no reused step.
+
+| Take | job | seed |
+|---|---|---|
+| a+kf | `3c69f3d3892b` | 1166 |
+| a+kf | `b457bcede00d` | 2 |
+| a+k re-run | `5ec2d12cfcf6` | 1166 |
+| a+k re-run | `2a18045f6a8e` | 2 |
+
+**The face box.** It was found on the take's first frame each time:
+
+| seed | box | score | keystone rows kept |
+|---|---|---|---|
+| 1166 | `[372, 107, 205, 303]` | 0.95 | 160 of 510 |
+| 2 | `[405, 103, 199, 280]` | 0.94 | 140 of 510 |
+
+It covers her face and neck, with no background (`akf-face-box-s1166.jpg`, `akf-face-box-s2.jpg`).
+
+## Results
+
+**`face_drop`** (`bench/face_drop_spans.py`, 7.2 s spans, 0-60 s):
+
+| Take | span medians | `face_drop` max |
+|---|---|---|
+| a+kf, s1166 | .918 .909 .918 .915 .929 .931 .931 .928 .924 | **0.009** |
+| a+kf, s2 | .916 .916 .901 .913 .927 .928 .932 .914 .912 | **0.014** |
+| a+k re-run, s1166 | .930 .929 .907 .895 .929 .909 .924 .921 .912 | 0.035 |
+| a+k re-run, s2 | .902 .905 .870 .913 .920 .918 .920 .912 .909 | 0.032 |
+| *(S5) a+k, s1166 / s2* | | *0.028 / 0.038* |
+
+- Both arms pass the drift tier (≤ 0.075) at both seeds, with no burn.
+- The a+k re-runs land within 0.007 of S5's single runs. So the run-to-run spread is small, and **a+kf's lower drift (about 0.01 against 0.03) is real.**
+- **The tier passes, but the eye gate fails:** the background resets at the window starts in every take, a+kf included.
+
+**Cost.** a+kf took 25.3 min (s1166) and 21.2 min (s2) of wall time, one job at a time under the host-RAM gate. That matches a+k.
+
+## Exports
+
+These are on lem in `~/bench-workspace/exports/hybrid-windows/`:
+- `akf-blended-keyface-s1166.mp4`, `akf-blended-keyface-s2.mp4`;
+- `ak-rerun-s1166.mp4`, `ak-rerun-s2.mp4`;
+- `akf-face-box-s1166.jpg`, `akf-face-box-s2.jpg` (frame 0, box drawn).
+
+## What it settles
+
+- **The face is solved on this take:** a+kf holds it for 60 s at about 0.01, the best of any windowed arm.
+- **The background reset isn't the keystone's doing.** It survives a keystone that holds no background, so it comes from the windows and their joins. No keystone variant will remove it.
+- **Per plan v4, *After S7*: the close-out that names #1645** (turn-away reset seams), which hides a background reset instead of preventing it. It is for the lead to write against #1188.

@@ -1,6 +1,6 @@
 {
     "id": "minimax-h3-image",
-    "description": "MiniMax-H3-Image as a model entry, configured by the text-to-image template: a fixed 6-step sampler with no step count, guidance or negative prompt, a canvas in multiples of 32, int8 SDNQ with group offload, under 6 GB of VRAM and about 64 GB of host RAM warm (about 120 GB on a cold first run while it quantizes). CUDA only. For references run templates/minimax-h3-image/multi-reference.",
+    "description": "MiniMax-H3-Image as a model entry, configured by the text-to-image template: a fixed 6-step sampler with no step count, guidance or negative prompt, a canvas in multiples of 32, int8 SDNQ with group offload, under 6 GB of VRAM and about 64 GB of host RAM warm (about 120 GB on a cold first run while it quantizes). CUDA only. For references run templates/minimax-h3-image/multi-reference. Licensed under the MiniMax-H3-Image Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); commercial use above US$1M annualized revenue, or any hosted service, needs MiniMax's prior written authorization (§IV.1); read it before use.",
     "configures": "templates/text-to-image",
     "cost": [
         {

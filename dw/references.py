@@ -179,6 +179,43 @@ def iter_steps(steps, source_indices=None, key=None):
         )
 
 
+def fed_variable(written, source, path):
+    """The declared variable the value at `path` in written step `source`
+    came through (`"video": "variable:segment"`), or None.
+
+    `written` is the definition as the author wrote it, before substitution,
+    with its `variables` block. The validation passes walk the substituted
+    definition, where a `variable:` reference already reads as its value
+    (or, for a null value, is gone, #209), so this is the one place that asks
+    the written step what fed a refused argument: a null required task
+    argument (#364) and a wrong-media file (#1896) both name it, and their
+    errors carry `variable: <name>`. None when nothing declares the name,
+    when the value was literal, and when the written step can't be walked to
+    `path` (a for_each member, whose written form is its template)."""
+    if not isinstance(written, dict) or not isinstance(source, int):
+        return None
+    steps = written.get("steps")
+    declared = written.get("variables")
+    if not isinstance(steps, list) or not isinstance(declared, dict):
+        return None
+    if not 0 <= source < len(steps):
+        return None
+    value = steps[source]
+    for part in tuple(path) + (None,):
+        name = ref_name(VARIABLE, value)
+        if name is not None:
+            return name if name in declared else None
+        if part is None:
+            return None
+        if isinstance(part, int) and isinstance(value, list) and part < len(value):
+            value = value[part]
+        elif isinstance(part, str) and isinstance(value, dict):
+            value = value.get(part)
+        else:
+            return None
+    return None
+
+
 def render_path(path):
     """'steps[3].task.arguments.videos[1]' - the same shape schema errors use."""
     rendered = ""

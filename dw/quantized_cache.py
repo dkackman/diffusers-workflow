@@ -65,7 +65,15 @@ import time
 from functools import lru_cache, partial
 from types import SimpleNamespace
 
+from .component_load import SPEC_FIELDS, load_checked, names_to_load, per_component
 from .events import emit_warning, get_context
+from .hub_outage import (
+    _COMMIT_PATTERN,
+    _cached_file,
+    _hub_cache_dir,
+    _in_folder,
+    resolve_commit,
+)
 from .security import validate_path, SecurityError
 
 logger = logging.getLogger("dw")
@@ -128,7 +136,6 @@ NO_ENTRY = "no_entry"
 LOAD_FAILED = "load_failed"
 
 _KEY_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-_COMMIT_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 _TMP_MARKER = ".tmp-"
 # How much of a failed load's message a `load_failed` reason carries
 _REASON_DETAIL_CHARS = 200
@@ -243,50 +250,8 @@ def cache_key(inputs):
 # --- the snapshot a load reads ----------------------------------------------
 
 
-def _hub_cache_dir(cache_dir=None):
-    if cache_dir:
-        return os.path.abspath(str(cache_dir))
-    from huggingface_hub import constants
-
-    return os.path.abspath(constants.HF_HUB_CACHE)
-
-
 def is_local_path(model_name):
     return os.path.isdir(str(model_name))
-
-
-def _cached_file(model_name, filename, revision, cache_dir):
-    """The path of `filename` in the hub cache's snapshot for `revision`,
-    resolved offline by huggingface_hub (a branch or tag through `refs/`,
-    the blob behind the symlink checked present), or None."""
-    from huggingface_hub import try_to_load_from_cache
-
-    try:
-        path = try_to_load_from_cache(
-            str(model_name),
-            filename,
-            cache_dir=_hub_cache_dir(cache_dir),
-            revision=revision,
-        )
-    except Exception:
-        return None
-    return path if isinstance(path, str) else None
-
-
-def _in_folder(subfolder, name):
-    return f"{subfolder}/{name}" if subfolder else name
-
-
-def resolve_commit(model_name, revision=None, cache_dir=None, subfolder=None):
-    """The commit `revision` names in the hub cache, read offline: the
-    snapshot in which huggingface_hub finds `<subfolder>/config.json` for
-    it. None when the cache holds no such snapshot."""
-    filename = _in_folder(subfolder, "config.json")
-    path = _cached_file(model_name, filename, revision or "main", cache_dir)
-    if path is None:
-        return None
-    commit = os.path.basename(os.path.normpath(path[: -len(filename)]))
-    return commit if _COMMIT_PATTERN.match(commit) else None
 
 
 def _is_unvarianted_weights(name, suffix):
@@ -715,48 +680,6 @@ def configure_at_startup():
 
 # --- the load ---------------------------------------------------------------
 
-# ComponentSpec fields a load_components() keyword overrides, as diffusers
-# reads them (ComponentSpec.load)
-_SPEC_FIELDS = ("pretrained_model_name_or_path", "subfolder", "revision", "variant")
-
-
-def _per_component(arguments, name):
-    """The keywords diffusers' load_components() hands one component: a dict
-    value is per name with a `default`, any other value is for all of them."""
-    resolved = {}
-    for key, value in arguments.items():
-        if not isinstance(value, dict):
-            resolved[key] = value
-        elif name in value:
-            resolved[key] = value[name]
-        elif "default" in value:
-            resolved[key] = value["default"]
-    return resolved
-
-
-def _names_to_load(pipeline, arguments):
-    """The components load_components() is about to load, as it chooses them."""
-    specs = pipeline._component_specs
-    names = arguments.get("names")
-    if names is None:
-        names = [
-            name
-            for name, spec in specs.items()
-            if spec.default_creation_method == "from_pretrained"
-            and spec.pretrained_model_name_or_path is not None
-            and getattr(pipeline, name, None) is None
-        ]
-    elif isinstance(names, str):
-        names = [names]
-    workflow = arguments.get("workflow")
-    if workflow is not None:
-        expected = {
-            spec.name
-            for spec in pipeline.blocks.get_workflow(workflow).expected_components
-        }
-        names = [name for name in names if name in expected]
-    return [name for name in names if name in specs]
-
 
 def component_dtype(torch_dtype, name):
     """The dtype one component loads as. A per-component dict resolves the way
@@ -779,8 +702,8 @@ class _Candidate:
 
     def __init__(self, name, spec, kwargs):
         self.name = name
-        fields = {field: getattr(spec, field, None) for field in _SPEC_FIELDS}
-        fields.update({k: kwargs[k] for k in _SPEC_FIELDS if k in kwargs})
+        fields = {field: getattr(spec, field, None) for field in SPEC_FIELDS}
+        fields.update({k: kwargs[k] for k in SPEC_FIELDS if k in kwargs})
         self.model_name = fields["pretrained_model_name_or_path"]
         self.subfolder = fields["subfolder"]
         self.revision = fields["revision"]
@@ -810,62 +733,12 @@ class _Candidate:
         )
 
 
-class _SwallowedOOM(logging.Handler):
-    """Diffusers' modular `load_components` catches whatever a component's load
-    raises and only logs "Failed to create component X", leaving X unset. For an
-    out-of-memory that becomes a later, misleading error (a missing LoRA adapter),
-    so this notes which components died of memory and `raise_if_oom` re-raises."""
-
-    def __init__(self):
-        super().__init__(level=logging.WARNING)
-        self.components = []
-
-    def emit(self, record):
-        try:
-            message = record.getMessage()
-        except Exception:
-            return
-        # Leading whitespace and a quoted name tolerated: the wording is
-        # diffusers' own, and a newline before it would defeat a bare match
-        match = re.match(r"\s*Failed to create component '?(\S+?)'?:", message)
-        if match is None:
-            return
-        lowered = message.lower()
-        if "outofmemoryerror" in lowered or "out of memory" in lowered:
-            self.components.append(match.group(1))
-
-    def raise_if_oom(self):
-        if self.components:
-            names = ", ".join(self.components)
-            raise RuntimeError(
-                f"CUDA out of memory while loading component(s) {names}: the "
-                "component was not loaded. Free GPU memory first, e.g. add "
-                "release_models to earlier steps, or quantize/offload the component."
-            )
-
-
-def _load_checked(pipeline, arguments):
-    """`pipeline.load_components`, failing on an out-of-memory diffusers swallowed."""
-    handler = _SwallowedOOM()
-    diffusers_logger = logging.getLogger("diffusers")
-    previous_level = diffusers_logger.level
-    if previous_level == logging.NOTSET or previous_level > logging.WARNING:
-        diffusers_logger.setLevel(logging.WARNING)
-    diffusers_logger.addHandler(handler)
-    try:
-        pipeline.load_components(**arguments)
-    finally:
-        diffusers_logger.removeHandler(handler)
-        diffusers_logger.setLevel(previous_level)
-    handler.raise_if_oom()
-
-
 def load_components(pipeline, arguments):
     """`pipeline.load_components(**arguments)`, with every SDNQ-quantized
     component read from the cache where an entry exists and saved to it where
     one does not. With the cache off this is that call and nothing more."""
     if not enabled():
-        _load_checked(pipeline, arguments)
+        load_checked(pipeline, arguments)
         return
 
     try:
@@ -902,7 +775,7 @@ def load_components(pipeline, arguments):
             }
 
     started = time.monotonic()
-    _load_checked(pipeline, arguments)
+    load_checked(pipeline, arguments)
     seconds = time.monotonic() - started
 
     for candidate, reason in misses:
@@ -1021,8 +894,8 @@ def _candidates(pipeline, arguments):
         return []
     forwarded = {k: v for k, v in arguments.items() if k not in ("names", "workflow")}
     candidates = []
-    for name in _names_to_load(pipeline, arguments):
-        kwargs = _per_component(forwarded, name)
+    for name in names_to_load(pipeline, arguments):
+        kwargs = per_component(forwarded, name)
         if not is_sdnq_config(kwargs.get("quantization_config")):
             continue
         candidates.append(_Candidate(name, pipeline._component_specs[name], kwargs))

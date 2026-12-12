@@ -65,15 +65,24 @@ def _hf_login() -> bool:
         return False
 
 
+# What an answering server whose health cannot be read may be
+_UNREADABLE = "a dw server started with --token, or another program"
+
+
 def _url(port: int) -> str:
     return f"http://127.0.0.1:{port}"
 
 
 def server_answering(port: int) -> bool:
-    """True when something answers `GET /api/health` on loopback within 2 seconds."""
+    """True when something answers `GET /api/health` on loopback within 2
+    seconds with any HTTP response. A `dw-serve --token ...` answers 401 to
+    a caller with no token and still holds the port (#1899); whether the
+    answer can be read is `server_busy`'s to say."""
     try:
-        with urllib.request.urlopen(f"{_url(port)}/api/health", timeout=2) as response:  # noqa: S310
-            return 200 <= response.status < 300
+        with urllib.request.urlopen(f"{_url(port)}/api/health", timeout=2):  # noqa: S310
+            return True
+    except urllib.error.HTTPError:
+        return True
     except (OSError, urllib.error.URLError, ValueError):
         return False
 
@@ -107,12 +116,21 @@ def _our_service_installed(manifest: Manifest, runner, platform: str) -> bool:
 
 
 def _restart_allowed(args) -> bool:
-    if not server_busy(args.port):
+    busy = server_busy(args.port)
+    if busy is None:
+        # Not known to be idle: a restart is the caller's to choose
+        print(
+            "Warning: the dw server's /api/health cannot be read, so setup "
+            "cannot tell whether it is running a job; restarting the service "
+            "stops any it has."
+        )
+    elif busy:
+        print(
+            "Warning: the dw server is running a job or has jobs queued; "
+            "restarting the service stops them."
+        )
+    else:
         return True
-    print(
-        "Warning: the dw server is running a job or has jobs queued; "
-        "restarting the service stops them."
-    )
     return _confirm("Restart it now?", args.yes, default=False)
 
 
@@ -227,13 +245,18 @@ def status_report(runner, platform: str, port: int = DEFAULT_PORT) -> dict:
     }
 
 
-def _print_status(report: dict) -> None:
+def _print_status(report: dict, readable: bool = True) -> None:
+    """The report as text. `readable` is whether the answering server's
+    health could be read: one that cannot (a token-protected dw server, or
+    another program on the port) is said to be exactly that."""
     server, desktop, code = report["server"], report["desktop"], report["code"]
     print(f"dw {report['version']} installed at {report['install_root']}")
     print(f"install record: {report['install_record'] or 'none'}")
+    answering = "answering" if server["answering"] else "not answering"
+    if server["answering"] and not readable:
+        answering += f", but its /api/health cannot be read ({_UNREADABLE})"
     print(
-        f"server {server['url']}: "
-        f"{'answering' if server['answering'] else 'not answering'}"
+        f"server {server['url']}: {answering}"
         f"{', managed by the service' if server['managed'] else ''}"
     )
     service = report["service"]
@@ -327,7 +350,15 @@ def _service(args, manifest: Manifest, runner, platform: str, failures) -> None:
         and not args.no_service
         and _our_service_installed(manifest, runner, platform)
     )
-    if answering and not ours:
+    if answering and not ours and server_busy(args.port) is None:
+        # Answering, but nothing setup can read: it is not known to be a dw
+        # server, let alone an idle one
+        print(
+            f"Something already answers at {_url(args.port)} but its "
+            f"/api/health cannot be read ({_UNREADABLE}); setup's service did "
+            "not start it; no service installed."
+        )
+    elif answering and not ours:
         print(
             f"A dw server is already running at {_url(args.port)} that setup's "
             "service did not start; no service installed."
@@ -438,7 +469,10 @@ def _setup(args) -> int:
             if args.json:
                 print(json.dumps(report, indent=2))
             else:
-                _print_status(report)
+                answering = report["server"]["answering"]
+                _print_status(
+                    report, not answering or server_busy(args.port) is not None
+                )
             return 0
         if args.uninstall:
             return _uninstall(args, runner, platform)

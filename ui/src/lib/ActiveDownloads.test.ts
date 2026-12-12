@@ -99,3 +99,27 @@ it('onfinished fires when an active download completes', async () => {
   feed.move(workspace.current, 'models')
   await waitFor(() => expect(onfinished).toHaveBeenCalledTimes(1))
 })
+
+it('labels a file as repo/filename and a subset by its components (#1781)', async () => {
+  state.downloads = [
+    download({
+      id: 'f',
+      kind: 'file',
+      repo_id: 'org/repo',
+      filename: 'weights.pth',
+    }),
+    download({
+      id: 'c',
+      kind: 'components',
+      repo_id: 'org/repo',
+      components: ['scheduler', 'tokenizer'],
+    }),
+    download({ id: 'r', kind: 'repo', repo_id: 'org/whole' }),
+  ]
+  render(ActiveDownloads)
+  await screen.findByText('org/repo/weights.pth')
+  expect(
+    screen.getByText('org/repo (components: scheduler, tokenizer)'),
+  ).toBeTruthy()
+  expect(screen.getByText('org/whole')).toBeTruthy()
+})

@@ -14,7 +14,7 @@ short request, a layout by boxes, or a host that is too small goes to the
 
 ## Before anything
 
-This skill is written for dw `0.23.1`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.24.0-alpha.3`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device and the workspace. The catalog recipe is
    CUDA only. On `cpu`, stop and use the `flux3-klein` skill.
@@ -22,7 +22,9 @@ This skill is written for dw `0.23.1`; `get_server_info`'s `plugin` says whether
      pre-quantized int8 folders (the text encoder and the transformer, made
      on a CUDA host), through `bench/workflows/h3-image-mps-t2i.json`
      copied into the workspace with its two folder paths set to that host's
-     (on mini-ai it is saved as `bench/h3-image-mps-t2i` in `bench`). Never the catalog template: validate refuses it at `host_ram_gb`. Its
+     (on mini-ai it is saved as `bench/h3-image-mps-t2i` in `bench`; the
+     repository's `bench/README.md`, *Bench workspace on mini-ai*, says what
+     that workspace holds). Never the catalog template: validate refuses it at `host_ram_gb`. Its
      two steps load one int8 model at a time (the encoder is released
      first). Measured on mini-ai (M5 Pro, 64 GB), one 2048x2048 still:
      3.2 min with the load, peak 34.2 GB of MPS memory, and a host peak of
@@ -82,9 +84,13 @@ argument, or `output:` for an earlier run's file.
 - **The first download is about 64 GiB.** The text encoder comes from
   MiniMax-H3's repository at the commit the H3 templates pin, so a host that
   runs H3 already holds it.
-- **The license is MiniMax's own.** Its territory and commercial terms are
-  narrower than an open licence's, so point the user at the model card's
-  LICENSE before anything commercial.
+- **The licence excludes territories, for any use.** It is the
+  MiniMax-H3-Image Community License, which grants use only outside the
+  European Union, the United Kingdom, the Republic of Korea and the United
+  States (its §V.4 covers Outputs too), commercial or not. Commercial use
+  above US$1M annualized revenue, or any hosted service, needs MiniMax's
+  prior written authorization (§IV.1). Point the user at the model card's
+  LICENSE before use; it is not dw's to waive.
 
 ## Cost
 

@@ -115,6 +115,16 @@ blended steps keep the plain attention. A block in it the transformer lacks
 raises, as the owner's parse does. On a transformer the owner refuses
 (`transformer_refusal`: sparse attention, or another re-split installed) the
 attention is skipped with a warning and the rows ship alone.
+`"keystone_face"` (S6) is `"keystone"` with only the rows under her face: the
+finished first latent frame is decoded alone (h3_hold_steps'
+`decode_first_frame`, the stock decode's frame 0), YuNet runs on that picture
+(dw/tasks/face_track.py's pinned detector, `face_box_detector`), the most
+confident face's box is grown by `FACE_MARGIN` and put on the patch grid
+(h3_mask_cells.box_cells), and the keystone keeps those cells' rows in their
+packed order, at their frame-0 positions. Splice, drop, attention (K is the
+rows spliced) and the held-out first frame are unchanged. A frame with no
+face fails the job, naming the anchor: never the whole frame instead.
+
 Any other `anchor` is refused at validate, before the flag. Until promotion
 no refusal's key list names `anchor` (`_HYBRID_LISTED_KEYS`): only its own
 value refusal does, once a caller has written the field.
@@ -155,6 +165,7 @@ from .h3_hold_steps import (  # noqa: F401 - re-exported: the decode's and the w
     DwH3StreamedVideoDecodeStep,
     _video_decode_slots,
     clean_timesteps,
+    decode_first_frame,
     gated_out_rows,
     streamed_decode,
     video_decode_steps,
@@ -163,6 +174,7 @@ from .h3_hold_steps import (  # noqa: F401 - re-exported: the decode's and the w
     without_rows,
 )
 from .h3_hold import core_denoise_sequences
+from .h3_mask_cells import box_cells
 from .h3_rules import (
     GATED_GUIDE_ROWS,
     HELD_ROWS,
@@ -172,6 +184,7 @@ from .h3_rules import (
     REFINE_WINDOWS_INPUT,
     hybrid_windows_enabled,
 )
+from .h3_selflift_latents import unpatchify
 from .h3_window_rules import (
     fuse_weights,
     hybrid_problems,
@@ -201,6 +214,15 @@ HYBRID_HELD = "dw_hybrid_held"
 # latent frame, a host tensor of its rows, set at step 0 while the take is on
 # the host
 HYBRID_KEYSTONE = "dw_hybrid_keystone"
+# Which rows of that frame the keystone holds, a host long tensor of their
+# places in it: all of them, or under `keystone_face` the face's (S6)
+HYBRID_KEYSTONE_CELLS = "dw_hybrid_keystone_cells"
+# The anchors that make a keystone
+KEYSTONE_ANCHORS = ("keystone", "keystone_face")
+# The face-region keystone (S6): how far the detected box is grown, to take in
+# hair and jaw, and the score a detection needs (crop_face_track's default)
+FACE_MARGIN = 1.5
+FACE_MIN_CONFIDENCE = 0.6
 # The keystone attention on the ordered phase's later windows (geiru 1.1): the
 # re-split's balance and blocks, the long-form spike's defaults. Blocks the
 # transformer does not have are left out
@@ -356,6 +378,8 @@ class DwH3WindowedLoopDenoiser(MiniMaxH3LoopDenoiser):
                 ),
             ),
             InputParam(name="num_latent_frames", type_hint=int, default=None),
+            InputParam(name="latent_height", type_hint=int, default=None),
+            InputParam(name="latent_width", type_hint=int, default=None),
             InputParam(name="num_condition_video_rows", type_hint=int, default=0),
             InputParam(name=HELD_ROWS, type_hint=int, default=0),
             InputParam(name=GATED_GUIDE_ROWS, type_hint=list, default=None),
@@ -452,12 +476,14 @@ class DwH3WindowedLoopDenoiser(MiniMaxH3LoopDenoiser):
             setattr(block_state, HYBRID_SWITCH, switch)
             setattr(block_state, HYBRID_HELD, None)
             setattr(block_state, HYBRID_KEYSTONE, None)
+            setattr(block_state, HYBRID_KEYSTONE_CELLS, None)
             if switch:
                 self._ordered(components, block_state, settings, switch)
-            elif settings["anchor"] == "keystone":
-                setattr(
+            elif settings["anchor"] in KEYSTONE_ANCHORS:
+                self._set_keystone(
+                    components,
                     block_state,
-                    HYBRID_KEYSTONE,
+                    settings,
                     self._keystone_prepass(components, block_state, settings),
                 )
         if i < switch:
@@ -531,6 +557,58 @@ class DwH3WindowedLoopDenoiser(MiniMaxH3LoopDenoiser):
             scheduler._step_index = restore
         return x[: num_rows // num_latent_frames].clone()
 
+    def _set_keystone(self, components, block_state, settings, frame):
+        """Note the keystone from window 1's finished first latent `frame` (a
+        host tensor of its rows): the whole frame, or under `keystone_face`
+        the rows under the face. Returns the keystone's rows."""
+        if settings["anchor"] == "keystone_face":
+            cells = self._face_cells(components, block_state, frame)
+        else:
+            cells = torch.arange(frame.shape[0])
+        setattr(block_state, HYBRID_KEYSTONE_CELLS, cells)
+        setattr(block_state, HYBRID_KEYSTONE, frame[cells])
+        return frame[cells]
+
+    def _face_cells(self, components, block_state, frame):
+        """The rows of the keystone `frame` under the most confident face in
+        its picture, as their places in the frame. No face raises."""
+        from ..tasks import face_track
+
+        height, width = block_state.latent_height, block_state.latent_width
+        patch = tuple(components.patch_size)
+        picture = decode_first_frame(
+            components, unpatchify(frame, 1, height, width, patch)
+        )
+        device = str(components._execution_device)
+        detect = face_track.face_box_detector(
+            face_track.DEFAULT_DETECTOR_REPO,
+            face_track.DEFAULT_DETECTOR_FILE,
+            FACE_MIN_CONFIDENCE,
+            device,
+        )
+        faces = [
+            face
+            for face in face_track.detect_tiled(detect, picture)
+            if face[4] >= FACE_MIN_CONFIDENCE
+        ]
+        cells = []
+        if faces:
+            face = max(faces, key=lambda found: found[4])
+            cells = box_cells(
+                face[:4], *picture.shape[:2], height, width, patch, FACE_MARGIN
+            )
+        if not len(cells):
+            raise ValueError(
+                f"{HYBRID_WINDOWS_INPUT} anchor keystone_face: no face was found "
+                f"in the take's first frame. Use a start with a visible face, or "
+                f'anchor "keystone" (the whole frame)'
+            )
+        logger.info(
+            f"anchor keystone_face: face {[round(float(v)) for v in face[:4]]} "
+            f"(score {face[4]:.2f}), {len(cells)} of {frame.shape[0]} keystone rows"
+        )
+        return torch.from_numpy(cells).long()
+
     def _ordered_attention(self, components, settings, plan):
         """The keystone attention for the ordered phase's later windows
         (design 9): the owner's re-split (h3_keystone_attention.install,
@@ -541,13 +619,13 @@ class DwH3WindowedLoopDenoiser(MiniMaxH3LoopDenoiser):
         attention, another re-split), which a warning names; the keystone
         rows still go in. A block the transformer lacks raises, as the owner's
         parse does."""
-        if settings["anchor"] != "keystone" or len(plan) < 2:
+        if settings["anchor"] not in KEYSTONE_ANCHORS or len(plan) < 2:
             return None
         transformer = getattr(components, self.transformer_name)
         refusal = keystone_attention.transformer_refusal(transformer)
         if refusal is not None:
             emit_warning(
-                f"{HYBRID_WINDOWS_INPUT} anchor keystone: the windows read the "
+                f"{HYBRID_WINDOWS_INPUT} anchor {settings['anchor']}: the windows read the "
                 f"keystone rows without the keystone attention - {refusal}"
             )
             return None
@@ -558,7 +636,7 @@ class DwH3WindowedLoopDenoiser(MiniMaxH3LoopDenoiser):
         except ValueError as error:
             keystone_attention.uninstall(transformer)
             raise ValueError(
-                f"{HYBRID_WINDOWS_INPUT} anchor keystone: {error}"
+                f"{HYBRID_WINDOWS_INPUT} anchor {settings['anchor']}: {error}"
             ) from error
         return transformer
 
@@ -607,7 +685,7 @@ class DwH3WindowedLoopDenoiser(MiniMaxH3LoopDenoiser):
         self, components, block_state, settings, switch, plan, rebase_from, attention
     ):
         """`_ordered`'s loop over the windows, with the keystone - window 1's
-        finished first frame, under `anchor: "keystone"` - on every later
+        finished first frame (or its face, under `keystone_face`) - on every later
         window's forward, and the keystone attention on them when it runs."""
         fields = block_state.denoiser_input_fields
         num_latent_frames = block_state.num_latent_frames
@@ -664,9 +742,13 @@ class DwH3WindowedLoopDenoiser(MiniMaxH3LoopDenoiser):
             covered[video] = True
             if w == 0:
                 setattr(block_state, HYBRID_HELD, video)
-                if settings["anchor"] == "keystone":
-                    keystone = x[: num_rows // num_latent_frames].clone()
-                    setattr(block_state, HYBRID_KEYSTONE, keystone)
+                if settings["anchor"] in KEYSTONE_ANCHORS:
+                    keystone = self._set_keystone(
+                        components,
+                        block_state,
+                        settings,
+                        x[: num_rows // num_latent_frames].clone(),
+                    )
 
     def _window_velocity(
         self,
@@ -702,7 +784,8 @@ class DwH3WindowedLoopDenoiser(MiniMaxH3LoopDenoiser):
         hidden = hidden.to(device)
         count = 0
         if keystone is not None:
-            layout, entry = keystone_inputs(fields, layout, entry, keystone.shape[0])
+            cells = getattr(block_state, HYBRID_KEYSTONE_CELLS)
+            layout, entry = keystone_inputs(fields, layout, entry, cells)
             count = keystone.shape[0]
             hidden = torch.cat([keystone.to(device), hidden])
         pinned = int(clean.sum())
@@ -711,7 +794,10 @@ class DwH3WindowedLoopDenoiser(MiniMaxH3LoopDenoiser):
                 transformer,
                 (int(layout["video_indices"][0]), count),
                 (int(layout["video_indices"][count]), pinned),
-                frame_rows=count,
+                # the target's whole first frame is held out of C, however
+                # few of its rows the keystone keeps
+                frame_rows=block_state.latents.shape[0]
+                // block_state.num_latent_frames,
             )
         try:
             noise_pred, _ = transformer(
@@ -817,7 +903,10 @@ class DwH3WindowedLoopDenoiser(MiniMaxH3LoopDenoiser):
             count = 0
             if keystone is not None:
                 layout, (timestep, timestep_indices) = keystone_inputs(
-                    fields, layout, (timestep, timestep_indices), keystone.shape[0]
+                    fields,
+                    layout,
+                    (timestep, timestep_indices),
+                    getattr(block_state, HYBRID_KEYSTONE_CELLS),
                 )
                 count = keystone.shape[0]
                 hidden = torch.cat([keystone.to(hidden.device), hidden])
@@ -894,16 +983,18 @@ class DwH3HostLoopSchedulerStep(MiniMaxH3LoopSchedulerStep):
             setattr(block_state, HYBRID_DEVICE, None)
             setattr(block_state, HYBRID_HELD, None)
             setattr(block_state, HYBRID_KEYSTONE, None)
+            setattr(block_state, HYBRID_KEYSTONE_CELLS, None)
         return components, block_state
 
 
-def keystone_inputs(fields, layout, plan_entry, count):
+def keystone_inputs(fields, layout, plan_entry, cells):
     """A window's layout and `(unique_timesteps, timestep_indices)` with the
-    keystone's `count` rows (#1188 S4, design 8) spliced in ahead of its media,
-    where a keyframe's condition rows sit: the take's first latent frame's
-    positions and video tag, unshifted - under rebased positions they land on
+    keystone's rows (#1188 S4, design 8) spliced in ahead of its media, where a
+    keyframe's condition rows sit: the positions and video tag of the take's
+    first latent frame at `cells`, the places in that frame the keystone holds,
+    unshifted - under rebased positions they land on
     the window's own first frame, as a frame-0 keyframe would - and the clean
-    timestep. They are the first `count` of the new `video_indices`, so the
+    timestep. They are the first `len(cells)` of the new `video_indices`, so the
     forward's video prediction leads with theirs.
 
     The rows go in by the guide's splice (h3_guide_steps.splice_guide_rows): a
@@ -911,7 +1002,8 @@ def keystone_inputs(fields, layout, plan_entry, count):
     rows whose text ends where its media starts, so the keystone lands as a
     guide would. The splice carries no timesteps; the keystone's go in here, at
     the clean timestep."""
-    first = fields["video_indices"][:count]
+    count = len(cells)
+    first = fields["video_indices"][cells.to(fields["video_indices"].device)]
     media = torch.cat([layout["audio_indices"], layout["video_indices"]])
     at = int(media.min())
     position_ids, token_tags, video_indices, audio_indices, _, _ = splice_guide_rows(

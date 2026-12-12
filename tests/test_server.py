@@ -1787,6 +1787,46 @@ def test_gallery_metadata_describes_audio_and_video(server, tmp_path):
         }
 
 
+def test_gallery_metadata_probe_false_reads_the_tag_without_decoding(server, tmp_path):
+    """#1899: the job page asks every video output for its seed line, and
+    the route decoded and hashed each soundtrack to answer. `probe=false`
+    leaves `media` null - no probe, so no `pcm_sha256` - and still returns
+    the embedded record, without its workflow when that is declined too."""
+    from dw import media, writers
+    from tests.test_media_info import write_mp4, write_wav
+
+    with server(success_script) as client:
+        outputs = tmp_path / "outputs"
+        shot = outputs / "shot-gen.0-0.0.mp4"
+        write_mp4(shot, frames=12, fps=6)
+        recipe = {
+            "step_name": "gen",
+            "arguments": {"seed": 7},
+            "workflow": valid_workflow("from_video"),
+        }
+        media.faststart(str(shot), tags=writers.video_metadata_tags(recipe))
+        write_wav(outputs / "score-gen.0-0.0.wav", seconds=2.0)
+        url = "/api/gallery/shot-gen.0-0.0.mp4/metadata"
+
+        full = client.get(url).json()
+        assert len(full["media"]["pcm_sha256"]) == 64
+        assert full["metadata"]["workflow"]["id"] == "from_video"
+
+        cheap = client.get(f"{url}?probe=false&include_workflow=false").json()
+        assert cheap["media"] is None
+        assert cheap["findings"] == []
+        assert cheap["metadata"] == {
+            "step_name": "gen",
+            "arguments": {"seed": 7},
+            "workflow_omitted": True,
+        }
+        assert cheap["name"] == full["name"] and cheap["source"] == "output"
+
+        score = client.get("/api/gallery/score-gen.0-0.0.wav/metadata?probe=false")
+        assert score.json()["media"] is None
+        assert client.get(f"{url}?probe=maybe").status_code == 422
+
+
 def test_gallery_metadata_accepts_an_output_reference(server, tmp_path):
     """A name copied from an 'output:' reference used to 404 with "path does
     not exist" instead of resolving - the prefix was joined straight into the
@@ -4282,6 +4322,289 @@ class TestModelDownloads:
                 break
             time.sleep(0.02)
         assert downloads.status(started["id"])["status"] == "completed"
+
+
+class TestModelPrefetch:
+    """POST /api/models/prefetch starts what the plan says a run would fetch."""
+
+    PLAN_ENTRIES = [
+        {
+            "repo": None,
+            "url": "https://x/y.safetensors",
+            "gb": 1,
+            "gated": None,
+            "access_blocked": None,
+        },
+        {"repo": "acme/gated", "gb": 1, "gated": "manual", "access_blocked": True},
+        {
+            "repo": "acme/missing",
+            "gb": None,
+            "gated": None,
+            "access_blocked": None,
+            "not_found": True,
+        },
+        {
+            "repo": "acme/f",
+            "filename": "m.safetensors",
+            "revision": None,
+            "gb": 1,
+            "gated": False,
+            "access_blocked": False,
+        },
+        {
+            "repo": "acme/w",
+            "gb": 2,
+            "gated": False,
+            "access_blocked": False,
+            "variant": "fp16",
+        },
+    ]
+
+    def make_manager(self, gate=None, sizes=(5,)):
+        """A DownloadManager that records the specs `start` saw; its fetch
+        blocks on `gate` when given."""
+        from dw.hub_cache import DownloadManager
+
+        class Spy(DownloadManager):
+            def __init__(spy, **kwargs):
+                super().__init__(**kwargs)
+                spy.specs = []
+
+            def start(spy, spec):
+                spy.specs.append(spec)
+                return super().start(spec)
+
+        def select_fn(spec):
+            return ["a"] * len(sizes), list(sizes), "0" * 40, "main"
+
+        def fetch_fn(repo_id, names, commit, ref, tracker):
+            if gate is not None:
+                gate.wait(timeout=5)
+
+        return Spy(
+            download_fn=lambda repo_id, tqdm_class=None: None,
+            info_fn=lambda repo_id: None,
+            select_fn=select_fn,
+            fetch_fn=fetch_fn,
+        )
+
+    def app_for(self, tmp_path, downloads, **kwargs):
+        manager = JobManager(
+            str(tmp_path / "outputs"),
+            worker_manager=ScriptedWorkerManager(success_script),
+            history_path=str(tmp_path / "jobs.sqlite"),
+        )
+        return create_app(
+            workflow_dir=str(tmp_path),
+            output_dir=str(tmp_path / "outputs"),
+            job_manager=manager,
+            download_manager=downloads,
+            **kwargs,
+        )
+
+    def plan_with(self, monkeypatch, entries):
+        from dw.server import admission
+
+        monkeypatch.setattr(
+            admission,
+            "validation_plan",
+            lambda *args, **kwargs: {"downloads_required": list(entries)},
+        )
+
+    def test_an_invalid_workflow_is_a_400_and_starts_nothing(self, tmp_path):
+        downloads = self.make_manager()
+        with TestClient(
+            self.app_for(tmp_path, downloads), base_url="http://localhost"
+        ) as client:
+            response = client.post(
+                "/api/models/prefetch", json={"workflow": {"id": "bad", "steps": "no"}}
+            )
+        assert response.status_code == 400
+        assert downloads.specs == []
+
+    def test_a_request_naming_neither_or_both_workflows_is_a_400(self, tmp_path):
+        downloads = self.make_manager()
+        with TestClient(
+            self.app_for(tmp_path, downloads), base_url="http://localhost"
+        ) as client:
+            assert client.post("/api/models/prefetch", json={}).status_code == 400
+            both = client.post(
+                "/api/models/prefetch",
+                json={"workflow": valid_workflow(), "workflow_path": "Basic"},
+            )
+            assert both.status_code == 400
+        assert downloads.specs == []
+
+    def test_a_tier_outside_the_three_is_a_422(self, tmp_path, monkeypatch):
+        self.plan_with(monkeypatch, [])
+        downloads = self.make_manager()
+        with TestClient(
+            self.app_for(tmp_path, downloads), base_url="http://localhost"
+        ) as client:
+            response = client.post(
+                "/api/models/prefetch",
+                json={"workflow": valid_workflow(), "tier": "ultra"},
+            )
+            assert response.status_code == 422
+            ok = client.post(
+                "/api/models/prefetch",
+                json={"workflow": valid_workflow(), "tier": "best"},
+            )
+            assert ok.status_code == 202
+        assert downloads.specs == []
+
+    def test_the_plan_is_split_into_started_and_skipped(self, tmp_path, monkeypatch):
+        self.plan_with(monkeypatch, self.PLAN_ENTRIES)
+        downloads = self.make_manager()
+        with TestClient(
+            self.app_for(tmp_path, downloads), base_url="http://localhost"
+        ) as client:
+            response = client.post(
+                "/api/models/prefetch", json={"workflow": valid_workflow()}
+            )
+        assert response.status_code == 202, response.text
+        body = response.json()
+        skipped = body["skipped"]
+        assert [s["reason"] for s in skipped] == [
+            "fetched on first run",
+            "gated, no access",
+            "not_found",
+        ]
+        assert "license_url" not in skipped[0]
+        assert skipped[1]["license_url"] == "https://huggingface.co/acme/gated"
+        assert skipped[1]["entry"]["repo"] == "acme/gated"
+        assert [d["kind"] for d in body["started"]] == ["file", "repo"]
+        assert [d["repo_id"] for d in body["started"]] == ["acme/f", "acme/w"]
+        assert body["started"][0]["filename"] == "m.safetensors"
+        file_spec, whole_spec = downloads.specs
+        assert file_spec["repo_id"] == "acme/f"
+        assert file_spec["filename"] == "m.safetensors"
+        assert whole_spec["repo_id"] == "acme/w"
+        assert whole_spec["selection"] == "diffusers"
+        assert whole_spec["variant"] == "fp16"
+
+    def test_components_and_skips_reach_the_spec(self, tmp_path, monkeypatch):
+        self.plan_with(
+            monkeypatch,
+            [
+                {"repo": "acme/c", "components": ["vae"], "gb": 1},
+                {"repo": "acme/s", "gb": 1, "skip": ["safety_checker"]},
+            ],
+        )
+        downloads = self.make_manager()
+        with TestClient(
+            self.app_for(tmp_path, downloads), base_url="http://localhost"
+        ) as client:
+            body = client.post(
+                "/api/models/prefetch", json={"workflow": valid_workflow()}
+            ).json()
+        assert [d["kind"] for d in body["started"]] == ["components", "repo"]
+        assert downloads.specs[0]["components"] == ["vae"]
+        assert downloads.specs[1]["skip"] == ["safety_checker"]
+
+    def test_nothing_missing_starts_nothing(self, tmp_path, monkeypatch):
+        self.plan_with(monkeypatch, [])
+        downloads = self.make_manager()
+        with TestClient(
+            self.app_for(tmp_path, downloads), base_url="http://localhost"
+        ) as client:
+            response = client.post(
+                "/api/models/prefetch", json={"workflow": valid_workflow()}
+            )
+        assert response.status_code == 202
+        assert response.json() == {"started": [], "skipped": []}
+        assert downloads.specs == []
+
+    def test_an_entry_in_flight_is_reported_as_that_download(
+        self, tmp_path, monkeypatch
+    ):
+        import threading
+
+        gate = threading.Event()
+        self.plan_with(monkeypatch, self.PLAN_ENTRIES[3:4])
+        downloads = self.make_manager(gate=gate)
+        try:
+            with TestClient(
+                self.app_for(tmp_path, downloads), base_url="http://localhost"
+            ) as client:
+                first = client.post(
+                    "/api/models/prefetch", json={"workflow": valid_workflow()}
+                ).json()
+                second = client.post(
+                    "/api/models/prefetch", json={"workflow": valid_workflow()}
+                )
+                assert second.status_code == 202
+                assert second.json()["skipped"] == []
+                assert [d["id"] for d in second.json()["started"]] == [
+                    first["started"][0]["id"]
+                ]
+                assert len(downloads.status_list()) == 1
+        finally:
+            gate.set()
+
+    def test_delete_and_update_are_refused_while_a_prefetch_runs(
+        self, tmp_path, monkeypatch
+    ):
+        """The is_active guards see a file or components download as they do a
+        whole-repo one."""
+        import threading
+        from types import SimpleNamespace
+        from dw.server.updater import DiffusersUpdater
+
+        gate = threading.Event()
+        self.plan_with(monkeypatch, self.PLAN_ENTRIES[3:4])
+        downloads = self.make_manager(gate=gate)
+        pip = SimpleNamespace(returncode=0, stdout="", stderr="")
+        app = self.app_for(
+            tmp_path,
+            downloads,
+            diffusers_updater=DiffusersUpdater(run_fn=lambda **kwargs: pip),
+        )
+        try:
+            with TestClient(app, base_url="http://localhost") as client:
+                started = client.post(
+                    "/api/models/prefetch", json={"workflow": valid_workflow()}
+                )
+                assert started.status_code == 202
+                assert downloads.is_active()
+
+                refused_delete = client.delete("/api/models?repo=acme/other")
+                assert refused_delete.status_code == 409
+                assert "download is in progress" in refused_delete.json()["detail"]
+                refused_update = client.post("/api/system/diffusers/update")
+                assert refused_update.status_code == 409
+                assert "download is in progress" in refused_update.json()["detail"]
+        finally:
+            gate.set()
+
+    @pytest.mark.parametrize("update", ["diffusers", "dw", "dw_restart_pending"])
+    def test_no_download_starts_while_an_update_runs(
+        self, tmp_path, monkeypatch, update
+    ):
+        """#1899: the update routes refuse while a download is active; the
+        two download routes refuse while an update runs, or dw waits for its
+        restart - pip is replacing package files, and the restart would cut
+        the download off."""
+        self.plan_with(monkeypatch, self.PLAN_ENTRIES[3:4])
+        downloads = self.make_manager()
+        app = self.app_for(tmp_path, downloads)
+        with TestClient(app, base_url="http://localhost") as client:
+            state = client.app.state
+            if update == "diffusers":
+                state.updater.status = lambda: {"status": "running"}
+            elif update == "dw":
+                monkeypatch.setitem(state.dw_updater._state, "status", "running")
+            else:
+                state.dw_updater.submission_refusal = lambda: "restart dw-serve"
+            for path, body in (
+                ("/api/models/download", {"repo_id": "acme/tiny"}),
+                ("/api/models/prefetch", {"workflow": valid_workflow()}),
+            ):
+                refused = client.post(path, json=body)
+                assert refused.status_code == 409, path
+                assert "update" in refused.json()["detail"]
+                assert "download" in refused.json()["detail"]
+            assert downloads.specs == []
 
 
 class TestTaskDescription:

@@ -469,7 +469,8 @@ def required_weights(arguments):
 def face_detector_model(repo, filename, min_confidence, device):
     """The cached cv2.FaceDetectorYN for a source, loaded once per device -
     the one place YuNet is loaded, shared with `analyze_face_drift`, which
-    needs its full rows (landmarks included) rather than `_detector`'s boxes."""
+    needs its full rows (landmarks included) rather than
+    `face_box_detector`'s boxes."""
     import cv2
 
     from .. import get_device_type
@@ -504,8 +505,10 @@ def face_detector_model(repo, filename, min_confidence, device):
     )
 
 
-def _detector(repo, filename, min_confidence, device):
-    """A callable running YuNet on an RGB array, loaded once per device."""
+def face_box_detector(repo, filename, min_confidence, device):
+    """A callable running YuNet on an RGB array, loaded once per device: each
+    face as [x, y, w, h, score]. Public: `h3_windows`' `keystone_face`
+    anchor finds its face box through it too (#1188 S6)."""
     import cv2
 
     model = face_detector_model(repo, filename, min_confidence, device)
@@ -661,7 +664,7 @@ def crop_face_track(
     if refusals:
         raise ValueError("; ".join(refusals))
 
-    detector = _detector(detector_repo, detector_file, min_confidence, device)
+    detector = face_box_detector(detector_repo, detector_file, min_confidence, device)
     rgb = [np.asarray(frame.convert("RGB")) for frame in frames]
     height, width = rgb[0].shape[:2]
     track, resets, crops = _tracked_crops(

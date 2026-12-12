@@ -1,7 +1,6 @@
 {
     "variables": {
         "prompt": "a marmot",
-        "num_images_per_prompt": 4,
         "seed": null
     },
     "id": "FluxRfInversion",

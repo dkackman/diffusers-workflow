@@ -1,0 +1,52 @@
+{
+    "id": "BenchTurnAwayOpening",
+    "description": "#1645 stage 3 (#1866) bench: the opening-sync probe. Renders only the opening the v8 turn-away walk lands on, to settle its lip sync before another full walk is paid for (Don's Q12). (1) The narration ('narration', chain 1's own retimed wav) sliced by frame at 24 fps: 192 frames from 702 (29.25-37.25 s), where #1824 chain 1's segment 4 ends. The narration is silent at 29.06-29.48 s, so the slice starts between words. (2) The opening: narrated-take.json at tier best (1344x768, int8, 20 steps, no turbo), shot dialogue, stop_after 1, from the speaker still itself ('still', constitution-speaker.jpg, unedited: Q9), on that slice. 'script' is the mode under test: '.' (the default; the retime keeps Whisper's own words for the slice) or the cut script, the slice's own words from its first whole word to its last ('Congress' at 29.46 s to 'exercise' ending at 37.14 s; 'thereof' starts at 37.26 s, past the slice), which the arms file passes. The opening is seed x still x slice x script, so the s1166 and s2 openings here are the ones stage 4 cites by output: reference. Bench only: no engine, template or plugin change.",
+    "variables": {
+        "narration": "asset:bench/constitution-narration-retimed.wav",
+        "still": "asset:bench/constitution-speaker.jpg",
+        "script": ".",
+        "seed": 1166
+    },
+    "steps": [
+        {
+            "name": "opening_audio",
+            "task": {
+                "command": "slice_audio",
+                "arguments": {
+                    "audio": "variable:narration",
+                    "start_frame": 702,
+                    "num_frames": 192,
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "audio/wav",
+                "subfolder": "intermediate",
+                "file_base_name": "opening-audio"
+            }
+        },
+        {
+            "name": "opening",
+            "release_models": true,
+            "release_pipeline": true,
+            "workflow": {
+                "path": "narrated-take.json",
+                "arguments": {
+                    "image": "variable:still",
+                    "narration": "previous_result:opening_audio",
+                    "script": "variable:script",
+                    "tier": "best",
+                    "shot": "dialogue",
+                    "stop_after": 1,
+                    "seed": "variable:seed"
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "final",
+                "file_base_name": "opening"
+            }
+        }
+    ]
+}

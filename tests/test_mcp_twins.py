@@ -14,7 +14,7 @@ from dw import ledger as dw_ledger
 from dw import media as dw_media
 from dw import cost_scaling, references, run as dw_run, workspace
 from dw.server import assess, job_record, netinfo
-from dw.server.api_models_library import CloseProposalWrite
+from dw.server.api_models_requests import CloseProposalWrite
 from dw.server.routes import assets as asset_routes
 from dw_mcp import assets, client, diagnose, media
 from dw_mcp.server import INSTRUCTIONS

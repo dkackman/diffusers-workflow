@@ -1,9 +1,14 @@
 import logging
+import os
+from . import references
+from .assets import asset_library, resolve_asset_reference
 from .events import WorkflowCancelled, get_context
 from .introspection import missing_task_argument_message, missing_task_arguments
 from .result import Result
 from .previous_results import argument_seed, get_iterations, resolve_chain_lists
+from .runs import output_root, resolve_output_reference
 from .tasks.task import Task
+from .workspace import resolve_workspace
 
 logger = logging.getLogger("dw")
 
@@ -110,6 +115,13 @@ class Step:
             # the iterations exist, record what the step actually ran with
             if result.metadata is not None:
                 _realize_metadata_arguments(result.metadata, iterations)
+                # ... and by then an 'asset:'/'output:' reference is the
+                # server path it resolved to, which a shared file must not
+                # carry (#1880)
+                if "arguments" in result.metadata:
+                    result.metadata["arguments"] = shareable_arguments(
+                        result.metadata["arguments"]
+                    )
 
             # Execute the action for each set of arguments
             if not iterations:
@@ -269,3 +281,111 @@ def _realize_metadata_arguments(metadata, iterations):
                 values.append(value)
         if values:
             arguments[key] = values[0] if len(values) == 1 else values
+
+
+def _spellings(path):
+    """A directory as written and with its links resolved - a resolved
+    reference carries the second, an argument may carry either."""
+    absolute = os.path.abspath(os.path.expanduser(str(path)))
+    return {absolute, os.path.realpath(absolute)}
+
+
+def _private_roots():
+    """The directories whose paths say whose machine this is: the home
+    directory, the workspace, the asset libraries and the output root.
+    Longest first, so a nested root is taken off before its parent."""
+    roots = set()
+    for name in (
+        lambda: os.path.expanduser("~"),
+        lambda: resolve_workspace().root,
+        output_root,
+        lambda: [root.root for root in asset_library().roots()],
+    ):
+        try:
+            found = name()
+        except Exception as e:
+            logger.debug(f"Embedded metadata: a root could not be read: {e}")
+            continue
+        for path in found if isinstance(found, list) else [found]:
+            if path:
+                roots |= _spellings(path)
+    # A home of '/' (a container's root user) would make every path private
+    return sorted((r for r in roots if r != os.path.dirname(r)), key=len, reverse=True)
+
+
+def _under(path, roots):
+    return any(path == root or path.startswith(root + os.sep) for root in roots)
+
+
+def _reference_for(path):
+    """The `asset:` or `output:` reference that resolves to `path`, or None.
+    Only a reference that resolves back to the same file is returned, so a
+    name another library root shadows is not recorded as that other file."""
+    real = os.path.realpath(path)
+    candidates = []
+    try:
+        library = asset_library()
+        root = library.root_for_path(real)
+        if root is not None:
+            name = os.path.relpath(real, os.path.realpath(root.root))
+            candidates.append((references.ASSET, name, library))
+        candidates.append(
+            (
+                references.OUTPUT,
+                os.path.relpath(real, os.path.realpath(output_root())),
+                None,
+            )
+        )
+    except Exception as e:
+        logger.debug(f"Embedded metadata: no reference for a path argument: {e}")
+    for kind, name, library in candidates:
+        reference = references.make_ref(kind, name.replace(os.sep, "/"))
+        try:
+            if kind == references.ASSET:
+                resolved = resolve_asset_reference(reference, library=library)
+            else:
+                resolved = resolve_output_reference(reference)
+        except Exception:
+            continue
+        if os.path.realpath(resolved) == real:
+            return reference
+    return None
+
+
+def _shareable_string(value, roots):
+    """A string argument as a shared file may carry it: a path under a
+    private root becomes its reference, else its file name alone. Anything
+    that is not such a path (a prompt, a URL, a path elsewhere) is kept."""
+    if "\0" in value or not os.path.isabs(value):
+        return value
+    path = os.path.normpath(value)
+    if not (_under(path, roots) or _under(os.path.realpath(path), roots)):
+        return value
+    return _reference_for(path) or os.path.basename(path)
+
+
+def shareable_arguments(value, roots=None):
+    """A step's realized arguments as its saved file may embed them (#1880).
+
+    The realized arguments hold each `asset:`/`output:` reference as the
+    absolute path it resolved to - `/Users/<name>/diffusers-workspace/...` -
+    and `embed_metadata` writes them into a file meant to be shared. Every
+    such path, at any depth, is mapped back to the reference that resolves
+    to it; one with no reference keeps its file name only. A value JSON
+    cannot hold is embedded as its `str()`, as before, with any private
+    directory taken out of it. Scalars, prompts and URLs are untouched.
+    """
+    if roots is None:
+        roots = _private_roots()
+    if isinstance(value, dict):
+        return {k: shareable_arguments(v, roots) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [shareable_arguments(item, roots) for item in value]
+    if isinstance(value, str):
+        return _shareable_string(value, roots)
+    if value is None or isinstance(value, JSON_SCALARS):
+        return value
+    text = str(value)
+    for root in roots:
+        text = text.replace(root + os.sep, "")
+    return text

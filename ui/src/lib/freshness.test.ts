@@ -54,6 +54,8 @@ const PAGE_TABLE: Record<string, Freshness[]> = {
   // at most once per clock tick)
   'Sidebar.svelte': [{ watch: ['workspaces'] }],
   'ActiveDownloads.svelte': [{ watch: ['models'], alsoLive: true }],
+  // the downloads a Download now started, followed until they end (lazy)
+  'ladder/TierAnswer.svelte': [{ watch: ['models'], alsoLive: true }],
   'CachesPanel.svelte': [{ watch: ['models'] }],
   'SoftwareVersions.svelte': [
     { watch: ['models'], alsoLive: true },

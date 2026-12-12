@@ -60,8 +60,8 @@ def flag_off(monkeypatch):
     monkeypatch.delenv(HYBRID_WINDOWS_ENV_VAR, raising=False)
 
 
-def hybrid_state(settings, steps=3):
-    state, scheduler = block_state(None, steps)
+def hybrid_state(settings, steps=3, **layout_size):
+    state, scheduler = block_state(None, steps, **layout_size)
     setattr(state, HYBRID_WINDOWS_INPUT, settings)
     state.timesteps = scheduler.timesteps
     return state, scheduler
@@ -531,7 +531,10 @@ def test_the_anchor_is_still_accepted_and_its_bad_value_named(flag_on):
         == []
     )
     problems = hybrid_problems(generate(**{HYBRID_WINDOWS_INPUT: {"anchor": "bogus"}}))
-    assert len(problems) == 1 and "anchor is one of none, keystone" in problems[0]
+    assert (
+        len(problems) == 1
+        and "anchor is one of none, keystone, keystone_face" in problems[0]
+    )
 
 
 def ordered(switch, steps=31, **settings):
@@ -587,8 +590,8 @@ def test_the_keystone_anchor_is_refused_with_the_flag_off_naming_the_flag(flag_o
     assert HYBRID_WINDOWS_ENV_VAR in problems[0]
 
 
-@pytest.mark.parametrize("anchor", ["none", "keystone"])
-def test_both_anchors_are_accepted(flag_on, anchor):
+@pytest.mark.parametrize("anchor", ["none", "keystone", "keystone_face"])
+def test_every_anchor_is_accepted(flag_on, anchor):
     settings = {"frames": 42, "overlap": 7, "anchor": anchor}
     assert hybrid_problems(generate(**{HYBRID_WINDOWS_INPUT: settings})) == []
 
@@ -701,16 +704,22 @@ def test_the_time_estimate_is_left_unpriced_with_a_reason():
 KEYSTONE = {**ORDERED, "anchor": "keystone"}
 
 
-def run_keystone(settings, transformer, steps=STEPS):
+def run_keystone(settings, transformer, steps=STEPS, face=False):
     """The loop on `transformer`; returns the state and the keystone the
-    first step published (it is cleared after the last)."""
-    state, scheduler = hybrid_state(settings, steps)
+    first step published (it is cleared after the last). `face` gives it a
+    4x4 latent canvas and what `keystone_face` reads off the components."""
+    size = {"latent_height": 4, "latent_width": 4} if face else {}
+    state, scheduler = hybrid_state(settings, steps, **size)
+    for name, value in size.items():
+        setattr(state, name, value)
     components = SimpleNamespace(
         transformer=transformer,
         scheduler=scheduler,
         audio_scheduler=MiniMaxH3Scheduler(shift=3.0),
     )
     components.audio_scheduler.set_timesteps(steps)
+    if face:
+        face_components(components)
     denoiser, update = DwH3WindowedLoopDenoiser(), DwH3HostLoopSchedulerStep()
     keystone = None
     for i, t in enumerate(scheduler.timesteps):
@@ -820,6 +829,159 @@ def test_keystone_attention_is_on_for_ordered_steps_and_off_for_blended(
     # the original processors are back
     assert [b.attn.processor for b in transformer.transformer_blocks] == originals
     assert not h3_keystone_attention.installed(transformer)
+
+
+# 1d. The face-region keystone (#1188 S6): a tiny real VAE decodes the
+# keystone frame, a fake detector stands in for YuNet's answer on it
+
+# A face box in the 64x64 picture the 4x4 latent frame decodes to: grown 1.5x
+# about its center it spans x 2..26 and y 34..58, so cells (patch 2: 32 px)
+# column 0 of row 1
+FACE_BOX = [6, 38, 16, 16]
+FACE_CELLS = [2]
+
+
+def face_components(components):
+    from tests.test_h3_latent_encode import tiny_vae
+
+    components.vae = tiny_vae()
+    components.patch_size = (1, 2, 2)
+    components.pixel_mean = (0.485, 0.456, 0.406)
+    components.pixel_std = (0.229, 0.224, 0.225)
+    components._execution_device = torch.device("cpu")
+
+
+@pytest.fixture
+def fake_faces(monkeypatch):
+    """The detector's answer on the whole picture; the pictures it saw."""
+    from dw.tasks import face_track
+
+    found = SimpleNamespace(rows=[], pictures=[], sources=[])
+
+    def detector(repo, filename, min_confidence, device):
+        found.sources.append((repo, filename))
+
+        def detect(rgb):
+            if rgb.shape[:2] != (64, 64):
+                return []
+            found.pictures.append(rgb)
+            return found.rows
+
+        return detect
+
+    monkeypatch.setattr(face_track, "face_box_detector", detector)
+    return found
+
+
+@pytest.mark.parametrize("switch", [0, 2])
+def test_keystone_face_splices_only_the_rows_under_the_grown_box(
+    flag_on, fake_faces, switch
+):
+    # the less confident face is not the one kept
+    fake_faces.rows = [[40, 4, 16, 16, 0.7], [*FACE_BOX, 0.9]]
+    stub = CopyingStub()
+    settings = {**ORDERED, "anchor": "keystone_face", "switch_step": switch}
+    state, keystone = run_keystone(settings, stub, face=True)
+    fields = state.denoiser_input_fields
+    rows = state.latents.shape[0]
+    per_frame = rows // LATENT_FRAMES
+    count = len(FACE_CELLS)
+    assert count < per_frame and keystone.shape[0] == count
+    assert fake_faces.pictures[0].shape == (64, 64, 3)
+    assert fake_faces.pictures[0].dtype.name == "uint8"
+    window1 = window_video(state, (0, 7)).numel()
+    first, rest = stub.calls[: STEPS - 1], stub.calls[STEPS - 1 :]
+    assert all(c["hidden_states"].shape[1] == window1 for c in first)
+    assert rest
+    places = fields["position_ids"][fields["video_indices"][FACE_CELLS]]
+    for call in rest:
+        hidden = call["hidden_states"]
+        assert torch.equal(
+            hidden[:, :count], keystone[None].expand(hidden.shape[0], -1, -1)
+        )
+        lead = call["video_indices"][:count]
+        assert torch.equal(call["position_ids"][lead], places)
+        assert (call["timestep"][call["timestep_indices"][lead]] == 1.0).all()
+        assert (call["token_tags"].reshape(-1)[lead] == 0).all()
+        # whole latent frames of the window, plus the face's rows only
+        assert (hidden.shape[1] - count) % per_frame == 0
+    assert state.latents.shape[0] == rows
+    assert torch.isfinite(state.latents).all()
+
+
+def test_keystone_face_rows_are_the_full_keystones_at_the_face(flag_on, fake_faces):
+    fake_faces.rows = [[*FACE_BOX, 0.9]]
+    settings = {**KEYSTONE, "switch_step": 0}
+    _, full = run_keystone(settings, tiny_transformer(), face=True)
+    _, face = run_keystone(
+        {**settings, "anchor": "keystone_face"}, tiny_transformer(), face=True
+    )
+    assert torch.equal(face, full[FACE_CELLS])
+    # the anchor "keystone" run never looked for a face
+    assert len(fake_faces.sources) == 1
+
+
+def test_keystone_face_attention_holds_out_a_whole_frame(
+    flag_on, fake_faces, monkeypatch
+):
+    from dw.pipeline_processors import h3_keystone_attention
+
+    fake_faces.rows = [[*FACE_BOX, 0.9]]
+    monkeypatch.setattr(
+        h3_windows,
+        "KEYSTONE_ATTENTION",
+        h3_keystone_attention.KeystoneAttentionSettings(blocks="0-1"),
+    )
+    published = []
+    publish = h3_keystone_attention.publish_window_rows
+
+    def recording(component, keystone_rows, held_rows, frame_rows):
+        published.append((keystone_rows, held_rows, frame_rows))
+        return publish(component, keystone_rows, held_rows, frame_rows)
+
+    monkeypatch.setattr(h3_keystone_attention, "publish_window_rows", recording)
+    state, _ = run_keystone(
+        {**ORDERED, "anchor": "keystone_face", "switch_step": 2},
+        tiny_transformer(),
+        face=True,
+    )
+    per_frame = state.latents.shape[0] // LATENT_FRAMES
+    assert published
+    for (k0, kn), (c0, cn), frame_rows in published:
+        assert kn == len(FACE_CELLS) and frame_rows == per_frame
+        assert c0 >= k0 + kn
+        assert cn % per_frame == 0
+
+
+@pytest.mark.parametrize("switch", [0, 2])
+@pytest.mark.parametrize("rows", [[], [[*FACE_BOX, 0.3]]])
+def test_keystone_face_without_a_face_fails_the_job(flag_on, fake_faces, switch, rows):
+    fake_faces.rows = rows
+    stub = CopyingStub()
+    with pytest.raises(ValueError, match="anchor keystone_face: no face"):
+        run_keystone(
+            {**ORDERED, "anchor": "keystone_face", "switch_step": switch},
+            stub,
+            face=True,
+        )
+    # only window 1 ever ran: no window saw a keystone of any shape
+    window1 = 7 * 4  # 7 latent frames of 4 rows
+    assert all(c["hidden_states"].shape[1] == window1 for c in stub.calls)
+
+
+def test_box_cells_are_the_cells_the_grown_box_touches():
+    from dw.pipeline_processors.h3_mask_cells import box_cells
+
+    # an 8x8 latent frame at patch 2 is a 4x4 grid of 32 px cells
+    grid = (128, 128, 8, 8, (1, 2, 2))
+    assert box_cells([44, 44, 16, 16], *grid, 1.0).tolist() == [5]
+    assert box_cells([44, 44, 16, 16], *grid, 1.5).tolist() == [5]
+    # grown 1.5x about its center this one crosses into the next cells
+    assert box_cells([50, 50, 12, 12], *grid, 1.0).tolist() == [5]
+    assert box_cells([50, 50, 16, 16], *grid, 1.5).tolist() == [5, 6, 9, 10]
+    # clipped at the canvas, and off it there is nothing
+    assert box_cells([-8, -8, 20, 20], *grid, 1.5).tolist() == [0]
+    assert box_cells([200, 200, 20, 20], *grid, 1.5).tolist() == []
 
 
 def test_keystone_attention_blocks_past_the_transformer_raise(flag_on, monkeypatch):

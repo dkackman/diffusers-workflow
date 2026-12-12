@@ -46,3 +46,12 @@ refill leaves held, or when the motion itself is wrong, not just stuttering.
 A long hold in slow motion can survive a refill and still count in
 `held_after`, because the motion it lost is under ε per interpolated step;
 when `held_after` is still 13 or more, reroll.
+
+When choosing among several takes of one shot (seeds, or re-rolls), run this
+probe on each first and leave out any take this rule would reroll (13 or more
+`held_frames` after refill), and any take with a cut inside the shot. No
+`assess_output` probe reports a lone take's `cut_ratio` (a chain's
+per-segment check computes it), so look for the cut with `get_output_frames`
+across the take: a sudden change of scene, framing or subject between
+adjacent frames is a cut. Choose among the rest by eye. These are repair thresholds, not a ranking: they
+drop a broken take and don't order the good ones.

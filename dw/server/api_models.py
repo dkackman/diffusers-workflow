@@ -9,6 +9,10 @@ Strict under DW_STRICT_RESPONSES=1 - the test suite, the e2e fixture server
 and the OpenAPI dump - so an undeclared key fails a test, and the generated
 types carry no index signature that would let a removed field type-check.
 
+The models live in `api_models_library.py` (library, assets, gallery, preferences),
+`api_models_requests.py` (the requests ledger, `LedgerAccepted` through `NoteDeleted`),
+`api_models_system.py` and `api_models_base.py`; this module re-exports them.
+
 Routes declare `response_model_exclude_unset=True`: a key the handler did
 not emit stays absent rather than arriving as null.
 """
@@ -67,6 +71,13 @@ from .api_models_library import (
     Uploaded,
     Kept,
     AssetDeleted,
+    GalleryLinkedJob,
+    StarSet,
+    NoteSet,
+    NoteRead,
+)
+
+from .api_models_requests import (
     LedgerAccepted,
     LedgerNoteRef,
     LedgerNote,
@@ -80,10 +91,6 @@ from .api_models_library import (
     NoteWritten,
     NoteDeleted,
     NotesChannelState,
-    GalleryLinkedJob,
-    StarSet,
-    NoteSet,
-    NoteRead,
 )
 
 from .api_models_system import (
@@ -99,7 +106,7 @@ from .api_models_system import (
     ServerInfo,
 )
 
-__all__ = [  # re-exported from api_models_library/_base/_system: import them from here
+__all__ = [  # re-exported from api_models_library/_requests/_base/_system: import them from here
     "WorkerInfo",
     "HealthInfo",
     "ServerAddress",
@@ -279,6 +286,17 @@ class ModelDownload(ApiModel):
         default=False,
         description="A cancel was requested and the download has not yet "
         "stopped: it is stopping, not still pulling.",
+    )
+    kind: Literal["repo", "components", "file"] = Field(
+        default=None,
+        description="What is fetched: `repo` the whole repo (every file from "
+        "POST /api/models/download, the diffusers file selection from the "
+        "prefetch), `components` some subfolders, `file` one file.",
+    )
+    components: list[str] = sometimes("The subfolders a `components` download fetches.")
+    filename: str = sometimes("The one file a `file` download fetches.")
+    revision: str = sometimes(
+        "The branch or commit fetched; absent means main. A commit writes no ref."
     )
 
 
@@ -810,6 +828,33 @@ class RequiredDownload(ApiModel):
         "True when the hub answered that the repo does not exist (or is "
         "private to this token); validation then fails on it."
     )
+    variant: str = sometimes(
+        "A whole repo's weight variant (`fp16`): the files its `gb` counts "
+        "and a prefetch fetches."
+    )
+    skip: list[str] = sometimes(
+        "A whole repo's components supplied elsewhere, which its `gb` leaves "
+        "out and a prefetch does not fetch."
+    )
+
+
+class PrefetchSkip(ApiModel):
+    entry: RequiredDownload
+    reason: str = Field(
+        description="Why it was not started: `fetched on first run` (a URL), "
+        "`gated, no access`, `not_found`, or the manager's refusal."
+    )
+    license_url: str = sometimes(
+        "For `gated, no access`: the model page where access is requested."
+    )
+
+
+class PrefetchResult(ApiModel):
+    started: list[ModelDownload] = Field(
+        description="One download per hub entry of the plan, in plan order; an "
+        "entry already downloading is that download."
+    )
+    skipped: list[PrefetchSkip]
 
 
 class PlanEstimate(ApiModel):

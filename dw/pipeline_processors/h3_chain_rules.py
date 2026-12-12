@@ -88,10 +88,39 @@ def _set_for_plan(chain, *keys):
     return any(v is not None and v is not False for v in values)
 
 
+# What each of the anchor's own keys sets, for the refusal of one left set
+# beside `anchor: "none"`
+_ANCHOR_SETTINGS = {
+    "anchor_strength": "how far the anchor's latent match goes",
+    "anchor_mode": "what the anchor's latent match does",
+}
+
+
+def _anchor_survivors_problem(chain):
+    """The refusal of `anchor: "none"` with anchor settings still set, or None.
+    One message names every surviving key (#1899): a caller who cleared one
+    of several is told of the rest in the same round trip."""
+    survivors = [key for key in _ANCHOR_SETTINGS if chain.get(key) is not None]
+    if not survivors:
+        return None
+    names = " and ".join(survivors)
+    if len(survivors) == 1:
+        verb, sets = "needs", f"it sets {_ANCHOR_SETTINGS[survivors[0]]}"
+    else:
+        what = " and ".join(_ANCHOR_SETTINGS[key] for key in survivors)
+        verb, sets = "need", f"they set {what}"
+    return (
+        f"{names} {verb} anchor 'segment_1' - {sets}, and anchor is 'none'; "
+        f"for a chain with no anchor set {names} to null"
+    )
+
+
 def chain_anchor_problem(chain):
     """The reason a chain block's `anchor` is refused for its own settings, or
-    None: an unknown value (naming the values), or `segment_1` with a continuity
-    other than guide or last_frame, or carrying into `references`. Unresolved
+    None: an unknown value (naming the values), `none` beside an
+    `anchor_strength` or `anchor_mode` still set (one message naming each), or
+    `segment_1` with a continuity other than guide or last_frame, or carrying
+    into `references`. Unresolved
     references are left to the run;
     whether the step is H3 is the caller's to ask (`not_h3`)."""
     anchor = chain.get("anchor", ANCHOR_NONE)
@@ -103,12 +132,7 @@ def chain_anchor_problem(chain):
             f"{', '.join(CHAIN_ANCHOR_MODES)}"
         )
     if anchor == ANCHOR_NONE:
-        if chain.get("anchor_strength") is not None:
-            return (
-                "anchor_strength needs anchor 'segment_1' - it sets how far "
-                "the anchor's latent match goes, and anchor is 'none'"
-            )
-        return None
+        return _anchor_survivors_problem(chain)
     continuity = chain.get("continuity", "last_frame")
     if isinstance(continuity, str) and references.is_ref(
         references.UNRESOLVED, continuity

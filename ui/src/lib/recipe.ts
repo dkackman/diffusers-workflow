@@ -1,6 +1,6 @@
 /** What made a file, as rows: the recipe RecipePanel shows. An image's
- * come from what it embeds (outputMeta.ts reads it); a clip embeds
- * nothing, so its come from the job that made it. The order and labels are
+ * come from what it embeds (outputMeta.ts reads it); a clip saved
+ * without embed_metadata embeds nothing, so its come from the job. The order and labels are
  * the plan's: workflow, job, step, model, seed, prompts, size, length, then
  * every other argument, each once. */
 

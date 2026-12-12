@@ -1,0 +1,90 @@
+[
+    {
+        "name": "opening-s1166-dot",
+        "scene": "s3-dialogue-walk",
+        "workflow": "turn-away-opening.json",
+        "arguments": {
+            "script": "."
+        },
+        "seed": 1166,
+        "workflow_id_suffix": "-s1166-dot",
+        "note": "#1645 stage 3 (#1866): the opening alone (narration 702+192, 29.25-37.25 s, speaker still, tier best) at seed 1166 with script '.'. Keep its run directory on lem: stage 4 cites this opening. launch: the opening needs the whole 24 GB card at tier best, so stop the main server first (systemctl --user stop dw-serve), run with BENCH_DEVICES=cuda:1 on the bench server, then bench_server.sh stop and systemctl --user start dw-serve"
+    },
+    {
+        "name": "opening-s1166-cut",
+        "scene": "s3-dialogue-walk",
+        "workflow": "turn-away-opening.json",
+        "arguments": {
+            "script": "Congress shall make no law respecting an establishment of religion, or prohibiting the free exercise"
+        },
+        "seed": 1166,
+        "workflow_id_suffix": "-s1166-cut",
+        "note": "#1645 stage 3 (#1866): the opening alone (narration 702+192, 29.25-37.25 s, speaker still, tier best) at seed 1166 with the cut script (the slice's own words, 'Congress' to 'exercise'). Keep its run directory on lem: stage 4 cites this opening. launch: the opening needs the whole 24 GB card at tier best, so stop the main server first (systemctl --user stop dw-serve), run with BENCH_DEVICES=cuda:1 on the bench server, then bench_server.sh stop and systemctl --user start dw-serve"
+    },
+    {
+        "name": "opening-s2-dot",
+        "scene": "s3-dialogue-walk",
+        "workflow": "turn-away-opening.json",
+        "arguments": {
+            "script": "."
+        },
+        "seed": 2,
+        "workflow_id_suffix": "-s2-dot",
+        "note": "#1645 stage 3 (#1866): the opening alone (narration 702+192, 29.25-37.25 s, speaker still, tier best) at seed 2 with script '.'. Keep its run directory on lem: stage 4 cites this opening. launch: the opening needs the whole 24 GB card at tier best, so stop the main server first (systemctl --user stop dw-serve), run with BENCH_DEVICES=cuda:1 on the bench server, then bench_server.sh stop and systemctl --user start dw-serve"
+    },
+    {
+        "name": "opening-s2-cut",
+        "scene": "s3-dialogue-walk",
+        "workflow": "turn-away-opening.json",
+        "arguments": {
+            "script": "Congress shall make no law respecting an establishment of religion, or prohibiting the free exercise"
+        },
+        "seed": 2,
+        "workflow_id_suffix": "-s2-cut",
+        "note": "#1645 stage 3 (#1866): the opening alone (narration 702+192, 29.25-37.25 s, speaker still, tier best) at seed 2 with the cut script (the slice's own words, 'Congress' to 'exercise'). Keep its run directory on lem: stage 4 cites this opening. launch: the opening needs the whole 24 GB card at tier best, so stop the main server first (systemctl --user stop dw-serve), run with BENCH_DEVICES=cuda:1 on the bench server, then bench_server.sh stop and systemctl --user start dw-serve"
+    },
+    {
+        "name": "opening-s7-dot",
+        "scene": "s3-dialogue-walk",
+        "workflow": "turn-away-opening.json",
+        "arguments": {
+            "script": "."
+        },
+        "seed": 7,
+        "workflow_id_suffix": "-s7-dot",
+        "note": "#1645 stage 3 (#1866): the opening alone (narration 702+192, 29.25-37.25 s, speaker still, tier best) at seed 7 with script '.'. launch: the opening needs the whole 24 GB card at tier best, so stop the main server first (systemctl --user stop dw-serve), run with BENCH_DEVICES=cuda:1 on the bench server, then bench_server.sh stop and systemctl --user start dw-serve"
+    },
+    {
+        "name": "opening-s7-cut",
+        "scene": "s3-dialogue-walk",
+        "workflow": "turn-away-opening.json",
+        "arguments": {
+            "script": "Congress shall make no law respecting an establishment of religion, or prohibiting the free exercise"
+        },
+        "seed": 7,
+        "workflow_id_suffix": "-s7-cut",
+        "note": "#1645 stage 3 (#1866): the opening alone (narration 702+192, 29.25-37.25 s, speaker still, tier best) at seed 7 with the cut script (the slice's own words, 'Congress' to 'exercise'). launch: the opening needs the whole 24 GB card at tier best, so stop the main server first (systemctl --user stop dw-serve), run with BENCH_DEVICES=cuda:1 on the bench server, then bench_server.sh stop and systemctl --user start dw-serve"
+    },
+    {
+        "name": "opening-s1645-dot",
+        "scene": "s3-dialogue-walk",
+        "workflow": "turn-away-opening.json",
+        "arguments": {
+            "script": "."
+        },
+        "seed": 1645,
+        "workflow_id_suffix": "-s1645-dot",
+        "note": "#1645 stage 3 (#1866): the opening alone (narration 702+192, 29.25-37.25 s, speaker still, tier best) at seed 1645 with script '.'. launch: the opening needs the whole 24 GB card at tier best, so stop the main server first (systemctl --user stop dw-serve), run with BENCH_DEVICES=cuda:1 on the bench server, then bench_server.sh stop and systemctl --user start dw-serve"
+    },
+    {
+        "name": "opening-s1645-cut",
+        "scene": "s3-dialogue-walk",
+        "workflow": "turn-away-opening.json",
+        "arguments": {
+            "script": "Congress shall make no law respecting an establishment of religion, or prohibiting the free exercise"
+        },
+        "seed": 1645,
+        "workflow_id_suffix": "-s1645-cut",
+        "note": "#1645 stage 3 (#1866): the opening alone (narration 702+192, 29.25-37.25 s, speaker still, tier best) at seed 1645 with the cut script (the slice's own words, 'Congress' to 'exercise'). launch: the opening needs the whole 24 GB card at tier best, so stop the main server first (systemctl --user stop dw-serve), run with BENCH_DEVICES=cuda:1 on the bench server, then bench_server.sh stop and systemctl --user start dw-serve"
+    }
+]

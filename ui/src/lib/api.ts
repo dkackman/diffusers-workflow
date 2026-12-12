@@ -40,6 +40,8 @@ import type {
   ModelDownload,
   ModelDownloads,
   OutputDeleted,
+  PrefetchRequest,
+  PrefetchResult,
   PipelineDescription,
   PipelineNames,
   PreferencesRead,
@@ -262,6 +264,15 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ repo_id: repoId }),
     }),
+  /** Start downloading what a first run of this workflow would fetch, as its
+   * plan sizes it (#1781): each hub entry one download, the rest `skipped`
+   * with why. An invalid workflow is a 400 that starts nothing. */
+  prefetch: (body: PrefetchRequest) =>
+    request<PrefetchResult>('/api/models/prefetch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
   listDownloads: () => request<ModelDownloads>('/api/models/downloads'),
   cancelDownload: (id: string) =>
     request<ModelDownload>(`/api/models/downloads/${segment(id)}/cancel`, {
@@ -330,15 +341,18 @@ export const api = {
   },
   // `workspace`, when given, names the file's own workspace and wins over
   // whatever is currently selected in the picker - mirrors `outputUrl`, since
-  // a job page must read its own files from where they were written
-  galleryMetadata: (name: string, workspace?: string) =>
-    request<GalleryMetadata>(
-      workspace === undefined
-        ? `/api/gallery/${encodePath(name)}/metadata`
-        : scopeTo(`/api/gallery/${encodePath(name)}/metadata`, workspace),
+  // a job page must read its own files from where they were written. `lean`
+  // declines the embedded workflow and the audio/video probe (which decodes
+  // the soundtrack whole): the record alone, `media` null for those kinds
+  galleryMetadata: (name: string, workspace?: string, lean = false) => {
+    const file = `/api/gallery/${encodePath(name)}/metadata`
+    const path = lean ? `${file}?include_workflow=false&probe=false` : file
+    return request<GalleryMetadata>(
+      workspace === undefined ? path : scopeTo(path, workspace),
       undefined,
       { scope: workspace === undefined },
-    ),
+    )
+  },
   /** A gallery text file's contents, from the `url` its listing gave -
    * which names its workspace already */
   fileText: (url: string) => fetchText(url, { scope: false }),

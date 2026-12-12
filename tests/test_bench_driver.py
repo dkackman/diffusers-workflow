@@ -480,3 +480,64 @@ def test_verdict_missing_primary_is_clear_error():
 
     with pytest.raises(ValueError, match="missing from arm"):
         verdict.verdict({"a": 1.0}, {"b": 1.0}, {}, "a")
+
+
+def test_submit_publishes_composed_bench_workflows_first():
+    """An inline POST can't resolve a sub-workflow path from disk, so the
+    server must be given the file before the job names it (#1855)."""
+    calls = []
+
+    def fake(method, path, server, token, payload=None, params=None):
+        calls.append((method, path, payload, params))
+        return {"id": "job-1"}
+
+    orig = driver.http
+    driver.http = fake
+    try:
+        arm = driver.Arm("a", "s", "turn-away-probe.json", {}, 1)
+        driver.submit(arm, "http://h", "tok", "ws")
+    finally:
+        driver.http = orig
+    puts = [c for c in calls if c[0] == "PUT"]
+    # the reset names its still by `variable:still_workflow`, read off the
+    # variable's default (#1862), and a sub-workflow goes before its parent
+    assert [c[1] for c in puts] == [
+        "/api/workflows/reset-still-klein.json",
+        "/api/workflows/turn-away-reset.json",
+    ]
+    assert puts[0][2]["workflow"]["steps"]
+    assert puts[0][3] == {"workspace": "ws"}
+    assert calls.index(puts[-1]) < next(
+        i for i, c in enumerate(calls) if c[1] == "/api/jobs"
+    )
+
+
+def test_composed_bench_workflows_follow_variable_paths_and_json_arguments():
+    """The walk passes `still_workflow: reset-still-given.json` down to the
+    reset, whose still step's path is `variable:still_workflow`: both still
+    workflows and the reset must reach the server (#1862). Since #1867 the
+    walk cites S3's opening instead of rendering one, so narrated-take is no
+    longer among them."""
+    import json
+
+    walk = json.loads((driver.HERE / "workflows" / "turn-away-walk.json").read_text())
+    names = [n for n, _ in driver._composed_bench_workflows(walk).values()]
+    assert set(names) == {
+        "reset-still-klein.json",
+        "reset-still-given.json",
+        "turn-away-reset.json",
+    }
+    assert names.index("reset-still-klein.json") < names.index("turn-away-reset.json")
+    assert "turn-away-walk.json" not in names
+
+
+def test_composed_bench_workflows_skip_catalog_and_unknown_names():
+    workflow = {
+        "variables": {"w": "templates/flux3/image-edit"},
+        "steps": [
+            {"workflow": {"path": "variable:w"}},
+            {"workflow": {"path": "variable:missing"}},
+            {"workflow": {"path": "x.json", "arguments": {"a": "nope.json"}}},
+        ],
+    }
+    assert driver._composed_bench_workflows(workflow) == {}

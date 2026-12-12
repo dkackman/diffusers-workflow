@@ -3374,13 +3374,13 @@ A validate's `downloads_required` lists `IDEA-Research/grounding-dino-base` and 
 | `threshold` | No | Detection confidence threshold (default: 0.3) |
 | `invert` | No | Invert the output mask (default: false) |
 
-Returns a grayscale PIL Image (mode "L"): white (255) for detected objects, black (0) for background. Of SAM2's three proposals per detected box, segment keeps the one SAM2 rates best, usually the whole object. To erase what it found, pass the mask to [`remove_object`](#object-removal), which chains with no `invert`. To paint something new in its place, pass it to a prompted inpainter such as FluxFillPipeline.
+Returns a grayscale PIL Image (mode "L"): white (255) for detected objects, black (0) for background. Of SAM2's three proposals per detected box, segment keeps the one SAM2 rates best, usually the whole object. To erase what it found, pass the mask to [`remove_object`](#object-removal), which chains with no `invert`. To paint something new in its place, pass it to a prompted inpainter such as FluxFillPipeline, then [`composite_masked`](#composite-into-a-mask) to keep everything outside the mask as the source's own pixels, at the source's size.
 
 **Examples:**
 
 - [segment.json](../workflows/templates/segment.json) — Segment an object from an image
 - [segment-and-remove.json](../workflows/templates/segment-and-remove.json) — Segment, then erase the object with `remove_object` (no prompt)
-- [segment-and-inpaint.json](../workflows/templates/segment-and-inpaint.json) — Segment, then repaint the masked region with a prompt
+- [segment-and-inpaint.json](../workflows/templates/segment-and-inpaint.json) — Segment, repaint the masked region with a prompt, then `composite_masked` the result back into the source
 
 ### track_people
 
@@ -3495,6 +3495,39 @@ Erase what a mask covers and fill the hole from the surrounding texture, with no
 
 - [remove-object.json](../workflows/templates/remove-object.json) — Erase what a supplied mask covers
 - [segment-and-remove.json](../workflows/templates/segment-and-remove.json) — Find an object by name, then erase it
+
+## Composite into a Mask
+
+Put a prompted inpainter's output back into its source through the mask. An inpainter (FluxFillPipeline, ZImageInpaintPipeline) re-encodes the whole frame: the pixels outside the mask come back close to the source but not equal to it, and at the pipeline's own size. `composite_masked` takes the masked region from the generated image and everything else from the source. It runs no model.
+
+```json
+{
+    "name": "composite",
+    "task": {
+        "command": "composite_masked",
+        "arguments": {
+            "image": "previous_result:load_image",
+            "generated": "previous_result:inpaint",
+            "mask": "previous_result:segment"
+        }
+    },
+    "result": { "content_type": "image/png", "subfolder": "final" }
+}
+```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `image` | Yes | The source image, the one the inpainter was given |
+| `generated` | Yes | The inpainter's output: an earlier step's image, or an `asset:`/`output:` reference. Resized (Lanczos) to the source's size |
+| `mask` | Yes | White where the generated image is kept, black where the source is |
+| `feather` | No | Pixels of blend outside the grown mask, a whole number 0 or above (default: 8); 0 is a hard edge |
+| `dilate` | No | Pixels to grow the mask by before the feather, a whole number 0 or above (default: 0) |
+
+**The mask** is read as [`remove_object`](#object-removal) reads it: grayscale, binarized at 128, resized (nearest) to the source, so a [`segment`](#object-segmentation) mask chains with no `invert`. An all-black mask gives the source back unchanged, with a warning in the job's events.
+
+**The output** is RGB at the source's size. The generated image's weight is 1 inside the grown mask and falls linearly to 0 across `feather` pixels outside it; every pixel further out is the source's own bytes. A negative or fractional `feather` or `dilate` is refused at validation.
+
+**Examples:** `inpaint.json`, `segment-and-inpaint.json` and `models/z-image-inpaint.json` end with this step, the inpainter's raw output saved under `intermediate` and the composite under `final`.
 
 ## Image Captioning
 
@@ -4256,7 +4289,7 @@ The IFNet v4.13 architecture is vendored; the weights download on first use. A v
 
 ## Metadata Embedding
 
-Embed generation parameters in saved images. Enable by setting `embed_metadata: true` in a step's result configuration:
+Embed generation parameters in saved images and videos. Enable by setting `embed_metadata: true` in a step's result configuration:
 
 ```json
 {
@@ -4271,8 +4304,13 @@ Embed generation parameters in saved images. Enable by setting `embed_metadata: 
 | ------ | ------- | ----- |
 | PNG | Text chunk (`parameters` key) | Always available |
 | JPEG/WebP | EXIF UserComment | Through piexif, a core dependency |
+| MP4/MOV (`video/mp4`, `video/quicktime`) | `dw` container tag, plus a readable `comment` | Written in the faststart remux through PyAV; a file that remux can't read is kept untagged |
 
-The metadata is JSON: the step name, the whole workflow and its seed, and the step's model name (a pipeline step) or `task_command` (a task step) with its arguments.
+A video's `comment` is one readable line, not JSON (written as a generic metadata key; whether a given player shows it is unconfirmed): `<prompt> Negative prompt: <neg> Steps: N, Seed: S, Model: M`, with absent parts left out and control characters other than tab and newline removed. `get_gallery_metadata` reads the `dw` tag back (ignoring one over 1 MB). The writer keeps to the same limit: a record over it is embedded without its `workflow` block, and one still over it is not embedded; the job warns either way. Audio results are not tagged.
+
+The metadata (the `dw` tag's value for a video) is JSON: the step name, the whole workflow and its seed, and the step's model name (a pipeline step) or `task_command` (a task step) with its arguments.
+
+The arguments are the ones the step ran with, except that a file is named the way a workflow names it, never by the server's path: an `asset:` or `output:` input reads `asset:a.mp4`, not the directory it resolved to. A path under the home directory, the workspace, an asset library or the output root that no reference resolves to keeps its file name only. The `workflow` block is the workflow as it was written, so a path written into it literally is embedded as written.
 
 **Example:** [embed-metadata.json](../workflows/templates/embed-metadata.json) — Generate with Flux and embed parameters in PNG.
 

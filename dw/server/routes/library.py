@@ -33,7 +33,7 @@ from ..api_models import (
     WorkspaceList,
 )
 
-from ..api_models_library import WorkspaceChanges
+from ..api_models_requests import WorkspaceChanges
 from ..jobs import SubmissionRefused
 from ..changes import ASSETS, GALLERY, PROMPTS, WORKFLOWS, WORKSPACES, ChangeRoute
 from ..changes import JOBS, Change, pending_change, writes

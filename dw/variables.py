@@ -216,28 +216,35 @@ def undeclared_variable_references(definition):
     around it.
     """
     declared = definition.get("variables") or {}
-    found = []
-
-    def walk(node, path):
-        name = references.ref_name(references.VARIABLE, node)
-        if name is not None:
-            if name not in declared:
-                found.append((path, name))
-        elif isinstance(node, dict):
-            for k, v in node.items():
-                walk(v, f"{path}.{k}" if path else k)
-        elif isinstance(node, list):
-            for i, v in enumerate(node):
-                walk(v, f"{path}[{i}]")
-
-    for key, value in definition.items():
-        if key != "variables":
-            walk(value, key)
+    found = [
+        (path, name)
+        for key, value in definition.items()
+        if key != "variables"
+        for path, name in variable_references(value, key)
+        if name not in declared
+    ]
     if isinstance(declared, dict):
         for name, value in declared.items():
             if isinstance(value, (list, dict)):
-                walk(value, f"variables.{name}")
+                found.extend(
+                    (path, wanted)
+                    for path, wanted in variable_references(value, f"variables.{name}")
+                    if wanted not in declared
+                )
     return found
+
+
+def variable_references(node, path):
+    """(path, name) for every "variable:name" value under `node`."""
+    name = references.ref_name(references.VARIABLE, node)
+    if name is not None:
+        yield path, name
+    elif isinstance(node, dict):
+        for k, v in node.items():
+            yield from variable_references(v, f"{path}.{k}" if path else k)
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from variable_references(v, f"{path}[{i}]")
 
 
 def _validated_strings(value):

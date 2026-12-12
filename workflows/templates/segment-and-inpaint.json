@@ -1,6 +1,6 @@
 {
     "id": "SegmentAndInpaint",
-    "description": "Segments an input image, then inpaints the selected region with FLUX.1 Fill dev. It repaints the region with what the prompt names and is not the removal route: to erase the object, use templates/segment-and-remove (the prompt-free remove_object task).",
+    "description": "Segments an input image, then inpaints the selected region with FLUX.1 Fill dev. It repaints the region with what the prompt names and keeps the rest of the source byte-for-byte at its own size (the composite step), and is not the removal route: to erase the object, use templates/segment-and-remove (the prompt-free remove_object task).",
     "variables": {
         "image_url": "https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/diffusers/cat.png",
         "segment_prompt": "cat",
@@ -71,6 +71,22 @@
                     "guidance_scale": 30,
                     "num_inference_steps": 50,
                     "max_sequence_length": 512
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "embed_metadata": true,
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "composite",
+            "task": {
+                "command": "composite_masked",
+                "arguments": {
+                    "image": "previous_result:load_image",
+                    "generated": "previous_result:inpaint",
+                    "mask": "previous_result:segment"
                 }
             },
             "result": {

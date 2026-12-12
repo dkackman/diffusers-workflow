@@ -311,7 +311,7 @@ script, say) polls it. It always exits 0. The keys:
 | `version` | the dw version setup runs as |
 | `install_root` | the install root |
 | `install_record` | `install.json` as an object, or `null` |
-| `server` | `url`; `answering` (`/api/health` answered within 2 s); `managed` (answering and the service is running) |
+| `server` | `url`; `answering` (`/api/health` answered within 2 s with any HTTP response, a token-protected server's 401 included); `managed` (answering and the service is running) |
 | `service` | `installed`; `running`; `stops_at_logout` (`true` on macOS and Windows, from lingering on Linux, `null` when it cannot be told) |
 | `desktop` | `present` (Claude Desktop's config directory exists); `registered` (a `dw` entry is in the config); `ours` (setup wrote it) |
 | `code` | `cli` (the `claude` path, or `null`); `plugin`; `plugin_version`; `notes_channel`; `duplicates` (Claude Code MCP servers that duplicate the plugin's tools, other than ones setup added) |
@@ -391,8 +391,9 @@ of `main`'s commit.
 | Symptom | Cause and fix |
 | --- | --- |
 | `A dw server is already running at ... that setup's service did not start; no service installed.` | Something else answers on port 8765: an earlier `dw-serve`, the `contrib/systemd` unit, a LaunchDaemon or Docker. Setup registers Claude, which reaches it. Stop it first if you want setup's service instead |
+| `Something already answers at ... but its /api/health cannot be read ...` (`--status`: `answering, but its /api/health cannot be read`) | The port is held by a server setup cannot read: a `dw-serve` started by hand with `--token`, or another program. Setup installs no service and does not know whether that server is idle. Stop it first if you want setup's service |
 | `service: not restarted; the running server keeps the old version ...` | The server had a job running or queued and the restart was declined (or there was no terminal to ask). Run `dw setup` again when it is idle |
-| The service is installed but `--status` says `server not answering` | Another program holds port 8765 and does not answer `/api/health`, or `dw-serve` failed to start. Read the service log ([What setup writes](#what-setup-writes)); on Windows, run `dw-serve` from the venv by hand to see the error |
+| The service is installed but `--status` says `server not answering` | Another program holds port 8765 and does not answer HTTP, or `dw-serve` failed to start. Read the service log ([What setup writes](#what-setup-writes)); on Windows, run `dw-serve` from the venv by hand to see the error |
 | `Claude Desktop is not installed; skipped` | Setup looks for Desktop's config directory. Start Claude Desktop once, so it creates it, then run `dw setup` again |
 | `Claude Code: skipped, Claude Code not found` | `claude` is neither on `PATH` nor in the places setup looks ([dw setup](#dw-setup), step 6). Install Claude Code, open a new terminal, and run `dw setup` again |
 | `Argument contains dangerous characters: ...` | Setup refuses to pass an argument holding `` $ & ; \| < > `` or a backtick to any program, and your home or user path (or `DW_INSTALL_ROOT`) contains one. Set `DW_INSTALL_ROOT` to a path without them and re-run the one-liner |

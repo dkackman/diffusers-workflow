@@ -1,0 +1,31 @@
+{
+    "id": "BenchResetStillGiven",
+    "description": "#1645 S2 (#1862): the turn-away reset's still when one is given, composed by turn-away-reset.json through its 'still_workflow' variable. 'still' itself, unedited (no Klein), rescaled to width x height so the bridge's last_image matches its canvas. 'reference', 'location_prompt' and 'seed' are declared so the reset can pass the same arguments to either still workflow; this one ignores them.",
+    "summary": "The reset still: the given still, rescaled.",
+    "variables": {
+        "still": "asset:bench/constitution-speaker.jpg",
+        "reference": null,
+        "location_prompt": null,
+        "seed": 1166,
+        "width": 1344,
+        "height": 768
+    },
+    "steps": [
+        {
+            "name": "location_still",
+            "task": {
+                "command": "resize_rescale",
+                "arguments": {
+                    "image": "variable:still",
+                    "height": "variable:height",
+                    "width": "variable:width"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "final",
+                "file_base_name": "location-still"
+            }
+        }
+    ]
+}
