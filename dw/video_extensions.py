@@ -287,7 +287,19 @@ def video_into_image_errors(workflow_definition, source_indices=None):
     return errors
 
 
+def media_extension_errors(workflow_definition, source_indices=None, written=None):
+    """The three checks of this module as the one list `validation_errors`
+    reports under `video_extensions`: a still in a video argument, a video
+    step fed to an image argument, then a video in an image argument."""
+    return (
+        video_extension_errors(workflow_definition, source_indices, written)
+        + video_into_image_errors(workflow_definition, source_indices)
+        + image_extension_errors(workflow_definition, source_indices, written)
+    )
+
+
 __all__ = [
+    "media_extension_errors",
     "video_extension_errors",
     "video_into_image_errors",
     "image_extension_errors",
