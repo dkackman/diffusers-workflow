@@ -216,6 +216,18 @@ def get_models():
     return cache
 
 
+def _refuse_during_update(state):
+    """409 for a download while pip replaces diffusers or dw, or dw waits to
+    restart: the other half of the update routes' own refusal (#1899)."""
+    refusal = state.dw_updater.submission_refusal()
+    if refusal or state.updater.status()["status"] == "running":
+        raise HTTPException(
+            status_code=409,
+            detail="A dw or diffusers update is running, or dw is waiting to "
+            "restart - start the download once it is done",
+        )
+
+
 class DownloadRequest(BaseModel):
     repo_id: str = Field(description="Hub repo to download, e.g. org/model")
 
@@ -230,6 +242,7 @@ class DownloadRequest(BaseModel):
 def start_download(request: Request, body: DownloadRequest):
     """Start a background snapshot download into the hub cache."""
     state = request.app.state
+    _refuse_during_update(state)
     try:
         return state.downloads.start(body.repo_id)
     except ValueError as e:
@@ -309,6 +322,7 @@ def prefetch_models(
     does not have. An entry already downloading is reported as that
     download. Nothing missing is `started: []`."""
     state = http_request.app.state
+    _refuse_during_update(state)
     try:
         admission = admit_request(
             state, body, ws.name, sizes=True, default_tier=body.tier

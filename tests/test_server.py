@@ -4577,6 +4577,35 @@ class TestModelPrefetch:
         finally:
             gate.set()
 
+    @pytest.mark.parametrize("update", ["diffusers", "dw", "dw_restart_pending"])
+    def test_no_download_starts_while_an_update_runs(
+        self, tmp_path, monkeypatch, update
+    ):
+        """#1899: the update routes refuse while a download is active; the
+        two download routes refuse while an update runs, or dw waits for its
+        restart - pip is replacing package files, and the restart would cut
+        the download off."""
+        self.plan_with(monkeypatch, self.PLAN_ENTRIES[3:4])
+        downloads = self.make_manager()
+        app = self.app_for(tmp_path, downloads)
+        with TestClient(app, base_url="http://localhost") as client:
+            state = client.app.state
+            if update == "diffusers":
+                state.updater.status = lambda: {"status": "running"}
+            elif update == "dw":
+                monkeypatch.setitem(state.dw_updater._state, "status", "running")
+            else:
+                state.dw_updater.submission_refusal = lambda: "restart dw-serve"
+            for path, body in (
+                ("/api/models/download", {"repo_id": "acme/tiny"}),
+                ("/api/models/prefetch", {"workflow": valid_workflow()}),
+            ):
+                refused = client.post(path, json=body)
+                assert refused.status_code == 409, path
+                assert "update" in refused.json()["detail"]
+                assert "download" in refused.json()["detail"]
+            assert downloads.specs == []
+
 
 class TestTaskDescription:
     """The task schema endpoint the editor's forms consume."""

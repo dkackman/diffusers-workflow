@@ -1705,7 +1705,9 @@ blend toward, `minutes` is left alone and `low_confidence` is set instead.
   drives all three. Behind the bearer token like every `/api/*` route
 - `POST /api/models/download` (`{"repo_id": ...}`), `GET /api/models/downloads`,
   `POST /api/models/downloads/{id}/cancel` — background snapshot downloads
-  with byte-level progress
+  with byte-level progress. A download (this route's or the prefetch's) is
+  refused with 409 while a dw or diffusers update runs or dw waits to
+  restart, as an update is refused while a download is active
 - `POST /api/models/prefetch` — start downloading what a run of a workflow
   would fetch. The body is `/api/validate`'s workflow fields (`workflow_path`
   or `workflow`, `arguments`, `workspace`, `base_dir`) plus an optional `tier`
