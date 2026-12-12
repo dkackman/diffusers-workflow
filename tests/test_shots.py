@@ -415,6 +415,39 @@ class TestConcatVideosShots:
         assert (trimmed["start_sample"], trimmed["num_samples"]) == (100, 125)
         assert result.shots[0]["num_samples"] == 100
 
+    def test_an_fps_override_places_unmeasured_inner_shots_at_the_inputs_rate(
+        self,
+    ):
+        """#1899: an `fps` override re-times the picture, but each input's
+        audio is kept whole, so an unmeasured inner shot sits in it where
+        its frame falls at the input's own rate - not at the override's,
+        which recorded the second inner shot here at sample 1250."""
+        sample_rate = 1000
+        inner_shots = [
+            shot_record("shot@a", 0, 2, start_sample=None, num_samples=None),
+            shot_record("shot@b", 2, 6, start_sample=None, num_samples=None),
+        ]
+        nested = AudioVideo(
+            frames(8),
+            numpy.full((2, 2000), 1.0, dtype=numpy.float32),
+            sample_rate,
+            fps=4,
+            shots=inner_shots,
+        )
+        leading = AudioVideo(
+            frames(4), numpy.zeros((2, 1000), dtype=numpy.float32), sample_rate, fps=4
+        )
+
+        own_rate = concat_videos([leading, nested])
+        overridden = concat_videos([leading, nested], fps=8)
+
+        expected = [(0, 1000), (1000, 500), (1500, 1500)]
+        for result in (own_rate, overridden):
+            assert result.audio.shape[1] == 3000
+            assert [
+                (s["start_sample"], s["num_samples"]) for s in result.shots
+            ] == expected
+
     def test_a_match_audio_chain_input_keeps_its_own_samples(self):
         """#1865: a `match_audio` chain's shots carry no sample side. As a
         later input, its audio was counted on the shot before it."""
