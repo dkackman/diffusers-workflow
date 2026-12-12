@@ -404,6 +404,31 @@ it('another target in the same tier is not taken for the downloading one', async
   expect(button()).toBeTruthy()
 })
 
+// A ladder may name one workflow on two tiers, or twice with other
+// arguments: each is its own download (#1899)
+it('the same target on another tier, or with other arguments, is not taken for the downloading one', async () => {
+  api.prefetch.mockResolvedValue({ started: [started], skipped: [] })
+  const args = { targetArguments: { num_inference_steps: 28 } }
+  render(TierAnswer, props(rung(), args))
+  await fireEvent.click(button()!)
+  await screen.findByRole('link', { name: 'downloading…' })
+  cleanup()
+  render(TierAnswer, props(rung({ tier: 'draft' }), { ...args, tier: 'draft' }))
+  expect(downloadingLink()).toBeNull()
+  expect(button()).toBeTruthy()
+  cleanup()
+  render(
+    TierAnswer,
+    props(rung(), { targetArguments: { num_inference_steps: 8 } }),
+  )
+  expect(downloadingLink()).toBeNull()
+  expect(button()).toBeTruthy()
+  cleanup()
+  // the card that asked still has its answer
+  render(TierAnswer, props(rung(), args))
+  expect(downloadingLink()).toBeTruthy()
+})
+
 it('a pick that turns ready forgets its download, so a later delete starts over', async () => {
   api.prefetch.mockResolvedValue({ started: [started], skipped: [] })
   const view = render(TierAnswer, props(rung()))
