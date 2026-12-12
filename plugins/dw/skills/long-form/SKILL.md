@@ -163,7 +163,7 @@ Turn on the per-segment check for any chain you mean to keep: pass
   prompt's `<d>`. A warning with `every_attempt_failed: true` means the
   carry is the cause: repair with `repair-segment`, not more `retries`.
 
-One bad interior segment in a kept take:
+One bad segment (2 to N) in a kept take:
 `templates/minimax/repair-segment` re-renders it between its neighbours
 (`bench/records/repair.md`; needs `keep_segments: true`).
 `references/run-and-repair.md` has both procedures, their costs, and the
