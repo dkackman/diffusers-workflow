@@ -1721,7 +1721,8 @@ blend toward, `minutes` is left alone and `low_confidence` is set instead.
   `started: []`. A download's `kind` is `repo` (`POST /api/models/download`:
   every file at main, unchanged; from the prefetch: the diffusers file
   selection the plan sized, with its variant and skips), `components` (those
-  subfolders at the revision) or `file` (one file); a `ModelDownload` also
+  subfolders at the revision, with the repo root's `.json` and `.txt` files,
+  so its index is cached too) or `file` (one file); a `ModelDownload` also
   carries `components`, `filename` and `revision` when the spec names them.
   A branch revision resolves to its commit and writes `refs/<branch>` once
   every file is in; a pinned commit writes no ref. `total` is summed over the

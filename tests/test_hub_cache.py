@@ -970,6 +970,37 @@ class TestSelectFiles:
         assert names == ["unet/a.safetensors", "unet/config.json", "vae/b.safetensors"]
         assert sizes == [10, 1, 20]
 
+    def test_components_bring_the_root_index_and_small_text_files(self, monkeypatch):
+        # #1899: without modular_model_index.json the first run asks the Hub
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
+
+        root = [
+            _Sibling("modular_model_index.json", 3),
+            _Sibling("model_index.json", 4),
+            _Sibling("notes.txt", 5),
+            _Sibling("root_checkpoint.safetensors", 900),
+            _Sibling("other/config.json", 7),
+        ]
+        _patch_hub(monkeypatch, [*self.SIBLINGS, *root])
+        spec = download_spec({"repo_id": "acme/x", "components": ["vae"]})
+        names, sizes, _, _ = _select_files(spec)
+        assert names == [
+            "model_index.json",
+            "modular_model_index.json",
+            "notes.txt",
+            "vae/b.safetensors",
+        ]
+        assert sizes == [4, 3, 5, 20]
+
+    def test_root_files_alone_are_no_component(self, monkeypatch):
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
+
+        _patch_hub(monkeypatch, [_Sibling("modular_model_index.json", 3)])
+        with pytest.raises(ValueError, match="selects no file"):
+            _select_files(download_spec({"repo_id": "acme/x", "components": ["nope"]}))
+
     def test_a_missing_file_is_refused(self, monkeypatch):
         from dw.hub_cache import download_spec
         from dw.plan_downloads import _select_files

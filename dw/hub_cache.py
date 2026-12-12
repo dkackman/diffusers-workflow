@@ -248,6 +248,20 @@ def _sized(siblings):
     }
 
 
+def _load_bytes(siblings, variant=None, skip=None, components=None):
+    """Bytes a diffusers `from_pretrained` of a repo fetches: the sizes of
+    `diffusers_selection`'s files, so the plan's size and a prefetch's file
+    set come from one function (#1781)."""
+    sizes = _sized(siblings)
+    if MODEL_INDEX not in sizes:
+        # Taken whole: sum every sized sibling, not the name-keyed map, so
+        # siblings without a name still count (the selection's upper bound).
+        return sum(s.size for s in siblings if getattr(s, "size", None))
+    return sum(
+        sizes[f] for f in diffusers_selection(siblings, variant, skip, components)
+    )
+
+
 def folder_held(cached, cache_root, subfolder, variant, component):
     """Whether a cached snapshot holds `subfolder` complete, by the #894
     component rule, with the component's name standing for its class.

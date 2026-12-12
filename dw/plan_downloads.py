@@ -37,7 +37,7 @@ from .hub_cache import (
     _COMMIT_HASH,
     MODEL_INDEX,
     _component_incomplete,
-    _sized,
+    _load_bytes,
     _spec_label,
     diffusers_selection,
     blob_cached,
@@ -976,14 +976,15 @@ def _repo_gb(name, siblings, variant=None, skip=None, revision=None):
 
 def _select_files(spec):
     """What a prefetch spec fetches: `(names, sizes, commit, ref)` from the
-    repo's file list at the spec's revision. `DownloadManager`'s `select_fn`, given it by `dw/server/app.py`. A `file`
-    is that one file, a
-    `components` spec every file under those subfolders, a `repo` the file
-    set a diffusers load selects (`diffusers_selection`, the function the
-    plan sizes it by), with the plan's variant and skips.
-    `ref` is the branch to point at `commit` once the files are in: none
-    for a pinned commit, which a load reads by hash (#1781). Raises
-    ValueError when the spec selects nothing."""
+    repo's file list at the spec's revision (`DownloadManager`'s `select_fn`,
+    passed in by `dw/server/app.py`). A `file` is that one file; a
+    `components` spec every file under those subfolders, with the root's
+    `.json`/`.txt` files (the indexes a load reads first, #1899); a `repo`
+    the file set a diffusers load selects (`diffusers_selection`, the
+    function the plan sizes it by), with the plan's variant and skips. `ref`
+    is the branch to point at `commit` once the files are in: none for a
+    pinned commit, which a load reads by hash (#1781). Raises ValueError
+    when the spec selects nothing."""
     from huggingface_hub import HfApi
 
     repo_id = spec["repo_id"]
@@ -996,6 +997,8 @@ def _select_files(spec):
     elif spec["kind"] == "components":
         prefixes = tuple(f"{c}/" for c in spec["components"])
         names = sorted(n for n in sizes if n.startswith(prefixes))
+        root = [n for n in sizes if "/" not in n and n.endswith((".json", ".txt"))]
+        names = sorted(names + root) if names else []
     else:
         components = (
             _pipeline_components(repo_id, info.sha) if MODEL_INDEX in sizes else None
@@ -1007,20 +1010,6 @@ def _select_files(spec):
         raise ValueError(f"{_spec_label(spec)} selects no file at {revision}")
     ref = None if _COMMIT_HASH.match(revision) else revision
     return names, [sizes[n] for n in names], info.sha, ref
-
-
-def _load_bytes(siblings, variant=None, skip=None, components=None):
-    """Bytes a diffusers `from_pretrained` of a repo fetches: the sizes of
-    `diffusers_selection`'s files, so the plan's size and a prefetch's file
-    set (dw/hub_cache.py) come from one function (#1781)."""
-    sizes = _sized(siblings)
-    if "model_index.json" not in sizes:
-        # Taken whole: sum every sized sibling, not the name-keyed map, so
-        # siblings without a name still count (the selection's upper bound).
-        return sum(s.size for s in siblings if getattr(s, "size", None))
-    return sum(
-        sizes[f] for f in diffusers_selection(siblings, variant, skip, components)
-    )
 
 
 def _file_info(repo, filename, revision):
