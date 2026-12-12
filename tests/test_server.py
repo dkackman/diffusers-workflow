@@ -1787,6 +1787,46 @@ def test_gallery_metadata_describes_audio_and_video(server, tmp_path):
         }
 
 
+def test_gallery_metadata_probe_false_reads_the_tag_without_decoding(server, tmp_path):
+    """#1899: the job page asks every video output for its seed line, and
+    the route decoded and hashed each soundtrack to answer. `probe=false`
+    leaves `media` null - no probe, so no `pcm_sha256` - and still returns
+    the embedded record, without its workflow when that is declined too."""
+    from dw import media, writers
+    from tests.test_media_info import write_mp4, write_wav
+
+    with server(success_script) as client:
+        outputs = tmp_path / "outputs"
+        shot = outputs / "shot-gen.0-0.0.mp4"
+        write_mp4(shot, frames=12, fps=6)
+        recipe = {
+            "step_name": "gen",
+            "arguments": {"seed": 7},
+            "workflow": valid_workflow("from_video"),
+        }
+        media.faststart(str(shot), tags=writers.video_metadata_tags(recipe))
+        write_wav(outputs / "score-gen.0-0.0.wav", seconds=2.0)
+        url = "/api/gallery/shot-gen.0-0.0.mp4/metadata"
+
+        full = client.get(url).json()
+        assert len(full["media"]["pcm_sha256"]) == 64
+        assert full["metadata"]["workflow"]["id"] == "from_video"
+
+        cheap = client.get(f"{url}?probe=false&include_workflow=false").json()
+        assert cheap["media"] is None
+        assert cheap["findings"] == []
+        assert cheap["metadata"] == {
+            "step_name": "gen",
+            "arguments": {"seed": 7},
+            "workflow_omitted": True,
+        }
+        assert cheap["name"] == full["name"] and cheap["source"] == "output"
+
+        score = client.get("/api/gallery/score-gen.0-0.0.wav/metadata?probe=false")
+        assert score.json()["media"] is None
+        assert client.get(f"{url}?probe=maybe").status_code == 422
+
+
 def test_gallery_metadata_accepts_an_output_reference(server, tmp_path):
     """A name copied from an 'output:' reference used to 404 with "path does
     not exist" instead of resolving - the prefix was joined straight into the

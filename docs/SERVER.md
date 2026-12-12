@@ -1322,7 +1322,9 @@ blend toward, `minutes` is left alone and `low_confidence` is set instead.
   result
 - `GET /api/gallery`, `GET /api/gallery/{name}/metadata`,
   `DELETE /api/gallery/{name}` — outputs and their embedded metadata (an image's or an
-  mp4/mov's, when its result set `embed_metadata`; the
+  mp4/mov's, when its result set `embed_metadata`; `?include_workflow=false` drops the
+  embedded workflow and `?probe=false` skips decoding an audio or video file, leaving
+  `media` null, which is how the job page reads a seed line; the
   metadata's `linked_jobs` lists every job linked to a request whose manifest
   lists the file, a step-cache reuse included, so a note can name the take). Delete
   takes a file, or a run directory (`<workflow>/<run id>`) to remove the whole

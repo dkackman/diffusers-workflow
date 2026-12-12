@@ -638,7 +638,10 @@ export interface paths {
          *     trimmed to the container duration), with the `sample_format` and
          *     `frames` hashed: proof two tracks are sample-identical, comparable
          *     only when `sample_format`, `frames`, `sample_rate` and `channels`
-         *     all agree (#1139). Only this route computes it.
+         *     all agree (#1139). Only this route computes it. `probe=false` skips
+         *     all of that for an audio or video file - nothing is decoded or
+         *     hashed, and `media` is null - for a caller that wants only the
+         *     embedded `metadata`, the job and the run's inputs (#1899).
          *
          *     An image's `media` is its measured `{kind, width, height, mode}`,
          *     read from the file header (#922) - not the width/height arguments
@@ -6937,6 +6940,7 @@ export interface operations {
                 envelope?: boolean;
                 interval_seconds?: number;
                 include_workflow?: boolean;
+                probe?: boolean;
                 workspace?: string | null;
             };
             header?: never;

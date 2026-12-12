@@ -94,6 +94,7 @@ def gallery_metadata(
     envelope: bool = False,
     interval_seconds: float = 1.0,
     include_workflow: bool = True,
+    probe: bool = True,
     ws: Workspace = Depends(selected_workspace),
 ):
     """Generation metadata embedded in a saved image ('workflow' inside
@@ -122,7 +123,10 @@ def gallery_metadata(
     trimmed to the container duration), with the `sample_format` and
     `frames` hashed: proof two tracks are sample-identical, comparable
     only when `sample_format`, `frames`, `sample_rate` and `channels`
-    all agree (#1139). Only this route computes it.
+    all agree (#1139). Only this route computes it. `probe=false` skips
+    all of that for an audio or video file - nothing is decoded or
+    hashed, and `media` is null - for a caller that wants only the
+    embedded `metadata`, the job and the run's inputs (#1899).
 
     An image's `media` is its measured `{kind, width, height, mode}`,
     read from the file header (#922) - not the width/height arguments
@@ -164,7 +168,9 @@ def gallery_metadata(
     extension = os.path.splitext(path)[1].lower()
     kind = MEDIA_KINDS.get(extension)
     try:
-        if kind in ("audio", "video"):
+        if kind in ("audio", "video") and not probe:
+            media = None
+        elif kind in ("audio", "video"):
             media = probe_media(
                 path,
                 envelope=envelope,

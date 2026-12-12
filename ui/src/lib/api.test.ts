@@ -138,6 +138,18 @@ describe('name encoding', () => {
     expect(calls[1][0]).toBe('/api/gallery/wf-gen.0-0.0%20copy.png')
   })
 
+  it('a lean metadata read declines the workflow and the probe', async () => {
+    const calls = stubFetch({ ok: true, body: {} })
+    await api.galleryMetadata('run/a b.mp4', 'default', true)
+    await api.galleryMetadata('run/a.mp4', 'other', true)
+    await api.galleryMetadata('run/a.mp4', 'other')
+    expect(calls.map((c) => c[0])).toEqual([
+      '/api/gallery/run/a%20b.mp4/metadata?include_workflow=false&probe=false',
+      '/api/gallery/run/a.mp4/metadata?include_workflow=false&probe=false&workspace=other',
+      '/api/gallery/run/a.mp4/metadata?workspace=other',
+    ])
+  })
+
   it('keeps the workflow-folder separator in a gallery name but escapes the segments', async () => {
     const calls = stubFetch({ ok: true, body: {} })
     await api.galleryMetadata('ltx/wf-gen.0-0.0 copy.png')
