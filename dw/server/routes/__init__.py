@@ -17,6 +17,7 @@ from . import (
     library,
     loras,
     media,
+    preferences,
     requests,
     system,
 )
@@ -24,6 +25,7 @@ from . import (
 ROUTERS = (
     jobs.router,
     system.router,
+    preferences.router,
     library.router,
     requests.router,
     loras.router,

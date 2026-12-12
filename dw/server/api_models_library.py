@@ -457,7 +457,7 @@ class OutputDeleted(ApiModel):
     )
 
 
-# ---- preferences (dw/server/routes/system.py)
+# ---- preferences (dw/server/routes/preferences.py)
 PreferenceSource = Literal["shipped", "server"]
 PreferenceTier = Literal["draft", "standard", "best"]
 
