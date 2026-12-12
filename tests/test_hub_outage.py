@@ -129,7 +129,7 @@ def test_an_indented_source_line_naming_a_hub_error_is_not_one():
         "huggingface_hub.errors.GatedRepoError: 403 Client Error",
         "huggingface_hub.errors.RepositoryNotFoundError: 404 Client Error",
         "huggingface_hub.errors.EntryNotFoundError: 404 Client Error",
-        "huggingface_hub.errors.HfHubHTTPError: 503 Server Error",
+        "huggingface_hub.errors.HfHubHTTPError: 500 Server Error",
         "torch.OutOfMemoryError: CUDA out of memory.",
     ],
 )
@@ -249,15 +249,23 @@ def _hub_answer(kind):
         "401": (HfHubHTTPError, 401),
         "gated": (GatedRepoError, 403),
         "not_found": (RepositoryNotFoundError, 404),
+        "500": (HfHubHTTPError, 500),
+        "502": (HfHubHTTPError, 502),
         "503": (HfHubHTTPError, 503),
+        "504": (HfHubHTTPError, 504),
+        "requests_503": (HfHubHTTPError, 503),
     }[kind]
     word = "Server" if status >= 500 else "Client"
-    return cls(
-        f"{status} {word} Error", response=hub_httpx.Response(status, request=request)
-    )
+    text = f"{status} {word} Error"
+    if kind in ("502", "503", "504"):
+        # huggingface_hub 2.x's own wording (httpx's raise_for_status)
+        text = f"Server error '{status} Unavailable' for url '{request.url}'"
+    return cls(text, response=hub_httpx.Response(status, request=request))
 
 
-_ANSWERS = ["401", "gated", "not_found", "503"]
+_ANSWERS = ["401", "gated", "not_found", "500"]
+# The Hub's gateway answering for a Hub that is down: an outage (#1899)
+_GATEWAYS = ["502", "503", "504", "requests_503"]
 
 
 def _as_huggingface_hub_raises(error):
@@ -296,9 +304,27 @@ def test_every_way_the_hub_is_unreachable_reads_so_on_the_modular_path(kind):
     assert hub_outage.is_connection_message(_as_diffusers_logs(_outage(kind)))
 
 
+@pytest.mark.parametrize("kind", _GATEWAYS)
+def test_a_gateway_answer_is_an_outage_on_either_path(model, kind):
+    error = _hub_answer(kind)
+    assert hub_outage.is_connection_message(_as_diffusers_logs(error))
+    model.online_error = _as_huggingface_hub_raises(error)
+    hub_outage.from_pretrained_or_cached("vae", model, "org/repo", {})
+    assert [call.get("local_files_only") for call in model.calls] == [None, True]
+
+
+def test_an_oom_naming_a_gateway_answer_is_no_outage_on_either_path(model):
+    class OutOfMemoryError(RuntimeError):
+        """Named as torch's is: the name is what the check reads."""
+
+    oom = _chained(OutOfMemoryError("CUDA out of memory"), _hub_answer("503"))
+    assert not hub_outage.is_connection_error(oom)
+    assert not hub_outage.is_connection_message(_as_diffusers_logs(oom))
+
+
 @pytest.mark.parametrize("kind", _ANSWERS)
 def test_a_hub_answer_is_no_outage_on_either_path(model, kind):
-    # A 5xx too: whether that is an outage is a ruling not made (#1899)
+    # A 500 too: the Hub answered, and the fault can be the request's
     error = _hub_answer(kind)
     assert not hub_outage.is_connection_message(_as_diffusers_logs(error))
     model.online_error = _chained(OSError("could not load"), error)

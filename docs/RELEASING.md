@@ -148,8 +148,9 @@ that made it (#1880).
   download counts files the cache already held, the Hub's shared blob store
   included, and fails naming any file not cached at its commit (#1837).
 - A model fully in the Hugging Face cache loads while the Hub is unreachable.
-  A component load that fails to reach the Hub (not a 4xx/5xx it answered,
-  not an out-of-memory) is retried once from the local cache, for the
+  A component load that fails to reach the Hub, or gets a 502, 503 or 504
+  from the gateway in front of it (not a 4xx or 500 it answered, not an
+  out-of-memory) is retried once from the local cache, for the
   revision asked for, and the job warns `hub_unreachable_cached` with the
   cached commit it loaded. A sharded checkpoint used to fail outright, since
   diffusers asks the Hub for it unguarded. A model not fully cached fails
@@ -219,7 +220,7 @@ that made it (#1880).
   before restarting a service whose job state it cannot read.
 - Left as found: a pre-0.24 `dialogue` take resumed with defaults mixes
   unanchored and anchored segments with no warning (use
-  `shot: dialogue_unanchored`); a Hub 5xx is not treated as an outage.
+  `shot: dialogue_unanchored`).
 
 **Dependencies and deploy**
 

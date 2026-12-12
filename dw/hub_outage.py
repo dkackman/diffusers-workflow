@@ -4,8 +4,9 @@ With the Hub unreachable, huggingface_hub's own per-file downloads fall back
 to the local cache, but diffusers' sharded-checkpoint path calls
 `model_info()` unguarded unless `local_files_only` is set, so a component
 whose every file is on disk still fails to load. A load that failed with a
-*connection-class* error - the Hub could not be reached at all, not a 4xx or
-5xx it answered with, and not an out-of-memory - is retried once with
+*connection-class* error - the Hub could not be reached at all, or its
+gateway answered 502, 503 or 504 for it; not a 4xx or 500 the Hub answered
+with, and not an out-of-memory - is retried once with
 `local_files_only=True`. That reads only what is on disk for the revision the
 workflow asked for (an unpinned `main` is the cached `main`).
 
@@ -54,6 +55,11 @@ _CONNECTION_TEXT = re.compile(
     r"|Name or service not known|Temporary failure in name resolution"
     r"|nodename nor servname"
 )
+# The gateway in front of the Hub answering that the Hub is down: an outage
+# like an unreached one (#1899). A 500 is not here - the Hub itself answered,
+# and the fault can be the request's. The wordings are requests' and httpx's
+GATEWAY_STATUSES = frozenset({502, 503, 504})
+_GATEWAY_TEXT = re.compile(r"\b50[234] Server Error|Server error '50[234] ")
 # The Hub answered (a 4xx/5xx), or the load ran out of memory: never an
 # outage. `LocalEntryNotFoundError` - huggingface_hub's "not on the Hub and
 # not in the cache" during an outage - is not an `EntryNotFoundError` here
@@ -86,27 +92,34 @@ def _connection_types():
     return tuple(types)
 
 
-def _answered_or_oom(error):
+def _status(error):
     from huggingface_hub.errors import HfHubHTTPError
 
-    status = getattr(getattr(error, "response", None), "status_code", None)
-    if isinstance(error, HfHubHTTPError) and status is not None:
+    if not isinstance(error, HfHubHTTPError):
+        return None
+    return getattr(getattr(error, "response", None), "status_code", None)
+
+
+def _answered_or_oom(error):
+    if _status(error) is not None:
         return True
     return _NOT_UNREACHABLE_TEXT.search(type(error).__name__) is not None
 
 
 def is_connection_error(error):
     """Whether an exception, or anything in its cause/context chain, says
-    the Hub could not be reached - and nothing in it says the Hub answered
-    or memory ran out."""
+    the Hub could not be reached or its gateway answered for it (502, 503,
+    504) - and nothing in it says the Hub answered or memory ran out."""
     connection = _connection_types()
     seen = set()
     found = False
     while error is not None and id(error) not in seen:
         seen.add(id(error))
-        if _answered_or_oom(error):
+        if _status(error) in GATEWAY_STATUSES:
+            found = True
+        elif _answered_or_oom(error):
             return False
-        if isinstance(error, connection):
+        elif isinstance(error, connection):
             found = True
         error = error.__cause__ or error.__context__
     return found
@@ -129,14 +142,19 @@ def _exception_lines(message):
 def connection_error_line(message):
     """The exception line in diffusers' whole logged failure - its traceback,
     chained causes included, never the shortened text a user is shown - that
-    says the Hub could not be reached; None when it doesn't, or when a line
-    says the Hub answered or memory ran out. diffusers wraps the error
+    says the Hub could not be reached (a gateway's 502, 503 or 504 included);
+    None when it doesn't, or when another line says the Hub answered or
+    memory ran out. diffusers wraps the error
     (`Unable to load <name> using load method: ...`), so only the text is
     left to read."""
     lines = _exception_lines(message)
-    if any(_NOT_UNREACHABLE_TEXT.search(line) for line in lines):
+    gateway = [line for line in lines if _GATEWAY_TEXT.search(line)]
+    if any(_NOT_UNREACHABLE_TEXT.search(line) for line in lines if line not in gateway):
         return None
-    return next((line for line in lines if _CONNECTION_TEXT.search(line)), None)
+    return next(
+        (line for line in lines if _CONNECTION_TEXT.search(line) or line in gateway),
+        None,
+    )
 
 
 def is_connection_message(message):
