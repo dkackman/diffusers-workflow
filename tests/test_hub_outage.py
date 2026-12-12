@@ -129,7 +129,7 @@ def test_an_indented_source_line_naming_a_hub_error_is_not_one():
         "huggingface_hub.errors.GatedRepoError: 403 Client Error",
         "huggingface_hub.errors.RepositoryNotFoundError: 404 Client Error",
         "huggingface_hub.errors.EntryNotFoundError: 404 Client Error",
-        "huggingface_hub.errors.HfHubHTTPError: 503 Server Error",
+        "huggingface_hub.errors.HfHubHTTPError: 500 Server Error",
         "torch.OutOfMemoryError: CUDA out of memory.",
     ],
 )
@@ -191,6 +191,157 @@ def model(monkeypatch):
     return _Model
 
 
+# huggingface_hub 2.x raises from its own transport (`huggingface_hub.utils
+# .httpx`, the `httpx2` package), whose errors are no subclass of `httpx`'s
+hub_httpx = pytest.importorskip("huggingface_hub.utils").httpx
+
+
+class _TransportCause(Exception):
+    """Stands for the httpcore error between the socket's and the client's."""
+
+
+def _outage(kind):
+    """A real chain for one way the Hub can't be reached: the client's error,
+    caused by the transport's, caused by the socket's `OSError`."""
+    request = hub_httpx.Request("HEAD", "https://huggingface.co/org/repo")
+    client, text, os_error = {
+        "connect_timeout": (hub_httpx.ConnectTimeout, "timed out", TimeoutError()),
+        "network_unreachable": (
+            hub_httpx.ConnectError,
+            "[Errno 101] Network is unreachable",
+            OSError(101, "Network is unreachable"),
+        ),
+        "connection_reset": (
+            hub_httpx.ReadError,
+            "[Errno 54] Connection reset by peer",
+            ConnectionResetError(54, "Connection reset by peer"),
+        ),
+        "read_timeout": (
+            hub_httpx.ReadTimeout,
+            "The read operation timed out",
+            TimeoutError("The read operation timed out"),
+        ),
+        "server_disconnected": (
+            hub_httpx.RemoteProtocolError,
+            "Server disconnected without sending a response.",
+            OSError("Server disconnected"),
+        ),
+    }[kind]
+    return _chained(
+        client(text, request=request), _chained(_TransportCause(text), os_error)
+    )
+
+
+_OUTAGES = [
+    "connect_timeout",
+    "network_unreachable",
+    "connection_reset",
+    "read_timeout",
+    "server_disconnected",
+]
+
+
+def _hub_answer(kind):
+    from huggingface_hub.errors import GatedRepoError, RepositoryNotFoundError
+
+    request = hub_httpx.Request("GET", "https://huggingface.co/api/models/org/repo")
+    cls, status = {
+        "401": (HfHubHTTPError, 401),
+        "gated": (GatedRepoError, 403),
+        "not_found": (RepositoryNotFoundError, 404),
+        "500": (HfHubHTTPError, 500),
+        "502": (HfHubHTTPError, 502),
+        "503": (HfHubHTTPError, 503),
+        "504": (HfHubHTTPError, 504),
+        "requests_503": (HfHubHTTPError, 503),
+    }[kind]
+    word = "Server" if status >= 500 else "Client"
+    text = f"{status} {word} Error"
+    if kind in ("502", "503", "504"):
+        # huggingface_hub 2.x's own wording (httpx's raise_for_status)
+        text = f"Server error '{status} Unavailable' for url '{request.url}'"
+    return cls(text, response=hub_httpx.Response(status, request=request))
+
+
+_ANSWERS = ["401", "gated", "not_found", "500"]
+# The Hub's gateway answering for a Hub that is down: an outage (#1899)
+_GATEWAYS = ["502", "503", "504", "requests_503"]
+
+
+def _as_huggingface_hub_raises(error):
+    # file_download._raise_on_head_call_error, then diffusers' EnvironmentError
+    return _chained(
+        OSError("org/repo does not appear to have a file named config.json"),
+        _chained(LocalEntryNotFoundError("cannot find the requested files"), error),
+    )
+
+
+def _as_diffusers_logs(error):
+    """The modular path's "Failed to create component" warning for `error`:
+    `traceback.format_exc()` of diffusers' own wrapping ValueError."""
+    import traceback
+
+    wrapped = _chained(
+        ValueError(f"Unable to load vae using load method: {error}"),
+        _as_huggingface_hub_raises(error),
+    )
+    return "Failed to create component vae:\n\nTraceback:\n" + "".join(
+        traceback.format_exception(wrapped)
+    )
+
+
+@pytest.mark.parametrize("kind", _OUTAGES)
+def test_every_way_the_hub_is_unreachable_retries_on_the_standard_path(model, kind):
+    error = _outage(kind)
+    assert hub_outage.is_connection_error(error)
+    model.online_error = _as_huggingface_hub_raises(error)
+    hub_outage.from_pretrained_or_cached("vae", model, "org/repo", {})
+    assert [call.get("local_files_only") for call in model.calls] == [None, True]
+
+
+@pytest.mark.parametrize("kind", _OUTAGES)
+def test_every_way_the_hub_is_unreachable_reads_so_on_the_modular_path(kind):
+    assert hub_outage.is_connection_message(_as_diffusers_logs(_outage(kind)))
+
+
+@pytest.mark.parametrize("kind", _GATEWAYS)
+def test_a_gateway_answer_is_an_outage_on_either_path(model, kind):
+    error = _hub_answer(kind)
+    assert hub_outage.is_connection_message(_as_diffusers_logs(error))
+    model.online_error = _as_huggingface_hub_raises(error)
+    hub_outage.from_pretrained_or_cached("vae", model, "org/repo", {})
+    assert [call.get("local_files_only") for call in model.calls] == [None, True]
+
+
+def test_an_oom_naming_a_gateway_answer_is_no_outage_on_either_path(model):
+    class OutOfMemoryError(RuntimeError):
+        """Named as torch's is: the name is what the check reads."""
+
+    oom = _chained(OutOfMemoryError("CUDA out of memory"), _hub_answer("503"))
+    assert not hub_outage.is_connection_error(oom)
+    assert not hub_outage.is_connection_message(_as_diffusers_logs(oom))
+
+
+@pytest.mark.parametrize("kind", _ANSWERS)
+def test_a_hub_answer_is_no_outage_on_either_path(model, kind):
+    # A 500 too: the Hub answered, and the fault can be the request's
+    error = _hub_answer(kind)
+    assert not hub_outage.is_connection_message(_as_diffusers_logs(error))
+    model.online_error = _chained(OSError("could not load"), error)
+    with pytest.raises(OSError):
+        hub_outage.from_pretrained_or_cached("vae", model, "org/repo", {})
+    assert len(model.calls) == 1
+
+
+def test_an_oom_naming_a_timeout_is_no_outage_on_either_path(model):
+    class OutOfMemoryError(RuntimeError):
+        """Named as torch's is: the name is what the check reads."""
+
+    error = _chained(OutOfMemoryError("CUDA out of memory"), _outage("read_timeout"))
+    assert not hub_outage.is_connection_error(error)
+    assert not hub_outage.is_connection_message(_as_diffusers_logs(error))
+
+
 def test_an_unreachable_hub_loads_from_the_cache_with_a_warning(model):
     model.online_error = _connect_error()
     loaded = []
@@ -220,9 +371,23 @@ def test_an_unreachable_hub_and_an_uncached_model_says_so(model):
         hub_outage.from_pretrained_or_cached("vae", model, "org/repo", {})
     assert str(raised.value) == (
         "the Hub was unreachable and `org/repo` at `main` is not fully in the "
-        "local cache"
+        "local cache (the cache-only retry failed with: not in the cache)"
     )
     assert raised.value.__cause__ is model.online_error
+
+
+def test_a_cache_retry_that_fails_otherwise_says_what_it_failed_with(model):
+    # Not a missing file: the message must not leave it at "not fully cached"
+    model.online_error = _connect_error()
+    model.offline_error = OSError(
+        "Error while deserializing header: MetadataIncompleteBuffer\nsecond line"
+    )
+    with pytest.raises(hub_outage.NotCachedError) as raised:
+        hub_outage.from_pretrained_or_cached("vae", model, "org/repo", {})
+    assert str(raised.value).endswith(
+        "(the cache-only retry failed with: Error while deserializing header: "
+        "MetadataIncompleteBuffer second line)"
+    )
 
 
 @pytest.mark.parametrize(
@@ -334,6 +499,10 @@ def test_a_modular_load_not_in_the_cache_names_it_and_the_network_error(no_commi
     assert "`org/repo` at `v2` is not fully in the local cache" in message
     assert "httpx.ConnectError: [Errno 61] Connection refused" in message
     assert "NoneType" not in message
+    assert (
+        "the cache-only retry failed with: huggingface_hub.errors."
+        "LocalEntryNotFoundError: not in the cache" in message
+    )
 
 
 def test_a_modular_hub_answer_is_not_retried(no_commit):

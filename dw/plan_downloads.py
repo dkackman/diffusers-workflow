@@ -34,16 +34,20 @@ from huggingface_hub.utils import (
 )
 
 from .hub_cache import (
+    _COMMIT_HASH,
+    MODEL_INDEX,
     _component_incomplete,
+    _load_bytes,
+    _spec_label,
+    diffusers_selection,
     blob_cached,
     folder_held,
     folder_selection,
-    folder_source,
     index_components,
     repo_download_incomplete,
     scan_models,
 )
-from .component_load import SPEC_FIELDS, per_component
+from .component_load import SPEC_FIELDS, folder_source, per_component
 from .quantized_cache import _cached_file, _hub_cache_dir
 from . import references
 from .realize import read_sub_workflow
@@ -67,8 +71,6 @@ CONFIGURATION_KEY = "configuration"
 REVISION_KEY = "revision"
 # The file a modular repo names its components' loading specs in
 MODULAR_INDEX = "modular_model_index.json"
-# The file a pipeline repo names its components in
-MODEL_INDEX = "model_index.json"
 
 
 class _RepoNotFound(Exception):
@@ -96,7 +98,7 @@ def downloads_required(expanded, base_dir, workflow_dir, cache_dir, lookup_sizes
     offline box is a state, not an error, so nothing here raises or logs
     above debug.
     """
-    names, variants, urls, files, partials, whole, skips, folders = _walk(
+    names, variants, urls, files, partials, whole, skips, folders, revisions = _walk(
         expanded, base_dir, workflow_dir
     )
     present = {repo.get("repo_id") for repo in scan_models(cache_dir).get("repos", [])}
@@ -123,29 +125,21 @@ def downloads_required(expanded, base_dir, workflow_dir, cache_dir, lookup_sizes
                 names.extend(repo for repo in elsewhere if repo not in names)
                 continue
         listed_whole.add(name)
-        extra = {"skip": skips[name]} if skips.get(name) else {}
-        if lookup_sizes:
-            extra["unchanged"] = _still_served(name, cache_dir)
-        if name in present and not repo_download_incomplete(
-            name, cache_dir, variant=variants.get(name), **extra
-        ):
-            continue
-        entry = {"repo": name, "gb": None, "gated": None, "access_blocked": None}
-        # What the load selects by, so a prefetch fetches the file set the
-        # size was taken over (#1781, `diffusers_selection`)
-        if variants.get(name):
-            entry["variant"] = variants[name]
-        if skips.get(name):
-            entry["skip"] = sorted(skips[name])
-        if lookup_sizes:
-            try:
-                entry["gb"], entry["gated"], entry["access_blocked"] = _model_info(
-                    name, variants.get(name), skips.get(name)
-                )
-            except _RepoNotFound:
-                entry["not_found"] = True
-        required.append(entry)
-    planned = [e for f in folders for e in _folder_plan(*f, cache_dir, lookup_sizes)]
+        entry = _whole_entry(
+            name,
+            name in present,
+            variants.get(name),
+            skips.get(name),
+            revisions.get(name),
+            cache_dir,
+            lookup_sizes,
+        )
+        if entry is not None:
+            required.append(entry)
+    seen = {}  # one hub listing per repo and revision, however many folders
+    planned = [
+        e for f in folders for e in _folder_plan(*f, cache_dir, lookup_sizes, seen)
+    ]
     required += [e for i, e in enumerate(planned) if e not in planned[:i]]
     keys = {(e["repo"], e.get("filename"), e.get("revision")) for e in planned}
     for repo, filename, revision in files:
@@ -154,21 +148,9 @@ def downloads_required(expanded, base_dir, workflow_dir, cache_dir, lookup_sizes
         key = (repo, filename, revision)
         if repo in listed_whole or key in keys or not _is_repo_id(repo):
             continue
-        if _cached_file(repo, filename, revision or "main", cache_dir) is not None:
-            continue
-        if revision is None and _blob_cached(repo, filename, cache_dir, lookup_sizes):
-            continue
-        entry = {
-            "repo": repo,
-            "filename": filename,
-            "revision": revision,
-            "gb": None,
-            "gated": None,
-            "access_blocked": None,
-        }
-        if lookup_sizes:
-            entry["gb"], entry["access_blocked"] = _file_info(repo, filename, revision)
-        required.append(entry)
+        entry = _file_entry(repo, filename, revision, cache_dir, lookup_sizes)
+        if entry is not None:
+            required.append(entry)
     for url in urls:
         required.append(
             {
@@ -180,6 +162,58 @@ def downloads_required(expanded, base_dir, workflow_dir, cache_dir, lookup_sizes
             }
         )
     return required
+
+
+def _whole_entry(name, present, variant, skip, revision, cache_dir, lookup_sizes):
+    """The entry for a repo the run loads whole, or None when the cache holds
+    it complete (`repo_download_incomplete`). A step's pinned `revision` is
+    the one checked, sized and named on the entry, which a prefetch then
+    downloads (#1899); none is `main`."""
+    extra = {"skip": skip} if skip else {}
+    if revision:
+        extra["revision"] = revision
+    elif lookup_sizes:
+        extra["unchanged"] = _still_served(name, cache_dir)
+    if present and not repo_download_incomplete(
+        name, cache_dir, variant=variant, **extra
+    ):
+        return None
+    entry = {"repo": name, "gb": None, "gated": None, "access_blocked": None}
+    if revision:
+        entry["revision"] = revision
+    # What the load selects by, so a prefetch fetches the file set the
+    # size was taken over (#1781, `diffusers_selection`)
+    if variant:
+        entry["variant"] = variant
+    if skip:
+        entry["skip"] = sorted(skip)
+    if lookup_sizes:
+        try:
+            entry["gb"], entry["gated"], entry["access_blocked"] = _model_info(
+                name, variant, skip, revision
+            )
+        except _RepoNotFound:
+            entry["not_found"] = True
+    return entry
+
+
+def _file_entry(repo, filename, revision, cache_dir, lookup_sizes):
+    """The entry for one file of a repo, or None when the cache holds it."""
+    if _cached_file(repo, filename, revision or "main", cache_dir) is not None:
+        return None
+    if revision is None and _blob_cached(repo, filename, cache_dir, lookup_sizes):
+        return None
+    entry = {
+        "repo": repo,
+        "filename": filename,
+        "revision": revision,
+        "gb": None,
+        "gated": None,
+        "access_blocked": None,
+    }
+    if lookup_sizes:
+        entry["gb"], entry["access_blocked"] = _file_info(repo, filename, revision)
+    return entry
 
 
 def _still_served(repo, cache_dir):
@@ -223,9 +257,7 @@ def repos_named(expanded, base_dir, workflow_dir):
     like a hub id - a local path, a URL, a reference left unresolved - is
     dropped by shape, as the plan drops it. What dw/model_use.py stamps when
     the run starts (#1445)."""
-    names, _variants, _urls, files, _partials, _whole, _skips, folders = _walk(
-        expanded, base_dir, workflow_dir
-    )
+    names, _, _, files, _, _, _, folders, _ = _walk(expanded, base_dir, workflow_dir)
     named = []
     for name in [
         *names,
@@ -239,8 +271,8 @@ def repos_named(expanded, base_dir, workflow_dir):
 
 def _walk(expanded, base_dir, workflow_dir):
     """The sources the expanded definition and each composed child name, as
-    `(names, variants, urls, files, partials, whole, skips, folders)`. A repo
-    in `names` is whole, whatever its folders."""
+    `(names, variants, urls, files, partials, whole, skips, folders,
+    revisions)`. A repo in `names` is whole, whatever its folders."""
     names = []
     variants = {}
     urls = []
@@ -249,9 +281,9 @@ def _walk(expanded, base_dir, workflow_dir):
     whole = set()
     skips = {}
     folders = []
-    _collect_sources(
-        expanded, names, variants, urls, files, partials, whole, skips, folders
-    )
+    revisions = {}
+    found = (names, variants, urls, files, partials, whole, skips, folders, revisions)
+    _collect_sources(expanded, *found)
     _collect_task_weights(expanded, names, files, urls, whole)
     for path, _arguments in _sub_workflow_paths(expanded):
         raw = read_sub_workflow(path, base_dir, workflow_dir)
@@ -261,13 +293,11 @@ def _walk(expanded, base_dir, workflow_dir):
             child = json.loads(raw)
         except ValueError:
             continue
-        _collect_sources(
-            child, names, variants, urls, files, partials, whole, skips, folders
-        )
+        _collect_sources(child, *found)
         _collect_task_weights(child, names, files, urls, whole)
     whole.update(folder[0] for folder in folders if folder[0] in names)
     folders = [folder for folder in folders if folder[0] not in names]
-    return names, variants, urls, files, partials, whole, skips, folders
+    return names, variants, urls, files, partials, whole, skips, folders, revisions
 
 
 def _collect_sources(
@@ -280,11 +310,12 @@ def _collect_sources(
     whole=None,
     skips=None,
     folders=None,
+    revisions=None,
 ):
     """Every from_pretrained source in a tree, first-seen order, deduplicated.
     `variants` collects each name's requested `variant` (first-seen), used to
     tell a repo that is merely missing its fp16 files from one that is fully
-    cached without them.
+    cached without them; `revisions` its pinned `revision`, first-seen too.
 
     A `loras` entry counts too. It carries its repo under `model_name`
     directly rather than inside a `from_pretrained_arguments` block, so the
@@ -308,6 +339,7 @@ def _collect_sources(
     (`_component_plan`); a base any other source names with no override goes
     in `whole`, and is listed whole as before.
     """
+    found = (names, variants, urls, files, partials, whole, skips, folders, revisions)
     if isinstance(tree, dict):
         for lora in tree.get(LORAS_KEY) or []:
             _collect_lora_source(lora, names, files, whole)
@@ -321,6 +353,9 @@ def _collect_sources(
                     variant = source.get(VARIANT_KEY)
                     if isinstance(variant, str):
                         variants[name] = variant
+                    revision = source.get(REVISION_KEY)
+                    if revisions is not None and isinstance(revision, str) and revision:
+                        revisions[name] = revision
                 if skips is not None:
                     # A component passed as null (`"safety_checker": null`) is
                     # not loaded, so its folder is not fetched (#1580) - unless
@@ -352,14 +387,10 @@ def _collect_sources(
             tree.get(LOAD_COMPONENTS_KEY), names, whole, folders
         )
         for value in tree.values():
-            _collect_sources(
-                value, names, variants, urls, files, partials, whole, skips, folders
-            )
+            _collect_sources(value, *found)
     elif isinstance(tree, list):
         for value in tree:
-            _collect_sources(
-                value, names, variants, urls, files, partials, whole, skips, folders
-            )
+            _collect_sources(value, *found)
 
 
 def _moves_to_a_repo(value):
@@ -417,12 +448,13 @@ def _collect_component_overrides(arguments, names, whole=None, folders=None):
     """The repos a modular step's `load_components.pretrained_model_name_or_path`
     names: a string for every component, or a dict keyed by component name
     with an optional `default`. Diffusers merges it over each component's
-    spec, so the repo is pulled mid-run (#981). An override repo is listed
-    whole; the base repo it stands in for is planned by component when the
-    walk knows it (`_collect_sources`, `_component_plan`).
+    spec, so the repo is pulled mid-run (#981). A string or `default` repo is
+    listed whole; the base repo it stands in for is planned by component when
+    the walk knows it (`_collect_sources`, `_component_plan`).
 
-    A named component with its own `subfolder` loads that folder alone, so it
-    goes to `folders` instead, as `folder_source` keys it (#1835)."""
+    A named component loads one folder of its repo - its own `subfolder`, or
+    the one named as it - so it goes to `folders` instead, as `folder_source`
+    keys it (#1835, #1899)."""
     if not isinstance(arguments, dict):
         return
     value = arguments.get(OVERRIDE_KEY)
@@ -444,10 +476,11 @@ def _collect_component_overrides(arguments, names, whole=None, folders=None):
 
 
 def _folder_plan(
-    repo, subfolder, revision, variant, component, cache_dir, lookup_sizes
+    repo, subfolder, revision, variant, component, cache_dir, lookup_sizes, seen
 ):
     """One file entry per file of a component folder the cache lacks (none
-    when `folder_held`); without the hub's file list, one unsized repo entry."""
+    when `folder_held`); without the hub's file list, one unsized repo entry.
+    `seen` keeps each `(repo, revision)` listing for the next folder."""
 
     def cached(filename):
         return _cached_file(repo, filename, revision or "main", cache_dir)
@@ -460,9 +493,14 @@ def _folder_plan(
     if not lookup_sizes:
         return [unlisted]
     try:
-        info = model_info(
-            repo, revision=revision, files_metadata=True, timeout=SIZE_LOOKUP_TIMEOUT
-        )
+        if (repo, revision) not in seen:
+            seen[repo, revision] = model_info(
+                repo,
+                revision=revision,
+                files_metadata=True,
+                timeout=SIZE_LOOKUP_TIMEOUT,
+            )
+        info = seen[repo, revision]
     except GatedRepoError as e:
         logger.debug(f"Gate not accepted for {repo}: {e}")
         return [{**unlisted, "gated": True, "access_blocked": True}]
@@ -628,8 +666,6 @@ def _blob_cached(repo, filename, cache_dir, check_hub):
     (an LFS etag is its blob's sha256); offline, or when the hub does not
     answer, the cached copy stands, as it will for the run."""
     from huggingface_hub.file_download import repo_folder_name
-
-    from .quantized_cache import _hub_cache_dir
 
     try:
         snapshots = (
@@ -878,7 +914,7 @@ def _pipeline_components(repo, revision=None):
         return None
 
 
-def _model_info(name, variant=None, skip=None):
+def _model_info(name, variant=None, skip=None, revision=None):
     """A repo's size in GiB (what `from_pretrained` fetches, `_load_bytes`), gate status, and whether this box's token is
     blocked from it - a `(gb, gated, access_blocked)` triple.
 
@@ -896,7 +932,8 @@ def _model_info(name, variant=None, skip=None):
     not accepted" actually appears.
     """
     try:
-        info = model_info(name, files_metadata=True, timeout=SIZE_LOOKUP_TIMEOUT)
+        pin = {"revision": revision} if revision else {}
+        info = model_info(name, files_metadata=True, timeout=SIZE_LOOKUP_TIMEOUT, **pin)
     except GatedRepoError as e:
         logger.debug(f"Gate not accepted for {name}: {e}")
         return None, True, True
@@ -909,7 +946,7 @@ def _model_info(name, variant=None, skip=None):
     except Exception as e:
         logger.debug(f"No size for {name}: {e}")
         return None, None, None
-    gb = _repo_gb(name, info.siblings or [], variant, skip)
+    gb = _repo_gb(name, info.siblings or [], variant, skip, revision)
     gated = getattr(info, "gated", False) or False
     access_blocked = False
     if gated:
@@ -917,14 +954,14 @@ def _model_info(name, variant=None, skip=None):
     return gb, gated, access_blocked
 
 
-def _repo_gb(name, siblings, variant=None, skip=None):
+def _repo_gb(name, siblings, variant=None, skip=None, revision=None):
     """`_load_bytes` in GiB, or None when the size can't be worked out: no
     file sizes, a `model_index.json` that can't be read, or no file set
     diffusers would accept (a variant the repo does not have). Never 0.0,
     which would read as nothing to fetch (#1745)."""
     components = None
     if any(getattr(s, "rfilename", None) == MODEL_INDEX for s in siblings):
-        components = _pipeline_components(name)
+        components = _pipeline_components(name, revision)
         if components is None:
             return None
     try:
@@ -937,94 +974,42 @@ def _repo_gb(name, siblings, variant=None, skip=None):
     return round(total / GIB, 1) or max(round(total / GIB, 2), 0.01)
 
 
-def diffusers_selection(siblings, variant=None, skip=None, components=None):
-    """The file names a diffusers `from_pretrained` of a repo fetches, from
-    its file list (only files with a known size are considered). A repo
-    with a `model_index.json` gives the file set diffusers itself selects (`variant_compatible_siblings` under `_get_ignore_patterns`,
-    the calls `DiffusionPipeline.download` makes): one weight format per
-    component, the requested `variant` with a plain-file fallback, root
-    checkpoints left out, a component named in `skip` (passed as null) left
-    out. `components` is what the index declares: only those folders are held
-    to the one-format rule, as in `download`, so a folder the index does not
-    name (an ONNX or OpenVINO export) cannot push the selection to pickled
-    weights (#1745); None takes every folder. A repo without a
-    `model_index.json` (a modular or single-checkpoint
-    repo) is taken whole, an upper bound (#1580). Diffusers is imported
-    here, not at module load, to keep it off the validate import path."""
-    sizes = _sized(siblings)
-    if "model_index.json" not in sizes:
-        return sorted(sizes)
-    from diffusers.pipelines.pipeline_loading_utils import (
-        _get_ignore_patterns,
-        filter_model_files,
-        variant_compatible_siblings,
-    )
+def _select_files(spec):
+    """What a prefetch spec fetches: `(names, sizes, commit, ref)` from the
+    repo's file list at the spec's revision (`DownloadManager`'s `select_fn`,
+    passed in by `dw/server/app.py`). A `file` is that one file; a
+    `components` spec every file under those subfolders, with the root's
+    `.json`/`.txt` files (the indexes a load reads first, #1899); a `repo`
+    the file set a diffusers load selects (`diffusers_selection`, the
+    function the plan sizes it by), with the plan's variant and skips. `ref`
+    is the branch to point at `commit` once the files are in: none for a
+    pinned commit, which a load reads by hash (#1781). Raises ValueError
+    when the spec selects nothing."""
+    from huggingface_hub import HfApi
 
-    skip = set(skip or ())
-    filenames = set(sizes)
-    folders = {f.split("/")[0] for f in filenames if "/" in f}
-    if components is not None:
-        folders &= set(components)
-    model_folders = {
-        f.rpartition("/")[0] for f in filter_model_files(filenames)
-    } & folders
-    try:
-        ignore = _get_ignore_patterns(
-            list(skip),
-            model_folders,
-            filenames,
-            True,
-            False,
-            False,
-            False,
-            False,
-            variant,
+    repo_id = spec["repo_id"]
+    revision = spec.get("revision") or "main"
+    info = HfApi().repo_info(repo_id, revision=revision, files_metadata=True)
+    siblings = info.siblings or []
+    sizes = {s.rfilename: getattr(s, "size", None) or 0 for s in siblings}
+    if spec["kind"] == "file":
+        names = [spec["filename"]] if spec["filename"] in sizes else []
+    elif spec["kind"] == "components":
+        prefixes = tuple(f"{c}/" for c in spec["components"])
+        names = sorted(n for n in sizes if n.startswith(prefixes))
+        root = [n for n in sizes if "/" not in n and n.endswith((".json", ".txt"))]
+        names = sorted(names + root) if names else []
+    else:
+        components = (
+            _pipeline_components(repo_id, info.sha) if MODEL_INDEX in sizes else None
         )
-    except EnvironmentError:
-        # No complete safetensors set: diffusers falls back to pickled weights
-        ignore = _get_ignore_patterns(
-            list(skip),
-            model_folders,
-            filenames,
-            False,
-            True,
-            False,
-            False,
-            False,
-            variant,
+        names = diffusers_selection(
+            siblings, spec.get("variant"), spec.get("skip"), components
         )
-    chosen, _ = variant_compatible_siblings(
-        filenames, variant=variant, ignore_patterns=ignore
-    )
-    selected = set(chosen) | {"model_index.json"}
-    selected |= {f for f in filenames if f.split("/")[0] in folders - model_folders}
-    selected |= {f"{k}/config.json" for k in model_folders}
-    return sorted(
-        f for f in selected & filenames if f.split("/")[0] not in skip or "/" not in f
-    )
-
-
-def _sized(siblings):
-    """{rfilename: size} of the siblings whose size is known."""
-    return {
-        getattr(s, "rfilename", None) or "": s.size
-        for s in siblings
-        if getattr(s, "size", None)
-    }
-
-
-def _load_bytes(siblings, variant=None, skip=None, components=None):
-    """Bytes a diffusers `from_pretrained` of a repo fetches: the sizes of
-    `diffusers_selection`'s files, so the plan's size and a prefetch's file
-    set (dw/hub_cache.py) come from one function (#1781)."""
-    sizes = _sized(siblings)
-    if "model_index.json" not in sizes:
-        # Taken whole: sum every sized sibling, not the name-keyed map, so
-        # siblings without a name still count (the selection's upper bound).
-        return sum(s.size for s in siblings if getattr(s, "size", None))
-    return sum(
-        sizes[f] for f in diffusers_selection(siblings, variant, skip, components)
-    )
+    if not names:
+        raise ValueError(f"{_spec_label(spec)} selects no file at {revision}")
+    ref = None if _COMMIT_HASH.match(revision) else revision
+    return names, [sizes[n] for n in names], info.sha, ref
 
 
 def _file_info(repo, filename, revision):

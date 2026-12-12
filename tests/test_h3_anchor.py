@@ -266,6 +266,33 @@ class TestChainAnchor:
         chain = {"anchor": "segment_1", "continuity": continuity}
         assert chain_anchor_problem(chain) is None
 
+    def test_none_with_both_survivors_names_both_in_one_message(self):
+        """#1899: one refusal names every key that survives `anchor: none`,
+        and says what to do with them - not one key per round trip."""
+        problem = chain_anchor_problem(
+            {"anchor": "none", "anchor_strength": 0.7, "anchor_mode": "contrast"}
+        )
+        assert problem.startswith(
+            "anchor_strength and anchor_mode need anchor 'segment_1'"
+        )
+        assert "set anchor_strength and anchor_mode to null" in problem
+        # the engine names no template and no template's number
+        assert "0.7" not in problem and "narrated" not in problem
+
+    @pytest.mark.parametrize(
+        "survivor, value", [("anchor_strength", 0.25), ("anchor_mode", "contrast")]
+    )
+    def test_none_with_one_survivor_names_it_and_the_fix(self, survivor, value):
+        problem = chain_anchor_problem({"anchor": "none", survivor: value})
+        assert problem.startswith(f"{survivor} needs anchor 'segment_1'")
+        assert f"set {survivor} to null" in problem
+        other = ({"anchor_strength", "anchor_mode"} - {survivor}).pop()
+        assert other not in problem
+
+    def test_none_with_both_null_is_clean(self):
+        chain = {"anchor": "none", "anchor_strength": None, "anchor_mode": None}
+        assert chain_anchor_problem(chain) is None
+
     def test_latent_anchor_conflicts_with_tiles(self):
         assert LATENT_ANCHOR_INPUT in TILE_CONFLICTS
 

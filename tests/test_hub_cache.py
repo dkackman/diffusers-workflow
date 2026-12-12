@@ -819,7 +819,34 @@ class TestDownloadManagerSpecs:
         for download_id in ids:
             self.wait_done(manager, download_id)
 
-    def test_a_legacy_snapshot_and_a_diffusers_selection_collide(self):
+    def test_another_variant_or_skip_of_one_repo_is_its_own_download(self):
+        # #1899: a prefetch needing fp16 was answered with the plain pull in
+        # flight, and its files were never fetched
+        from dw.hub_cache import DownloadInFlight
+
+        manager, gate, fetched = _blocking_manager()
+        plain = {"repo_id": "acme/x", "selection": "diffusers"}
+        try:
+            ids = [
+                manager.start(plain)["id"],
+                manager.start({**plain, "variant": "fp16"})["id"],
+                manager.start({**plain, "skip": ["safety_checker"]})["id"],
+            ]
+            assert len(set(ids)) == 3
+            with pytest.raises(DownloadInFlight) as raised:
+                manager.start({**plain, "variant": "fp16"})
+            assert raised.value.download["id"] == ids[1]
+            # A snapshot is every file: the selection in flight is not it
+            ids.append(manager.start("acme/x")["id"])
+            assert len(set(ids)) == 4
+        finally:
+            gate.set()
+        for download_id in ids:
+            self.wait_done(manager, download_id)
+
+    @pytest.mark.parametrize("selected", [{}, {"variant": "fp16"}, {"skip": ["vae"]}])
+    def test_a_legacy_snapshot_and_a_diffusers_selection_collide(self, selected):
+        # The snapshot is every file, so it covers any selection of the repo
         import threading
 
         from dw.hub_cache import DownloadInFlight, DownloadManager
@@ -834,7 +861,9 @@ class TestDownloadManagerSpecs:
         try:
             first = manager.start("acme/x")
             with pytest.raises(DownloadInFlight) as raised:
-                manager.start({"repo_id": "acme/x", "selection": "diffusers"})
+                manager.start(
+                    {"repo_id": "acme/x", "selection": "diffusers", **selected}
+                )
             assert raised.value.download["id"] == first["id"]
         finally:
             gate.set()
@@ -925,7 +954,8 @@ class TestSelectFiles:
     ]
 
     def test_a_pinned_commit_has_no_ref(self, monkeypatch):
-        from dw.hub_cache import _select_files, download_spec
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
 
         calls = _patch_hub(monkeypatch, self.SIBLINGS)
         spec = download_spec(
@@ -937,7 +967,8 @@ class TestSelectFiles:
 
     @pytest.mark.parametrize("branch", ["main", "dev"])
     def test_a_branch_is_the_ref(self, monkeypatch, branch):
-        from dw.hub_cache import _select_files, download_spec
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
 
         _patch_hub(monkeypatch, self.SIBLINGS)
         spec = download_spec(
@@ -948,7 +979,8 @@ class TestSelectFiles:
         assert commit == SPEC_SHA
 
     def test_no_revision_is_main(self, monkeypatch):
-        from dw.hub_cache import _select_files, download_spec
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
 
         calls = _patch_hub(monkeypatch, self.SIBLINGS)
         _, _, _, ref = _select_files(
@@ -958,7 +990,8 @@ class TestSelectFiles:
         assert calls[0][1] == "main"
 
     def test_components_select_only_those_folders(self, monkeypatch):
-        from dw.hub_cache import _select_files, download_spec
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
 
         _patch_hub(monkeypatch, self.SIBLINGS)
         spec = download_spec({"repo_id": "acme/x", "components": ["unet", "vae"]})
@@ -966,22 +999,56 @@ class TestSelectFiles:
         assert names == ["unet/a.safetensors", "unet/config.json", "vae/b.safetensors"]
         assert sizes == [10, 1, 20]
 
+    def test_components_bring_the_root_index_and_small_text_files(self, monkeypatch):
+        # #1899: without modular_model_index.json the first run asks the Hub
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
+
+        root = [
+            _Sibling("modular_model_index.json", 3),
+            _Sibling("model_index.json", 4),
+            _Sibling("notes.txt", 5),
+            _Sibling("root_checkpoint.safetensors", 900),
+            _Sibling("other/config.json", 7),
+        ]
+        _patch_hub(monkeypatch, [*self.SIBLINGS, *root])
+        spec = download_spec({"repo_id": "acme/x", "components": ["vae"]})
+        names, sizes, _, _ = _select_files(spec)
+        assert names == [
+            "model_index.json",
+            "modular_model_index.json",
+            "notes.txt",
+            "vae/b.safetensors",
+        ]
+        assert sizes == [4, 3, 5, 20]
+
+    def test_root_files_alone_are_no_component(self, monkeypatch):
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
+
+        _patch_hub(monkeypatch, [_Sibling("modular_model_index.json", 3)])
+        with pytest.raises(ValueError, match="selects no file"):
+            _select_files(download_spec({"repo_id": "acme/x", "components": ["nope"]}))
+
     def test_a_missing_file_is_refused(self, monkeypatch):
-        from dw.hub_cache import _select_files, download_spec
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
 
         _patch_hub(monkeypatch, self.SIBLINGS)
         with pytest.raises(ValueError, match="selects no file"):
             _select_files(download_spec({"repo_id": "acme/x", "filename": "nope.bin"}))
 
     def test_components_matching_nothing_are_refused(self, monkeypatch):
-        from dw.hub_cache import _select_files, download_spec
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
 
         _patch_hub(monkeypatch, self.SIBLINGS)
         with pytest.raises(ValueError, match="selects no file"):
             _select_files(download_spec({"repo_id": "acme/x", "components": ["nope"]}))
 
     def test_a_repo_without_a_model_index_is_every_sized_file(self, monkeypatch):
-        from dw.hub_cache import _select_files, download_spec
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
 
         siblings = [*self.SIBLINGS, _Sibling("empty", None)]
         _patch_hub(monkeypatch, siblings)

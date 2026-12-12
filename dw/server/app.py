@@ -17,6 +17,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.routing import Route
 
 from ..hub_cache import DownloadManager
+from ..plan_downloads import _select_files
 from ..workspace import (
     LORAS_SUBDIR,
     ConfiguredWorkspace,
@@ -171,7 +172,7 @@ def _store_serving(
     state.wildcard_bind = wildcard_bind
     state.allowed_hosts = allowed_hosts
     state.examples_dirs = examples_dirs
-    state.downloads = download_manager or DownloadManager()
+    state.downloads = download_manager or DownloadManager(select_fn=_select_files)
     state.updater = diffusers_updater or DiffusersUpdater()
     # One index per distinct listing (deps.ceiling_index)
     state.ceiling_indexes = {}

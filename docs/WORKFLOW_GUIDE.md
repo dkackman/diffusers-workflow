@@ -93,6 +93,12 @@ as `run_workflow`'s `arguments`:
 python -m dw.run my_workflow.json prompt="a cat" steps=50
 ```
 
+The command line sends every value as a string, which the server converts to the
+type of the variable's default. The one exception is `name=null`: exactly that word
+is sent as JSON `null` and clears the variable (`stop_after=null`,
+`lora_model_name=null`), so the four-letter string itself cannot be sent from the
+command line; pass it as `run_workflow`'s `arguments` or over the API.
+
 A variable name matches `^[a-zA-Z_][a-zA-Z0-9_-]*$`: a letter or underscore, then
 letters, digits, underscores or hyphens.
 
@@ -2303,6 +2309,14 @@ than no anchor. It needs `anchor: "segment_1"` (a step: a
 `latent_anchor`) and is refused without one; any other value is refused, naming `full` and
 `contrast`.
 
+To run or resume that take without the anchor, pass `shot: dialogue_unanchored`: the same
+guide chain with `anchor: "none"`, and one plain value, so `python -m dw.run` can send it
+(`shot=dialogue_unanchored`). The same in JSON is three keys together, `"anchor": "none"`,
+`"anchor_strength": null` and `"anchor_mode": null`. `"none"` alone is refused, naming the
+keys the preset left set. The two nulls without `"none"` are not an off-switch: the
+preset's `anchor: "segment_1"` stays, and with no mode and no strength it is the full match
+at strength 1.
+
 | Rule | Value |
 |---|---|
 | `anchor` | `none` (default) or `segment_1`; anything else is refused, naming the values |
@@ -3162,7 +3176,8 @@ this server's observed cost, as a resume's is. The estimate quotes a probe for t
 segments it renders: k of N of the take's figure (segments k0+1..k of N for a probe
 that resumes k0 kept ones), and for a `match_audio` chain, whose N comes from the track,
 k - k0 times the per-segment figure; `stop_after` may be a digit string
-(`python -m dw.run ... stop_after=12`).
+(`python -m dw.run ... stop_after=12`), and `stop_after=null` there clears it for the
+resume.
 
 The chain runs inside one iteration of the step, so it composes with
 `previous_result` fan-out (three keyframes in, three chained videos out), and a
@@ -3315,9 +3330,10 @@ speech. Keep `num_frames` on H3's 3-frame audio grid (141, 192, 243, 294, 345)
 or validation warns that the held slices drift. Listen to the retimed track
 before spending GPU time on picture.
 
-**Probe, then continue.** Validate with `stop_after` set to the number of
-segments the chosen `shot` holds (4 for `dialogue`, up to 12 for `standing`);
-the estimate prices only those. Run the probe and judge it. If it holds, run
+**Probe, then continue.** Validate with `stop_after` set to 4 segments or fewer
+(about 30 s), whatever the `shot`; the estimate prices only those. Every `shot`
+holds 30 s or less between resets (a cut or a turn-away), so a passage longer than
+that is passages joined as cuts, or a walk, never one longer take. Run the probe and judge it. If it holds, run
 again with `resume_from` set to the `output:` reference of the probe's last kept
 segment and `stop_after` set to `null`, which renders only the segments after
 it. A bad segment is re-rendered in place with `templates/minimax/repair-segment`.
@@ -3326,15 +3342,27 @@ it. A bad segment is re-rendered in place with `templates/minimax/repair-segment
 face has drifted from segment 1's. It is recorded and never failed, because the
 template's `check` leaves its ceiling `null`. Read it per segment next to a late
 frame (`get_output_frames`). A step up is the face changing, and the first one an
-eye called was 0.146 at 36 s on `dialogue`.
+eye called was 0.146 at 36 s on the unanchored `dialogue` chain.
 
 **What was measured** (12 segments, about 86 s, tier `best`; about 18-19 min per segment on dialogue and walk_keyframed; standing took 282 min for 12 segments (about 23.5, with two re-rolls), on an RTX 3090). The narration is held unbroken under every `shot`.
 
-- `shot: dialogue` (the default): the face is etched by about 30 s and
-  `face_drop` steps up at segment 6 (36 s). Good for a take of about 30 s.
+- `shot: dialogue` (the default): guide continuity with the contrast anchor,
+  `anchor: segment_1`, `anchor_mode: contrast`, `anchor_strength` 0.7 (#1886), which
+  holds each later segment to segment 1's latent statistics so the face does not
+  sharpen as the chain runs. It holds 30 s or less between resets: past that a
+  grid-like distortion builds on the face, by 43 s even under the anchor. Colour
+  drains a little more than with no anchor.
+- `shot: dialogue_unanchored`: the same guide chain with no anchor. It is how to run
+  the take unanchored, and how to resume a take started before `dialogue` anchored
+  (#1886), whose later segments would otherwise render on an anchored chain.
+  Unanchored, the face is etched by about 30 s and `face_drop` steps up at segment 6
+  (36 s).
 - `shot: standing` (`keystone: segment_1`, `keystone_slot: last`, no keyframes):
-  face and backdrop hold to 85 s, `face_drop` within 0.015 (seed 1; on seed 1362 it held 65.6 s, at most 0.027, `bench/records/drill.md`). The speaker stands;
-  each segment eases back to the opening frame.
+  the speaker stands; each segment eases back to the opening frame. Over a measured
+  85 s take framing held and `face_drop` stayed within 0.015 (seed 1; on seed 1362,
+  at most 0.027 over 65.6 s, `bench/records/drill.md`). That is a measurement, not a
+  take length to offer: the face still creeps in sharpness and showed a grid by 43 s,
+  so keep it to 30 s or less between cuts too.
 - `shot: walk_keyframed` with `keyframes`: the face holds to 85 s (`face_drop` at
   most 0.041 on two seeds), with the cleanest seams, at the price of a
   hand-built keyframe per segment. Closed-mouth keyframes drop lip sync at

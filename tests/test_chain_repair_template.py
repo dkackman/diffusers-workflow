@@ -409,3 +409,23 @@ class TestLatentAnchorMode:
             "latent_anchor_strength 0.7",
         ):
             assert phrase in description, phrase
+
+
+def test_the_long_form_skill_states_the_templates_segment_range():
+    """#1899: the template repairs segment 2 to N (the last with a head guide
+    only, `TestCut` above and tests/test_chain_repair.py); the skill said 2 to
+    N-1 and sent a last-segment repair to a re-render of the whole take."""
+    root = TEMPLATE.parents[3]
+    description = __import__("json").loads(TEMPLATE.read_text())["description"]
+    assert "'segment' is 1-based, 2 to N" in description
+    skill = root / "plugins/dw/skills/long-form"
+    body = " ".join(
+        (skill / "references/run-and-repair.md").read_text(encoding="utf-8").split()
+    )
+    assert "N-1" not in body
+    assert "from 2 to N" in body
+    assert "the last segment with the head guide only" in body
+    readme = (root / "workflows/templates/minimax/README.md").read_text(
+        encoding="utf-8"
+    )
+    assert "Re-rendering one interior segment" not in readme

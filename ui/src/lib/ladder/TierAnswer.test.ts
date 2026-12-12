@@ -232,10 +232,90 @@ it('a download the server no longer lists offers the button, no failure', async 
   expect(screen.queryByText(/download (failed|cancelled)/)).toBeNull()
 })
 
-it('a completed download waits for the re-check', async () => {
-  await followed({ ...started, status: 'completed' })
-  expect(downloadingLink()).toBeTruthy()
+// Every started download completed: the card asks for the preference to be
+// read again, and what that read says decides (#1899)
+
+const urlSkip = {
+  entry: entry({ repo: null, url: 'https://example.com/a.safetensors' }),
+  reason: 'fetched on first run',
+}
+const checking = () => screen.queryByText('checking…')
+
+it('a completed download asks for the re-check and reads checking… until it lands', async () => {
+  const onrecheck = vi.fn()
+  vi.useFakeTimers()
+  api.prefetch.mockResolvedValue({ started: [started], skipped: [] })
+  api.listDownloads.mockResolvedValue({
+    downloads: [{ ...started, status: 'completed' }],
+  })
+  const view = render(TierAnswer, props(rung(), { onrecheck }))
+  await fireEvent.click(button()!)
+  expect(onrecheck).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(2100)
+  expect(checking()).toBeTruthy()
+  expect(downloadingLink()).toBeNull()
   expect(button()).toBeNull()
+  expect(onrecheck).toHaveBeenCalledTimes(1)
+  // nothing is in flight, so nothing keeps polling or asking
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(api.listDownloads).toHaveBeenCalledTimes(1)
+  expect(onrecheck).toHaveBeenCalledTimes(1)
+  await view.rerender(props(rung({ notes: [] }), { onrecheck }))
+  expect(screen.getByText('ready')).toBeTruthy()
+  expect(checking()).toBeNull()
+})
+
+it('completed downloads and a pick still not ready: the skips say why, and the button is back', async () => {
+  const onrecheck = vi.fn()
+  vi.useFakeTimers()
+  api.prefetch.mockResolvedValue({ started: [started], skipped: [urlSkip] })
+  api.listDownloads.mockResolvedValue({
+    downloads: [{ ...started, status: 'completed' }],
+  })
+  const view = render(TierAnswer, props(rung(), { onrecheck }))
+  await fireEvent.click(button()!)
+  await vi.advanceTimersByTimeAsync(2100)
+  expect(checking()).toBeTruthy()
+  // the read made after the downloads still says it downloads first
+  await view.rerender(props(rung(), { onrecheck }))
+  expect(checking()).toBeNull()
+  expect(downloadingLink()).toBeNull()
+  expect(
+    screen.getByText('1 checkpoint URL is fetched by its first job'),
+  ).toBeTruthy()
+  expect(screen.getByText('downloads 4.0 GB before its first job')).toBeTruthy()
+  expect(button()).toBeTruthy()
+  expect(screen.queryByText(/download (failed|cancelled)/)).toBeNull()
+  expect(onrecheck).toHaveBeenCalledTimes(1)
+  // and the button asks again
+  api.prefetch.mockResolvedValue({
+    started: [{ ...started, id: 'd2' }],
+    skipped: [urlSkip],
+  })
+  await fireEvent.click(button()!)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(api.prefetch).toHaveBeenCalledTimes(2)
+  expect(downloadingLink()).toBeTruthy()
+})
+
+it('a reload with every download long completed does not stay on downloading…', async () => {
+  vi.useFakeTimers()
+  api.prefetch.mockResolvedValue({ started: [started], skipped: [urlSkip] })
+  api.listDownloads.mockResolvedValue({
+    downloads: [{ ...started, status: 'completed' }],
+  })
+  render(TierAnswer, props(rung()))
+  await fireEvent.click(button()!)
+  await vi.advanceTimersByTimeAsync(0)
+  cleanup()
+  resetPrefetchMemory() // a reload: only the tab's storage is left
+  const onrecheck = vi.fn()
+  const view = render(TierAnswer, props(rung(), { onrecheck }))
+  await vi.advanceTimersByTimeAsync(2100)
+  expect(onrecheck).toHaveBeenCalledTimes(1)
+  await view.rerender(props(rung(), { onrecheck }))
+  expect(downloadingLink()).toBeNull()
+  expect(button()).toBeTruthy()
 })
 
 it('a models change reads the list again without waiting for the poll', async () => {
@@ -324,6 +404,31 @@ it('another target in the same tier is not taken for the downloading one', async
   expect(button()).toBeTruthy()
 })
 
+// A ladder may name one workflow on two tiers, or twice with other
+// arguments: each is its own download (#1899)
+it('the same target on another tier, or with other arguments, is not taken for the downloading one', async () => {
+  api.prefetch.mockResolvedValue({ started: [started], skipped: [] })
+  const args = { targetArguments: { num_inference_steps: 28 } }
+  render(TierAnswer, props(rung(), args))
+  await fireEvent.click(button()!)
+  await screen.findByRole('link', { name: 'downloading…' })
+  cleanup()
+  render(TierAnswer, props(rung({ tier: 'draft' }), { ...args, tier: 'draft' }))
+  expect(downloadingLink()).toBeNull()
+  expect(button()).toBeTruthy()
+  cleanup()
+  render(
+    TierAnswer,
+    props(rung(), { targetArguments: { num_inference_steps: 8 } }),
+  )
+  expect(downloadingLink()).toBeNull()
+  expect(button()).toBeTruthy()
+  cleanup()
+  // the card that asked still has its answer
+  render(TierAnswer, props(rung(), args))
+  expect(downloadingLink()).toBeTruthy()
+})
+
 it('a pick that turns ready forgets its download, so a later delete starts over', async () => {
   api.prefetch.mockResolvedValue({ started: [started], skipped: [] })
   const view = render(TierAnswer, props(rung()))
@@ -344,7 +449,9 @@ it('the download size is a statement, not a link to another page', () => {
   expect(line.closest('a')).toBeNull()
 })
 
-it('an answer that started nothing says why, and offers no button', async () => {
+// Was "offers no button" (#1832): a skip the user can clear (a license to
+// accept, a repo since published) left the card with nothing to press (#1899)
+it('an answer that started nothing says why, and still offers the button', async () => {
   api.prefetch.mockResolvedValue({
     started: [],
     skipped: [
@@ -360,8 +467,12 @@ it('an answer that started nothing says why, and offers no button', async () => 
   expect(
     screen.getByText('1 checkpoint URL is fetched by its first job'),
   ).toBeTruthy()
-  expect(button()).toBeNull()
   expect(downloadingLink()).toBeNull()
+  await waitFor(() =>
+    expect((button() as HTMLButtonElement).disabled).toBe(false),
+  )
+  await fireEvent.click(button()!)
+  await waitFor(() => expect(api.prefetch).toHaveBeenCalledTimes(2))
 })
 
 it('an answer that started nothing and skipped nothing says nothing was left', async () => {

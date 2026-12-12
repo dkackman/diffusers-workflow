@@ -213,7 +213,10 @@ def _joined_tracks(
                 len(frames) - start_frame,
                 start_sample if has_audio else None,
                 sample_rate,
-                fps or getattr(video, "fps", None),
+                # The input's own rate, not an override's: its audio is
+                # kept whole, so an inner shot sits where its frame fell in
+                # the input as it was written (#1899)
+                getattr(video, "fps", None) or fps,
                 hard_cut=not continuous_joins,
             )
         )

@@ -378,10 +378,17 @@ EMBEDDABLE_VIDEO_CONTENT_TYPES = ("video/mp4", "video/quicktime")
 MAX_VIDEO_METADATA_BYTES = 1024 * 1024
 
 
+# C0 controls and DEL, tab and newline excepted: a container tag is a C
+# string, so a NUL ends the comment at it, and the rest have no business
+# in a line a viewer shows (#1899)
+_COMMENT_CONTROLS = {c: None for c in (*range(32), 127) if c not in (9, 10)}
+
+
 def generation_summary(metadata):
     """One readable line for a viewer's comment field, not JSON:
     `<prompt> Negative prompt: <neg> Steps: N, Seed: S, Model: M`, each
-    part left out when the metadata lacks it. '' when it has none."""
+    part left out when the metadata lacks it. '' when it has none. Control
+    characters other than tab and newline are left out (_COMMENT_CONTROLS)."""
     arguments = metadata.get("arguments") or {}
     if not isinstance(arguments, dict):
         arguments = {}
@@ -403,14 +410,45 @@ def generation_summary(metadata):
     ]
     if settings:
         parts.append(", ".join(settings))
-    return " ".join(parts)
+    return " ".join(parts).translate(_COMMENT_CONTROLS)
+
+
+def _video_metadata_record(metadata):
+    """The JSON the VIDEO_METADATA_TAG carries, kept to the size the reader
+    accepts: over MAX_VIDEO_METADATA_BYTES the `workflow` block goes first
+    (the step's own arguments and seed stay), and a record still over it is
+    not written at all - None. Either way the job is warned, since a tag the
+    reader refuses would read as a file saved without one (#1899)."""
+    text = json.dumps(metadata, default=str)
+    size = len(text.encode("utf-8"))
+    if size <= MAX_VIDEO_METADATA_BYTES:
+        return text
+    over = (
+        f"The generation metadata for this video is {size} bytes, over the "
+        f"{MAX_VIDEO_METADATA_BYTES} a saved video's metadata is read back at"
+    )
+    if "workflow" in metadata:
+        slim = {k: v for k, v in metadata.items() if k != "workflow"}
+        text = json.dumps(slim, default=str)
+        if len(text.encode("utf-8")) <= MAX_VIDEO_METADATA_BYTES:
+            emit_warning(
+                f"{over} - embedded without its workflow block (the step's "
+                f"arguments and seed are kept)"
+            )
+            return text
+    emit_warning(f"{over} - not embedded, so the file carries no generation metadata")
+    return None
 
 
 def video_metadata_tags(metadata):
     """The container tags a saved video carries for `metadata`: the
-    round-trip record under VIDEO_METADATA_TAG (the JSON an image embeds)
-    and the readable `comment` line."""
-    tags = {VIDEO_METADATA_TAG: json.dumps(metadata, default=str)}
+    round-trip record under VIDEO_METADATA_TAG (the JSON an image embeds,
+    within MAX_VIDEO_METADATA_BYTES - `_video_metadata_record`) and the
+    readable `comment` line."""
+    tags = {}
+    record = _video_metadata_record(metadata)
+    if record is not None:
+        tags[VIDEO_METADATA_TAG] = record
     summary = generation_summary(metadata)
     if summary:
         tags["comment"] = summary

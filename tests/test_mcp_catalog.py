@@ -303,9 +303,10 @@ def test_gallery_metadata_reads_an_asset_and_says_the_numbers_are_inputs():
 
 def test_gallery_metadata_points_at_get_job_workflow_when_embedded_is_null():
     """#384, #1879: a video saved without `embed_metadata` has null
-    'metadata', and the job that made it is known - the hint says why
-    (the file wasn't saved with embed_metadata) and names the recovery
-    route rather than leave the caller with null."""
+    'metadata', and the job that made it is known - the hint says what is
+    true of every such file (it has no embedded metadata, #1899: so does a
+    .webm, audio, a failed remux and a tag over the cap, all of which may
+    have set the flag) and names the recovery route."""
     body = {
         "name": "templates/minimax/dialogue-short/20260923-185419-650e12db/final/x.mp4",
         "source": "output",
@@ -319,7 +320,9 @@ def test_gallery_metadata_points_at_get_job_workflow_when_embedded_is_null():
 
     result = catalog.get_gallery_metadata(client, body["name"])
 
-    assert "wasn't saved with embed_metadata" in result["next"]
+    assert "has no embedded metadata" in result["next"]
+    assert "only an image or an .mp4/.mov saved with" in result["next"]
+    assert "wasn't saved with" not in result["next"]
     assert 'get_job_workflow(job_id="c68bc29607ec")' in result["next"]
     # #1879: a video can carry it now, so the hint must not say it never does
     assert "video, audio" not in result["next"]
@@ -340,9 +343,33 @@ def test_gallery_metadata_null_hint_does_not_claim_a_png_carries_it():
 
     result = catalog.get_gallery_metadata(client, body["name"])
 
-    assert "only an image" not in result["next"].lower()
-    assert "wasn't saved with embed_metadata" in result["next"]
+    assert "every image" not in result["next"].lower()
+    assert "has no embedded metadata" in result["next"]
+    assert "saved with `embed_metadata`" in result["next"]
     assert "6cee0715fc6f" in result["next"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"source": "output", "job": {"id": "aaaa", "status": "forgotten"}},
+        {"source": "output", "job": {"id": "bbbb", "status": "succeeded"}},
+        {"source": "asset", "job": None},
+    ],
+)
+def test_no_null_metadata_hint_says_the_flag_was_not_set(body):
+    """#1899: metadata is null for audio, a .webm, a failed remux and a tag
+    over the cap as well - files whose result may well have set the flag."""
+    body = {"name": "ws/run/clip.webm", "metadata": None, **body}
+    name = "asset:clip.webm" if body["source"] == "asset" else body["name"]
+    path = "/api/gallery/" + name + "/metadata"
+    client, _ = scripted({("GET", path): (200, body)})
+
+    result = catalog.get_gallery_metadata(client, name)
+
+    assert "wasn't saved" not in result["next"]
+    assert "has no embedded metadata" in result["next"]
+    assert "only an image or an .mp4/.mov saved with" in result["next"]
 
 
 def test_gallery_metadata_with_embedded_video_metadata_adds_no_null_hint():

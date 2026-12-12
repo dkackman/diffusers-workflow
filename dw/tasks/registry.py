@@ -235,7 +235,6 @@ def register_command(
             listed in the plan's `downloads_required` (`dw/tasks/weights.py`,
             #975). A string, so the plan path imports the module only for a
             workflow that has the command
-
         result_content_type: The one content type the command's `result` may
             name, for a command that writes a single fixed container
             (`export_timeline`'s .otioz): any other is refused at validation

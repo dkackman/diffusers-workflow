@@ -84,9 +84,9 @@ Each segment is measured before it is kept (segment 1 for `audio_dbfs` and
     `every_attempt_failed: true`, every seed spoke the line wrong, so the
     cause may be in the carry, which a fresh seed inherits: repair that
     segment with `repair-segment` (below) rather than raise `retries`.
-    That needs `keep_segments: true` and an interior segment (2 to N-1);
-    segment 1 or N can't be repaired in place, so re-render the take or
-    split the line differently across `prompts`.
+    That needs `keep_segments: true` and a segment from 2 to N; segment 1
+    can't be repaired in place, so re-render the take or split the line
+    differently across `prompts`.
   - **`line_clipped_at_head`** in the findings means the line opened inside
     the guide's head trim, so its first words were cut from the take. A
     fresh seed starts the line at the same place: move the line later in
@@ -104,13 +104,14 @@ Each segment is measured before it is kept (segment 1 for `audio_dbfs` and
 
 ## Repair one segment in place
 
-`templates/minimax/repair-segment` re-renders interior segment k between
-k-1 and k+1, and splices it into the take.
+`templates/minimax/repair-segment` re-renders segment k between k-1 and
+k+1, and splices it into the take. It repairs the last segment with the
+head guide only (k-1's frames, nothing after), and refuses segment 1.
 
 1. Run the chain with `keep_segments: true`. Without it there are no
    segment files to repair from.
 2. Pass `chain_take` (an `output:` reference to the take), `segment` (k,
-   from 2 to N-1), that segment's own prompt, and the chain's settings:
+   from 2 to N), that segment's own prompt, and the chain's settings:
    the canvas, steps, LoRA and `weights_dtype`. For a static chain, also
    pass `latent_anchor`, an `output:` reference to segment 1's file, and
    `latent_anchor_strength` 0.25. For a contrast take (`narrated-take`'s
@@ -182,8 +183,9 @@ seed 1; about 18-19 min per segment on dialogue and walk_keyframed; standing too
    between resets, a cut or a turn-away, so length does not choose between
    them: a passage longer than about 30 s is passages joined as cuts, or a
    walk, never one longer take. `dialogue` (the default, the contrast
-   anchor at 0.7; `levers.md`, *Narrated take levers*, has its off-switch)
-   is the speaker in motion; `standing` is the speaker held in one place
+   anchor at 0.7; without the anchor it is `shot: dialogue_unanchored`,
+   which is also how a take started before #1886 is resumed: `levers.md`,
+   *Narrated take levers*) is the speaker in motion; `standing` is the speaker held in one place
    (each segment eases back to the opening frame). Its `face_drop` stayed
    low over a measured 85 s take (`bench/records/narrated.md`), but that is
    a measurement, not a take length to offer: a locked-off face still

@@ -135,7 +135,9 @@ python -m dw.validate workflows/models/flux-dev.json
 ```
 
 `dw.run` takes `WORKFLOW [name=value ...] [--server URL] [--workspace NAME]
-[--token TOKEN]` - `--server` defaults to `DW_MCP_URL`, else
+[--token TOKEN]`. A value is sent as a string and converted by the server to the
+variable's type; `name=null` (exactly that word) is sent as JSON `null` and clears
+the variable. `--server` defaults to `DW_MCP_URL`, else
 `http://127.0.0.1:8765`; `--token` to `DW_API_TOKEN`. Where the output lands,
 which workspace's `prompts:`/`asset:` references resolve, and the output
 layout are all `dw.serve` flags (`--workspace`, `--output-dir`,
@@ -812,15 +814,17 @@ sibling's jobs as tombstones.
 
 A model the job asks for that is fully in the Hugging Face cache still loads
 while the Hub is down. A component load that fails because the Hub could not
-be reached (a refused or timed-out connection, a name that will not resolve;
-not a 401/403/404 or 5xx the Hub answered with, and not an out-of-memory) is
+be reached (a refused, reset or timed-out connection, a read that times out,
+no route to the network, a name that will not resolve, or a 502, 503 or 504
+from the gateway in front of the Hub;
+not a 401/403/404 or 500 the Hub answered with, and not an out-of-memory) is
 retried once from the local cache only, for the revision the workflow asked
 for: an unpinned one is the cached `main`. The job carries a
 `hub_unreachable_cached` warning naming the `component`, `repo`, `revision`
 and the cached `commit` it loaded, so a run that used a possibly stale `main`
 says so. When the files are not all on disk the job fails with "the Hub was
-unreachable and `<repo>` at `<revision>` is not fully in the local cache" and
-the network error. A load that already set `local_files_only` is not retried
+unreachable and `<repo>` at `<revision>` is not fully in the local cache", what
+the cache-only retry itself failed with, and the network error. A load that already set `local_files_only` is not retried
 (`dw/hub_outage.py`).
 
 ### Step timing
@@ -1005,7 +1009,9 @@ shared with a pipeline step is listed once, a reference or local-path argument
 gives none). Acknowledgements compare entries by `repo`. An entry takes one of
 four shapes:
 
-- **Repo** - `{repo, gb, gated, access_blocked}`, a whole repo.
+- **Repo** - `{repo, gb, gated, access_blocked}`, a whole repo. A step that
+  pins `from_pretrained_arguments.revision` adds `revision`: the entry is
+  checked in the cache, sized and prefetched at that revision, not at `main`.
 - **File** - `{repo, filename, revision, gb, gated, access_blocked}`, a task
   that fetches one file rather than a whole repo. `revision` is a
   40-character commit pin or `null` for `main`; `gb` is that one file's size,
@@ -1016,8 +1022,10 @@ four shapes:
   count); a whole-repo entry for the same repo subsumes it.
 - **Components** - `{repo, components, revision, gb, gated, access_blocked}`,
   a modular step's own `model_name` when its `load_components` loads some
-  components from another repo (`pretrained_model_name_or_path`, which is
-  listed whole). `components` are the subfolders left on `model_name` by its
+  components from another repo (`pretrained_model_name_or_path`: a repo
+  named for every component is listed whole, one named for a component is
+  that component's folder, as file entries at its `revision` - its own
+  `subfolder`, or the folder named as the component). `components` are the subfolders left on `model_name` by its
   `modular_model_index.json` with the overrides laid over it, `revision` the
   one `load_components` names for them (`null` for `main`), and `gb` only
   their files not cached. Nothing left to fetch gives no entry; an index that
@@ -1320,7 +1328,9 @@ blend toward, `minutes` is left alone and `low_confidence` is set instead.
   result
 - `GET /api/gallery`, `GET /api/gallery/{name}/metadata`,
   `DELETE /api/gallery/{name}` — outputs and their embedded metadata (an image's or an
-  mp4/mov's, when its result set `embed_metadata`; the
+  mp4/mov's, when its result set `embed_metadata`; `?include_workflow=false` drops the
+  embedded workflow and `?probe=false` skips decoding an audio or video file, leaving
+  `media` null, which is how the job page reads a seed line; the
   metadata's `linked_jobs` lists every job linked to a request whose manifest
   lists the file, a step-cache reuse included, so a note can name the take). Delete
   takes a file, or a run directory (`<workflow>/<run id>`) to remove the whole
@@ -1696,7 +1706,9 @@ blend toward, `minutes` is left alone and `low_confidence` is set instead.
   drives all three. Behind the bearer token like every `/api/*` route
 - `POST /api/models/download` (`{"repo_id": ...}`), `GET /api/models/downloads`,
   `POST /api/models/downloads/{id}/cancel` — background snapshot downloads
-  with byte-level progress
+  with byte-level progress. A download (this route's or the prefetch's) is
+  refused with 409 while a dw or diffusers update runs or dw waits to
+  restart, as an update is refused while a download is active
 - `POST /api/models/prefetch` — start downloading what a run of a workflow
   would fetch. The body is `/api/validate`'s workflow fields (`workflow_path`
   or `workflow`, `arguments`, `workspace`, `base_dir`) plus an optional `tier`
@@ -1712,7 +1724,8 @@ blend toward, `minutes` is left alone and `low_confidence` is set instead.
   `started: []`. A download's `kind` is `repo` (`POST /api/models/download`:
   every file at main, unchanged; from the prefetch: the diffusers file
   selection the plan sized, with its variant and skips), `components` (those
-  subfolders at the revision) or `file` (one file); a `ModelDownload` also
+  subfolders at the revision, with the repo root's `.json` and `.txt` files,
+  so its index is cached too) or `file` (one file); a `ModelDownload` also
   carries `components`, `filename` and `revision` when the spec names them.
   A branch revision resolves to its commit and writes `refs/<branch>` once
   every file is in; a pinned commit writes no ref. `total` is summed over the

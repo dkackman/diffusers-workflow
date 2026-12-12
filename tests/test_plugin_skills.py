@@ -2434,6 +2434,8 @@ class TestLongFormSkill:
             "colour drains",
             "drifts past about 35 s",
             "chains of 35 s or less",
+            # #1899: the unanchored take is a shot of its own
+            "off: `shot: dialogue_unanchored`",
         ):
             assert phrase in skill, phrase
 
@@ -2451,6 +2453,12 @@ class TestLongFormSkill:
             "`anchor_mode: null`",
             "`shot: standing`",
             "*Anchor v2 arm 1*",
+            # #1899: the preset first, the three keys as its JSON equal, and
+            # the two-null trap named
+            "**Turn it off** with `shot: dialogue_unanchored`",
+            "The same in JSON is three keys together",
+            "Never pass the two nulls without",
+            "resume it with `shot: dialogue_unanchored`",
         ):
             assert phrase in dialogue, phrase
         assert "experimental" not in dialogue
@@ -2467,6 +2475,7 @@ class TestLongFormSkill:
         ]
         assert "`latent_anchor_mode: contrast`" in step
         assert "`latent_anchor_strength` 0.7" in step
+        assert "it is `shot: dialogue_unanchored`" in repair
 
         records = os.path.join(REPO_ROOT, "bench", "records")
         counters = _read(os.path.join(records, "counters.md"))

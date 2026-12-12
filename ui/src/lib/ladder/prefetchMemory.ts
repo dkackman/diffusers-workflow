@@ -3,15 +3,50 @@
 // (PreferenceCard renders it only while the editor is shut), and a reload
 // rebuilds the page: without this the rebuilt card forgot the downloads
 // the server was still running and offered Download now again. Held per
-// target in memory, so every card asking about one target gets the same
-// answer object back, and in the tab's session storage, so a reload keeps
-// it. Storage that is missing or full only means a reload forgets.
+// `prefetchKey` in memory - the target, the tier and the arguments the
+// ladder gives it, as a ladder may name one workflow on two tiers or with
+// other arguments, and each asks for its own downloads (#1899) - so every
+// card asking the same thing gets the same answer object back, and in the
+// tab's session storage, so a reload keeps it. Storage that is missing or
+// full only means a reload forgets, and so does an entry stored under
+// anything but a key made here (a bare target name, before #1899).
 
 import type { PrefetchResult } from '../types'
 
 const STORAGE_KEY = 'dw.prefetch'
 
 let held: Map<string, PrefetchResult> | null = null
+
+/** `value` with every object's keys in sorted order, lists as they are */
+function sorted(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sorted)
+  if (!value || typeof value !== 'object') return value
+  const from = value as Record<string, unknown>
+  return Object.fromEntries(
+    Object.keys(from)
+      .sort()
+      .map((key) => [key, sorted(from[key])]),
+  )
+}
+
+/** What one prefetch is kept under: the target, the tier and its arguments,
+ * whatever order they were written in. None and `{}` are the same */
+export function prefetchKey(
+  target: string,
+  tier: string,
+  targetArguments: Record<string, unknown> = {},
+): string {
+  return JSON.stringify([target, tier, sorted(targetArguments)])
+}
+
+function isKey(key: string): boolean {
+  try {
+    const parts: unknown = JSON.parse(key)
+    return Array.isArray(parts) && parts.length === 3
+  } catch {
+    return false
+  }
+}
 
 function load(): Map<string, PrefetchResult> {
   if (held) return held
@@ -20,9 +55,9 @@ function load(): Map<string, PrefetchResult> {
     const raw = sessionStorage.getItem(STORAGE_KEY)
     const parsed: unknown = raw ? JSON.parse(raw) : null
     if (parsed && typeof parsed === 'object')
-      for (const [target, result] of Object.entries(parsed))
-        if (Array.isArray((result as PrefetchResult)?.started))
-          held.set(target, result as PrefetchResult)
+      for (const [key, result] of Object.entries(parsed))
+        if (isKey(key) && Array.isArray((result as PrefetchResult)?.started))
+          held.set(key, result as PrefetchResult)
   } catch {
     /* an unreadable entry is a forgotten one */
   }
@@ -42,20 +77,18 @@ function save(map: Map<string, PrefetchResult>): void {
   }
 }
 
-/** The last prefetch answer for `target`, the same object on every call */
-export function recallPrefetch(target: string): PrefetchResult | null {
-  return load().get(target) ?? null
+/** The last prefetch answer kept under `key` (a `prefetchKey`), the same
+ * object on every call */
+export function recallPrefetch(key: string): PrefetchResult | null {
+  return load().get(key) ?? null
 }
 
-/** Keep `result` as `target`'s prefetch; null forgets it */
-export function keepPrefetch(
-  target: string,
-  result: PrefetchResult | null,
-): void {
+/** Keep `result` as the prefetch under `key`; null forgets it */
+export function keepPrefetch(key: string, result: PrefetchResult | null): void {
   const map = load()
   if (result === null) {
-    if (!map.delete(target)) return
-  } else map.set(target, result)
+    if (!map.delete(key)) return
+  } else map.set(key, result)
   save(map)
 }
 

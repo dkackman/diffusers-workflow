@@ -157,3 +157,89 @@ def test_the_summary_is_not_json():
 
 def test_no_comment_tag_when_there_is_nothing_readable():
     assert "comment" not in writers.video_metadata_tags({"step_name": "x"})
+
+
+def _warnings(monkeypatch):
+    warnings = []
+    monkeypatch.setattr(writers, "emit_warning", warnings.append)
+    return warnings
+
+
+def test_a_record_over_the_limit_is_written_without_its_workflow(tmp_path, monkeypatch):
+    """The writer keeps to the reader's cap (#1899): what it embeds, the
+    reader reads back."""
+    warnings = _warnings(monkeypatch)
+    big = {**METADATA, "workflow": {"id": "wf", "note": "x" * 4000}}
+    monkeypatch.setattr(writers, "MAX_VIDEO_METADATA_BYTES", 2000)
+
+    path = _save(tmp_path, metadata=big)
+
+    expected = {k: v for k, v in METADATA.items() if k != "workflow"}
+    assert writers.read_embedded_metadata(path) == expected
+    assert _tags(path)["comment"].startswith("a cat on a mat")
+    [warning] = warnings
+    assert "workflow" in warning and "2000" in warning
+
+
+def test_a_record_over_the_limit_without_its_workflow_is_not_tagged(
+    tmp_path, monkeypatch
+):
+    warnings = _warnings(monkeypatch)
+    big = {**METADATA, "arguments": {"prompt": "ü" * 3000}}
+    monkeypatch.setattr(writers, "MAX_VIDEO_METADATA_BYTES", 2000)
+
+    path = _save(tmp_path, metadata=big)
+
+    tags = _tags(path)
+    assert "dw" not in tags
+    assert tags["comment"].startswith("ü")
+    assert writers.read_embedded_metadata(path) is None
+    [warning] = warnings
+    assert "not embedded" in warning
+
+
+def test_a_record_at_the_limit_is_written_whole_and_warns_nothing(monkeypatch):
+    warnings = _warnings(monkeypatch)
+    size = len(json.dumps(METADATA, default=str).encode("utf-8"))
+    monkeypatch.setattr(writers, "MAX_VIDEO_METADATA_BYTES", size)
+
+    tags = writers.video_metadata_tags(METADATA)
+
+    assert json.loads(tags["dw"]) == METADATA
+    assert warnings == []
+
+
+def test_control_characters_do_not_cut_the_comment_short(tmp_path):
+    """A NUL in the prompt ended the comment tag at it (#1899)."""
+    metadata = {
+        **METADATA,
+        "arguments": {
+            "prompt": "a cat\x00 on\x07 a\x1b mat\x7f,\ttabbed\nand a second line",
+            "negative_prompt": "blur\x00ry",
+            "num_inference_steps": 8,
+        },
+    }
+
+    path = _save(tmp_path, metadata=metadata)
+
+    assert _tags(path)["comment"] == (
+        "a cat on a mat,\ttabbed\nand a second line Negative prompt: blurry "
+        "Steps: 8, Seed: 42, Model: some/model"
+    )
+    # the record itself is JSON, which escapes them: the prompt is intact
+    assert writers.read_embedded_metadata(path) == metadata
+
+
+def test_the_brand_tags_are_not_doubled_by_the_tagging_remux(tmp_path):
+    """`use_metadata_tags` writes the source's own brand tags back as
+    metadata keys, and a reader then joins them onto the container's:
+    `major_brand: 'isom;isom'` (#1899)."""
+    path = _save(tmp_path)
+
+    tags = _tags(path)
+    assert tags["major_brand"] == "isom"
+    assert ";" not in tags["minor_version"]
+    assert ";" not in tags["compatible_brands"]
+    # ... and what else the source carried is still copied
+    assert "encoder" in tags
+    assert writers.read_embedded_metadata(path) == METADATA

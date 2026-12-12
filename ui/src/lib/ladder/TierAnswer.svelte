@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { action } from '../action.svelte'
   import { api } from '../api'
   import { ApiError } from '../apiErrors'
@@ -13,7 +14,7 @@
     reasonText,
     refusalLead,
   } from './preferenceCopy'
-  import { keepPrefetch, recallPrefetch } from './prefetchMemory'
+  import { keepPrefetch, prefetchKey, recallPrefetch } from './prefetchMemory'
 
   // One tier of a preference's read view: what this machine runs for it, the
   // models passed over and why, and the models after the pick, which are not
@@ -21,15 +22,19 @@
   // which asks the server to fetch what its first job would (#1781). The
   // downloads it started are followed by id, so one that fails or is
   // cancelled is named and the button offered again (#1832). The answer is
-  // kept per target in prefetchMemory, not in this card: the card is rebuilt
+  // kept per target, tier and arguments in prefetchMemory, not in this card: the card is rebuilt
   // each time the editor opens and closes, and a rebuilt card that forgot
-  // would offer Download now for downloads still running
+  // would offer Download now for downloads still running. Downloads that
+  // all completed are not the pick made ready: a skipped entry (a checkpoint
+  // URL, a gated repo) can keep it downloading first, so the card asks for
+  // the preference to be read again and lets that read decide (#1899)
   let {
     tier,
     isDefault,
     rung,
     names,
     targetArguments,
+    onrecheck,
   }: {
     tier: string
     isDefault: boolean
@@ -39,6 +44,8 @@
     names: readonly string[]
     /** The arguments the ladder gives the picked target, if any */
     targetArguments?: Record<string, unknown>
+    /** Read the preference again: `rung` is replaced by each read's */
+    onrecheck?: () => void
   } = $props()
 
   const download = $derived(rung ? downloadNote(rung.notes) : null)
@@ -49,20 +56,23 @@
   })
 
   // The prefetch's answer for the picked target, and its 400. A read that
-  // picks another target shows that one's: they are kept per target.
+  // picks another target shows that one's: they are kept per target, with
+  // this tier and the arguments the ladder gives it.
   // `kept` moves when this card keeps an answer, so the read below is
   // taken again
   let kept = $state(0)
   let refused = $state<{ target: string; error: unknown } | null>(null)
+  const memory = $derived(
+    rung?.target ? prefetchKey(rung.target, tier, targetArguments) : null,
+  )
   const result = $derived.by((): PrefetchResult | null => {
     void kept
-    return rung?.target ? recallPrefetch(rung.target) : null
+    return memory ? recallPrefetch(memory) : null
   })
   // A pick that no longer downloads first has nothing to follow: forget
   // its answer, so a later delete of the model starts from the button
   $effect(() => {
-    if (rung?.target && !rung.error && !download)
-      keepPrefetch(rung.target, null)
+    if (memory && !rung?.error && !download) keepPrefetch(memory, null)
   })
   // Answered, and nothing was started: every entry was skipped (the lines
   // below say why) or there was nothing left to fetch
@@ -103,12 +113,38 @@
   const cancelled = $derived(
     !running && followed.some((d) => d?.status === 'cancelled'),
   )
-  // Ended short of the files: failed, cancelled or no longer listed. All
-  // completed is not: the page's next read says ready
+  // Ended short of the files: failed, cancelled or no longer listed
   const retry = $derived(
     !running && (!!failed || cancelled || followed.some((d) => !d)),
   )
-  const downloading = $derived(!!result?.started.length && !retry)
+  const completed = $derived(
+    !!result?.started.length &&
+      followed.every((d) => d?.status === 'completed'),
+  )
+  // All completed says the files are here, not that the pick is ready: the
+  // next preference read says that. It is asked for once per answer, and
+  // each read hands this card a new `rung`; one that still downloads first
+  // leaves the answer `unfinished`, where the skips say what is missing and
+  // the button is offered again
+  let recheck: { answer: PrefetchResult; rung: Rung | undefined } | null = null
+  let unfinished = $state.raw<PrefetchResult | null>(null)
+  $effect(() => {
+    if (!completed || !result || unfinished === result) return
+    if (recheck?.answer !== result) {
+      recheck = { answer: result, rung }
+      untrack(() => onrecheck?.())
+    } else if (rung !== recheck.rung) unfinished = result
+  })
+  const checking = $derived(completed && unfinished !== result)
+  const downloading = $derived(!!result?.started.length && !retry && !completed)
+  // Nothing is in flight and the pick still downloads first: no answer
+  // yet, one that ended short, or one whose skips kept anything from starting
+  const offer = $derived(
+    !result ||
+      retry ||
+      (completed && !checking) ||
+      (nothingStarted && skipLines.length > 0),
+  )
 
   const prefetch = action(
     async (target: string) => {
@@ -122,7 +158,7 @@
           // a ladder's tiers are the server's: draft, standard, best
           tier: tier as PrefetchRequest['tier'],
         })
-        keepPrefetch(target, answer)
+        keepPrefetch(prefetchKey(target, tier, targetArguments), answer)
         kept++
         return answer
       } catch (e) {
@@ -157,7 +193,9 @@
         aria-hidden="true"
       ></span>
       <code>{rung.target}</code>
-      {#if download && downloading}
+      {#if download && checking}
+        <span class="note">checking…</span>
+      {:else if download && downloading}
         <a class="note" href={serverHref('activity')}>downloading…</a>
       {:else if download}
         <span class="note">{download.text}</span>
@@ -174,7 +212,7 @@
               : 'nothing was left to download'}
           </span>
         {/if}
-        {#if !result || retry}
+        {#if offer}
           <button
             type="button"
             class="quiet prefetch"

@@ -490,3 +490,70 @@ def test_hf_login_that_cannot_start_is_a_failed_login_not_a_traceback(monkeypatc
 
     monkeypatch.setattr(subprocess, "run", missing)
     assert setup_cli._hf_login() is False
+
+
+def _health_refused_with(monkeypatch, status):
+    """`GET /api/health` answers `status` with no readable body, as a
+    `dw-serve --token ...` answers a caller that has no token."""
+
+    def refuse(url, timeout):
+        raise setup_cli.urllib.error.HTTPError(url, status, "refused", {}, None)
+
+    monkeypatch.setattr(setup_cli.urllib.request, "urlopen", refuse)
+
+
+@pytest.mark.parametrize("status", [401, 403, 404, 500])
+def test_any_http_response_is_a_server_answering(monkeypatch, status):
+    """#1899: a token-protected server's 401 was read as no server, so setup
+    went on to start a service on a port that was held."""
+    _health_refused_with(monkeypatch, status)
+    assert setup_cli.server_answering(8765) is True
+    assert setup_cli.server_busy(8765) is None
+
+
+def test_nothing_listening_is_not_answering(monkeypatch):
+    def refuse(url, timeout):
+        raise setup_cli.urllib.error.URLError(ConnectionRefusedError("refused"))
+
+    monkeypatch.setattr(setup_cli.urllib.request, "urlopen", refuse)
+    assert setup_cli.server_answering(8765) is False
+
+
+def test_a_server_setup_cannot_read_is_left_alone_and_not_called_idle(fakes):
+    fakes.server_answering = True
+    fakes.busy = None
+    assert fakes.run(["setup", "--yes", "--no-open"]) == 0
+    assert fakes.service_installs == []
+    assert "cannot be read" in fakes.out and "--token" in fakes.out
+    assert "no service installed" in fakes.out
+    assert "A dw server is already running" not in fakes.out
+    assert "idle" not in fakes.out
+
+
+def test_status_says_when_the_answering_server_cannot_be_read(fakes):
+    fakes.server_answering = True
+    fakes.busy = None
+    fakes.run(["setup", "--status", "--json"])
+    report = json.loads(fakes.out)
+    assert report["server"]["answering"] is True
+    assert "server not answering" not in report["missing"]
+    fakes.out = ""
+    fakes.run(["setup", "--status"])
+    assert "answering, but its /api/health cannot be read" in fakes.out
+    assert "server not answering" not in fakes.out
+
+
+def test_status_of_a_readable_server_reads_as_before(fakes):
+    fakes.server_answering = True
+    fakes.run(["setup", "--status"])
+    assert ": answering\n" in fakes.out
+
+
+def test_its_own_service_is_not_restarted_unasked_when_health_cannot_be_read(fakes):
+    _recorded_service(fakes)
+    fakes.busy = None
+    fakes.run(["setup", "--no-open"])
+    assert fakes.service_installs == []
+    assert "cannot tell whether it is running a job" in fakes.out
+    fakes.run(["setup", "--yes", "--no-open"])
+    assert fakes.service_installs == ["darwin"]

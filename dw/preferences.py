@@ -569,7 +569,7 @@ def downloads_gate_check(cache_dir=None, lookup_sizes=True):
 
 # ------------------------------------------------------------------ the store
 # The server writes the overlay (GET/PUT/DELETE /api/preferences,
-# dw/server/routes/system.py); nothing else does. One lock per process
+# dw/server/routes/preferences.py); nothing else does. One lock per process
 # around read-change-write, and the write is atomic, so a reader - admission,
 # a worker - sees the old document or the new one, never half of either.
 

@@ -306,6 +306,15 @@ def list_gallery(
     return result
 
 
+# Why `metadata` is null, in words true of every file it is null for: one
+# saved without the flag, but also audio, a video that is not .mp4/.mov, one
+# whose tagging remux failed and one whose record was over the cap (#1899)
+_NO_EMBEDDED_METADATA = (
+    "metadata is null: this file has no embedded metadata (only an image or "
+    "an .mp4/.mov saved with `embed_metadata` carries it)"
+)
+
+
 def get_gallery_metadata(
     client,
     name,
@@ -359,8 +368,7 @@ def get_gallery_metadata(
     if body.get("metadata") is None:
         if job and job.get("status") == "forgotten":
             hints.append(
-                "metadata is null because this file wasn't saved with "
-                "embed_metadata, and "
+                f"{_NO_EMBEDDED_METADATA}, and "
                 f"its job {job.get('id')} is no longer in the server's "
                 "history (status 'forgotten'), so get_job_workflow would "
                 "answer 'Unknown job'. What remains is this file's own "
@@ -369,17 +377,13 @@ def get_gallery_metadata(
             )
         elif job and job.get("id"):
             hints.append(
-                "metadata is null because this file wasn't saved with "
-                "embed_metadata (a result's `embed_metadata: true` embeds "
-                "it in an image or video; audio never carries it). "
-                "This file's job is known, and "
+                f"{_NO_EMBEDDED_METADATA}. This file's job is known, and "
                 f'get_job_workflow(job_id="{job["id"]}") returns the exact '
                 "workflow, arguments and seed that produced it."
             )
         elif body.get("source") == "asset":
             hints.append(
-                "metadata is null because this file wasn't saved with "
-                "embed_metadata, and this is a kept asset with no "
+                f"{_NO_EMBEDDED_METADATA}, and this is a kept asset with no "
                 "recorded job - it was kept before provenance tracking, "
                 "or from a file with no job history of its own."
             )

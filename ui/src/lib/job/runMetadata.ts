@@ -4,9 +4,11 @@
 // of a batch carries its own seed - and the run's inputs, which are the same
 // whichever output asks. Images, videos and timelines: a video carries its
 // recipe when it was saved with embed_metadata. Audio is untagged, so it is
-// not asked (the route decodes an audio file whole to probe it). A run that
-// wrote none of those (audio only) asks its first output once, for the
-// inputs alone.
+// not asked. A run that wrote none of those (audio only) asks its first
+// output once, for the inputs alone. Every read is the lean one: the route
+// would otherwise decode and hash each soundtrack and send each file's whole
+// workflow, and the panel shows neither (#1899) - an image's and a
+// timeline's `media` come either way.
 import { api } from '../api'
 import type { GalleryInput, GalleryMetadata } from '../types'
 
@@ -43,7 +45,7 @@ export function runMetadataReader() {
   const ask = (file: string, workspace: string) => {
     const held = asked.get(file)
     if (held) return held
-    const reply = api.galleryMetadata(file, workspace).catch(() => {
+    const reply = api.galleryMetadata(file, workspace, true).catch(() => {
       asked.delete(file)
       return null
     })
