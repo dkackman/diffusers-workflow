@@ -125,28 +125,16 @@ def downloads_required(expanded, base_dir, workflow_dir, cache_dir, lookup_sizes
                 names.extend(repo for repo in elsewhere if repo not in names)
                 continue
         listed_whole.add(name)
-        extra = {"skip": skips[name]} if skips.get(name) else {}
-        if lookup_sizes:
-            extra["unchanged"] = _still_served(name, cache_dir)
-        if name in present and not repo_download_incomplete(
-            name, cache_dir, variant=variants.get(name), **extra
-        ):
-            continue
-        entry = {"repo": name, "gb": None, "gated": None, "access_blocked": None}
-        # What the load selects by, so a prefetch fetches the file set the
-        # size was taken over (#1781, `diffusers_selection`)
-        if variants.get(name):
-            entry["variant"] = variants[name]
-        if skips.get(name):
-            entry["skip"] = sorted(skips[name])
-        if lookup_sizes:
-            try:
-                entry["gb"], entry["gated"], entry["access_blocked"] = _model_info(
-                    name, variants.get(name), skips.get(name)
-                )
-            except _RepoNotFound:
-                entry["not_found"] = True
-        required.append(entry)
+        entry = _whole_entry(
+            name,
+            name in present,
+            variants.get(name),
+            skips.get(name),
+            cache_dir,
+            lookup_sizes,
+        )
+        if entry is not None:
+            required.append(entry)
     planned = [e for f in folders for e in _folder_plan(*f, cache_dir, lookup_sizes)]
     required += [e for i, e in enumerate(planned) if e not in planned[:i]]
     keys = {(e["repo"], e.get("filename"), e.get("revision")) for e in planned}
@@ -156,21 +144,9 @@ def downloads_required(expanded, base_dir, workflow_dir, cache_dir, lookup_sizes
         key = (repo, filename, revision)
         if repo in listed_whole or key in keys or not _is_repo_id(repo):
             continue
-        if _cached_file(repo, filename, revision or "main", cache_dir) is not None:
-            continue
-        if revision is None and _blob_cached(repo, filename, cache_dir, lookup_sizes):
-            continue
-        entry = {
-            "repo": repo,
-            "filename": filename,
-            "revision": revision,
-            "gb": None,
-            "gated": None,
-            "access_blocked": None,
-        }
-        if lookup_sizes:
-            entry["gb"], entry["access_blocked"] = _file_info(repo, filename, revision)
-        required.append(entry)
+        entry = _file_entry(repo, filename, revision, cache_dir, lookup_sizes)
+        if entry is not None:
+            required.append(entry)
     for url in urls:
         required.append(
             {
@@ -182,6 +158,52 @@ def downloads_required(expanded, base_dir, workflow_dir, cache_dir, lookup_sizes
             }
         )
     return required
+
+
+def _whole_entry(name, present, variant, skip, cache_dir, lookup_sizes):
+    """The entry for a repo the run loads whole, or None when the cache holds
+    it complete (`repo_download_incomplete`)."""
+    extra = {"skip": skip} if skip else {}
+    if lookup_sizes:
+        extra["unchanged"] = _still_served(name, cache_dir)
+    if present and not repo_download_incomplete(
+        name, cache_dir, variant=variant, **extra
+    ):
+        return None
+    entry = {"repo": name, "gb": None, "gated": None, "access_blocked": None}
+    # What the load selects by, so a prefetch fetches the file set the
+    # size was taken over (#1781, `diffusers_selection`)
+    if variant:
+        entry["variant"] = variant
+    if skip:
+        entry["skip"] = sorted(skip)
+    if lookup_sizes:
+        try:
+            entry["gb"], entry["gated"], entry["access_blocked"] = _model_info(
+                name, variant, skip
+            )
+        except _RepoNotFound:
+            entry["not_found"] = True
+    return entry
+
+
+def _file_entry(repo, filename, revision, cache_dir, lookup_sizes):
+    """The entry for one file of a repo, or None when the cache holds it."""
+    if _cached_file(repo, filename, revision or "main", cache_dir) is not None:
+        return None
+    if revision is None and _blob_cached(repo, filename, cache_dir, lookup_sizes):
+        return None
+    entry = {
+        "repo": repo,
+        "filename": filename,
+        "revision": revision,
+        "gb": None,
+        "gated": None,
+        "access_blocked": None,
+    }
+    if lookup_sizes:
+        entry["gb"], entry["access_blocked"] = _file_info(repo, filename, revision)
+    return entry
 
 
 def _still_served(repo, cache_dir):
