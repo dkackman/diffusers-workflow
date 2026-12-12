@@ -25,6 +25,7 @@ that text, whole) and `pipeline_processors.components.load_component` (the
 standard path, where the exception itself is tested along its cause chain).
 """
 
+import importlib
 import logging
 import os
 import re
@@ -40,11 +41,15 @@ WARNING_KIND = "hub_unreachable_cached"
 # Python's header. format_exc() puts the first chained cause after the former
 _TRACEBACK_START = re.compile(r"^Traceback\b", re.MULTILINE)
 
-# The Hub could not be reached: a refused or timed-out connection, a
-# transport failure, or a name that would not resolve
+# The Hub could not be reached: a refused, reset or timed-out connection, a
+# transport failure, no route, or a name that would not resolve. The names
+# are httpx's (and httpx2's, and httpcore's) transport errors, as
+# `_connection_types` takes them by class on the standard path
 _CONNECTION_TEXT = re.compile(
-    r"\b(?:ConnectError|ConnectTimeout|TransportError|ConnectionError)\b"
-    r"|Connection refused|getaddrinfo|\[Errno -[23]\]|\[Errno 8\] nodename"
+    r"\b(?:ConnectError|ConnectTimeout|ReadTimeout|ReadError|WriteError"
+    r"|RemoteProtocolError|TransportError|ConnectionError|ConnectionResetError)\b"
+    r"|Connection refused|Connection reset|Network is unreachable|timed out"
+    r"|getaddrinfo|\[Errno -[23]\]|\[Errno 8\] nodename"
     r"|Name or service not known|Temporary failure in name resolution"
     r"|nodename nor servname"
 )
@@ -60,19 +65,23 @@ _NOT_UNREACHABLE_TEXT = re.compile(
 
 
 def _connection_types():
-    types = [socket.gaierror, ConnectionRefusedError]
+    """The exception classes that say the Hub could not be reached.
+    huggingface_hub 2.x raises its own transport's (`huggingface_hub.utils
+    .httpx`, the `httpx2` package), no subclass of `httpx`'s: both are taken,
+    so a connect or read timeout, a reset and "Network is unreachable" count
+    whichever client raised them (#1899)."""
+    types = [socket.gaierror, ConnectionRefusedError, ConnectionResetError]
     try:
-        import httpx
+        from huggingface_hub import utils
 
-        types.append(httpx.TransportError)
-    except ImportError:  # pragma: no cover - huggingface_hub depends on it
+        types.append(utils.httpx.TransportError)
+    except (ImportError, AttributeError):  # huggingface_hub 1.x: plain httpx
         pass
-    try:
-        import requests
-
-        types.append(requests.exceptions.ConnectionError)
-    except ImportError:  # pragma: no cover
-        pass
+    for module, name in (("httpx", "TransportError"), ("requests", "ConnectionError")):
+        try:
+            types.append(getattr(importlib.import_module(module), name))
+        except (ImportError, AttributeError):  # pragma: no cover
+            pass
     return tuple(types)
 
 

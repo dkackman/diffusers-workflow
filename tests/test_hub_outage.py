@@ -191,6 +191,131 @@ def model(monkeypatch):
     return _Model
 
 
+# huggingface_hub 2.x raises from its own transport (`huggingface_hub.utils
+# .httpx`, the `httpx2` package), whose errors are no subclass of `httpx`'s
+hub_httpx = pytest.importorskip("huggingface_hub.utils").httpx
+
+
+class _TransportCause(Exception):
+    """Stands for the httpcore error between the socket's and the client's."""
+
+
+def _outage(kind):
+    """A real chain for one way the Hub can't be reached: the client's error,
+    caused by the transport's, caused by the socket's `OSError`."""
+    request = hub_httpx.Request("HEAD", "https://huggingface.co/org/repo")
+    client, text, os_error = {
+        "connect_timeout": (hub_httpx.ConnectTimeout, "timed out", TimeoutError()),
+        "network_unreachable": (
+            hub_httpx.ConnectError,
+            "[Errno 101] Network is unreachable",
+            OSError(101, "Network is unreachable"),
+        ),
+        "connection_reset": (
+            hub_httpx.ReadError,
+            "[Errno 54] Connection reset by peer",
+            ConnectionResetError(54, "Connection reset by peer"),
+        ),
+        "read_timeout": (
+            hub_httpx.ReadTimeout,
+            "The read operation timed out",
+            TimeoutError("The read operation timed out"),
+        ),
+        "server_disconnected": (
+            hub_httpx.RemoteProtocolError,
+            "Server disconnected without sending a response.",
+            OSError("Server disconnected"),
+        ),
+    }[kind]
+    return _chained(
+        client(text, request=request), _chained(_TransportCause(text), os_error)
+    )
+
+
+_OUTAGES = [
+    "connect_timeout",
+    "network_unreachable",
+    "connection_reset",
+    "read_timeout",
+    "server_disconnected",
+]
+
+
+def _hub_answer(kind):
+    from huggingface_hub.errors import GatedRepoError, RepositoryNotFoundError
+
+    request = hub_httpx.Request("GET", "https://huggingface.co/api/models/org/repo")
+    cls, status = {
+        "401": (HfHubHTTPError, 401),
+        "gated": (GatedRepoError, 403),
+        "not_found": (RepositoryNotFoundError, 404),
+        "503": (HfHubHTTPError, 503),
+    }[kind]
+    word = "Server" if status >= 500 else "Client"
+    return cls(
+        f"{status} {word} Error", response=hub_httpx.Response(status, request=request)
+    )
+
+
+_ANSWERS = ["401", "gated", "not_found", "503"]
+
+
+def _as_huggingface_hub_raises(error):
+    # file_download._raise_on_head_call_error, then diffusers' EnvironmentError
+    return _chained(
+        OSError("org/repo does not appear to have a file named config.json"),
+        _chained(LocalEntryNotFoundError("cannot find the requested files"), error),
+    )
+
+
+def _as_diffusers_logs(error):
+    """The modular path's "Failed to create component" warning for `error`:
+    `traceback.format_exc()` of diffusers' own wrapping ValueError."""
+    import traceback
+
+    wrapped = _chained(
+        ValueError(f"Unable to load vae using load method: {error}"),
+        _as_huggingface_hub_raises(error),
+    )
+    return "Failed to create component vae:\n\nTraceback:\n" + "".join(
+        traceback.format_exception(wrapped)
+    )
+
+
+@pytest.mark.parametrize("kind", _OUTAGES)
+def test_every_way_the_hub_is_unreachable_retries_on_the_standard_path(model, kind):
+    error = _outage(kind)
+    assert hub_outage.is_connection_error(error)
+    model.online_error = _as_huggingface_hub_raises(error)
+    hub_outage.from_pretrained_or_cached("vae", model, "org/repo", {})
+    assert [call.get("local_files_only") for call in model.calls] == [None, True]
+
+
+@pytest.mark.parametrize("kind", _OUTAGES)
+def test_every_way_the_hub_is_unreachable_reads_so_on_the_modular_path(kind):
+    assert hub_outage.is_connection_message(_as_diffusers_logs(_outage(kind)))
+
+
+@pytest.mark.parametrize("kind", _ANSWERS)
+def test_a_hub_answer_is_no_outage_on_either_path(model, kind):
+    # A 5xx too: whether that is an outage is a ruling not made (#1899)
+    error = _hub_answer(kind)
+    assert not hub_outage.is_connection_message(_as_diffusers_logs(error))
+    model.online_error = _chained(OSError("could not load"), error)
+    with pytest.raises(OSError):
+        hub_outage.from_pretrained_or_cached("vae", model, "org/repo", {})
+    assert len(model.calls) == 1
+
+
+def test_an_oom_naming_a_timeout_is_no_outage_on_either_path(model):
+    class OutOfMemoryError(RuntimeError):
+        """Named as torch's is: the name is what the check reads."""
+
+    error = _chained(OutOfMemoryError("CUDA out of memory"), _outage("read_timeout"))
+    assert not hub_outage.is_connection_error(error)
+    assert not hub_outage.is_connection_message(_as_diffusers_logs(error))
+
+
 def test_an_unreachable_hub_loads_from_the_cache_with_a_warning(model):
     model.online_error = _connect_error()
     loaded = []

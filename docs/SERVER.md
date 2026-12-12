@@ -814,7 +814,8 @@ sibling's jobs as tombstones.
 
 A model the job asks for that is fully in the Hugging Face cache still loads
 while the Hub is down. A component load that fails because the Hub could not
-be reached (a refused or timed-out connection, a name that will not resolve;
+be reached (a refused, reset or timed-out connection, a read that times out,
+no route to the network, a name that will not resolve;
 not a 401/403/404 or 5xx the Hub answered with, and not an out-of-memory) is
 retried once from the local cache only, for the revision the workflow asked
 for: an unpinned one is the cached `main`. The job carries a
