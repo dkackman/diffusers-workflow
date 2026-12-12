@@ -53,25 +53,100 @@ GitHub generates notes from commits at tag time. The sections below are the hand
 
 ### Next
 
+### 0.24.0
+
+<!-- Drafted from v0.23.1..develop at release prep (2026-12-11), with the release review's fixes (#1899) folded in. Paste into the GitHub release body once the tag has published: gh release edit v0.24.0 --notes-file ... -->
+
+This release is about a narrated take that holds its look, and about a
+server that says what it will download and survives the Hub being away.
+The narrated take's default shot now runs a latent anchor that damps the
+texture a long chain builds, and a walk longer than one chain gets a
+measured hidden reset as a catalog shot (#1886, #1888). A Preferences tier
+can fetch its model before its first job (#1826, #1827). A model in the
+local cache loads while the Hub is unreachable, and a component that fails
+to load says so at the load (#1877). A saved video can carry the recipe
+that made it (#1880).
+
+**Breaking and behaviour changes**
+
 - `templates/minimax/narrated-take`'s `dialogue` shot (the default) now runs
   the latent anchor: `anchor: segment_1`, `anchor_mode: contrast` at
   `anchor_strength` 0.7. It damps the high-frequency growth a long chain
   builds, for 30 s or less between resets, and drains saturation a little.
-  Turn it off with `anchor: none`, `anchor_strength: null` and
-  `anchor_mode: null`, or `shot: standing`; a take started before this
-  change needs that off-switch to resume unanchored. `anchor_mode` is no
+  Turn it off with `shot: dialogue_unanchored` (the JSON equivalent is
+  `anchor: none`, `anchor_strength: null` and `anchor_mode: null`, all
+  three: nulling only the last two leaves the full match on); a take
+  started before this change needs that shot to resume unanchored. `anchor_mode` is no
   longer marked experimental, and `minimax/repair-segment` gains
   `latent_anchor_mode` for repairing a contrast take (#1814, #1886).
-- `composite_masked` puts an inpainter's output back into its source through
-  the mask (feathered, `feather` default 8): outside the mask the result is
-  the source's own bytes, at the source's size. `templates/inpaint`,
-  `templates/segment-and-inpaint` and `models/z-image-inpaint` end with it;
-  their raw inpaint moves to `intermediate` (#1856, #1859).
+- **A video file named for an image argument is refused at validate**
+  (#1892), as is a video named for a task's still-picture argument:
+  `analyze_face_drift`'s `reference`, `composite_masked`'s `generated` and
+  `mask` (#1893). The run refused these already, after the model had
+  loaded. When the value came through a declared variable the error names
+  the variable and says what to pass to it (#1896).
+- **Validate warns when an argument sets a variable nothing reads**
+  (#1839). `templates/image-to-image` now passes its `width` and `height`
+  to the step (defaults 1024, the pipeline's own), and
+  `templates/community-pipeline` drops `num_images_per_prompt`, which its
+  edit step could not honour.
+- **`python -m dw.run name=null` sends a JSON null**, so the CLI can clear
+  a variable (`stop_after=null`, `lora_model_name=null`). The exact word
+  only; the literal string "null" goes over MCP or the API.
+- **`templates/minimax/turn-away-reset` and the download routes refuse
+  more:** the template declares its VRAM ceiling (about 19.7 GB at its
+  defaults) and is refused on a smaller card, where it used to warn; and
+  `POST /api/models/download` and `/prefetch` answer 409 while a dw or
+  diffusers update is running.
 - A component whose load fails on a modular pipeline fails the job while it
   loads, naming the component, where it loads from and the error diffusers
   swallowed (a bad `load_components.revision`, a missing file, the Hub
   unreachable). It used to stay unset until a later block died on
   `NoneType` - the class #1219 fixed for out-of-memory only (#1877, #1881).
+- The inpaint templates' final output is now the composite; the raw
+  inpaint moves to `intermediate` (see `composite_masked` below).
+
+**The narrated take and the turn-away reset**
+
+- `anchor_mode: contrast` is a second latent-anchor mode for an H3 chain:
+  it only shrinks a channel's spread toward the anchor's and damps
+  high-frequency growth, with no mean match, so it does not pull colour the
+  way the full match does (#1823). `bench/records/narrated.md` has the
+  measures and the saturation it costs.
+- `templates/minimax/turn-away-reset` is the hidden reset between two
+  anchored chains of a walk: the speaker turns away from the chain's last
+  segment and the shot bridges back onto a landing still, with the
+  turn-away's first 2.8 s muted and faded in and each half levelled apart.
+  A `landing_identity` check scores the landing against the speaker
+  reference (#1888). The `long-form` skill's *Narrated walk* row says when
+  to use it: anchored chains of 30 s or less, the reset between them
+  (#1889).
+- The `long-form` skill no longer offers `shot: standing` past about 30 s;
+  the 85 s figure stays as a measurement (#1897). The `minimax-h3` skill
+  drops rerollable and in-shot-cut takes before choosing among held-frame
+  takes, and checks a lone take for a cut by eye (#1852, #1854).
+- `keystone_face`, a face-region keystone for the experimental hybrid
+  windows, keeps only the rows under the first frame's face box (#1784,
+  #1785). It is experimental and no template sets it; the 0.23.0 note
+  described it ahead of its release.
+- An H3 chain is not guaranteed to repeat bit for bit at one seed; the
+  guide now says so (#1831).
+
+**Downloads and the Hub**
+
+- `POST /api/models/prefetch` starts downloading what a run of a workflow
+  would fetch: the diffusers file selection the plan sized, a component's
+  folder at its revision, or a single file. It answers with the downloads
+  it started and each entry it skipped, with the reason (gated, not found,
+  fetched on first run). Validate and prefetch share one admission path
+  (#1826).
+- A Preferences tier that downloads before its first job offers **Download
+  now**, follows the downloads, and names a failed or cancelled one
+  (#1827, #1832).
+- A component-folder override is planned by its files at the pinned
+  revision, so it leaves `downloads_required` once cached (#1835). A
+  download counts files the cache already held, the Hub's shared blob store
+  included, and fails naming any file not cached at its commit (#1837).
 - A model fully in the Hugging Face cache loads while the Hub is unreachable.
   A component load that fails to reach the Hub (not a 4xx/5xx it answered,
   not an out-of-memory) is retried once from the local cache, for the
@@ -80,6 +155,79 @@ GitHub generates notes from commits at tag time. The sections below are the hand
   diffusers asks the Hub for it unguarded. A model not fully cached fails
   with "the Hub was unreachable and ... is not fully in the local cache" and
   the network error (#1877, #1882).
+
+**Media and tasks**
+
+- `embed_metadata` on a `video/mp4` or `video/quicktime` result writes the
+  generation record into the file as a `dw` container tag, with a readable
+  `comment` line, in the same remux that makes the file faststart; the
+  picture, sound and frame rate are unchanged. `get_gallery_metadata` and
+  the REST gallery read it back, the run page loads a tagged clip's recipe,
+  and its tile shows the seed line (#1880, #1883). It is off unless the
+  result sets it.
+- `composite_masked` puts an inpainter's output back into its source through
+  the mask (feathered, `feather` default 8): outside the mask the result is
+  the source's own bytes, at the source's size. `templates/inpaint`,
+  `templates/segment-and-inpaint` and `models/z-image-inpaint` end with it;
+  their raw inpaint moves to `intermediate` (#1856, #1859).
+- `concat_videos` places an inner shot that carries no measured span by
+  its frames, instead of leaving it off the join's shot record (#1865).
+
+**Licences**
+
+- The MiniMax licences' territory exclusion and revenue thresholds are
+  stated in `docs/ATTRIBUTIONS.md`, the H3-Image catalog description, both
+  READMEs and both skills (#1829).
+
+**Fixes from the release review** (#1899)
+
+- The Hub-outage retry recognises huggingface_hub 2.x's own transport
+  errors. As first built it retried a standard `from_pretrained` only on a
+  refused port or a failed DNS lookup; a connect timeout, an unreachable
+  network, a reset or a read timeout now retries from the cache on both
+  load paths. A retry that fails for another reason says what it failed
+  with.
+- Embedded metadata no longer carries a server path: an argument that
+  resolved to a file under the workspace, the asset libraries, the output
+  root or the home directory is recorded as its `asset:` or `output:`
+  reference, else its file name. This held for images too; video tasks,
+  whose arguments are mostly files, are where it showed. A path typed
+  literally into the workflow is still embedded as written.
+- A video record over 1 MiB is written without its workflow block, or not
+  tagged, with a warning (the reader refused it silently); control
+  characters no longer cut the `comment` short; brand tags are not doubled.
+- A prefetch honours a pinned revision on a whole-repo entry instead of
+  downloading `main`, plans an override repo's component as that
+  component's folder instead of the whole repo, brings a modular repo's
+  root index with its components, and treats another variant of a repo
+  already downloading as its own download.
+- The Preferences card no longer reads "downloading…" after its downloads
+  finished: it re-checks, then says ready or shows what is still missing
+  and offers Download now again. Its memory is per target, tier and
+  arguments.
+- The job page reads a clip's seed line without decoding its soundtrack
+  (`GET` gallery metadata takes `probe=false`).
+- An `anchor: none` chain with anchor keys left set is refused in one
+  message naming every key. The narrated-take description and the guide
+  cap `standing` at 4 segments as the skill does, and the skill gives
+  `repair-segment`'s range as 2 to N.
+- `concat_videos` with an `fps` override places unmeasured inner shots at
+  the input's own rate. A null `metadata` hint over MCP no longer blames a
+  missing `embed_metadata` for audio, webm or gif.
+- `dw setup` counts any HTTP answer on the port as a server, so a
+  `dw-serve --token` it cannot read is not taken for a free port; it asks
+  before restarting a service whose job state it cannot read.
+- Left as found: a pre-0.24 `dialogue` take resumed with defaults mixes
+  unanchored and anchored segments with no warning (use
+  `shot: dialogue_unanchored`); a Hub 5xx is not treated as an outage.
+
+**Dependencies and deploy**
+
+- No dependency floors changed. UI lockfile: cross-spawn 7.1.2, dompurify
+  3.5.1, minimatch 11.0.10. The engine changes need a server restart (the
+  persistent worker) after deploy.
+- Not yet exercised at release: the `.mcpb` in Claude Desktop, the plugin's
+  server in Cowork, and the Windows bootstrap on a real machine.
 
 ### 0.23.1
 
