@@ -67,6 +67,33 @@ def names_to_load(pipeline, arguments):
     return [name for name in names if name in specs]
 
 
+def folder_source(repo, component, resolved):
+    """The `(repo, subfolder, revision, variant, component)` of a component
+    `load_components` moves to `repo` with its own `subfolder` (`""` is the
+    repo root), from its `resolved` keywords (#1835), or None when it names
+    no subfolder or a part is not shaped to look up: they come from the
+    request, so neither may climb out of the repo's cache folder."""
+    subfolder = resolved.get("subfolder")
+    revision = resolved.get("revision")
+    variant = resolved.get("variant")
+    if not isinstance(subfolder, str):
+        return None
+    revision = revision if isinstance(revision, str) and revision else None
+    for part in (subfolder, revision or ""):
+        if part and not (
+            re.fullmatch(r"[\w.\-]+(/[\w.\-]+)*/?", part)
+            and not {".", ".."} & set(part.split("/"))
+        ):
+            return None
+    return (
+        repo,
+        subfolder.rstrip("/"),
+        revision,
+        variant if isinstance(variant, str) else None,
+        str(component),
+    )
+
+
 # diffusers' warnings for a component whose load it caught and swallowed: the
 # ordinary one, and the one for a remote-code component from another repo.
 # Leading whitespace and a quoted name tolerated: the wording is diffusers'

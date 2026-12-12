@@ -925,7 +925,8 @@ class TestSelectFiles:
     ]
 
     def test_a_pinned_commit_has_no_ref(self, monkeypatch):
-        from dw.hub_cache import _select_files, download_spec
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
 
         calls = _patch_hub(monkeypatch, self.SIBLINGS)
         spec = download_spec(
@@ -937,7 +938,8 @@ class TestSelectFiles:
 
     @pytest.mark.parametrize("branch", ["main", "dev"])
     def test_a_branch_is_the_ref(self, monkeypatch, branch):
-        from dw.hub_cache import _select_files, download_spec
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
 
         _patch_hub(monkeypatch, self.SIBLINGS)
         spec = download_spec(
@@ -948,7 +950,8 @@ class TestSelectFiles:
         assert commit == SPEC_SHA
 
     def test_no_revision_is_main(self, monkeypatch):
-        from dw.hub_cache import _select_files, download_spec
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
 
         calls = _patch_hub(monkeypatch, self.SIBLINGS)
         _, _, _, ref = _select_files(
@@ -958,7 +961,8 @@ class TestSelectFiles:
         assert calls[0][1] == "main"
 
     def test_components_select_only_those_folders(self, monkeypatch):
-        from dw.hub_cache import _select_files, download_spec
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
 
         _patch_hub(monkeypatch, self.SIBLINGS)
         spec = download_spec({"repo_id": "acme/x", "components": ["unet", "vae"]})
@@ -967,21 +971,24 @@ class TestSelectFiles:
         assert sizes == [10, 1, 20]
 
     def test_a_missing_file_is_refused(self, monkeypatch):
-        from dw.hub_cache import _select_files, download_spec
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
 
         _patch_hub(monkeypatch, self.SIBLINGS)
         with pytest.raises(ValueError, match="selects no file"):
             _select_files(download_spec({"repo_id": "acme/x", "filename": "nope.bin"}))
 
     def test_components_matching_nothing_are_refused(self, monkeypatch):
-        from dw.hub_cache import _select_files, download_spec
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
 
         _patch_hub(monkeypatch, self.SIBLINGS)
         with pytest.raises(ValueError, match="selects no file"):
             _select_files(download_spec({"repo_id": "acme/x", "components": ["nope"]}))
 
     def test_a_repo_without_a_model_index_is_every_sized_file(self, monkeypatch):
-        from dw.hub_cache import _select_files, download_spec
+        from dw.hub_cache import download_spec
+        from dw.plan_downloads import _select_files
 
         siblings = [*self.SIBLINGS, _Sibling("empty", None)]
         _patch_hub(monkeypatch, siblings)

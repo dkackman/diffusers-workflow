@@ -34,16 +34,20 @@ from huggingface_hub.utils import (
 )
 
 from .hub_cache import (
+    _COMMIT_HASH,
+    MODEL_INDEX,
     _component_incomplete,
+    _sized,
+    _spec_label,
+    diffusers_selection,
     blob_cached,
     folder_held,
     folder_selection,
-    folder_source,
     index_components,
     repo_download_incomplete,
     scan_models,
 )
-from .component_load import SPEC_FIELDS, per_component
+from .component_load import SPEC_FIELDS, folder_source, per_component
 from .quantized_cache import _cached_file, _hub_cache_dir
 from . import references
 from .realize import read_sub_workflow
@@ -67,8 +71,6 @@ CONFIGURATION_KEY = "configuration"
 REVISION_KEY = "revision"
 # The file a modular repo names its components' loading specs in
 MODULAR_INDEX = "modular_model_index.json"
-# The file a pipeline repo names its components in
-MODEL_INDEX = "model_index.json"
 
 
 class _RepoNotFound(Exception):
@@ -629,8 +631,6 @@ def _blob_cached(repo, filename, cache_dir, check_hub):
     answer, the cached copy stands, as it will for the run."""
     from huggingface_hub.file_download import repo_folder_name
 
-    from .quantized_cache import _hub_cache_dir
-
     try:
         snapshots = (
             Path(_hub_cache_dir(cache_dir))
@@ -937,80 +937,39 @@ def _repo_gb(name, siblings, variant=None, skip=None):
     return round(total / GIB, 1) or max(round(total / GIB, 2), 0.01)
 
 
-def diffusers_selection(siblings, variant=None, skip=None, components=None):
-    """The file names a diffusers `from_pretrained` of a repo fetches, from
-    its file list (only files with a known size are considered). A repo
-    with a `model_index.json` gives the file set diffusers itself selects (`variant_compatible_siblings` under `_get_ignore_patterns`,
-    the calls `DiffusionPipeline.download` makes): one weight format per
-    component, the requested `variant` with a plain-file fallback, root
-    checkpoints left out, a component named in `skip` (passed as null) left
-    out. `components` is what the index declares: only those folders are held
-    to the one-format rule, as in `download`, so a folder the index does not
-    name (an ONNX or OpenVINO export) cannot push the selection to pickled
-    weights (#1745); None takes every folder. A repo without a
-    `model_index.json` (a modular or single-checkpoint
-    repo) is taken whole, an upper bound (#1580). Diffusers is imported
-    here, not at module load, to keep it off the validate import path."""
-    sizes = _sized(siblings)
-    if "model_index.json" not in sizes:
-        return sorted(sizes)
-    from diffusers.pipelines.pipeline_loading_utils import (
-        _get_ignore_patterns,
-        filter_model_files,
-        variant_compatible_siblings,
-    )
+def _select_files(spec):
+    """What a prefetch spec fetches: `(names, sizes, commit, ref)` from the
+    repo's file list at the spec's revision. `DownloadManager`'s `select_fn`, given it by `dw/server/app.py`. A `file`
+    is that one file, a
+    `components` spec every file under those subfolders, a `repo` the file
+    set a diffusers load selects (`diffusers_selection`, the function the
+    plan sizes it by), with the plan's variant and skips.
+    `ref` is the branch to point at `commit` once the files are in: none
+    for a pinned commit, which a load reads by hash (#1781). Raises
+    ValueError when the spec selects nothing."""
+    from huggingface_hub import HfApi
 
-    skip = set(skip or ())
-    filenames = set(sizes)
-    folders = {f.split("/")[0] for f in filenames if "/" in f}
-    if components is not None:
-        folders &= set(components)
-    model_folders = {
-        f.rpartition("/")[0] for f in filter_model_files(filenames)
-    } & folders
-    try:
-        ignore = _get_ignore_patterns(
-            list(skip),
-            model_folders,
-            filenames,
-            True,
-            False,
-            False,
-            False,
-            False,
-            variant,
+    repo_id = spec["repo_id"]
+    revision = spec.get("revision") or "main"
+    info = HfApi().repo_info(repo_id, revision=revision, files_metadata=True)
+    siblings = info.siblings or []
+    sizes = {s.rfilename: getattr(s, "size", None) or 0 for s in siblings}
+    if spec["kind"] == "file":
+        names = [spec["filename"]] if spec["filename"] in sizes else []
+    elif spec["kind"] == "components":
+        prefixes = tuple(f"{c}/" for c in spec["components"])
+        names = sorted(n for n in sizes if n.startswith(prefixes))
+    else:
+        components = (
+            _pipeline_components(repo_id, info.sha) if MODEL_INDEX in sizes else None
         )
-    except EnvironmentError:
-        # No complete safetensors set: diffusers falls back to pickled weights
-        ignore = _get_ignore_patterns(
-            list(skip),
-            model_folders,
-            filenames,
-            False,
-            True,
-            False,
-            False,
-            False,
-            variant,
+        names = diffusers_selection(
+            siblings, spec.get("variant"), spec.get("skip"), components
         )
-    chosen, _ = variant_compatible_siblings(
-        filenames, variant=variant, ignore_patterns=ignore
-    )
-    selected = set(chosen) | {"model_index.json"}
-    selected |= {f for f in filenames if f.split("/")[0] in folders - model_folders}
-    selected |= {f"{k}/config.json" for k in model_folders}
-    return sorted(
-        f for f in selected & filenames if f.split("/")[0] not in skip or "/" not in f
-    )
-
-
-def _sized(siblings):
-    """{rfilename: size} of the siblings whose size is known."""
-    return {
-        getattr(s, "rfilename", None) or "": s.size
-        for s in siblings
-        if getattr(s, "size", None)
-    }
+    if not names:
+        raise ValueError(f"{_spec_label(spec)} selects no file at {revision}")
+    ref = None if _COMMIT_HASH.match(revision) else revision
+    return names, [sizes[n] for n in names], info.sha, ref
 
 
 def _load_bytes(siblings, variant=None, skip=None, components=None):
