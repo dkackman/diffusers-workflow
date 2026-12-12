@@ -32,9 +32,10 @@ read under the noise floor in `bench/records/noise-floor.md`, *Correction
 | `shot: static_long` | guide, `keystone: segment_1`, `keystone_slot: last` | `structural.md`, *Keystone slot*: holds the backdrop at 1.1-1.5x segment 1 for 120 s on two seeds, no pop; Don's call (2026-11-06): not a loop |
 | `shot: moving` | guide, no counters | `counters.md`: every guide counter loses seam look on S2 |
 | `shot: dialogue` | guide, no counters | `counters.md`: every counter ties or loses on S3 |
+| `narrated-take`'s `shot: dialogue_unanchored` | guide, no anchor | the same rows' no-anchor arm; the way to run or resume an unanchored narrated take |
 | `narrated-take`'s `shot: dialogue` | guide, `anchor: segment_1`, `anchor_mode: contrast`, `anchor_strength` 0.7 | `narrated.md`, *Anchor v2 arm 1*: face creep x0.85/x0.79 against no anchor's x7.69/x5.92 and x4.84/x3.41; *Turn-away walk*: kept the scene through the turn-away; *Locked-off speaker*: 30 s or less between resets; promoted in #1814 plan v5 |
 
-The first four rows are `templates/minimax/chained-segments`'s; the last is
+The first four rows are `templates/minimax/chained-segments`'s; the last two are
 `templates/minimax/narrated-take`'s (*Narrated take levers* below).
 `shot` is a preset, so any variable you pass still wins. To turn the anchor
 off on a static shot, pass `anchor_strength: null` too, or use `shot: moving`.
@@ -115,11 +116,16 @@ motion together at 86 s, and nothing is measured past 86 s.
   cost: colour drains a little more than with no anchor (saturation -3.56
   and -5.45 over the take, against -0.67/+0.08 and -1.56/-2.31); check it
   by eye.
-  - **Turn it off** with all three keys together: `anchor: "none"`,
+  - **Turn it off** with `shot: dialogue_unanchored`: the same guide chain
+    with no anchor, one plain value (so `python -m dw.run` can send it). The
+    same in JSON is three keys together: `anchor: "none"`,
     `anchor_strength: null`, `anchor_mode: null`. `"none"` alone is refused,
-    since the preset's strength and mode survive it. Or use `shot: standing`.
-    A take started before #1886 ran unanchored: resume it with the same
-    three keys, or its later segments render anchored.
+    since the preset's strength and mode survive it. Never pass the two
+    nulls without `"none"`: the preset's `anchor: segment_1` stays on, at
+    the full match and strength 1 (the full match dissolved a face at 0.5,
+    *Anchor strength* above). `shot: standing` has no anchor either.
+    A take started before #1886 ran unanchored: resume it with
+    `shot: dialogue_unanchored`, or its later segments render anchored.
 - **`shot: standing`** (`keystone: segment_1`, `keystone_slot: last`, no
   keyframes): over a measured 85 s bench take, framing held and
   `face_drop` stayed within 0.015 (seed 1; on seed 1362, within 0.027 over

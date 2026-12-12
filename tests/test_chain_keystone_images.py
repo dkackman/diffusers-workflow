@@ -478,7 +478,12 @@ def test_the_standing_preset_is_the_keyframe_free_keystone(tmp_path):
         "keystone_slot": "last",
     }
     assert "keyframes" not in shots["standing"]
-    assert list(shots) == ["dialogue", "standing", "walk_keyframed"]
+    assert list(shots) == [
+        "dialogue",
+        "dialogue_unanchored",
+        "standing",
+        "walk_keyframed",
+    ]
     workflow = workflow_from_definition(definition, str(tmp_path))
     assert (
         workflow_errors(workflow, copy.deepcopy(ARGUMENTS) | {"shot": "standing"}) == []

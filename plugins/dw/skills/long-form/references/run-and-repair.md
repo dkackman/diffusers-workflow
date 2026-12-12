@@ -182,8 +182,9 @@ seed 1; about 18-19 min per segment on dialogue and walk_keyframed; standing too
    between resets, a cut or a turn-away, so length does not choose between
    them: a passage longer than about 30 s is passages joined as cuts, or a
    walk, never one longer take. `dialogue` (the default, the contrast
-   anchor at 0.7; `levers.md`, *Narrated take levers*, has its off-switch)
-   is the speaker in motion; `standing` is the speaker held in one place
+   anchor at 0.7; without the anchor it is `shot: dialogue_unanchored`,
+   which is also how a take started before #1886 is resumed: `levers.md`,
+   *Narrated take levers*) is the speaker in motion; `standing` is the speaker held in one place
    (each segment eases back to the opening frame). Its `face_drop` stayed
    low over a measured 85 s take (`bench/records/narrated.md`), but that is
    a measurement, not a take length to offer: a locked-off face still

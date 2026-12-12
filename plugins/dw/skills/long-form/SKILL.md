@@ -85,16 +85,16 @@ Set `shot` on `templates/minimax/chained-segments` from the shot's
   guide (`carry_audio`).
 
 - **A speaking subject in one place is a narrated take.** Make the
-  narration with `templates/narration-retime`, listen, then run
-  `templates/minimax/narrated-take`. Default `shot: dialogue` sets
-  `anchor: segment_1`, `anchor_mode: contrast`, strength 0.7: the face
-  stops sharpening; colour drains a little. Keep 30 s or less between
+  narration with `templates/narration-retime`, listen, run
+  `templates/minimax/narrated-take`. Default `shot: dialogue` anchors
+  (`anchor_mode: contrast`, strength 0.7): the face stops sharpening;
+  colour drains a little. Keep 30 s or less between
   resets, a cut or a turn-away (`bench/records/narrated.md`, *Anchor v2
   arm 1*), `shot: standing` too: never promise one locked-off take past
   30 s (a grid by 43 s, *Locked-off speaker*). Longer is passages joined
   as cuts, or a walk; run end to end once (`bench/records/drill.md`).
-  Procedure: `references/run-and-repair.md`; off-switch:
-  `levers.md`.
+  Procedure: `references/run-and-repair.md`; off:
+  `shot: dialogue_unanchored` (`levers.md`).
 - **A narrated walk** is anchored chains of 30 s or less; between them
   `templates/minimax/turn-away-reset` lands on a Klein still a few steps
   on, and the next chain opens from it. Levels -16 / -31 LUFS,

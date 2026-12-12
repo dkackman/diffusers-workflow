@@ -2303,6 +2303,14 @@ than no anchor. It needs `anchor: "segment_1"` (a step: a
 `latent_anchor`) and is refused without one; any other value is refused, naming `full` and
 `contrast`.
 
+To run or resume that take without the anchor, pass `shot: dialogue_unanchored`: the same
+guide chain with `anchor: "none"`, and one plain value, so `python -m dw.run` can send it
+(`shot=dialogue_unanchored`). The same in JSON is three keys together, `"anchor": "none"`,
+`"anchor_strength": null` and `"anchor_mode": null`. `"none"` alone is refused, naming the
+keys the preset left set. The two nulls without `"none"` are not an off-switch: the
+preset's `anchor: "segment_1"` stays, and with no mode and no strength it is the full match
+at strength 1.
+
 | Rule | Value |
 |---|---|
 | `anchor` | `none` (default) or `segment_1`; anything else is refused, naming the values |
@@ -3332,6 +3340,9 @@ eye called was 0.146 at 36 s on `dialogue`.
 
 - `shot: dialogue` (the default): the face is etched by about 30 s and
   `face_drop` steps up at segment 6 (36 s). Good for a take of about 30 s.
+- `shot: dialogue_unanchored`: the same guide chain with no anchor. It is how to run
+  the take unanchored, and how to resume a take started before `dialogue` anchored
+  (#1886), whose later segments would otherwise render on an anchored chain.
 - `shot: standing` (`keystone: segment_1`, `keystone_slot: last`, no keyframes):
   face and backdrop hold to 85 s, `face_drop` within 0.015 (seed 1; on seed 1362 it held 65.6 s, at most 0.027, `bench/records/drill.md`). The speaker stands;
   each segment eases back to the opening frame.

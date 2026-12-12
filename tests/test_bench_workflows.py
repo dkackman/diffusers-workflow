@@ -317,6 +317,14 @@ def test_the_narrated_take_copy_is_the_template_plus_the_exposed_keys():
         "anchor_strength": 0.7,
         "anchor_mode": "contrast",
     }
+    # #1899: the template's unanchored shot is what the copy's own 'dialogue'
+    # already is, spelled with the off values, so the copy carries no second one
+    assert template["presets"]["shot"].pop("dialogue_unanchored") == {
+        "continuity": "guide",
+        "anchor": "none",
+        "anchor_strength": None,
+        "anchor_mode": None,
+    }
     assert copy == template
 
 

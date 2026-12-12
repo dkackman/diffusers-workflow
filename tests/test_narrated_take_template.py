@@ -265,6 +265,41 @@ def test_the_description_states_the_anchor_its_span_and_its_off_switch():
         "drains colour saturation",
         "anchor 'none', anchor_strength null and anchor_mode null",
         "'shot' 'standing'",
-        "resume it with that three-key off-switch",
+        "resume it with 'shot' 'dialogue_unanchored'",
+    ):
+        assert phrase in description, phrase
+
+
+# #1899: the unanchored dialogue take is a `shot` of its own, so one plain
+# string (all `python -m dw.run` can send) turns the anchor off
+
+
+def test_dialogue_unanchored_is_dialogue_without_the_anchor(tmp_path):
+    presets = load()["presets"]["shot"]
+    assert presets["dialogue_unanchored"] == {
+        "continuity": "guide",
+        "anchor": "none",
+        "anchor_strength": None,
+        "anchor_mode": None,
+    }
+    # the string is all the CLI sends: no null rides with it
+    arguments = ARGUMENTS | {"shot": "dialogue_unanchored"}
+    assert _errors(tmp_path, arguments) == []
+    chain = _chain(tmp_path, arguments)
+    assert chain["continuity"] == "guide"
+    assert chain["anchor"] == "none"
+    assert chain.get("anchor_strength") is None and chain.get("anchor_mode") is None
+    assert chain["keystone"] == "none"
+    # ...and it is the three-key form's equal
+    assert chain == _chain(tmp_path, ARGUMENTS | OFF)
+
+
+def test_the_description_names_the_unanchored_shot_as_the_off_switch():
+    description = load()["description"]
+    for phrase in (
+        "'shot' has four presets",
+        "To turn it off use 'shot' 'dialogue_unanchored'",
+        "The same in JSON is all three of anchor 'none'",
+        "the two nulls without 'none' leave the preset's anchor 'segment_1' on",
     ):
         assert phrase in description, phrase
