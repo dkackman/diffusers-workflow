@@ -347,6 +347,7 @@
           {rung}
           names={namesIn(tier)}
           targetArguments={argumentsIn(tier, rung?.target)}
+          onrecheck={onreload}
         />
       {/each}
     </div>
