@@ -89,6 +89,50 @@ class TestValidation:
     def test_validates_with_its_inputs(self, tmp_path):
         assert _errors(tmp_path, ARGUMENTS) == []
 
+    def test_it_declares_the_fl2va_vram_ceiling(self):
+        """#1899: the fl2va identity's numbers, as its sibling on the same
+        pipeline setup declares them (narrated-take; tests/test_vram_inheritance.py
+        holds every template of one identity to one formula), over the canvas
+        and the fixed 124 frames each half renders. Neither half lays a guide,
+        so the guide rate adds nothing."""
+        estimate = load()["vram_estimate"]
+        sibling = json.loads((TEMPLATE.parent / "narrated-take.json").read_text())[
+            "vram_estimate"
+        ]
+        for key in (
+            "base_gb",
+            "bytes_per_voxel",
+            "bytes_per_guide_voxel",
+            "voxel_variables",
+        ):
+            assert estimate[key] == sibling[key], key
+        assert not any("guides" in step.get("pipeline", {}) for step in load()["steps"])
+        frames = {
+            step["pipeline"]["arguments"]["num_frames"]
+            for step in load()["steps"]
+            if "pipeline" in step
+        }
+        assert frames == {124}
+
+    def test_a_canvas_past_the_measured_card_is_refused(self, tmp_path):
+        # 16.3 GB + 28.71 B x 1344 x 768 x 124 is 19.7 GB, inside the 24 GB
+        # card (the clean validate above); 2240x1280 is 25.8 GB, past it
+        errors = _errors(tmp_path, dict(ARGUMENTS, width=2240, height=1280))
+        assert any("GB VRAM" in error["message"] for error in errors), errors
+
+    def test_a_small_card_is_refused_at_the_defaults(self, tmp_path):
+        """The gate the template lacked: its defaults on a 17.8 GB device.
+        The device is passed, never read, so this is the same on every host."""
+        from dw.vram_estimate import vram_estimate_errors
+
+        workflow = workflow_from_definition(load(), str(tmp_path))
+        expanded = workflow.expanded_definition(copy.deepcopy(ARGUMENTS))
+        errors = vram_estimate_errors(expanded, device_type="mps", capacity_gb=17.8)
+        assert any(
+            "projects to 19.72 GB VRAM" in error["message"] for error in errors
+        ), errors
+        assert vram_estimate_errors(expanded, device_type="cuda", capacity_gb=24) == []
+
     def test_the_plan_quotes_the_catalog_estimate(self, plan):
         estimate = plan(ARGUMENTS)["estimate"]
         assert estimate["minutes"] == 25.0
