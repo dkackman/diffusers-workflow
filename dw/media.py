@@ -323,6 +323,12 @@ def decode_soundtrack(path):
     return numpy.ascontiguousarray(to_float32(samples).T), rate
 
 
+# What a demuxer reports of the file-type box, not metadata the file
+# carries: copied onto the remux, `use_metadata_tags` writes them as tags and
+# a reader then answers each twice, `major_brand: 'isom;isom'` (#1899)
+_BRAND_TAGS = ("major_brand", "minor_version", "compatible_brands")
+
+
 def faststart(path, tags=None):
     """Rewrite an MP4 in place with its index (the moov atom) ahead of the
     media data, as ffmpeg's `-movflags +faststart` does. Neither diffusers
@@ -350,7 +356,13 @@ def faststart(path, tags=None):
                 format=container_format,
                 options={"movflags": movflags},
             ) as target:
-                target.metadata.update(source.metadata)
+                target.metadata.update(
+                    {
+                        key: value
+                        for key, value in source.metadata.items()
+                        if key.lower() not in _BRAND_TAGS
+                    }
+                )
                 if tags:
                     target.metadata.update(tags)
                 copies = {s.index: target.add_stream_from_template(s) for s in streams}

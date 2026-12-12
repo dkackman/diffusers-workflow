@@ -228,3 +228,18 @@ def test_control_characters_do_not_cut_the_comment_short(tmp_path):
     )
     # the record itself is JSON, which escapes them: the prompt is intact
     assert writers.read_embedded_metadata(path) == metadata
+
+
+def test_the_brand_tags_are_not_doubled_by_the_tagging_remux(tmp_path):
+    """`use_metadata_tags` writes the source's own brand tags back as
+    metadata keys, and a reader then joins them onto the container's:
+    `major_brand: 'isom;isom'` (#1899)."""
+    path = _save(tmp_path)
+
+    tags = _tags(path)
+    assert tags["major_brand"] == "isom"
+    assert ";" not in tags["minor_version"]
+    assert ";" not in tags["compatible_brands"]
+    # ... and what else the source carried is still copied
+    assert "encoder" in tags
+    assert writers.read_embedded_metadata(path) == METADATA

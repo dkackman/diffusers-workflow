@@ -4306,7 +4306,7 @@ Embed generation parameters in saved images and videos. Enable by setting `embed
 | JPEG/WebP | EXIF UserComment | Through piexif, a core dependency |
 | MP4/MOV (`video/mp4`, `video/quicktime`) | `dw` container tag, plus a readable `comment` | Written in the faststart remux through PyAV; a file that remux can't read is kept untagged |
 
-A video's `comment` is one readable line, not JSON: `<prompt> Negative prompt: <neg> Steps: N, Seed: S, Model: M`, with absent parts left out and control characters other than tab and newline removed. `get_gallery_metadata` reads the `dw` tag back (ignoring one over 1 MB). The writer keeps to the same limit: a record over it is embedded without its `workflow` block, and one still over it is not embedded; the job warns either way. Audio results are not tagged.
+A video's `comment` is one readable line, not JSON (written as a generic metadata key; whether a given player shows it is unconfirmed): `<prompt> Negative prompt: <neg> Steps: N, Seed: S, Model: M`, with absent parts left out and control characters other than tab and newline removed. `get_gallery_metadata` reads the `dw` tag back (ignoring one over 1 MB). The writer keeps to the same limit: a record over it is embedded without its `workflow` block, and one still over it is not embedded; the job warns either way. Audio results are not tagged.
 
 The metadata (the `dw` tag's value for a video) is JSON: the step name, the whole workflow and its seed, and the step's model name (a pipeline step) or `task_command` (a task step) with its arguments.
 
