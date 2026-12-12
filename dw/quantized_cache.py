@@ -67,6 +67,13 @@ from types import SimpleNamespace
 
 from .component_load import SPEC_FIELDS, load_checked, names_to_load, per_component
 from .events import emit_warning, get_context
+from .hub_outage import (
+    _COMMIT_PATTERN,
+    _cached_file,
+    _hub_cache_dir,
+    _in_folder,
+    resolve_commit,
+)
 from .security import validate_path, SecurityError
 
 logger = logging.getLogger("dw")
@@ -129,7 +136,6 @@ NO_ENTRY = "no_entry"
 LOAD_FAILED = "load_failed"
 
 _KEY_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-_COMMIT_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 _TMP_MARKER = ".tmp-"
 # How much of a failed load's message a `load_failed` reason carries
 _REASON_DETAIL_CHARS = 200
@@ -244,50 +250,8 @@ def cache_key(inputs):
 # --- the snapshot a load reads ----------------------------------------------
 
 
-def _hub_cache_dir(cache_dir=None):
-    if cache_dir:
-        return os.path.abspath(str(cache_dir))
-    from huggingface_hub import constants
-
-    return os.path.abspath(constants.HF_HUB_CACHE)
-
-
 def is_local_path(model_name):
     return os.path.isdir(str(model_name))
-
-
-def _cached_file(model_name, filename, revision, cache_dir):
-    """The path of `filename` in the hub cache's snapshot for `revision`,
-    resolved offline by huggingface_hub (a branch or tag through `refs/`,
-    the blob behind the symlink checked present), or None."""
-    from huggingface_hub import try_to_load_from_cache
-
-    try:
-        path = try_to_load_from_cache(
-            str(model_name),
-            filename,
-            cache_dir=_hub_cache_dir(cache_dir),
-            revision=revision,
-        )
-    except Exception:
-        return None
-    return path if isinstance(path, str) else None
-
-
-def _in_folder(subfolder, name):
-    return f"{subfolder}/{name}" if subfolder else name
-
-
-def resolve_commit(model_name, revision=None, cache_dir=None, subfolder=None):
-    """The commit `revision` names in the hub cache, read offline: the
-    snapshot in which huggingface_hub finds `<subfolder>/config.json` for
-    it. None when the cache holds no such snapshot."""
-    filename = _in_folder(subfolder, "config.json")
-    path = _cached_file(model_name, filename, revision or "main", cache_dir)
-    if path is None:
-        return None
-    commit = os.path.basename(os.path.normpath(path[: -len(filename)]))
-    return commit if _COMMIT_PATTERN.match(commit) else None
 
 
 def _is_unvarianted_weights(name, suffix):

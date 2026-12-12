@@ -14,6 +14,11 @@ component, repo, revision asked for and the cached commit it loaded. A retry
 that finds the files missing fails with "the Hub was unreachable and `<repo>`
 at `<revision>` is not fully in the local cache", carrying the network error.
 
+The offline reads of the hub cache live here too: `_cached_file` and
+`resolve_commit` (the commit a revision names on disk), which the retry's
+warning, `dw.quantized_cache`'s key and the download plan share - here, below
+`component_load`, so none of them imports back up.
+
 Two callers: `component_load.load_checked` (the modular path, where diffusers
 swallows the exception and only its logged text is left, so the test reads
 that text, whole) and `pipeline_processors.components.load_component` (the
@@ -21,6 +26,7 @@ standard path, where the exception itself is tested along its cause chain).
 """
 
 import logging
+import os
 import re
 import socket
 
@@ -139,9 +145,52 @@ class NotCachedError(RuntimeError):
     """The Hub was unreachable and the files a load needs are not on disk."""
 
 
-def _cached_commit(repo, revision, subfolder, cache_dir):
-    from .quantized_cache import resolve_commit
+_COMMIT_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 
+
+def _hub_cache_dir(cache_dir=None):
+    if cache_dir:
+        return os.path.abspath(str(cache_dir))
+    from huggingface_hub import constants
+
+    return os.path.abspath(constants.HF_HUB_CACHE)
+
+
+def _cached_file(model_name, filename, revision, cache_dir):
+    """The path of `filename` in the hub cache's snapshot for `revision`,
+    resolved offline by huggingface_hub (a branch or tag through `refs/`,
+    the blob behind the symlink checked present), or None."""
+    from huggingface_hub import try_to_load_from_cache
+
+    try:
+        path = try_to_load_from_cache(
+            str(model_name),
+            filename,
+            cache_dir=_hub_cache_dir(cache_dir),
+            revision=revision,
+        )
+    except Exception:
+        return None
+    return path if isinstance(path, str) else None
+
+
+def _in_folder(subfolder, name):
+    return f"{subfolder}/{name}" if subfolder else name
+
+
+def resolve_commit(model_name, revision=None, cache_dir=None, subfolder=None):
+    """The commit `revision` names in the hub cache, read offline: the
+    snapshot in which huggingface_hub finds `<subfolder>/config.json` for
+    it. None when the cache holds no such snapshot."""
+    filename = _in_folder(subfolder, "config.json")
+    path = _cached_file(model_name, filename, revision or "main", cache_dir)
+    if path is None:
+        return None
+    commit = os.path.basename(os.path.normpath(path[: -len(filename)]))
+    return commit if _COMMIT_PATTERN.match(commit) else None
+
+
+def _cached_commit(repo, revision, subfolder, cache_dir):
     try:
         return resolve_commit(repo, revision, cache_dir, subfolder)
     except Exception:
