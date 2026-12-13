@@ -225,6 +225,42 @@ describe('describePlan', () => {
     }
   })
 
+  it('says one at a time when the host RAM holds fewer runs than cards (#1909)', () => {
+    const memory = { basis: 'observed' as const, projected_mb: 64512, runs: 3 }
+    const one = describePlan(
+      { ...base, host_memory: { ...memory, concurrent: 1 } },
+      2,
+    )
+    expect(one[3]).toEqual({
+      text: expect.stringContaining('one at a time on this host'),
+      tone: 'warn',
+    })
+    // a 1 is said with no health reading: the server sets it on multi-card hosts only
+    expect(
+      describePlan({ ...base, host_memory: { ...memory, concurrent: 1 } }).some(
+        (l) => l.text.startsWith('one at a time on this host'),
+      ),
+    ).toBe(true)
+    const fewer = describePlan(
+      { ...base, host_memory: { ...memory, concurrent: 2 } },
+      4,
+    )
+    expect(fewer[3].text).toMatch(/^at most 2 at a time on this host's 4 cards/)
+    for (const [concurrent, cards] of [
+      [2, 2],
+      [2, undefined],
+      [undefined, 2],
+    ] as const) {
+      const lines = describePlan(
+        { ...base, host_memory: { ...memory, concurrent } },
+        cards,
+      )
+      expect(lines.some((l) => /at a time on this host/.test(l.text))).toBe(
+        false,
+      )
+    }
+  })
+
   it('an inherited host-RAM figure names its example', () => {
     const lines = describePlan({
       ...base,

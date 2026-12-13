@@ -19,10 +19,11 @@ export interface PlanLine {
 const steps = (n: number) => `${n} step${n === 1 ? '' : 's'}`
 
 /** The plan a validate call answered with, as the lines the editor shows
- * under the verdict: the work, the figure with its basis, what the step
- * cache would serve, and what would be downloaded first. Pure, so the
- * wording is testable without a component. */
-export function describePlan(plan: Plan): PlanLine[] {
+ * under the verdict: the work, the figure with its basis, how many run at
+ * once, what the step cache would serve, and what would be downloaded first.
+ * `cards` is the host's card count when the caller has a health reading.
+ * Pure, so the wording is testable without a component. */
+export function describePlan(plan: Plan, cards?: number): PlanLine[] {
   const lines: PlanLine[] = []
 
   const lists = Object.entries(plan.list_entries)
@@ -37,7 +38,11 @@ export function describePlan(plan: Plan): PlanLine[] {
 
   lines.push(figure(plan.estimate, plan.list_entries))
 
-  if (plan.host_memory) lines.push(hostMemory(plan.host_memory))
+  if (plan.host_memory) {
+    lines.push(hostMemory(plan.host_memory))
+    const atOnce = concurrency(plan.host_memory, cards)
+    if (atOnce) lines.push(atOnce)
+  }
 
   if (plan.cached_steps !== null && plan.steps > 0) {
     const cached = plan.cached_steps
@@ -100,6 +105,29 @@ function hostMemory(memory: PlanHostMemory): PlanLine {
     inherited: `inherited from ${memory.inherited_from ?? 'an example'}`,
   }[memory.basis]
   return { text: `host RAM about ${gb} GB (${basis})`, tone: 'plain' }
+}
+
+/** When fewer runs like this fit the host's RAM at once than it has cards
+ * (#1909): a batch of them won't shorten on the spare cards. The server sets
+ * `concurrent` only on a multi-card host, so a 1 says it with no card count;
+ * a larger one needs the count to compare against. */
+function concurrency(
+  memory: PlanHostMemory,
+  cards: number | undefined,
+): PlanLine | null {
+  const { concurrent } = memory
+  if (concurrent == null) return null
+  if (concurrent === 1) {
+    return {
+      text: 'one at a time on this host - its RAM holds one run like this, so a batch takes the sum of the estimates',
+      tone: 'warn',
+    }
+  }
+  if (cards === undefined || concurrent >= cards) return null
+  return {
+    text: `at most ${concurrent} at a time on this host's ${cards} cards - its RAM holds no more runs like this`,
+    tone: 'warn',
+  }
 }
 
 /** The qualifiers every priced figure carries: the card it was measured
