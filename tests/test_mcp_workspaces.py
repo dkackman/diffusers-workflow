@@ -1,6 +1,9 @@
 """Which workspace an MCP session works in: chosen once, and carried by
 every request it makes afterwards."""
 
+import json
+from pathlib import Path
+
 import httpx
 import pytest
 
@@ -420,11 +423,7 @@ class TestPluginBlock:
 
         assert result["plugin"] == {
             "current_from": "0.22.0",
-            "update": [
-                "/plugin marketplace update diffusers-workflow",
-                "/plugin uninstall dw@diffusers-workflow",
-                "/plugin install dw@diffusers-workflow",
-            ],
+            "update": list(PLUGIN_UPDATE_COMMANDS),
         }
         assert result["version"] == "0.23.0-alpha.1"
         assert result["device"] == "mps"
@@ -440,6 +439,23 @@ class TestPluginBlock:
         second = server_info(self.client_at("0.22.0"))
 
         assert second["plugin"]["update"] == list(PLUGIN_UPDATE_COMMANDS)
+
+    def test_each_published_plugin_has_its_own_pair_under_its_name(self):
+        """#1940: a `dw-remote` user must not be told to install `dw`, so
+        every plugin the marketplace publishes gets a reinstall pair that
+        follows the line naming it."""
+        marketplace = Path(__file__).parents[1] / ".claude-plugin/marketplace.json"
+        names = [p["name"] for p in json.loads(marketplace.read_text())["plugins"]]
+        update = server_info(self.client_at("0.22.0"))["plugin"]["update"]
+
+        for name in names:
+            start = update.index(f"If you have {name}:")
+            assert update[start + 1 : start + 3] == [
+                f"/plugin uninstall {name}@diffusers-workflow",
+                f"/plugin install {name}@diffusers-workflow",
+            ]
+        commands = [line for line in update if line.startswith("/")]
+        assert len(commands) == 1 + 2 * len(names)
 
     @pytest.mark.parametrize("version", ["nightly", None])
     def test_no_block_when_the_version_will_not_parse(self, version):
