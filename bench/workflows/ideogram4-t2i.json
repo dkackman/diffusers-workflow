@@ -1,0 +1,111 @@
+{
+  "id": "BenchIdeogram46T2I",
+  "summary": "#1945 probe: one Ideogram 4.6 dev text-to-image still, 2048x2048 by default.",
+  "description": "Stage A of #1945 (#1948): the Ideogram arm of the lettering A/B against FLUX 3 Klein, for cold/warm time, peak VRAM and the lettering scores. ideogram-ai/Ideogram-4.6-dev loads as Ideogram46Pipeline (diffusers #15555), not the older dual-transformer Ideogram4Pipeline: 12 flow-matching steps with no classifier-free guidance, so there is no num_inference_steps, guidance_scale or negative_prompt here. Recipe adapted from MiniMax-H3-Image's (bench/workflows/h3-image-t2i.json): the modular pipeline, the transformer (9.3B) and the Qwen3-VL-8B text encoder SDNQ-quantized at 'weights_dtype', the transformer block-level group offloaded, the text encoder under leaf-level offload with its vision tower and lm_head kept in bf16, and the VAE (AutoencoderKLFlux2) tiled and on demand. Only the components the pipeline runs are named, so the repo's magic_prompt_lora (~2.9 GB, the vendor's prompt upsampler) is not loaded (download_model still fetches the whole repo, ~38 GB). Width and height are multiples of 16 (each side 256-8192, at most 4096x4096 pixels, aspect at most 6:1); pass 1024 for the 1024x1024 arm. The prompt may be plain prose or the vendor's JSON caption (a JSON object as a string). Ideogram 4.6 Non-Commercial licence: gated, accept it on the model page first.",
+  "variables": {
+    "prompt": "A vintage travel poster for a seaside town. The headline reads \"VISIT PORT ELLEN\" in large bold serif capitals across the top, and below it a subhead reads \"Sun, Sand and Sea Since 1821\" in a smaller italic. A lighthouse on a rocky point, a calm turquoise sea, flat screen-print colours.",
+    "width": 2048,
+    "height": 2048,
+    "weights_dtype": "{int8}",
+    "seed": 1945
+  },
+  "variable_constraints": {
+    "width": {
+      "modulus": 16,
+      "remainder": 0,
+      "reason": "Ideogram46Pipeline needs a multiple of vae_scale_factor * patch_size (16) and refuses one only after the weights load, so it is checked here first"
+    },
+    "height": {
+      "modulus": 16,
+      "remainder": 0,
+      "reason": "Ideogram46Pipeline needs a multiple of vae_scale_factor * patch_size (16) and refuses one only after the weights load, so it is checked here first"
+    }
+  },
+  "seed": "variable:seed",
+  "steps": [
+    {
+      "name": "still",
+      "pipeline": {
+        "configuration": {
+          "component_type": "ModularPipeline",
+          "pre_load_modules": [
+            "sdnq"
+          ],
+          "load_components": {
+            "names": [
+              "text_encoder",
+              "tokenizer",
+              "transformer",
+              "vae",
+              "scheduler"
+            ],
+            "dtype": "torch.bfloat16",
+            "quantization_config": {
+              "transformer": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "variable:weights_dtype",
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "use_quantized_matmul": true,
+                  "dequantize_fp32": false
+                }
+              },
+              "text_encoder": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "variable:weights_dtype",
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "dequantize_fp32": false,
+                  "modules_to_not_convert": [
+                    ".model.visual",
+                    "lm_head"
+                  ]
+                }
+              }
+            }
+          },
+          "components": {
+            "transformer": {
+              "group_offload": {
+                "offload_type": "block_level",
+                "num_blocks_per_group": 2,
+                "use_stream": true,
+                "record_stream": true,
+                "low_cpu_mem_usage": true
+              }
+            },
+            "text_encoder": {
+              "group_offload": {
+                "offload_type": "leaf_level"
+              }
+            },
+            "vae": {
+              "device": "cuda",
+              "residency": "on_demand",
+              "enable_tiling": true
+            }
+          }
+        },
+        "from_pretrained_arguments": {
+          "model_name": "ideogram-ai/Ideogram-4.6-dev"
+        },
+        "arguments": {
+          "prompt": "variable:prompt",
+          "width": "variable:width",
+          "height": "variable:height",
+          "output": "images"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "subfolder": "final"
+      }
+    }
+  ]
+}
