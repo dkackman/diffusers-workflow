@@ -223,6 +223,7 @@ ERROR_ORDER = [
     "constraints",
     "presets",
     "first_at_shape",
+    "per_step",
     "kernel_availability",
     "sub_workflows",
 ]

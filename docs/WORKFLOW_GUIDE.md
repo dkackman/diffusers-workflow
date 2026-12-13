@@ -833,6 +833,9 @@ by the source, and `validate_workflow` names the entries to add or drop.
      that does not scale, is held out): say it is an estimate. On any basis,
      `scaled` naming a "first pass at N shape(s)" means a one-time term
      (`first_at_shape`) is in the minutes for shapes this card has not run.
+     A workflow declaring `cost[].per_step` is `derived` from that declared
+     price over its steps, frames, references and canvas, never from observed
+     history; a shot with a voice reference is over-priced (#1908).
    - `inherited` - an inline workflow priced from this box's runs of the
      catalog template with the same pipeline (`inherited_from`): say it is an
      approximation, and relay the warning if offload, quantization or frame
@@ -1248,6 +1251,40 @@ any other child (an override, another `preference:`) is priced on top and
 `scaled` says the quote comes out high by the covered share, and a step not
 named is added as any composed child is. Declare it when the row was measured
 as a whole run, composed steps and all.
+
+Its `per_step` (#1908) declares a price per denoising step for a workflow whose
+pass time moves with what each run feeds it, in place of one measured total:
+
+```json
+"per_step": {
+  "setup_s": 150, "seconds_at": -67.2, "per_frame_s": 0.42,
+  "per_reference_s": 40, "measured_at": {"width": 1344, "height": 768},
+  "frames_field": "num_frames", "references_field": "references",
+  "fit": "16 thirty-step finals, RTX 3090 int8 sparse"
+}
+```
+
+Each pipeline call is quoted `minutes = (setup_s + steps x step_s) / 60`, with
+`step_s = max(1 s, (seconds_at + per_frame_s x frames + per_reference_s x
+references) x canvas area / measured_at area)`. `setup_s` is the fixed seconds
+(encode, decode) a call pays whatever its steps; `seconds_at` the seconds per
+step before frames and references (a fit's intercept, so it may be negative;
+the others are non-negative numbers, `measured_at` positive); `frames_field` and
+`references_field` name the variable, or the list entry's field, holding the
+frame count and the references list. `references` is the number of entries in
+that list, every one counted: the engine knows no reference class. A list
+driver (`shots`) is priced entry by entry and summed, `setup_s` charged per
+entry, since each is its own pipeline call. `fit` records the source of the
+coefficients. A workflow declaring `per_step` is never quoted from this box's
+observed history, and the basis is `derived`; `first_at_shape` is still added
+on top, and a composed child named in `includes` is priced on top of the
+per-step figure, which covers only the workflow's own passes. A video
+reference multiplies the passes, never `setup_s`, by the entry's
+`video_reference_exponent` rule (#1429). A malformed block
+is refused by validation, naming the key. `dialogue-short` and
+`reference-to-video` declare it, fitted on image references: a voice reference
+costs about 4 s per step, not the 40 it is counted at, so a voice-carrying shot
+is over-priced.
 
 An entry carrying `cost` has been run to completion on the device it names; one
 without has only been authored, and its first run is the one that finds out

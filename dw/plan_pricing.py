@@ -102,7 +102,7 @@ def _own_price(
 ):
     """The workflow's own price, scaled along the cost drivers that moved -
     or, when its entry declares `per_step`, priced from that (#1908)."""
-    declared = per_step_price(definition, expanded, device)
+    declared = per_step_price(definition, expanded, device, base_dir)
     if declared is not None:
         return with_words_check(declared, definition, expanded)
     own, repricing = _price(

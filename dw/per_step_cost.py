@@ -33,6 +33,7 @@ from .cost_scaling import (
     _choose_entry,
     _declared_drivers,
     _shown,
+    reference_multiplier,
 )
 from .presets import effective_variables
 
@@ -180,7 +181,9 @@ def _shapes(definition, expanded, block):
     run_frames = _number(variables.get(frames_field)) or 0.0
     run_refs = _count(variables.get(refs_field))
     if run_refs is None:
-        run_refs = _step_references(expanded, refs_field)
+        run_refs = _step_references(expanded, refs_field) or _step_references(
+            definition, refs_field
+        )
     driver = _list_driver(definition, variables)
     if driver is None:
         return [(run_frames, run_refs)], None, variables
@@ -224,10 +227,11 @@ def step_seconds(block, frames, refs, canvas_ratio):
     return max(MIN_STEP_S, raw)
 
 
-def per_step_price(definition, expanded, device):
+def per_step_price(definition, expanded, device, base_dir=None):
     """The run priced from its cost entry's `per_step`, as {minutes, basis,
     measured_on, scaled}, or None when the entry declares none (or one
-    `per_step_errors` refuses)."""
+    `per_step_errors` refuses). A video reference multiplies the passes by
+    the declared `video_reference_exponent` rule, never the setup (#1429)."""
     entry, chosen = _choose_entry(definition.get("cost"), device)
     block = per_step(entry)
     if block is None or _block_errors(block, "per_step"):
@@ -236,7 +240,9 @@ def per_step_price(definition, expanded, device):
     steps = _number(variables.get("num_inference_steps")) or 1.0
     ratio, canvas = _canvas_ratio(block, variables)
     setup = float(block.get("setup_s", 0))
-    seconds = sum(setup + steps * step_seconds(block, f, r, ratio) for f, r in shapes)
+    video, video_reason = reference_multiplier(definition, variables, base_dir)
+    passes = sum(steps * step_seconds(block, f, r, ratio) for f, r in shapes)
+    seconds = setup * len(shapes) + passes * video
     frames = "+".join(_shown(f) for f, _ in shapes)
     refs = "+".join(str(r) for _, r in shapes)
     where = f" over {len(shapes)} {driver}" if driver else ""
@@ -247,6 +253,8 @@ def per_step_price(definition, expanded, device):
         canvas
         or f"canvas {block['measured_at']['width']}x{block['measured_at']['height']}",
     ]
+    if video_reason:
+        parts.append(video_reason)
     return {
         "minutes": seconds / 60.0,
         "basis": OTHER_DEVICE if chosen == OTHER_DEVICE else DERIVED,
