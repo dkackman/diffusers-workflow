@@ -22,6 +22,11 @@ edits, and `replace_cuts` (`dw/tasks/trim.py`) puts back whichever of them
 were re-rendered, the rest of the take kept.
 
 The detector is tuned for hard cuts: a dissolve or a slow fade is not found.
+
+Two things are built on it for the tasks that need more than the detector's own
+list: `lasting_cuts` drops the changes a picture comes back from (a flash, a
+strobe, a light change), and `clip_cuts` adds the cuts a clip's shot records
+already say (#1941).
 """
 
 import logging
@@ -31,7 +36,7 @@ import numpy as np
 
 from ..events import emit_warning
 from ..media_types import JsonRecord
-from ..shots import shot_record
+from ..shots import is_cut_shot, shot_record
 from ..task_domains import POSITIVE, check_arguments, frames_to_samples, whole_number
 from .registry import register_command
 from .video_utils import VideoFileReference, frames_as_pil_list, load_audio_video
@@ -48,6 +53,16 @@ THUMBNAIL_SIZE = (32, 18)
 CUT_MIN_CHANGE = 0.06
 CUT_SPIKE = 4.0
 CUT_WINDOW = 8  # frames each side whose differences form that median
+# A detected cut is a flash or a light change, not a cut, when the same
+# picture is on both sides of it (`_same_picture`): across the change itself,
+# or again within FLASH_FRAMES of it. SAME_PICTURE is the luminance
+# correlation that counts as the same picture whatever its brightness; a
+# thumbnail whose luminance deviates less than FLAT_DEVIATION (0-255) has no
+# structure to correlate and is compared by colour, within FLAT_TOLERANCE.
+FLASH_FRAMES = 4
+SAME_PICTURE = 0.8
+FLAT_DEVIATION = 2.0
+FLAT_TOLERANCE = 8.0
 
 CUT_PREFIX = "cut"
 
@@ -60,7 +75,7 @@ def _hsv_histogram(rgb):
     return cv2.normalize(histogram, histogram).flatten()
 
 
-def thumbnail(rgb):
+def _thumbnail(rgb):
     import cv2
 
     return cv2.resize(rgb, THUMBNAIL_SIZE, interpolation=cv2.INTER_AREA).astype(
@@ -81,7 +96,7 @@ def content_cuts(frames_rgb):
     correlations, changes = [None], [0.0]
     previous = None
     for rgb in frames_rgb:
-        current = (_hsv_histogram(rgb), thumbnail(rgb))
+        current = (_hsv_histogram(rgb), _thumbnail(rgb))
         if previous is not None:
             correlations.append(
                 float(cv2.compareHist(previous[0], current[0], cv2.HISTCMP_CORREL))
@@ -109,6 +124,69 @@ def content_cuts(frames_rgb):
                 )
             )
     return cuts
+
+
+def lasting_cuts(cuts, total, rgb_at):
+    """The measured `cuts` (frame indices) less the flashes, strobes and light
+    changes: a change that leaves or returns to one picture. `rgb_at(index)`
+    is frame `index` of the `total` as a uint8 RGB array, asked only around a
+    cut."""
+    thumbs = {}
+
+    def thumb(index):
+        if index not in thumbs:
+            thumbs[index] = _thumbnail(rgb_at(index))
+        return thumbs[index]
+
+    return [cut for cut in cuts if not _is_same_shot(thumb, cut, total)]
+
+
+def _is_same_shot(thumb, cut, total):
+    """True when the change landing on `cut` leaves or returns to one picture:
+    a light change (the same picture at another brightness), or a flash or
+    strobe that the picture comes back from within FLASH_FRAMES."""
+    if _same_picture(thumb(cut - 1), thumb(cut)):
+        return True
+    return any(
+        (cut + k < total and _same_picture(thumb(cut - 1), thumb(cut + k)))
+        or (cut - 1 - k >= 0 and _same_picture(thumb(cut - 1 - k), thumb(cut)))
+        for k in range(1, FLASH_FRAMES + 1)
+    )
+
+
+def _same_picture(a, b):
+    """Two (H, W, 3) thumbnails show one picture, brightness aside."""
+    grey_a, grey_b = a.mean(axis=2), b.mean(axis=2)
+    flat_a = grey_a.std() < FLAT_DEVIATION
+    flat_b = grey_b.std() < FLAT_DEVIATION
+    if flat_a or flat_b:
+        difference = np.abs(a.mean(axis=(0, 1)) - b.mean(axis=(0, 1)))
+        return bool(flat_a and flat_b and difference.max() < FLAT_TOLERANCE)
+    correlation = np.corrcoef(grey_a.ravel(), grey_b.ravel())[0, 1]
+    return bool(correlation >= SAME_PICTURE)
+
+
+def clip_cuts(total, shots, measured, *, every_shot):
+    """The frames of a `total`-frame clip that open a new shot, sorted: the
+    cuts its shot records say, and the `measured` ones. Frame 0 is never one.
+
+    `every_shot` picks how a record is read. True takes each shot's start, for
+    a reader that must not carry anything across any join (`track_people`'s
+    masks). False takes only the shots marked as cuts (`shots.is_cut_shot`),
+    for a reader that treats a continuous join as one take
+    (`interpolate_frames` interpolates across it).
+    """
+    recorded = [
+        shot.get("start_frame")
+        for shot in shots or []
+        if every_shot or is_cut_shot(shot)
+    ]
+    starts = {
+        start
+        for start in recorded
+        if isinstance(start, int) and not isinstance(start, bool)
+    }
+    return sorted(start for start in starts.union(measured) if 0 < start < total)
 
 
 # ------------------------------------------------------------ render layout

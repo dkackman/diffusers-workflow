@@ -59,7 +59,7 @@ from ..task_domains import (
 )
 from .model_cache import cached_model
 from .registry import register_command
-from .scene_cuts import content_cuts
+from .scene_cuts import clip_cuts, content_cuts
 from .segment import TransformersClass, detect_boxes, model_sources
 from .video_utils import VideoFileReference, frames_as_pil_list, load_audio_video
 from .weights import argument_or_default, repo_entries
@@ -182,13 +182,8 @@ def distinct_boxes(boxes, scores):
 def cut_starts(total, shots, frames_rgb):
     """Sorted first frames of the clip's cuts: 0, each recorded shot start,
     and each content cut, each inside the clip."""
-    starts = {0}
-    for shot in shots or []:
-        start = shot.get("start_frame")
-        if isinstance(start, int) and not isinstance(start, bool):
-            starts.add(start)
-    starts |= {frame for frame, _ in content_cuts(frames_rgb)}
-    return sorted(frame for frame in starts if 0 <= frame < total)
+    measured = (frame for frame, _ in content_cuts(frames_rgb))
+    return [0, *clip_cuts(total, shots, measured, every_shot=True)]
 
 
 # ------------------------------------------------------------------- models
