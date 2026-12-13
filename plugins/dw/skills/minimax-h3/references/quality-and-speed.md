@@ -40,7 +40,10 @@ shift the LoRA names.
   it. `sparse` against either keeps the shot but shifts details (a figure's
   height, props), so a draft and its final use the same backend. Quantization
   doesn't move it on a turbo LoRA (L1 = L7) but does on the base model (int4
-  vs int8); a different LoRA family re-stages; base step count doesn't.
+  vs int8); a different LoRA family re-stages; base step count doesn't move
+  blocking on the measured seeds, but a final can still cut away or paste a
+  reference in that its draft didn't (#1911), so check the final's whole take
+  (*Ramp* §3).
 - **Steps**: the base floor is 12. 8 steps duplicated a character (B6).
 - **Two-character shots at 960x544 smear** (~60 px faces): render them at
   1344x768 from the start, not at 544 and upscaled.
@@ -69,8 +72,8 @@ The H3 templates default to `attention_backend=sparse` with top-k routing
 The sparse rows below were timed at `sparse_tau` 0.5, 6-12% faster than
 `sage_hub` with equal faces and staging on 3 seeds (#931). Top-k is faster
 again at equal or better faces (#932): L7 ~6.0 min, L5 ~24.4 min. Its
-draft-to-final carry is not separately measured; the draft and the final
-share the setting either way. Draft and final always share one backend: pass
+draft-to-final carry is not separately measured (a reference cut on top-k is
+recorded once, #1911); the draft and the final share the setting either way. Draft and final always share one backend: pass
 the backend the row names at both tiers.
 
 **`dialogue-short` at 1344x768** (every rung below is that canvas): a shot
@@ -120,8 +123,9 @@ shot's line still fits 5.17 s.
 
 The composition rules under *Quality ladder* hold: sage never moves
 staging, sparse shifts details (so it never changes between tiers), and
-neither does base step count; a different LoRA family re-stages; so does int4
-against int8 on the base model. On top of those:
+base step count doesn't move blocking on the measured seeds; a different LoRA
+family re-stages; so does int4 against int8 on the base model. On top of
+those:
 
 - keep the seed, canvas, prompt and references identical between the tiers;
 - blocking carries, but props and set dressing sometimes don't (a jacket on
@@ -135,13 +139,29 @@ itself) is measured on **1 seed** (42). B4 -> B5 held on only 2 of 4 seeds
 base model the canvas moved staging more than the weights did. That is one
 seed against the int4/int8 rule, which stands until it's measured further.
 
+One counter-sample (#1911): a B3s -> L5s pair on the default top-k routing,
+3 references (face, body, place), 175 frames, seed 1011, with identical
+arguments but the step count, gave a clean draft and a final that cut hard
+to a reference portrait. The 3-of-3 record above measured blocking at
+`sparse_tau` 0.5, not reference paste-ins and not top-k, so it doesn't cover
+this case. A re-run of that shot with 2 references came out clean; that is
+one take, not a rule that 2 references are safer. Keep drafting for
+blocking, and check the final on its own (§3).
+
 ### 3. What to approve at each tier
 
 - **Draft:** blocking, line delivery, timing and head count. Re-roll the
   seed or the prompt here, and only here.
-- **Final:** faces, skin and hair. On these paths a final that re-stages
-  usually has an argument the table doesn't allow: diff its arguments
-  against the draft's before suspecting the seed.
+- **Final:** faces, skin and hair, and its own composition check. A same-seed
+  draft doesn't guarantee the final's composition (#1911): before accepting
+  a final, check the whole take, frames across it and not just the opening,
+  for a hard cut or a reference image pasted in (`reference_leak` in
+  `script-to-video/references/beat-review.md`).
+- **A final that re-stages or leaks:** first compare its arguments with the
+  draft's. One the table doesn't allow is the cause; fix it and re-render.
+  If the arguments match the draft's, don't hunt for an argument diff:
+  re-roll the final's seed (the draft is spent) or drop a reference, then
+  check the whole take again.
 
 ### 4. How to judge
 

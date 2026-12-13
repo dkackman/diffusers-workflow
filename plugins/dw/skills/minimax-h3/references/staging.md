@@ -12,9 +12,13 @@ rule came from a render that went wrong on our server (#484).
   `<d>` tags, frame the singer face-on at medium close-up.
 - State a crowd's age range; unstated skews young.
 - A three-reference shot can open on the portraits' backdrop
-  for ~1.5s (about 1 in 25): check a shot's first frames and say in
-  `subject_definitions` that the portrait's backdrop, pose and framing are
-  not reused.
+  for ~1.5s (about 1 in 25 for the opening): check a shot's first frames and
+  say in `subject_definitions` that the portrait's backdrop, pose and framing
+  are not reused. The leak can also come mid-shot, as a hard cut to the
+  portrait: seen once on a 30-step final whose same-seed 12-step draft was
+  clean (#1911). So check the whole take, frames across it and not just the
+  opening, at every tier
+  (`references/quality-and-speed.md` § 3. What to approve at each tier).
 - Place every subject in a group shot by position ("Howie at frame left,
   Pat at the right end of the desk"), or H3 invents an extra person
   (`references/quality-and-speed.md` § Prompting the base model). The
