@@ -11,6 +11,7 @@ import copy
 import json
 import os
 import sqlite3
+import struct
 
 import pytest
 from fastapi.testclient import TestClient
@@ -996,3 +997,138 @@ def test_inherited_host_memory_names_its_example():
         "runs": 2,
         "inherited_from": "H3-template",
     }
+
+
+GB = 1024**3
+COMMIT = "a" * 40
+
+
+def cached_component(hub, repo, subfolder, gigabytes, dtype="BF16"):
+    """One component in a hub cache whose safetensors header declares
+    `gigabytes` of weights (the header is what gets sized, so no data)."""
+    root = hub / ("models--" + repo.replace("/", "--"))
+    (root / "refs").mkdir(parents=True, exist_ok=True)
+    (root / "refs" / "main").write_text(COMMIT)
+    folder = root / "snapshots" / COMMIT / subfolder
+    folder.mkdir(parents=True)
+    (folder / "config.json").write_text("{}")
+    header = json.dumps(
+        {"w": {"dtype": dtype, "shape": [1], "data_offsets": [0, gigabytes * GB]}}
+    ).encode()
+    (folder / "model.safetensors").write_bytes(struct.pack("<Q", len(header)) + header)
+
+
+def catalog(name):
+    with open(os.path.join("workflows", "templates", name)) as f:
+        return json.load(f)
+
+
+@pytest.fixture
+def mps_hub(tmp_path, monkeypatch):
+    """An Apple silicon host with its own, empty hub and quantized caches."""
+    hub = tmp_path / "hub"
+    hub.mkdir()
+    monkeypatch.setattr("huggingface_hub.constants.HF_HUB_CACHE", str(hub))
+    monkeypatch.setattr("dw.host_ram_declared.get_device_type", lambda: "mps")
+    monkeypatch.delenv("DW_QUANTIZED_CACHE", raising=False)
+    monkeypatch.setenv("DW_QUANTIZED_CACHE_DIR", str(tmp_path / "quantized"))
+    return hub
+
+
+class TestColdQuantizeOnAppleSilicon:
+    """#1905: a tier within its declared host RAM still took a 64 GB Mac down
+    quantizing the full snapshot's text encoder as it loaded."""
+
+    RUN = {"tier": "standard", "shot": "dialogue_unanchored"}
+
+    def h3_snapshot(self, hub):
+        for name, size in (("text_encoder", 62), ("transformer", 62), ("vae", 10)):
+            cached_component(hub, "MiniMaxAI/MiniMax-H3", name, size)
+
+    def refusal(self, total_gb=64):
+        definition = catalog("minimax/narrated-take.json")
+        return host_too_small(definition, self.RUN, total_gb * 1024)
+
+    def test_an_h3_template_is_refused_on_a_64_gb_mac(self, mps_hub):
+        self.h3_snapshot(mps_hub)
+        message = self.refusal()
+        assert message is not None
+        assert "MiniMaxAI/MiniMax-H3" in message and "62 GB" in message
+        assert "int4" in message and "64 GB" in message
+
+    def test_a_template_that_declares_nothing_is_refused_too(self, mps_hub):
+        self.h3_snapshot(mps_hub)
+        definition = catalog("minimax/video-with-audio.json")
+        assert "host_ram_gb" not in definition
+        assert host_too_small(definition, {}, 64 * 1024) is not None
+
+    def test_a_larger_mac_and_a_cuda_host_are_admitted(self, mps_hub, monkeypatch):
+        self.h3_snapshot(mps_hub)
+        assert self.refusal(128) is None
+        monkeypatch.setattr("dw.host_ram_declared.get_device_type", lambda: "cuda")
+        assert self.refusal() is None
+
+    def test_weights_not_downloaded_refuse_nothing(self, mps_hub):
+        assert self.refusal() is None
+
+    def test_a_cached_quantization_is_admitted(self, mps_hub, tmp_path, monkeypatch):
+        self.h3_snapshot(mps_hub)
+        monkeypatch.setenv("DW_QUANTIZED_CACHE", "1")
+        for index, (name, dtype) in enumerate(
+            (("text_encoder", "int4"), ("transformer", "int4"))
+        ):
+            assert self.refusal() is not None
+            entry = tmp_path / "quantized" / (str(index) * 64)
+            entry.mkdir(parents=True)
+            (entry / "entry.json").write_text(
+                json.dumps(
+                    {
+                        "model_name": "MiniMaxAI/MiniMax-H3",
+                        "subfolder": name,
+                        "commit": COMMIT,
+                        "quantizer": {"arguments": {"weights_dtype": dtype}},
+                    }
+                )
+            )
+        # the two 62 GB components are cached and the VAE fits on its own
+        assert self.refusal() is None
+
+    def test_pre_quantized_local_folders_are_admitted(self, mps_hub, tmp_path):
+        self.h3_snapshot(mps_hub)
+        definition = catalog("minimax/video-with-audio.json")
+        source = definition["steps"][-1]["pipeline"]["from_pretrained_arguments"]
+        source["model_name"] = str(tmp_path)
+        assert host_too_small(definition, {}, 64 * 1024) is None
+
+    def test_a_component_is_sized_at_the_dtype_it_loads_as(self, mps_hub):
+        # LTX-2.5 quantizes per component: 96 GB of fp32 on disk is 48 as bf16
+        definition = catalog("ltx2/text-to-video.json")
+        repo = "Lightricks/LTX-2.5-Diffusers"
+        cached_component(mps_hub, repo, "transformer", 96, dtype="F32")
+        assert host_too_small(definition, {}, 64 * 1024) is None
+        message = host_too_small(definition, {}, 48 * 1024)
+        assert message is not None and "48 GB" in message
+
+    def test_validate_refuses_it(self, server, monkeypatch, mps_hub):
+        self.h3_snapshot(mps_hub)
+        monkeypatch.setattr(
+            "dw.server.admission.host_memory_stats",
+            lambda: {"total_mb": 64 * 1024},
+        )
+        _, client = server
+        with client:
+            response = client.post(
+                "/api/validate",
+                json={
+                    "workflow": catalog("minimax/video-with-audio.json"),
+                    "arguments": {
+                        "width": 640,
+                        "height": 384,
+                        "num_frames": 124,
+                        "prompt": "a fox",
+                    },
+                },
+            )
+            body = response.json()
+            assert body["valid"] is False, body
+            assert any(e["path"] == "host_ram_gb" for e in body["errors"]), body
