@@ -856,6 +856,47 @@ def test_a_409_without_a_measured_estimate_says_so():
     assert "no measured estimate" in message
 
 
+def test_a_409_on_an_unpriced_plan_quotes_its_reason():
+    """#1913: a task-only plan says why it has no figure; the refusal
+    quotes that, not the bare null or the generic no-estimate line."""
+    reason = "no declared rate: compose_text - a task-only workflow"
+    client, _seen = scripted(
+        {
+            ("POST", "/api/jobs"): (
+                409,
+                {
+                    "detail": {
+                        "message": "The run's shape changed since it was acknowledged",
+                        "reason": "fingerprint",
+                        "acknowledged": BOUND,
+                        "plan": {
+                            "fingerprint": "sha256:def",
+                            "steps": 1,
+                            "list_entries": {},
+                            "cached_steps": None,
+                            "downloads_required": [],
+                            "estimate": {
+                                "minutes": None,
+                                "basis": "unknown",
+                                "device": "cuda",
+                                "measured_on": None,
+                                "partial": False,
+                                "unpriced_reason": reason,
+                            },
+                        },
+                    }
+                },
+            )
+        }
+    )
+    with pytest.raises(DwApiError) as caught:
+        diagnose.run_workflow(client, workflow_path="w.json", acknowledged_cost=BOUND)
+    message = str(caught.value)
+    assert f"unpriced: {reason}" in message
+    assert "None minutes" not in message
+    assert "no measured estimate" not in message
+
+
 @pytest.mark.parametrize("raw", ["", "abc", "0", "-5", "nan", "inf"])
 def test_a_bad_wait_cap_keeps_the_default(raw, caplog):
     """Parsed at import: a bad value must not fail the import, which would

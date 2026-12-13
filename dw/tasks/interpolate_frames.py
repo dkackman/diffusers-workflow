@@ -133,7 +133,9 @@ def interpolate_frames(video, device="cpu", **kwargs):
         None,
         None,
         fps=source_fps * multiplier if source_fps else None,
-        shots=rescaled_shots(source_shots, multiplier),
+        shots=rescaled_shots(
+            source_shots, multiplier, cuts, _incoming_repeats(multiplier)
+        ),
     )
 
 
@@ -157,6 +159,12 @@ def hard_cuts(frames, shots=None):
     return clip_cuts(len(frames), shots, measured, every_shot=False)
 
 
+def _incoming_repeats(multiplier):
+    """How many of a cut's multiplier - 1 gap frames repeat the incoming
+    frame - the ones past the midpoint, which stays with the outgoing one."""
+    return multiplier - 1 - multiplier // 2
+
+
 def _interpolate_between_cuts(frames, cuts, multiplier, model):
     """`frames` at `multiplier` times the rate: each stretch between cuts is
     interpolated on its own, and each cut's gap of multiplier - 1 frames
@@ -169,9 +177,9 @@ def _interpolate_between_cuts(frames, cuts, multiplier, model):
         for _ in range(passes):
             stretch = _interpolate_2x(stretch, model)
         if start:
-            outgoing = multiplier // 2
-            result.extend([result[-1]] * outgoing)
-            result.extend([stretch[0]] * (multiplier - 1 - outgoing))
+            incoming = _incoming_repeats(multiplier)
+            result.extend([result[-1]] * (multiplier - 1 - incoming))
+            result.extend([stretch[0]] * incoming)
         result.extend(stretch)
     return result
 
