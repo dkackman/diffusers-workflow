@@ -4231,7 +4231,11 @@ A malformed `lines` - not a list, an entry without text, an unknown key in a lin
 
 ## Frame Interpolation
 
-Raise a video's frame rate with RIFE, inserting frames between each pair. The result is one video without a soundtrack; [`pair_audio`](#pair_audio) puts the original track back. [interpolate-frames.json](../workflows/templates/interpolate-frames.json) is the template.
+Raise a video's frame rate with RIFE, inserting frames between each pair. The result is one video without a soundtrack; [`pair_audio`](#pair_audio) puts the original track back.
+
+No frame is blended across a hard cut: the frames between the two shots repeat the nearer real one (the outgoing frame at the midpoint), so the frame count is the same. Cuts come from the input's `shots` (a `concat_videos` seam) and are otherwise measured as `detect_cuts` measures them, less flashes, strobes and light changes: a picture that comes back within 4 frames is one shot. A dissolve is not a cut.
+
+[interpolate-frames.json](../workflows/templates/interpolate-frames.json) is the template.
 
 ```json
 {

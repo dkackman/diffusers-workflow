@@ -103,6 +103,19 @@ def _cut_frames(media):
     return [frame for frame, _ in content_cuts(media.rgb_frames())]
 
 
+def hard_cut_frames(media):
+    """The frames a hard cut lands on, over a Media with no holds asked
+    about: `_cut_frames` less the "cuts" that are only a new picture between
+    holds (`_cut_among_holds`), which `interpolate_frames`' multiplier must
+    still interpolate across."""
+    cuts = _cut_frames(media)
+    if not cuts:
+        return []
+    d = _frame_deltas(media.thumbs)
+    held = _held_frames(d, {0})
+    return [cut for cut in cuts if _cut_among_holds(d, cut, held)]
+
+
 def _downsampled(d, points=HELD_SERIES_POINTS):
     """The d series as [{frame, d}], at most `points` of them: each kept
     point is the smallest d of its stretch, so a hold still shows."""
