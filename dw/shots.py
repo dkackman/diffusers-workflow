@@ -131,6 +131,7 @@ def rescaled_shots(shots, multiplier, cuts=(), early=0):
     if not shots:
         return None
     total = sum(shot["num_frames"] for shot in shots)
+
     def boundary(frame):
         return frame * multiplier - (early if frame in cuts else 0)
 
