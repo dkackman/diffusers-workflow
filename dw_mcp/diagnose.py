@@ -13,6 +13,7 @@ import os
 import time
 
 from dw_mcp.client import DwApiError, api_path, clip_note, workflow_source
+from dw_mcp.heartbeat import Heartbeat
 
 logger = logging.getLogger(__name__)
 
@@ -115,6 +116,7 @@ def run_workflow(
     wait_seconds=0,
     note=None,
     request=None,
+    report=None,
 ):
     """Queue a workflow. `workflow_path` (or `name` - the same thing
     `validate_workflow` calls it) is either a catalog name from
@@ -143,7 +145,9 @@ def run_workflow(
 
     `request` is "<request-id>/<item-key>": the job is linked to that ledger
     item (both keys meet the ledger's key rule). The server refuses a link
-    it cannot admit with a 422 naming the code."""
+    it cannot admit with a 422 naming the code.
+
+    `report` is the wait's progress heartbeat (see wait_for_job)."""
     ledger_link = _ledger_link(request)
     path, inline = workflow_source(name, workflow_path, workflow, inline_workflow)
     if not acknowledged_cost:
@@ -185,7 +189,9 @@ def run_workflow(
     # budget fields and its `next` are what a caller already paces against.
     # The wait's status and next overwrite the queued ones, since the job
     # has moved on from "queued" by the time either is read
-    waited = wait_for_job(client, queued["job_id"], timeout_seconds=wait_seconds)
+    waited = wait_for_job(
+        client, queued["job_id"], timeout_seconds=wait_seconds, report=report
+    )
     return {**queued, **waited}
 
 
@@ -291,7 +297,7 @@ def slim_job(job):
     return slim
 
 
-def wait_for_job(client, job_id, timeout_seconds=20):
+def wait_for_job(client, job_id, timeout_seconds=20, report=None):
     """Block until a job reaches a terminal status, or `timeout_seconds`
     elapses - a bounded alternative to polling `get_job`/`get_job_events` by
     hand. Does not queue anything, so it does not require
@@ -343,17 +349,25 @@ def wait_for_job(client, job_id, timeout_seconds=20):
     the denoise steps are uneven - several cheap ones, then a full one -
     so a long gap between steps can be a healthy run. Read liveness as
     `denoise_step` having moved between polls minutes apart rather than as
-    silence under a fixed threshold."""
+    silence under a fixed threshold.
+
+    `report(progress, total, message)`, when given, is sent a heartbeat
+    while the call blocks (dw_mcp/heartbeat.py): the seconds waited against
+    the applied timeout, with a line saying where the job is. It keeps a
+    client's idle timer from cutting a long wait; it changes nothing in the
+    reply."""
     requested = max(0.0, float(timeout_seconds))
     applied = min(requested, float(MAX_WAIT_SECONDS))
     capped = applied < requested
     started = time.monotonic()
     deadline = started + applied
+    heartbeat = Heartbeat(report, total=round(applied, 1))
     while True:
         job = client.get_json(api_path("api", "jobs", job_id))
         status = job.get("status")
+        waited = round(time.monotonic() - started, 1)
         budget = {
-            "waited_seconds": round(time.monotonic() - started, 1),
+            "waited_seconds": waited,
             "timeout_requested_seconds": round(requested, 1),
             "timeout_applied_seconds": round(applied, 1),
             "timeout_capped": capped,
@@ -390,6 +404,7 @@ def wait_for_job(client, job_id, timeout_seconds=20):
                 "job": slim_job(job),
                 "next": next_step,
             }
+        heartbeat.beat(job, waited)
         time.sleep(min(WAIT_POLL_SECONDS, remaining))
 
 
