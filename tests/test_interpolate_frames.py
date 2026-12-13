@@ -605,6 +605,27 @@ class TestMultiplierHardCuts:
             assert _same(result.frames[11], frames[5]), mark
             assert model.call_count == 10
 
+    @pytest.mark.parametrize("multiplier", [2, 4, 8])
+    @pytest.mark.parametrize("mark", [{"hard_cut": True}, {}])
+    def test_the_shot_record_changes_where_the_picture_does(self, multiplier, mark):
+        """#1952: marked or only measured, a cut's record starts the incoming
+        shot at the first output frame that shows it."""
+        from dw.media_types import AudioVideo
+        from dw.shots import shot_record
+
+        frames = _two_shots()
+        shots = [shot_record("a", 0, 6), shot_record("b", 6, 6, **mark)]
+        result, _ = _multiply(
+            AudioVideo(frames, None, None, shots=shots), multiplier=multiplier
+        )
+
+        first = next(i for i, f in enumerate(result.frames) if _same(f, frames[6]))
+        a, b = result.shots
+        assert b["start_frame"] == first
+        assert a["start_frame"] == 0
+        assert a["num_frames"] == first
+        assert first + b["num_frames"] == len(result.frames)
+
     def test_an_unmarked_shot_boundary_is_interpolated(self):
         from dw.media_types import AudioVideo
         from dw.shots import shot_record

@@ -61,7 +61,7 @@ from .plan_pricing import (
     _with_worst_case,
 )
 from .presets import effective_variables
-from .per_step_cost import declares_per_step
+from .cost_scaling import declares_per_step
 from .presets import selectors as preset_selectors
 
 # Re-exported: dw/server/routes/jobs.py and the tests read the plan's gate

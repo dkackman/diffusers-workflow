@@ -881,6 +881,106 @@ def fixed_share(definition, device):
     return min(1.0, fixed / total)
 
 
+# A `cost` entry's declared per-step price (`per_step`, #1908): one step's
+# seconds are `seconds_at + per_frame_s x frames + per_reference_s x refs`,
+# times the canvas over `measured_at`, floored at MIN_STEP_S because
+# `seconds_at` is a fit's intercept and may be negative. `frames` is
+# `frames_field`'s value, `refs` the entries in `references_field`'s list:
+# nothing here knows a model. `dw/plan_pricing.py` `per_step_price` prices a
+# run from it; `dw/plan.py` skips the whole-job observed paths for it.
+MIN_STEP_S = 1.0
+PER_STEP_COEFFICIENTS = ("setup_s", "per_frame_s", "per_reference_s")
+PER_STEP_FIELDS = ("frames_field", "references_field")
+
+
+def per_step(entry):
+    """`entry`'s `per_step` block when it is a dict, else None."""
+    block = entry.get("per_step") if isinstance(entry, dict) else None
+    return block if isinstance(block, dict) else None
+
+
+def declares_per_step(definition, device):
+    """Whether the cost entry a run on `device` is quoted from declares
+    `per_step`."""
+    return per_step(_choose_entry(definition.get("cost"), device)[0]) is not None
+
+
+def is_number(value):
+    """A finite int or float, not a bool."""
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
+
+
+def per_step_block_errors(block, path):
+    """One `per_step` block's problems, as {path, message}."""
+    errors = []
+
+    def refuse(key, message):
+        errors.append({"path": f"{path}.{key}", "message": f"per_step.{key} {message}"})
+
+    for key in PER_STEP_COEFFICIENTS:
+        value = block.get(key, 0)
+        if not is_number(value) or value < 0:
+            refuse(key, f"must be a non-negative number of seconds, got {value!r}")
+    if not is_number(block.get("seconds_at")):
+        refuse(
+            "seconds_at",
+            f"must be a number of seconds, got {block.get('seconds_at')!r}",
+        )
+    measured_at = block.get("measured_at")
+    if not isinstance(measured_at, dict):
+        refuse(
+            "measured_at",
+            "must be {width, height}, the canvas the coefficients were fitted at",
+        )
+    else:
+        for key in ("width", "height"):
+            value = measured_at.get(key)
+            if not is_number(value) or value <= 0:
+                refuse(
+                    f"measured_at.{key}", f"must be a positive number, got {value!r}"
+                )
+    for key in PER_STEP_FIELDS:
+        value = block.get(key)
+        if value is not None and (not isinstance(value, str) or not value):
+            refuse(key, f"must name a variable or list-entry field, got {value!r}")
+    return errors
+
+
+def per_step_errors(definition):
+    """Every malformed `cost[].per_step`, as {path, message}: a coefficient
+    that is negative or not a number, a `measured_at` that is not a positive
+    canvas, a field that is not a name. `seconds_at` may be negative (a
+    fit's intercept), never non-numeric."""
+    cost = definition.get("cost") if isinstance(definition, dict) else None
+    errors = []
+    for index, entry in enumerate(cost if isinstance(cost, list) else []):
+        if not isinstance(entry, dict) or "per_step" not in entry:
+            continue
+        path = f"cost[{index}].per_step"
+        if not isinstance(entry["per_step"], dict):
+            errors.append(
+                {"path": path, "message": "per_step must be an object of coefficients"}
+            )
+            continue
+        errors.extend(per_step_block_errors(entry["per_step"], path))
+    return errors
+
+
+def step_seconds(block, frames, refs, canvas_ratio):
+    """One denoising step's seconds for a call rendering `frames` with
+    `refs` references, at `canvas_ratio` of the fitted canvas."""
+    raw = (
+        float(block.get("seconds_at", 0))
+        + float(block.get("per_frame_s", 0)) * frames
+        + float(block.get("per_reference_s", 0)) * refs
+    ) * canvas_ratio
+    return max(MIN_STEP_S, raw)
+
+
 def _scaled(price, scaling, fixed=0.0, repriced=None):
     """`price` scaled by a `_driver_scaling` answer (`fixed` minutes of it,
     the entry's `fixed_minutes`, stay as they are): `derived` once any axis
