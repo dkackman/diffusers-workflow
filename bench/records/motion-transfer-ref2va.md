@@ -1,6 +1,6 @@
 # Ref2VA motion transfer: MiniMax-H3 probe (#1946 stage A, #1947)
 
-**Status: in progress. Prompts were recorded before any arm job ran.**
+**Status: done. Gate not met by either arm; VRGDG's skeleton-over-footage claim is not supported.** Prompts were recorded before any arm job ran.
 Frame reads are an agent's (claude-opus-5-5, anthropic).
 
 ## Question
@@ -123,4 +123,111 @@ A steady upbeat electronic beat at about 120 BPM, a kick drum on every beat.
 
 ## Runs
 
-(to follow)
+`validate_workflow` estimated A1 and A2 at 16.0 min each and A3 at 4.1 min:
+a video reference makes the run 3.9x a picture-only one (basis inherited).
+Every output is `MotionTransfer/<run>/final/MotionTransfer-motion_transfer.0-0.0.mp4`,
+124 frames at 24 fps.
+
+| Run | Job | Run id | Card | Wall | Where the time went |
+| --- | --- | --- | --- | --- | --- |
+| performer fixture | `8a84a3fc1696` | | | 89 s | |
+| skeleton fixture (openpose) | `05f3224f7907` | | | 100 s | 124 frames, 24 fps, 896x512 |
+| A3 control, seed 1946 | `741847d53cdd` | `20261213-210035-7db0ed62` | cuda:0 | ~275 s | denoise 212 s |
+| A1 skeleton, seed 1946 | `dcddfd1e3722` | `20261213-210007-583a8117` | cuda:1 | 1308 s | encode 89 s, denoise 1180 s, decode 28 s |
+| A2 footage, seed 1946 | `f8a2235e40f4` | `20261213-210508-02945afd` | cuda:0 | 1026 s | encode 93 s, denoise 910 s, decode 21 s |
+| A1 skeleton, seed 1947 | `bdad631eaa00` | `20261213-212403-03bcd10e` | cuda:1 | 1328 s | encode 89 s, denoise 1213 s, decode 24 s |
+| A2 footage, seed 1947 | `867d5348ed75` | `20261213-212437-8fc63f5c` | cuda:0 | 1030 s | encode 92 s, denoise 910 s, decode 20 s |
+
+A video reference costs what the estimate said: 17-22 min a clip against
+A3's ~4.6, almost all of it in denoise. A1 ran on cuda:1 both times and took
+~300 s longer than A2 on cuda:0, so the gap between them is the card, not
+the reference. Total lem time was about 86 min, under the 2 h stop.
+
+Both A1 and A2 followed the movement at 1946, so both ran again at 1947. A3
+ran at 1946 only: it is the identity baseline, and its motion was not the
+question.
+
+### Motion
+
+Read at frames 0/31/62/92/123 beside the performer clip. The performer, at
+those frames: f0 standing, arms slightly away from the body; f31 standing,
+arms at the sides; f62 arms swinging out and low, weight shifting; f92 the
+step left: arms wide at shoulder height, knees bent, wide stance; f123
+standing, arms at the sides. f0, f31 and f123 are all near-neutral poses and
+tell the arms apart weakly. **f62 and f92 are the frames that discriminate.**
+
+| Arm | Seed | f0 | f31 | f62 | f92 | f123 | Motion |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A1 skeleton | 1946 | ✓ standing | ✓ arms down | ✓ arms out and low | ✓ arms wide at shoulder height, knees bent | ✓ standing | 5/5 |
+| A1 skeleton | 1947 | ✓ standing | ✓ arms down | ✗ hands together in front of the hips, arms not out | ✓ arms wide at shoulder height, knees bent, wide stance | ✓ standing | 4/5 |
+| A2 footage | 1946 | ✓ standing | ✓ arms down | ✓ arms out and low | ✓ arms wide at shoulder height, knees bent | ✓ standing | 5/5 |
+| A2 footage | 1947 | ✓ standing | ✓ arms down | ✓ arms out and low, weight shifting | ✓ arms wide (elbows bent) at shoulder height, knees bent | ✓ standing | 5/5 |
+| A3 control | 1946 | ✓ standing | ✓ arms down | ✗ in profile, walking away | ✗ a low squat with the arms bent low, not wide | ✓ standing | 3/5 |
+
+A3 acts out its prompt's dance, not the performer's timing, which is the
+expected result: it has no video reference. Both video arms put the step
+left with arms wide at f92, on the performer's beat, at both seeds.
+
+### Identity (SFace)
+
+`templates/face-drift-check` against `asset:cast/mara-body.png`, 8 frames
+sampled, a face found in 8 of 8 every time. The threshold is 0.363, so every
+arm carries a `face_drift` warning. The face is small in a full-body
+960x544 frame, which pulls every score down: read them against each other,
+not against the threshold.
+
+| Arm | Seed | Median | Min | Off A3's median | face-drift job |
+| --- | --- | --- | --- | --- | --- |
+| A3 control | 1946 | 0.218 | 0.062 | — | `1522d7d34d0d` |
+| A1 skeleton | 1946 | 0.187 | -0.033 | 0.031 ✓ | `9c988bc386b7` |
+| A2 footage | 1946 | 0.157 | 0.039 | 0.061 ✗ | `b4e949fb381f` |
+| A1 skeleton | 1947 | 0.153 | 0.110 | 0.065 ✗ | `c1301662bd28` |
+| A2 footage | 1947 | 0.206 | -0.059 | 0.012 ✓ | `008c966c685f` |
+
+The two video arms swap places between the seeds: each is within 0.05 of A3
+at one seed and outside it at the other, by a similar margin. The spread
+between seeds of one arm (0.034 for A1, 0.049 for A2) is as large as the
+gap between the arms at any one seed. Neither reference holds identity
+better than the other.
+
+### Leaks
+
+None, in any arm or seed. A1 drew no skeleton lines, no black background
+and no stick-figure limbs. A2 drew none of the performer: not his face,
+bald head, yellow shirt or teal backdrop. Every clip keeps the dam walkway,
+the railing and Mara's hard hat, hi-vis jacket and trousers.
+
+## Gate verdicts
+
+The gate: motion ≥4/5, SFace median within 0.05 of A3's, no leak, and all
+of it at both seeds.
+
+| Arm | Motion ≥4/5 | SFace within 0.05 | No leak | Both seeds | Gate |
+| --- | --- | --- | --- | --- | --- |
+| A1 skeleton | ✓ (5, 4) | ✓ at 1946, ✗ at 1947 | ✓ | ✗ | **not met** |
+| A2 footage | ✓ (5, 5) | ✗ at 1946, ✓ at 1947 | ✓ | ✗ | **not met** |
+
+Neither arm clears the gate as written. Each fails it only on identity, at
+one seed, by 0.011 (A2 at 1946) and 0.015 (A1 at 1947) past the 0.05 line.
+On motion and leaks both pass at both seeds.
+
+## VRGDG verdict: "a skeleton carries the movement better than footage"
+
+**Not supported. Neither beats the other.** Footage carries the movement as
+well as the skeleton (5/5 and 5/5 against 5/5 and 4/5; A1's only miss is
+f62 at 1947), and neither leaks. On identity, each is ahead at one seed and
+behind at the other. The motion transfer itself works with either
+reference, so this is not VRGDG's "neither works" case: the movement
+transfers, but a skeleton buys nothing over the footage it was drawn from,
+and it costs a pose pass (~100 s here) and an extra fixture.
+
+## Conclusion
+
+H3's Ref2VA moves a cast still to a performer's timing when the performer's
+clip is `<Video 1>` beside the still as `<Picture 1>`. The big beats land on
+the performer's frames, the scene comes from the prompt, and nothing of the
+performer comes through. The raw footage does this as well as an openpose
+skeleton of it, so skip the pose step. Identity is the weak part: both video
+arms score 0.03-0.07 below the picture-only control, and as a gate,
+"within 0.05 of A3 at both seeds" fails for both, so the record does not
+clear the bar plan v1 set for the template and skill entry (plan v2).

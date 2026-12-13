@@ -15,6 +15,7 @@ The record behind each row stays in the dw repo, in
 | intent | template | pattern | status |
 | --- | --- | --- | --- |
 | Swap a clip's environment or weather and keep its motion, through a video reference | `templates/minimax/composable-references` | `SKILL.md` § Which shape is the request | confirmed |
+| A pose skeleton of a performer, as the video reference, moves a cast still better than the performer's footage | `templates/minimax/composable-references` | `SKILL.md` § Which shape is the request | refuted |
 | A full-length guide plus a style prompt restyles a clip |  | `SKILL.md` § Which shape is the request | refuted |
 | Hold a set's furniture and clothes across a cut with the earlier shot as a video reference | `templates/minimax/composable-references` | `references/cuts.md` § Visual memory at a cut | confirmed |
 | Hold a set across a cut with a still of the set without the cast (a place card) after the people | `templates/minimax/dialogue-short` | `references/cuts.md` § A place card holds the set | confirmed |

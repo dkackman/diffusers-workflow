@@ -295,3 +295,7 @@ seen. Lying snow came through in every frame, but heavy *falling* snow was
 not legible in the stills of any arm. Asking for "preserve the original
 paired soundtrack" makes a quiet ambience like the source's, not the source
 track itself, so put the source track back with a `pair_audio` task.
+
+See also `motion-transfer-ref2va.md` (#1947): with a cast still added as
+`<Picture 1>`, the clip's movement also carries to a different person, and
+the raw clip does it as well as a pose skeleton of it.
