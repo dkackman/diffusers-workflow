@@ -12,7 +12,8 @@ One need is read off the run instead of declared (#1905): on Apple silicon a
 component SDNQ quantizes as it loads is held whole, unquantized, in the memory
 the host and the accelerator share, so `host_too_small` also refuses a run with
 such a component, no quantized-cache entry for it, and weights the machine
-cannot hold. It is a floor (the largest component alone), so it refuses only
+cannot hold. What each component loads and whether the cache has it are the
+loader's own answers (dw/quantized_cache.py). It is a floor (the largest component alone), so it refuses only
 what could not have loaded.
 
 It lives outside `dw/server/` because the engine's preference resolver reads
@@ -20,12 +21,20 @@ it; `dw/server/host_ram_need.py` (the projected peak) and `dw/server/pool.py`
 (the dispatch gate) import it from here.
 """
 
+import copy
 import json
 import logging
 import struct
+from types import SimpleNamespace
 
 from . import get_device_type, quantized_cache
-from .hub_outage import _cached_file, resolve_commit
+from .arguments import realize_args
+from .hub_outage import resolve_commit
+from .pipeline_processors.config_objects import (
+    create_quantization_config,
+    get_quantization_configuration,
+)
+from .plan_downloads import read_modular_index
 from .presets import effective_variables
 from .security import validate_path
 from .variables import VariableNotFoundError, replace_variables
@@ -39,6 +48,8 @@ from .variables import VariableNotFoundError, replace_variables
 # counted ~80 GB of checkpoint page cache on an H3 run (#869)
 HOST_RAM_MARGIN_FRACTION = 0.10
 HOST_RAM_MARGIN_MIN_MB = 2048
+
+_DTYPE_KEYS = ("torch_dtype", "dtype")
 
 logger = logging.getLogger("dw")
 
@@ -73,63 +84,142 @@ def _resolved(value, variables):
 
 
 def _quantized_loads(definition, variables):
-    """(component, repo, subfolder, revision, cache_dir, weights_dtype, dtype)
-    for every component a pipeline step has SDNQ quantize as it loads: a
-    modular pipeline's `load_components.quantization_config`, or a component's
-    own `quantization_config` beside its `from_pretrained_arguments`."""
+    """(candidate, cacheable, cache_dir) for every component a pipeline step
+    has SDNQ quantize as it loads: a modular pipeline's
+    `load_components.quantization_config`, or a component's own
+    `quantization_config` beside its `from_pretrained_arguments`. The
+    candidate is the loader's own (dw/quantized_cache.py), built from the
+    definition instead of a live pipeline."""
     for step in definition.get("steps") or []:
         pipeline = step.get("pipeline") if isinstance(step, dict) else None
         if not isinstance(pipeline, dict):
             continue
-        source = _resolved(pipeline.get("from_pretrained_arguments"), variables) or {}
-        load = (pipeline.get("configuration") or {}).get("load_components") or {}
-        load = _resolved(load, variables) or {}
-        for name, config in (load.get("quantization_config") or {}).items():
-            spec = _component_spec(source, name)
-            dtype = load.get("torch_dtype", load.get("dtype"))
-            yield from _sdnq_load(name, config, spec, dtype)
+        try:
+            yield from _modular_loads(pipeline, variables)
+        except Exception as e:
+            logger.warning(f"Could not read the components a step loads: {e}")
         for name, block in pipeline.items():
-            if not isinstance(block, dict) or "quantization_config" not in block:
+            if not isinstance(block, dict) or not _is_sdnq(
+                _resolved(block.get("quantization_config"), variables)
+            ):
                 continue
-            block = _resolved(block, variables) or {}
-            spec = block.get("from_pretrained_arguments") or {}
-            dtype = spec.get("torch_dtype", spec.get("dtype"))
-            yield from _sdnq_load(name, block.get("quantization_config"), spec, dtype)
+            try:
+                yield from _component_loads(name, block, variables)
+            except Exception as e:
+                logger.warning(f"Could not read how {name} loads: {e}")
 
 
-def _component_spec(source, name):
-    """Where a modular pipeline's component `name` loads from: what the
-    repository's `modular_model_index.json` says when the cache holds it, else
-    the subfolder of the component's own name."""
-    repo, revision = source.get("model_name"), source.get("revision")
-    spec = {"model_name": repo, "subfolder": name, "revision": revision}
-    spec["cache_dir"] = source.get("cache_dir")
-    try:
-        path = _cached_file(
-            repo, "modular_model_index.json", revision or "main", spec["cache_dir"]
+def _is_sdnq(definition):
+    if not isinstance(definition, dict):
+        return False
+    configuration = definition.get("configuration")
+    if not isinstance(configuration, dict):
+        return False
+    return str(configuration.get("config_type", "")).endswith("SDNQConfig")
+
+
+def _realized(values):
+    """The type and dtype names in `values` loaded, as the run loads them."""
+    values = copy.deepcopy(values)
+    realize_args(values)
+    return values
+
+
+def _component_loads(name, block, variables):
+    block = _resolved(block, variables) or {}
+    arguments = block.get("from_pretrained_arguments") or {}
+    arguments = {
+        **arguments,
+        **_realized({k: arguments[k] for k in _DTYPE_KEYS if k in arguments}),
+        "quantization_config": get_quantization_configuration(
+            _realized({"quantization_config": block["quantization_config"]})
+        ),
+    }
+    repo = arguments.pop("model_name", None)
+    if repo:
+        candidate, cacheable = quantized_cache.component_candidate(
+            name, None, repo, arguments
         )
-        with open(path) as f:
-            named = json.load(f)[name][2]
-        spec["model_name"] = named["pretrained_model_name_or_path"] or repo
-        spec["subfolder"] = named["subfolder"]
-    except (OSError, ValueError, TypeError, KeyError, IndexError):
-        pass
-    return spec
+        yield candidate, cacheable, candidate.cache_dir
 
 
-def _sdnq_load(name, config, spec, dtype):
-    if not isinstance(config, dict) or not isinstance(dtype, (str, type(None))):
+def _modular_loads(pipeline, variables):
+    load = (pipeline.get("configuration") or {}).get("load_components")
+    load = _resolved(load, variables)
+    if not isinstance(load, dict):
         return
-    kind = (config.get("configuration") or {}).get("config_type", "")
-    repo = spec.get("model_name")
-    if not str(kind).endswith("SDNQConfig") or not repo or spec.get("variant"):
+    quantization = load.get("quantization_config")
+    if not isinstance(quantization, dict):
         return
-    # pre-quantized weights in a local folder quantize nothing
-    if quantized_cache.is_local_path(repo):
+    # per component, so a `default` entry reaches every component it names none
+    # for; a component some other backend quantizes stays named, as None
+    if not any(_is_sdnq(config) for config in quantization.values()):
         return
-    weights = str((config.get("arguments") or {}).get("weights_dtype")).strip("{}")
-    source = (repo, spec.get("subfolder"), spec.get("revision"), spec.get("cache_dir"))
-    yield (name, *source, weights, dtype)
+    arguments = {
+        **load,
+        **_realized({k: load[k] for k in _DTYPE_KEYS if k in load}),
+        "quantization_config": {
+            name: (
+                create_quantization_config(_realized({"config": config})["config"])
+                if _is_sdnq(config)
+                else None
+            )
+            for name, config in quantization.items()
+        },
+    }
+    source = _resolved(pipeline.get("from_pretrained_arguments"), variables) or {}
+    repo = source.get("model_name")
+    index = (
+        read_modular_index(repo, source.get("revision"), source.get("cache_dir"), False)
+        if repo
+        else None
+    )
+    index = {
+        name: value[2]
+        for name, value in (index or {}).items()
+        if isinstance(value, list) and len(value) == 3 and isinstance(value[2], dict)
+    }
+    names = arguments.get("names")
+    if names is None:
+        names = [
+            n for n, spec in index.items() if spec.get("pretrained_model_name_or_path")
+        ] or [n for n in quantization if n != "default"]
+    elif isinstance(names, str):
+        names = [names]
+    # a component with its own block, or shared from an earlier step, is
+    # already registered when load_components() runs, which skips it
+    attached = set(pipeline.get("reused_components") or [])
+    attached.update(
+        n
+        for n, block in pipeline.items()
+        if isinstance(block, dict) and "from_pretrained_arguments" in block
+    )
+    specs = {
+        name: _component_spec(source, name, index.get(name))
+        for name in names
+        if name not in attached
+    }
+    for candidate in quantized_cache.sdnq_candidates(specs, specs, arguments):
+        yield candidate, True, candidate.cache_dir or source.get("cache_dir")
+
+
+def _component_spec(source, name, indexed):
+    """Where a modular pipeline's component `name` loads from, before
+    `load_components`' own overrides: what the repository's
+    `modular_model_index.json` says when the cache holds it, else the
+    subfolder of the component's own name."""
+    repo, revision = source.get("model_name"), source.get("revision")
+    if indexed is None:
+        indexed = {"subfolder": name}
+    return SimpleNamespace(
+        pretrained_model_name_or_path=indexed.get("pretrained_model_name_or_path")
+        or repo,
+        subfolder=indexed.get("subfolder"),
+        revision=indexed.get("revision") or revision,
+        variant=indexed.get("variant"),
+        type_hint=None,
+        load_id=None,
+    )
 
 
 _FLOAT_BYTES = {"F64": 8, "F32": 4, "F16": 2, "BF16": 2}
@@ -164,15 +254,22 @@ def cold_quantize_too_large(definition, arguments, total_mb):
     if get_device_type() != "mps":
         return None
     variables = effective_variables(definition, arguments)
-    for name, repo, subfolder, revision, cache_dir, weights, dtype in _quantized_loads(
-        definition, variables
-    ):
+    for candidate, cacheable, cache_dir in _quantized_loads(definition, variables):
+        name, repo = candidate.name, candidate.model_name
+        subfolder = candidate.subfolder
         try:
-            commit = resolve_commit(repo, revision, cache_dir, subfolder)
+            # pre-quantized weights in a local folder quantize nothing
+            if not repo or candidate.variant or quantized_cache.is_local_path(repo):
+                continue
+            commit = resolve_commit(repo, candidate.revision, cache_dir, subfolder)
             if commit is None:
                 continue
-            if quantized_cache.enabled() and quantized_cache.has_entry(
-                quantized_cache.cache_root(), repo, subfolder, commit, weights
+            if (
+                cacheable
+                and quantized_cache.enabled()
+                and quantized_cache.has_entry(
+                    quantized_cache.cache_root(), candidate, commit
+                )
             ):
                 continue
             files = quantized_cache.snapshot_weight_files(
@@ -180,12 +277,13 @@ def cold_quantize_too_large(definition, arguments, total_mb):
             )
             if files is None:
                 continue
-            size = _loaded_mb(*files, dtype)
+            size = _loaded_mb(*files, candidate.torch_dtype)
         except Exception as e:
             logger.warning(f"Could not size the {name} load from {repo}: {e}")
             continue
         if with_margin(size) <= total_mb:
             continue
+        weights = candidate.config_arguments.get("weights_dtype")
         return (
             f"this run quantizes the {name} of {repo} to {weights} as it loads, "
             f"with no quantized-cache entry for it: {size / 1024:.0f} GB of "
