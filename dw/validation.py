@@ -104,7 +104,7 @@ from .type_references import (
 )
 from .presets import preset_errors
 from .plan_pricing import first_at_shape_errors
-from .per_step_cost import per_step_errors
+from .cost_scaling import per_step_errors
 from .variable_constraints import (
     ConstraintReferenceError,
     composed_constraint_errors,

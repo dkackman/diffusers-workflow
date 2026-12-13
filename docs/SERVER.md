@@ -1163,7 +1163,7 @@ it has one, otherwise from the workflow's `cost` block. Quote `minutes`;
   matched chain's per-segment figure, or an `inherited` one) keeps the
   discard above.
 - *A declared per-step price.* A workflow whose `cost` entry declares
-  `per_step` (`dialogue-short`, `reference-to-video`; `dw/per_step_cost.py`,
+  `per_step` (`dialogue-short`, `reference-to-video`; `dw/plan_pricing.py`,
   #1908) is never quoted from this box's observed history: the observed,
   frames-rescale, tempered and borrowed-bucket paths above are skipped, since
   a bucket does not split by what each shot renders. Each pipeline call costs
