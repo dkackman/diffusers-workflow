@@ -735,6 +735,13 @@ class PlanHostMemory(ApiModel):
     )
     runs: int = Field(description="How many runs the figure is read from.")
     inherited_from: str = sometimes("With basis `inherited`: the template's name.")
+    concurrent: int = sometimes(
+        "On a host with more than one card: how many runs like this one its "
+        "total RAM holds at once with the host-RAM gate's margin, at most the "
+        "card count. 1 means they run one at a time, so a batch takes the sum "
+        "of their estimates. A floor on waiting, not a prediction: other jobs' "
+        "memory can hold a run longer (a queued job's `waiting_for` says so)."
+    )
 
 
 class Plan(ApiModel):

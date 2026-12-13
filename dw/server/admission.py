@@ -141,7 +141,9 @@ class Admission:
     vram_need: Optional[tuple] = None
     # The host RAM it is projected to hold at its peak, (mb, basis, runs) -
     # plus inherited_from when basis is inherited - or None for no figure
-    # (dw/server/host_ram_need.py, #869). Set by admit_for, which has the server's history; nothing dispatches on it yet
+    # (dw/server/host_ram_need.py, #869). Set by admit_for, which has the
+    # server's history; a queued job carries it to the host-RAM gate
+    # (pool.host_ram_wait), and validate quotes it as plan.host_memory
     host_ram_need: Optional[tuple] = None
     # The Hub repos the run names (dw.plan_downloads.repos_named) - a
     # submit hands them to the job, which stamps them in dw/model_use.py

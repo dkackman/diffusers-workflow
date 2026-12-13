@@ -174,11 +174,12 @@ class AuthoringTools:
         `per_entry`, `catalog`, `derived`, `inherited`, `other_device` or `unknown` -
         how to quote each is WORKFLOW_GUIDE's "The loop", step 4), each
         `downloads_required` entry as its own cost line, and
-        `steps`/`list_entries` for how many members the list produced.
-        `plan` is null when it could not be built; the verdict stands.
+        `steps`/`list_entries` for the list's size.
+        A batch whose `host_memory.concurrent` is 1 takes the sum of its
+        estimates. `plan` is null when it can't be built; the verdict stands.
 
-        Pass the same `arguments` you will pass to `run_workflow` and they
-        are checked too: an undeclared name, a value that will not coerce,
+        Pass the `arguments` you will pass to `run_workflow` and they
+        are checked too: an undeclared name, a value that won't coerce,
         and an `asset:`/`prompt:`/`output:` reference naming nothing this
         workspace can reach, each at `arguments.<name>`.
         `checked_arguments` says whether your values or only the stored
@@ -189,9 +190,8 @@ class AuthoringTools:
 
         Also checked: an unwritable `result.subfolder` or `file_base_name`,
         after `for_each` expansion; and each sub-workflow step - an
-        unreachable `workflow.path`, the composed workflow in turn, a
-        composition cycle, and (as a warning) an argument passed down that
-        it declares no variable for."""
+        unreachable `workflow.path`, the composed workflow, a cycle, and
+        (a warning) an argument passed down it declares no variable for."""
         return authoring.validate_workflow(
             self.client,
             workflow=workflow,
