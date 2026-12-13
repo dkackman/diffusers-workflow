@@ -1,8 +1,10 @@
 # Ideogram 4.6 dev on lem: lettering A/B against Klein
 
 Stage A of #1945 (#1948). The audit is
-`docs/proposals/audits/2026-12-13-ideogram-4.6-audit.md`. Status: **blocked on the
-download gate** (below). Nothing has run yet. Every Results row is pending.
+`docs/proposals/audits/2026-12-13-ideogram-4.6-audit.md`. Status: **done**, measured on
+lem 2026-12-13 (dw 0.25.0-alpha.1, diffusers 0.44.0.dev0, torch 2.14.1+cu130, develop @
+81df5365, 2× RTX 3090 24 GB, 128 GB host RAM). Workflows saved in the `bench` workspace
+as `probe-1945/ideogram4-t2i` and `probe-1945/klein-t2i-lettering`.
 
 ## Workflows
 
@@ -15,14 +17,13 @@ Same seed for every arm: 1945.
 
 ## Download gate
 
-`validate_workflow` on lem (dw 0.25.0-alpha.1, diffusers 0.44.0.dev0), 2026-12-13:
-`ideogram-ai/Ideogram-4.6-dev is gated and not accessible with this box's Hugging Face
-token`. `downloads_required` reports `access_blocked: true`. The repo files come to
-~35.0 GB without `magic_prompt_lora`, which the bench doesn't load (from the HF API's
-file sizes; see the audit). Klein needs no download.
-
-Per plan v1, the stage stops here until lem's HF account accepts the licence at
-https://huggingface.co/ideogram-ai/Ideogram-4.6-dev.
+The first `validate_workflow` (2026-12-13) found `ideogram-ai/Ideogram-4.6-dev` gated
+(`access_blocked: true`). Don accepted the licence the same day, and `download_model`
+(job c1ee7d9ca884) then fetched **the whole repo: 37.98 GB (37,978,447,532 bytes) in
+~3 min**, `magic_prompt_lora` included. That is a deviation from the plan's ~35 GB
+estimate and from `ideogram4-t2i.json`'s description: `download_model` takes the repo,
+not the files the workflow loads. The bench still does not load the LoRA. Klein needed
+no download.
 
 ## Method
 
@@ -69,33 +70,119 @@ Each as-is prompt, with this appended: `Clean, legible typography; every word sp
 
 ## Results
 
+Minutes are the job's wall time (load + encode + denoise + decode + save), from
+`get_job` step timing. VRAM is the highest `gpu_memory_reserved_mb` among the job's
+sampled memory events. Those are samples, so it is a floor on the true peak, not a
+`max_memory_reserved`. Host RAM is `host_memory_job_peak_committed_mb` (anonymous
+memory; Ideogram also maps ~11–23 GB of file-backed weights on top of it).
+
 | Arm | Cold min | Warm min | Peak VRAM GiB | Host RAM GiB | Notes |
 |---|---|---|---|---|---|
-| Ideogram 4.6, 2048² | pending | pending | pending | pending | |
-| Ideogram 4.6, 1024² | pending | pending | pending | pending | |
-| Klein, 1024² | pending | pending | pending | pending | |
-| Klein, 2048² | pending | pending | pending | pending | |
+| Ideogram 4.6, 2048² | 2.9 (b5b0a170d21c, cuda:0) | 2.2 (f69a4c35d7b2, cuda:1) | 17.1 cold / 17.0 warm | 21.4 cold / 18.8 warm | 12 passes at 8.7 s (cuda:0) / 10.0 s (cuda:1); cold load 50.8 s from disk |
+| Ideogram 4.6, 1024² | 0.8 (b7bb21eb6c1d, cuda:1, weights in page cache) | 1.0 (7fb4f5ee1245, cuda:0) | ≥4.3 (sampled after denoise) | 18.4–20.1 | 3.9 s/pass on cuda:0, 1.3 s/pass on cuda:1; see Timing |
+| Klein, 1024² | 0.47 (8f7b9aeabefc) | 0.15 (9 warm jobs, 8.7–9.5 s) | 21.6 | 1.3 cold / 0.9 warm | 16 passes at 0.5 s; load 18.4 s |
+| Klein, 2048² | **OOM** (3fa4cbdc6176) | — | 21.7 at decode, then +2 GiB refused | 1.4 | Load 15.5 s and all 16 passes in 39.7 s (2.5 s/pass) ran, then the VAE decode ran out of memory |
 
 ### Lettering scores
 
-| # | Ideogram | Klein as-is | Klein (b) | Layout (5): Ideogram / Klein |
-|---|---|---|---|---|
-| 1 | pending | pending | pending | |
-| 2 | pending | pending | pending | |
-| 3 | pending | pending | pending | |
-| 4 | pending | pending | pending | seams: pending |
-| 5 | pending | pending | pending | pending / pending |
+Words spelled exactly / words asked, all arms at 1024², seed 1945. Every image was read at
+full or near-full resolution.
 
-**Verdict:** pending.
+| # | Ideogram | Klein as-is | Klein (b) | Layout (5): Ideogram / Klein as-is / Klein (b) |
+|---|---|---|---|---|
+| 1 | 9/9 | 9/9 | 9/9 | |
+| 2 | 6/6 | 6/6, plus stray garbled text ("FARERUAN LITY" on a plaque, a chalkboard) | 6/6 | |
+| 3 | 6/6 | 6/6 | 6/6 | |
+| 4 | 16/16 (2048²: 16/16, **no seams**) | 16/16 | 16/16 | |
+| 5 | 10/10 | 9/10 ("thhe") | 10/10 | 3/3 / 3/3 / 3/3 blocks in their bands, sax on the right in all three |
+| **Total** | **47/47** | **46/47** | **47/47** | |
+
+- **Seams (prompt 4 at 2048², f69a4c35d7b2):** a full-resolution crop of the label
+  (x 700–1400, y 920–1360, which crosses both 1024-pixel midlines) shows no seam, step
+  or tone shift through any letter, small print included.
+- **Ideogram at 2048² on prompt 1 (b5b0a170d21c):** the words are right, but it set
+  "VISIT PORT ELLEN" in small caps (large V, P and E). Under a strict case rule that
+  counts 6/9; at 1024² the caps are exact. It is not in the totals, which are the
+  1024² set.
+- **Ideogram renders a mockup:** prompts 1 and 4 came back as a poster or a product
+  cut-out on a grey checkerboard "transparent" background, inside a smaller frame.
+  The text is right, but the scene is not what the prose asked for. Klein filled the
+  frame every time.
+- **The typography suffix (b)** fixed both of Klein's misses: the typo on 5 and the
+  stray text on 2.
+
+Side-by-sides (`compare_outputs`, rows Ideogram / Klein as-is / Klein (b)) were viewed
+for all five prompts. Ideogram's and Klein's scenes differ wholesale (SSIM 0.20–0.29 on
+1, 2 and 5; 0.49–0.81 on 3 and 4), so the comparison is legibility, not pixels.
+
+**Verdict: Klein is enough.** On this set Klein with the typography suffix (b) spells as
+well as Ideogram 4.6 dev (47/47 each) and lays out three blocks as well, in ~9 s warm
+against ~60 s at 1024². It needs no 38 GB download and no licence. Pick Ideogram only
+for native 2048² on a 24 GB card (2.2–2.9 min, no seams), or for bbox-placed
+layout beyond three blocks, which this set did not test. Klein at 2048² is not a
+measured option: as-is it ran out of memory in VAE decode, and a tiled decode (as
+Ideogram's arm uses) is the likely fix, but it is untested here.
 
 ## Jobs
 
-None yet.
+All in workspace `bench`, seed 1945. Outputs are `<workflow>/<run>/final/*-still.0-0.0.png`.
+
+| Job | Arm | Size | Prompt | Card | Run |
+|---|---|---|---|---|---|
+| c1ee7d9ca884 | download | — | — | — | — |
+| b5b0a170d21c | Ideogram | 2048 | 1 (cold) | cuda:0 | 20261213-222051-0061c538 |
+| 390e8c4e15d2 | Ideogram | 2048 | 1 (served from the step cache, no timing) | — | — |
+| 7fb4f5ee1245 | Ideogram | 1024 | 1 | cuda:0 | 20261213-222429-62ebc92a |
+| 1a507c0cec77 | Ideogram | 1024 | 2 | cuda:0 | 20261213-222529-eb496e3b |
+| ee2e1a1d4cd7 | Ideogram | 1024 | 3 | cuda:0 | 20261213-222628-6a668dce |
+| b7bb21eb6c1d | Ideogram | 1024 | 4 | cuda:1 | 20261213-222702-96f760fa |
+| 408036ac54bf | Ideogram | 1024 | 5 (JSON caption) | cuda:0 | 20261213-222732-c0073821 |
+| f69a4c35d7b2 | Ideogram | 2048 | 4 (seam check, warm 2048) | cuda:1 | 20261213-222747-4903a1a3 |
+| 8f7b9aeabefc | Klein as-is | 1024 | 1 (cold) | cuda:0 | 20261213-221804-ef65bc4b |
+| 320ca013c25f | Klein as-is | 1024 | 2 | cuda:0 | 20261213-221832-6c863fa0 |
+| 25472ac49781 | Klein as-is | 1024 | 3 | cuda:0 | 20261213-221840-e8c56880 |
+| 032257f9711c | Klein as-is | 1024 | 4 | cuda:0 | 20261213-221849-ec17671f |
+| 299453f8d44e | Klein as-is | 1024 | 5 | cuda:0 | 20261213-221858-d971885c |
+| d800321b5036 | Klein (b) | 1024 | 1 | cuda:0 | 20261213-221908-340c2dd9 |
+| 606ff30363ba | Klein (b) | 1024 | 2 | cuda:0 | 20261213-221916-82380911 |
+| 0fde57bd5e9d | Klein (b) | 1024 | 3 | cuda:0 | 20261213-221925-345ad9bf |
+| 7a1b89e93860 | Klein (b) | 1024 | 4 | cuda:0 | 20261213-221934-d5f3be7a |
+| 9c3d677827ff | Klein (b) | 1024 | 5 | cuda:0 | 20261213-221943-eddd3012 |
+| 3fa4cbdc6176 | Klein as-is | 2048 | 1 (OOM in decode) | cuda:0 | 20261213-223440-d5654bf0 |
 
 ## Timing
 
-Pending.
+- **Ideogram, 2048² cold (b5b0a170d21c):** load 50.8 s (from disk), encode 8.5 s,
+  denoise 109.3 s (12 passes; first 13.1 s, then 8.7 s/pass), decode 2.6 s (tiled), save
+  0.6 s; 174.7 s in all.
+- **Ideogram, 2048² warm (f69a4c35d7b2, cuda:1):** load cached, encode 4.7 s, denoise
+  124.6 s (first 13.7 s, then 10.0 s/pass), decode 2.5 s; 133.6 s in all. The planned
+  warm repeat of b5b0a170d21c (390e8c4e15d2) had identical arguments and was served
+  from the step cache, so this job is the warm figure.
+- **Ideogram, 1024²:** on cuda:0, 59–65 s per job (encode 6.8–10.7 s, denoise
+  50–54 s at ~3.9 s/pass, decode 1.0 s). The JSON caption on 5 encoded slowest
+  (10.7 s). On cuda:1 (b7bb21eb6c1d) the same size took 46.4 s *including* a
+  16.4 s load from the page cache, with denoise at 20.0 s (1.3 s/pass). The events
+  show nothing to explain a 3× per-pass gap between the cards. It is recorded rather
+  than explained: group offload's transfer cost depends on the card's PCIe link and on
+  what else the host was doing, and the cuda:0 jobs ran back to back with Klein work
+  queued. Read the 1024² figures as 1–1.1 min, with that caveat.
+- **Klein, 1024²:** cold 28 s (load 18.4 s, denoise 7.3 s), warm 8.7–9.5 s
+  (16 passes at 0.5 s).
+- **Klein, 2048² (3fa4cbdc6176):** load 15.5 s, denoise 39.7 s (2.5 s/pass), then OOM
+  on entering decode.
 
 ## Memory
 
-Pending.
+- **Ideogram:** 17.0–17.1 GiB reserved at 2048², with the int8 transformer streamed
+  block by block (group offload), so the card has ~6 GiB to spare. At 1024² the only
+  sample inside the job body is 4.3 GiB, taken after denoise. Read it as a floor. Host
+  committed is 18.4–21.4 GiB. RSS reached ~45 GB on the cold load, including
+  ~23 GB of file-backed weight pages, which a box with 64 GB of RAM would feel.
+- **Klein:** all four components resident in bf16 take 18.8 GiB (19216 MB allocated)
+  before a step runs. At 1024² decode reserved peaks at 21.6 GiB. At 2048² the denoise
+  fits (21.7 GiB reserved entering decode), and the untiled VAE decode then asks
+  for 2 GiB more than the card has. Host RAM is ~1 GiB. The 2048 job's
+  `host_memory_job_peak_committed_mb` reads 19.0 GiB because its first sample was
+  taken before the worker released the cached Ideogram models. The Klein figure itself
+  is 1.4 GiB.
