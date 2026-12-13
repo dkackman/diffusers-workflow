@@ -2298,7 +2298,9 @@ export interface components {
          * AcknowledgedCost
          * @description A cost acknowledgement bound to the plan a validate call answered
          *     with (#85): the server refuses to queue a run whose plan no longer
-         *     matches it. `minutes` is recorded, never compared.
+         *     matches it. `minutes` is recorded, never compared. It declares no
+         *     `unpriced_reason`, so one a caller sends is ignored: the stored reason
+         *     is the server's (`acknowledged_record`, #1913).
          */
         AcknowledgedCost: {
             /**
@@ -3135,7 +3137,7 @@ export interface components {
              */
             acknowledged: "none" | "boolean" | "bound";
             /** @description The plan the caller bound its acknowledgement to, when it did. */
-            acknowledged_cost: components["schemas"]["AcknowledgedCost"] | null;
+            acknowledged_cost: components["schemas"]["RecordedAcknowledgedCost"] | null;
             /** Arguments */
             arguments: {
                 [key: string]: unknown;
@@ -5254,6 +5256,32 @@ export interface components {
         PromptSaved: {
             /** Name */
             name: string;
+        };
+        /**
+         * RecordedAcknowledgedCost
+         * @description A bound acknowledgement as a job records it (`acknowledged_record`).
+         */
+        RecordedAcknowledgedCost: {
+            /**
+             * Downloads
+             * @description The repos in plan.downloads_required that were acknowledged
+             */
+            downloads?: (string | null)[];
+            /**
+             * Fingerprint
+             * @description plan.fingerprint from POST /api/validate
+             */
+            fingerprint: string;
+            /**
+             * Minutes
+             * @description plan.estimate.minutes, recorded on the job
+             */
+            minutes?: number | null;
+            /**
+             * Unpriced Reason
+             * @description Why the plan had no figure (minutes null), from the server's own queue-time plan, never the caller's body (#1913). Absent on a priced plan and on a job recorded before it.
+             */
+            unpriced_reason?: string;
         };
         /**
          * RequestWrite

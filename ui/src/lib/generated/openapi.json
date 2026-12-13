@@ -2,7 +2,7 @@
   "components": {
     "schemas": {
       "AcknowledgedCost": {
-        "description": "A cost acknowledgement bound to the plan a validate call answered\nwith (#85): the server refuses to queue a run whose plan no longer\nmatches it. `minutes` is recorded, never compared.",
+        "description": "A cost acknowledgement bound to the plan a validate call answered\nwith (#85): the server refuses to queue a run whose plan no longer\nmatches it. `minutes` is recorded, never compared. It declares no\n`unpriced_reason`, so one a caller sends is ignored: the stored reason\nis the server's (`acknowledged_record`, #1913).",
         "properties": {
           "downloads": {
             "description": "The repos in plan.downloads_required that were acknowledged",
@@ -2003,7 +2003,7 @@
           "acknowledged_cost": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/AcknowledgedCost"
+                "$ref": "#/components/schemas/RecordedAcknowledgedCost"
               },
               {
                 "type": "null"
@@ -6554,6 +6554,53 @@
           "name"
         ],
         "title": "PromptSaved",
+        "type": "object"
+      },
+      "RecordedAcknowledgedCost": {
+        "description": "A bound acknowledgement as a job records it (`acknowledged_record`).",
+        "properties": {
+          "downloads": {
+            "description": "The repos in plan.downloads_required that were acknowledged",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Downloads",
+            "type": "array"
+          },
+          "fingerprint": {
+            "description": "plan.fingerprint from POST /api/validate",
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "plan.estimate.minutes, recorded on the job",
+            "title": "Minutes"
+          },
+          "unpriced_reason": {
+            "description": "Why the plan had no figure (minutes null), from the server's own queue-time plan, never the caller's body (#1913). Absent on a priced plan and on a job recorded before it.",
+            "title": "Unpriced Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint"
+        ],
+        "title": "RecordedAcknowledgedCost",
         "type": "object"
       },
       "RequestWrite": {
