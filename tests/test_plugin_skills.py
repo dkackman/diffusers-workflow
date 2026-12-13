@@ -20,6 +20,9 @@ import pytest
 from tests.test_examples import REPO_ROOT
 
 PLUGIN_DIR = os.path.join(REPO_ROOT, "plugins", "dw")
+# The skills-only plugin for a machine that reaches dw over HTTP (#1914): no
+# MCP server, and dw's skills through a relative symlink
+REMOTE_PLUGIN_DIR = os.path.join(REPO_ROOT, "plugins", "dw-remote")
 
 
 def intents_evidence(family, row):
@@ -86,9 +89,7 @@ def test_the_plugin_declares_the_dw_server_at_the_stable_shim_path():
     )
 
 
-def test_the_marketplace_names_the_plugin():
-    import json
-
+def test_the_marketplace_names_both_plugins():
     manifest = json.load(
         open(
             os.path.join(REPO_ROOT, ".claude-plugin", "marketplace.json"),
@@ -97,9 +98,63 @@ def test_the_marketplace_names_the_plugin():
     )
 
     assert manifest["name"] == "diffusers-workflow"
-    (plugin,) = manifest["plugins"]
-    assert plugin["name"] == "dw"
-    assert plugin["source"] == "./plugins/dw"
+    sources = {p["name"]: p["source"] for p in manifest["plugins"]}
+    assert sources == {"dw": "./plugins/dw", "dw-remote": "./plugins/dw-remote"}
+    (remote,) = [p for p in manifest["plugins"] if p["name"] == "dw-remote"]
+    assert "skills only; pair with an HTTP `dw` registration" in remote["description"]
+
+
+def _remote_manifest():
+    with open(
+        os.path.join(REMOTE_PLUGIN_DIR, ".claude-plugin", "plugin.json"),
+        encoding="utf-8",
+    ) as f:
+        return json.load(f)
+
+
+def test_dw_remote_declares_no_mcp_server():
+    """A laptop with no local install can start no stdio server; a declared
+    one fails before any skill loads (#1914). Neither a `.mcp.json` nor the
+    manifest's `mcpServers` may bring one in."""
+    assert not os.path.lexists(os.path.join(REMOTE_PLUGIN_DIR, ".mcp.json"))
+    manifest = _remote_manifest()
+    assert manifest["name"] == "dw-remote"
+    assert "mcpServers" not in manifest
+
+
+def test_dw_remote_skills_are_dws_through_a_relative_symlink():
+    """The skills exist once: a relative link, so it holds in any checkout
+    and in the copy Claude Code makes of the marketplace."""
+    link = os.path.join(REMOTE_PLUGIN_DIR, "skills")
+    assert os.path.islink(link)
+    assert os.readlink(link) == os.path.join("..", "dw", "skills")
+    assert os.path.realpath(link) == os.path.realpath(
+        os.path.join(PLUGIN_DIR, "skills")
+    )
+
+
+def test_dw_remote_version_is_dws_and_the_engines():
+    assert _remote_manifest()["version"] == _plugin_version() == _pyproject_version()
+
+
+def test_dw_remote_describes_itself_alike_in_marketplace_and_manifest():
+    with open(
+        os.path.join(REPO_ROOT, ".claude-plugin", "marketplace.json"),
+        encoding="utf-8",
+    ) as f:
+        marketplace = json.load(f)
+    entry = next(p for p in marketplace["plugins"] if p["name"] == "dw-remote")
+    assert _remote_manifest()["description"] == entry["description"]
+
+
+def test_the_skill_checks_count_each_skill_once():
+    """SKILLS globs plugins/dw only, so the link through dw-remote never
+    doubles a skill (or a count like the eleven server-first skills)."""
+    assert len(SKILLS) == len(set(SKILLS))
+    assert len({os.path.realpath(p) for p in SKILLS}) == len(SKILLS)
+    assert all(os.path.commonpath([p, PLUGIN_DIR]) == PLUGIN_DIR for p in SKILLS), (
+        "every skill is read from plugins/dw, never through dw-remote"
+    )
 
 
 def test_the_plugin_version_is_the_engine_version():
@@ -197,8 +252,16 @@ def test_release_sh_rewrites_the_written_for_lines(tmp_path):
     assert re.search(
         r"^skill_paths=\$\(ls plugins/dw/skills/\*/SKILL\.md\)$", script, re.M
     )
-    # Both commits carry the skills along with the other two version files
-    assert script.count('"$plugin_path" $skill_paths') == 3
+    # Both commits carry the skills along with the other version files, and
+    # both plugin manifests are bumped (dw-remote's since #1914)
+    assert script.count("$plugin_paths $skill_paths") == 3
+    assert re.search(
+        r'^plugin_paths="plugins/dw/\.claude-plugin/plugin\.json '
+        r'plugins/dw-remote/\.claude-plugin/plugin\.json"$',
+        script,
+        re.M,
+    )
+    assert "for plugin_path in $plugin_paths; do" in script
 
     skill = tmp_path / "SKILL.md"
     before = "# x\n\n" + WRITTEN_FOR_LINE.format(version="0.9.0") + "\n\nrest `0.9.0`\n"

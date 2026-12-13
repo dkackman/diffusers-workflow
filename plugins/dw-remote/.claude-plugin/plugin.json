@@ -1,0 +1,16 @@
+{
+    "name": "dw-remote",
+    "description": "The dw plugin's skills, skills only; pair with an HTTP `dw` registration. For a machine that reaches a dw server over the network with no local install. Install this or `dw`, not both.",
+    "version": "0.25.0-alpha.1",
+    "author": {
+        "name": "Don Kackman"
+    },
+    "repository": "https://github.com/dkackman/diffusers-workflow",
+    "keywords": [
+        "diffusers",
+        "video",
+        "music",
+        "remote",
+        "mcp"
+    ]
+}

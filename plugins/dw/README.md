@@ -20,6 +20,7 @@ loads where:
 | Claude Code | yes | yes |
 | Cowork | yes | yes |
 | Claude Desktop chat | yes | no: Desktop chat uses the `dw` entry `dw setup` writes to `claude_desktop_config.json` |
+| A laptop with no local install | install [`dw-remote`](../dw-remote/README.md) instead: these skills (a symlink), no server | none: an HTTP `dw` registration to the box serves the tools ([docs/REMOTE.md](../../docs/REMOTE.md#the-skills-dw-remote)) |
 
 In Claude Desktop the plugin is added by hand, which also makes it available to
 Cowork: open Customize > Plugins (or Settings > Plugins), choose Add

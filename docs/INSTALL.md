@@ -285,9 +285,12 @@ failed). Either:
 
 - from a checkout, run `venv/bin/dw setup --no-service --no-desktop`, which
   writes the shim pointing at the checkout's venv; or
-- keep using the `dw` registration you added by hand (an HTTP one to a remote
-  box, say) and ignore the failed plugin server. Setup, when run, reports that
-  hand-added `dw` beside the plugin's as a duplicate and never removes it.
+- on a machine that reaches dw over HTTP with no local install (a laptop
+  using a remote GPU box), install the `dw-remote` plugin instead of `dw`: the
+  same skills and no server, paired with the HTTP `dw` registration you add
+  by hand ([REMOTE.md](REMOTE.md#the-skills-dw-remote)). Uninstall `dw` there
+  if it is installed. Setup, when run, reports a hand-added `dw` beside the
+  plugin's as a duplicate and never removes it.
 
 ## dw setup --status
 
@@ -401,7 +404,7 @@ of `main`'s commit.
 | `... is not valid JSON` | A Claude config does not parse. Setup changed nothing; fix the file, then run setup again |
 | `... already exists and setup did not create it` | A service definition or task setup did not write is in the way. Remove or rename it, or pass `--no-service` |
 | Claude does not list dw after setup | A running session does not pick up a registration change. Start a new session (quit and reopen Claude Desktop) |
-| The plugin's `dw` server failed in `/mcp` | The shim is missing: see [The plugin without dw setup](#the-plugin-without-dw-setup) |
+| The plugin's `dw` server failed in `/mcp` | The shim is missing: see [The plugin without dw setup](#the-plugin-without-dw-setup); on a machine without a local install, use `dw-remote` |
 | The server stops when you log out (Linux) | Lingering is off: `sudo loginctl enable-linger $USER` |
 | `Warning: Claude Code already has an MCP server named ...` | A hand-added `dw` registration duplicates the plugin's tools. Remove it with the `claude mcp remove` line setup printed |
 

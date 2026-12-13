@@ -54,6 +54,9 @@ skills for scripts, series, cinematography and storyboards. See
 without the plugin. To update it, run `/plugin marketplace update
 diffusers-workflow`, `/plugin uninstall dw@diffusers-workflow` and
 `/plugin install dw@diffusers-workflow`, then `/reload-plugins`.
+A machine that reaches dw only over HTTP installs `dw-remote` instead: the
+same skills, no tool server, paired with an HTTP `dw` registration
+([REMOTE.md](REMOTE.md#the-skills-dw-remote)).
 `get_server_info`'s `plugin` block carries those commands and
 `current_from`, the oldest plugin release that counts as current; each skill
 states the release it was written for, so a session with an older or
@@ -87,6 +90,7 @@ Which registration each Claude surface uses:
 | Claude Code | the plugin's `dw` server, which launches `~/.local/share/diffusers-workflow/bin/dw-mcp` (a shim `dw setup` writes to the `dw-mcp` beside the `dw` that ran it; Cowork starts the same shim) | `dw setup`, or [by hand](#claude-code) |
 | Cowork | the plugin's `dw` server, from the plugin installed on your claude.ai account | adding the plugin in Claude Desktop ([INSTALL.md](INSTALL.md#which-claude-uses-what)) |
 | Claude Desktop chat | `mcpServers.dw` in `claude_desktop_config.json`; Desktop chat ignores a plugin's server | `dw setup`, or [by hand](#claude-desktop) |
+| Claude Code, no local install (a laptop on a remote box) | an HTTP `dw` registration to the box's `/mcp`; the skills from the `dw-remote` plugin, which has no server | by hand ([REMOTE.md](REMOTE.md#claude-code-no-local-install)) |
 | Claude Desktop, double-click | the `dw-mcp-<version>.mcpb` bundle attached to each release (also listed in the MCP Registry as `io.github.dkackman/dw`, once the maintainer switches publishing on) | opening the file |
 | Any other MCP host | `dw-mcp` over stdio, or `dw.serve --mcp` over HTTP | its own config ([below](#client-configuration)) |
 
@@ -97,8 +101,8 @@ lock depends on it running the manifest's launch command, which is unverified.
 
 The plugin's server needs the shim. On a machine that has the plugin but never
 ran `dw setup` (a checkout, or a laptop that uses a remote box) it fails to
-start; [INSTALL.md](INSTALL.md#the-plugin-without-dw-setup) gives the two ways
-out.
+start; [INSTALL.md](INSTALL.md#the-plugin-without-dw-setup) gives the ways
+out. A laptop installs `dw-remote` instead of `dw`.
 
 Claude Code with the `dw` plugin is the tested path. Any MCP client gets every
 tool and every served guide. A no-plugin Claude Sonnet session
@@ -746,7 +750,7 @@ HTTP the per-request limit still applies: past 60 s, a cap
 | The server shows connected, but every tool fails | "Connected" means `dw-mcp` launched, not that the engine is reachable. Check `dw.serve` is running |
 | "Cannot reach diffusers-workflow at …" | `dw.serve` is not running. Start it with `dw-serve` (or `python -m dw.serve`) |
 | `dw-mcp` exits 2 at startup | A non-loopback `--url` with no token, the startup probe failed against a remote URL (unreachable, or the token was rejected with a 401), or `--interval` under 2. The reason is on stderr, prefixed `dw-mcp:` |
-| The plugin's `dw` server shows failed in `/mcp` | No shim at `~/.local/share/diffusers-workflow/bin/dw-mcp`: `dw setup` was never run on this machine ([INSTALL.md](INSTALL.md#the-plugin-without-dw-setup)) |
+| The plugin's `dw` server shows failed in `/mcp` | No shim at `~/.local/share/diffusers-workflow/bin/dw-mcp`: `dw setup` was never run on this machine ([INSTALL.md](INSTALL.md#the-plugin-without-dw-setup)). On a machine without a local install, use `dw-remote` instead of `dw` ([REMOTE.md](REMOTE.md#the-skills-dw-remote)) |
 | A config change has no effect | A running session holds the old config. Start a new session |
 | It broke after rebuilding the venv | Re-run `pip install -e ".[server,mcp]"`. If the repo moved, re-register the new absolute path |
 | A tool call times out | One API request exceeded `--timeout` (30 s); raise it. For a long job use `wait_for_job`, which returns at its cap rather than timing out |
