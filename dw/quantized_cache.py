@@ -312,27 +312,10 @@ def snapshot_complete(model_name, commit, subfolder=None, cache_dir=None):
     return files is not None
 
 
-def has_entry(root, model_name, subfolder, commit, weights_dtype):
-    """Whether the cache at `root` holds `model_name`'s component at `commit`
-    quantized to `weights_dtype` - a question asked before a load, so it reads
-    the entries' recorded inputs rather than building the key, which needs the
-    quantizer object the load makes."""
-    if not os.path.isdir(root):
-        return False
-    wanted = (str(model_name), subfolder or "", commit)
-    for name in os.listdir(root):
-        path = _child_path(root, name) if is_key(name) else None
-        if path is None:
-            continue
-        try:
-            entry = read_entry(path)
-            found = (entry["model_name"], entry["subfolder"], entry["commit"])
-            dtype = entry["quantizer"]["arguments"]["weights_dtype"]
-        except Exception:
-            continue
-        if found == wanted and str(dtype).lower() == str(weights_dtype).lower():
-            return True
-    return False
+def has_entry(root, candidate, commit):
+    """Whether the cache at `root` holds the entry `candidate`'s load would
+    read at `commit` - the same key `_lookup` computes, asked before a load."""
+    return os.path.isdir(entry_path(root, cache_key(candidate.inputs(commit))))
 
 
 def lookup_commit(model_name, subfolder=None, revision=None, cache_dir=None):
@@ -839,6 +822,18 @@ _PER_COMPONENT_KEYWORDS = frozenset(
 )
 
 
+def component_candidate(name, model_cls, model_name, arguments):
+    """(the candidate one component's `from_pretrained(model_name,
+    **arguments)` is keyed as, whether its keywords allow caching it)."""
+    spec = SimpleNamespace(
+        pretrained_model_name_or_path=model_name, type_hint=model_cls, load_id=None
+    )
+    return (
+        _Candidate(name, spec, arguments),
+        not set(arguments) - _PER_COMPONENT_KEYWORDS,
+    )
+
+
 def from_pretrained(name, model_cls, model_name, arguments, load):
     """`load()` - one component's `model_cls.from_pretrained(model_name,
     **arguments)` - with an SDNQ-quantized component read from the cache
@@ -849,14 +844,11 @@ def from_pretrained(name, model_cls, model_name, arguments, load):
         return load()
 
     try:
-        spec = SimpleNamespace(
-            pretrained_model_name_or_path=model_name,
-            type_hint=model_cls,
-            load_id=None,
+        candidate, cacheable = component_candidate(
+            name, model_cls, model_name, arguments
         )
-        candidate = _Candidate(name, spec, arguments)
         reason = candidate.unsupported()
-        if reason is None and set(arguments) - _PER_COMPONENT_KEYWORDS:
+        if reason is None and not cacheable:
             reason = UNSUPPORTED
     except Exception as e:
         logger.warning(f"Quantized cache: could not key {name}: {e}")
@@ -922,16 +914,23 @@ def _lookup(root, candidate):
 
 
 def _candidates(pipeline, arguments):
-    quantization = arguments.get("quantization_config")
-    if quantization is None:
+    if arguments.get("quantization_config") is None:
         return []
+    return sdnq_candidates(
+        names_to_load(pipeline, arguments), pipeline._component_specs, arguments
+    )
+
+
+def sdnq_candidates(names, specs, arguments):
+    """The candidates among `names` that load_components(**arguments) has an
+    SDNQ config quantize, each with its spec from `specs`."""
     forwarded = {k: v for k, v in arguments.items() if k not in ("names", "workflow")}
     candidates = []
-    for name in names_to_load(pipeline, arguments):
+    for name in names:
         kwargs = per_component(forwarded, name)
         if not is_sdnq_config(kwargs.get("quantization_config")):
             continue
-        candidates.append(_Candidate(name, pipeline._component_specs[name], kwargs))
+        candidates.append(_Candidate(name, specs[name], kwargs))
     return candidates
 
 

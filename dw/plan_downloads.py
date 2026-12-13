@@ -728,7 +728,7 @@ def _component_plan(
     `{"repo", "components", "revision", "gb", "gated", "access_blocked"}`
     per revision with something left to fetch - none when it is all cached.
     """
-    index = _read_modular_index(base, base_revision, cache_dir, lookup_sizes)
+    index = read_modular_index(base, base_revision, cache_dir, lookup_sizes)
     if not isinstance(index, dict):
         return None
     by_revision = {}
@@ -872,7 +872,7 @@ def _component_held(
         return False
 
 
-def _read_modular_index(base, revision, cache_dir, lookup_sizes):
+def read_modular_index(base, revision, cache_dir, lookup_sizes):
     """`base`'s `modular_model_index.json` at `revision` as a dict: the cached
     copy, else (with `lookup_sizes`) the hub's, read without caching it.
     `None` when neither answers."""
