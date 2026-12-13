@@ -703,7 +703,9 @@ def test_no_stale_entry_in_the_allowlist():
 # `minimax/turn-away-reset`, one new entry, the narrated walk's hidden reset.
 # Then to 16_425 (measured 16_413, 2026-12-13) for #1934 stage A (#1936):
 # `kandinsky6/upscale-clip`, one new entry, a faithful 2x of the user's clip.
-COMPACT_BUDGET = 16_425
+# Then to 16_550 (measured 16_527, 2026-12-13) for #1933 stage B (#1953):
+# `ace-step/music`, one new entry, the fast own-style music model beside Music 3.
+COMPACT_BUDGET = 16_550
 # The shape=sequence listing to 1_650 (measured 1_642) for
 # `minimax/replace-performer` (#1374), the catalog's only sequence that recasts
 # a take.

@@ -1,0 +1,91 @@
+{
+    "id": "AceStepMusic",
+    "description": "A song or an instrumental from a style caption and an optional lyric, with ACE-Step 1.5 XL turbo: a fast, lightweight music model with a sound of its own - simple, close-miked arrangements - that writes a minute of 48 kHz stereo in about 15 seconds on a 24 GB card (10 minutes in under one, about 11 GB of GPU memory). 'prompt' is the style caption: genre, instruments, mood, vocal and tempo ('acoustic folk, fingerpicked guitar, warm male vocal, 90 bpm'). 'lyrics' is the sung text with section tags on their own lines ([verse], [chorus], [bridge]); leave it empty for an instrumental - empty is allowed and is how the model is asked for one. 'vocal_language' is the lyric's language code ('en', 'ja', 'es', ...). 'audio_duration' is a target, not a ceiling: the track comes out at the length asked, in whole seconds from 1 up to 600. The turbo checkpoint runs a fixed 8 steps with no guidance; the VAE decodes in tiles, which is what lets a long track fit the card. The pipeline peak-normalizes its output to -1 dBFS; the wav is brought to -3 dBFS and the mp3 to -4 dBFS, the extra decibel being headroom for the encoder's overshoot, so both peak at or under -3 dBFS. Loads through diffusers' built-in AceStepPipeline from safetensors only: no remote code and no LM planner, so whatever the vendor's planner would infer (structure, metadata, a written lyric) comes from the caption and lyric you pass. Weights: MIT (ACE-Music/acestep-v15-xl-turbo-diffusers). Text-to-music only.",
+    "summary": "A song or instrumental in seconds (ACE-Step 1.5 XL turbo, 48 kHz).",
+    "cost": [
+        {
+            "device": "cuda",
+            "name": "RTX 3090",
+            "vram_gb": 24,
+            "minutes": 0.25,
+            "fixed_minutes": 0.17,
+            "scales_with": [
+                "audio_duration"
+            ]
+        }
+    ],
+    "cost_drivers": [
+        "audio_duration"
+    ],
+    "variables": {
+        "prompt": "acoustic folk song, fingerpicked steel-string guitar, warm close-miked female vocal, soft harmonica, gentle and hopeful, 92 bpm",
+        "lyrics": "",
+        "audio_duration": 60,
+        "vocal_language": "en",
+        "seed": null
+    },
+    "variable_constraints": {
+        "audio_duration": {
+            "min_frames": 1,
+            "max_frames": 600,
+            "reason": "ACE-Step 1.5 writes up to 600 s (10 minutes) in one pass; the length is a target in seconds, so it must be above 0 (min_frames and max_frames are the constraint block's plain bounds, not frame counts here)"
+        }
+    },
+    "seed": "variable:seed",
+    "steps": [
+        {
+            "name": "generate_music",
+            "pipeline": {
+                "configuration": {
+                    "component_type": "AceStepPipeline",
+                    "vae": {
+                        "enable_tiling": true
+                    }
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "ACE-Music/acestep-v15-xl-turbo-diffusers",
+                    "torch_dtype": "torch.bfloat16"
+                },
+                "arguments": {
+                    "prompt": "variable:prompt",
+                    "lyrics": "variable:lyrics",
+                    "audio_duration": "variable:audio_duration",
+                    "vocal_language": "variable:vocal_language",
+                    "num_inference_steps": 8
+                }
+            },
+            "result": {
+                "content_type": "audio/wav",
+                "save": false
+            }
+        },
+        {
+            "name": "balanced",
+            "task": {
+                "command": "normalize_audio",
+                "arguments": {
+                    "audio": "previous_result:generate_music",
+                    "peak_dbfs": -3.0
+                }
+            },
+            "result": {
+                "content_type": "audio/wav",
+                "subfolder": "final"
+            }
+        },
+        {
+            "name": "balanced_mp3",
+            "task": {
+                "command": "normalize_audio",
+                "arguments": {
+                    "audio": "previous_result:generate_music",
+                    "peak_dbfs": -4.0
+                }
+            },
+            "result": {
+                "content_type": "audio/mp3",
+                "subfolder": "final"
+            }
+        }
+    ]
+}
