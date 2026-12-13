@@ -23,6 +23,8 @@ route or test calls:
 - `dw/server/dispatch.py`: the queue scan picking the next job and card,
   with the host-RAM hold, and the loop that runs it (`Dispatcher`, a mixin
   of JobManager);
+- `dw/server/submission.py`: routing and fit checks, and `submit`
+  (`Submission`, a mixin of JobManager);
 - `dw/server/reruns.py`: a rerun of one job, and of a dead server's restart
   batch (`Reruns`, a mixin of JobManager);
 - `dw/server/job_results.py`: folding a run's worker messages into its Job;
@@ -47,7 +49,6 @@ from collections import OrderedDict
 from contextlib import contextmanager
 
 from ..events import NON_INTERRUPTIBLE_PHASES
-from ..worker_protocol import workflow_identity
 from ..worker_manager import WorkerManager
 from ..security import (
     SecurityError,
@@ -60,7 +61,7 @@ from .. import model_use
 from ..runs import MANIFEST_FILE_NAME, REALIZED_FILE_NAME
 from ..settings import resolve_path
 from ..workspace import DEFAULT_WORKSPACE_NAME
-from . import pool, worker_memory
+from . import worker_memory
 from .changes import GALLERY as GALLERY_KIND
 from .changes import JOBS as JOBS_KIND
 from .changes import REQUESTS as REQUESTS_KIND
@@ -70,16 +71,15 @@ from .job_history import hold_server_lock
 from .job_history import release_server_lock
 from .outputs import job_run_directory, proof_output, with_run_note, with_run_state
 from .job_record import (
-    ACK_NONE,
     CANCELLED,
     QUEUED,
     RUNNING,
     TERMINAL_STATES,
-    Job,
     row_reason_fields,
 )
 from .pool import WorkerSlot
 from .reruns import Reruns
+from .submission import Submission, SubmissionRefused  # noqa: F401 - re-exported
 from .worker_memory import WorkerBusy
 
 __all__ = ["JobManager", "TERMINAL_JOBS_KEPT", "WorkerBusy", "WorkerSlot"]
@@ -119,27 +119,7 @@ class JobsActive(Exception):
     """A job is running or queued."""
 
 
-class SubmissionRefused(Exception):
-    """The server is not taking jobs right now (a dw update is replacing the
-    engine); a route answers it with 409."""
-
-
-def _request_spec(workflow_path, workflow, base_dir, admitted):
-    """The request as its caller made it, the start of a job's spec: kept
-    for a rerun (which admits afresh) and for `definition()`."""
-    if workflow_path is not None:
-        return {"workflow_path": workflow_path, "source": "path"}
-    # Without one, the directory admission resolved relative paths against -
-    # the synthetic file_spec's own - kept so a rerun admits against the same
-    # directory
-    return {
-        "workflow": workflow,
-        "base_dir": base_dir or os.path.dirname(admitted.file_spec),
-        "source": "inline",
-    }
-
-
-class JobManager(Dispatcher, Reruns):
+class JobManager(Submission, Dispatcher, Reruns):
     """Queues jobs and dispatches them onto one worker process per card."""
 
     def __init__(
@@ -260,219 +240,6 @@ class JobManager(Dispatcher, Reruns):
         self._record_open(job)
         if job.repos_named:
             model_use.record(job.repos_named, time.time())
-
-    # ------------------------------------------------------------- affinity
-
-    @staticmethod
-    def identity_of(source, file_spec, definition):
-        """The workflow identity a worker caches by - the worker's own rule,
-        `worker_protocol.workflow_identity`."""
-        return workflow_identity(source, file_spec, definition)
-
-    def _job_identity(self, job):
-        spec = job.spec
-        return self.identity_of(
-            spec.get("source"), spec.get("file_spec"), spec.get("definition")
-        )
-
-    def slot_for(self, device):
-        """The slot running `device` ('cuda:1'), or raise ValueError naming
-        the cards this server has (pool.slot_for)."""
-        return pool.slot_for(self.slots, device)
-
-    def route(self, identity=None, need=None):
-        """The slot a job with `identity` and VRAM `need` (admission's
-        `vram_need`) would be dispatched to now: a free card it fits when
-        there is one, else the card it would wait for. What a cache probe
-        and a plan's estimate ask about."""
-        need = pool.dispatch_need(self.slots, need)
-        with self._lock:
-            fitting = [slot for slot in self.slots if slot.fits(need)] or self.slots
-            free = [slot for slot in fitting if slot.current_job_id is None]
-            return pool.choose_slot(free or fitting, identity)
-
-    # ------------------------------------------------------------- VRAM fit
-
-    def largest_ceiling(self):
-        """(GB, label) of the largest card here (pool.largest_ceiling)."""
-        return pool.largest_ceiling(self.slots)
-
-    def smallest_card_gb(self):
-        """The smallest card here, in GB, or None (pool.smallest_card_gb)."""
-        return pool.smallest_card_gb(self.slots)
-
-    def largest_ceiling_gb(self):
-        """The most VRAM any card here can be held to, or None
-        (pool.largest_ceiling_gb)."""
-        return pool.largest_ceiling_gb(self.slots)
-
-    def _unfit_message(self, need):
-        """Why no card here can ever run a job needing `need`, or None
-        (pool.unfit_message)."""
-        return pool.unfit_message(self.slots, need)
-
-    def check_fits(self, admission):
-        """Raise ValueError - a 400 at the route - for a request that is
-        not admissible, or too big for every card here (pool.check_fits)."""
-        pool.check_fits(self.slots, admission)
-
-    # ------------------------------------------------------------- submission
-
-    def _check_submission(self, workflow_path, workflow):
-        """Refuse a submission while jobs are refused (SubmissionRefused) or
-        one naming neither or both of a path and a definition (ValueError)."""
-        refusal = self.submission_refusal() if self.submission_refusal else None
-        if refusal:
-            raise SubmissionRefused(refusal)
-        if (workflow_path is None) == (workflow is None):
-            raise ValueError("Provide exactly one of workflow_path or workflow")
-
-    def submit(
-        self,
-        *,
-        admitted,
-        workflow_path=None,
-        workflow=None,
-        arguments=None,
-        base_dir=None,
-        workflow_dir=None,
-        output_dir=None,
-        asset_dir=None,
-        workspace=None,
-        catalog_name=None,
-        acknowledged=ACK_NONE,
-        acknowledged_cost=None,
-        warnings=None,
-        vram_need=None,
-        host_ram_need=None,
-        repos_named=None,
-        preferences=None,
-        preferred_device=None,
-        note=None,
-        rerun_of=None,
-        overrides=None,
-        request=None,
-        item=None,
-    ):
-        """Record a job request and queue it.
-
-        Callers admit first (`dw.server.admission.admit`) and pass the
-        admitted Workflow as `admitted`. submit records and queues; it does
-        not re-check. The job carries admission's snapshot - its definition,
-        file_spec and name - and the worker runs that, so a file edited
-        while the job waits runs as it was admitted. Raises ValueError only
-        when the request names neither or both of `workflow_path` and
-        `workflow`.
-
-        `workflow_dir` overrides this job's confinement root for a workflow
-        that lives outside the writable directory - an example or a builtin,
-        which the caller has already resolved against the search path. The
-        worker confines the job's file_spec to whatever this job records, so
-        the override travels with the job rather than widening the manager.
-
-        `output_dir`, `asset_dir` and `workspace` name which workspace this
-        job runs in. They travel with the job for the same reason: one
-        server holds several workspaces, and the process-wide roots would
-        make every job belong to whichever one was configured at startup.
-
-        `catalog_name` is the listing name the caller resolved `workflow_path`
-        from, kept for history; None for an inline definition.
-
-        `acknowledged` is the form of cost acknowledgement the caller gave
-        (none/boolean/bound) and `acknowledged_cost` the bound object - both
-        recorded, neither checked here; the route checks (#85).
-
-        `warnings` are the admission's (`Admission.warnings`) - every warning
-        /api/validate reports for this request - recorded on the job.
-
-        `vram_need` is the admission's (`Admission.vram_need`): the job
-        starts only on a card with that much VRAM (`check_fits` has already
-        refused one no card here holds).
-
-        `host_ram_need` is the admission's (`Admission.host_ram_need`): the
-        host RAM the run is projected to hold at its peak, kept on the job
-        as `job.host_ram_need` (#869). The job waits to start while the
-        host cannot hold it beside the running jobs (`_host_ram_wait`).
-
-        `repos_named` is the admission's (`Admission.repos_named`): the Hub
-        repos the run names, stamped in dw/model_use.py when its run starts
-        (`_run_on`, #1445). A job cancelled while queued stamps none.
-
-        `preferences` is the admission's (`Admission.preferences`): what each
-        'preference:' step resolved to, by pin key. The worker replays it
-        rather than resolving again, and a rerun carries it (dw/preferences.py).
-
-        `preferred_device` is the card ('cuda:1') the job goes to when that
-        card is free and fits it - a rerun's original card (`rerun`).
-
-        `note` is the run's note, already cleaned (`admitted_note`): kept on
-        the job and written into the run directory when the run opens.
-        `request` and `item` link the job to a requests-ledger item (#1458).
-
-        `rerun_of` is the job this one reruns, recorded so the list can say so;
-        `overrides` the variables the rerun changed, recorded beside it.
-
-        `workflow_path`, `workflow` and `base_dir` are the request as the
-        caller made it, kept for a rerun (which admits afresh) and for
-        `definition()`; the snapshot is not persisted.
-        """
-        self._check_submission(workflow_path, workflow)
-        arguments = arguments or {}
-
-        confinement = workflow_dir or self.workflow_dir
-        job_output_dir = (
-            validate_output_path(output_dir, None) if output_dir else self.output_dir
-        )
-        os.makedirs(job_output_dir, exist_ok=True)
-
-        spec = _request_spec(workflow_path, workflow, base_dir, admitted)
-        # The snapshot admission checked: what the worker builds and runs
-        spec["definition"] = admitted.workflow_definition
-        spec["file_spec"] = admitted.file_spec
-        spec["workflow_name"] = admitted.name
-        spec["arguments"] = arguments
-        spec["workflow_dir"] = confinement
-
-        # Which workspace this job runs in, and the roots that follow from
-        # it - recorded on the job so history, the worker command and a
-        # rerun all agree without re-deriving them
-        spec["workspace"] = workspace
-        spec["catalog_name"] = catalog_name
-        # The acknowledgement form travels with the job so history can say
-        # whether this run was consented to at its actual size (#85)
-        spec["acknowledged"] = acknowledged
-        if acknowledged_cost is not None:
-            spec["acknowledged_cost"] = acknowledged_cost
-        spec["output_dir"] = job_output_dir
-        spec["warnings"] = list(warnings or [])
-        # Each recorded only when given
-        optional = dict(asset_dir=asset_dir, note=note, rerun_of=rerun_of)
-        optional["overrides"] = overrides
-        optional["preferences"] = preferences
-        if request and item:  # admission checked it; a rerun's, `rerun` warns on
-            optional.update(request=request, item=item)
-        spec.update({key: value for key, value in optional.items() if value})
-
-        job = Job(spec)
-        job.host_ram_need = host_ram_need
-        job.repos_named = list(repos_named or [])
-        job.server_instance = self.instance
-        # Its row before anyone can see it: no outcome is written first (#1220)
-        self._record_open(job)
-        with self._lock:
-            self.jobs[job.id] = job
-            self._needs[job.id] = pool.dispatch_need(self.slots, vram_need)
-            if host_ram_need:
-                self._host_needs[job.id] = host_ram_need[0]
-            if preferred_device:
-                self._preferred[job.id] = preferred_device
-        job.add_event({"event": "job_status", "status": QUEUED})
-        with self._wake:
-            self._pending.append(job.id)
-            self._wake.notify()
-        logger.info(f"Queued job {job.id} for workflow {job.workflow_name}")
-        self._changed(job)
-        return job
 
     def _changed(self, job, *kinds):
         """A job's status moved: bump `jobs` (and `kinds`) in its workspace,
