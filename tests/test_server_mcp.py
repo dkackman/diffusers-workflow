@@ -27,6 +27,17 @@ MCP_HEADERS = {
 }
 
 
+def sse_messages(text):
+    """The JSON-RPC messages of a text/event-stream reply, in order."""
+    import json
+
+    return [
+        json.loads(line[len("data:") :])
+        for line in text.splitlines()
+        if line.startswith("data:") and line[len("data:") :].strip()
+    ]
+
+
 def make_app(tmp_path, token=None, mcp=True):
     workflow_dir = tmp_path / "workflows"
     workflow_dir.mkdir(exist_ok=True)
@@ -92,7 +103,10 @@ def test_mcp_mount_answers_initialize(tmp_path):
             "/mcp", json=INITIALIZE, headers=MCP_HEADERS, follow_redirects=False
         )
         assert response.status_code == 200, response.text
-        body = response.json()
+        # The mount answers in SSE (json_response=False): a long wait's
+        # progress heartbeat rides the stream ahead of the result
+        assert response.headers["content-type"].startswith("text/event-stream")
+        body = sse_messages(response.text)[-1]
         assert body["result"]["serverInfo"]["name"] == "diffusers-workflow"
 
 
@@ -158,6 +172,114 @@ async def test_a_real_mcp_client_lists_every_tool_over_http(tmp_path):
                     await session.initialize()
                     tools = await session.list_tools()
     assert {t.name for t in tools.tools} == EXPECTED_TOOLS
+
+
+def test_the_first_progress_event_crosses_the_middleware_before_the_result(
+    tmp_path, monkeypatch
+):
+    """The streaming pin (#1930): a heartbeat is only worth sending if it
+    reaches the client while the wait is still waiting. dw.server.app's bearer
+    and Origin middleware are BaseHTTPMiddleware, which could hold the SSE
+    reply until the tool returns. Here the job only completes once the test
+    has *received* a progress chunk through that middleware, so a buffered
+    reply never sees completion: the wait times out still running."""
+    import json
+    import threading
+
+    import anyio
+    import httpx
+
+    import dw_mcp.client
+    from dw_mcp import diagnose
+
+    released = threading.Event()
+
+    def jobs(request):
+        if request.url.path != "/api/jobs/job-1":
+            return httpx.Response(404, json={"detail": "unrouted"})
+        status = "succeeded" if released.is_set() else "running"
+        return httpx.Response(200, json={"id": "job-1", "status": status})
+
+    real_client = dw_mcp.client.DwClient
+
+    def fake_client(**kwargs):
+        return real_client(**kwargs, transport=httpx.MockTransport(jobs))
+
+    monkeypatch.setattr(dw_mcp.client, "DwClient", fake_client)
+    monkeypatch.setattr(diagnose, "WAIT_POLL_SECONDS", 0.05)
+    app = make_app(tmp_path, token="s3cr3t")
+
+    call = {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": {
+            "name": "wait_for_job",
+            "arguments": {"job_id": "job-1", "timeout_seconds": 5},
+            "_meta": {"progressToken": "pin"},
+        },
+    }
+    headers = {
+        **MCP_HEADERS,
+        "Authorization": "Bearer s3cr3t",
+        "mcp-protocol-version": "2025-06-18",
+    }
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/mcp",
+        "raw_path": b"/mcp",
+        "query_string": b"",
+        "root_path": "",
+        "headers": [
+            (b"host", b"localhost"),
+            *((k.lower().encode(), v.encode()) for k, v in headers.items()),
+        ],
+        "client": ("127.0.0.1", 50000),
+        "server": ("localhost", 8765),
+    }
+    body = json.dumps(call).encode()
+    chunks = []
+    status = []
+
+    async def drive():
+        delivered = False
+
+        async def receive():
+            nonlocal delivered
+            if not delivered:
+                delivered = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            await anyio.sleep_forever()
+
+        async def send(message):
+            if message["type"] == "http.response.start":
+                status.append(message["status"])
+            elif message["type"] == "http.response.body":
+                chunk = message.get("body", b"")
+                chunks.append(chunk)
+                if b"notifications/progress" in chunk:
+                    released.set()
+
+        with anyio.fail_after(15):
+            await app(scope, receive, send)
+
+    with TestClient(app, base_url="http://localhost") as client:
+        client.portal.call(drive)
+
+    assert status == [200]
+    messages = [m for c in chunks for m in sse_messages(c.decode())]
+    methods = [m.get("method") or "result" for m in messages]
+    assert methods[0] == "notifications/progress", methods
+    assert methods[-1] == "result", methods
+    first = messages[0]["params"]
+    assert first["progressToken"] == "pin" and first["total"] == 5
+    result = json.loads(messages[-1]["result"]["content"][0]["text"])
+    # completion only follows a progress chunk the client already holds
+    assert result["status"] == "succeeded", result
 
 
 def test_download_output_says_it_writes_on_the_server_side():

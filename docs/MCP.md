@@ -573,7 +573,7 @@ enhancers and the LoRA catalog.
 | `get_job_workflow(job_id)` | The workflow the job ran (`GET /api/jobs/{id}/workflow`, [SERVER.md](SERVER.md#jobs-api)). `realized: true` pins every mutable input (arguments, seed, prompts, `output:latest`); `false` is the submitted definition of a job from before run tracking. `seed_variable` names the variable `rerun_job(new_seed=true)` draws into. Pass it to `save_workflow` to keep it |
 | `export_job(job_id, overwrite=False)` | Gather a finished job into `<workspace>/exports/<job id>/` **on the server machine**: the realized workflow, the manifest, the job row, a README, and copies of its assets, earlier-run inputs and outputs (`total_bytes` is what was copied). Returns the directory, a zip URL, the file list and the total. The zip `open_url` needs no token: fetch it (prefixing a relative URL with the server address) and unpack it into `exports/` in the session's working directory; it unpacks into one folder named after the job id. `auth_required: true` would mean a gated zip, to hand to the person. Refuses a running job, and an existing export without `overwrite=true` |
 | `get_job_events(job_id, after=-1, limit=200, kinds=None)` | A page of progress events. `after` is exclusive: pass back `last_seq`. Each event's `at` is seconds since the job started. `kinds` (e.g. `["log", "warning"]`) filters the page, which `memory` events otherwise dominate. A `phase_stall` entry is a watchdog notice every ~30 s of a quiet phase, not evidence of a hang |
-| `wait_for_job(job_id, timeout_seconds=20)` | Block until the job is terminal or `timeout_seconds` elapses. One call blocks for at most the server's cap (`DW_MCP_MAX_WAIT_SECONDS`; the tool's description states the live value); a larger timeout is clamped, and every reply carries `waited_seconds`, `timeout_requested_seconds`, `timeout_applied_seconds` and `timeout_capped`. On `still_running: true`, call again. A deployment raises the cap only as far as its clients hold a silent HTTP request open (Claude Code: `MCP_TOOL_TIMEOUT`). Returns a slim job: status, warnings, error, `run_id`, `run_version`, the manifest once finished, `progress` while running, `waiting_for` when held, and `host_memory_job_peak_committed_mb` |
+| `wait_for_job(job_id, timeout_seconds=20)` | Block until the job is terminal or `timeout_seconds` elapses. One call blocks for at most the server's cap (`DW_MCP_MAX_WAIT_SECONDS`; the tool's description states the live value); a larger timeout is clamped, and every reply carries `waited_seconds`, `timeout_requested_seconds`, `timeout_applied_seconds` and `timeout_capped`. On `still_running: true`, call again. While it blocks it sends MCP progress at least every 15 s, to a client that asked for progress, so the client's idle limit does not cut a long wait; how far a deployment can raise the cap is [Client time limits](#client-time-limits). Returns a slim job: status, warnings, error, `run_id`, `run_version`, the manifest once finished, `progress` while running, `waiting_for` when held, and `host_memory_job_peak_committed_mb` |
 | `cancel_job(job_id)` | Ask a queued or running job to stop. A running job stops at the next denoise or step boundary. A job that reaches none has its worker killed and ends `cancelled`: after 30 s in a load or task step, after 300 s in any other phase (`cancel_requested` till then). The next job starts a new worker with nothing cached |
 | `clear_memory(device=None)` | Drop every loaded pipeline and the step cache on each idle card (`device`'s alone when named), so a seeded workflow regenerates on its next run. A busy card is skipped (`workers` reports `job_running`); a 409 when no card asked about is idle. It frees memory only: the worker process stays alive with the same pid |
 | `rerun_job(job_id, acknowledged_cost=False, new_seed=False, arguments=None, restart_batch=False)` | Queue a fresh job from a previous job's stored specification, behind the same gate as `run_workflow`. `restart_batch=true` on a `server restart:` tombstone reruns every job that restart cancelled, oldest first, each in its own workspace with `rerun_of`: without `acknowledged_cost` it answers a preview (`would_queue` with each member's estimate, plus `skipped`) and queues nothing; a member already rerun is skipped as `already rerun as <id>`; `new_seed` and `arguments` are refused with it, as is a bound acknowledgement ([After a restart](SERVER.md#after-a-restart)). Without `new_seed=true` a seeded rerun repeats its arguments exactly and the step cache serves it from the earlier files (`reused: true`). `arguments` overrides variables over the stored ones (a draft promoted with `{"tier": "standard"}`, which keeps the draft's staging at the same seed; `best` re-stages, so it is a render of its own). A rerun with `arguments` keeps the original's seed unless `new_seed` - one the template drew at run time is read from the original's realized workflow, and when that is gone the job carries a `rerun_seed_unknown` warning and draws a fresh one. An undeclared name is a 400, the seed variable cannot be overridden together with `new_seed`, and a bound `acknowledged_cost` is checked against the plan of the merged arguments, so validate first. The new job's `overrides` records what differed |
@@ -699,6 +699,35 @@ workflow, and a workflow can execute arbitrary Python
 ([Trust model](SECURITY.md#trust-model)). What protects the server is its own
 `--trust-workflows` flag, off by default: leave it off on any server an MCP
 client can reach.
+
+## Client time limits
+
+A client cuts a tool call it has waited on too long, and three Claude Code
+limits decide how long that is:
+
+| Limit | Default | What resets or raises it |
+| --- | --- | --- |
+| `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` (idle) | 5 min on an HTTP server, 30 min on stdio | Any progress notification for the call resets it |
+| Per-request (HTTP only) | 60 s | Only `MCP_TOOL_TIMEOUT`, or a per-server `timeout` above 60000 ms in the MCP config |
+| `MCP_TOOL_TIMEOUT` (whole call) | about 28 h | Nothing: it caps the call however much progress arrives |
+
+`wait_for_job`, and `run_workflow` with `wait_seconds`, report progress
+while they block: at least every 15 s, and again when the job's phase or
+denoise step moves, with a message like `generating (MiniMax-H3) step 2/3,
+denoise 14/30, 6s since event`. The idle limit, the one a silent stretch
+trips, therefore never fires during a wait. A caller that asked for no
+progress (no `progressToken` on the request) is sent none, and the reply is
+the same either way. Over `dw.serve --mcp` the reply arrives as an SSE
+stream, so the progress reaches the client ahead of the result
+([SERVER.md](SERVER.md)); a proxy in front must not buffer `/mcp`
+([REMOTE.md](REMOTE.md)).
+
+Measured with Claude Code 2.1.346, with neither timeout variable set (#1930):
+it sends a `progressToken` on every tool call, over stdio and over a local
+HTTP mount alike, so the heartbeat reaches it without configuration. On
+HTTP the per-request limit still applies: past 60 s, a cap
+(`DW_MCP_MAX_WAIT_SECONDS`) is only safe where the client sets
+`MCP_TOOL_TIMEOUT` or a per-server `timeout`.
 
 ## Known limits
 
