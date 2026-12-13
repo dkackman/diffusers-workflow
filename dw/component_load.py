@@ -46,23 +46,36 @@ def per_component(arguments, name):
 def names_to_load(pipeline, arguments):
     """The components load_components() is about to load, as it chooses them."""
     specs = pipeline._component_specs
-    names = arguments.get("names")
+    workflow = arguments.get("workflow")
+    expected = None
+    if workflow is not None:
+        expected = {
+            spec.name
+            for spec in pipeline.blocks.get_workflow(workflow).expected_components
+        }
+    registered = {name for name in specs if getattr(pipeline, name, None) is not None}
+    return choose_names(specs, arguments.get("names"), expected, registered)
+
+
+def choose_names(specs, names, expected, registered):
+    """load_components()'s choice of components, given what it reads off the
+    pipeline: its component `specs` by name, the call's `names` (None for
+    every spec it can load), the `expected` component names of the call's
+    `workflow` (None for no `workflow`) and the names already `registered` on
+    the pipeline. The live load (`names_to_load`) and the host-RAM gate, which
+    has only the definition (dw/host_ram_declared.py, #1905), both choose
+    through it."""
     if names is None:
         names = [
             name
             for name, spec in specs.items()
             if spec.default_creation_method == "from_pretrained"
             and spec.pretrained_model_name_or_path is not None
-            and getattr(pipeline, name, None) is None
+            and name not in registered
         ]
     elif isinstance(names, str):
         names = [names]
-    workflow = arguments.get("workflow")
-    if workflow is not None:
-        expected = {
-            spec.name
-            for spec in pipeline.blocks.get_workflow(workflow).expected_components
-        }
+    if expected is not None:
         names = [name for name in names if name in expected]
     return [name for name in names if name in specs]
 

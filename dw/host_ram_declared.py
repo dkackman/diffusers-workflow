@@ -29,6 +29,7 @@ from types import SimpleNamespace
 
 from . import get_device_type, quantized_cache
 from .arguments import realize_args
+from .component_load import choose_names
 from .hub_outage import resolve_commit
 from .pipeline_processors.config_objects import (
     create_quantization_config,
@@ -179,44 +180,45 @@ def _modular_loads(pipeline, variables):
         for name, value in (index or {}).items()
         if isinstance(value, list) and len(value) == 3 and isinstance(value[2], dict)
     }
-    names = arguments.get("names")
-    if names is None:
-        names = [
-            n for n, spec in index.items() if spec.get("pretrained_model_name_or_path")
-        ] or [n for n in quantization if n != "default"]
-    elif isinstance(names, str):
-        names = [names]
-    # a component with its own block, or shared from an earlier step, is
-    # already registered when load_components() runs, which skips it
-    attached = set(pipeline.get("reused_components") or [])
-    attached.update(
+    # the specs the pipeline reads off its index; with none cached, a stand-in
+    # in the subfolder of each component the quantization config names
+    specs = {
+        name: _component_spec(source, name, indexed)
+        for name, indexed in (
+            index.items() or ((n, None) for n in quantization if n != "default")
+        )
+    }
+    # load_components() skips a component already on the pipeline: one with
+    # its own block or shared from an earlier step is attached before it runs.
+    # A `workflow` filter needs the blocks class, which validation never
+    # loads, so the gate chooses as if there were none: a wider set, so it
+    # can refuse more than the load would quantize, never less
+    registered = set(pipeline.get("reused_components") or [])
+    registered.update(
         n
         for n, block in pipeline.items()
         if isinstance(block, dict) and "from_pretrained_arguments" in block
     )
-    specs = {
-        name: _component_spec(source, name, index.get(name))
-        for name in names
-        if name not in attached
-    }
-    for candidate in quantized_cache.sdnq_candidates(specs, specs, arguments):
+    names = choose_names(specs, arguments.get("names"), None, registered)
+    for candidate in quantized_cache.sdnq_candidates(names, specs, arguments):
         yield candidate, True, candidate.cache_dir or source.get("cache_dir")
 
 
 def _component_spec(source, name, indexed):
-    """Where a modular pipeline's component `name` loads from, before
-    `load_components`' own overrides: what the repository's
-    `modular_model_index.json` says when the cache holds it, else the
-    subfolder of the component's own name."""
+    """The spec a modular pipeline reads for component `name`, before
+    `load_components`' own overrides: its entry in the repository's
+    `modular_model_index.json` (a null source stays null, so load_components()
+    never picks it), or with no index cached a stand-in in the subfolder of
+    the component's own name."""
     repo, revision = source.get("model_name"), source.get("revision")
     if indexed is None:
-        indexed = {"subfolder": name}
+        indexed = {"pretrained_model_name_or_path": repo, "subfolder": name}
     return SimpleNamespace(
-        pretrained_model_name_or_path=indexed.get("pretrained_model_name_or_path")
-        or repo,
+        pretrained_model_name_or_path=indexed.get("pretrained_model_name_or_path"),
         subfolder=indexed.get("subfolder"),
         revision=indexed.get("revision") or revision,
         variant=indexed.get("variant"),
+        default_creation_method="from_pretrained",
         type_hint=None,
         load_id=None,
     )

@@ -20,6 +20,8 @@ from fastapi.testclient import TestClient
 
 from dw import quantized_cache
 from dw.arguments import realize_args
+from dw.component_load import names_to_load
+from dw.host_ram_declared import _quantized_loads
 from dw.pipeline_processors.config_objects import (
     create_quantization_config,
     get_load_components_arguments,
@@ -1217,6 +1219,65 @@ class TestColdQuantizeOnAppleSilicon:
         assert host_too_small(definition, {}, 64 * 1024) is None
         message = host_too_small(definition, {}, 48 * 1024)
         assert message is not None and "48 GB" in message
+
+    def test_a_name_the_index_lacks_is_not_sized(self, mps_hub):
+        # load_components() drops a requested name the pipeline has no spec for
+        cached_component(mps_hub, "org/base", "unet", 1)
+        cached_component(mps_hub, "org/base", "heavy", 62)
+        index(mps_hub, "org/base", unet={})
+        assert (
+            host_too_small(modular({"default": sdnq()}, names=["heavy"]), {}, 64 * 1024)
+            is None
+        )
+        message = host_too_small(
+            modular({"default": sdnq()}, names=["unet", "heavy"]), {}, 1
+        )
+        assert message is not None and "the unet of org/base" in message
+
+    def test_an_index_entry_with_no_source_is_not_chosen(self, mps_hub):
+        cached_component(mps_hub, "org/base", "unet", 62)
+        index(mps_hub, "org/base", unet={"pretrained_model_name_or_path": None})
+        assert host_too_small(modular({"default": sdnq()}), {}, 64 * 1024) is None
+
+    def test_an_attached_component_is_chosen_only_when_named(self, mps_hub):
+        cached_component(mps_hub, "org/base", "unet", 62)
+        index(mps_hub, "org/base", unet={})
+        definition = modular({"default": sdnq()})
+        definition["steps"][0]["pipeline"]["reused_components"] = ["unet"]
+        assert host_too_small(definition, {}, 64 * 1024) is None
+        load = definition["steps"][0]["pipeline"]["configuration"]["load_components"]
+        load["names"] = ["unet"]
+        assert host_too_small(definition, {}, 64 * 1024) is not None
+
+    @pytest.mark.parametrize("names", [None, ["unet", "vae", "nope"], "vae"])
+    def test_the_gate_and_the_load_choose_the_same_components(self, mps_hub, names):
+        """The gate chooses through load_components()'s own rule
+        (`choose_names`): the live path over the same specs, with the reused
+        component attached, picks the same names."""
+        for name in ("unet", "vae", "text_encoder"):
+            cached_component(mps_hub, "org/base", name, 62)
+        index(mps_hub, "org/base", unet={}, vae={}, text_encoder={})
+        load = {} if names is None else {"names": names}
+        definition = modular({"default": sdnq()}, **load)
+        definition["steps"][0]["pipeline"]["reused_components"] = ["text_encoder"]
+        gated = [
+            candidate.name
+            for candidate, _, _ in _quantized_loads(
+                definition, effective_variables(definition, {})
+            )
+        ]
+        specs = {
+            name: SimpleNamespace(
+                pretrained_model_name_or_path="org/base",
+                default_creation_method="from_pretrained",
+            )
+            for name in ("unet", "vae", "text_encoder")
+        }
+        stub = SimpleNamespace(
+            _component_specs=specs, unet=None, vae=None, text_encoder=object()
+        )
+        assert gated == names_to_load(stub, load)
+        assert gated == (["vae"] if names == "vae" else ["unet", "vae"])
 
     def test_a_component_block_is_refused_until_cached(self, mps_hub, monkeypatch):
         cached_component(mps_hub, "org/base", "transformer", 62)
