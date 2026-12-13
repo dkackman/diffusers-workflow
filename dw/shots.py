@@ -116,22 +116,29 @@ def without_samples(shots):
     return [{**shot, "start_sample": None, "num_samples": None} for shot in shots]
 
 
-def rescaled_shots(shots, multiplier):
+def rescaled_shots(shots, multiplier, cuts=(), early=0):
     """The shots of a video whose frames were multiplied by interpolation.
 
     N frames become (N - 1) * multiplier + 1: every frame but the last gains
     multiplier - 1 frames after it. A shot starting at frame s now starts at
     s * multiplier, and the last shot keeps the one frame nothing follows.
     Interpolation drops the track, so the sample side goes with it.
+
+    `cuts` are the source frames that open a new shot after a hard cut, and
+    `early` how many output frames before s * multiplier the picture changes
+    there: the record changes shot where the picture does (#1952).
     """
     if not shots:
         return None
     total = sum(shot["num_frames"] for shot in shots)
+    def boundary(frame):
+        return frame * multiplier - (early if frame in cuts else 0)
+
     rescaled = []
     for shot in shots:
-        start = shot["start_frame"] * multiplier
+        start = boundary(shot["start_frame"])
         end = shot["start_frame"] + shot["num_frames"]
-        new_end = (end - 1) * multiplier + 1 if end == total else end * multiplier
+        new_end = (end - 1) * multiplier + 1 if end == total else boundary(end)
         entry = {
             **shot,
             "start_frame": start,
