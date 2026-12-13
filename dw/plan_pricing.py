@@ -652,10 +652,27 @@ def _step_references(expanded, field):
     return max(counts) if counts else 0
 
 
+def _for_each_lists(definition):
+    """The variables a pipeline step's `for_each` iterates ("variable:shots"),
+    in step order: each entry is its own pipeline call whether or not the
+    workflow lists the variable in `cost_drivers`."""
+    sources = [
+        step.get(FOR_EACH_KEY)
+        for _, step, _, _, _ in references.iter_steps(
+            definition.get("steps"), "pipeline"
+        )
+    ]
+    prefix = references.VARIABLE
+    return [
+        s[len(prefix) :] for s in sources if isinstance(s, str) and s.startswith(prefix)
+    ]
+
+
 def _per_step_shapes(definition, expanded, block):
     """Each pipeline call's (frames, references) for a `per_step` price, the
-    list driver's name when one sets them (a `shots` list of dicts, priced
-    entry by entry, each entry's fields else the run's), and the variables."""
+    list driver's name when one sets them (a `shots` list of dicts, declared in
+    `cost_drivers` or iterated by a pipeline step's `for_each`, priced entry by
+    entry, each entry's fields else the run's), and the variables."""
     variables = {**effective_variables(definition), **(expanded.get("variables") or {})}
     frames_field = block.get("frames_field") or "num_frames"
     refs_field = block.get("references_field") or "references"
@@ -672,7 +689,9 @@ def _per_step_shapes(definition, expanded, block):
         run_refs = _step_references(expanded, refs_field) or _step_references(
             definition, refs_field
         )
-    for name in _declared_drivers(definition):
+    drivers = _declared_drivers(definition)
+    drivers += [name for name in _for_each_lists(definition) if name not in drivers]
+    for name in drivers:
         entries = variables.get(name)
         if (
             isinstance(entries, list)
