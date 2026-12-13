@@ -84,6 +84,12 @@ from .references import PREVIOUS_RESULT, ref_name
 from .task_domains import frames_to_samples
 
 
+def is_cut_shot(shot):
+    """Whether a shot record opens with a picture cut: `hard_cut`, or
+    `audio_bleed_ms`, which a bled seam carries instead of it (#783)."""
+    return bool(shot.get("hard_cut")) or shot.get("audio_bleed_ms") is not None
+
+
 def shot_record(
     name, start_frame, num_frames, start_sample=None, num_samples=None, **extra
 ):

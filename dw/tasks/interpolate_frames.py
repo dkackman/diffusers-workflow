@@ -32,17 +32,6 @@ _VALID_MULTIPLIERS = {2, 4, 8}
 # flags (dw/tasks/held_frames.py held_measure)
 REFILL_MODES = ("held",)
 
-# A detected cut is a flash or a light change, not a cut, when the same
-# picture is on both sides of it (`_same_picture`): across the change itself,
-# or again within FLASH_FRAMES of it. SAME_PICTURE is the luminance
-# correlation that counts as the same picture whatever its brightness; a
-# thumbnail whose luminance deviates less than FLAT_DEVIATION (0-255) has no
-# structure to correlate and is compared by colour, within FLAT_TOLERANCE.
-FLASH_FRAMES = 4
-SAME_PICTURE = 0.8
-FLAT_DEVIATION = 2.0
-FLAT_TOLERANCE = 8.0
-
 
 def exclusive_argument_errors(arguments):
     """[(argument, message)] for an interpolate_frames step setting both
@@ -151,62 +140,21 @@ def interpolate_frames(video, device="cpu", **kwargs):
 def hard_cuts(frames, shots=None):
     """The source frames that open a new shot after a hard cut, sorted.
 
-    A shot record marked as a cut (`hard_cut`, or `audio_bleed_ms`, which
-    replaces it) says so without measuring. A join's record says nothing about
-    cuts inside a shot (an H3 multi-shot take), so those are measured
-    (`held_frames.hard_cut_frames`), less the flashes, strobes and light
-    changes (`_is_same_shot`).
+    A shot record marked as a cut says so without measuring. A join's record
+    says nothing about cuts inside a shot (an H3 multi-shot take), so those are
+    measured (`held_frames.hard_cut_frames`), less the flashes, strobes and
+    light changes (`scene_cuts.lasting_cuts`).
     """
     from .assess import frames_media
     from .held_frames import hard_cut_frames
-    from .scene_cuts import thumbnail
+    from .scene_cuts import clip_cuts, lasting_cuts
 
-    recorded = {
-        shot["start_frame"]
-        for shot in shots or []
-        if shot.get("hard_cut") or shot.get("audio_bleed_ms") is not None
-    }
-    measured = [
-        cut for cut in hard_cut_frames(frames_media(frames)) if cut not in recorded
-    ]
-    if measured:
-        thumbs = {}
-
-        def thumb(index):
-            if index not in thumbs:
-                rgb = numpy.asarray(frames[index].convert("RGB"), dtype=numpy.uint8)
-                thumbs[index] = thumbnail(rgb)
-            return thumbs[index]
-
-        measured = [
-            cut for cut in measured if not _is_same_shot(thumb, cut, len(frames))
-        ]
-    return sorted(cut for cut in recorded.union(measured) if 0 < cut < len(frames))
-
-
-def _is_same_shot(thumb, cut, count):
-    """True when the change landing on `cut` leaves or returns to one picture:
-    a light change (the same picture at another brightness), or a flash or
-    strobe that the picture comes back from within FLASH_FRAMES."""
-    if _same_picture(thumb(cut - 1), thumb(cut)):
-        return True
-    return any(
-        (cut + k < count and _same_picture(thumb(cut - 1), thumb(cut + k)))
-        or (cut - 1 - k >= 0 and _same_picture(thumb(cut - 1 - k), thumb(cut)))
-        for k in range(1, FLASH_FRAMES + 1)
+    measured = lasting_cuts(
+        hard_cut_frames(frames_media(frames)),
+        len(frames),
+        lambda index: numpy.asarray(frames[index].convert("RGB"), dtype=numpy.uint8),
     )
-
-
-def _same_picture(a, b):
-    """Two (H, W, 3) thumbnails show one picture, brightness aside."""
-    grey_a, grey_b = a.mean(axis=2), b.mean(axis=2)
-    flat_a = grey_a.std() < FLAT_DEVIATION
-    flat_b = grey_b.std() < FLAT_DEVIATION
-    if flat_a or flat_b:
-        difference = numpy.abs(a.mean(axis=(0, 1)) - b.mean(axis=(0, 1)))
-        return bool(flat_a and flat_b and difference.max() < FLAT_TOLERANCE)
-    correlation = numpy.corrcoef(grey_a.ravel(), grey_b.ravel())[0, 1]
-    return bool(correlation >= SAME_PICTURE)
+    return clip_cuts(len(frames), shots, measured, every_shot=False)
 
 
 def _interpolate_between_cuts(frames, cuts, multiplier, model):
