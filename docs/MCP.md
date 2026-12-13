@@ -703,13 +703,12 @@ client can reach.
 
 ## Client time limits
 
-A client cuts a tool call it has waited on too long, and three Claude Code
+A client cuts a tool call it has waited on too long, and two Claude Code
 limits decide how long that is:
 
 | Limit | Default | What resets or raises it |
 | --- | --- | --- |
 | `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` (idle) | 5 min on an HTTP server, 30 min on stdio | Any progress notification for the call resets it |
-| Per-request (HTTP only) | 60 s | Only `MCP_TOOL_TIMEOUT`, or a per-server `timeout` above 60000 ms in the MCP config |
 | `MCP_TOOL_TIMEOUT` (whole call) | about 28 h | Nothing: it caps the call however much progress arrives |
 
 `wait_for_job`, and `run_workflow` with `wait_seconds`, report progress
@@ -725,10 +724,27 @@ stream, so the progress reaches the client ahead of the result
 
 Measured with Claude Code 2.1.346, with neither timeout variable set (#1930):
 it sends a `progressToken` on every tool call, over stdio and over a local
-HTTP mount alike, so the heartbeat reaches it without configuration. On
-HTTP the per-request limit still applies: past 60 s, a cap
-(`DW_MCP_MAX_WAIT_SECONDS`) is only safe where the client sets
-`MCP_TOOL_TIMEOUT` or a per-server `timeout`.
+HTTP mount alike, so the heartbeat reaches it without configuration.
+
+There is no 60 s per-request limit on HTTP. Measured with Claude Code
+2.1.346 (#1907, stage B), neither timeout variable set, registered over HTTP
+to a mount built as `dw.serve --mcp` builds `/mcp`, with no per-server
+`timeout`: a tool call held 120 s while sending progress, and it returned.
+The same call held with `"timeout": 1900000` in the registration, and a call
+that sent no progress at all also held 120 s. So a cap
+(`DW_MCP_MAX_WAIT_SECONDS`) up to the idle limit is safe over HTTP with no
+client configuration, and the heartbeat carries it past that.
+
+**When a wait is cut client-side anyway** ("operation timed out" before
+`timeout_applied_seconds` elapsed), that client's own limit is under the
+cap: an older Claude Code, another MCP client, or `MCP_TOOL_TIMEOUT` set
+low. Call `wait_for_job` again: the job keeps running and the next call
+picks it up. To stop the cuts, raise the client's limit: for Claude Code,
+`MCP_TOOL_TIMEOUT` (milliseconds) or a per-server `timeout` in the
+registration. `claude mcp add` has no flag for it, so register with
+`claude mcp add-json dw '{"type":"http","url":"http://<host>:8765/mcp","headers":{"Authorization":"Bearer <token>"},"timeout":1900000}'`
+(1 900 000 ms covers the 1800 s cap `init-env.sh` and the systemd unit write, plus a margin; a server with a larger
+`DW_MCP_MAX_WAIT_SECONDS` needs a larger value).
 
 ## Known limits
 

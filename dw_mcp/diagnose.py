@@ -304,11 +304,10 @@ def wait_for_job(client, job_id, timeout_seconds=20, report=None):
     `acknowledged_cost`; it only reads a job someone already queued.
 
     `timeout_seconds` is clamped to [0, MAX_WAIT_SECONDS]: a generation can
-    run for minutes, far longer than an MCP client holds a tool call open,
-    so this never blocks past a budget kept well under that - 55s by
-    default, raised for a deployment whose harness tolerates a longer tool
-    call via the `DW_MCP_MAX_WAIT_SECONDS` env var, in which case one call
-    can cover a whole short job rather than needing several polls. Every
+    run for minutes, so this never blocks past the deployment's cap
+    (`DW_MCP_MAX_WAIT_SECONDS`, or `DEFAULT_MAX_WAIT_SECONDS` unset); a
+    larger cap lets one call cover a whole short job rather than needing
+    several polls. Every
     reply says what was applied - `timeout_applied_seconds` is the budget
     the call actually ran under, `timeout_requested_seconds` what was asked
     for, and `waited_seconds` how long this call blocked - so a caller
@@ -317,9 +316,9 @@ def wait_for_job(client, job_id, timeout_seconds=20, report=None):
     is succeeded, failed or cancelled. If the timeout elapses first,
     returns the job's last-seen status with `still_running: true` instead
     of hanging - call again to keep waiting. If the call dies client-side
-    ("operation timed out") before the cap, the client's own timeout is
-    shorter: call again with `timeout_seconds` ~60 and loop; a short wait
-    still returns `progress`, which hand-polling `get_job` loses. A running
+    ("operation timed out") before the cap, the client's own limit is under
+    the cap: call again, and see
+    `get_guide("mcp", section="Client time limits")`. A running
     job also lists `finished_steps`, the manifest entries so far. Returns a slim job - status,
     warnings, error, and the manifest once finished - without the
     arguments; get_job has those.
