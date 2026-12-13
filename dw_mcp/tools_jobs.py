@@ -180,13 +180,14 @@ class JobTools:
         nothing, so no acknowledged_cost.
 
         One call blocks for at most {cap} seconds, whatever timeout_seconds
-        asks for - this deployment's cap, set for the tool-call budget the
-        client holds open; a larger value is clamped, not honoured, so
-        budget one call per {cap}s of the job. Every reply says which happened:
-        waited_seconds, timeout_requested_seconds, timeout_applied_seconds
-        and timeout_capped. If the call dies client-side ("timed out"), call again
-        with timeout_seconds ~60 and loop; progress survives, get_job loses it.
-        A running job lists finished_steps.
+        asks for - this deployment's cap; a larger value is clamped, not
+        honoured, so budget one call per {cap}s of the job. Every reply says
+        which happened: waited_seconds, timeout_requested_seconds,
+        timeout_applied_seconds and timeout_capped. A call that dies
+        client-side ("timed out") means the client's own limit is under the
+        cap: call again, and see
+        get_guide("mcp", section="Client time limits"). A running job lists
+        finished_steps.
 
         Returns a slim job - status, warnings, error, the manifest once
         finished - without the arguments (get_job has those). A running job
