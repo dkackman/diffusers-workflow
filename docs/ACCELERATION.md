@@ -213,7 +213,7 @@ The `first_block` cache on `sage_hub` (23.1 min at L5's settings) is still faste
 
 **Where it cannot run.** It needs CUDA with compute capability 8.0 or higher. Anywhere else (MPS, CPU, an older card, an unsupported dtype or head size) the run goes dense instead of failing, and says so twice: `validate_workflow` warns `sparse_attention_fallback` when the server's device is not CUDA, and the run reports `<label>: sparse attention ran dense - <reason>` once per pipeline call, so a chained, `shots-batch` or `dialogue-short` job warns once per segment or shot, under its label. Whether a call runs sparse is decided once, before its first forward: a comfy-kitchen kernel that fails on its first invocation runs that call dense (`sparse kernel failed: <error>`), and one that fails after it has run fails the run.
 
-**Sparse moves composition** relative to dense, unlike sage: the same subject, story and cuts, but different framing and set dressing. A draft and its final must use the same backend; mixing `sparse` and `sage_hub` between tiers means the draft no longer predicts the final.
+**Sparse moves composition** relative to dense, unlike sage: the same subject, story and cuts, but different framing and set dressing. A draft and its final must use the same backend; mixing `sparse` and `sage_hub` between tiers means the draft no longer predicts the final. One shared backend is necessary but not sufficient: a same-seed 12-step H3 draft and its 30-step final on one backend have still differed, the final cutting to a reference image the draft never showed (#1911), so check the final's whole take before accepting it.
 
 ## Attention Slicing
 

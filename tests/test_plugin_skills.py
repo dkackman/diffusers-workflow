@@ -862,6 +862,42 @@ class TestMiniMaxH3Skill:
         line = judge[judge.index("Head counts") :]
         assert "`max_dimension`" in line and "`crop`" in line
 
+    def test_a_same_seed_draft_does_not_vouch_for_the_final(self):
+        """#1911: a 30-step final with its 12-step draft's exact arguments cut
+        to a reference portrait. The references that say staging carries name
+        the counter-sample and say to check the whole take, and "base step
+        count doesn't" re-stage never stands unqualified again."""
+        quality = self._h3_reference("quality-and-speed.md")
+        staging = self._h3_reference("staging.md")
+        long_form = _flat(
+            _read(os.path.join(LONG_FORM_DIR, "references", "quality-and-speed.md"))
+        )
+        for text in (quality, staging, long_form):
+            assert "#1911" in text
+            assert "check the whole take" in text
+        assert "base step count doesn't." not in quality
+        assert "neither does base step count" not in quality
+        approve = quality[
+            quality.index("### 3. What to approve") : quality.index(
+                "### 4. How to judge"
+            )
+        ]
+        assert "re-roll the final's seed (the draft is spent) or drop a reference" in (
+            approve
+        )
+        assert "don't hunt for an argument diff" in approve
+        assert "`reference_leak`" in approve
+        # The opening rate stays attributed to the opening, and the unprobed
+        # 2-vs-3 re-run stays out of the probed section
+        assert "about 1 in 25 for the opening" in staging
+        probed = staging[
+            staging.index("## Probed and not a rule") : staging.index(
+                "## Reported from outside"
+            )
+        ]
+        assert "#1911" not in probed
+        assert "not a rule that 2 references are safer" in quality
+
     def test_the_lyric_hand_check_is_marked_outside_reported(self):
         cuts = self._h3_reference("cuts.md")
         assert "hand-check the plan's last lyric lines and any held note" in cuts

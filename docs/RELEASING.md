@@ -56,6 +56,14 @@ GitHub generates notes from commits at tag time. The sections below are the hand
 - `validate` warns when a chain anchored on `segment_1` is given
   `anchor_strength: null` and `anchor_mode: null` without `anchor: none`: that pair runs
   the full match, not no anchor (#1901).
+- The H3, `long-form` and `series-episodes` skill references and the acceleration
+  guide say a same-seed draft doesn't guarantee the final's composition, and add a
+  whole-take check before a final is accepted: a cinema final with its draft's exact
+  arguments cut to a reference portrait mid-shot. When the arguments match, re-roll the
+  final's seed or drop a reference (#1911). A probe was declined: ~50-75 GPU-h to
+  resolve a ~4% rate; it reopens on a second field report of a final cutting away when
+  its same-seed draft was clean. A 2-reference re-run of the shot came out clean: one
+  sample, not a rule.
 
 ### 0.24.0
 
