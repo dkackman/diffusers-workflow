@@ -141,6 +141,19 @@ def _shown(number):
     return f"{round(number, 1):g}"
 
 
+def _reference_label(found, factor, exponent):
+    """A video reference's reason: the factor at two places, so it agrees with
+    the minutes beside it (#1958)."""
+    shown = " + ".join(f"{frames} of {own} frames" for frames, own in found)
+    named = (
+        f"video reference {shown}" if found else "no video reference of known length"
+    )
+    return (
+        f"{named} (x{round(factor, 2):g}, "
+        f"(1 + reference frames / frames) ^ {round(exponent, 2):g})"
+    )
+
+
 def scale_curated(minutes, defaults, effective):
     """`minutes` measured at `defaults`, scaled to a run at `effective`, as
     (minutes, axes), or None when a moved value is not a number (#866).
@@ -714,11 +727,7 @@ def reference_scaling(
     )
     if math.isclose(now, was):
         return 1.0, None
-    shown = " + ".join(f"{frames} of {own} frames" for frames, own in found)
-    return now / was, (
-        f"video reference {shown} (x{_shown(round(now / was, 2))}, "
-        f"(1 + reference frames / frames) ^ {_shown(exponent)})"
-    )
+    return now / was, _reference_label(found, now / was, exponent)
 
 
 def reference_multiplier(definition, arguments, base_dir=None):
@@ -733,11 +742,7 @@ def reference_multiplier(definition, arguments, base_dir=None):
     now, found = _reference_multipliers(definition, arguments, exponent, base_dir)
     if math.isclose(now, 1.0):
         return 1.0, None
-    shown = " + ".join(f"{frames} of {own} frames" for frames, own in found)
-    return now, (
-        f"video reference {shown} (x{_shown(round(now, 2))}, "
-        f"(1 + reference frames / frames) ^ {_shown(exponent)})"
-    )
+    return now, _reference_label(found, now, exponent)
 
 
 def _conditioning_scaling(definition, defaults, effective, base_dir):

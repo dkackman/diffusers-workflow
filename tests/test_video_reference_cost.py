@@ -211,6 +211,15 @@ class TestCost:
         )
         assert "video reference 124 of 124 frames" in whole["scaled"]
 
+    def test_dropping_the_default_clip_labels_the_factor_applied(self):
+        """#1958: x0.25 printed as x0.2, after a double space."""
+        definition = driven()
+        definition["variables"]["clip"] = "clip124.mp4"
+        plain = quote(definition, "clip124.mp4")["minutes"]
+        price = quote(definition, None)
+        assert price["minutes"] / plain == pytest.approx(0.25, abs=0.01)
+        assert "min: no video reference of known length (x0.25, " in price["scaled"]
+
     def test_without_a_declared_exponent_a_video_reference_is_not_priced(self):
         definition = driven()
         del definition["cost"][0]["video_reference_exponent"]
