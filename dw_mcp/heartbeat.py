@@ -11,18 +11,13 @@ and also on a phase or denoise change, never more than once per poll.
 grow, and a denoise counter restarts with every step. The message is
 built from the job's `progress` block.
 
-`reporter_for(ctx)` turns a tool's MCP `Context` into the plain callable
-the wait loop takes. The tools run in a worker thread (the SDK runs a sync
-tool through `anyio.to_thread`), so the report crosses back to the event
-loop with `anyio.from_thread.run`. A caller that asked for no progress (no
-`progressToken`) is sent nothing: the SDK's `report_progress` is a no-op
-for it, as before this existed.
+This module knows nothing of the MCP SDK: it takes a plain
+`report(progress, total, message)` callable. Turning a tool's `Context`
+into one is the tool surface's job (`dw_mcp/tools_jobs.py`: `reporter_for`).
 """
 
 import logging
 import time
-
-import anyio.from_thread
 
 logger = logging.getLogger(__name__)
 
@@ -108,36 +103,3 @@ class Heartbeat:
             self.report(waited, self.total, progress_message(job))
         except Exception as e:
             logger.debug("progress heartbeat not sent: %s", e)
-
-
-def _request_meta(ctx):
-    """The request's `_meta`, or None outside a request (a handler called
-    directly, or `call_tool` with no session)."""
-    try:
-        return ctx.request_context.meta
-    except (AttributeError, ValueError):
-        return None
-
-
-def reporter_for(ctx, tool):
-    """A `report(progress, total, message)` for the wait loop, or None when
-    there is no request to report on (a handler called directly).
-
-    Whether anything is sent is the SDK's call, not this one's:
-    `ctx.report_progress` is a no-op when the caller asked for no progress
-    (no `progressToken` on JSON-RPC, no callback in process), so a client
-    that asked for none gets nothing. The request's `_meta` is logged at
-    DEBUG, which is how a client's token is read off a live server
-    (docs/MCP.md, "Client time limits")."""
-    if ctx is None:
-        return None
-    try:
-        ctx.request_context
-    except (AttributeError, ValueError):
-        return None
-    logger.debug("%s request _meta: %r", tool, _request_meta(ctx))
-
-    def report(progress, total, message):
-        anyio.from_thread.run(ctx.report_progress, progress, total, message)
-
-    return report
