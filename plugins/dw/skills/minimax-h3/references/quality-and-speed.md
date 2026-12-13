@@ -189,8 +189,8 @@ per-step price (#1908), not observed history or a proportional scaling of
 frames: each shot costs `setup_s` (150 s) plus its steps times a step time
 that grows with its frames, its reference count and its canvas, and the shots
 are summed. It is `derived`, whatever this box has run. It is fitted on image
-references, so a shot carrying a voice reference is over-priced (a voice
-reference costs about 4 s a step, counted at 40). Other templates scale by
+references, so only image references with a source set are counted; a voice
+reference (about 4 s a step) is not (#1959). Other templates scale by
 steps, canvas and frames (#866), but not by
 `weights_dtype`, `attention_backend`, `cache` or a null LoRA. When one of
 those moves it sets `low_confidence` and names the variable in `differs`.
@@ -272,12 +272,11 @@ block-level group offload: compute-bound, not PCIe-bound.
   steps only, never with the turbo LoRAs. It is the `cache` argument on every H3
   template, `{"type": "first_block", "threshold": 0.05}`; `null` (the default)
   is off.
-- **A new shape's first pass**: about +6 min (351 s at 226 frames, 374 s at
-  243 on a 3090) the first time a box runs a size, dtype, attention backend or
-  frame count, then nothing (0.8 s on the repeat, #1697). It is Triton
-  autotune, kept in the `triton` cache, so clearing that cache pays it again.
-  `dialogue-short`'s estimate adds it per unseen shape (`first_at_shape`);
-  other H3 templates' quotes don't yet, so budget it for a new shape there.
+- **A new shape's first pass**: it was about +6 min (351 s at 226 frames,
+  374 s at 243 on a 3090) the first time a box ran a size, dtype, attention
+  backend or frame count (#1697): SDNQ's Triton autotune. #1910 pinned it
+  away, so no H3 template's quote adds a first-pass term now (#1959) and a
+  new shape needs no extra budget for it.
 - **`torch.compile`**: +289 s on the first pass, ~1% per pass after. A net
   loss for one job; it breaks even only across ~16 shots at one shape in one
   warm worker.

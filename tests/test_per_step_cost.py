@@ -193,7 +193,10 @@ class TestImageReferencesOnly:
 
     def test_a_null_source_is_not_counted(self):
         two = self.priced([IMAGE, IMAGE])
-        for empty in ({**VOICE, "from_file": None}, {"reference_type": VOICE["reference_type"]}):
+        for empty in (
+            {**VOICE, "from_file": None},
+            {"reference_type": VOICE["reference_type"]},
+        ):
             assert self.priced([IMAGE, IMAGE, empty])["minutes"] == pytest.approx(
                 two["minutes"]
             )
@@ -411,7 +414,9 @@ def test_the_tsv_setups_are_priced(capsys):
     ]
     quotes, targets, errors = [], [], []
     for steps, frames, images, audios, actual, _, first, each_pass, _ in rows:
-        quoted = (block["setup_s"] + steps * step_seconds(block, frames, images, 1.0)) / 60
+        quoted = (
+            block["setup_s"] + steps * step_seconds(block, frames, images, 1.0)
+        ) / 60
         target = less_first_step(actual, first, each_pass)
         assert math.isfinite(quoted) and quoted > 0
         quotes.append(quoted)

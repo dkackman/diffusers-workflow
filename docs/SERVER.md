@@ -1169,19 +1169,23 @@ it has one, otherwise from the workflow's `cost` block. Quote `minutes`;
   a bucket does not split by what each shot renders. Each pipeline call costs
   `(setup_s + steps x step_s) / 60` minutes, `step_s = max(1 s, (seconds_at +
   per_frame_s x frames + per_reference_s x references) x canvas area /
-  measured_at area)`, `references` being the entries in the list
-  `references_field` names. A list driver (`shots`) is priced entry by entry
+  measured_at area)`, `references` being the image references in the list
+  `references_field` names: an entry with neither `from_file` nor
+  `from_previous_result` set is skipped, as is one whose `reference_type`
+  (`variable:` resolved) is a class of kind `audio`, read through
+  `dw/reference_limits.py`; an entry whose type does not resolve still counts
+  (#1959). A list driver (`shots`) is priced entry by entry
   and summed, `setup_s` charged per entry. The basis is `derived`
   (`other_device` when the entry is another device's), and `scaled` reads
   "priced per step over 5 shots (150 s setup each): 9 steps, frames 124+...,
-  references 4+2+..., canvas 960x544 vs 1344x768". `first_at_shape` is still
-  added on top, and composed children named in `includes` are priced on top
-  of it (the per-step figure covers only the workflow's own passes). A video
-  reference multiplies the passes, never `setup_s`, by the
-  `video_reference_exponent` rule (`reference_multiplier`). A
-  workflow without `per_step` is priced as above. Known limit: the fit's
-  references are image references; a voice reference costs far less per step
-  than the 40 s it is counted at, so a voice-carrying shot is over-priced.
+  references 2+1+..., canvas 960x544 vs 1344x768". A `first_at_shape` term,
+  where an entry declares one, is still added on top, and composed children
+  named in `includes` are priced on top of it (the per-step figure covers
+  only the workflow's own passes). A video reference multiplies the passes,
+  never `setup_s`, by the `video_reference_exponent` rule
+  (`reference_multiplier`). A workflow without `per_step` is priced as
+  above. The fit's references are image references, so a voice reference
+  (a few seconds per step) is not counted at the image rate.
 - *Drivers this box never ran.* A run whose drivers have no history of their
   own (a preset tier, other steps, a bigger canvas) is priced from the same
   run's history at the default preset, or failing that at the default drivers
@@ -1200,8 +1204,9 @@ it has one, otherwise from the workflow's `cost` block. Quote `minutes`;
   `stop_after`) run of the same workflow - an inline one's `inherited_from`
   template - on a card of this card's name that finished after the `triton`
   cache's newest clear (its `.dw-cleared` record; none, every run counts).
-  `templates/minimax/dialogue-short` declares 6.0 min on the 3090 row
-  (#1697's probe). The term is added last, after
+  No catalog workflow declares one now: `templates/minimax/dialogue-short`'s
+  6.0 min (#1697's probe) was SDNQ's triton autotune, which #1910 pinned
+  away, and #1959 retired it. The term is added last, after
   the checked-chain floor, and `scaled` names up to three unseen shapes;
   `basis`, `warm_minutes`, `cached_minutes` and `low_confidence` are not
   moved, and the fixed share above does not include it. The fingerprint
@@ -1733,11 +1738,12 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   or re-autotune on the next first step of each shape (100-300 s per shape on
   MiniMax-H3 for `triton`). A clear also writes its time to a `.dw-cleared`
   file beside the marker; a `triton` clear makes estimates forget the shapes
-  run before it, so a template's `first_at_shape` term comes back for each
-  one (#1615). A populated root that an environment variable
-  points away from its default has no marker and is not clearable until you
-  create the `.dw-cache` file in it by hand (read per request, no restart);
-  see [SECURITY.md](SECURITY.md#disk-caches). The System page's Caches panel
+  run before it, so a `first_at_shape` term, for a workflow that declares
+  one (no catalog workflow does now), comes back for each one (#1615). A
+  populated root that an environment variable points away from its default
+  has no marker and is not clearable until you create the `.dw-cache` file
+  in it by hand (read per request, no restart); see
+  [SECURITY.md](SECURITY.md#disk-caches). The System page's Caches panel
   drives all three. Behind the bearer token like every `/api/*` route
 - `POST /api/models/download` (`{"repo_id": ...}`), `GET /api/models/downloads`,
   `POST /api/models/downloads/{id}/cancel` — background snapshot downloads

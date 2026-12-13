@@ -832,10 +832,11 @@ by the source, and `validate_workflow` names the entries to add or drop.
      (`scaled` names each axis; a `cost` entry's `fixed_minutes`, the share
      that does not scale, is held out): say it is an estimate. On any basis,
      `scaled` naming a "first pass at N shape(s)" means a one-time term
-     (`first_at_shape`) is in the minutes for shapes this card has not run.
-     A workflow declaring `cost[].per_step` is `derived` from that declared
-     price over its steps, frames, references and canvas, never from observed
-     history; a shot with a voice reference is over-priced (#1908).
+     (`first_at_shape`, which no catalog workflow declares now) is in the
+     minutes for shapes this card has not run. A workflow declaring
+     `cost[].per_step` is `derived` from that declared price over its steps,
+     frames, image references and canvas, never from observed history; a
+     voice reference is not counted (#1908, #1959).
    - `inherited` - an inline workflow priced from this box's runs of the
      catalog template with the same pipeline (`inherited_from`): say it is an
      approximation, and relay the warning if offload, quantization or frame
@@ -1245,7 +1246,9 @@ adds `minutes` once per distinct shape this card has not yet run the
 workflow at, where a shape is the effective values of `keys` (each a
 variable the workflow declares) plus each list-driver entry's `num_frames`.
 It is not part of `minutes` or `fixed_minutes` and is never scaled. Absent,
-no first pass is priced. Its `includes`
+no first pass is priced. No catalog workflow declares one now:
+`dialogue-short`'s 6 min was SDNQ's triton autotune, which #1910 pinned away
+(#1959). Its `includes`
 (`{"models/z-image": ["draw_character_a"]}`) names the composed steps whose
 time `minutes` already holds, keyed by the child that was measured: a named
 step resolving to that child adds nothing to the estimate, one resolving to
@@ -1273,22 +1276,25 @@ references) x canvas area / measured_at area)`. `setup_s` is the fixed seconds
 step before frames and references (a fit's intercept, so it may be negative;
 the others are non-negative numbers, `measured_at` positive); `frames_field` and
 `references_field` name the variable, or the list entry's field, holding the
-frame count and the references list. `references` is the number of entries in
-that list, every one counted: the engine knows no reference class. A list
+frame count and the references list. `references` is the number of image
+references in that list: an entry with neither `from_file` nor
+`from_previous_result` set is skipped, as is one whose `reference_type`
+(`variable:` resolved) is a class of kind `audio`, the kind read through
+`dw/reference_limits.py`; an entry whose type does not resolve still counts. A
+list
 driver (`shots`: a list of objects named in `cost_drivers` or iterated by a
 pipeline step's `for_each`) is priced entry by entry and summed, `setup_s`
 charged per entry, since each is its own pipeline call; an entry without the
 field takes the run's value. `fit` records the source of the
 coefficients. A workflow declaring `per_step` is never quoted from this box's
-observed history, and the basis is `derived`; `first_at_shape` is still added
-on top, and a composed child named in `includes` is priced on top of the
+observed history, and the basis is `derived`; a `first_at_shape` term is still
+added on top, and a composed child named in `includes` is priced on top of the
 per-step figure, which covers only the workflow's own passes. A video
 reference multiplies the passes, never `setup_s`, by the entry's
 `video_reference_exponent` rule (#1429). A malformed block,
 or one carrying a key not listed here, is refused by validation, naming the key. `dialogue-short` and
-`reference-to-video` declare it, fitted on image references: a voice reference
-costs about 4 s per step, not the 40 it is counted at, so a voice-carrying shot
-is over-priced.
+`reference-to-video` declare it, fitted on image references; a voice reference
+costs about 4 s per step, so it is not counted (#1959).
 
 An entry carrying `cost` has been run to completion on the device it names; one
 without has only been authored, and its first run is the one that finds out

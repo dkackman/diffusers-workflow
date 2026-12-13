@@ -290,9 +290,7 @@ def test_dialogue_short_at_an_unseen_shape_adds_no_first_pass(plan):  # noqa: F8
     spec = _repo_json(DIALOGUE_SHORT)
     arguments = {"width": 1280, "height": 704}
     bare = plan(spec, arguments=arguments)["estimate"]
-    unseen = plan(spec, arguments=arguments, seen_shapes=lambda keys: set())[
-        "estimate"
-    ]
+    unseen = plan(spec, arguments=arguments, seen_shapes=lambda keys: set())["estimate"]
     assert unseen == bare
     assert "first pass" not in (unseen.get("scaled") or "")
 
