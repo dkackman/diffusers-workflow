@@ -77,6 +77,17 @@ def list_entry_frames(definition, variables):
 FOR_EACH_KEY = "for_each"
 
 
+def for_each_variables(definition, key=None):
+    """The variables the definition's steps iterate with `for_each`
+    ("variable:shots" -> "shots"), in step order; with `key` ("pipeline")
+    only the steps carrying that block. The one walk `list_entries` and the
+    per-step price read (#1931); a literal list names no variable."""
+    for _, step, _, _, _ in references.iter_steps(definition.get("steps"), key=key):
+        name = references.ref_name(references.VARIABLE, step.get(FOR_EACH_KEY))
+        if name is not None:
+            yield name
+
+
 def list_entries(definition, realized):
     """{variable: length} for every `for_each` that names a list variable,
     read from `realized`'s folded variables - a literal list is not an
@@ -89,15 +100,10 @@ def list_entries(definition, realized):
     """
     variables = realized.get("variables") or {}
     entries = {}
-    for step in definition.get("steps") or []:
-        if not isinstance(step, dict):
-            continue
-        reference = step.get(FOR_EACH_KEY)
-        name = references.ref_name(references.VARIABLE, reference)
-        if name is not None:
-            value = variables.get(name)
-            if isinstance(value, list):
-                entries[name] = len(value)
+    for name in for_each_variables(definition):
+        value = variables.get(name)
+        if isinstance(value, list):
+            entries[name] = len(value)
     return entries
 
 
@@ -652,22 +658,6 @@ def _step_references(expanded, field):
     return max(counts) if counts else 0
 
 
-def _for_each_lists(definition):
-    """The variables a pipeline step's `for_each` iterates ("variable:shots"),
-    in step order: each entry is its own pipeline call whether or not the
-    workflow lists the variable in `cost_drivers`."""
-    sources = [
-        step.get(FOR_EACH_KEY)
-        for _, step, _, _, _ in references.iter_steps(
-            definition.get("steps"), "pipeline"
-        )
-    ]
-    prefix = references.VARIABLE
-    return [
-        s[len(prefix) :] for s in sources if isinstance(s, str) and s.startswith(prefix)
-    ]
-
-
 def _per_step_shapes(definition, expanded, block):
     """Each pipeline call's (frames, references) for a `per_step` price, the
     list driver's name when one sets them (a `shots` list of dicts, declared in
@@ -690,7 +680,11 @@ def _per_step_shapes(definition, expanded, block):
             definition, refs_field
         )
     drivers = _declared_drivers(definition)
-    drivers += [name for name in _for_each_lists(definition) if name not in drivers]
+    drivers += [
+        name
+        for name in for_each_variables(definition, key="pipeline")
+        if name not in drivers
+    ]
     for name in drivers:
         entries = variables.get(name)
         if (
