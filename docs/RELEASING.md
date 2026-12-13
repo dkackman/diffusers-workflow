@@ -75,7 +75,7 @@ that made it (#1880).
   builds, for 30 s or less between resets, and drains saturation a little.
   Turn it off with `shot: dialogue_unanchored` (the JSON equivalent is
   `anchor: none`, `anchor_strength: null` and `anchor_mode: null`, all
-  three: nulling only the last two leaves the full match on); a take
+  three: nulling only the last two leaves the full match on, #1901); a take
   started before this change needs that shot to resume unanchored. `anchor_mode` is no
   longer marked experimental, and `minimax/repair-segment` gains
   `latent_anchor_mode` for repairing a contrast take (#1814, #1886).
@@ -220,7 +220,7 @@ that made it (#1880).
   before restarting a service whose job state it cannot read.
 - Left as found: a pre-0.24 `dialogue` take resumed with defaults mixes
   unanchored and anchored segments with no warning (use
-  `shot: dialogue_unanchored`).
+  `shot: dialogue_unanchored`) (#1900).
 
 **Dependencies and deploy**
 
@@ -228,7 +228,7 @@ that made it (#1880).
   3.5.1, minimatch 11.0.10. The engine changes need a server restart (the
   persistent worker) after deploy.
 - Not yet exercised at release: the `.mcpb` in Claude Desktop, the plugin's
-  server in Cowork, and the Windows bootstrap on a real machine.
+  server in Cowork, and the Windows bootstrap on a real machine (#1923).
 
 ### 0.23.1
 
