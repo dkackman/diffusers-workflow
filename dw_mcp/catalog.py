@@ -247,6 +247,7 @@ def list_gallery(
     media=False,
     role=None,
     request=None,
+    offset=0,
 ):
     """Generated media in the output directory, newest first. `subfolder`
     narrows to one in-run subfolder ('final', 'intermediate', '' for files
@@ -284,6 +285,8 @@ def list_gallery(
     Each file carries `role` (`final`, `intermediate`, or null when nothing
     says); `role=[...]` keeps only those, null counting as final."""
     params = {"limit": limit, **request_filter(request)}
+    if offset:
+        params["offset"] = offset
     if role:
         params["role"] = list(role)
     if subfolder is not None:
