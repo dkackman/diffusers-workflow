@@ -53,6 +53,10 @@ GitHub generates notes from commits at tag time. The sections below are the hand
 
 ### Next
 
+- `validate` warns when a chain anchored on `segment_1` is given
+  `anchor_strength: null` and `anchor_mode: null` without `anchor: none`: that pair runs
+  the full match, not no anchor (#1901).
+
 ### 0.24.0
 
 <!-- Drafted from v0.23.1..develop at release prep (2026-12-11), with the release review's fixes (#1899) folded in. Paste into the GitHub release body once the tag has published: gh release edit v0.24.0 --notes-file ... -->

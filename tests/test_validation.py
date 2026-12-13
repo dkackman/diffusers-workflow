@@ -336,6 +336,7 @@ WARNING_ORDER = [
     "guide_noise_warnings",
     "chain_lines_warnings",
     "frame_snap_warnings",
+    "chain_anchor_warnings",
     "held_audio_warnings",
     "keystone_attention_notes",
 ]
