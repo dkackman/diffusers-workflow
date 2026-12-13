@@ -2,6 +2,7 @@
   import type { WorkflowDefinition } from '../types'
   import { CircleCheck, TriangleAlert, X } from '@lucide/svelte'
   import { describePlan } from '../plan'
+  import { connection } from '../connection.svelte'
   import { placeFindings } from '../findings'
   import { findingPlace, type Place } from '../findingPlace'
   import { verdictOf } from '../runCheck.svelte'
@@ -37,7 +38,10 @@
   // A plan line that warns is the thing to read: its details open
   const planWarns = $derived(
     validation?.plan
-      ? describePlan(validation.plan).some((line) => line.tone === 'warn')
+      ? describePlan(
+          validation.plan,
+          connection.health?.workers.length || undefined,
+        ).some((line) => line.tone === 'warn')
       : false,
   )
 </script>
