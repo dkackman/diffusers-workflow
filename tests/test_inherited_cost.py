@@ -678,6 +678,9 @@ class TestTheTemplateAndAnInlineCopyAgree:
             / "workflows/templates/minimax/reference-to-video.json"
         )
         template = json.loads(path.read_text())
+        # The inherited path borrows the whole-job figure; pin it against
+        # the catalog's whole-job scaling, not its per-step price (#1908)
+        template["cost"][0].pop("per_step", None)
         curated = template["cost"][0]["minutes"]
         inline = copy.deepcopy(template)
         del inline["cost"], inline["cost_drivers"]

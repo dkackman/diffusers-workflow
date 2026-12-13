@@ -19,7 +19,7 @@ from dw.plan import (
 from dw.cost_scaling import scale_curated
 from dw.step_cache import unseeded_cache_warnings
 from dw.runs import new_run_id
-from dw.workflow import workflow_from_definition, workflow_from_file
+from dw.workflow import workflow_from_definition
 
 
 def definition():
@@ -424,11 +424,20 @@ CATALOG_MUSIC = "workflows/templates/minimax/music.json"
 H3_UNSCALABLE = ("weights_dtype", "lora_model_name", "attention_backend", "cache")
 
 
+def _whole_job(definition):
+    """The template without its `per_step` price (#1908): these tests pin the
+    whole-job paths (curated, observed, tempered), which every workflow
+    without one is priced by; tests/test_per_step_cost.py pins the other."""
+    for entry in definition.get("cost") or []:
+        entry.pop("per_step", None)
+    return definition
+
+
 def _repo_json(path):
     import pathlib
 
     root = pathlib.Path(__file__).resolve().parent.parent
-    return json.loads((root / path).read_text())
+    return _whole_job(json.loads((root / path).read_text()))
 
 
 def _minimax_with_h3_drivers():
@@ -1334,7 +1343,7 @@ class TestTheCatalogTemplatesScale:
         import pathlib
 
         root = pathlib.Path(__file__).resolve().parent.parent
-        return json.loads((root / path).read_text())
+        return _whole_job(json.loads((root / path).read_text()))
 
     def test_reference_to_video_at_its_defaults(self, plan):
         answer = plan(self.load(CATALOG_H3))["estimate"]
@@ -3899,8 +3908,11 @@ REPO_ROOT = Path(__file__).parent.parent
 
 
 def minimax_estimate(name, arguments):
-    path = REPO_ROOT / f"workflows/templates/minimax/{name}.json"
-    workflow = workflow_from_file(str(path), "/tmp/outputs")
+    directory = REPO_ROOT / "workflows/templates/minimax"
+    definition = _whole_job(json.loads((directory / f"{name}.json").read_text()))
+    workflow = workflow_from_definition(
+        definition, "/tmp/outputs", str(directory), str(REPO_ROOT / "workflows")
+    )
     return build_plan(workflow, arguments, device="cuda", lookup_sizes=False)[
         "estimate"
     ]

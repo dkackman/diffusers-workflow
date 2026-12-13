@@ -151,11 +151,15 @@ class TestVram:
             ) == [counted]
 
 
-def driven():
+def driven(per_step=False):
     """The template with its video reference a variable (null: no reference,
-    as the figure was measured), the way a catalog template offers one."""
+    as the figure was measured), the way a catalog template offers one.
+    Without its `per_step` (#1908) unless asked: these pin the whole-job
+    rule, which every other `video_reference_exponent` workflow is priced by."""
     definition = with_video("variable:clip")
     definition["variables"]["clip"] = None
+    if not per_step:
+        del definition["cost"][0]["per_step"]
     return definition
 
 
@@ -193,6 +197,19 @@ class TestCost:
         plain = quote(definition)["minutes"]
         whole = quote(definition, "clip124.mp4")["minutes"]
         assert whole == pytest.approx(2.0 + (plain - 2.0) * 4.0, rel=0.03)
+
+    def test_a_per_step_price_multiplies_its_passes_not_its_setup(self):
+        """#1908: the declared per-step price was fitted without a video
+        reference, so the clip's rule multiplies the passes, never setup_s."""
+        definition = driven(per_step=True)
+        setup = definition["cost"][0]["per_step"]["setup_s"] / 60.0
+        plain = quote(definition)
+        whole = quote(definition, "clip124.mp4")
+        assert plain["basis"] == whole["basis"] == "derived"
+        assert whole["minutes"] - setup == pytest.approx(
+            (plain["minutes"] - setup) * 4.0, rel=0.03
+        )
+        assert "video reference 124 of 124 frames" in whole["scaled"]
 
     def test_without_a_declared_exponent_a_video_reference_is_not_priced(self):
         definition = driven()
