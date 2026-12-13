@@ -123,8 +123,9 @@ Starting from a result rather than a template: `references/intents.md`.
    `run_workflow` with `acknowledged_cost` set to the plan's
    `{fingerprint, minutes, downloads}`.
 3. `wait_for_job`, `timeout_seconds` = estimate plus margin. Call again
-   while `still_running`. If the call dies client-side first, call again
-   with `timeout_seconds` 60 and loop.
+   while `still_running`. If the call dies client-side first, call again:
+   the client's limit is under the cap
+   (`get_guide("mcp", section="Client time limits")`).
 4. A saving step carries a `subfolder`: the image shown to the user is
    `final`, the upsampler's caption `intermediate`.
    `list_gallery(subfolder="final")` lists only deliverables, so keep both
