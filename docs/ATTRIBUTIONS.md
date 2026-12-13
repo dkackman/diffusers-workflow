@@ -42,6 +42,8 @@ apply to anything generated with them.
 
 [MiniMaxAI/MiniMax-Music3](https://huggingface.co/MiniMaxAI/MiniMax-Music3) (the `minimax/music*` templates) is not in this table: its licence, read at commit `1b525ccb`, is MIT-style and has no territory clause.
 
+[ACE-Music/acestep-v15-xl-turbo-diffusers](https://huggingface.co/ACE-Music/acestep-v15-xl-turbo-diffusers) (the `ace-step/*` templates), read at commit `200ba991`, is MIT licensed and is not in the table either.
+
 ## Ideas reimplemented here
 
 These projects showed an approach that dw rebuilt in its own code for
