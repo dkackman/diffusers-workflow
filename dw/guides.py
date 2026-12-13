@@ -84,6 +84,7 @@ from .pipeline_processors.chain_rules import (
     chain_stop_after_problem,
     resume_reference_problem,
 )
+from .presets import coerced_bundles
 from .pipeline_processors.h3_chain_rules import (
     ANCHOR_NONE,
     ANCHOR_SEGMENT_1,
@@ -592,15 +593,11 @@ _ANCHOR_NULLABLE = ("anchor_strength", "anchor_mode")
 def _anchor_off_preset(definition, anchor_variable):
     """The "name: preset" of a preset that turns the chain anchor off whole
     (`anchor_variable` to "none", both settings to null), or None."""
-    for name, choices in (definition.get("presets") or {}).items():
-        if not isinstance(choices, dict):
-            continue
-        for choice, values in choices.items():
-            if isinstance(values, dict) and (
-                values.get(anchor_variable) == ANCHOR_NONE
-                and all(k in values and values[k] is None for k in _ANCHOR_NULLABLE)
-            ):
-                return f"{name}: {choice}"
+    for selector, choice, values in coerced_bundles(definition):
+        if values.get(anchor_variable) == ANCHOR_NONE and all(
+            k in values and values[k] is None for k in _ANCHOR_NULLABLE
+        ):
+            return f"{selector}: {choice}"
     return None
 
 
