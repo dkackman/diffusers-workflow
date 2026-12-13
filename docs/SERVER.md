@@ -1995,7 +1995,10 @@ network:
   the same token as `/api`, for an agent on another machine with no local
   install. Both `/mcp` and `/mcp/` are answered, and the token is accepted
   only as an `Authorization: Bearer` header there - never as `?token=`.
-  It is refused on a non-loopback bind without a token. See
+  It is refused on a non-loopback bind without a token. A `POST /mcp`
+  answers as a Server-Sent Events stream (`text/event-stream`), not one
+  JSON body, so a long `wait_for_job`'s progress heartbeat reaches the
+  client ahead of the result ([MCP.md](MCP.md#client-time-limits)). See
   [REMOTE.md](REMOTE.md).
 
 ### Authentication

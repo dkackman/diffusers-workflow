@@ -141,6 +141,13 @@ port) in every URL above. The Origin and Host checks work unchanged because
 Caddy forwards `Host` as-is; nginx works the same way with `proxy_pass`,
 `proxy_set_header Host $host;` and your own certificate.
 
+The proxy must not buffer `/mcp`: it answers as a Server-Sent Events stream,
+and a long `wait_for_job` sends a progress heartbeat on it that keeps the
+client's idle limit from cutting the call
+([MCP.md](MCP.md#client-time-limits)). A proxy that holds the stream until it
+ends delivers the heartbeat too late. Caddy streams it as-is; nginx needs
+`proxy_buffering off;` in the location that serves `/mcp`.
+
 Either way the token is still the only authentication: a proxy or a VPN
 protects the transport, not the door. A token holder can do anything the API
 does, including deleting outputs, models and dw's disk caches.
