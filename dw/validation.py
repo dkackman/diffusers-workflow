@@ -55,6 +55,7 @@ from .guides import (
     guide_chain_errors,
     guide_noise_errors,
     frame_snap_warnings,
+    chain_anchor_warnings,
     chain_lines_warnings,
     held_audio_warnings,
     guide_noise_warnings,
@@ -823,6 +824,7 @@ WARNING_CHECKS = [
         "frame_snap_warnings",
         lambda c: frame_snap_warnings(c.expanded, c.source_indices),
     ),
+    Check("chain_anchor_warnings", chain_anchor_warnings),
     # A chain step's hold_audio with no match_audio (every segment holds the
     # whole track) or a num_frames off H3's 3-frame audio grid
     Check(

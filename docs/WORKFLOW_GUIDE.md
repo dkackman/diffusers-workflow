@@ -2315,7 +2315,9 @@ guide chain with `anchor: "none"`, and one plain value, so `python -m dw.run` ca
 `"anchor_strength": null` and `"anchor_mode": null`. `"none"` alone is refused, naming the
 keys the preset left set. The two nulls without `"none"` are not an off-switch: the
 preset's `anchor: "segment_1"` stays, and with no mode and no strength it is the full match
-at strength 1.
+at strength 1. `validate` warns about that pair (it refuses nothing). A chain that leaves
+the two unset, or a run that passes `anchor` itself, is not warned: that is the full match
+asked for.
 
 | Rule | Value |
 |---|---|
