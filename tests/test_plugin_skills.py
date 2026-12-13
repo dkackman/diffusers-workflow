@@ -877,6 +877,17 @@ class TestMiniMaxH3Skill:
             assert "check the whole take" in text
         assert "base step count doesn't." not in quality
         assert "neither does base step count" not in quality
+        # Every "doesn't move blocking" claim carries the #1911 qualifier in
+        # its own sentence
+        claim = "base step count doesn't move blocking"
+        start = quality.find(claim)
+        assert start != -1
+        while start != -1:
+            end = quality.find(". ", start)
+            assert "#1911" in quality[start : end if end != -1 else None], (
+                quality[start : start + 200]
+            )
+            start = quality.find(claim, start + 1)
         approve = quality[
             quality.index("### 3. What to approve") : quality.index(
                 "### 4. How to judge"
