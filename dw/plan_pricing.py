@@ -20,6 +20,7 @@ import logging
 import math
 
 from . import references
+from .per_step_cost import per_step, per_step_price
 from .cost_scaling import (
     CATALOG,
     DERIVED,
@@ -99,7 +100,11 @@ def list_entries(definition, realized):
 def _own_price(
     definition, expanded, list_entries, device, measured_entries, base_dir=None
 ):
-    """The workflow's own price, scaled along the cost drivers that moved."""
+    """The workflow's own price, scaled along the cost drivers that moved -
+    or, when its entry declares `per_step`, priced from that (#1908)."""
+    declared = per_step_price(definition, expanded, device, base_dir)
+    if declared is not None:
+        return with_words_check(declared, definition, expanded)
     own, repricing = _price(
         definition.get("cost"), device, list_entries, measured_entries or {}
     )
@@ -211,7 +216,9 @@ class _IncludedSteps:
         if own_minutes is not None:
             entry = _choose_entry(definition.get("cost"), device)[0]
         includes = entry.get("includes") if entry else None
-        if not isinstance(includes, dict):
+        if not isinstance(includes, dict) or per_step(entry) is not None:
+            # A per-step figure prices only the passes it declares: a
+            # composed child is added on top (#1908)
             includes = {}
         self._measured = {
             step: child

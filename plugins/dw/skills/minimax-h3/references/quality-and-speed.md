@@ -184,7 +184,14 @@ human for those.
 ### 5. Cost
 
 Quote `validate_workflow`'s `plan.estimate` for each tier, draft plus
-final. It scales by steps, canvas and frames (#866), but not by
+final. For `dialogue-short` and `reference-to-video` the quote is a declared
+per-step price (#1908), not observed history or a proportional scaling of
+frames: each shot costs `setup_s` (150 s) plus its steps times a step time
+that grows with its frames, its reference count and its canvas, and the shots
+are summed. It is `derived`, whatever this box has run. It is fitted on image
+references, so a shot carrying a voice reference is over-priced (a voice
+reference costs about 4 s a step, counted at 40). Other templates scale by
+steps, canvas and frames (#866), but not by
 `weights_dtype`, `attention_backend`, `cache` or a null LoRA. When one of
 those moves it sets `low_confidence` and names the variable in `differs`.
 Every rung above moves one. Quote that rung's minutes from the ladder instead
