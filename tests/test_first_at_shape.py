@@ -272,27 +272,29 @@ def test_the_compact_listing_strips_the_key():
 DIALOGUE_SHORT = "workflows/templates/minimax/dialogue-short.json"
 
 
-def test_dialogue_short_carries_the_probed_key():
-    """#1615 stage 4: the probe's 351 s and 374 s, rounded, on the 3090 row."""
-    spec = _repo_json(DIALOGUE_SHORT)
-    assert [entry.get("first_at_shape") for entry in spec["cost"]] == [
-        {
-            "minutes": 6.0,
-            "keys": ["width", "height", "weights_dtype", "attention_backend"],
-        }
-    ]
-
-
-def test_no_other_catalog_workflow_carries_the_key():
-    """Other H3 templates are a data-only follow-up (#1615's non-goals)."""
+def test_no_catalog_workflow_carries_the_key():
+    """#1959: dialogue-short's 6 min was SDNQ's triton autotune, which #1910
+    pinned away, so no shipped workflow declares the term; the mechanism
+    stays, and is tested above on a fixture workflow."""
     import glob
 
     for path in glob.glob("workflows/**/*.json", recursive=True) + glob.glob(
         "dw/workflows/**/*.json", recursive=True
     ):
-        if path.replace("\\", "/").endswith(DIALOGUE_SHORT):
-            continue
         assert "first_at_shape" not in open(path).read(), path
+
+
+def test_dialogue_short_at_an_unseen_shape_adds_no_first_pass(plan):  # noqa: F811
+    """#1959: a canvas this card has never run quotes the per_step figure
+    alone, with no first-pass clause."""
+    spec = _repo_json(DIALOGUE_SHORT)
+    arguments = {"width": 1280, "height": 704}
+    bare = plan(spec, arguments=arguments)["estimate"]
+    unseen = plan(spec, arguments=arguments, seen_shapes=lambda keys: set())[
+        "estimate"
+    ]
+    assert unseen == bare
+    assert "first pass" not in (unseen.get("scaled") or "")
 
 
 class TestCacheClear:

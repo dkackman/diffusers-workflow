@@ -167,6 +167,81 @@ class TestShotList:
         )
 
 
+H3 = "diffusers.modular_pipelines.minimax_h3."
+IMAGE = {"reference_type": H3 + "MiniMaxH3ImageReference", "from_file": "a.png"}
+VOICE = {"reference_type": H3 + "MiniMaxH3AudioReference", "from_file": "a.wav"}
+
+
+class TestImageReferencesOnly:
+    """#1959: `per_step` counts the image references the pipeline receives -
+    not a voice, not an entry whose source is null - and still counts one
+    whose type does not resolve, so it is priced high, never low."""
+
+    @staticmethod
+    def priced(references, **variables):
+        spec = load(DIALOGUE)
+        spec["variables"].update(variables)
+        shot = {"name": "s", "prompt": "a", "num_frames": 175}
+        shot["references"] = references
+        return per_step_price(spec, {"variables": {"shots": [shot]}}, "cuda")
+
+    def test_a_voice_is_not_counted(self):
+        two = self.priced([IMAGE, IMAGE])
+        voiced = self.priced([IMAGE, IMAGE, VOICE])
+        assert voiced["minutes"] == pytest.approx(two["minutes"])
+        assert "references 2," in voiced["scaled"]
+
+    def test_a_null_source_is_not_counted(self):
+        two = self.priced([IMAGE, IMAGE])
+        for empty in ({**VOICE, "from_file": None}, {"reference_type": VOICE["reference_type"]}):
+            assert self.priced([IMAGE, IMAGE, empty])["minutes"] == pytest.approx(
+                two["minutes"]
+            )
+        unset_image = {"reference_type": IMAGE["reference_type"], "from_file": None}
+        assert self.priced([IMAGE, IMAGE, unset_image])["minutes"] == pytest.approx(
+            two["minutes"]
+        )
+
+    def test_variables_are_followed(self):
+        # the template's own spelling: the type and the source through variables
+        voice = {
+            "reference_type": "variable:voice_reference_type",
+            "from_file": "variable:character_a_voice",
+        }
+        image = {
+            "reference_type": "variable:subject_reference_type",
+            "from_file": "f.png",
+        }
+        two = self.priced([image, image])
+        assert self.priced([image, image, voice])["minutes"] == pytest.approx(
+            two["minutes"]
+        )
+        named = self.priced([image, image, voice], character_a_voice="asset:a.wav")
+        assert named["minutes"] == pytest.approx(two["minutes"])
+        assert "references 2," in named["scaled"]
+
+    def test_an_unresolvable_type_still_counts(self):
+        two = self.priced([IMAGE, IMAGE])
+        three = self.priced([IMAGE, IMAGE, IMAGE])
+        for kind in ("x", "nowhere.Missing", "variable:undeclared"):
+            odd = {"reference_type": kind, "from_file": "f"}
+            assert self.priced([IMAGE, IMAGE, odd])["minutes"] == pytest.approx(
+                three["minutes"]
+            )
+        assert three["minutes"] - two["minutes"] == pytest.approx(
+            9 * 40.0 * (960 * 544) / (1344 * 768) / 60
+        )
+
+    def test_reference_to_video_counts_its_image_not_its_voice(self, plan):  # noqa: F811
+        answer = quote(plan, load(REFERENCE))
+        assert "references 1," in answer["scaled"]
+
+    def test_the_default_shot_list_leaves_the_voices_out(self, plan):  # noqa: F811
+        # dialogue-short's five shots carry 7 image and 7 voice entries
+        answer = quote(plan, load(DIALOGUE), character_a_voice="asset:a.wav")
+        assert "references 2+1+1+1+2," in answer["scaled"]
+
+
 BLOCK = {
     "setup_s": 150,
     "seconds_at": -67.2,
@@ -315,25 +390,46 @@ TSV = """
 """
 
 
+def less_first_step(actual, first_pass_s, pass_s):
+    """The measured minutes less the first-step autotune #1910 pinned away:
+    `first_pass_s - pass_s` where it was over a minute, else nothing."""
+    extra = first_pass_s - pass_s
+    return actual - (extra / 60 if extra > 60 else 0.0)
+
+
 def test_the_tsv_setups_are_priced(capsys):
+    """#1959: the quote counts image references only (a voice is not one),
+    and the feature's bar (#1908 plan v3, Q3) holds against each time less
+    the first-step autotune: every setup within +-30%, at least 14 of 19
+    within +-20%, and the 19 together within +-5%."""
     block = load(REFERENCE)["cost"][0]["per_step"]
     rows = [[float(x) for x in line.split()] for line in TSV.strip().splitlines()]
     assert len(rows) == 19
     lines = [
         f"{'steps':>5} {'frames':>6} {'img':>3} {'aud':>3} "
-        f"{'quote':>7} {'actual':>7} {'ratio':>6}"
+        f"{'quote':>7} {'actual':>7} {'less1st':>7} {'ratio':>6}"
     ]
-    for steps, frames, images, audios, actual, *_ in rows:
-        refs = images + audios
-        each = step_seconds(block, frames, refs, 1.0)
-        quoted = (block["setup_s"] + steps * each) / 60
+    quotes, targets, errors = [], [], []
+    for steps, frames, images, audios, actual, _, first, each_pass, _ in rows:
+        quoted = (block["setup_s"] + steps * step_seconds(block, frames, images, 1.0)) / 60
+        target = less_first_step(actual, first, each_pass)
         assert math.isfinite(quoted) and quoted > 0
+        quotes.append(quoted)
+        targets.append(target)
+        errors.append(quoted / target - 1)
         lines.append(
             f"{int(steps):>5} {int(frames):>6} {int(images):>3} {int(audios):>3} "
-            f"{quoted:>7.1f} {actual:>7.1f} {quoted / actual:>6.2f}"
+            f"{quoted:>7.1f} {actual:>7.1f} {target:>7.1f} {quoted / target:>6.2f}"
         )
     with capsys.disabled():
         print("\n" + "\n".join(lines))
+    # shot-14, the one row with a voice, priced as its two images alone
+    voiced = rows.index(next(r for r in rows if r[3] == 1))
+    assert abs(quotes[voiced] / rows[voiced][4] - 1) <= 0.20
+    assert abs(errors[voiced]) <= 0.20
+    assert all(abs(e) <= 0.30 for e in errors), errors
+    assert sum(abs(e) <= 0.20 for e in errors) >= 14
+    assert abs(sum(quotes) / sum(targets) - 1) <= 0.05
 
 
 class TestSchema:
