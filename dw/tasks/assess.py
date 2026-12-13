@@ -39,6 +39,7 @@ from ..assessment_rules import (
 from .. import dsp
 from ..media import iter_rgb_frames, read_thumbnails_and_track
 from ..events import emit_warning
+from ..shots import is_cut_shot
 from .audio_utils import (  # noqa: F401 - re-exported: the level probes' names live here too
     DEAD_AIR_WINDOW,
     SILENCE_PEAK,
@@ -800,7 +801,7 @@ def seams_answer(media, records, source):
         if media.thumbs is not None:
             record.update(_seam_video(media, previous, shot, fade))
         record.update(measure_seam_look(media, previous, shot, fade))
-        if record["hard_cut"] or "audio_bleed_ms" in record:
+        if is_cut_shot(record):
             # A bled seam is still a picture cut (#783)
             skip.add("seam_frame_jump")
         if "seam_fade_ms" in record or "crossfade_ms" in record:

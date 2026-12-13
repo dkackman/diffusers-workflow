@@ -268,3 +268,39 @@ class TestValidation:
         assert scalar_result_errors(definition)
         definition["steps"][0]["result"] = {"content_type": "application/json"}
         assert scalar_result_errors(definition) == []
+
+
+def _picture(seed):
+    """A blocky random picture: one seed is one shot."""
+    blocks = np.random.default_rng(seed).integers(40, 200, (8, 12, 3))
+    return np.kron(blocks, np.ones((8, 8, 1))).astype(np.uint8)
+
+
+class TestLastingCuts:
+    def test_a_flash_is_dropped_and_a_cut_is_kept(self):
+        from dw.tasks.scene_cuts import content_cuts, lasting_cuts
+
+        one, two = _picture(1), _picture(2)
+        white = np.full_like(one, 255)
+        frames = [one] * 6 + [white] + [one] * 6 + [two] * 6
+        cuts = [frame for frame, _ in content_cuts(frames)]
+
+        assert {6, 13} <= set(cuts)
+        assert lasting_cuts(cuts, len(frames), frames.__getitem__) == [13]
+
+
+class TestClipCuts:
+    def test_every_shot_picks_how_a_record_is_read(self):
+        from dw.tasks.scene_cuts import clip_cuts
+
+        shots = [
+            {"start_frame": 0, "hard_cut": True},
+            {"start_frame": 3},
+            {"start_frame": 5, "hard_cut": True},
+            {"start_frame": 7, "audio_bleed_ms": 40.0},
+            {"start_frame": 99, "hard_cut": True},
+            {"start_frame": "x", "hard_cut": True},
+        ]
+
+        assert clip_cuts(12, shots, [9, 5], every_shot=False) == [5, 7, 9]
+        assert clip_cuts(12, shots, [9, 5], every_shot=True) == [3, 5, 7, 9]
