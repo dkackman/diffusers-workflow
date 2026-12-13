@@ -260,12 +260,12 @@ def _is_unvarianted_weights(name, suffix):
     return name.endswith(suffix) and "." not in name[: -len(suffix)]
 
 
-def snapshot_complete(model_name, commit, subfolder=None, cache_dir=None):
-    """Whether the snapshot at `commit` holds the component whole: its
-    `config.json` and every weight file it names, each present on disk.
-    huggingface_hub finds each file; which files a component needs (each
-    shard in the index's `weight_map`, or the unvarianted single file) is
-    dw's own rule."""
+def snapshot_weight_files(model_name, commit, subfolder=None, cache_dir=None):
+    """(repo folder, paths of the weight files the component at `commit`
+    loads), or None when the snapshot does not hold it whole: its `config.json` and every
+    weight file it names, each present on disk. huggingface_hub finds each
+    file; which files a component needs (each shard in the index's
+    `weight_map`, or the unvarianted single file) is dw's own rule."""
     from huggingface_hub.file_download import repo_folder_name
 
     hub = _hub_cache_dir(cache_dir)
@@ -281,25 +281,58 @@ def snapshot_complete(model_name, commit, subfolder=None, cache_dir=None):
         )
         config = present("config.json")
         if config is None:
-            return False
+            return None
         names = os.listdir(validate_path(os.path.dirname(config), repo))
         indexes = [
             n for n in names if _is_unvarianted_weights(n, ".safetensors.index.json")
         ]
         if indexes:
+            weights = set()
             for index in indexes:
                 index_path = present(index)
                 if index_path is None:
-                    return False
+                    return None
                 with open(validate_path(index_path, repo)) as f:
-                    weight_map = json.load(f).get("weight_map", {})
-                if any(present(shard) is None for shard in set(weight_map.values())):
-                    return False
-            return True
-        singles = [n for n in names if _is_unvarianted_weights(n, ".safetensors")]
-        return bool(singles) and all(present(n) is not None for n in singles)
+                    weights.update(json.load(f).get("weight_map", {}).values())
+        else:
+            weights = {n for n in names if _is_unvarianted_weights(n, ".safetensors")}
+            if not weights:
+                return None
+        paths = [present(name) for name in sorted(weights)]
+        if any(path is None for path in paths):
+            return None
+        return repo, paths
     except Exception:
+        return None
+
+
+def snapshot_complete(model_name, commit, subfolder=None, cache_dir=None):
+    """Whether the snapshot at `commit` holds the component whole."""
+    files = snapshot_weight_files(model_name, commit, subfolder, cache_dir)
+    return files is not None
+
+
+def has_entry(root, model_name, subfolder, commit, weights_dtype):
+    """Whether the cache at `root` holds `model_name`'s component at `commit`
+    quantized to `weights_dtype` - a question asked before a load, so it reads
+    the entries' recorded inputs rather than building the key, which needs the
+    quantizer object the load makes."""
+    if not os.path.isdir(root):
         return False
+    wanted = (str(model_name), subfolder or "", commit)
+    for name in os.listdir(root):
+        path = _child_path(root, name) if is_key(name) else None
+        if path is None:
+            continue
+        try:
+            entry = read_entry(path)
+            found = (entry["model_name"], entry["subfolder"], entry["commit"])
+            dtype = entry["quantizer"]["arguments"]["weights_dtype"]
+        except Exception:
+            continue
+        if found == wanted and str(dtype).lower() == str(weights_dtype).lower():
+            return True
+    return False
 
 
 def lookup_commit(model_name, subfolder=None, revision=None, cache_dir=None):

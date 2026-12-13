@@ -592,6 +592,15 @@ over it. Validate and submit refuse a run whose declared need exceeds the
 host's total RAM, so the H3 `best` (int8) tier, which declares 69 GB, is
 refused on a 64 GB machine.
 
+On Apple silicon they also refuse a run that would quantize a component too
+large for the machine, whether or not it declares anything: a
+`quantization_config` on a downloaded Hub repo with no quantized-cache entry,
+whose weights (at the load `torch_dtype`, plus the margin) exceed total RAM.
+MiniMax H3's text encoder is about 62 GB unquantized, so the catalog H3
+templates are refused on a 64 GB Mac; load pre-quantized components from
+local folders there instead. A repo that isn't downloaded yet can't be sized
+and isn't refused, and passing this check doesn't promise the whole run fits.
+
 ### A workflow you wrote inherits the catalog's VRAM ceiling
 
 A template can declare a `vram_estimate`, and a workflow over it that
