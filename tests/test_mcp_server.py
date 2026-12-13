@@ -1480,11 +1480,14 @@ async def test_wrapper_and_handler_defaults_match():
         handler_fn = getattr(handler_module, handler_fn_name)
         handler_sig = inspect.signature(handler_fn)
 
-        # Extract defaults from handler signature (skip 'client' parameter)
+        # Extract defaults from handler signature, skipping plumbing the wrapper
+        # fills itself rather than exposes: 'client', and 'report' (the wait's
+        # progress heartbeat, built from the tool's Context - dw_mcp/heartbeat.py)
         handler_defaults = {
             param_name: param.default
             for param_name, param in handler_sig.parameters.items()
-            if param_name != "client" and param.default is not inspect.Parameter.empty
+            if param_name not in ("client", "report")
+            and param.default is not inspect.Parameter.empty
         }
 
         # Extract defaults from wrapper tool schema

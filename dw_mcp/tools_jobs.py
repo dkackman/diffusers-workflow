@@ -2,7 +2,10 @@
 
 from typing import Literal
 
+from mcp.server.mcpserver import Context
+
 from dw_mcp import diagnose, exports
+from dw_mcp.heartbeat import reporter_for
 
 
 class JobTools:
@@ -23,6 +26,7 @@ class JobTools:
         wait_seconds: int = 0,
         note: str | None = None,
         request: str | None = None,
+        ctx: Context | None = None,
     ) -> dict:
         """Queue a workflow for generation. This costs GPU time: a run
         occupies a GPU for minutes.
@@ -68,6 +72,9 @@ class JobTools:
             wait_seconds=wait_seconds,
             note=note,
             request=request,
+            # ctx is the SDK's, injected and kept out of the schema: the
+            # wait's progress heartbeat (dw_mcp/heartbeat.py)
+            report=reporter_for(ctx, "run_workflow") if wait_seconds else None,
         )
 
     # The cap is a number a caller paces against, so the description
@@ -135,7 +142,9 @@ class JobTools:
             self.client, job_id, after=after, limit=limit, kinds=kinds
         )
 
-    def wait_for_job(self, job_id: str, timeout_seconds: int = 20) -> dict:
+    def wait_for_job(
+        self, job_id: str, timeout_seconds: int = 20, ctx: Context | None = None
+    ) -> dict:
         """Block until a job finishes, instead of polling get_job or
         get_job_events by hand: returns as soon as its status is succeeded,
         failed or cancelled, or with still_running: true when
@@ -163,7 +172,10 @@ class JobTools:
         narrated, repeating every ~30s: not a fault, not progress. Full diagnosis
         in WORKFLOW_GUIDE's "The loop", step 5."""
         return diagnose.wait_for_job(
-            self.client, job_id, timeout_seconds=timeout_seconds
+            self.client,
+            job_id,
+            timeout_seconds=timeout_seconds,
+            report=reporter_for(ctx, "wait_for_job"),
         )
 
     # The cap is a number a caller paces against, so the description states
