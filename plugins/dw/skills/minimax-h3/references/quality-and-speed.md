@@ -190,6 +190,13 @@ Every rung above moves one. Quote that rung's minutes from the ladder instead
 (the *Attn* column says which backend they were measured with), and say
 which figure you are quoting.
 
+A batch is not each job's minutes over the card count. Read
+`plan.host_memory.concurrent` on the same answer: how many of these runs the
+host's RAM holds at once (absent on a single-card host, where it is 1). Quote
+the batch as finishing at now + Σ estimates ÷ `concurrent`. At 1 the jobs run
+one at a time however many cards are free, and validate warns so: say that
+in the quote, before the user approves the batch.
+
 ## Past 768p: the latent refine
 
 H3 renders at most 768x1344. A sharper deliverable is a second pass on the

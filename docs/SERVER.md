@@ -758,6 +758,10 @@ declared `host_ram_gb` (a number or a `variable:` a `presets.tier` bundle
 sets) is a floor under the projection, and the one figure that refuses:
 validate and submit fail at `host_ram_gb` when it, with the margin, exceeds
 the host's total RAM - the H3 `best` tier's 69 GB on a 64 GB machine.
+Validate states the hold's arithmetic before a job is queued:
+`plan.host_memory.concurrent` is how many such runs fit the host's total RAM
+at once with the margin, and a warning says when that is fewer than the cards
+(*Host memory* under the plan fields).
 
 **Affinity.** Among the free cards a job fits, dispatch prefers a rerun's
 original card, else the card whose worker last ran the same workflow (the
@@ -995,7 +999,7 @@ invalid answer carries no `plan` key.
 | `workspace` | The name of the workspace whose step cache was probed, so a `cached_steps: 0` against the wrong workspace's outputs can be seen |
 | `downloads_required` | What the run must fetch first (*Downloads* below); `[]` when nothing |
 | `estimate` | The run's minutes and what they rest on (*Estimate* below) |
-| `host_memory` | `{projected_mb, basis, runs}` (plus `inherited_from` when `basis` is `inherited`), the run's projected host-RAM peak (*Host memory* below); absent when there is no figure |
+| `host_memory` | `{projected_mb, basis, runs}` (plus `inherited_from` when `basis` is `inherited`, and `concurrent` on a multi-card host), the run's projected host-RAM peak (*Host memory* below); absent when there is no figure |
 
 **Fingerprint.** Taken over the realized, expanded definition after elision,
 with each `prompt:` inlined, the seed and every key that cannot change the
@@ -1213,6 +1217,17 @@ blend toward, `minutes` is left alone and `low_confidence` is set instead.
   that load the same single pipeline identity, each at its default
   arguments; `runs` counts the runs of the template that gave it, and
   `inherited_from` names that template.
+
+On a host with more than one card, `host_memory` also carries `concurrent`:
+how many runs with this projected peak the host's total RAM holds at once
+with the gate's margin (*Host-RAM hold*), at most the card count and never
+below 1. When it is fewer than the cards, validate adds a warning worded from
+the figures, e.g. `runs one at a time on this host: needs ~69 GB of 126 GB
+host RAM with its margin, so a second card won't shorten a batch of these. N
+of them take about N × the estimate`. It reads total RAM, not `MemAvailable`,
+so it is a floor on waiting, not a prediction - other jobs' memory can still
+hold a run, which `waiting_for` reports live - and it never refuses. A batch
+of runs whose `concurrent` is 1 takes the sum of their estimates.
 
 ## Files and models
 

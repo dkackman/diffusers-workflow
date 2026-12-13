@@ -179,7 +179,9 @@ def concurrent_warning(block, total_mb, cards):
     if concurrent is None or concurrent >= cards:
         return None
     needed = with_margin(block["projected_mb"]) / 1024
-    figures = f"needs ~{needed:.0f} GB of {total_mb / 1024:.0f} GB host RAM with its margin"
+    figures = (
+        f"needs ~{needed:.0f} GB of {total_mb / 1024:.0f} GB host RAM with its margin"
+    )
     if concurrent == 1:
         return (
             f"runs one at a time on this host: {figures}, so a second card won't "
