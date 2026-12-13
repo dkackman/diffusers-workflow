@@ -22,14 +22,12 @@ Callers use the functions at the end of this module directly
 `undeclared_variable_errors`, `sub_workflow_errors`); only
 `Workflow.validation_errors` and `Workflow.validate` remain as methods. The step-value checkers the error
 registry runs (`fps_errors`, `cache_errors`, `null_media_errors`, `select_errors`) are in
-dw/step_value_checks.py.
+dw/step_value_checks.py, and the finding type and `run_checks` in
+dw/validation_findings.py.
 """
 
 import copy
-import logging
 import os
-from dataclasses import dataclass, field
-from typing import Callable
 
 from . import references
 from .acceleration_warnings import acceleration_warnings
@@ -64,7 +62,6 @@ from .guides import (
     windows_errors,
 )
 from .hold_audio import hold_audio_errors, mask_errors, refine_strength_errors
-from .introspection import task_signature_errors
 from .kernel_availability import kernel_availability_errors
 from .library import SubWorkflowNotFound
 from .locations import location_errors
@@ -127,28 +124,19 @@ from .video_size_errors import stills_memory_errors, video_size_errors
 from .window_count_errors import window_count_errors
 from .vram_estimate import vram_estimate_errors
 from .vram_inheritance import inherited_vram_warnings
-
-logger = logging.getLogger("dw")
-
-ERROR = "error"
-WARNING = "warning"
-INTERNAL = "internal"
-
-# "path: message" - how a warning source spells a finding today
-_WARNING_SEPARATOR = ": "
-
-
-@dataclass(frozen=True)
-class Finding:
-    """One thing a check found. `kind` is the check's registry name, or
-    `internal` when the check itself failed; `extra` carries any key a
-    legacy error dict held beyond path and message (`variable`, #364)."""
-
-    severity: str
-    kind: str
-    path: str | None
-    message: str
-    extra: dict = field(default_factory=dict)
+from .validation_findings import (  # noqa: F401 - re-exported
+    ERROR,
+    WARNING,
+    INTERNAL,
+    Finding,
+    Check,
+    run_checks,
+    to_errors,
+    to_warnings,
+)
+from .step_value_checks import (  # noqa: F401 - re-exported
+    _task_errors,
+)
 
 
 class ValidationContext:
@@ -242,127 +230,6 @@ class ValidationContext:
         if key not in self._probes:
             self._probes[key] = probe_metadata(path)
         return self._probes[key]
-
-
-@dataclass(frozen=True)
-class Check:
-    """A registry entry: `run(context)` returns legacy error dicts or
-    warning strings."""
-
-    name: str
-    run: Callable[[ValidationContext], list]
-
-
-def _finding(item, kind, severity):
-    if isinstance(item, dict):
-        extra = {k: v for k, v in item.items() if k not in ("path", "message")}
-        return Finding(severity, kind, item.get("path"), item.get("message"), extra)
-    text = str(item)
-    path, separator, message = text.partition(_WARNING_SEPARATOR)
-    if not separator:
-        return Finding(severity, kind, None, text)
-    return Finding(severity, kind, path, message)
-
-
-def _internal(check, error, severity):
-    """The finding a check that raised becomes. It names the exception's
-    type only - its text may carry internals (a path, a value) and the log
-    has it with the traceback."""
-    failure = (
-        f"check '{check.name}' failed ({type(error).__name__}) - "
-        f"the server log has the detail"
-    )
-    if severity == ERROR:
-        message = failure
-    else:
-        message = f"{INTERNAL}: {severity} {failure}"
-    return Finding(severity, INTERNAL, None, message)
-
-
-@one_import_at_a_time
-def run_checks(context, checks, severity, *, loud=True):
-    """Every check's findings, in registry order. A check that raises is
-    logged with its traceback and becomes one `internal` finding of the
-    pass's own severity; the checks after it still run.
-
-    `loud=False` logs that traceback at DEBUG rather than ERROR - for a
-    request already refused, where a check tripping over the arguments it
-    was refused for is expected. The internal finding is the same."""
-    findings = []
-    for check in checks:
-        try:
-            items = check.run(context)
-        except Exception as e:
-            logger.log(
-                logging.ERROR if loud else logging.DEBUG,
-                "validation %s check '%s' failed",
-                severity,
-                check.name,
-                exc_info=True,
-            )
-            findings.append(_internal(check, e, severity))
-            continue
-        findings.extend(_finding(item, check.name, severity) for item in items or [])
-    return findings
-
-
-def to_errors(findings):
-    """Today's error shape: `{path, message}` plus whatever extra keys the
-    finding carried, in that order."""
-    return [
-        {"path": f.path, "message": f.message, **f.extra}
-        for f in findings
-        if f.severity == ERROR
-    ]
-
-
-def to_warnings(findings):
-    """Today's warning shape: `"path: message"`, or the bare message when
-    the finding has no path."""
-    return [
-        f.message if f.path is None else f"{f.path}{_WARNING_SEPARATOR}{f.message}"
-        for f in findings
-        if f.severity == WARNING
-    ]
-
-
-# --- The error registry ------------------------------------------------------
-#
-# Every check validation_errors runs once its gates (schema, 'constraint:'
-# references, the expansion) have passed, in the order the response lists
-# what they find - the editor shows the first error first, so a reorder is a
-# surface change. Each entry is today's call, reading what it needs from the
-# context.
-
-
-def _task_errors(context):
-    """A required task argument left unset validated as `valid: true` and
-    then failed the job on Python's own signature error (dw/introspection.py,
-    #141). When the step supplies it by `variable:name` and only the
-    variable's value is null, the error carries a `variable` key (#364).
-
-    With no arguments - save_workflow, or validate_workflow checking the
-    document rather than a specific run - that case is dropped here, since
-    the variable just hasn't been given a value yet; it is reported as a
-    warning instead (null_variable_argument_warnings), since a run left
-    as-is would still fail. Anything else task_signature_errors reports - a
-    genuinely missing or unknown argument - stays a hard error regardless.
-    """
-    errors = task_signature_errors(
-        context.expanded, context.source_indices, context.definition
-    )
-    if context.arguments is None:
-        errors = [e for e in errors if "variable" not in e]
-    elif context.argument_errors:
-        # A bad argument leaves every argument unfolded, so a variable the
-        # caller did supply still reads as null here (#972). The argument
-        # error is the one to say; drop the finding for a supplied name
-        errors = [
-            e
-            for e in errors
-            if "variable" not in e or e["variable"] not in context.supplied
-        ]
-    return errors
 
 
 ERROR_CHECKS = [
