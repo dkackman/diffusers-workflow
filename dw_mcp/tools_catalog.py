@@ -281,6 +281,7 @@ class CatalogTools:
         media: bool = False,
         role: list[Literal["final", "intermediate"]] | None = None,
         request: str | None = None,
+        offset: int = 0,
     ) -> dict:
         """List generated output files, newest first. A name is
         <workflow>/<run id>/<file>, where <file> may sit in a
@@ -301,13 +302,12 @@ class CatalogTools:
         only bookkeeping (manifest.json, workflow.json, job.json) as
         `runs`, each `{name, mtime}` - output deleted, or a run that failed
         before writing anything; `name` is what `delete_output` accepts.
-        `subfolder` is ignored. Whether an entry is junk is yours to decide.
+        `subfolder` is ignored. `offset` pages.
 
         `workspace` scopes one call; `request` ("<id>" or "<id>/<item>")
         keeps a ledger request's files.
 
-        `media=True` adds `duration_seconds` to audio/video entries, to
-        tell takes apart."""
+        `media=True` adds `duration_seconds` to audio/video entries."""
         return catalog.list_gallery(
             self.client,
             limit=limit,
@@ -319,6 +319,7 @@ class CatalogTools:
             media=media,
             role=role,
             request=request,
+            offset=offset,
         )
 
     def get_gallery_metadata(
