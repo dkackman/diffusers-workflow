@@ -4,10 +4,8 @@
 your laptop use it over the network. Nothing is installed on the laptop.
 
 `dw setup` ([INSTALL.md](INSTALL.md)) connects Claude on the machine it runs on
-only, for now; the laptop side below is by hand. On a laptop that has the `dw`
-plugin, the plugin's own `dw` server fails to start (it launches a local
-`dw-mcp` that is not there); the HTTP registration below is the one that works
-([INSTALL.md](INSTALL.md#the-plugin-without-dw-setup)).
+only, for now; the laptop side below is by hand. The laptop's plugin is
+`dw-remote`, not `dw` ([below](#the-skills-dw-remote)).
 
 ## On the GPU box
 
@@ -81,6 +79,24 @@ and a reload after an upgrade picks up the new version.
 
 Start a new Claude Code session; `/mcp` should list `dw` as connected. Add
 `--scope user` to have it in every project.
+
+### The skills: `dw-remote`
+
+The composition skills come from a plugin. On the laptop install `dw-remote`,
+not `dw`: it carries the same skills and no MCP server, so the HTTP `dw` above
+is the only one. The `dw` plugin starts its own stdio server, which launches a
+local `dw-mcp` the laptop does not have; that server fails in every session,
+and Claude Code tells the agent so before any skill loads.
+
+```
+/plugin marketplace add dkackman/diffusers-workflow
+/plugin install dw-remote@diffusers-workflow
+```
+
+If `dw` is already installed there, uninstall it
+(`/plugin uninstall dw@diffusers-workflow`): with both, its failed server is
+back. Pick one of the two (`plugins/dw-remote/README.md` in the repository,
+which also covers the Windows symlink limit).
 
 `/mcp` and `/mcp/` are both answered, and both take the token only as an
 `Authorization: Bearer` header; the `?token=` allowance a few browser GET
