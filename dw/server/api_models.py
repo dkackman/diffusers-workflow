@@ -435,6 +435,16 @@ class JobProgress(ApiModel):
     denoise_total_steps: int | None
 
 
+class RecordedAcknowledgedCost(AcknowledgedCost):
+    """A bound acknowledgement as a job records it (`acknowledged_record`)."""
+
+    unpriced_reason: str = sometimes(
+        "Why the plan had no figure (minutes null), from the server's own "
+        "queue-time plan, never the caller's body (#1913). Absent on a priced "
+        "plan and on a job recorded before it."
+    )
+
+
 class JobDetail(JobSummary):
     arguments: dict[str, Any]
     warnings: list[str]
@@ -446,7 +456,7 @@ class JobDetail(JobSummary):
     traceback: str | None
     event_count: int
     run_dir: str | None
-    acknowledged_cost: AcknowledgedCost | None = Field(
+    acknowledged_cost: RecordedAcknowledgedCost | None = Field(
         description="The plan the caller bound its acknowledgement to, when it did."
     )
     progress: JobProgress | None = Field(

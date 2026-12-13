@@ -841,8 +841,10 @@ by the source, and `validate_workflow` names the entries to add or drop.
    - `unknown` - no figure. A workflow you wrote carries no `cost`, but
      `list_workflows(include_models=true)` finds the `models/` entry that loads
      the same checkpoint, and its per-image figure times the number of images
-     is the number to quote. Say "a few minutes" only when no entry with that
-     pipeline has been measured.
+     is the number to quote. A workflow with no pipeline (task steps only)
+     has no such entry: quote its `unpriced_reason` - which commands have no
+     declared rate - and say the run is unmeasured. Say "a few minutes" only
+     when no entry with that pipeline has been measured.
 
    `gb` on a `downloads_required` entry is null when the hub could not be
    asked, and `steps`/`list_entries` say how many members the list produced.

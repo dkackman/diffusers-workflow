@@ -46,6 +46,7 @@ from ..admission import (
     AcknowledgedCost,
     JobRequest,
     ValidatorFailure,
+    acknowledged_record,
     acknowledgement_form,
     admitted_note,
     admit_for,
@@ -217,7 +218,9 @@ def submit_job(
             catalog_name=catalog_name_for(resolved, source),
             acknowledged=form,
             acknowledged_cost=(
-                request.acknowledged_cost.model_dump() if form == ACK_BOUND else None
+                acknowledged_record(request.acknowledged_cost, admission.plan)
+                if form == ACK_BOUND
+                else None
             ),
             # The job carries every warning validate would have answered
             warnings=admission.warnings,
@@ -551,7 +554,9 @@ def rerun_job(request: Request, job_id: str, body: RerunRequest = RerunRequest()
             job_id,
             acknowledged=form,
             acknowledged_cost=(
-                body.acknowledged_cost.model_dump() if form == ACK_BOUND else None
+                acknowledged_record(body.acknowledged_cost, admission.plan)
+                if form == ACK_BOUND
+                else None
             ),
             warnings=admission.warnings,
             # The arguments admitted - the fresh seed already drawn
