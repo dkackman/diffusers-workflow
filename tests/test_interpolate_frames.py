@@ -534,3 +534,121 @@ class TestFlowContextCache:
 
         assert len(built) == 1
         assert seen == [round(step, 3) for step in steps]
+
+
+def _textured(seed, gain=1.0, offset=0, shift=0, size=(96, 64)):
+    """A blocky random picture: one `seed` is one shot, `shift` its motion."""
+    w, h = size
+    blocks = np.random.default_rng(seed).integers(40, 200, (8, 12, 3))
+    soft = Image.fromarray(blocks.astype(np.uint8)).resize((w, h), Image.BICUBIC)
+    rgb = np.array(soft, np.float64)
+    rgb = np.roll(rgb, shift, axis=1) * gain + offset
+    return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
+
+
+def _blend(a, b, timestep=0.5):
+    mid = (np.array(a, np.float32) + np.array(b, np.float32)) / 2
+    return Image.fromarray(mid.astype(np.uint8))
+
+
+def _two_shots():
+    return [_textured(1, shift=i) for i in range(6)] + [
+        _textured(2, shift=i) for i in range(6)
+    ]
+
+
+def _multiply(video, multiplier=2):
+    from dw.tasks.interpolate_frames import interpolate_frames
+
+    model = MagicMock(side_effect=_blend)
+    with patch("dw.tasks.interpolate_frames._load_rife_model", return_value=model):
+        result = interpolate_frames(video, multiplier=multiplier)
+    return result, model
+
+
+def _same(a, b):
+    return np.array_equal(np.array(a), np.array(b))
+
+
+class TestMultiplierHardCuts:
+    """#1941: a multiplier makes no frame across a hard cut."""
+
+    @pytest.mark.parametrize("multiplier", [2, 4, 8])
+    def test_a_two_shot_clip_repeats_the_nearer_real_frame(self, multiplier):
+        frames = _two_shots()
+        result, _ = _multiply(frames, multiplier)
+
+        assert len(result.frames) == (len(frames) - 1) * multiplier + 1
+        gap = result.frames[5 * multiplier + 1 : 6 * multiplier]
+        outgoing = multiplier // 2
+        assert all(_same(f, frames[5]) for f in gap[:outgoing])
+        assert all(_same(f, frames[6]) for f in gap[outgoing:])
+        assert _same(result.frames[6 * multiplier], frames[6])
+
+    def test_the_frames_either_side_of_the_cut_are_still_interpolated(self):
+        frames = _two_shots()
+        result, model = _multiply(frames)
+
+        assert model.call_count == len(frames) - 2
+        assert _same(result.frames[9], _blend(frames[4], frames[5]))
+        assert _same(result.frames[13], _blend(frames[6], frames[7]))
+
+    def test_recorded_shots_are_used_without_the_picture_showing_a_cut(self):
+        from dw.media_types import AudioVideo
+        from dw.shots import shot_record
+
+        # One picture throughout: only the record says frame 6 is a cut
+        frames = [_textured(1, shift=i) for i in range(12)]
+        for mark in ({"hard_cut": True}, {"audio_bleed_ms": 40.0}):
+            shots = [shot_record("a", 0, 6), shot_record("b", 6, 6, **mark)]
+            result, model = _multiply(AudioVideo(frames, None, None, shots=shots))
+            assert _same(result.frames[11], frames[5]), mark
+            assert model.call_count == 10
+
+    def test_an_unmarked_shot_boundary_is_interpolated(self):
+        from dw.media_types import AudioVideo
+        from dw.shots import shot_record
+
+        frames = [_textured(1, shift=i) for i in range(12)]
+        shots = [shot_record("a", 0, 6), shot_record("b", 6, 6)]
+        _, model = _multiply(AudioVideo(frames, None, None, shots=shots))
+
+        assert model.call_count == 11
+
+    def test_a_cut_inside_a_recorded_shot_is_still_found(self):
+        from dw.media_types import AudioVideo
+        from dw.shots import shot_record
+
+        frames = _two_shots()
+        video = AudioVideo(frames, None, None, shots=[shot_record("a", 0, 12)])
+        _, model = _multiply(video)
+
+        assert model.call_count == 10
+
+    @pytest.mark.parametrize(
+        "changed",
+        [
+            {6: {"gain": 0.0, "offset": 255}},  # one white flash frame
+            {6: {"gain": 1.6, "offset": 60}, 7: {"gain": 1.6, "offset": 60}},
+            {i: {"gain": 0.0, "offset": 250} for i in (3, 5, 7, 9)},  # strobe
+            {i: {"gain": 1.8, "offset": 30} for i in range(6, 12)},  # lights on
+        ],
+    )
+    def test_a_flash_or_strobe_is_not_a_cut(self, changed):
+        frames = [_textured(1, shift=i, **changed.get(i, {})) for i in range(12)]
+        _, model = _multiply(frames)
+
+        assert model.call_count == 11
+
+    def test_a_cut_between_two_flat_colours_is_a_cut(self):
+        frames = [Image.new("RGB", (96, 64), (200, 0, 0))] * 6
+        frames += [Image.new("RGB", (96, 64), (0, 0, 200))] * 6
+        result, _ = _multiply(frames)
+
+        assert _same(result.frames[11], frames[5])
+
+    def test_pictures_on_twos_are_not_cuts(self):
+        frames = [_textured(1, shift=6 * (i // 2)) for i in range(16)]
+        _, model = _multiply(frames)
+
+        assert model.call_count == 15

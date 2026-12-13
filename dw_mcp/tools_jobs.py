@@ -1,11 +1,41 @@
 """Tool class for running, watching and diagnosing jobs."""
 
+import logging
 from typing import Literal
 
+import anyio.from_thread
 from mcp.server.mcpserver import Context
 
 from dw_mcp import diagnose, exports
-from dw_mcp.heartbeat import reporter_for
+
+logger = logging.getLogger(__name__)
+
+
+def reporter_for(ctx, tool):
+    """The SDK adapter for the wait's progress heartbeat
+    (`dw_mcp/heartbeat.py`): a plain `report(progress, total, message)` built
+    from a tool's MCP `Context`, or None when there is no request to report on
+    (a handler called directly, or `call_tool` with no session).
+
+    Whether anything is sent is the SDK's call: `ctx.report_progress` is a
+    no-op when the caller asked for no progress (no `progressToken` on
+    JSON-RPC, no callback in process). The SDK runs a sync tool through
+    `anyio.to_thread`, so the report crosses back to the event loop with
+    `anyio.from_thread.run`. The request's `_meta` is logged at DEBUG, which
+    is how a client's token is read off a live server (docs/MCP.md, "Client
+    time limits")."""
+    if ctx is None:
+        return None
+    try:
+        request = ctx.request_context
+    except (AttributeError, ValueError):
+        return None
+    logger.debug("%s request _meta: %r", tool, getattr(request, "meta", None))
+
+    def report(progress, total, message):
+        anyio.from_thread.run(ctx.report_progress, progress, total, message)
+
+    return report
 
 
 class JobTools:
@@ -72,9 +102,7 @@ class JobTools:
             wait_seconds=wait_seconds,
             note=note,
             request=request,
-            # ctx is the SDK's, injected and kept out of the schema: the
-            # wait's progress heartbeat (dw_mcp/heartbeat.py)
-            report=reporter_for(ctx, "run_workflow") if wait_seconds else None,
+            report=reporter_for(ctx, "run_workflow"),
         )
 
     # The cap is a number a caller paces against, so the description

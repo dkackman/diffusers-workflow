@@ -60,7 +60,7 @@ def _hsv_histogram(rgb):
     return cv2.normalize(histogram, histogram).flatten()
 
 
-def _thumbnail(rgb):
+def thumbnail(rgb):
     import cv2
 
     return cv2.resize(rgb, THUMBNAIL_SIZE, interpolation=cv2.INTER_AREA).astype(
@@ -81,7 +81,7 @@ def content_cuts(frames_rgb):
     correlations, changes = [None], [0.0]
     previous = None
     for rgb in frames_rgb:
-        current = (_hsv_histogram(rgb), _thumbnail(rgb))
+        current = (_hsv_histogram(rgb), thumbnail(rgb))
         if previous is not None:
             correlations.append(
                 float(cv2.compareHist(previous[0], current[0], cv2.HISTCMP_CORREL))
