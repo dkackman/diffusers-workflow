@@ -1,6 +1,6 @@
 {
     "id": "Kandinsky6UpscaleClip",
-    "description": "Faithful 2x super-resolution of a clip from the asset library, its own soundtrack and frame rate kept. A first step fits the source into 'width'x'height' and 'num_frames' (letterbox by default; 'fit' takes stretch or crop); Kandinsky6SRPipeline then re-denoises it in overlapping 512x512 tiles, two PiFlow steps each on the distilled VSR checkpoint, so it sharpens what is there rather than re-imagining the scene (no prompt); a last step restores the result to exactly twice the source's size and length at the source's own fps, and pair_audio puts the source's soundtrack back on - so a source with no audio fails at that last step. 'num_frames' is the most frames it renders: a shorter clip is held on its last frame and trimmed back after, and a clip over 121 frames is cut to its first 121 (about five seconds at 24 fps). The defaults, 864x480, are the size class true 2x fits on 24GB: the pipeline keeps a full-canvas fp32 accumulator on the card, measured at a 19.3GiB peak for a 1728x960 output on an RTX 3090. A larger source is fit down to that and brought back to 2x its size by a bilinear resize, so it gains 2x in pixels, not in detail. The SR attention is flex with a sparse block mask, which only fits in memory compiled, so the transformer's repeated blocks are compiled - CUDA only, and the first run pays the compile.",
+    "description": "Faithful 2x super-resolution of a clip from the asset library, its own soundtrack and frame rate kept. A first step fits the source into 'width'x'height' and 'num_frames' (letterbox by default; 'fit' takes stretch or crop); Kandinsky6SRPipeline then re-denoises it in overlapping 512x512 tiles, two PiFlow steps each on the distilled VSR 2.0 checkpoint, so it sharpens what is there rather than re-imagining the scene (no prompt); a last step restores the result to exactly twice the source's size and length at the source's own fps, and pair_audio puts the source's soundtrack back on - so a source with no audio fails at that last step. 'num_frames' is the most frames it renders: a shorter clip is held on its last frame and trimmed back after, and a clip over 121 frames is cut to its first 121 (about five seconds at 24 fps). The defaults, 864x480, are the size class true 2x fits on 24GB: the pipeline keeps a full-canvas fp32 accumulator on the card, measured at a 19.3GiB peak for a 1728x960 output on an RTX 3090. A larger source is fit down to that and brought back to 2x its size by a bilinear resize, so it gains 2x in pixels, not in detail. The SR attention is flex with a sparse block mask, which only fits in memory compiled, so the transformer's repeated blocks are compiled - CUDA only, and the first run pays the compile.",
     "summary": "Faithful 2x SR of your own clip (Kandinsky VSR), fps and soundtrack kept, up to 121 frames. CUDA only.",
     "cost": [
         {"device": "cuda", "name": "RTX 3090", "vram_gb": 24, "minutes": 6.5}
@@ -34,7 +34,7 @@
             "remainder": 1,
             "min_frames": 5,
             "max_frames": 121,
-            "reason": "Kandinsky 6.0's video VAE encodes 4 * n + 1 frames and the super-resolution pipeline refuses any other count; the VSR checkpoint is trained on 121-frame clips, so a longer source is cut to its first 'num_frames' frames rather than rendered past it"
+            "reason": "Kandinsky 6.0's video VAE encodes 4 * n + 1 frames and the super-resolution pipeline refuses any other count; 121 is the longest window measured on 24GB, so a longer source is cut to its first 'num_frames' frames rather than rendered past it"
         }
     },
     "seed": "variable:seed",
@@ -72,8 +72,8 @@
                     }
                 },
                 "from_pretrained_arguments": {
-                    "model_name": "kandinskylab/Kandinsky-6.0-VSR-distilled2steps-5s-Diffusers",
-                    "revision": "627b5841176ffd408540d2892c3eea4acf2bf2d6",
+                    "model_name": "kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers",
+                    "revision": "8e0e442f31ddb946d5249da15f4d4ab1eff3bbb4",
                     "torch_dtype": "torch.bfloat16"
                 },
                 "transformer": {
@@ -81,9 +81,9 @@
                         "component_type": "Kandinsky6SRTransformer3DModel"
                     },
                     "from_pretrained_arguments": {
-                        "model_name": "kandinskylab/Kandinsky-6.0-VSR-distilled2steps-5s-Diffusers",
+                        "model_name": "kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers",
                         "subfolder": "transformer",
-                        "revision": "627b5841176ffd408540d2892c3eea4acf2bf2d6",
+                        "revision": "8e0e442f31ddb946d5249da15f4d4ab1eff3bbb4",
                         "torch_dtype": "torch.bfloat16",
                         "tile_sizes": [[512, 512]]
                     }

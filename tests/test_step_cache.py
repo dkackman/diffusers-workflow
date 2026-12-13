@@ -726,9 +726,9 @@ TEMPLATE_PIPELINE_KEYS = {
     "kandinsky6/text-to-video.json": {
         "text_to_video": "3095873d2e63833c2e8c8048379035840694ca108309e544ff17a0722b4ee51a"
     },
-    # The same SR load as generate-and-upscale's, so a warm worker keeps it (#1936)
+    # Its own SR load since the repin to VSR 2.0 (#1937); generate-and-upscale stays on 1.0
     "kandinsky6/upscale-clip.json": {
-        "upscale": "838beb7eefde695da365c37927645fc388ab8feeaf8e1bc1695440cbd2b54fdd"
+        "upscale": "6e5f5cffdba9d92eaa7a5b09e2488545d94a612c7a972ffc70bd4ace102286c9"
     },
     "lora-styles.json": {
         "couple": "4ccc3e1cf80d2117f2be5a9b29c345a8d105cc901ef7f0e87330bd918d12c03b",
