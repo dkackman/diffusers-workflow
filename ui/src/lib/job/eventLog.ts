@@ -1,4 +1,5 @@
 import { api } from '../api'
+import { holdKind } from '../progress'
 import type { JobEvent } from '../types'
 
 /** Events asked for per request, and the most one fetch gathers. A live
@@ -70,7 +71,15 @@ const SENTENCES: Record<string, Sentence> = {
   },
   workflow_start: { text: () => 'Started the workflow', used: [] },
   job_status: { text: (e) => `Status: ${word(e.status)}`, used: ['status'] },
-  queue_wait: { text: () => 'Waiting for a card', used: [] },
+  // a host-RAM hold has a card free: the server's own prefix tells it apart
+  // (#1909), as the queue row's does
+  queue_wait: {
+    text: (e) =>
+      holdKind(typeof e.message === 'string' ? e.message : null) === 'host_ram'
+        ? 'Waiting for host RAM'
+        : 'Waiting for a card',
+    used: [],
+  },
   warning: { text: said('warning'), used: ['message'] },
   log: { text: said('log'), used: ['message'] },
 }
