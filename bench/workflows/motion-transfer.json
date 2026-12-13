@@ -18,7 +18,7 @@
             "device": "cuda",
             "name": "RTX 3090",
             "vram_gb": 24,
-            "minutes": 6.43,
+            "minutes": 19.5,
             "video_reference_exponent": 2.0
         }
     ],
