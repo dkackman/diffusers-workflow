@@ -67,6 +67,33 @@ def _inductor_cache_dir_default(environ):
 if "TORCHINDUCTOR_CACHE_DIR" not in os.environ:
     os.environ["TORCHINDUCTOR_CACHE_DIR"] = _inductor_cache_dir_default(os.environ)
 
+# The one Triton matmul config dw pins SDNQ to (#1910). Left alone, sdnq
+# autotunes sdnq_scaled_mm_kernel inside a denoise step whenever the sequence
+# length lands in a bucket it has not seen: 15 configs compiled and timed for
+# each linear shape, 4-7 minutes of MiniMax-H3's first step on a 3090. With
+# one config Triton has nothing to benchmark
+_SDNQ_MATMUL_PIN = {
+    "SDNQ_TRITON_MM_BLOCK_SIZE_M_LIST": "64",
+    "SDNQ_TRITON_MM_BLOCK_SIZE_N_LIST": "128",
+    "SDNQ_TRITON_MM_BLOCK_SIZE_K_LIST": "64",
+    "SDNQ_TRITON_MM_GROUP_SIZE_M_LIST": "8",
+    "SDNQ_TRITON_MM_NUM_STAGES_LIST": "4",
+}
+
+
+def _pin_sdnq_matmul(environ, cuda_version):
+    """Pin SDNQ's Triton matmul autotune to one config on a CUDA torch build.
+
+    Each variable is set only if unset, so an operator's own value wins (naming
+    several values turns the autotune back on). sdnq reads them once, when it is
+    imported, so this has to run first. `cuda_version` is torch.version.cuda:
+    the build is asked, not the card, so that importing dw never touches CUDA."""
+    if cuda_version is None:
+        return
+    for name, value in _SDNQ_MATMUL_PIN.items():
+        environ.setdefault(name, value)
+
+
 # Suppress all common library warnings before any imports
 warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=UserWarning)
@@ -101,6 +128,8 @@ try:
     from packaging import version
 
     _TORCH_AVAILABLE = True
+    # Before anything imports sdnq, which nothing above this line does
+    _pin_sdnq_matmul(os.environ, torch.version.cuda)
 except ImportError as e:
     _TORCH_AVAILABLE = False
     _TORCH_IMPORT_ERROR = e
