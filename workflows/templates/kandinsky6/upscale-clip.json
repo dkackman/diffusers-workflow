@@ -1,0 +1,134 @@
+{
+    "id": "Kandinsky6UpscaleClip",
+    "description": "Faithful 2x super-resolution of a clip from the asset library, its own soundtrack and frame rate kept. A first step fits the source into 'width'x'height' and 'num_frames' (letterbox by default; 'fit' takes stretch or crop); Kandinsky6SRPipeline then re-denoises it in overlapping 512x512 tiles, two PiFlow steps each on the distilled VSR checkpoint, so it sharpens what is there rather than re-imagining the scene (no prompt); a last step restores the result to exactly twice the source's size and length at the source's own fps, and pair_audio puts the source's soundtrack back on - so a source with no audio fails at that last step. 'num_frames' is the most frames it renders: a shorter clip is held on its last frame and trimmed back after, and a clip over 121 frames is cut to its first 121 (about five seconds at 24 fps). The defaults, 864x480, are the size class true 2x fits on 24GB: the pipeline keeps a full-canvas fp32 accumulator on the card, measured at a 19.3GiB peak for a 1728x960 output on an RTX 3090. A larger source is fit down to that and brought back to 2x its size by a bilinear resize, so it gains 2x in pixels, not in detail. The SR attention is flex with a sparse block mask, which only fits in memory compiled, so the transformer's repeated blocks are compiled - CUDA only, and the first run pays the compile.",
+    "summary": "Faithful 2x SR of your own clip (Kandinsky VSR), fps and soundtrack kept, up to 121 frames. CUDA only.",
+    "cost": [
+        {"device": "cuda", "name": "RTX 3090", "vram_gb": 24, "minutes": 6.5}
+    ],
+    "cost_drivers": ["num_frames", "width", "height"],
+    "variables": {
+        "source_video": "asset:clip.mp4",
+        "width": 864,
+        "height": 480,
+        "num_frames": 121,
+        "fit": "letterbox",
+        "seed": 42
+    },
+    "variable_constraints": {
+        "width": {
+            "modulus": 16,
+            "remainder": 0,
+            "min_frames": 256,
+            "max_frames": 864,
+            "reason": "the size the super-resolution pipeline renders before its 2x: Kandinsky 6.0's VAE and transformer patch need a multiple of 16, the pipeline refuses a side shorter than its 256-pixel input tile (a 512x512 tile at 2x), and 864 is the largest side measured to fit 24GB (864x480 peaks at 19.3GiB; the full-canvas fp32 accumulator grows with the area)"
+        },
+        "height": {
+            "modulus": 16,
+            "remainder": 0,
+            "min_frames": 256,
+            "max_frames": 864,
+            "reason": "the size the super-resolution pipeline renders before its 2x: Kandinsky 6.0's VAE and transformer patch need a multiple of 16, the pipeline refuses a side shorter than its 256-pixel input tile (a 512x512 tile at 2x), and 864 is the largest side measured to fit 24GB (864x480 peaks at 19.3GiB; the full-canvas fp32 accumulator grows with the area)"
+        },
+        "num_frames": {
+            "modulus": 4,
+            "remainder": 1,
+            "min_frames": 5,
+            "max_frames": 121,
+            "reason": "Kandinsky 6.0's video VAE encodes 4 * n + 1 frames and the super-resolution pipeline refuses any other count; the VSR checkpoint is trained on 121-frame clips, so a longer source is cut to its first 'num_frames' frames rather than rendered past it"
+        }
+    },
+    "seed": "variable:seed",
+    "steps": [
+        {
+            "name": "fit",
+            "task": {
+                "command": "fit_to_model",
+                "arguments": {
+                    "video": "variable:source_video",
+                    "width": "variable:width",
+                    "height": "variable:height",
+                    "num_frames": "variable:num_frames",
+                    "mode": "variable:fit"
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "save": false
+            }
+        },
+        {
+            "name": "upscale",
+            "pipeline": {
+                "configuration": {
+                    "component_type": "Kandinsky6SRPipeline",
+                    "offload": "model",
+                    "components": {
+                        "transformer": {
+                            "compile": {
+                                "repeated_blocks": true,
+                                "fullgraph": true
+                            }
+                        }
+                    }
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "kandinskylab/Kandinsky-6.0-VSR-distilled2steps-5s-Diffusers",
+                    "revision": "627b5841176ffd408540d2892c3eea4acf2bf2d6",
+                    "torch_dtype": "torch.bfloat16"
+                },
+                "transformer": {
+                    "configuration": {
+                        "component_type": "Kandinsky6SRTransformer3DModel"
+                    },
+                    "from_pretrained_arguments": {
+                        "model_name": "kandinskylab/Kandinsky-6.0-VSR-distilled2steps-5s-Diffusers",
+                        "subfolder": "transformer",
+                        "revision": "627b5841176ffd408540d2892c3eea4acf2bf2d6",
+                        "torch_dtype": "torch.bfloat16",
+                        "tile_sizes": [[512, 512]]
+                    }
+                },
+                "arguments": {
+                    "video": "previous_result:fit.video",
+                    "resolution_scale": 2,
+                    "num_inference_steps": 2,
+                    "output_type": "{np}"
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "save": false
+            }
+        },
+        {
+            "name": "restore",
+            "task": {
+                "command": "restore_to_source",
+                "arguments": {
+                    "video": "previous_result:upscale",
+                    "fit": "previous_result:fit.fit",
+                    "fps": "source"
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "with_source_audio",
+            "task": {
+                "command": "pair_audio",
+                "arguments": {
+                    "video": "previous_result:restore",
+                    "audio": "variable:source_video",
+                    "fit": "video"
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "subfolder": "final"
+            }
+        }
+    ]
+}

@@ -80,12 +80,14 @@
                                 "properties": {
                                     "width": {"type": "number", "exclusiveMinimum": 0},
                                     "height": {"type": "number", "exclusiveMinimum": 0}
-                                }
+                                },
+                                "additionalProperties": false
                             },
                             "frames_field": {"type": "string", "minLength": 1, "description": "The variable or list-entry field holding the frame count; default num_frames."},
                             "references_field": {"type": "string", "minLength": 1, "description": "The variable, list-entry field or pipeline argument holding the reference list; default references."},
                             "fit": {"type": "string", "description": "Where the coefficients came from."}
-                        }
+                        },
+                        "additionalProperties": false
                     },
                     "first_at_shape": {
                         "type": "object",

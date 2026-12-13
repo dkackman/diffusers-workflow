@@ -53,6 +53,9 @@ GitHub generates notes from commits at tag time. The sections below are the hand
 
 ### Next
 
+- The MCP Registry listing publishes. 0.24.0's first publish was refused because
+  `server.json`'s description ran one character past the registry's 100. A test now
+  checks the rendered `server.json` against the registry's own schema (#1955).
 - `validate` warns when a chain anchored on `segment_1` is given
   `anchor_strength: null` and `anchor_mode: null` without `anchor: none`: that pair runs
   the full match, not no anchor (#1901).

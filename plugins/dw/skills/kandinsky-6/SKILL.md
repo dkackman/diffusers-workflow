@@ -39,6 +39,15 @@ This skill is written for dw `0.25.0-alpha.1`; `get_server_info`'s `plugin` says
   than resizing. CUDA only (its attention must be compiled), and about 9
   minutes on a 24 GB card. Its tiles are held to 512x512 and the scale to 2,
   because the default tiles need about 26 GB. Do not raise either on 24 GB.
+- **The user's own clip, sharper**: `templates/kandinsky6/upscale-clip`
+  takes `source_video` (an `asset:` or `output:` reference) and returns it
+  at exactly 2x, with the source's frame rate and soundtrack kept; a silent
+  source fails at the last step. It is a faithful upscale with no prompt;
+  `templates/ltx2/upscale-clip` is the generative re-render. Up to 121
+  frames: a longer clip is cut to its first 121, so say so before running
+  one. `width`/`height` (default 864x480, at most 864 a side) are the size
+  it renders before the 2x: a larger source is fit down and resized back,
+  2x in pixels but not in detail. CUDA only, about 6.5 minutes.
 - **Longer than five seconds, or a different checkpoint**: not in the
   catalog. The 29B Pro transformer is 60 GB in bf16. For a longer piece, cut
   several five-second clips together (`list_tasks`, the concat and dissolve

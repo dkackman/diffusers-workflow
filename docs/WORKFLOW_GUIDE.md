@@ -1275,15 +1275,17 @@ the others are non-negative numbers, `measured_at` positive); `frames_field` and
 `references_field` name the variable, or the list entry's field, holding the
 frame count and the references list. `references` is the number of entries in
 that list, every one counted: the engine knows no reference class. A list
-driver (`shots`) is priced entry by entry and summed, `setup_s` charged per
-entry, since each is its own pipeline call. `fit` records the source of the
+driver (`shots`: a list of objects named in `cost_drivers` or iterated by a
+pipeline step's `for_each`) is priced entry by entry and summed, `setup_s`
+charged per entry, since each is its own pipeline call; an entry without the
+field takes the run's value. `fit` records the source of the
 coefficients. A workflow declaring `per_step` is never quoted from this box's
 observed history, and the basis is `derived`; `first_at_shape` is still added
 on top, and a composed child named in `includes` is priced on top of the
 per-step figure, which covers only the workflow's own passes. A video
 reference multiplies the passes, never `setup_s`, by the entry's
-`video_reference_exponent` rule (#1429). A malformed block
-is refused by validation, naming the key. `dialogue-short` and
+`video_reference_exponent` rule (#1429). A malformed block,
+or one carrying a key not listed here, is refused by validation, naming the key. `dialogue-short` and
 `reference-to-video` declare it, fitted on image references: a voice reference
 costs about 4 s per step, not the 40 it is counted at, so a voice-carrying shot
 is over-priced.
