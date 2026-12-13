@@ -123,8 +123,9 @@ shot's line still fits 5.17 s.
 
 The composition rules under *Quality ladder* hold: sage never moves
 staging, sparse shifts details (so it never changes between tiers), and
-base step count doesn't move blocking on the measured seeds; a different LoRA
-family re-stages; so does int4 against int8 on the base model. On top of
+base step count doesn't move blocking on the measured seeds (but a final can
+still cut away or paste a reference in that its draft didn't, #1911, below); a
+different LoRA family re-stages; so does int4 against int8 on the base model. On top of
 those:
 
 - keep the seed, canvas, prompt and references identical between the tiers;
