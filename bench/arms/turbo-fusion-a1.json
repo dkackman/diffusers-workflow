@@ -1,0 +1,56 @@
+[
+  {
+    "name": "1943-A1-button",
+    "scene": "s1-static",
+    "workflow": "turbo-fusion-button.json",
+    "arguments": {
+      "lora_model_name": "lightx2v/Minimax-H3-Turbo-Fusion",
+      "lora_weight_name": "minimax_h3_ref2v_turbo_fusion_4step_v1.0.safetensors",
+      "num_inference_steps": 5,
+      "video_shift": 12.0,
+      "audio_shift": 3.0
+    },
+    "seed": 42,
+    "moments": [
+      "frame:0",
+      "frame:62",
+      "frame:123"
+    ]
+  },
+  {
+    "name": "1943-A1-cold-open",
+    "scene": "s1-static",
+    "workflow": "turbo-fusion-cold-open.json",
+    "arguments": {
+      "lora_model_name": "lightx2v/Minimax-H3-Turbo-Fusion",
+      "lora_weight_name": "minimax_h3_ref2v_turbo_fusion_4step_v1.0.safetensors",
+      "num_inference_steps": 5,
+      "video_shift": 12.0,
+      "audio_shift": 3.0
+    },
+    "seed": 42,
+    "moments": [
+      "frame:0",
+      "frame:62",
+      "frame:123"
+    ]
+  },
+  {
+    "name": "1943-A1-deflect",
+    "scene": "s1-static",
+    "workflow": "turbo-fusion-deflect.json",
+    "arguments": {
+      "lora_model_name": "lightx2v/Minimax-H3-Turbo-Fusion",
+      "lora_weight_name": "minimax_h3_ref2v_turbo_fusion_4step_v1.0.safetensors",
+      "num_inference_steps": 5,
+      "video_shift": 12.0,
+      "audio_shift": 3.0
+    },
+    "seed": 42,
+    "moments": [
+      "frame:0",
+      "frame:62",
+      "frame:123"
+    ]
+  }
+]
