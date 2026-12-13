@@ -12,11 +12,12 @@ from the labelled clean takes either, on any reading or in any place. The plan s
 there is a clean margin on the real leak and the synthetic shapes, with zero false positives on at least 5 clean takes.
 Neither condition holds.
 
-- **The real leak** (`f25efe40e4f7`, shot-11) reads tail **0.120**, whole **0.115** and opening **0.009**. Two clean
-  takes read higher on the tail (`d9526dadc418` 0.362, `728c3094419e` 0.360). Seven read higher on the whole-take reading,
-  up to 0.536. Its margins are −0.242 (tail), −0.422 (whole) and −0.595 (opening).
-- **The synthetic shapes** have negative margins in every cell, from −0.24 to −1.30. Their peaks land inside the event
-  (the "Peak in the event" column). So the measure finds them inside a take, but at a level that clean takes reach too.
+- **The real leak** (`f25efe40e4f7`, shot-11) reads tail **0.120**, whole **0.115** and opening **0.009**. Three clean
+  takes read higher on the tail (`d9526dadc418` 0.362, `728c3094419e` 0.360, `ced4d725fc49` 0.147). Six read higher on
+  the whole-take reading, up to 0.536. Its margins are −0.242 (tail), −0.422 (whole) and −0.595 (opening).
+- **The synthetic shapes** have negative margins in every cell, from −0.24 to −1.30. Where a reading covers the event's
+  place, their peaks mostly land inside the event (the "Peak in the event" column). So the measure finds them inside a
+  take, but at a level that clean takes reach too.
 
 ## What the real leak is: a re-rendered face, not a paste
 
@@ -48,9 +49,10 @@ own first or last frame:
 - `SovietAnthemV3A2` shot_01, unlabelled, opens on its reference picture (whole 0.578).
 
 That is Ref2VA working as intended, and it looks to a pixel measure exactly like a reference cut in at the opening or the
-tail. The opening and whole readings fire on these takes by construction. Openings are where the tail reading takes its
-baseline, so they also drive its reading **negative** when a synthetic reference is pasted at the tail of such a take.
-That is shot-12's −0.637, which is the "lowest positive" in most tail cells.
+tail. The opening and whole readings fire on these takes by construction. The tail reading takes its baseline from the
+opening, so a take that opens on its card has a high opening median and a strongly **negative** tail reading (shot-12:
+−0.637). A synthetic paste at the opening or mid-shot doesn't lift it, so shot-12 is the "lowest positive" in those tail
+cells (a morph at the opening pushes it down to −0.936). In the tail-placed cells the lowest positive is 0.119-0.121.
 
 Character references are weaker but still a problem:
 
@@ -64,7 +66,7 @@ All cells are provisional. Following the plan, the real leak and the morph weigh
 
 | Reading | Real leak | Cut | Flash | Morph | Why it doesn't separate |
 |---|---|---|---|---|---|
-| (a) tail max − opening median | −0.242 | −0.24 at the tail; −1.00 elsewhere | same as cut | −0.24 at the tail; −1.0 to −1.3 elsewhere | Clean takes that end on a place card or a standing character (0.36). It also goes negative when the take opens on a card. Blind to events away from the tail (0/9 peaks in the event) |
+| (a) tail max − opening median | −0.242 | −0.24 at the tail; −1.00 elsewhere | same as cut | −0.24 at the tail; −1.0 to −1.3 elsewhere | Clean takes that end on a place card or a standing character (0.36). It also goes negative when the take opens on a card. Blind to events away from the tail (0-1/9 peaks in the event) |
 | (b) short-window max − whole median | −0.422 | −0.34 to −0.35 | −0.34 to −0.35 | −0.35 to −0.38 | Place-card openings (0.54, 0.45) and tracking shots of the body reference (0.41). Peaks land in the event 8-9/9 |
 | (c) first 2 s median − rest | −0.595 | −0.78 at the opening | −0.88 at the opening | −0.46 at the opening | Place-card openings (0.605, 0.39) are the reading's signal |
 

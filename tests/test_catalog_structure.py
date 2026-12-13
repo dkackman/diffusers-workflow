@@ -701,7 +701,9 @@ def test_no_stale_entry_in_the_allowlist():
 # the compact listing carries every variable name.
 # Then to 16_295 (measured 16_272, 2026-12-11) for #1645 S7 (#1888):
 # `minimax/turn-away-reset`, one new entry, the narrated walk's hidden reset.
-COMPACT_BUDGET = 16_295
+# Then to 16_425 (measured 16_413, 2026-12-13) for #1934 stage A (#1936):
+# `kandinsky6/upscale-clip`, one new entry, a faithful 2x of the user's clip.
+COMPACT_BUDGET = 16_425
 # The shape=sequence listing to 1_650 (measured 1_642) for
 # `minimax/replace-performer` (#1374), the catalog's only sequence that recasts
 # a take.
