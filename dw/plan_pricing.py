@@ -20,7 +20,6 @@ import logging
 import math
 
 from . import references
-from .per_step_cost import per_step, per_step_price
 from .cost_scaling import (
     CATALOG,
     DERIVED,
@@ -39,7 +38,12 @@ from .cost_scaling import (
     _shown,
     fixed_minutes,
     fixed_share,
+    is_number,
     observed_render_scaling,
+    per_step,
+    per_step_block_errors,
+    reference_multiplier,
+    step_seconds,
     words_check_term,
     with_words_check,
 )
@@ -632,6 +636,103 @@ def _first_at_shape_minutes(value):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return float(value) if math.isfinite(value) and value >= 0 else None
+
+
+def _step_references(expanded, field):
+    """The most entries `field` carries in any pipeline step's arguments - a
+    workflow whose references are written into the step, not a variable."""
+    counts = [
+        len(block["arguments"][field])
+        for _, _, block, _, _ in references.iter_steps(
+            expanded.get("steps"), key="pipeline"
+        )
+        if isinstance(block.get("arguments"), dict)
+        and isinstance(block["arguments"].get(field), list)
+    ]
+    return max(counts) if counts else 0
+
+
+def _per_step_shapes(definition, expanded, block):
+    """Each pipeline call's (frames, references) for a `per_step` price, the
+    list driver's name when one sets them (a `shots` list of dicts, priced
+    entry by entry, each entry's fields else the run's), and the variables."""
+    variables = {**effective_variables(definition), **(expanded.get("variables") or {})}
+    frames_field = block.get("frames_field") or "num_frames"
+    refs_field = block.get("references_field") or "references"
+
+    def frames_of(value):
+        return float(value) if is_number(value) else None
+
+    def refs_of(value):
+        return len(value) if isinstance(value, list) else None
+
+    run_frames = frames_of(variables.get(frames_field)) or 0.0
+    run_refs = refs_of(variables.get(refs_field))
+    if run_refs is None:
+        run_refs = _step_references(expanded, refs_field) or _step_references(
+            definition, refs_field
+        )
+    for name in _declared_drivers(definition):
+        entries = variables.get(name)
+        if (
+            isinstance(entries, list)
+            and entries
+            and all(isinstance(e, dict) for e in entries)
+        ):
+            shapes = []
+            for entry in entries:
+                frames = frames_of(entry.get(frames_field))
+                refs = refs_of(entry.get(refs_field))
+                shapes.append(
+                    (
+                        run_frames if frames is None else frames,
+                        run_refs if refs is None else refs,
+                    )
+                )
+            return shapes, name, variables
+    return [(run_frames, run_refs)], None, variables
+
+
+def per_step_price(definition, expanded, device, base_dir=None):
+    """The run priced from its cost entry's `per_step` (#1908), as {minutes,
+    basis, measured_on, scaled}, or None when the entry declares none (or one
+    `per_step_errors` refuses): `setup_s` per pipeline call - each list entry
+    is its own call, with its own encode and decode - plus steps x
+    `step_seconds`. A video reference multiplies the passes by the declared
+    `video_reference_exponent` rule, never the setup (#1429)."""
+    entry, chosen = _choose_entry(definition.get("cost"), device)
+    block = per_step(entry)
+    if block is None or per_step_block_errors(block, "per_step"):
+        return None
+    shapes, driver, variables = _per_step_shapes(definition, expanded, block)
+    steps = variables.get("num_inference_steps")
+    steps = float(steps) if is_number(steps) and steps else 1.0
+    measured = block["measured_at"]
+    width, height = variables.get("width"), variables.get("height")
+    if is_number(width) and is_number(height) and width and height:
+        ratio = (width * height) / (
+            float(measured["width"]) * float(measured["height"])
+        )
+        canvas = f"canvas {int(width)}x{int(height)} vs {int(measured['width'])}x{int(measured['height'])}"
+    else:
+        ratio, canvas = 1.0, f"canvas {measured['width']}x{measured['height']}"
+    setup = float(block.get("setup_s", 0))
+    video, video_reason = reference_multiplier(definition, variables, base_dir)
+    passes = sum(steps * step_seconds(block, f, r, ratio) for f, r in shapes)
+    parts = [
+        f"{_shown(steps)} steps",
+        "frames " + "+".join(_shown(f) for f, _ in shapes),
+        "references " + "+".join(str(r) for _, r in shapes),
+        canvas,
+    ] + ([video_reason] if video_reason else [])
+    where = f" over {len(shapes)} {driver}" if driver else ""
+    return {
+        "minutes": (setup * len(shapes) + passes * video) / 60.0,
+        "basis": OTHER_DEVICE if chosen == OTHER_DEVICE else DERIVED,
+        "measured_on": entry.get("name"),
+        "scaled": f"priced per step{where} ({_shown(setup)} s setup each): "
+        + ", ".join(parts),
+    }
 
 
 def first_at_shape(entry):

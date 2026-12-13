@@ -6,14 +6,12 @@ import copy
 import json
 import math
 from pathlib import Path
-from unittest.mock import patch
 
 import jsonschema
 import pytest
 
-import dw.plan
-import dw.plan_pricing
-from dw.per_step_cost import per_step_errors, per_step_price, step_seconds
+from dw.cost_scaling import per_step_errors, step_seconds
+from dw.plan_pricing import per_step_price
 from dw.validation import workflow_errors
 from dw.workflow import workflow_from_definition
 
@@ -223,41 +221,44 @@ class TestMalformed:
             assert per_step_errors(load(path)) == []
 
 
+def estimate_before(minutes, basis, runs=None):
+    """An estimate as the tree before #1931 (72bf288a) quoted it."""
+    return {
+        "basis": basis,
+        "cached_minutes": minutes,
+        "device": "cuda",
+        "measured_on": "RTX 3090",
+        "minutes": minutes,
+        "partial": False,
+        "runs": runs,
+        "unpriced": [],
+    }
+
+
 class TestUnchangedWithoutPerStep:
-    @staticmethod
-    def disabled():
-        return (
-            patch.object(dw.plan_pricing, "per_step_price", lambda *a, **k: None),
-            patch.object(dw.plan, "declares_per_step", lambda *a, **k: False),
-        )
+    """Without `per_step`, a quote is the one the tree before #1931 gave:
+    these figures were read off 72bf288a with the same fixture."""
 
     def test_text_to_image_is_identical(self, plan):  # noqa: F811
         spec = load(TEXT_TO_IMAGE)
         assert "per_step" not in json.dumps(spec)
-        before = plan(spec)["estimate"]
-        first, second = self.disabled()
-        with first, second:
-            after = plan(spec)["estimate"]
-        assert before == after
+        assert plan(spec)["estimate"] == estimate_before(0.2, "catalog")
+        assert plan(spec, observed=HISTORY)["estimate"] == estimate_before(
+            3.0, "observed", runs=5
+        )
 
     def test_without_the_key_the_paths_are_untouched(self, plan):  # noqa: F811
         spec = load(REFERENCE)
         del spec["cost"][0]["per_step"]
-        for history in (None, HISTORY):
-            before = plan(spec, observed=history)["estimate"]
-            first, second = self.disabled()
-            with first, second:
-                after = plan(spec, observed=history)["estimate"]
-            assert before == after
-        assert plan(spec, observed=HISTORY)["estimate"]["basis"] == "observed"
+        assert plan(spec)["estimate"] == estimate_before(7.9, "catalog")
+        assert plan(spec, observed=HISTORY)["estimate"] == estimate_before(
+            3.0, "observed", runs=5
+        )
 
-    def test_the_disabled_patch_does_change_a_declaring_template(self, plan):  # noqa: F811
-        spec = load(REFERENCE)
-        before = plan(spec)["estimate"]
-        first, second = self.disabled()
-        with first, second:
-            after = plan(spec)["estimate"]
-        assert before != after
+    def test_the_key_changes_a_declaring_template(self, plan):  # noqa: F811
+        declared = plan(load(REFERENCE), observed=HISTORY)["estimate"]
+        assert declared["basis"] == "derived"
+        assert declared["minutes"] != 3.0
 
 
 # #1908 TSV, lem RTX 3090, int8, sparse attention, 1344x768
