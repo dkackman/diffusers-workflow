@@ -627,6 +627,9 @@ def test_normalized_downstream_false_when_nothing_references_it():
 # the latent upsampler's component_type moved to its diffusers 0.43 home,
 # diffusers.models.latent_upscaler (#1341): a worker reloads it once.
 TEMPLATE_PIPELINE_KEYS = {
+    "ace-step/music.json": {
+        "generate_music": "2c410081490bde22381def02a2a4477f0876ff9d17e2c986d3b0f17ab86a1482"
+    },
     "animatic.json": {},
     "assemble-and-score.json": {},
     "attention-processor.json": {

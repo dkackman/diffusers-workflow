@@ -134,6 +134,22 @@ class TestShotList:
         assert both["basis"] == "derived"
         assert "over 2 shots" in both["scaled"]
 
+    def test_a_for_each_list_not_in_cost_drivers_is_priced_per_entry(self):
+        # #1931 bounce 2: a workflow iterating `shots` with for_each but not
+        # naming it in cost_drivers priced every entry at frames 0
+        a, b = self.shot(175, 2), self.shot(124, 1)
+        declared = self.priced([a, b])
+        spec = load(DIALOGUE)
+        spec["cost_drivers"] = [d for d in spec["cost_drivers"] if d != "shots"]
+        bare = per_step_price(spec, {"variables": {"shots": [a, b]}}, "cuda")
+        assert bare["minutes"] == pytest.approx(declared["minutes"])
+        assert "frames 175+124" in bare["scaled"]
+        assert "references 2+1" in bare["scaled"]
+        del spec["cost_drivers"]
+        assert per_step_price(spec, {"variables": {"shots": [a, b]}}, "cuda")[
+            "minutes"
+        ] == pytest.approx(declared["minutes"])
+
     def test_the_plan_adds_the_children_on_top(self, plan):  # noqa: F811
         a, b = self.shot(175, 3), self.shot(124, 1)
         spec = load(DIALOGUE)
@@ -178,7 +194,20 @@ MALFORMED = [
         "measured_at.width",
     ),
     ("measured_at", {"measured_at": None}, "measured_at"),
+    ("per_audio_s", {"per_audio_s": 1}, "per_audio_s"),
+    ("per_refrence_s", {"per_refrence_s": 40}, "per_refrence_s"),
 ]
+
+
+def test_the_schema_refuses_an_unknown_key():
+    schema = json.loads((ROOT / "dw" / "workflow_schema.json").read_text())
+    for changes in (
+        {"per_audio_s": 1},
+        {"measured_at": {"width": 1, "height": 1, "depth": 1}},
+    ):
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate(definition(**changes), schema)
+    jsonschema.validate(definition(fit="#1908 TSV"), schema)
 
 
 class TestMalformed:

@@ -77,6 +77,17 @@ def list_entry_frames(definition, variables):
 FOR_EACH_KEY = "for_each"
 
 
+def for_each_variables(definition, key=None):
+    """The variables the definition's steps iterate with `for_each`
+    ("variable:shots" -> "shots"), in step order; with `key` ("pipeline")
+    only the steps carrying that block. The one walk `list_entries` and the
+    per-step price read (#1931); a literal list names no variable."""
+    for _, step, _, _, _ in references.iter_steps(definition.get("steps"), key=key):
+        name = references.ref_name(references.VARIABLE, step.get(FOR_EACH_KEY))
+        if name is not None:
+            yield name
+
+
 def list_entries(definition, realized):
     """{variable: length} for every `for_each` that names a list variable,
     read from `realized`'s folded variables - a literal list is not an
@@ -89,15 +100,10 @@ def list_entries(definition, realized):
     """
     variables = realized.get("variables") or {}
     entries = {}
-    for step in definition.get("steps") or []:
-        if not isinstance(step, dict):
-            continue
-        reference = step.get(FOR_EACH_KEY)
-        name = references.ref_name(references.VARIABLE, reference)
-        if name is not None:
-            value = variables.get(name)
-            if isinstance(value, list):
-                entries[name] = len(value)
+    for name in for_each_variables(definition):
+        value = variables.get(name)
+        if isinstance(value, list):
+            entries[name] = len(value)
     return entries
 
 
@@ -654,8 +660,9 @@ def _step_references(expanded, field):
 
 def _per_step_shapes(definition, expanded, block):
     """Each pipeline call's (frames, references) for a `per_step` price, the
-    list driver's name when one sets them (a `shots` list of dicts, priced
-    entry by entry, each entry's fields else the run's), and the variables."""
+    list driver's name when one sets them (a `shots` list of dicts, declared in
+    `cost_drivers` or iterated by a pipeline step's `for_each`, priced entry by
+    entry, each entry's fields else the run's), and the variables."""
     variables = {**effective_variables(definition), **(expanded.get("variables") or {})}
     frames_field = block.get("frames_field") or "num_frames"
     refs_field = block.get("references_field") or "references"
@@ -672,7 +679,13 @@ def _per_step_shapes(definition, expanded, block):
         run_refs = _step_references(expanded, refs_field) or _step_references(
             definition, refs_field
         )
-    for name in _declared_drivers(definition):
+    drivers = _declared_drivers(definition)
+    drivers += [
+        name
+        for name in for_each_variables(definition, key="pipeline")
+        if name not in drivers
+    ]
+    for name in drivers:
         entries = variables.get(name)
         if (
             isinstance(entries, list)

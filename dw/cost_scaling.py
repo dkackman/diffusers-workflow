@@ -891,6 +891,17 @@ def fixed_share(definition, device):
 MIN_STEP_S = 1.0
 PER_STEP_COEFFICIENTS = ("setup_s", "per_frame_s", "per_reference_s")
 PER_STEP_FIELDS = ("frames_field", "references_field")
+# Every key a block may carry: a typo ("per_refrence_s") would otherwise be
+# dropped and price the run low with no word said
+PER_STEP_KEYS = (
+    PER_STEP_COEFFICIENTS
+    + PER_STEP_FIELDS
+    + (
+        "seconds_at",
+        "measured_at",
+        "fit",
+    )
+)
 
 
 def per_step(entry):
@@ -921,6 +932,8 @@ def per_step_block_errors(block, path):
     def refuse(key, message):
         errors.append({"path": f"{path}.{key}", "message": f"per_step.{key} {message}"})
 
+    for key in sorted(set(block) - set(PER_STEP_KEYS)):
+        refuse(key, f"is not a per_step key (one of {', '.join(PER_STEP_KEYS)})")
     for key in PER_STEP_COEFFICIENTS:
         value = block.get(key, 0)
         if not is_number(value) or value < 0:
