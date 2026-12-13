@@ -104,6 +104,7 @@ from .type_references import (
 )
 from .presets import preset_errors
 from .plan_pricing import first_at_shape_errors
+from .per_step_cost import per_step_errors
 from .variable_constraints import (
     ConstraintReferenceError,
     composed_constraint_errors,
@@ -529,6 +530,8 @@ ERROR_CHECKS = [
     # is no bundle (dw/presets.py)
     Check("presets", lambda c: preset_errors(c.definition, c.arguments)),
     Check("first_at_shape", lambda c: first_at_shape_errors(c.definition)),
+    # A cost entry's per-step coefficients, each named when malformed (#1908)
+    Check("per_step", lambda c: per_step_errors(c.definition)),
     # An 'attn_processor_type' whose Hub kernel this machine has no build
     # variant for (dw/kernel_availability.py, #178)
     Check(

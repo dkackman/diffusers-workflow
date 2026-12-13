@@ -61,6 +61,7 @@ from .plan_pricing import (
     _with_worst_case,
 )
 from .presets import effective_variables
+from .per_step_cost import declares_per_step
 from .presets import selectors as preset_selectors
 
 # Re-exported: dw/server/routes/jobs.py and the tests read the plan's gate
@@ -930,6 +931,10 @@ def estimate(
     A composed child is not added to it: an observed run is the whole run,
     children included, already measured.
     """
+    if declares_per_step(definition, device):
+        # A declared per-step price is the quote: this box's whole-job
+        # history does not split by what each shot renders (#1908)
+        observed = None
     measured = _with_worst_case(
         _observed(observed, device), definition, expanded, device
     )

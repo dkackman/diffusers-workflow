@@ -1,0 +1,327 @@
+"""A cost entry's declared `per_step` price (#1908, stage #1931): a run is
+priced from steps, frames, references and canvas, through the real
+`build_plan` and the real validation entry point."""
+
+import copy
+import json
+import math
+from pathlib import Path
+from unittest.mock import patch
+
+import jsonschema
+import pytest
+
+import dw.plan
+import dw.plan_pricing
+from dw.per_step_cost import per_step_errors, per_step_price, step_seconds
+from dw.validation import workflow_errors
+from dw.workflow import workflow_from_definition
+
+from .test_plan import (
+    observed,
+    output_root,  # noqa: F401 - fixture
+    plan,  # noqa: F401 - fixture
+    prompt_library,  # noqa: F401 - fixture
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+REFERENCE = "workflows/templates/minimax/reference-to-video.json"
+DIALOGUE = "workflows/templates/minimax/dialogue-short.json"
+TEXT_TO_IMAGE = "workflows/templates/text-to-image.json"
+
+
+def load(path):
+    return json.loads((ROOT / path).read_text())
+
+
+def with_references(spec, count):
+    """The template's pipeline step carrying `count` references."""
+    for step in spec["steps"]:
+        arguments = step.get("pipeline", {}).get("arguments", {})
+        if "references" in arguments:
+            arguments["references"] = [
+                {"reference_type": "x", "from_file": "variable:subject"}
+                for _ in range(count)
+            ]
+    return spec
+
+
+def quote(plan, spec, **arguments):  # noqa: F811
+    return plan(spec, arguments=arguments or None)["estimate"]
+
+
+def minutes(plan, spec, **arguments):  # noqa: F811
+    return quote(plan, spec, **arguments)["minutes"]
+
+
+HISTORY = lambda arguments: observed(minutes=3.0, runs=5)  # noqa: E731
+
+
+class TestMonotone:
+    def test_frames(self, plan):  # noqa: F811
+        spec = load(REFERENCE)
+        figures = [minutes(plan, spec, num_frames=f) for f in (124, 141, 175, 209)]
+        assert figures == sorted(set(figures))
+
+    def test_references(self, plan):  # noqa: F811
+        figures = [
+            minutes(plan, with_references(load(REFERENCE), n)) for n in (1, 2, 3)
+        ]
+        assert figures == sorted(set(figures))
+
+    def test_steps_amortise_the_setup(self, plan):  # noqa: F811
+        spec = load(REFERENCE)
+        ten = minutes(plan, spec, num_inference_steps=10)
+        thirty = minutes(plan, spec, num_inference_steps=30)
+        sixty = minutes(plan, spec, num_inference_steps=60)
+        assert ten < thirty < sixty < 2 * thirty
+
+    def test_canvas(self, plan):  # noqa: F811
+        spec = load(REFERENCE)
+        small = minutes(plan, spec, width=960, height=544)
+        large = minutes(plan, spec, width=1344, height=768)
+        assert small < large
+
+
+class TestBasis:
+    @staticmethod
+    def history_quote(plan, spec):  # noqa: F811
+        return plan(spec, observed=HISTORY)["estimate"]
+
+    def test_history_wins_without_per_step(self, plan):  # noqa: F811
+        spec = load(REFERENCE)
+        del spec["cost"][0]["per_step"]
+        assert self.history_quote(plan, spec)["basis"] == "observed"
+
+    def test_per_step_is_derived_and_says_what_it_scaled(self, plan):  # noqa: F811
+        answer = quote(plan, load(REFERENCE))
+        assert answer["basis"] == "derived"
+        for word in ("frames", "references", "canvas"):
+            assert word in answer["scaled"]
+
+    def test_history_does_not_replace_it(self, plan):  # noqa: F811
+        answer = self.history_quote(plan, load(REFERENCE))
+        assert answer["basis"] == "derived"
+        assert answer["minutes"] == pytest.approx(minutes(plan, load(REFERENCE)))
+        for word in ("frames", "references", "canvas"):
+            assert word in answer["scaled"]
+
+
+class TestShotList:
+    """The per_step part of a shot list is the sum of its entries priced
+    alone, because setup is charged per entry. The z-image `draw_character`
+    children are added on top of every quote, so the comparison goes through
+    `per_step_price` directly, which prices the pipeline calls alone."""
+
+    @staticmethod
+    def priced(shots):
+        spec = load(DIALOGUE)
+        return per_step_price(spec, {"variables": {"shots": shots}}, "cuda")
+
+    @staticmethod
+    def shot(frames, references):
+        return {
+            "name": f"s{frames}",
+            "prompt": "a",
+            "num_frames": frames,
+            "references": [{"reference_type": "x", "from_file": "f"}] * references,
+        }
+
+    def test_two_entries_are_the_sum_of_one_entry_lists(self):
+        a, b = self.shot(175, 3), self.shot(124, 1)
+        both = self.priced([a, b])
+        assert both["minutes"] == pytest.approx(
+            self.priced([a])["minutes"] + self.priced([b])["minutes"]
+        )
+        assert both["basis"] == "derived"
+        assert "over 2 shots" in both["scaled"]
+
+    def test_the_plan_adds_the_children_on_top(self, plan):  # noqa: F811
+        a, b = self.shot(175, 3), self.shot(124, 1)
+        spec = load(DIALOGUE)
+        planned = [minutes(plan, spec, shots=shots) for shots in ([a], [b], [a, b])]
+        own = self.priced([a, b])["minutes"]
+        assert planned[2] > own
+        # each plan carries the same children, so the extra is one constant
+        # (the quote is rounded to a tenth of a minute)
+        extra = planned[2] - own
+        assert planned[0] == pytest.approx(
+            self.priced([a])["minutes"] + extra, abs=0.15
+        )
+        assert planned[1] == pytest.approx(
+            self.priced([b])["minutes"] + extra, abs=0.15
+        )
+
+
+BLOCK = {
+    "setup_s": 150,
+    "seconds_at": -67.2,
+    "per_frame_s": 0.42,
+    "per_reference_s": 40.0,
+    "measured_at": {"width": 1344, "height": 768},
+}
+
+
+def definition(**changes):
+    block = {**copy.deepcopy(BLOCK), **changes}
+    block = {k: v for k, v in block.items() if v is not None}
+    spec = load(REFERENCE)
+    spec["cost"][0]["per_step"] = block
+    return spec
+
+
+MALFORMED = [
+    ("per_frame_s", {"per_frame_s": -0.1}, "per_frame_s"),
+    ("per_reference_s", {"per_reference_s": "40"}, "per_reference_s"),
+    ("seconds_at", {"seconds_at": "-67"}, "seconds_at"),
+    (
+        "measured_at.width",
+        {"measured_at": {"width": 0, "height": 768}},
+        "measured_at.width",
+    ),
+    ("measured_at", {"measured_at": None}, "measured_at"),
+]
+
+
+class TestMalformed:
+    @pytest.mark.parametrize("key,changes,named", MALFORMED)
+    def test_per_step_errors_name_the_key(self, key, changes, named):
+        errors = per_step_errors(definition(**changes))
+        assert [e["path"] for e in errors] == [f"cost[0].per_step.{key}"]
+        assert named in errors[0]["message"]
+
+    @pytest.mark.parametrize("key,changes,named", MALFORMED)
+    def test_validation_refuses(self, key, changes, named, tmp_path):
+        candidate = workflow_from_definition(
+            definition(**changes), str(tmp_path), str(tmp_path), str(tmp_path)
+        )
+        found = [
+            e
+            for e in workflow_errors(candidate)
+            if str(e.get("path", "")).startswith("cost[0].per_step")
+        ]
+        assert found, key
+        assert any(named in e["message"] or named in e["path"] for e in found)
+
+    def test_a_negative_seconds_at_is_accepted(self, tmp_path):
+        spec = definition(seconds_at=-500)
+        assert per_step_errors(spec) == []
+        candidate = workflow_from_definition(
+            spec, str(tmp_path), str(tmp_path), str(tmp_path)
+        )
+        assert not [
+            e for e in workflow_errors(candidate) if "per_step" in str(e.get("path"))
+        ]
+
+    def test_the_check_is_registered(self):
+        from dw.validation import ERROR_CHECKS
+
+        assert "per_step" in [check.name for check in ERROR_CHECKS]
+
+    def test_the_shipped_templates_are_clean(self):
+        for path in (REFERENCE, DIALOGUE):
+            assert per_step_errors(load(path)) == []
+
+
+class TestUnchangedWithoutPerStep:
+    @staticmethod
+    def disabled():
+        return (
+            patch.object(dw.plan_pricing, "per_step_price", lambda *a, **k: None),
+            patch.object(dw.plan, "declares_per_step", lambda *a, **k: False),
+        )
+
+    def test_text_to_image_is_identical(self, plan):  # noqa: F811
+        spec = load(TEXT_TO_IMAGE)
+        assert "per_step" not in json.dumps(spec)
+        before = plan(spec)["estimate"]
+        first, second = self.disabled()
+        with first, second:
+            after = plan(spec)["estimate"]
+        assert before == after
+
+    def test_without_the_key_the_paths_are_untouched(self, plan):  # noqa: F811
+        spec = load(REFERENCE)
+        del spec["cost"][0]["per_step"]
+        for history in (None, HISTORY):
+            before = plan(spec, observed=history)["estimate"]
+            first, second = self.disabled()
+            with first, second:
+                after = plan(spec, observed=history)["estimate"]
+            assert before == after
+        assert plan(spec, observed=HISTORY)["estimate"]["basis"] == "observed"
+
+    def test_the_disabled_patch_does_change_a_declaring_template(self, plan):  # noqa: F811
+        spec = load(REFERENCE)
+        before = plan(spec)["estimate"]
+        first, second = self.disabled()
+        with first, second:
+            after = plan(spec)["estimate"]
+        assert before != after
+
+
+# #1908 TSV, lem RTX 3090, int8, sparse attention, 1344x768
+# steps frames image_refs audio_refs actual_min load_s first_pass_s pass_s decode_s
+TSV = """
+12 209 2 0 25.2 110.0 474.0 79.8 61.6
+12 192 2 0 27.7 39.3 486.9 102.0 57.7
+12 175 3 0 34.6 41.9 542.8 137.2 53.1
+30 209 2 0 43.8 49.6 80.8 81.5 61.0
+30 192 2 0 50.3 41.7 104.1 99.7 59.6
+30 175 3 0 71.3 39.9 137.8 141.7 59.6
+30 192 1 0 35.5 39.3 390.6 56.8 65.3
+30 209 2 0 48.4 39.3 97.2 94.3 67.1
+30 141 2 0 34.8 39.3 360.9 56.7 44.5
+30 158 3 0 54.9 39.2 485.0 93.6 46.8
+30 175 3 0 71.5 40.2 139.0 142.0 56.7
+30 209 2 0 61.8 39.8 523.4 107.3 65.8
+30 124 1 0 24.7 39.2 285.5 38.3 38.9
+30 175 3 0 71.2 39.6 145.6 140.7 51.6
+30 209 1 0 37.9 39.8 418.7 60.7 66.4
+30 141 2 0 35.2 42.4 69.3 68.0 46.0
+30 192 1 0 29.9 39.7 59.4 56.7 60.2
+30 175 2 1 48.6 42.1 428.3 83.4 59.1
+30 175 2 0 47.3 41.1 453.5 79.4 56.5
+"""
+
+
+def test_the_tsv_setups_are_priced(capsys):
+    block = load(REFERENCE)["cost"][0]["per_step"]
+    rows = [[float(x) for x in line.split()] for line in TSV.strip().splitlines()]
+    assert len(rows) == 19
+    lines = [
+        f"{'steps':>5} {'frames':>6} {'img':>3} {'aud':>3} "
+        f"{'quote':>7} {'actual':>7} {'ratio':>6}"
+    ]
+    for steps, frames, images, audios, actual, *_ in rows:
+        refs = images + audios
+        each = step_seconds(block, frames, refs, 1.0)
+        quoted = (block["setup_s"] + steps * each) / 60
+        assert math.isfinite(quoted) and quoted > 0
+        lines.append(
+            f"{int(steps):>5} {int(frames):>6} {int(images):>3} {int(audios):>3} "
+            f"{quoted:>7.1f} {actual:>7.1f} {quoted / actual:>6.2f}"
+        )
+    with capsys.disabled():
+        print("\n" + "\n".join(lines))
+
+
+class TestSchema:
+    @pytest.mark.parametrize("path", [REFERENCE, DIALOGUE])
+    def test_the_cost_entries_validate(self, path):
+        schema = json.loads((ROOT / "dw/workflow_schema.json").read_text())
+        item = schema["properties"]["cost"]["items"]
+        for entry in load(path)["cost"]:
+            jsonschema.validate(entry, item)
+
+
+def test_only_the_two_fitted_templates_declare_it():
+    """The plan's scope (#1931): the fit is H3's, declared on the two
+    templates it was measured for and no other catalog workflow."""
+    carrying = sorted(
+        str(path.relative_to(ROOT))
+        for folder in ("workflows", "dw/workflows")
+        for path in (ROOT / folder).rglob("*.json")
+        if '"per_step"' in path.read_text()
+    )
+    assert carrying == sorted([DIALOGUE, REFERENCE])

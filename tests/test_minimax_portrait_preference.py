@@ -216,7 +216,12 @@ def test_an_overridden_portrait_model_is_not_priced_from_the_defaults_history(
         )
         return plan["estimate"]
 
-    assert estimate({})["basis"] == "observed"
+    # A per-step price is never the history's (#1908): dialogue-short
+    # declares one, so its defaults quote `derived`, observed runs or not
+    from dw.per_step_cost import declares_per_step
+
+    priced_per_step = declares_per_step(doc, "cuda")
+    assert estimate({})["basis"] == ("derived" if priced_per_step else "observed")
     overridden = estimate({"portrait_workflow": "models/qwen-image-2.1"})
     assert overridden["basis"] != "observed"
     assert "models/qwen-image-2.1" in json.dumps(overridden)

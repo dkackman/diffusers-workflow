@@ -721,6 +721,25 @@ def reference_scaling(
     )
 
 
+def reference_multiplier(definition, arguments, base_dir=None):
+    """(multiplier, reason) for a run's video references against the same
+    run without one, by the rule `reference_scaling` applies: for a price
+    fitted on runs with no video reference, a declared `per_step` (#1908).
+    (1.0, None) when nothing declares an exponent or no clip's length is
+    known."""
+    exponent = declared_reference_exponent(definition)
+    if exponent is None:
+        return 1.0, None
+    now, found = _reference_multipliers(definition, arguments, exponent, base_dir)
+    if math.isclose(now, 1.0):
+        return 1.0, None
+    shown = " + ".join(f"{frames} of {own} frames" for frames, own in found)
+    return now, (
+        f"video reference {shown} (x{_shown(round(now, 2))}, "
+        f"(1 + reference frames / frames) ^ {_shown(exponent)})"
+    )
+
+
 def _conditioning_scaling(definition, defaults, effective, base_dir):
     """(ratio, reasons) for the rows conditioning a run beside the target's:
     a guide's (#1426) and a video reference's frames (#1429)."""

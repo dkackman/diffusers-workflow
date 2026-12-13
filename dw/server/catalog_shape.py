@@ -510,6 +510,7 @@ def _compact_entry(detail, inputs):
                     "scales_with",
                     "video_reference_exponent",
                     "first_at_shape",
+                    "per_step",
                     "includes",
                 )
             }
