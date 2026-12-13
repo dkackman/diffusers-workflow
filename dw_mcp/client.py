@@ -212,7 +212,11 @@ def _cost_gate_sentence(plan, acknowledge):
     rebuilt here. json.dumps, not a repr: `minutes` is None for most inline
     workflows, and a client pastes the object back (#107)."""
     estimate = plan.get("estimate") or {}
-    if estimate.get("minutes") is None:
+    reason = estimate.get("unpriced_reason")
+    if estimate.get("minutes") is None and reason:
+        # The plan says why it has no figure (#948): quote it, not a bare null
+        sentence = f" It is now unpriced: {reason}"
+    elif estimate.get("minutes") is None:
         sentence = f" It now has no measured estimate (basis {estimate.get('basis')})"
     else:
         sentence = (

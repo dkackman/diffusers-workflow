@@ -639,3 +639,14 @@ def test_a_non_finite_default_is_named_not_nulled(server):
     assert response.status_code == 200, response.text
     by_name = {p["name"]: p for p in response.json()["parameters"]}
     assert by_name["lambda_min_clipped"]["default"] == "-inf"
+
+
+def test_the_recorded_acknowledgement_declares_an_optional_unpriced_reason(document):
+    """#1913: a bound record may carry the server's unpriced reason; a job
+    recorded before it has none, so the field is optional."""
+    schemas = document["components"]["schemas"]
+    recorded = schemas["RecordedAcknowledgedCost"]
+    assert "unpriced_reason" in recorded["properties"]
+    assert "unpriced_reason" not in recorded.get("required", [])
+    detail = json.dumps(schemas["JobDetail"]["properties"]["acknowledged_cost"])
+    assert "RecordedAcknowledgedCost" in detail
