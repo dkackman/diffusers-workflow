@@ -57,7 +57,8 @@ diffusers-workflow`, `/plugin uninstall dw@diffusers-workflow` and
 A machine that reaches dw only over HTTP installs `dw-remote` instead: the
 same skills, no tool server, paired with an HTTP `dw` registration
 ([REMOTE.md](REMOTE.md#the-skills-dw-remote)).
-`get_server_info`'s `plugin` block carries those commands and
+`get_server_info`'s `plugin` block carries the update commands for both
+plugins, each pair under the name it applies to, and
 `current_from`, the oldest plugin release that counts as current; each skill
 states the release it was written for, so a session with an older or
 unversioned skill says once that the plugin is out of date.

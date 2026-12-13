@@ -23,6 +23,17 @@ Then install the plugin, from inside a session:
 /plugin install dw-remote@diffusers-workflow
 ```
 
+Update it by refreshing the marketplace and reinstalling, then
+`/reload-plugins` (or start a new session). Name `dw-remote`, never `dw`; from
+a shell, `claude plugin update dw-remote@diffusers-workflow` does the same
+after the refresh:
+
+```
+/plugin marketplace update diffusers-workflow
+/plugin uninstall dw-remote@diffusers-workflow
+/plugin install dw-remote@diffusers-workflow
+```
+
 **Pick one of `dw` and `dw-remote`.** `dw` is for the GPU box and any machine
 with a local install (`dw setup` installs it); `dw-remote` is for everything
 else. With both installed, `dw`'s failing server is back and each skill is

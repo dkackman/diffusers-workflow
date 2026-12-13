@@ -93,6 +93,10 @@ and Claude Code tells the agent so before any skill loads.
 /plugin install dw-remote@diffusers-workflow
 ```
 
+To update it, run `/plugin marketplace update diffusers-workflow`,
+`/plugin uninstall dw-remote@diffusers-workflow` and
+`/plugin install dw-remote@diffusers-workflow`, then `/reload-plugins`.
+
 If `dw` is already installed there, uninstall it
 (`/plugin uninstall dw@diffusers-workflow`): with both, its failed server is
 back. Pick one of the two (`plugins/dw-remote/README.md` in the repository,

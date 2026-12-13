@@ -46,7 +46,9 @@ Update it by refreshing the marketplace and reinstalling, then `/reload-plugins`
 Each skill that starts at `get_server_info` states the dw release it was written
 for (`scripts/release.sh` rewrites the line with `plugin.json`). The server's
 `get_server_info` answer carries `plugin.current_from`, the oldest release that
-counts as current, and these commands, so a session whose skill states an older
+counts as current, and the update commands (these, and the pair for
+[`dw-remote`](../dw-remote/README.md), which a machine with that plugin runs
+instead), so a session whose skill states an older
 release, or none, tells the user once.
 
 | Skill | Teaches |

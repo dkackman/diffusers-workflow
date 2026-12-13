@@ -2,7 +2,8 @@
 Video frame interpolation via RIFE (Real-Time Intermediate Flow Estimation).
 
 Takes a list of video frames and generates intermediate frames to increase
-frame rate. Supports 2x, 4x, and 8x multipliers.
+frame rate. Supports 2x, 4x, and 8x multipliers. No frame is made across a
+hard cut (#1941): the gap repeats the nearer real frame.
 
 `refill: "held"` (#1527) is the other mode: it keeps the frame count and
 rate, and replaces only the frames analyze_held_frames' measure flags as
@@ -13,6 +14,8 @@ Model weights are downloaded from HuggingFace Hub on first use.
 """
 
 import logging
+
+import numpy
 import torch
 
 from ..media_types import AudioVideo
@@ -28,6 +31,17 @@ _VALID_MULTIPLIERS = {2, 4, 8}
 # The values `refill` takes: "held" refills the frames the held-frame measure
 # flags (dw/tasks/held_frames.py held_measure)
 REFILL_MODES = ("held",)
+
+# A detected cut is a flash or a light change, not a cut, when the same
+# picture is on both sides of it (`_same_picture`): across the change itself,
+# or again within FLASH_FRAMES of it. SAME_PICTURE is the luminance
+# correlation that counts as the same picture whatever its brightness; a
+# thumbnail whose luminance deviates less than FLAT_DEVIATION (0-255) has no
+# structure to correlate and is compared by colour, within FLAT_TOLERANCE.
+FLASH_FRAMES = 4
+SAME_PICTURE = 0.8
+FLAT_DEVIATION = 2.0
+FLAT_TOLERANCE = 8.0
 
 
 def exclusive_argument_errors(arguments):
@@ -52,7 +66,8 @@ def interpolate_frames(video, device="cpu", **kwargs):
     Args:
         video: The frames - a list of PIL images, a frame array or tensor, or
             an AudioVideo (a concat or dissolve step's output). A multiplier
-            drops its soundtrack (pair_audio puts it back); a refill keeps it
+            drops its soundtrack (pair_audio puts it back); a refill keeps it.
+            A multiplier makes no frame across a hard cut (`hard_cuts`)
         device: Target device ("cuda", "mps", "cpu")
         **kwargs:
             multiplier: Frame count multiplier - 2, 4, or 8 (default: 2,
@@ -104,16 +119,18 @@ def interpolate_frames(video, device="cpu", **kwargs):
         f"Interpolating {len(video)} frames with {multiplier}x multiplier on {device}"
     )
 
+    from ..events import emit_log
+
+    cuts = hard_cuts(video, source_shots)
     model = _load_rife_model(device, model_name, filename)
 
-    passes = {2: 1, 4: 2, 8: 3}[multiplier]
-    frames = list(video)
-
-    for pass_num in range(passes):
-        logger.debug(
-            f"Interpolation pass {pass_num + 1}/{passes}: {len(frames)} frames"
+    frames = _interpolate_between_cuts(video, cuts, multiplier, model)
+    if cuts:
+        emit_log(
+            f"interpolate_frames: {len(cuts)} hard cut(s) at source frame(s) "
+            f"{cuts}; each gap repeats the nearer real frame",
+            command="interpolate_frames",
         )
-        frames = _interpolate_2x(frames, model)
 
     logger.info(f"Interpolation complete: {len(video)} -> {len(frames)} frames")
     # Multiplied, not carried: interpolation adds frames between the ones it
@@ -129,6 +146,86 @@ def interpolate_frames(video, device="cpu", **kwargs):
         fps=source_fps * multiplier if source_fps else None,
         shots=rescaled_shots(source_shots, multiplier),
     )
+
+
+def hard_cuts(frames, shots=None):
+    """The source frames that open a new shot after a hard cut, sorted.
+
+    A shot record marked as a cut (`hard_cut`, or `audio_bleed_ms`, which
+    replaces it) says so without measuring. A join's record says nothing about
+    cuts inside a shot (an H3 multi-shot take), so those are measured
+    (`held_frames.hard_cut_frames`), less the flashes, strobes and light
+    changes (`_is_same_shot`).
+    """
+    from .assess import frames_media
+    from .held_frames import hard_cut_frames
+    from .scene_cuts import thumbnail
+
+    recorded = {
+        shot["start_frame"]
+        for shot in shots or []
+        if shot.get("hard_cut") or shot.get("audio_bleed_ms") is not None
+    }
+    measured = [
+        cut for cut in hard_cut_frames(frames_media(frames)) if cut not in recorded
+    ]
+    if measured:
+        thumbs = {}
+
+        def thumb(index):
+            if index not in thumbs:
+                rgb = numpy.asarray(frames[index].convert("RGB"), dtype=numpy.uint8)
+                thumbs[index] = thumbnail(rgb)
+            return thumbs[index]
+
+        measured = [
+            cut for cut in measured if not _is_same_shot(thumb, cut, len(frames))
+        ]
+    return sorted(cut for cut in recorded.union(measured) if 0 < cut < len(frames))
+
+
+def _is_same_shot(thumb, cut, count):
+    """True when the change landing on `cut` leaves or returns to one picture:
+    a light change (the same picture at another brightness), or a flash or
+    strobe that the picture comes back from within FLASH_FRAMES."""
+    if _same_picture(thumb(cut - 1), thumb(cut)):
+        return True
+    return any(
+        (cut + k < count and _same_picture(thumb(cut - 1), thumb(cut + k)))
+        or (cut - 1 - k >= 0 and _same_picture(thumb(cut - 1 - k), thumb(cut)))
+        for k in range(1, FLASH_FRAMES + 1)
+    )
+
+
+def _same_picture(a, b):
+    """Two (H, W, 3) thumbnails show one picture, brightness aside."""
+    grey_a, grey_b = a.mean(axis=2), b.mean(axis=2)
+    flat_a = grey_a.std() < FLAT_DEVIATION
+    flat_b = grey_b.std() < FLAT_DEVIATION
+    if flat_a or flat_b:
+        difference = numpy.abs(a.mean(axis=(0, 1)) - b.mean(axis=(0, 1)))
+        return bool(flat_a and flat_b and difference.max() < FLAT_TOLERANCE)
+    correlation = numpy.corrcoef(grey_a.ravel(), grey_b.ravel())[0, 1]
+    return bool(correlation >= SAME_PICTURE)
+
+
+def _interpolate_between_cuts(frames, cuts, multiplier, model):
+    """`frames` at `multiplier` times the rate: each stretch between cuts is
+    interpolated on its own, and each cut's gap of multiplier - 1 frames
+    repeats the nearer real frame (the outgoing one at the midpoint)."""
+    passes = {2: 1, 4: 2, 8: 3}[multiplier]
+    result = []
+    bounds = [0, *cuts, len(frames)]
+    for start, end in zip(bounds, bounds[1:]):
+        stretch = list(frames[start:end])
+        for _ in range(passes):
+            stretch = _interpolate_2x(stretch, model)
+        if start:
+            outgoing = multiplier // 2
+            result.extend([result[-1]] * outgoing)
+            result.extend([stretch[0]] * (multiplier - 1 - outgoing))
+        result.extend(stretch)
+    return result
 
 
 def held_runs(d, held, cuts, frame_count, epsilon=None):

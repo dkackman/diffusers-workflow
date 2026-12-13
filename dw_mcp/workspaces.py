@@ -225,11 +225,21 @@ def server_info(client, cache_entries=False):
 # has no `/plugin update` slash command (only the shell's `claude plugin
 # update`, and the /plugin panel's "Update now"), so the in-session commands
 # are a marketplace refresh then a reinstall - a wrong command is worse than
-# none (Don's ruling on #1535's Q2)
+# none (Don's ruling on #1535's Q2).
+# `dw` and `dw-remote` load the same skills, so the server can't tell which one
+# the client has: both pairs are listed, each under the line saying whose it is.
+# Installing `dw` over `dw-remote` brings back a server that fails to start
+# (#1940)
 PLUGIN_UPDATE_COMMANDS = (
     "/plugin marketplace update diffusers-workflow",
+    "Then run one pair only, for the plugin you have (your dw skills are "
+    "prefixed dw: or dw-remote:). Never install the other.",
+    "If you have dw:",
     "/plugin uninstall dw@diffusers-workflow",
     "/plugin install dw@diffusers-workflow",
+    "If you have dw-remote:",
+    "/plugin uninstall dw-remote@diffusers-workflow",
+    "/plugin install dw-remote@diffusers-workflow",
 )
 
 

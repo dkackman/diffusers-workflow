@@ -1482,7 +1482,7 @@ async def test_wrapper_and_handler_defaults_match():
 
         # Extract defaults from handler signature, skipping plumbing the wrapper
         # fills itself rather than exposes: 'client', and 'report' (the wait's
-        # progress heartbeat, built from the tool's Context - dw_mcp/heartbeat.py)
+        # progress heartbeat, built from the tool's Context by tools_jobs.reporter_for)
         handler_defaults = {
             param_name: param.default
             for param_name, param in handler_sig.parameters.items()

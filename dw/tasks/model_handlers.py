@@ -240,7 +240,8 @@ def _interpolate_exclusive_errors(arguments):
         "multiplier": (
             "Frame count multiplier: 2, 4 or 8 (default 2). The output's fps "
             "is the source's times the multiplier and its audio is dropped "
-            "(pair_audio puts it back). Exclusive with refill."
+            "(pair_audio puts it back). No frame is blended across a hard "
+            "cut: that gap repeats the nearer real frame. Exclusive with refill."
         ),
         "refill": (
             "'held': keep the frame count, fps, audio and shots, and replace "

@@ -5,7 +5,8 @@ import pytest
 pytest.importorskip("mcp", reason="the mcp extra is not installed")
 
 from dw_mcp import diagnose, heartbeat  # noqa: E402
-from dw_mcp.heartbeat import Heartbeat, progress_message, reporter_for  # noqa: E402
+from dw_mcp.heartbeat import Heartbeat, progress_message  # noqa: E402
+from dw_mcp.tools_jobs import reporter_for  # noqa: E402
 
 from tests.test_mcp_diagnose import sequenced  # noqa: E402
 
