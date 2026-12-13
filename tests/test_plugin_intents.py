@@ -62,6 +62,7 @@ EXEMPT = {
     "texture-growth.md": "a CPU bench probe with no template; its verdict settles #1878's gate (stage 1, #1924)",
     "reference-leak.md": "a CPU corpus probe with no template; its verdict (no pixel margin) settles #1942's plan v2 (stage A, #1944)",
     "ideogram4.md": "a bench A/B with no template yet; its verdict (Klein is enough) settles #1945's scope (stage A, #1948)",
+    "turbo-fusion.md": "a LoRA bench stopped at its load check (0 of 1089 keys loadable); it settles no intent row, only that Fusion isn't adopted (#1951)",
 }
 
 
