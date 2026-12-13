@@ -21,6 +21,11 @@ same thing.
 
 - lem, 2x RTX 3090 24 GB, workspace `bench`, 2026-12-13, develop @ c27e59ef,
   server 0.25.0-alpha.1.
+- Served as workflow `motion-transfer` in workspace `bench`
+  (`get_workflow("motion-transfer")` with `bench` pinned; it is listed under
+  `list_workflows(shape="shot", traits="identity-referenced")`). It was saved
+  with `save_workflow` after the runs, from the same file. The arms themselves
+  ran it inline, so their `get_job_workflow` shows `workflow_name: null`.
 - Workflow: `bench/workflows/motion-transfer.json`, one ref2va workflow on
   `composable-references`' settings: turbo ref2v LoRA
   (`minimax_h3_ref2v_turbo_8step_v1.0_768p_bf16`), int4 SDNQ, sparse
@@ -125,6 +130,11 @@ A steady upbeat electronic beat at about 120 BPM, a kick drum on every beat.
 
 `validate_workflow` estimated A1 and A2 at 16.0 min each and A3 at 4.1 min:
 a video reference makes the run 3.9x a picture-only one (basis inherited).
+Those quotes were for the inline copy, which then carried composable-references'
+curated 6.43 min. After the runs, the workflow's `cost` was set to 19.5 min,
+the median wall of the four video-reference runs below (1026, 1030, 1308 and
+1328 s). By name in `bench`, `validate_workflow` now quotes A1 and A2 at
+19.5 min each (basis catalog) and A3 at 4.9 min (derived, x0.25), so 4.0x.
 Every output is `MotionTransfer/<run>/final/MotionTransfer-motion_transfer.0-0.0.mp4`,
 124 frames at 24 fps.
 
