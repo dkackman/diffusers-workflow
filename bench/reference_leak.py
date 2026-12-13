@@ -702,9 +702,22 @@ def report(data, labels):
     return lines
 
 
+def _relative(value, root):
+    """`value` with every path under `root` written relative to it, so a
+    committed record names no machine's home directory."""
+    if isinstance(value, dict):
+        return {k: _relative(v, root) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_relative(v, root) for v in value]
+    if isinstance(value, str) and root and value.startswith(root + "/"):
+        return value[len(root) + 1 :]
+    return value
+
+
 def record(data, labels):
     """The record's JSON: the settings, the labelled takes in full, the
-    summary, and the corpus without its curves."""
+    summary, and the corpus without its curves; paths relative to the
+    scanned root."""
     keys = {(lab["workspace"], lab["gallery_name"]) for lab in labels["takes"]}
     corpus = []
     for take in data["takes"]:
@@ -714,13 +727,18 @@ def record(data, labels):
             k: v for k, v in take.items() if k not in ("per_reference", "synthetic")
         }
         corpus.append(slim)
-    return {
-        "settings": data.get("settings") or settings(),
-        "labels": labels["takes"],
-        "labelled": [take for _, take in labelled(data, labels)],
-        "summary": summary(data, labels),
-        "corpus": corpus,
-    }
+    root = str(data.get("root") or "")
+    return _relative(
+        {
+            "paths": "relative to the scanned workspace root",
+            "settings": data.get("settings") or settings(),
+            "labels": labels["takes"],
+            "labelled": [take for _, take in labelled(data, labels)],
+            "summary": summary(data, labels),
+            "corpus": corpus,
+        },
+        root,
+    )
 
 
 # ------------------------------------------------------------------------ main

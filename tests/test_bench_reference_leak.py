@@ -175,3 +175,12 @@ def test_scan_refuses_out_inside_the_root(tmp_path):
     root = _ws(tmp_path)
     with pytest.raises(SystemExit):
         rl.main(["scan", str(root), "--out", str(root / "x.json")])
+
+
+def test_record_names_paths_relative_to_the_root():
+    root = "/srv/ws"
+    value = {"a": [f"{root}/x/y.mp4", "/elsewhere/z.png"], "b": {"c": f"{root}/r.png"}}
+    assert rl._relative(value, root) == {
+        "a": ["x/y.mp4", "/elsewhere/z.png"],
+        "b": {"c": "r.png"},
+    }
