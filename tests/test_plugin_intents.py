@@ -60,6 +60,7 @@ EXEMPT = {
     "h3-dmad.md": "a LoRA probe stopped at its load check (0 tensors mapped); it settles no intent row, only that DMAD isn't adopted (#1584)",
     "side-by-side-canvas.md": "a bench probe with no template; its verdict settles #1870's re-plan (stage 1, #1875)",
     "texture-growth.md": "a CPU bench probe with no template; its verdict settles #1878's gate (stage 1, #1924)",
+    "reference-leak.md": "a CPU corpus probe with no template; its verdict (no pixel margin) settles #1942's plan v2 (stage A, #1944)",
 }
 
 
