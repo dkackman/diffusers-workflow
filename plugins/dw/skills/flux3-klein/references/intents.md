@@ -16,3 +16,4 @@ The record behind each row stays in the dw repo, in
 | --- | --- | --- | --- |
 | Keep two people on their sides of frame from the two-shot to each single, by writing each one's side and facing in every card | `templates/flux3/text-to-image` | `cinematography/references/continuity.md` § Sides and eyelines (FLUX 3 Klein) | confirmed |
 | Match eyelines across the singles: each looks toward the partner's named off-screen side | `templates/flux3/text-to-image` | `cinematography/references/continuity.md` § Sides and eyelines (FLUX 3 Klein) | confirmed |
+| a still whose point is legible text | `templates/flux3/typography` | `SKILL.md` § Words in the picture | confirmed |

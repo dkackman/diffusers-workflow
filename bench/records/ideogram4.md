@@ -119,9 +119,9 @@ for all five prompts. Ideogram's and Klein's scenes differ wholesale (SSIM 0.20�
 well as Ideogram 4.6 dev (47/47 each) and lays out three blocks as well, in ~9 s warm
 against ~60 s at 1024². It needs no 38 GB download and no licence. Pick Ideogram only
 for native 2048² on a 24 GB card (2.2–2.9 min, no seams), or for bbox-placed
-layout beyond three blocks, which this set did not test. Klein at 2048² is not a
-measured option: as-is it ran out of memory in VAE decode, and a tiled decode (as
-Ideogram's arm uses) is the likely fix, but it is untested here.
+layout beyond three blocks, which this set did not test. Klein at 2048² ran out
+of memory in VAE decode as-is. A tiled decode fixes it: 0.8–0.9 min, no seams, 16/16
+(*Klein 2048², tiled*, #1960).
 
 ## Jobs
 
@@ -186,3 +186,35 @@ All in workspace `bench`, seed 1945. Outputs are `<workflow>/<run>/final/*-still
   `host_memory_job_peak_committed_mb` reads 19.0 GiB because its first sample was
   taken before the worker released the cached Ideogram models. The Klein figure itself
   is 1.4 GiB.
+
+## Klein 2048², tiled
+
+Stage 1 of #1945 (#1960), measured on lem 2026-12-13 (develop @ d18debfa, cuda:1, RTX 3090
+24 GB, workspace `bench`). The workflow is `workflows/templates/flux3/typography.json` as
+built, prompt 4 with the typography suffix (b), and the one change from the OOM run above
+is the VAE's `enable_tiling: true`. Tiling alone was enough, so the `on_demand` residency
+fallback was not needed.
+
+| Job | Run | Size | Seed | Wall | Peak VRAM reserved | Host committed | Notes |
+|---|---|---|---|---|---|---|---|
+| 997ebf61cec6 | 20261213-234901-5d3a2c71 | 2048² | 1945 | 0.9 min (55 s) | 21.8 GiB (22286 MB) | 1.7 GiB | cold: load 3.9 s (weights in the page cache), encode 0.3 s, denoise 44.4 s (16 passes at 2.8 s), tiled decode 1.6 s, save 0.1 s |
+| 421ae8eb6648 | 20261213-235017-f2357257 | 2048² | 1946 | 0.8 min (48.7 s) | 21.8 GiB (22286 MB) | 1.6 GiB | warm (a new seed, so the step cache could not serve it): encode 0.1 s, denoise 46.2 s (2.9 s/pass), decode 1.5 s |
+| d9d508b78511 | 20261213-235114-14f30344 | 1024² | 1945 | 9.8 s | — | — | the template's default size, tiling on: denoise 8.6 s (0.5 s/pass), decode 0.2 s |
+
+- **Seams: none.** At full resolution, a crop of 997ebf61cec6's label (x 700–1400,
+  y 920–1360) crosses both 1024-pixel midlines and shows no seam, step or tone shift
+  through any letter: "HONEY" and "Raw & Unfiltered" both sit across a midline. A second
+  crop (x 824–1224, y 1420–1620) on the small print "Alder Hill Apiary", across the
+  x midline, is clean too.
+- **Lettering:** 16/16 at 2048² (997ebf61cec6) and 16/16 at 1024² (d9d508b78511), with
+  nothing else written. Tiling leaves the 1024² result as it was.
+- **Memory:** the minimum free reading was 1.5 GB, and allocated peaked at 19.2 GB.
+  2048² fits a 24 GB card, with little to spare.
+- **Verdict:** with a tiled decode, Klein at 2048² is a measured option at ~0.9 min cold
+  and ~0.8 min warm. The Results row's OOM stands as the untiled figure.
+
+**Ideogram weights deleted (Q2, plan v3).** Because Klein passed at 2048², the
+remaining case for Ideogram (native 2048²) is met without it, so
+`ideogram-ai/Ideogram-4.6-dev` was removed from lem with `delete_model` on 2026-12-13,
+freeing 37,967,019,590 bytes (~38.0 GB). `bench/workflows/ideogram4-t2i.json` now needs
+that download again before it can run.

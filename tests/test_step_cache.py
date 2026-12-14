@@ -686,6 +686,11 @@ TEMPLATE_PIPELINE_KEYS = {
     "flux3/text-to-image.json": {
         "text_to_image": "af1014c287ace2f22907a6a91d05107d5874f22f6aeb066c58c639c0243d6a66"
     },
+    # The VAE's enable_tiling is part of how the pipeline is loaded, so this key
+    # is not text-to-image's (#1960)
+    "flux3/typography.json": {
+        "text_to_image": "7538e376c40c6ebcca9ec9fccd707c2d7f40744b4428de6ce29d64792d960ca0"
+    },
     "flux3/upsample-then-generate.json": {
         "text_to_image": "af1014c287ace2f22907a6a91d05107d5874f22f6aeb066c58c639c0243d6a66"
     },

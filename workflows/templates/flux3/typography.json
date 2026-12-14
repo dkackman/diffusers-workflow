@@ -1,0 +1,91 @@
+{
+    "id": "Flux3KleinTypography",
+    "description": "FLUX 3 Image Klein text to image for a still whose point is legible text - a title card, sign, poster or label. The typeset step appends a typography suffix to the prompt (Clean, legible typography; every word spelled exactly as quoted, in crisp printed letters, nothing else written.), measured on lem in the #1945 lettering A/B: with it Klein spelled 47/47 words across five prompts, against 46/47 without, and matched Ideogram 4.6 dev. Write the prompt as a full prose caption with every word to appear in double quotes; the default is the honey-jar label from that A/B. The VAE decodes in tiles, so 2048x2048 fits a 24 GB card: measured at 0.9 min cold and 0.8 min warm, 21.8 GiB peak, with no seams through the lettering and 16/16 words; untiled it ran out of memory in decode. The family rules for steps, guidance, size and placement are in text-to-image. The weights are gated under the FLUX Kommunity License: accept it on the model page and log in with hf auth login first.",
+    "cost_drivers": [
+        "width",
+        "height"
+    ],
+    "variables": {
+        "prompt": "A product photo of a glass honey jar with a paper label reading \"WILDFLOWER HONEY\", \"Raw & Unfiltered\", \"Net Wt 12 oz (340 g)\" and, in small print, \"Packed by Alder Hill Apiary, Vermont\".",
+        "width": 1024,
+        "height": 1024,
+        "seed": 1945
+    },
+    "variable_constraints": {
+        "width": {
+            "modulus": 16,
+            "remainder": 0,
+            "reason": "FLUX 3 Image Klein's pipeline refuses a width not divisible by 16 (the VAE's 8x compression times the 2x2 latent packing), and only after the weights have loaded, so it is checked here first"
+        },
+        "height": {
+            "modulus": 16,
+            "remainder": 0,
+            "reason": "FLUX 3 Image Klein's pipeline refuses a height not divisible by 16 (the VAE's 8x compression times the 2x2 latent packing), and only after the weights have loaded, so it is checked here first"
+        }
+    },
+    "seed": "variable:seed",
+    "steps": [
+        {
+            "name": "typeset",
+            "task": {
+                "command": "compose_text",
+                "arguments": {
+                    "parts": [
+                        "variable:prompt",
+                        "Clean, legible typography; every word spelled exactly as quoted, in crisp printed letters, nothing else written."
+                    ],
+                    "separator": " "
+                }
+            },
+            "result": {
+                "content_type": "text/plain",
+                "save": false
+            }
+        },
+        {
+            "name": "text_to_image",
+            "pipeline": {
+                "configuration": {
+                    "component_type": "ModularPipeline",
+                    "remove_blocks": ["prompt_upsampler"],
+                    "load_components": {
+                        "names": [
+                            "text_encoder",
+                            "tokenizer",
+                            "transformer",
+                            "vae"
+                        ],
+                        "dtype": "torch.bfloat16"
+                    },
+                    "components": {
+                        "transformer": {
+                            "device": "cuda"
+                        },
+                        "text_encoder": {
+                            "device": "cuda"
+                        },
+                        "vae": {
+                            "device": "cuda",
+                            "enable_tiling": true
+                        }
+                    }
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "black-forest-labs/flux-3-image-klein"
+                },
+                "arguments": {
+                    "prompt": "previous_result:typeset",
+                    "width": "variable:width",
+                    "height": "variable:height",
+                    "num_inference_steps": 16,
+                    "output": "images"
+                }
+            },
+            "result": {
+                "content_type": "image/jpeg",
+                "embed_metadata": true,
+                "subfolder": "final"
+            }
+        }
+    ]
+}

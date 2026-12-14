@@ -705,7 +705,9 @@ def test_no_stale_entry_in_the_allowlist():
 # `kandinsky6/upscale-clip`, one new entry, a faithful 2x of the user's clip.
 # Then to 16_550 (measured 16_527, 2026-12-13) for #1933 stage B (#1953):
 # `ace-step/music`, one new entry, the fast own-style music model beside Music 3.
-COMPACT_BUDGET = 16_550
+# Then to 16_650 (measured 16_625, 2026-12-13) for #1945 stage 1 (#1960):
+# `flux3/typography`, one new entry, Klein for legible text, with no cost block.
+COMPACT_BUDGET = 16_650
 # The shape=sequence listing to 1_650 (measured 1_642) for
 # `minimax/replace-performer` (#1374), the catalog's only sequence that recasts
 # a take.
