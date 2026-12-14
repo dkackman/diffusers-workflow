@@ -1,6 +1,6 @@
 {
     "id": "Kandinsky6UpscaleClip",
-    "description": "Faithful 2x super-resolution of a clip from the asset library, its own soundtrack and frame rate kept. A first step fits the source into 'width'x'height' and 'num_frames' (letterbox by default; 'fit' takes stretch or crop); Kandinsky6SRPipeline then re-denoises it in overlapping 512x512 tiles, two PiFlow steps each on the distilled VSR 2.0 checkpoint, so it sharpens what is there rather than re-imagining the scene (no prompt); a last step restores the result to exactly twice the source's size and length at the source's own fps, and pair_audio puts the source's soundtrack back on - so a source with no audio fails at that last step. 'num_frames' is the most frames it renders: a shorter clip is held on its last frame and trimmed back after, and a clip over 121 frames is cut to its first 121 (about five seconds at 24 fps). The defaults, 864x480, are the size class true 2x fits on 24GB: the pipeline keeps a full-canvas fp32 accumulator on the card, measured at a 19.3GiB peak for a 1728x960 output on an RTX 3090. A larger source is fit down to that and brought back to 2x its size by a bilinear resize, so it gains 2x in pixels, not in detail. The SR attention is flex with a sparse block mask, which only fits in memory compiled, so the transformer's repeated blocks are compiled - CUDA only, and the first run pays the compile.",
+    "description": "Faithful 2x super-resolution of a clip from the asset library, its own soundtrack and frame rate kept. A first step fits the source into 'width'x'height' and 'num_frames' (letterbox by default; 'fit' takes stretch or crop); Kandinsky6SRPipeline then re-denoises it in overlapping 512x512 tiles, two PiFlow steps each on the distilled VSR 2.0 checkpoint, so it sharpens what is there rather than re-imagining the scene (no prompt); a last step restores the result to exactly twice the source's size and length at the source's own fps, and pair_audio puts the source's soundtrack back on - so a source with no audio fails at that last step. 'num_frames' is the most frames it renders: a shorter clip is held on its last frame and trimmed back after, and a clip over 121 frames is cut to its first 121 (about five seconds at 24 fps). The defaults, 864x480, are the size class true 2x fits on 24GB: the pipeline keeps a full-canvas fp32 accumulator on the card, and the run reserved a peak of 22.8GiB for a 1728x960 output on an RTX 3090, which leaves the card effectively full. A larger source is fit down to that and brought back to 2x its size by a bilinear resize, so it gains 2x in pixels, not in detail. The SR attention is flex with a sparse block mask, which only fits in memory compiled, so the transformer's repeated blocks are compiled - CUDA only, and the first run pays the compile.",
     "summary": "Faithful 2x SR of your own clip (Kandinsky VSR), fps and soundtrack kept, up to 121 frames. CUDA only.",
     "cost": [
         {"device": "cuda", "name": "RTX 3090", "vram_gb": 24, "minutes": 6.5}
@@ -20,14 +20,14 @@
             "remainder": 0,
             "min_frames": 256,
             "max_frames": 864,
-            "reason": "the size the super-resolution pipeline renders before its 2x: Kandinsky 6.0's VAE and transformer patch need a multiple of 16, the pipeline refuses a side shorter than its 256-pixel input tile (a 512x512 tile at 2x), and 864 is the largest side measured to fit 24GB (864x480 peaks at 19.3GiB; the full-canvas fp32 accumulator grows with the area)"
+            "reason": "the size the super-resolution pipeline renders before its 2x: Kandinsky 6.0's VAE and transformer patch need a multiple of 16, the pipeline refuses a side shorter than its 256-pixel input tile (a 512x512 tile at 2x), and 864 is the largest side measured to fit 24GB (864x480 reserves a peak of 22.8GiB; the full-canvas fp32 accumulator grows with the area)"
         },
         "height": {
             "modulus": 16,
             "remainder": 0,
             "min_frames": 256,
             "max_frames": 864,
-            "reason": "the size the super-resolution pipeline renders before its 2x: Kandinsky 6.0's VAE and transformer patch need a multiple of 16, the pipeline refuses a side shorter than its 256-pixel input tile (a 512x512 tile at 2x), and 864 is the largest side measured to fit 24GB (864x480 peaks at 19.3GiB; the full-canvas fp32 accumulator grows with the area)"
+            "reason": "the size the super-resolution pipeline renders before its 2x: Kandinsky 6.0's VAE and transformer patch need a multiple of 16, the pipeline refuses a side shorter than its 256-pixel input tile (a 512x512 tile at 2x), and 864 is the largest side measured to fit 24GB (864x480 reserves a peak of 22.8GiB; the full-canvas fp32 accumulator grows with the area)"
         },
         "num_frames": {
             "modulus": 4,
