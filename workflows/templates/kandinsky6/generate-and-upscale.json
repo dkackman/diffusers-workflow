@@ -119,6 +119,7 @@
                 "arguments": {
                     "video": "previous_result:upscale",
                     "audio": "previous_result:text_to_video",
+                    "fps": "variable:frame_rate",
                     "fit": "video"
                 }
             },
