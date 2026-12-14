@@ -200,11 +200,14 @@ class TestCost:
 
     def test_a_per_step_price_multiplies_its_passes_not_its_setup(self):
         """#1908: the declared per-step price was fitted without a video
-        reference, so the clip's rule multiplies the passes, never setup_s."""
+        reference, so the clip's rule multiplies the passes, never setup_s.
+        The unmultiplied baseline is the same clip with no exponent: a set
+        video reference is a counted reference, a null one is not (#1959)."""
         definition = driven(per_step=True)
         setup = definition["cost"][0]["per_step"]["setup_s"] / 60.0
-        plain = quote(definition)
         whole = quote(definition, "clip124.mp4")
+        del definition["cost"][0]["video_reference_exponent"]
+        plain = quote(definition, "clip124.mp4")
         assert plain["basis"] == whole["basis"] == "derived"
         assert whole["minutes"] - setup == pytest.approx(
             (plain["minutes"] - setup) * 4.0, rel=0.03

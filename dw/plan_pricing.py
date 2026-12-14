@@ -644,11 +644,58 @@ def _first_at_shape_minutes(value):
     return float(value) if math.isfinite(value) and value >= 0 else None
 
 
-def _step_references(expanded, field):
-    """The most entries `field` carries in any pipeline step's arguments - a
-    workflow whose references are written into the step, not a variable."""
+def _through_variables(value, variables):
+    """`value` with any `variable:` chain followed through `variables`; left
+    as written when a name is not declared (or the chain loops)."""
+    seen = set()
+    while references.is_ref(references.VARIABLE, value):
+        name = references.ref_name(references.VARIABLE, value)
+        if name in seen or name not in variables:
+            return value
+        seen.add(name)
+        value = variables[name]
+    return value
+
+
+def _priced_references(entries, variables):
+    """How many of `entries` a `per_step` price counts (#1959): the image
+    references the pipeline receives. An entry whose source
+    (`from_file`/`from_previous_result`) is null or missing is dropped before
+    the pipeline sees it (`vram_estimate.reference_count`), and one whose
+    `reference_type` resolves to an audio-kind class is not an image
+    reference (the fit priced a voice at about 4 s a step, not 40). An entry
+    whose type does not resolve still counts, so it is priced high, never
+    low."""
+    from .reference_limits import AUDIO_KIND, REFERENCE_TYPE_KEY, reference_kind
+
+    count = 0
+    for entry in entries:
+        if not isinstance(entry, dict):
+            count += 1
+            continue
+        if all(
+            _through_variables(entry.get(key), variables) is None
+            for key in (references.FROM_FILE_KEY, references.FROM_PREVIOUS_RESULT_KEY)
+        ):
+            continue
+        kind = reference_kind(
+            {
+                REFERENCE_TYPE_KEY: _through_variables(
+                    entry.get(REFERENCE_TYPE_KEY), variables
+                )
+            }
+        )
+        if kind != AUDIO_KIND:
+            count += 1
+    return count
+
+
+def _step_references(expanded, field, variables):
+    """The most priced references (`_priced_references`) `field` carries in
+    any pipeline step's arguments - a workflow whose references are written
+    into the step, not a variable."""
     counts = [
-        len(block["arguments"][field])
+        _priced_references(block["arguments"][field], variables)
         for _, _, block, _, _ in references.iter_steps(
             expanded.get("steps"), key="pipeline"
         )
@@ -671,14 +718,16 @@ def _per_step_shapes(definition, expanded, block):
         return float(value) if is_number(value) else None
 
     def refs_of(value):
-        return len(value) if isinstance(value, list) else None
+        if not isinstance(value, list):
+            return None
+        return _priced_references(value, variables)
 
     run_frames = frames_of(variables.get(frames_field)) or 0.0
     run_refs = refs_of(variables.get(refs_field))
     if run_refs is None:
-        run_refs = _step_references(expanded, refs_field) or _step_references(
-            definition, refs_field
-        )
+        run_refs = _step_references(
+            expanded, refs_field, variables
+        ) or _step_references(definition, refs_field, variables)
     drivers = _declared_drivers(definition)
     drivers += [
         name

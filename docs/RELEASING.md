@@ -377,7 +377,10 @@ dialogs. Estimates lean further on this box's own history.
   rescaled by frames, not discarded (#1696).
 - A `cost` row may declare `first_at_shape`, the extra minutes of a first
   pass at a shape this box's compile caches have not seen (#1763, #1764).
-  A task-only workflow is priced from declared task rates (#1698).
+  `dialogue-short`'s 6 min term is gone: it was SDNQ's triton autotune,
+  which #1910 pinned away, so no catalog workflow declares one (#1959). A
+  `per_step` price counts image references only: a voice reference and an
+  entry with no source are not counted (#1959). A task-only workflow is priced from declared task rates (#1698).
 - A repo's download is sized by the files `from_pretrained` would fetch, not
   the whole repo (#1580, #1745); a component set to null, a
   `model_index.json` setting, and a component an older snapshot already
