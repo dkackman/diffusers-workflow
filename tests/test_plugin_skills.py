@@ -1049,6 +1049,41 @@ class TestLtx25Skill:
 KANDINSKY6_SKILL = os.path.join(PLUGIN_DIR, "skills", "kandinsky-6", "SKILL.md")
 
 
+class TestClipUpscaleRoute:
+    """An "upscale this clip 2x" routes to the faithful Kandinsky upscale, Don's
+    pick by eye (#1938, bench/records/clip-upscale-ab.md); the LTX re-render
+    stays named as the alternative that may redraw a face."""
+
+    ROUTE = "templates/kandinsky6/upscale-clip"
+    ALTERNATIVE = "templates/ltx2/upscale-clip"
+
+    def _text(self, *parts):
+        path = os.path.join(PLUGIN_DIR, "skills", *parts)
+        return " ".join(open(path, encoding="utf-8").read().split())
+
+    def test_repair_sends_upscale_this_clip_to_kandinsky_first(self):
+        section = self._text("ltx-2.5", "references", "repair.md").split(
+            "## Upscale or sharpen"
+        )[1]
+        assert '"Upscale this clip 2x" runs `' + self.ROUTE + "`" in section
+        assert section.index(self.ROUTE) < section.index(self.ALTERNATIVE)
+        assert "redraw a face" in section
+
+    def test_each_skill_that_names_both_puts_kandinsky_first(self):
+        for parts in (
+            ("ltx-2.5", "SKILL.md"),
+            ("kandinsky-6", "SKILL.md"),
+            ("choosing-a-model", "SKILL.md"),
+        ):
+            text = self._text(*parts)
+            assert self.ROUTE in text and self.ALTERNATIVE in text, parts
+            assert text.index(self.ROUTE) < text.index(self.ALTERNATIVE), parts
+
+    def test_the_kandinsky_skill_triggers_on_a_clip_upscale(self):
+        front = open(KANDINSKY6_SKILL, encoding="utf-8").read().split("---")[1]
+        assert "upscale this clip 2x" in front
+
+
 class TestKandinsky6Skill:
     """The Kandinsky 6.0 skill's numbers come from the pipeline that enforces
     them; the schedule, which the vendor states and no library constant

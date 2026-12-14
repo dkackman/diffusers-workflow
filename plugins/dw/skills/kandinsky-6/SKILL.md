@@ -1,6 +1,6 @@
 ---
 name: kandinsky-6
-description: Use when a dw MCP server is connected and the user wants Kandinsky 6.0 video - a five-second clip with its own soundtrack from text, or from a picture that becomes the first frame. Picks the template, states the distilled schedule and the size and frame rules the pipeline does not enforce for you, quotes cost, and points at Kandinsky Lab's own prompt format.
+description: Use when a dw MCP server is connected and the user wants Kandinsky 6.0 video - a five-second clip with its own soundtrack from text, or from a picture that becomes the first frame - or a faithful 2x upscale of the user's own clip ("upscale this clip 2x"). Picks the template, states the distilled schedule and the size and frame rules the pipeline does not enforce for you, quotes cost, and points at Kandinsky Lab's own prompt format.
 ---
 
 # Kandinsky 6.0 on a dw server
@@ -42,8 +42,10 @@ This skill is written for dw `0.25.0-alpha.1`; `get_server_info`'s `plugin` says
 - **The user's own clip, sharper**: `templates/kandinsky6/upscale-clip`
   takes `source_video` (an `asset:` or `output:` reference) and returns it
   at exactly 2x, with the source's frame rate and soundtrack kept; a silent
-  source fails at the last step. It is a faithful upscale with no prompt;
-  `templates/ltx2/upscale-clip` is the generative re-render. Up to 121
+  source fails at the last step. It is a faithful upscale with no prompt,
+  and the route for any "upscale this clip 2x".
+  `templates/ltx2/upscale-clip` is the generative re-render: more invented
+  detail and about 3x faster, but it may age or redraw a face. Up to 121
   frames: a longer clip is cut to its first 121, so say so before running
   one. `width`/`height` (default 864x480, at most 864 a side) are the size
   it renders before the 2x: a larger source is fit down and resized back,
