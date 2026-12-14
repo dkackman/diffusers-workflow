@@ -105,6 +105,13 @@ place after measuring 1.0 at the same warm time. A cold first run (download, loa
 is not re-measured here: the 2.0 compile is the same graph. The
 864-side/19.3 GiB texts in the template, the README row and the skill stay true as written.
 
+**Correction (#1961, 2026-12-13).** The 19.3 GiB figure above does not hold, for either checkpoint. Re-measured on
+`develop` @ 795928e2 at the same defaults, the highest sampled reserved memory was 22.8 GiB on a warm 2.0 run
+(job `2366350bcf69`, 23,304 MB, 9,390 MB allocated), 21.0 GiB on a first 2.0 run (`cf235f23c259`, 21,504 MB, 9,514 MB
+allocated) and 21.8 GiB on a 1.0 `generate-and-upscale` run (`362714304464`, 22,364 MB, 9,514 MB allocated).
+`nvidia-smi` showed up to 24,114 MiB of the card's 24,576 during them. The events sample memory only where a phase
+starts, so none of these is a true maximum. The template and README texts now carry the new figures.
+
 ## Out of scope / not done
 
 - No diffusers bump. None is needed, and the plan says one would be reported rather than made.
