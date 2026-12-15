@@ -719,6 +719,7 @@ def loop_audio(
     sample_rate=None,
     rms_dbfs=None,
     length_of=None,
+    length_of_name=None,
 ):
     """Task command: make a bed of a given length out of a short recording.
 
@@ -758,8 +759,10 @@ def loop_audio(
             returned unchanged ('bed_silent'). Unset, the bed keeps the
             source's own level
         length_of: An audio or video reference whose audio length, at the
-            bed's rate, is the bed's (#1973). Exactly one of the three
-            lengths is given (dw/tasks/bed_length.py)
+            bed's rate, is the bed's. Exactly one of 'duration_seconds',
+            'target_frames' or 'length_of' is given
+        length_of_name: Supplied by the dispatch, not the workflow: how the
+            log names 'length_of' - the reference as the step wrote it
 
     Returns:
         An AudioTrack holding the bed and the rate it is at
@@ -784,7 +787,7 @@ def loop_audio(
             "length_of": length_of,
         },
         sample_rate,
-        lambda: measure_length_of(length_of, waveform_and_rate),
+        lambda: measure_length_of(length_of, waveform_and_rate, length_of_name),
     )
     if crossfade_ms < 0:
         raise ValueError("loop_audio 'crossfade_ms' cannot be negative")

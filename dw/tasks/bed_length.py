@@ -80,17 +80,40 @@ def bed_samples(arguments, sample_rate, measure=None):
     return length, source
 
 
-def measure_length_of(length_of, read):
+def length_of_name(written, resolved):
+    """How the log names `length_of`: the reference as the workflow wrote it
+    (`previous_result:short`, `variable:clip`), with the location it resolved
+    to when that is a different string, so a reader sees both where the
+    length came from and which file it was.
+
+    `written` is the step's own argument before references resolve (the
+    handler reads it off the task definition), `resolved` the value the task
+    was handed. A result object has no location of its own, so a
+    `previous_result:` is named by its reference alone (#1973's bounce: "the
+    result it names" told the reader neither).
+    """
+    if isinstance(written, str) and written:
+        if isinstance(resolved, str) and resolved != written:
+            return f"{written} ({resolved})"
+        return written
+    if isinstance(resolved, str):
+        return resolved
+    return "a result with no reference to name it by"
+
+
+def measure_length_of(length_of, read, name=None):
     """(samples, rate, name) of `length_of`'s audio, or None when unset.
 
     `read` is audio_utils' `waveform_and_rate`, handed in so this module
-    stays below audio_utils (which imports it). Media with no audio track is
-    refused naming 'length_of', the way an 'audio' argument with none is:
-    there is no length to size the bed to.
+    stays below audio_utils (which imports it). `name` is how the log names
+    the reference (`length_of_name`); unset, a location names itself. Media
+    with no audio track is refused naming 'length_of', the way an 'audio'
+    argument with none is: there is no length to size the bed to.
     """
     if length_of is None:
         return None
-    name = length_of if isinstance(length_of, str) else "the result it names"
+    if name is None:
+        name = length_of_name(None, length_of)
     try:
         waveform, rate = read(length_of, None, "loop_audio 'length_of'")
     except ValueError as error:

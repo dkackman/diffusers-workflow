@@ -97,6 +97,83 @@ class TestLengthOf:
         assert any(e.get("length_from") == "duration_seconds" for e in events)
 
 
+class TestLengthOfName:
+    """#1973's bounce: a `previous_result:` reached the log as "the result it
+    names". The log names the reference as the step wrote it."""
+
+    def test_a_previous_result_is_named_by_its_reference(self):
+        from dw.media_types import AudioTrack
+        from dw.tasks.bed_length import length_of_name
+
+        track = AudioTrack(numpy.zeros((1, 10), dtype=numpy.float32), 8000)
+        assert length_of_name("previous_result:short", track) == (
+            "previous_result:short"
+        )
+
+    def test_a_variable_names_itself_and_the_location_it_held(self):
+        from dw.tasks.bed_length import length_of_name
+
+        assert length_of_name("variable:clip", "asset:shot.mp4") == (
+            "variable:clip (asset:shot.mp4)"
+        )
+        assert length_of_name("asset:shot.mp4", "asset:shot.mp4") == "asset:shot.mp4"
+        assert length_of_name(None, "asset:shot.mp4") == "asset:shot.mp4"
+
+    def test_a_workflow_logs_the_previous_result_it_measured(self, tmp_path):
+        from dw.step_cache import step_cache
+        from dw.workflow import Workflow
+
+        source = write_audio(tmp_path / "tone.wav", 0.5, BED_RATE)
+        short = write_audio(tmp_path / "short.wav", 2.0, 16000)
+        definition = {
+            "id": "length_of_result",
+            "steps": [
+                {
+                    "name": "short",
+                    "task": {
+                        "command": "slice_audio",
+                        "arguments": {
+                            "audio": short,
+                            "start_seconds": 0.0,
+                            "duration_seconds": 2.0,
+                        },
+                    },
+                },
+                {
+                    "name": "bed",
+                    "task": {
+                        "command": "loop_audio",
+                        "arguments": {
+                            "audio": source,
+                            "length_of": "previous_result:short",
+                        },
+                    },
+                },
+            ],
+        }
+        events = []
+        token = activate_context(RunContext(on_event=events.append))
+        step_cache.clear()
+        try:
+            Workflow(definition, str(tmp_path / "out"), "inline").run({})
+        finally:
+            deactivate_context(token)
+        logs = [e for e in events if e.get("length_from")]
+        assert logs, events
+        assert logs[-1]["length_from"].startswith(
+            "length_of previous_result:short (2.00 s at 16000 Hz)"
+        )
+        assert "previous_result:short" in logs[-1]["message"]
+        assert logs[-1]["output_samples"] == 2 * BED_RATE
+
+    def test_length_of_name_is_not_a_workflow_argument(self):
+        from dw.introspection import describe_task
+
+        names = [p["name"] for p in describe_task("loop_audio")["parameters"]]
+        assert "length_of" in names
+        assert "length_of_name" not in names
+
+
 class TestRefusals:
     def test_media_with_no_audio_is_refused_naming_length_of(self, tmp_path):
         clip = write_video(tmp_path / "mute.mp4", audio=False)
