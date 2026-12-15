@@ -1,7 +1,7 @@
 # Watching an H3 run
 
 Part of the `minimax-h3` skill: what a healthy run looks like while it is
-running, and the dead-air fix after it finishes.
+running, and the dead-air and babble fixes after it finishes.
 
 ## Silence is no hang
 
@@ -28,6 +28,23 @@ under a neighbour's bed (a storm, a crowd): run `find_loop_bed` with its
 then rerun `assemble-and-score` with the pick's `start_seconds`,
 `duration_seconds` and `gain` as `bed_start_seconds`, `bed_seconds` and
 `bed_gain`, unless the cut is a deliberate scene change.
+
+## Babble off-mouth: mute it
+
+H3 sometimes voices a stretch where no one on screen is speaking: babble
+under a turned head, a line run on past the closed mouth. When the picture is
+a keeper, mute that stretch rather than reroll the take. Find its times by
+ear (`get_output_audio`) and by eye (`get_output_frames`), then run the
+`mute-region` template on the `output:` take with `regions` set to those
+`{start_seconds, duration_seconds}` stretches. `gain_db` -120 mutes and
+`ramp_ms` 30 keeps the edges from clicking. Digital silence under a moving
+picture reads as a dropout (`shot_dead_air`), so give the hole a bed: run
+`find_loop_bed` on the take and pass its pick's `start_seconds`,
+`duration_seconds` and `gain` as `bed_start_seconds`, `bed_seconds` and
+`bed_gain`. The bed runs under the whole shot, not just the muted stretch,
+so the pick must be room, not speech. At `bed_gain` 0, the default, the
+template mutes only. Reroll instead when the babble overlaps a line the shot
+needs.
 
 ## Held frames
 

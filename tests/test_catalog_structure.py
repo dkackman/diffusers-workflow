@@ -165,6 +165,7 @@ UTILITIES = {
     "workflows/templates/image-processors.json",
     "workflows/templates/minimax/music-video-cuts.json",
     "workflows/templates/minimax/replace-performer-cuts.json",
+    "workflows/templates/mute-region.json",
     "workflows/templates/recenter-crop.json",
     "workflows/templates/relevel-clip.json",
     "workflows/templates/segment.json",
@@ -707,7 +708,10 @@ def test_no_stale_entry_in_the_allowlist():
 # `ace-step/music`, one new entry, the fast own-style music model beside Music 3.
 # Then to 16_650 (measured 16_625, 2026-12-13) for #1945 stage 1 (#1960):
 # `flux3/typography`, one new entry, Klein for legible text, with no cost block.
-COMPACT_BUDGET = 16_650
+# Then to 16_750 (measured 16_726, 2026-12-15) for #1966 stage 2 (#1973):
+# `mute-region`, one new entry, unpriced, whose seven variable names cost more
+# than its summary.
+COMPACT_BUDGET = 16_750
 # The shape=sequence listing to 1_650 (measured 1_642) for
 # `minimax/replace-performer` (#1374), the catalog's only sequence that recasts
 # a take.

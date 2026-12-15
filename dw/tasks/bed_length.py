@@ -78,3 +78,24 @@ def bed_samples(arguments, sample_rate, measure=None):
     if length <= 0:
         raise ValueError(f"{COMMAND} needs a length above zero, got {length} samples")
     return length, source
+
+
+def measure_length_of(length_of, read):
+    """(samples, rate, name) of `length_of`'s audio, or None when unset.
+
+    `read` is audio_utils' `waveform_and_rate`, handed in so this module
+    stays below audio_utils (which imports it). Media with no audio track is
+    refused naming 'length_of', the way an 'audio' argument with none is:
+    there is no length to size the bed to.
+    """
+    if length_of is None:
+        return None
+    name = length_of if isinstance(length_of, str) else "the result it names"
+    try:
+        waveform, rate = read(length_of, None, "loop_audio 'length_of'")
+    except ValueError as error:
+        raise ValueError(
+            f"loop_audio 'length_of' ({name}) has no audio length to size the "
+            f"bed to: {error}"
+        ) from error
+    return waveform.shape[-1], rate, name

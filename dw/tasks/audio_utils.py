@@ -33,7 +33,7 @@ from ..task_domains import (
     whole_number,
 )
 from .audio_regions import apply_gain, merge_spans, read_regions
-from .bed_length import bed_samples
+from .bed_length import bed_samples, measure_length_of
 from .bed_level import level_bed
 from .joins import crossfade_concat
 from ..security import (
@@ -757,12 +757,9 @@ def loop_audio(
             peak held at -1 dBFS ('bed_level_capped'); a silent source is
             returned unchanged ('bed_silent'). Unset, the bed keeps the
             source's own level
-        length_of: An audio or video reference (path, URL, or a result with
-            a soundtrack) whose audio length is the bed's, converted to the
-            bed's sample rate when the two differ - how a bed is sized to a
-            clip whose length the workflow does not know (#1973). Exactly one
-            of 'duration_seconds', 'target_frames' and 'length_of' is given
-            (dw/tasks/bed_length.py)
+        length_of: An audio or video reference whose audio length, at the
+            bed's rate, is the bed's (#1973). Exactly one of the three
+            lengths is given (dw/tasks/bed_length.py)
 
     Returns:
         An AudioTrack holding the bed and the rate it is at
@@ -787,7 +784,7 @@ def loop_audio(
             "length_of": length_of,
         },
         sample_rate,
-        lambda: _measure_length_of(length_of),
+        lambda: measure_length_of(length_of, waveform_and_rate),
     )
     if crossfade_ms < 0:
         raise ValueError("loop_audio 'crossfade_ms' cannot be negative")
@@ -816,25 +813,6 @@ def loop_audio(
     if rms_dbfs is not None:
         bed = level_bed(bed, sample_rate, float(rms_dbfs))
     return as_track(bed, sample_rate, "loop_audio")
-
-
-def _measure_length_of(length_of):
-    """(samples, rate, name) of `length_of`'s audio, or None when unset.
-
-    Media with no audio track is refused naming 'length_of', the way an
-    'audio' argument with none is: there is no length to size the bed to.
-    """
-    if length_of is None:
-        return None
-    name = length_of if isinstance(length_of, str) else "the result it names"
-    try:
-        waveform, rate = waveform_and_rate(length_of, None, "loop_audio 'length_of'")
-    except ValueError as error:
-        raise ValueError(
-            f"loop_audio 'length_of' ({name}) has no audio length to size the "
-            f"bed to: {error}"
-        ) from error
-    return waveform.shape[-1], rate, name
 
 
 def fade_audio(audio, fade_in_ms=0, fade_out_ms=0, sample_rate=None):

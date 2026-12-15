@@ -1,0 +1,101 @@
+{
+  "id": "MuteRegion",
+  "description": "Mutes stretches of an already-rendered clip's soundtrack, without re-rendering it - the fix for babble (or any unwanted sound) under a shot whose picture is a keeper, on the CPU in seconds. 'clip' is the video: an 'output:' ref to a finished run's file or an 'asset:' ref. 'regions' lists the stretches to mute, each {start_seconds, duration_seconds}, merged where they overlap; 'gain_db' -120 is silence, a smaller cut (-12) ducks instead, and 'ramp_ms' fades each edge in and out so the cut does not click. A hole of digital silence under a moving picture reads as a dropout, so a bed of the clip's own room tone can run under it: 'bed_seconds' of the clip from 'bed_start_seconds' (copy find_loop_bed's start_seconds and duration_seconds, and its gain to 'bed_gain') is looped to the clip's length with loop_audio's length_of and mixed at 'bed_gain'. The bed runs under the whole shot, not only the muted stretches, so pick a slice that is quiet room and not speech. The bed steps always run: at 'bed_gain' 0, the default, they mix in silence and the clip comes back with only the regions muted. The new track is muxed back onto the same clip (pair_audio, fit to the video); the video stream is re-encoded, not copied - one generation of encode loss, the cost of not re-rendering. A clip with no audio fails at the first step.",
+  "summary": "Mute stretches of a rendered clip's sound, with an optional room-tone bed; CPU only.",
+  "variables": {
+    "clip": "asset:clip.mp4",
+    "regions": [
+      {
+        "start_seconds": 0.0,
+        "duration_seconds": 1.0
+      }
+    ],
+    "gain_db": -120,
+    "ramp_ms": 30,
+    "bed_start_seconds": 0.0,
+    "bed_seconds": 1.0,
+    "bed_gain": 0.0
+  },
+  "steps": [
+    {
+      "name": "muted",
+      "task": {
+        "command": "gain_audio",
+        "arguments": {
+          "audio": "variable:clip",
+          "gain_db": "variable:gain_db",
+          "regions": "variable:regions",
+          "ramp_ms": "variable:ramp_ms"
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "bed_slice",
+      "task": {
+        "command": "slice_audio",
+        "arguments": {
+          "audio": "variable:clip",
+          "start_seconds": "variable:bed_start_seconds",
+          "duration_seconds": "variable:bed_seconds"
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "bed",
+      "task": {
+        "command": "loop_audio",
+        "arguments": {
+          "audio": "previous_result:bed_slice",
+          "length_of": "variable:clip"
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "mixed",
+      "task": {
+        "command": "mix_audio",
+        "arguments": {
+          "audios": [
+            "previous_result:muted",
+            "previous_result:bed"
+          ],
+          "gains": [
+            1.0,
+            "variable:bed_gain"
+          ]
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "final",
+      "task": {
+        "command": "pair_audio",
+        "arguments": {
+          "video": "variable:clip",
+          "audio": "previous_result:mixed",
+          "fit": "video"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "subfolder": "final"
+      }
+    }
+  ]
+}

@@ -1980,9 +1980,17 @@ whole cut, the complete fix for the hole at a seam:
 | `audio` | Yes | Path or URL of an audio or video file, a video generated with a soundtrack (which brings its sample rate along), or a waveform |
 | `duration_seconds` | One of | How long the bed should be, in seconds |
 | `target_frames` / `fps` | One of | How long the bed should be, in video frames — how a bed is matched to a cut exactly |
+| `length_of` | One of | An audio or video file (or a result) whose audio length the bed takes — a video's soundtrack, converted to the bed's sample rate if the two differ. Media with no audio is refused |
 | `crossfade_ms` | No | Crossfade at each loop point, clamped to the material available (default 250) |
 | `sample_rate` | With a waveform | Sample rate of a waveform passed directly; given for a file or a video it overrides the rate they carry |
 | `rms_dbfs` | No | The level to bring the bed to, in dBFS RMS over 50 ms bins - `find_loop_bed`'s reading, so `-60` is its `target_bed_dbfs`. At or below 0; a positive value is refused at validate time. Unset (the default), the bed keeps its source's level, byte for byte |
+
+Exactly one length is given: `duration_seconds`, `target_frames` (with `fps`)
+or `length_of`; two together are refused at validate time and at run time,
+with the same sentence. `length_of` is how a bed is made to run under a whole
+clip without counting it: `mute-region` loops a slice of the clip to
+`length_of: clip`. The step's log line says which length it took and where
+from (`length_from`) (#1973).
 
 With `rms_dbfs` set, the looped bed is measured once and gained by the
 difference, so a source of any level - a slice of the cut's room tone near
@@ -4531,6 +4539,7 @@ Canny edge detection followed by ControlNet generation:
 - [audio-trim-fade.json](../workflows/templates/audio-trim-fade.json) — Trim a generated track and fade its tail
 - [best-of-n-to-video.json](../workflows/templates/best-of-n-to-video.json) — `judge` and `select` pick the best of several stills
 - [relevel-clip.json](../workflows/templates/relevel-clip.json) — Fix a clipping soundtrack on a rendered clip without re-rendering
+- [mute-region.json](../workflows/templates/mute-region.json) — Mute stretches of a rendered clip's soundtrack, with an optional room-tone bed under the shot
 - [generate-speech.json](../workflows/templates/generate-speech.json) — Speak a line with a local text-to-speech model
 - [split-takes.json](../workflows/templates/split-takes.json) — `split_takes` alone: see or edit a long text's takes before speaking them
 - [check-narration.json](../workflows/templates/check-narration.json) — `check_narration`: the script against the joined speech, per take

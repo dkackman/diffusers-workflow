@@ -952,6 +952,7 @@ TEMPLATE_PIPELINE_KEYS = {
     },
     "recenter-crop.json": {},
     "relevel-clip.json": {},
+    "mute-region.json": {},
     "remove-object.json": {},
     "restore-faces.json": {
         "generate": "8655c1f1635a7f9a1d3ce02a9cbf6f0f9e8b27130052d6e2758fcb7838270c14"

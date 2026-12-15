@@ -177,3 +177,85 @@ class TestRefusals:
             ],
         }
         assert task_argument_errors(definition) == []
+
+
+class TestMuteRegionTemplate:
+    """The real path (#1973 2b): the `mute-region` template run end to end on
+    a clip with a steady tone, through Workflow.run and every task in it."""
+
+    TEMPLATE = "workflows/templates/mute-region.json"
+    RATE = 16000
+
+    def _clip(self, tmp_path):
+        from diffusers.utils.export_utils import encode_video
+        from PIL import Image
+
+        fps, seconds = 8, 2
+        t = numpy.arange(seconds * self.RATE) / self.RATE
+        tone = numpy.stack([0.3 * numpy.sin(2 * numpy.pi * 440 * t)] * 2)
+        frames = [Image.new("RGB", (16, 16), (i * 10, 0, 0)) for i in range(16)]
+        path = str(tmp_path / "clip.mp4")
+        encode_video(
+            frames,
+            fps=fps,
+            output_path=path,
+            audio=torch.tensor(tone, dtype=torch.float32),
+            audio_sample_rate=self.RATE,
+        )
+        return path
+
+    def _run(self, tmp_path, **arguments):
+        import json
+
+        from dw.step_cache import step_cache
+        from dw.tasks.audio_utils import load_audio
+        from dw.workflow import Workflow
+
+        clip = self._clip(tmp_path)
+        with open(self.TEMPLATE) as handle:
+            definition = json.load(handle)
+        step_cache.clear()
+        workflow = Workflow(definition, str(tmp_path / "out"), self.TEMPLATE)
+        workflow.run(
+            {
+                "clip": clip,
+                "regions": [{"start_seconds": 0.75, "duration_seconds": 0.5}],
+                **arguments,
+            }
+        )
+        final = [e for e in workflow.manifest if e["step"] == "final"][0]
+        assert final["subfolder"] == "final"
+        assert all(not e["files"] for e in workflow.manifest if e["step"] != "final")
+        source, _ = load_audio(clip)
+        audio, rate = load_audio(final["files"][0])
+        return numpy.asarray(source), numpy.asarray(audio), rate
+
+    def _rms(self, audio, rate, start, end):
+        part = audio[..., int(start * rate) : int(end * rate)]
+        return float(numpy.sqrt(numpy.mean(part**2)))
+
+    def test_the_defaults_are_the_plans(self):
+        import json
+
+        with open(self.TEMPLATE) as handle:
+            variables = json.load(handle)["variables"]
+        assert variables["regions"] == [{"start_seconds": 0.0, "duration_seconds": 1.0}]
+        assert variables["gain_db"] == -120
+        assert variables["ramp_ms"] == 30
+        assert variables["bed_start_seconds"] == 0.0
+        assert variables["bed_seconds"] == 1.0
+        assert variables["bed_gain"] == 0
+
+    def test_bed_gain_zero_mutes_the_region_and_keeps_the_rest(self, tmp_path):
+        source, audio, rate = self._run(tmp_path)
+        # the clip keeps its own length: the bed is looped to it, not past it
+        assert abs(audio.shape[-1] - source.shape[-1]) < rate // 20
+        assert self._rms(audio, rate, 0.85, 1.15) < 1e-3
+        assert self._rms(audio, rate, 0.2, 0.6) > 0.1
+        assert self._rms(audio, rate, 1.4, 1.8) > 0.1
+
+    def test_a_bed_fills_the_muted_region(self, tmp_path):
+        source, audio, rate = self._run(tmp_path, bed_gain=1.0, bed_seconds=0.5)
+        assert abs(audio.shape[-1] - source.shape[-1]) < rate // 20
+        # the bed runs under the whole shot, so the muted stretch carries it
+        assert self._rms(audio, rate, 0.85, 1.15) > 0.05
