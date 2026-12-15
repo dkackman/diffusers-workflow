@@ -1987,7 +1987,10 @@ whole cut, the complete fix for the hole at a seam:
 With `rms_dbfs` set, the looped bed is measured once and gained by the
 difference, so a source of any level - a slice of the cut's room tone near
 -60 dBFS or a text-to-sound-effect bed 7-25 dB hotter - lands on the same
-level (#1967). Two rules hold the gain back, each with a warning rather than an
+level (#1967). The level is the bed's in the mix: a template that normalizes
+afterwards (`assemble-and-score`'s `balanced`) moves the bed with every other
+track, so the film's floor lands lower by that normalize's gain, and the
+external-bed recipe there uses `bed_dbfs: -50`, not -60. Two rules hold the gain back, each with a warning rather than an
 error: a gain that would put the bed's peak above -1 dBFS is held there
 (`bed_level_capped`, naming the level reached), and a digitally silent source
 has no level to move, so it is returned unchanged (`bed_silent`).
@@ -2860,8 +2863,12 @@ Guards beyond the threshold:
   find the loud bed, its pick passed to `assemble-and-score` as
   `bed_start_seconds`, `bed_seconds` and `bed_gain` (#1719). A cut with no
   room tone of its own to slice takes an external bed: a few seconds from
-  text-to-sound-effect passed as `bed_audio`, with `bed_dbfs: -60` and
-  `bed_gain: 1.0` (#1967). At a deliberate scene change, leave it.
+  text-to-sound-effect passed as `bed_audio`, with `bed_dbfs: -50` and
+  `bed_gain: 1.0` (#1967). `bed_dbfs` is the bed's level in the mix, before
+  the final `balanced` normalize, so the film's floor lands lower by that
+  normalize's gain (6-8 dB on a dialogue cut): hence -50, not
+  `find_loop_bed`'s -60, to clear the -65 dBFS dead-air floor. At a
+  deliberate scene change, leave it.
 
 A `shots` record reaching past the file's own length is a separate finding,
 `shot_span_overrun` (severity `warn`), on the shot probes (`analyze_shots`, `analyze_seams`, `analyze_sync_drift`); the record is
