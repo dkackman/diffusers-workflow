@@ -166,6 +166,7 @@ def _handle_crossfade_audio(task, arguments, previous_pipelines):
         "fps": POSITIVE,
         "crossfade_ms": NON_NEGATIVE,
         "sample_rate": POSITIVE,
+        "rms_dbfs": NON_POSITIVE,
     },
     whole_numbers=("target_frames",),
 )

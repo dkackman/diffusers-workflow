@@ -776,6 +776,40 @@ def mono_float64(waveform):
     return mono.mean(axis=0) if mono.ndim == 2 else mono
 
 
+# A bed's level is read in 50 ms bins: find_loop_bed judges and gains its
+# candidates on them, and loop_audio's rms_dbfs levels to the same reading, so
+# -60 means one thing in both places (#1967). A bin is never shorter than
+# LEVEL_BIN_MIN_SAMPLES, which find_loop_bed splits each bin into for its 1 ms
+# peaks
+LEVEL_BIN_SECONDS = 0.05
+LEVEL_BIN_MIN_SAMPLES = 50
+
+
+def level_bin_length(sample_rate):
+    """The samples in one level bin at `sample_rate`."""
+    return max(int(round(sample_rate * LEVEL_BIN_SECONDS)), LEVEL_BIN_MIN_SAMPLES)
+
+
+def bin_power(mono, bin_length):
+    """The mean square of each whole `bin_length`-sample bin of a 1-D signal,
+    in order; a partial bin at the end is left out."""
+    count = mono.shape[0] // bin_length
+    bins = mono[: count * bin_length].reshape(count, bin_length)
+    return numpy.mean(numpy.square(bins), axis=1)
+
+
+def binned_rms_dbfs(waveform, sample_rate):
+    """A waveform's RMS level over whole level bins, in dBFS - find_loop_bed's
+    `mean_dbfs` reading - or None for digital silence. A waveform shorter than
+    one bin is read whole."""
+    mono = mono_float64(waveform)
+    if mono.size == 0:
+        return None
+    power = bin_power(mono, level_bin_length(sample_rate))
+    mean = float(power.mean()) if power.size else float(numpy.mean(numpy.square(mono)))
+    return None if mean <= 0.0 else 10.0 * math.log10(mean)
+
+
 def onset_envelope(mono, sample_rate):
     """(envelope, frames per second): spectral flux on a 10 ms hop.
 

@@ -703,7 +703,9 @@ laugh track, room tone) a longer fade only deepens the hole (54-59 dB with a
 there is material to bleed. A bleed covers the gap but cannot fill it; the
 complete fix is a continuous bed under the whole cut: `slice_audio` a few
 seconds of tone, [`loop_audio`](#loop_audio) it to the cut's length,
-`mix_audio` it under and `pair_audio` it back onto the picture.
+`mix_audio` it under and `pair_audio` it back onto the picture. A cut with no
+tone to slice takes a generated one, levelled by `loop_audio`'s `rms_dbfs`
+(`assemble-and-score`'s `bed_audio` and `bed_dbfs`).
 
 #### Join input rules
 
@@ -1980,6 +1982,15 @@ whole cut, the complete fix for the hole at a seam:
 | `target_frames` / `fps` | One of | How long the bed should be, in video frames — how a bed is matched to a cut exactly |
 | `crossfade_ms` | No | Crossfade at each loop point, clamped to the material available (default 250) |
 | `sample_rate` | With a waveform | Sample rate of a waveform passed directly; given for a file or a video it overrides the rate they carry |
+| `rms_dbfs` | No | The level to bring the bed to, in dBFS RMS over 50 ms bins - `find_loop_bed`'s reading, so `-60` is its `target_bed_dbfs`. At or below 0; a positive value is refused at validate time. Unset (the default), the bed keeps its source's level, byte for byte |
+
+With `rms_dbfs` set, the looped bed is measured once and gained by the
+difference, so a source of any level - a slice of the cut's room tone near
+-60 dBFS or a text-to-sound-effect bed 7-25 dB hotter - lands on the same
+level (#1967). Two rules hold the gain back, each with a warning rather than an
+error: a gain that would put the bed's peak above -1 dBFS is held there
+(`bed_level_capped`, naming the level reached), and a digitally silent source
+has no level to move, so it is returned unchanged (`bed_silent`).
 
 Laps are joined with an equal-power crossfade, so the loop point does not
 click, but a transient in the source recurs once per lap as a level pulse (9.3
@@ -2847,8 +2858,10 @@ Guards beyond the threshold:
   the shots either side keep a bed 20 dB louder. Its remedy is `find_loop_bed`
   with its `max_bin_dbfs`, `max_mean_dbfs` and `target_bed_dbfs` raised to
   find the loud bed, its pick passed to `assemble-and-score` as
-  `bed_start_seconds`, `bed_seconds` and `bed_gain` (#1719); at a deliberate
-  scene change, leave it.
+  `bed_start_seconds`, `bed_seconds` and `bed_gain` (#1719). A cut with no
+  room tone of its own to slice takes an external bed: a few seconds from
+  text-to-sound-effect passed as `bed_audio`, with `bed_dbfs: -60` and
+  `bed_gain: 1.0` (#1967). At a deliberate scene change, leave it.
 
 A `shots` record reaching past the file's own length is a separate finding,
 `shot_span_overrun` (severity `warn`), on the shot probes (`analyze_shots`, `analyze_seams`, `analyze_sync_drift`); the record is

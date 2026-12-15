@@ -717,7 +717,9 @@ COMPACT_BUDGET = 16_650
 # Then to 1_700 (measured 1_686) on 2026-12-10 for narrated-take's anchor,
 # anchor_strength and anchor_mode (#1814 S3, #1886): its 'dialogue' preset
 # anchors, and the three-key off-switch needs the names listed.
-FILTERED_BUDGET = 1_700
+# Then to 1_725 (measured 1_692) on 2026-12-14 for assemble-and-score's
+# bed_audio and bed_dbfs (#1967 stage 1, #1974): an external bed, levelled.
+FILTERED_BUDGET = 1_725
 
 
 def _tokens(payload):

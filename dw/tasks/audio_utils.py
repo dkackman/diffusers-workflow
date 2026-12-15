@@ -34,6 +34,7 @@ from ..task_domains import (
     whole_number,
 )
 from .audio_regions import apply_gain, merge_spans, read_regions
+from .bed_level import level_bed
 from .joins import crossfade_concat
 from ..security import (
     validate_file_extension,
@@ -716,6 +717,7 @@ def loop_audio(
     fps=None,
     crossfade_ms=250,
     sample_rate=None,
+    rms_dbfs=None,
 ):
     """Task command: make a bed of a given length out of a short recording.
 
@@ -748,6 +750,12 @@ def loop_audio(
             the material available
         sample_rate: Sample rate of a waveform passed directly; given for a
             file or a video it overrides the rate they carry
+        rms_dbfs: The level to bring the bed to, in dBFS RMS over 50 ms bins
+            (find_loop_bed's reading, so -60 is its target). The looped bed
+            is measured once and gained by the difference, with the
+            peak held at -1 dBFS ('bed_level_capped'); a silent source is
+            returned unchanged ('bed_silent'). Unset, the bed keeps the
+            source's own level
 
     Returns:
         An AudioTrack holding the bed and the rate it is at
@@ -757,6 +765,8 @@ def loop_audio(
     target_frames = whole_number(target_frames, "target_frames", command)
     fps = real_number(fps, "fps", command, exact=True)
     crossfade_ms = real_number(crossfade_ms, "crossfade_ms", command)
+    rms_dbfs = real_number(rms_dbfs, "rms_dbfs", command)
+    check_arguments(command, rms_dbfs=rms_dbfs)
 
     waveform, sample_rate = waveform_and_rate(audio, sample_rate, "loop_audio")
     if waveform.size == 0:
@@ -796,7 +806,10 @@ def loop_audio(
         output_samples=length,
         output_seconds=round(length / sample_rate, 2),
     )
-    return as_track(bed[:, :length], sample_rate, "loop_audio")
+    bed = bed[:, :length]
+    if rms_dbfs is not None:
+        bed = level_bed(bed, sample_rate, float(rms_dbfs))
+    return as_track(bed, sample_rate, "loop_audio")
 
 
 def fade_audio(audio, fade_in_ms=0, fade_out_ms=0, sample_rate=None):

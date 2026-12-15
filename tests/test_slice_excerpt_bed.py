@@ -167,6 +167,11 @@ class TestAssembleAndScoreBed:
         assert bed_slice["arguments"]["audio"] == "previous_result:edit"
         assert bed_slice["arguments"]["past_end"] == "excerpt"
         assert steps["bed_resampled"]["task"]["command"] == "resample_audio"
+        # bed_audio defaults to the slice; an external bed replaces it (#1967)
+        assert steps["bed_resampled"]["task"]["arguments"]["audio"] == (
+            "variable:bed_audio"
+        )
+        assert load_template()["variables"]["bed_audio"] == "previous_result:bed_slice"
         assert steps["bed"]["task"]["command"] == "loop_audio"
         mixed = steps["mixed"]["task"]["arguments"]
         assert mixed["audios"][-1] == "previous_result:bed"

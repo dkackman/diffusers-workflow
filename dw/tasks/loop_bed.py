@@ -42,10 +42,11 @@ logger = logging.getLogger("dw")
 COMMAND = "find_loop_bed"
 
 # The envelope's resolution - the field method's, and the bin every level
-# reading here is taken over
-BIN_SECONDS = 0.05
+# reading here is taken over - dsp's level bin, which loop_audio's rms_dbfs
+# reads too
+BIN_SECONDS = dsp.LEVEL_BIN_SECONDS
 # A tick's resolution: a 1 ms transient is what 50 ms RMS cannot see
-PEAKS_PER_BIN = 50
+PEAKS_PER_BIN = dsp.LEVEL_BIN_MIN_SAMPLES
 # A looped candidate whose strongest envelope component sits above this
 # (relative to the envelope's mean) carries `lap_modulation`. The two field
 # winners read -21 and -19 dB
@@ -233,10 +234,10 @@ def _envelope(mono, sample_rate):
     when the bin does not divide evenly, so no sample escapes the peak search
     - a tick in a bin's last few samples is still a tick.
     """
-    bin_length = max(int(round(sample_rate * BIN_SECONDS)), PEAKS_PER_BIN)
+    bin_length = dsp.level_bin_length(sample_rate)
     count = mono.shape[0] // bin_length
     bins = mono[: count * bin_length].reshape(count, bin_length)
-    power = numpy.mean(numpy.square(bins), axis=1)
+    power = dsp.bin_power(mono, bin_length)
     block = -(-bin_length // PEAKS_PER_BIN)
     padded = numpy.zeros((count, block * PEAKS_PER_BIN))
     padded[:, :bin_length] = numpy.abs(bins)
