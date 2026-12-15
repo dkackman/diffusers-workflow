@@ -14,11 +14,8 @@ before the gain is applied, so a ramp never fades back up inside a stretch the
 caller asked to stay down.
 """
 
-import math
-import numbers
-
 from ..references import DEFERRED, is_ref
-from ..task_domains import real_number
+from ..task_domains import as_number, number_problem, real_number
 
 COMMAND = "gain_audio"
 # How many entries one `regions` list may hold
@@ -38,17 +35,13 @@ def _entry_value_problem(index, key, value):
     label = f"regions[{index}].{key}"
     if isinstance(value, str) and is_ref(DEFERRED, value):
         return None
-    number = None
-    if not isinstance(value, bool):
-        if isinstance(value, numbers.Real):
-            number = float(value)
-        elif isinstance(value, str):
-            try:
-                number = float(value)
-            except ValueError:
-                number = None
-    if number is None or not math.isfinite(number):
-        return f"{COMMAND} needs a finite number for '{label}', got {value!r}"
+    # the number itself is the domain rule every task shares (`number_problem`,
+    # the map's Task argument domains row); only the range is this task's.
+    # None is not "left out" here: the key is present, so it needs a number
+    problem = number_problem(value, label, COMMAND) if value is not None else None
+    number = as_number(value)
+    if problem is not None or number is None:
+        return problem or f"{COMMAND} needs a number for '{label}', got {value!r}"
     if key == "start_seconds" and number < 0:
         return f"{COMMAND} needs '{label}' at least 0, got {value!r}"
     if key == "duration_seconds" and number <= 0:

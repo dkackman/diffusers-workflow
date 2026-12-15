@@ -163,6 +163,12 @@ REFUSALS = [
     ({"regions": [region(0.1, -1.0)]}, "regions[0].duration_seconds"),
     ({"regions": [region(0.01 * i, 0.005) for i in range(33)]}, "at most 32"),
     ({"regions": [region(0.1, float("inf"))]}, "finite"),
+    (
+        {"regions": [region("abc", 0.2)]},
+        "needs a number for 'regions[0].start_seconds'",
+    ),
+    ({"regions": [region(True, 0.2)]}, "regions[0].start_seconds"),
+    ({"regions": [region(0.1, None)]}, "regions[0].duration_seconds"),
     ({"regions": [{"start_seconds": 0.1}]}, "duration_seconds"),
     ({"regions": [{"start": 0.1, "duration_seconds": 1}]}, "unknown 'start'"),
     ({"regions": "0.1-0.3"}, "list"),
@@ -170,6 +176,21 @@ REFUSALS = [
 
 
 class TestRefusals:
+    @pytest.mark.parametrize("value", ["abc", True, float("nan"), [1], "inf"])
+    def test_an_entry_number_is_refused_by_the_shared_rule(self, value):
+        """The number check is `number_problem`'s, word for word (the map's
+        Task argument domains row): one rule at validation and at run time."""
+        from dw.task_domains import number_problem
+
+        label = "regions[0].start_seconds"
+        expected = number_problem(value, label, "gain_audio")
+        assert expected is not None
+        with pytest.raises(ValueError) as caught:
+            gain_audio(
+                ones(), gain_db=-120, sample_rate=RATE, regions=[region(value, 0.2)]
+            )
+        assert str(caught.value) == expected
+
     @pytest.mark.parametrize("arguments,named", REFUSALS)
     def test_refused_at_run_time_naming_the_argument(self, arguments, named):
         with pytest.raises(ValueError) as caught:
