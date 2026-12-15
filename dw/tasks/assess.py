@@ -604,7 +604,9 @@ def quiet_indices(records):
     """The positions of the shot records marked `quiet_by_design: true`
     (`dw/shots.py` `is_quiet_by_design`), left out of the level rules (#1968)."""
     return {
-        index for index, record in enumerate(records or []) if is_quiet_by_design(record)
+        index
+        for index, record in enumerate(records or [])
+        if is_quiet_by_design(record)
     }
 
 

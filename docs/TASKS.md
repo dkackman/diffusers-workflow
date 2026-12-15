@@ -2563,7 +2563,7 @@ tasks such as [`attribute_voices`](#voice-attribution) and
 file - `asset:`, `output:` or a path - or the video an earlier step returned;
 not a URL, whose download has no soundtrack) and answers one JSON document:
 every measurement, plus `findings` (measurements that crossed a rule in the
-table below), `rules_applied`, `rules_skipped` (rules that could not run, with
+table below), `rules_applied`, `rules_skipped` (rules that could not run, or ran only in part, with
 a reason) and `shots_source`. A probe streams the file (a 64x36 grey thumbnail
 per frame plus the soundtrack), so it runs on a cut of any length.
 
@@ -2796,6 +2796,16 @@ its threshold, and the severity of a crossing:
 
 Guards beyond the threshold:
 
+- `shot_level_spread` leaves a shot record marked `quiet_by_design: true` out of
+  its loudest/quietest pick, and `seam_level_step` is skipped at every seam
+  touching one: a shot quiet on purpose, a mark the caller writes in `shots=`.
+  Each lists what it left out in `rules_skipped`, `{rule: "shot_level_spread",
+  reason: "quiet_by_design", shots: [{index, name}]}` and `{rule:
+  "seam_level_step", reason: "quiet_by_design", seams: [n]}`. A rule left with
+  nothing to measure (fewer than two unmarked shots; every seam touching a
+  marked shot) moves out of `rules_applied`. `rms_range_db` and `level_step_db`
+  are still measured over every shot. `concat_videos`' `inner_level_step`
+  warning leaves a marked shot out too, so the two keep agreeing.
 - `seam_hole` fires only while both sides of the seam are voiced above -30 dBFS
   (a quiet join between quiet shots is a pause, not a hole), and is skipped at
   a seam carrying `seam_fade_ms` or `crossfade_ms` (listed in `rules_skipped`

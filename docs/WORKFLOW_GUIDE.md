@@ -1361,7 +1361,7 @@ shift `jump_ratio` misses; no rule reads them (the tasks guide's
 | --- | --- |
 | `findings` | Every rule a measurement crossed, each `{rule, severity, at, value, threshold, says}`. `severity` is `warn` or `info`. `at` names the shot or seam. |
 | `rules_applied` | The rules that were checked, so an empty `findings` list says which checks came back clean. |
-| `rules_skipped` | `{probe, rule, reason}` for each rule that could not be measured on this file. |
+| `rules_skipped` | `{probe, rule, reason}` for each rule that could not be measured on this file, or was left out at some shots or seams (`shots` or `seams` names them). |
 | `not_applicable` | `{probe: why}` for each probe that does not apply to this file. A still has no shots, seams, soundtrack or held frames. A mute file has no levels. A file with no recorded shots has no seams. |
 | `shots_source` | Where the boundaries came from: `manifest` (the run's manifest, or an asset's sidecar), or `none`. |
 
@@ -1369,8 +1369,8 @@ The thresholds live in one table, `dw/assessment_rules.py`:
 
 | Rule | Probe | Fires when |
 | --- | --- | --- |
-| `shot_level_spread` | `analyze_shots` | the shots' RMS levels span 6 dB or more |
-| `seam_level_step` | `analyze_seams` | the shots either side of a seam differ by more than 3 dB |
+| `shot_level_spread` | `analyze_shots` | the shots' RMS levels span 6 dB or more (a shot marked `quiet_by_design: true` is left out of the loudest/quietest pick) |
+| `seam_level_step` | `analyze_seams` | the shots either side of a seam differ by more than 3 dB (skipped at every seam touching a shot marked `quiet_by_design: true`) |
 | `seam_click` | `analyze_seams` | the join peaks more than 12 dB above the audio either side |
 | `seam_hole` | `analyze_seams` | the join's floor drops below -50 dBFS while both sides are voiced (above -30 dBFS) |
 | `seam_frame_jump` | `analyze_seams` | the picture changes more than 25x as much across the seam as inside either shot (`info`, and skipped at a shot marked `hard_cut: true`) |
@@ -1379,6 +1379,18 @@ The thresholds live in one table, `dw/assessment_rules.py`:
 | `sync_drift` | `analyze_sync_drift` | by a shot's end, the audio sits more than 40 ms off the picture |
 | `sync_length` | `analyze_sync_drift` | the soundtrack and the picture differ in length by more than 40 ms |
 | `held_frames` | `analyze_held_frames` | the picture holds a repeated frame, 13 or more times in the file (a few are normal; a static shot holds none) |
+
+Two shot-record marks tell the probes a seam or a quiet is meant. `hard_cut: true`
+(set by `concat_videos` on each seam it cuts) keeps `seam_frame_jump` quiet there.
+`quiet_by_design: true` is one you write yourself, on a shot that is quiet on purpose -
+dead air held for effect, a hushed closing beat - in the `shots=` records you hand
+`analyze_shots` and `analyze_seams` (`get_gallery_metadata` gives the cut's records to
+copy). That shot is left out of `shot_level_spread` and every seam touching it skips
+`seam_level_step`; `rules_skipped` names them, `{rule, reason: "quiet_by_design",
+shots: [{index, name}]}` or `{..., seams: [n]}`, so the skipped check stays visible. With
+fewer than two unmarked shots left, `shot_level_spread` is skipped, not passed. It marks
+a whole shot: a wrong level on that shot's line is not checked against its neighbours.
+`concat_videos`' `inner_level_step` warning honours the same mark.
 
 A `shots` record whose `start_frame`/`num_frames` already reaches past the
 file's own length is not measured against a threshold - it is clipped to the
@@ -1455,7 +1467,7 @@ already made: each entry in `videos` is `output:` + the run's
 
 | Finding | Fix | Kind |
 | --- | --- | --- |
-| `shot_level_spread`, `seam_level_step` | `match_levels: "rms"` (with `match_levels_dbfs` for the target) on the `concat_videos` / `dissolve_videos` step | recut |
+| `shot_level_spread`, `seam_level_step` | `match_levels: "rms"` (with `match_levels_dbfs` for the target) on the `concat_videos` / `dissolve_videos` step. If a shot is quiet on purpose, mark it `quiet_by_design: true` in the `shots=` records instead | recut |
 | `seam_click` | a longer `crossfade_ms` on the join | recut |
 | `seam_hole` | `audio_bleed_ms` on the join, so the outgoing tail rings on across the seam | recut |
 | `seam_frame_jump` | a `dissolve_videos` join, or regenerate the incoming shot from the outgoing shot's last frame. If the cut was meant, leave it alone | recut, or regenerate |
