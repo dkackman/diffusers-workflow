@@ -4,7 +4,7 @@ The default `dialogue-short` shots are the TV path (960x544, turbo), whose
 two-character faces smear (~60 px). The cinema path renders every shot at
 1344x768 on the base model at int8, no LoRA; the `minimax-h3` skill's
 quality-and-speed reference owns the settings, timings (CUDA
-measurements), the `first_block` lever and the base-model prompt rules - read
+measurements), the cache levers and the base-model prompt rules - read
 it, not restated here. What a multi-shot episode adds:
 
 - Wides as a 12-step draft, then a 30-step final; close-ups at 12 steps.

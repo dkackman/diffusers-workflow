@@ -114,7 +114,7 @@ pipeline-level `offload`. The working 24GB configuration at 960x544:
 | `text_encoder.model` | `truncate_layers: {"language_model.layers": 51}`, `group_offload` `leaf_level` |
 | `vae` | SDNQ int8, `device: "cuda"`, `residency: "on_demand"` |
 | `audio_vae` | unquantized, `device: "cuda"`, `residency: "on_demand"` |
-| pipeline | `cache` `null` by default. `first_block` (`threshold: 0.05`) only on a ~30-step base-model run (`lora_model_name: null`): -22% denoise there, identical staging and faces, measured on a 3090 with `sage_hub`. It skips nothing at 12 steps or on a turbo schedule. See the `minimax-h3` skill's `references/quality-and-speed.md` |
+| pipeline | `cache` `null` by default. Only on a ~30-step base-model run (`lora_model_name: null`): [MagCache 0.06 with the H3 ratios](ACCELERATION.md#minimax-h3-ratios) (-39% of the job, measured on a 3090 with `sage_hub`), else `first_block` at `threshold: 0.08` (-34%). It skips nothing at 12 steps or on a turbo schedule. See the `minimax-h3` skill's `references/quality-and-speed.md` |
 
 The VAEs hold roughly 3GiB, are used only to encode references and decode the result,
 and group offloading them is worse than useless because tiled decode restreams the model

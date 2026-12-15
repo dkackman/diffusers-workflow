@@ -37,7 +37,7 @@ Compares the first block's residual between steps to decide whether to skip the 
 }
 ```
 
-`threshold` defaults to `0.05`. Higher skips more and costs more quality. On MiniMax-H3 (RTX 3090, 1344x768, 4 references) it is the one cache that paid off (see `cache_short_schedule` above for the figures): `torch.compile` cost 289 s on the first pass for about 1% per pass, `text_kv` did nothing on Ref2VA, and `taylorseer` ran out of memory. On an H3 template pass `cache={"type": "first_block", "threshold": 0.05}`, at 20 or more base steps and never with a turbo LoRA or on Pika H3 Flex (`templates/pika-h3/`, a fixed 6 passes). `turbo_lead_in` ([WORKFLOW_GUIDE.md](WORKFLOW_GUIDE.md#laying-out-the-composition-without-the-turbo-lora-turbo_lead_in)) is refused with a `first_block` cache: its residual threshold reads the adapter switch as a change, and cached steps skip it.
+`threshold` defaults to `0.05`. Higher skips more and costs more quality. On MiniMax-H3 (RTX 3090, `sage_hub`, 1344x768 int8 base model, 4 references; uncached 30 steps: 29.5 min) the measured best cache is [MagCache 0.06 with the H3 ratios](#minimax-h3-ratios): 18.1 min, **-39%**, 15 of 29 forwards skipped. Where no calibrated ratios apply, fall back to `cache={"type": "first_block", "threshold": 0.08}`: 19.5 min, -34% (0.10 reached -40%, but 0.08 is the highest threshold judged good enough to ship). Both were judged equal to the uncached run by eye and ear, motion and audio included. At 20 steps the saving comes from cutting steps, not from the cache: cached 20 steps took 18.9 min against 20.3 min uncached. `torch.compile` cost 289 s on the first pass for about 1% per pass, `text_kv` did nothing on Ref2VA, and `taylorseer` ran out of memory. Use either cache at 20 or more base steps and never with a turbo LoRA or on Pika H3 Flex (`templates/pika-h3/`, a fixed 6 passes). `turbo_lead_in` ([WORKFLOW_GUIDE.md](WORKFLOW_GUIDE.md#laying-out-the-composition-without-the-turbo-lora-turbo_lead_in)) is refused with a `first_block` cache: its residual threshold reads the adapter switch as a change, and cached steps skip it.
 
 **Example:** [step-caching.json](../workflows/templates/step-caching.json)
 
@@ -83,6 +83,26 @@ Calibration skips nothing. At the end of the run the ratios appear as a job warn
 A pipeline whose config fixes a `denoising_step_list` (a distilled sampler that takes no `num_inference_steps`) runs `len - 1` passes, and that count is what the short-schedule warning, progress and cost scaling read. MagCache (its ratios and its calibration) and TST are keyed on `num_inference_steps`, so on such a pipeline a `mag` cache is dropped and TST skipped, each with a warning at validate and in the job's warnings that it is not supported on a fixed step-list sampler; the step runs uncached. The short-schedule warning there says to drop the cache, never to run more steps (`dw/step_passes.py`).
 
 A pipeline that runs classifier-free guidance as two passes in separate `cond` and `uncond` cache contexts (Qwen-Image-2.1 with `true_cfg_scale` above 1 and a `negative_prompt`, or the other Qwen-Image pipelines) emits two lists, labeled `[cond]` and `[uncond]`; use the `cond` one. A guidance-distilled pipeline such as Flux, or one that batches both passes into one forward, emits one unlabeled list. A pipeline the cache cannot attach to (see `cache_unsupported` above) reports nothing.
+
+#### MiniMax-H3 ratios
+
+Calibrated on the H3 base model (no LoRA) at int8, 1344x768, `sage_hub`: a 30-step call, which makes 29 forwards, so `num_inference_steps` here is 29. Pass the whole object as an H3 template's `cache` argument, with the template's `num_inference_steps` 30, `lora_model_name` `null`, `video_shift` 12, `audio_shift` 3 and `attention_backend` `sage_hub` (CUDA). Other step counts, int4 and the `sparse` backend (the templates' default) are not measured with these ratios.
+
+```json
+"cache": {
+    "type": "mag",
+    "threshold": 0.06,
+    "num_inference_steps": 29,
+    "mag_ratios": [
+        1.0, 1.0170626640319824, 1.0188063383102417, 1.0144269466400146, 1.01582670211792,
+        1.0123010873794556, 1.0143013000488281, 1.0147095918655396, 1.011543869972229, 1.0140726566314697,
+        1.011247158050537, 1.0131522417068481, 1.0108479261398315, 1.0158313512802124, 1.0112966299057007,
+        1.0142548084259033, 1.0118868350982666, 1.013062596321106, 1.0141395330429077, 1.0147916078567505,
+        1.0126711130142212, 1.01567804813385, 1.0131689310073853, 1.0167416334152222, 1.0167744159698486,
+        1.0180119276046753, 1.015510082244873, 1.0199745893478394, 1.0200268030166626
+    ]
+}
+```
 
 ### TaylorSeerCache
 

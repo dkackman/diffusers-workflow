@@ -23,8 +23,8 @@ passes, no steps or shift (`pika-flex.md` beside this file). The
 
 **Base, no LoRA**: `lora_model_name: null`, int8, 12-30 steps (floor 12), shift
 12/3 - the quality path for faces (4/5 against 2-3/5 on turbo or int4); on a
-24 GB CUDA card 1344x768 takes ~13 min at 12 steps and ~23 min at 30 with
-`first_block` 0.05. Numbers, caveats and prompting rules in
+24 GB CUDA card 1344x768 takes ~13 min at 12 steps and ~18 min at 30 with
+MagCache 0.06 and the H3 ratios. Numbers, caveats and prompting rules in
 `references/quality-and-speed.md`.
 
 **Realism People** (#585) as a second `loras` entry on a t2va
