@@ -185,7 +185,8 @@ it alone.
 ## Changing the plan
 
 A shot added, split or cut changes the shot document first, then the
-request: `set_request` with the new item list and a `why`. An item with jobs
+request: `set_request` with the new item list and a `why` (a shot only added
+can go alone: `item={...}` with `revision` and `why`, the rest kept). An item with jobs
 that is left out is kept as `dropped`; one with none is removed. Only the
 user closes a request: once the cut is delivered, propose it with
 `set_request(propose_close={"state": "done", "reason": ...})`, or

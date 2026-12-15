@@ -14,6 +14,7 @@ from pydantic import (
     Tag,
     ValidationError,
     field_validator,
+    model_validator,
 )
 from pydantic_core import PydanticCustomError
 
@@ -356,18 +357,32 @@ CloseProposalBody = Annotated[
 
 
 class RequestWrite(BaseModel):
-    """One request's whole plan."""
+    """One request's whole plan (`items`, with `title` and `goal`), or one
+    new item added to it (`item`, with only `revision` and `why`)."""
 
     model_config = ConfigDict(extra="forbid")
 
-    title: str = Field(description=f"One line, at most {MAX_TITLE_LENGTH}")
-    goal: str = Field(description="What done looks like")
-    items: list[dict[str, Any]] = Field(
+    title: str | None = Field(
+        default=None,
+        description=f"One line, at most {MAX_TITLE_LENGTH}; a whole-plan write needs it",
+    )
+    goal: str | None = Field(
+        default=None, description="What done looks like; a whole-plan write needs it"
+    )
+    items: list[dict[str, Any]] | None = Field(
+        default=None,
         description="The ordered plan; each item is key, title, depends_on, "
         "estimate_minutes, workflow, arguments, accepted, review_until (an ISO "
         "time with a UTC offset, 60 seconds to 24 hours ahead, holding the item "
         "for the user's review; null clears it); an item's `notes` "
-        "are ignored (the request-notes routes write them)"
+        "are ignored (the request-notes routes write them)",
+    )
+    item: dict[str, Any] | None = Field(
+        default=None,
+        description="Instead of items: one new item, appended last, every stored "
+        "item kept as stored. Sent with revision and why only; a key already "
+        "stored, live or dropped, is 422 `item_exists`; a missing request is "
+        "404 `unknown_request` (never created)",
     )
     revision: int = Field(description="The revision read, or 0 to create")
     why: str = Field(description=f"One line, at most {MAX_WHY_LENGTH}")
@@ -389,6 +404,27 @@ class RequestWrite(BaseModel):
     by: Literal["agent", "user"] = Field(
         default="user", description="Who wrote this revision; the UI is the user"
     )
+
+    @model_validator(mode="after")
+    def _one_write_form(self):
+        """Exactly one of `items` (with `title` and `goal`) and `item` (with
+        only `revision` and `why`)."""
+        sent = self.model_fields_set
+        if ("items" in sent) == ("item" in sent):
+            raise ValueError(
+                "send items (the whole plan) or item (one new item to add), "
+                "not both and not neither"
+            )
+        if "item" in sent:
+            extra = sent - {"item", "revision", "why", "by"}
+            if extra:
+                raise ValueError(
+                    f"a single-item add sends only item, revision and why, not "
+                    f"{sorted(extra)} - change the rest with a whole-plan write"
+                )
+        elif self.title is None or self.goal is None:
+            raise ValueError("a whole-plan write (items) needs title and goal")
+        return self
 
     @field_validator("close_proposal", mode="wrap")
     @classmethod

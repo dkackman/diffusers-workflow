@@ -213,7 +213,9 @@ def put_request(
     read at, or 0 to create it; any other is 409 `stale_revision` with
     `current_revision`. `prompt` is set on create only (422
     `prompt_is_write_once`). An item left out is deleted, or kept as dropped
-    when jobs link to it. `reasons=true` adds a failed take's `reason`."""
+    when jobs link to it. Or `item` in place of `items`, with only
+    `revision` and `why`: one new item appended, the rest kept as stored
+    (404 `unknown_request`, 422 `item_exists`). `reasons=true` adds a failed take's `reason`."""
     root = _ledger_root(request.app.state, name)
     payload = body.model_dump(exclude={"by"}, exclude_unset=True)
     try:

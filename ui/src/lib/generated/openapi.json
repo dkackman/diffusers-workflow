@@ -6605,7 +6605,7 @@
       },
       "RequestWrite": {
         "additionalProperties": false,
-        "description": "One request's whole plan.",
+        "description": "One request's whole plan (`items`, with `title` and `goal`), or one\nnew item added to it (`item`, with only `revision` and `why`).",
         "properties": {
           "by": {
             "default": "user",
@@ -6637,18 +6637,45 @@
             "title": "Close Proposal"
           },
           "goal": {
-            "description": "What done looks like",
-            "title": "Goal",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What done looks like; a whole-plan write needs it",
+            "title": "Goal"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Instead of items: one new item, appended last, every stored item kept as stored. Sent with revision and why only; a key already stored, live or dropped, is 422 `item_exists`; a missing request is 404 `unknown_request` (never created)",
+            "title": "Item"
           },
           "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "The ordered plan; each item is key, title, depends_on, estimate_minutes, workflow, arguments, accepted, review_until (an ISO time with a UTC offset, 60 seconds to 24 hours ahead, holding the item for the user's review; null clears it); an item's `notes` are ignored (the request-notes routes write them)",
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Items",
-            "type": "array"
+            "title": "Items"
           },
           "prompt": {
             "anyOf": [
@@ -6699,9 +6726,16 @@
             "title": "State"
           },
           "title": {
-            "description": "One line, at most 200",
-            "title": "Title",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One line, at most 200; a whole-plan write needs it",
+            "title": "Title"
           },
           "why": {
             "description": "One line, at most 200",
@@ -6710,9 +6744,6 @@
           }
         },
         "required": [
-          "title",
-          "goal",
-          "items",
           "revision",
           "why"
         ],
@@ -14184,7 +14215,7 @@
         "summary": "Get Request"
       },
       "put": {
-        "description": "Write one request's whole plan. `revision` is the revision it was\nread at, or 0 to create it; any other is 409 `stale_revision` with\n`current_revision`. `prompt` is set on create only (422\n`prompt_is_write_once`). An item left out is deleted, or kept as dropped\nwhen jobs link to it. `reasons=true` adds a failed take's `reason`.",
+        "description": "Write one request's whole plan. `revision` is the revision it was\nread at, or 0 to create it; any other is 409 `stale_revision` with\n`current_revision`. `prompt` is set on create only (422\n`prompt_is_write_once`). An item left out is deleted, or kept as dropped\nwhen jobs link to it. Or `item` in place of `items`, with only\n`revision` and `why`: one new item appended, the rest kept as stored\n(404 `unknown_request`, 422 `item_exists`). `reasons=true` adds a failed take's `reason`.",
         "operationId": "put_request_api_workspaces__name__requests__request_id__put",
         "parameters": [
           {

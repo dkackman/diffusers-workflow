@@ -168,11 +168,9 @@ class CatalogTools:
         VRAM alone misses what a run holds. A host field is absent, rather
         than null, on a platform that cannot measure it.
 
-        `host_pinned_reserved_mb` / `host_pinned_allocated_mb`, when
-        present, are torch's pinned-host cache and are part of
-        `host_memory_rss_mb` - see the `acceleration` guide, section
-        "Reading Memory While Offloading", for what that means for a worker
-        that has released every model and still holds gigabytes.
+        `host_pinned_reserved_mb` / `host_pinned_allocated_mb` (torch's
+        pinned-host cache, inside `host_memory_rss_mb`): the `acceleration`
+        guide, section "Reading Memory While Offloading".
 
         `live: true` means `info` was measured now; only these readings
         compare. `live: false` means it was not: `info: null` (with
@@ -346,20 +344,12 @@ class CatalogTools:
         (`media.envelope.rms_dbfs` / `peak_dbfs`), which says *where* in a
         track something is: a shot's last frame, a seam's hole, where a
         score goes quiet. Leave it off unless it's about position.
-        `interval_seconds` (default 1.0, 0.05-3600) is the bin width; 0.1
-        places an onset. Over 2400 bins is refused.
+        `interval_seconds` (default 1.0) is the bin width; 0.1 places an
+        onset. `findings`, `media.pcm_sha256` and the bin limits:
+        get_guide("mcp", section="Catalog (read-only)").
 
-        `findings`: full scale, near silence, opaque alpha.
-
-        `media.pcm_sha256` hashes the decoded audio samples; two hashes
-        compare only when `sample_format`, `frames`, `sample_rate` and
-        `channels` all agree.
-
-        `name` may be an `asset:` reference, and then it describes that
-        input asset - a shot's frame count, whether two shots share an fps,
-        whether a score reaches the cut's length. Check before running: a
-        wrong frame count or rate is a failed job or silence padded onto a
-        track.
+        `name` may be an `asset:` reference: check an input's frame count,
+        fps or length before running, or the job fails or pads silence.
 
         `workspace` pins this call to another workspace."""
         return catalog.get_gallery_metadata(

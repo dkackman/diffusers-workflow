@@ -2203,7 +2203,9 @@ export interface paths {
          *     read at, or 0 to create it; any other is 409 `stale_revision` with
          *     `current_revision`. `prompt` is set on create only (422
          *     `prompt_is_write_once`). An item left out is deleted, or kept as dropped
-         *     when jobs link to it. `reasons=true` adds a failed take's `reason`.
+         *     when jobs link to it. Or `item` in place of `items`, with only
+         *     `revision` and `why`: one new item appended, the rest kept as stored
+         *     (404 `unknown_request`, 422 `item_exists`). `reasons=true` adds a failed take's `reason`.
          */
         put: operations["put_request_api_workspaces__name__requests__request_id__put"];
         post?: never;
@@ -5285,7 +5287,8 @@ export interface components {
         };
         /**
          * RequestWrite
-         * @description One request's whole plan.
+         * @description One request's whole plan (`items`, with `title` and `goal`), or one
+         *     new item added to it (`item`, with only `revision` and `why`).
          */
         RequestWrite: {
             /**
@@ -5302,16 +5305,23 @@ export interface components {
             close_proposal?: (components["schemas"]["CloseProposalWrite"] | components["schemas"]["CloseDecline"]) | null;
             /**
              * Goal
-             * @description What done looks like
+             * @description What done looks like; a whole-plan write needs it
              */
-            goal: string;
+            goal?: string | null;
+            /**
+             * Item
+             * @description Instead of items: one new item, appended last, every stored item kept as stored. Sent with revision and why only; a key already stored, live or dropped, is 422 `item_exists`; a missing request is 404 `unknown_request` (never created)
+             */
+            item?: {
+                [key: string]: unknown;
+            } | null;
             /**
              * Items
              * @description The ordered plan; each item is key, title, depends_on, estimate_minutes, workflow, arguments, accepted, review_until (an ISO time with a UTC offset, 60 seconds to 24 hours ahead, holding the item for the user's review; null clears it); an item's `notes` are ignored (the request-notes routes write them)
              */
-            items: {
+            items?: {
                 [key: string]: unknown;
-            }[];
+            }[] | null;
             /**
              * Prompt
              * @description Create only
@@ -5331,9 +5341,9 @@ export interface components {
             state?: ("open" | "done" | "abandoned") | null;
             /**
              * Title
-             * @description One line, at most 200
+             * @description One line, at most 200; a whole-plan write needs it
              */
-            title: string;
+            title?: string | null;
             /**
              * Why
              * @description One line, at most 200

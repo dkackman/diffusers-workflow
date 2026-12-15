@@ -109,11 +109,11 @@ class WorkspaceTools:
     def set_request(
         self,
         request: str,
-        title: str,
-        goal: str,
-        items: list[dict],
         revision: int,
         why: str,
+        title: str | None = None,
+        goal: str | None = None,
+        items: list[dict] | None = None,
         prompt: str | None = None,
         state: str | None = None,
         workspace: str | None = None,
@@ -121,11 +121,13 @@ class WorkspaceTools:
         propose_close: Annotated[
             object, WithJsonSchema(PROPOSE_CLOSE), Field(json_schema_extra=_bare)
         ] = {},
+        item: dict | None = None,
     ) -> dict:
         """Write a request's whole plan at revision read (0
-        creates; prompt: the ask). items: ordered {key, title, workflow,
-        arguments, accepted: {job} the keeper, ...}; omitted ones drop,
-        purge deletes. Act on `notes`; never write them.
+        creates; prompt: the ask): title, goal, items: ordered {key, title,
+        workflow, arguments, accepted: {job} the keeper, ...}; omitted ones
+        drop, purge deletes. Or `item`: append one new item, the rest kept.
+        Act on `notes`; never write them.
         state `open` reopens; only the user closes: propose_close (null
         withdraws), see close_proposal.outcome. why: one line, at most 200
         characters.
@@ -143,6 +145,7 @@ class WorkspaceTools:
             workspace,
             purge,
             ... if propose_close == {} else propose_close,
+            item,
         )
 
 

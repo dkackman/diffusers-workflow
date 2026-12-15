@@ -7,7 +7,9 @@ started it (write-once), its state and an ordered list of items, each a
 piece of work with a key, a title, the keys it depends on, an estimate and
 the workflow and arguments meant to make it. Every write is a whole plan,
 revisioned: the caller names the revision it read, and a write against a
-newer one is refused rather than merged.
+newer one is refused rather than merged. A single-item add (`item`
+instead of `items`, with only `revision` and `why`) appends one new key to
+an open request and keeps every stored item byte-for-byte.
 
 An item's status is derived, never stored, from the jobs linked to it (a
 job is submitted with a `request` and an `item`; the callers pass the linked
@@ -292,6 +294,11 @@ def _check_body(body):
     if state is not None and state not in STATES:
         raise LedgerError(f"state must be one of {', '.join(STATES)}")
     raw_items = body.get("items")
+    if raw_items is None:
+        raise LedgerError(
+            "send items (the whole plan) or item (one new item to add)",
+            status=422,
+        )
     if not isinstance(raw_items, list):
         raise LedgerError("items must be a list")
     if len(raw_items) > MAX_ITEMS + MAX_DROPPED_ITEMS:
@@ -619,6 +626,16 @@ def put_request(
     _key(request_id, "Request id")
     if by not in AUTHORS:
         raise LedgerError(f"by must be one of {', '.join(AUTHORS)}")
+    if isinstance(body, dict) and "item" in body:
+        return _add_item(
+            root,
+            request_id,
+            body,
+            by=by,
+            linked_jobs=linked_jobs,
+            jobs_for=jobs_for,
+            prompts=prompts,
+        )
     write = _check_body(body)
 
     with _writing(root):
@@ -664,18 +681,143 @@ def put_request(
             request["history"][-1]["close"] = event
         if current is not None:  # nothing diffs against a request's first write
             _record_changes(request["history"], current["items"], request["items"])
-        requests[request_id] = request
-        document = {"requests": requests}
-        size = len(json.dumps(document, indent=2).encode("utf-8"))
-        if size > MAX_FILE_BYTES:
+        _save(root, requests, request)
+    view = request_view(request, jobs_for(request_id), prompts=prompts)
+    if warnings:
+        view["warnings"] = warnings
+    return view
+
+
+def _save(root, requests, request):
+    """Store `request` in `requests` and replace the file, refusing (413
+    `ledger_too_large`) one past MAX_FILE_BYTES. Called under `_writing`."""
+    requests[request["id"]] = request
+    document = {"requests": requests}
+    size = len(json.dumps(document, indent=2).encode("utf-8"))
+    if size > MAX_FILE_BYTES:
+        raise LedgerError(
+            f"{REQUESTS_FILE_NAME} would be {size} bytes, past its "
+            f"{MAX_FILE_BYTES}-byte cap - shorten the plan's text or "
+            "arguments, purge dropped items or delete a closed request",
+            status=413,
+            code="ledger_too_large",
+        )
+    write_json_atomic(ledger_path(root), document)
+
+
+# --- the single-item add: one new item, every stored one kept as stored ---
+
+_ADD_FIELDS = frozenset(("item", "revision", "why"))
+
+
+def _check_add_body(body):
+    """The add's own fields: `item`, `revision` and `why`, and nothing
+    else - the rest of the request is kept as stored."""
+    extra = set(body) - _ADD_FIELDS
+    if extra:
+        raise LedgerError(
+            f"a single-item add sends only item, revision and why, not "
+            f"{sorted(extra)} - the rest of the request is kept as stored; "
+            "change it with a whole-plan write (items)",
+            status=422,
+        )
+    revision = body.get("revision")
+    if isinstance(revision, bool) or not isinstance(revision, int) or revision < 0:
+        raise LedgerError("revision must be the revision you read")
+    raw = body["item"]
+    if not isinstance(raw, dict):
+        raise LedgerError("item must be an object")
+    key = _key(raw.get("key"), "Item key")
+    unknown = set(raw) - _ITEM_FIELDS
+    if unknown:
+        raise LedgerError(f"item {key!r}: unknown fields {sorted(unknown)}")
+    if raw.get("dropped") not in (None, False):
+        raise LedgerError(
+            f"item {key!r}: a single-item add cannot send dropped - drop an "
+            "item with a whole-plan write that leaves it out",
+            status=422,
+        )
+    return {
+        "revision": revision,
+        "why": _text(body.get("why"), "why", MAX_WHY_LENGTH, one_line=True),
+        "item": raw,
+        "key": key,
+        "state": None,
+        "prompt": None,
+    }
+
+
+def _add_item(root, request_id, body, *, by, linked_jobs, jobs_for, prompts):
+    """`put_request`'s single-item add: append one new item last and keep
+    every stored item byte for byte (never re-run through `_item`, so no
+    `accepted` is re-recorded). Never creates (404 `unknown_request`); a
+    closed request is 422 `request_closed`, a key already stored, live or
+    dropped, 422 `item_exists`."""
+    write = _check_add_body(body)
+    key = write["key"]
+    with _writing(root):
+        requests = _load(root)
+        current = requests.get(request_id)
+        if current is None:
             raise LedgerError(
-                f"{REQUESTS_FILE_NAME} would be {size} bytes, past its "
-                f"{MAX_FILE_BYTES}-byte cap - shorten the plan's text or "
-                "arguments, purge dropped items or delete a closed request",
-                status=413,
-                code="ledger_too_large",
+                f"no request {request_id!r} in this workspace - a single-item "
+                "add never creates one; create it with a whole-plan write",
+                status=404,
+                code="unknown_request",
             )
-        write_json_atomic(ledger_path(root), document)
+        _check_against(requests, request_id, write, by)
+        if current.get("state") != "open":
+            raise LedgerError(
+                f"request {request_id!r} is {current.get('state')}, not open",
+                status=422,
+                code="request_closed",
+            )
+        stored = current.get("items", [])
+        if any(item.get("key") == key for item in stored):
+            raise LedgerError(
+                f"request {request_id!r} already has an item {key!r} - a "
+                "single-item add only adds a new key; edits, restores and "
+                "drops are whole-plan writes (items)",
+                status=422,
+                code="item_exists",
+            )
+        at, warnings = _now(), []
+        added = _item(
+            write["item"],
+            key,
+            {},
+            takes(current, linked_jobs(request_id, key)),
+            by,
+            at,
+            prompts,
+            warnings,
+        )
+        live = [item for item in stored if not item.get("dropped")] + [added]
+        if len(live) > MAX_ITEMS:
+            raise LedgerError(
+                f"at most {MAX_ITEMS} items, not counting dropped ones; "
+                f"got {len(live)}"
+            )
+        _check_dependencies(
+            [{"key": i["key"], "depends_on": i.get("depends_on") or []} for i in live]
+        )
+        revision = write["revision"] + 1
+        request = {
+            **current,
+            "revision": revision,
+            "items": stored + [added],
+            "agent_wrote_at": at if by == "agent" else current.get("agent_wrote_at"),
+            "history": _history(
+                current,
+                {"why": write["why"], "goal": current.get("goal")},
+                current.get("state"),
+                revision,
+                by,
+                at,
+            ),
+        }
+        _record_changes(request["history"], stored, request["items"])
+        _save(root, requests, request)
     view = request_view(request, jobs_for(request_id), prompts=prompts)
     if warnings:
         view["warnings"] = warnings
