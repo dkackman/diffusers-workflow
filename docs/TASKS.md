@@ -1784,10 +1784,36 @@ end of the track is clipped to it, not zero-padded:
 | `gain_db` | Yes | Gain to apply within the region, in decibels - negative ducks it, positive boosts it |
 | `start_seconds` / `duration_seconds` | No | The region in seconds; either may be omitted |
 | `start_frame` / `num_frames` / `fps` | No | The region in video frames; `fps` is required if either is given, start and count may be omitted |
+| `regions` | No | Several regions at once, as a list of `{"start_seconds", "duration_seconds"}` (start 0 or more, duration above 0, both finite; at most 32 entries), gained together in one pass. Regions that overlap or touch are merged into one. Refused beside `start_seconds`/`duration_seconds`/`start_frame`/`num_frames`; an empty list is refused, not read as the whole track |
+| `ramp_ms` | No | A linear ramp of this length at each edge of every region, inside the region, so a mute fades in and out instead of clicking. Default 0: a hard edge, the same output as before. A ramp longer than half a region is clamped to half of it, with a `gain_ramp_clamped` warning naming each region |
 | `sample_rate` | With a waveform | Rate of a bare waveform |
 
-With no region argument the gain applies to the whole track. A start
-with no duration runs to the end of the track.
+With no region argument the gain applies to the whole track (and takes no
+ramp: the track has no edge to ramp). A start with no duration runs to the
+end of the track.
+
+Muting several stretches of a line's babble, with a 30 ms fade at each edge:
+
+```json
+{
+    "task": {
+        "command": "gain_audio",
+        "arguments": {
+            "audio": "asset:shot-3.mp4",
+            "gain_db": -120,
+            "regions": [
+                { "start_seconds": 0.06, "duration_seconds": 4.56 },
+                { "start_seconds": 7.2, "duration_seconds": 1.1 }
+            ],
+            "ramp_ms": 30
+        }
+    },
+    "result": { "content_type": "audio/wav" }
+}
+```
+
+The log line names every region as it landed (after merging and clipping to
+the track), the ramp, and how many regions were merged.
 
 ### crossfade_audio
 

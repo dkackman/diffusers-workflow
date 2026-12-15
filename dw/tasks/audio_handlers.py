@@ -14,6 +14,7 @@ what registers its commands (`docs/TASKS.md` *Adding a task*).
 
 import logging
 
+from .audio_regions import gain_audio_errors
 from .registry import register_command
 from ..task_domains import (
     FINITE,
@@ -101,11 +102,13 @@ def _handle_slice_audio(task, arguments, previous_pipelines):
         "fps": POSITIVE,
         "gain_db": FINITE,
         "sample_rate": POSITIVE,
+        "ramp_ms": NON_NEGATIVE,
     },
     whole_numbers=("start_frame", "num_frames"),
+    static_check=gain_audio_errors,
 )
 def _handle_gain_audio(task, arguments, previous_pipelines):
-    """Apply a gain to a time- or frame-aligned region of an audio track"""
+    """Apply a gain to one or more regions of an audio track, ramped at the edges"""
     logger.debug("Gaining audio region")
     from .audio_utils import gain_audio
 

@@ -33,6 +33,7 @@ from ..task_domains import (
     slice_region,
     whole_number,
 )
+from .audio_regions import apply_gain, merge_spans, read_regions
 from .joins import crossfade_concat
 from ..security import (
     validate_file_extension,
@@ -138,8 +139,10 @@ def gain_audio(
     num_frames=None,
     fps=None,
     sample_rate=None,
+    regions=None,
+    ramp_ms=0,
 ):
-    """Task command: apply a gain to a region of an audio track.
+    """Task command: apply a gain to one or more regions of an audio track.
 
     The region is addressed the same way slice_audio's is - either in
     seconds (start_seconds + duration_seconds) or in video frames
@@ -154,6 +157,19 @@ def gain_audio(
     start_frame=0 + fps) and leave duration_seconds/num_frames unset, which
     runs to the end of the track without the caller needing to already know
     how long that is.
+
+    Several stretches are one step too (#1972): `regions` lists them as
+    {start_seconds, duration_seconds}, up to 32, gained together in one
+    pass. Regions that overlap or touch are merged into one. `regions` is
+    refused beside the single-region arguments, and an empty list is refused
+    rather than read as the whole track, so a pasted empty list cannot mute
+    a shot (`dw/tasks/audio_regions.py` holds the rules validation shares).
+
+    `ramp_ms` puts a linear ramp of that length at each edge of every region,
+    inside it, so a mute fades rather than clicks. It is clamped to half a
+    region that is too short for two (warned). The default 0 is the hard
+    edge every existing workflow has, with the same output. The whole-track
+    form has no edge inside the track, so it takes no ramp.
 
     Unlike slice_audio, a region reaching past the end of the track is
     clipped to it rather than zero-padded: there is no silence there to
@@ -178,9 +194,14 @@ def gain_audio(
         fps: Frame rate used to convert start_frame/num_frames to samples
         sample_rate: Sample rate of a waveform passed directly; given for a
             file or a video it overrides the rate they carry
+        regions: A list of {start_seconds, duration_seconds} (start at least
+            0, duration above 0, at most 32 entries) gained together, in
+            place of the single-region arguments
+        ramp_ms: Length of the linear ramp at each region edge, inside the
+            region, in milliseconds; 0 (the default) is a hard edge
 
     Returns:
-        An AudioTrack holding the whole track with the region's gain
+        An AudioTrack holding the whole track with the regions' gain
         applied, and the rate it is at
     """
     command = "gain_audio"
@@ -190,6 +211,7 @@ def gain_audio(
     num_frames = whole_number(num_frames, "num_frames", command)
     fps = real_number(fps, "fps", command, exact=True)
     gain_db = real_number(gain_db, "gain_db", command)
+    ramp_ms = real_number(ramp_ms, "ramp_ms", command)
 
     check_arguments(
         "gain_audio",
@@ -199,11 +221,76 @@ def gain_audio(
         num_frames=num_frames,
         fps=fps,
         sample_rate=sample_rate,
+        ramp_ms=ramp_ms,
     )
+    asked_regions = None
+    if regions is not None:
+        asked_regions = read_regions(
+            {
+                "regions": regions,
+                "start_seconds": start_seconds,
+                "duration_seconds": duration_seconds,
+                "start_frame": start_frame,
+                "num_frames": num_frames,
+            }
+        )
 
     waveform, sample_rate = waveform_and_rate(audio, sample_rate, "gain_audio")
     total = waveform.shape[1]
 
+    asked, whole_track = _asked_spans(
+        asked_regions,
+        start_seconds,
+        duration_seconds,
+        start_frame,
+        num_frames,
+        fps,
+        sample_rate,
+        total,
+    )
+
+    clipped = [
+        (max(0, min(start, total)), max(0, min(end, total))) for start, end in asked
+    ]
+    spans = merge_spans(clipped)
+    ramp_samples = 0 if whole_track else int(round((ramp_ms or 0) * sample_rate / 1000))
+    gain = 10 ** (gain_db / 20)
+    gained, ramps = apply_gain(waveform, spans, gain, ramp_samples)
+
+    _log_gain(
+        gain_db,
+        spans,
+        ramps,
+        ramp_ms or 0,
+        ramp_samples,
+        len(asked),
+        whole_track,
+        sample_rate,
+    )
+    return as_track(gained, sample_rate, "gain_audio")
+
+
+def _asked_spans(
+    asked_regions,
+    start_seconds,
+    duration_seconds,
+    start_frame,
+    num_frames,
+    fps,
+    sample_rate,
+    total,
+):
+    """The sample spans gain_audio was asked for, and whether that is the whole track.
+
+    One span per `regions` entry, else one for the seconds or frames form, else the
+    whole track. Spans are not yet clipped to the track or merged.
+    """
+    if asked_regions is not None:
+        spans = []
+        for start, length in asked_regions:
+            first = int(round(start * sample_rate))
+            spans.append((first, first + int(round(length * sample_rate))))
+        return spans, False
     if start_seconds is not None or duration_seconds is not None:
         start = int(round((start_seconds or 0) * sample_rate))
         length = (
@@ -211,7 +298,8 @@ def gain_audio(
             if duration_seconds is None
             else int(round(duration_seconds * sample_rate))
         )
-    elif start_frame is not None or num_frames is not None:
+        return [(start, start + max(length, 0))], False
+    if start_frame is not None or num_frames is not None:
         if fps is None:
             raise ValueError("gain_audio needs 'fps' to address a region in frames")
         start, length = slice_region(
@@ -221,36 +309,67 @@ def gain_audio(
             fps=fps,
             total=total,
         )
-    else:
-        start = 0
-        length = total
+        return [(start, start + max(length, 0))], False
+    return [(0, total)], True
 
-    region_start = max(0, min(start, total))
-    region_end = max(region_start, min(start + max(length, 0), total))
 
-    gained = waveform.copy()
-    if region_end > region_start:
-        gain = 10 ** (gain_db / 20)
-        gained[:, region_start:region_end] = (
-            gained[:, region_start:region_end] * gain
-        ).astype(waveform.dtype)
-
-    region_start_seconds = region_start / float(sample_rate)
-    region_end_seconds = region_end / float(sample_rate)
+def _log_gain(
+    gain_db, spans, ramps, ramp_ms, ramp_samples, asked, whole_track, sample_rate
+):
+    """gain_audio's #294 log line - every region as it landed and the ramp -
+    and the warning for a ramp clamped to half a region."""
+    rate = float(sample_rate)
+    landed = [
+        {
+            "start_seconds": start / rate,
+            "duration_seconds": (end - start) / rate,
+            "ramp_ms": ramp * 1000 / rate,
+        }
+        for (start, end), ramp in zip(spans, ramps)
+    ]
+    where = (
+        ", ".join(f"{start / rate:.3f}-{end / rate:.3f} s" for start, end in spans)
+        or "nothing (every region lies past the end of the track)"
+    )
+    merged = (
+        f"; {asked} regions merged into {len(spans)}"
+        if not whole_track and len(spans) < asked
+        else ""
+    )
+    ramp_text = "no ramp" if not ramp_samples else f"{ramp_ms:g} ms ramp"
+    first = spans[0] if spans else (0, 0)
     emit_log(
-        f"gain_audio: {gain_db:.1f} dB over "
-        f"{region_start_seconds:.3f}-{region_end_seconds:.3f} s "
-        f"(samples {region_start}-{region_end} @ {sample_rate} Hz)",
+        f"gain_audio: {gain_db:.1f} dB over {where} "
+        f"({ramp_text}{merged}; @ {sample_rate} Hz)",
         command="gain_audio",
         gain_db=gain_db,
-        start_seconds=region_start_seconds,
-        duration_seconds=region_end_seconds - region_start_seconds,
-        start_sample=region_start,
-        end_sample=region_end,
+        start_seconds=first[0] / rate,
+        duration_seconds=(first[1] - first[0]) / rate,
+        start_sample=first[0],
+        end_sample=first[1],
         sample_rate=sample_rate,
+        regions=landed,
+        regions_asked=asked,
+        ramp_ms=ramp_ms,
     )
-
-    return as_track(gained, sample_rate, "gain_audio")
+    clamped = [region for region, ramp in zip(landed, ramps) if ramp < ramp_samples]
+    if clamped:
+        emit_warning(
+            f"gain_audio: the {ramp_ms:g} ms ramp is longer than half of "
+            + ", ".join(
+                f"the {r['start_seconds']:.3f}-"
+                f"{r['start_seconds'] + r['duration_seconds']:.3f} s region"
+                for r in clamped
+            )
+            + "; each was clamped to half its region "
+            + "("
+            + ", ".join(f"{r['ramp_ms']:.1f} ms" for r in clamped)
+            + ")",
+            kind="gain_ramp_clamped",
+            command="gain_audio",
+            ramp_ms=ramp_ms,
+            regions=clamped,
+        )
 
 
 def resample_audio(audio, target_sample_rate, sample_rate=None):
