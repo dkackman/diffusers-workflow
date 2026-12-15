@@ -28,12 +28,12 @@ from ..media_types import AudioTrack, warn_on_rate_override
 from ..task_domains import (
     as_number,
     check_arguments,
-    frames_to_samples,
     real_number,
     slice_region,
     whole_number,
 )
 from .audio_regions import apply_gain, merge_spans, read_regions
+from .bed_length import bed_samples
 from .bed_level import level_bed
 from .joins import crossfade_concat
 from ..security import (
@@ -718,6 +718,7 @@ def loop_audio(
     crossfade_ms=250,
     sample_rate=None,
     rms_dbfs=None,
+    length_of=None,
 ):
     """Task command: make a bed of a given length out of a short recording.
 
@@ -756,6 +757,12 @@ def loop_audio(
             peak held at -1 dBFS ('bed_level_capped'); a silent source is
             returned unchanged ('bed_silent'). Unset, the bed keeps the
             source's own level
+        length_of: An audio or video reference (path, URL, or a result with
+            a soundtrack) whose audio length is the bed's, converted to the
+            bed's sample rate when the two differ - how a bed is sized to a
+            clip whose length the workflow does not know (#1973). Exactly one
+            of 'duration_seconds', 'target_frames' and 'length_of' is given
+            (dw/tasks/bed_length.py)
 
     Returns:
         An AudioTrack holding the bed and the rate it is at
@@ -772,19 +779,16 @@ def loop_audio(
     if waveform.size == 0:
         raise ValueError("loop_audio needs a source with samples in it")
 
-    if duration_seconds is not None:
-        length = int(round(duration_seconds * sample_rate))
-    elif target_frames is not None:
-        if fps is None:
-            raise ValueError("loop_audio needs 'fps' to count a length in frames")
-        length = frames_to_samples(target_frames, fps, sample_rate)
-    else:
-        raise ValueError(
-            "loop_audio needs either 'duration_seconds' or 'target_frames'/'fps' "
-            "to know how long a bed to make"
-        )
-    if length <= 0:
-        raise ValueError(f"loop_audio needs a length above zero, got {length} samples")
+    length, length_from = bed_samples(
+        {
+            "duration_seconds": duration_seconds,
+            "target_frames": target_frames,
+            "fps": fps,
+            "length_of": length_of,
+        },
+        sample_rate,
+        lambda: _measure_length_of(length_of),
+    )
     if crossfade_ms < 0:
         raise ValueError("loop_audio 'crossfade_ms' cannot be negative")
 
@@ -800,9 +804,11 @@ def loop_audio(
         laps += 1
     emit_log(
         f"loop_audio: {waveform.shape[1]} samples at {sample_rate}Hz looped "
-        f"{laps}x to {length} samples ({length / sample_rate:.2f} s)",
+        f"{laps}x to {length} samples ({length / sample_rate:.2f} s), the "
+        f"length from {length_from}",
         command="loop_audio",
         laps=laps,
+        length_from=length_from,
         output_samples=length,
         output_seconds=round(length / sample_rate, 2),
     )
@@ -810,6 +816,25 @@ def loop_audio(
     if rms_dbfs is not None:
         bed = level_bed(bed, sample_rate, float(rms_dbfs))
     return as_track(bed, sample_rate, "loop_audio")
+
+
+def _measure_length_of(length_of):
+    """(samples, rate, name) of `length_of`'s audio, or None when unset.
+
+    Media with no audio track is refused naming 'length_of', the way an
+    'audio' argument with none is: there is no length to size the bed to.
+    """
+    if length_of is None:
+        return None
+    name = length_of if isinstance(length_of, str) else "the result it names"
+    try:
+        waveform, rate = waveform_and_rate(length_of, None, "loop_audio 'length_of'")
+    except ValueError as error:
+        raise ValueError(
+            f"loop_audio 'length_of' ({name}) has no audio length to size the "
+            f"bed to: {error}"
+        ) from error
+    return waveform.shape[-1], rate, name
 
 
 def fade_audio(audio, fade_in_ms=0, fade_out_ms=0, sample_rate=None):

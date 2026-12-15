@@ -15,6 +15,7 @@ what registers its commands (`docs/TASKS.md` *Adding a task*).
 import logging
 
 from .audio_regions import gain_audio_errors
+from .bed_length import loop_audio_errors
 from .registry import register_command
 from ..task_domains import (
     FINITE,
@@ -169,6 +170,8 @@ def _handle_crossfade_audio(task, arguments, previous_pipelines):
         "rms_dbfs": NON_POSITIVE,
     },
     whole_numbers=("target_frames",),
+    static_check=loop_audio_errors,
+    media_arguments=("length_of",),
 )
 def _handle_loop_audio(task, arguments, previous_pipelines):
     """Loop a short recording into a bed of a given length"""
