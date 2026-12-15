@@ -20,8 +20,11 @@ the problem. `shot_level_spread` shares its threshold with the run-time
 (concat_videos' warning for a multi-shot input), so the join-time warning
 and the after-the-fact probe cannot disagree about the same cut.
 
-Four rules carry a guard the table alone cannot express, applied by the
+Six rules carry a guard the table alone cannot express, applied by the
 probe and named here in `unless` so it is written down beside the number:
+`shot_level_spread` leaves a shot marked `quiet_by_design: true` out of its
+loudest/quietest pick and `seam_level_step` skips every seam touching one -
+a shot quiet on purpose (#1968), listed in `rules_skipped` -
 `seam_hole` holds only while both sides of the seam are voiced,
 `seam_frame_jump` does not fire at a seam whose incoming shot is marked
 `hard_cut: true` - a cut meant as a cut - and `shot_dead_air` and
@@ -62,7 +65,12 @@ RULES = (
         "comparator": ">=",
         "threshold": LEVEL_SPREAD_WARN_DB,
         "severity": "warn",
-        "says": "the shots sit this far apart in level - a jump a listener hears at the cut",
+        "says": (
+            "the shots sit this far apart in level - a jump a listener hears at"
+            " the cut; a shot quiet on purpose can be marked quiet_by_design: true"
+            " in the shots= records to leave it out"
+        ),
+        "unless": "a shot is marked quiet_by_design: true - it is left out of the pick",
     },
     {
         "name": "seam_level_step",
@@ -71,7 +79,12 @@ RULES = (
         "comparator": ">",
         "threshold": INNER_LEVEL_STEP_WARN_DB,
         "severity": "warn",
-        "says": "the shots either side of the seam sit this far apart in level",
+        "says": (
+            "the shots either side of the seam sit this far apart in level; a"
+            " shot quiet on purpose can be marked quiet_by_design: true in the"
+            " shots= records to skip its seams"
+        ),
+        "unless": "either side's shot is marked quiet_by_design: true",
     },
     {
         "name": "seam_click",

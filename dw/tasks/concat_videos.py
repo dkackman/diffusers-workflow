@@ -15,7 +15,13 @@ import numpy
 from ..dsp import as_channels_samples, level_dbfs
 from ..events import emit_log, emit_warning, get_context
 from ..media_types import AudioVideo
-from ..shots import measured_num_samples, nested_shots, shot_record, trimmed_shots
+from ..shots import (
+    is_quiet_by_design,
+    measured_num_samples,
+    nested_shots,
+    shot_record,
+    trimmed_shots,
+)
 from ..task_domains import frames_to_samples
 from .assess import sample_span
 from .joins import (
@@ -343,7 +349,8 @@ def _warn_inner_level_steps(videos, names, waveforms, measure):
     """Say so when match_levels levels a multi-shot input as one unit and its
     own shots differ by more than assess_output's seam_level_step threshold (shared with it), placing
     shots with assess.sample_span:
-    the step between them survives the join (#876)."""
+    the step between them survives the join (#876). A shot marked
+    quiet_by_design is left out, as seam_level_step leaves it (#1968)."""
     # A later pair_audio replaces the track, so the step is never heard (#800)
     if get_context().audio_replaced_downstream:
         return
@@ -353,6 +360,8 @@ def _warn_inner_level_steps(videos, names, waveforms, measure):
             continue
         levels = []
         for shot in shots:
+            if is_quiet_by_design(shot):
+                continue
             start, count, _ = sample_span(shot, video)
             if start is None or not count:
                 continue
