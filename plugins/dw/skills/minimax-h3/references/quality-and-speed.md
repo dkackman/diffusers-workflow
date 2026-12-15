@@ -67,7 +67,10 @@ render**, because a draft only carries to a final on its own path.
 Both tiers use the same template (`templates/minimax/reference-to-video`, or
 `templates/minimax/dialogue-short` for a cut). `attention_backend=sage_hub`
 is an argument on every H3 template, `dialogue-short` included. Set it at
-both tiers on CUDA: it never moves composition.
+both tiers only on a CUDA server with `DIFFUSERS_TRUST_REMOTE_KERNELS=true`
+(it never moves composition). Without that the job fails at load and
+`validate_workflow` warns `attention_backend_unavailable`: keep the default
+`sparse` at both tiers.
 
 The H3 templates default to `attention_backend=sparse` with top-k routing
 (`sparse_topk` 0.15), which shifts details against sage (see *Composition*).

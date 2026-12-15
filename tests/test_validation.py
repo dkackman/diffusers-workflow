@@ -557,6 +557,68 @@ class TestAccelerationWarnings:
     def coded(warnings, code):
         return [w for w in warnings if f": {code}:" in w]
 
+    # An untrusted publisher's Hub kernel on CUDA (#1971): the real environment
+
+    @staticmethod
+    def kernel_trust(monkeypatch, trust=None, disable=None, offline=False):
+        from huggingface_hub import constants
+
+        monkeypatch.setattr(constants, "HF_HUB_OFFLINE", offline)
+        for name, value in (
+            ("DIFFUSERS_TRUST_REMOTE_KERNELS", trust),
+            ("DIFFUSERS_DISABLE_REMOTE_CODE", disable),
+        ):
+            if value is None:
+                monkeypatch.delenv(name, raising=False)
+            else:
+                monkeypatch.setenv(name, value)
+
+    @pytest.mark.parametrize("name", ["sage_hub", "sage_blackwell_hub"])
+    def test_an_untrusted_hub_kernel_warns_without_the_opt_in(self, monkeypatch, name):
+        self.kernel_trust(monkeypatch)
+        definition = self.definition(
+            attention_backend="variable:backend", variables={"backend": "sparse"}
+        )
+
+        found = self.coded(
+            self.run(monkeypatch, definition, {"backend": name}),
+            "attention_backend_unavailable",
+        )
+
+        assert len(found) == 1
+        for text in (name, "DIFFUSERS_TRUST_REMOTE_KERNELS", "'sparse'", "'native'"):
+            assert text in found[0]
+        assert "fail at load" in found[0]
+
+    @pytest.mark.parametrize(
+        "environment",
+        [{"trust": "true"}, {"trust": "1"}, {"offline": True}],
+    )
+    def test_an_allowed_hub_kernel_is_silent(self, monkeypatch, environment):
+        self.kernel_trust(monkeypatch, **environment)
+        definition = self.definition(attention_backend="sage_hub")
+
+        assert not self.coded(
+            self.run(monkeypatch, definition), "attention_backend_unavailable"
+        )
+
+    def test_disabled_remote_code_wins_over_the_opt_in(self, monkeypatch):
+        self.kernel_trust(monkeypatch, trust="true", disable="true")
+        definition = self.definition(attention_backend="sage_hub")
+
+        assert self.coded(
+            self.run(monkeypatch, definition), "attention_backend_unavailable"
+        )
+
+    @pytest.mark.parametrize("name", ["sparse", "native", "flash_hub"])
+    def test_a_backend_needing_no_opt_in_is_silent(self, monkeypatch, name):
+        self.kernel_trust(monkeypatch)
+        definition = self.definition(attention_backend=name)
+
+        assert not self.coded(
+            self.run(monkeypatch, definition), "attention_backend_unavailable"
+        )
+
     # cache_unsupported (#904): the real pipeline classes, nothing mocked
 
     @pytest.mark.parametrize(
@@ -785,6 +847,7 @@ class TestAccelerationWarnings:
     @pytest.mark.parametrize("level", ["pipeline", "component"])
     @pytest.mark.parametrize("device", ["cuda", "cuda:1"])
     def test_a_cuda_only_backend_is_silent_on_cuda(self, monkeypatch, level, device):
+        self.kernel_trust(monkeypatch, trust="true")
         definition = self.definition(**self.with_backend(level, "sage_hub"))
 
         warnings = self.run(monkeypatch, definition, device=device)
