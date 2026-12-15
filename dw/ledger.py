@@ -795,8 +795,7 @@ def _add_item(root, request_id, body, *, by, linked_jobs, jobs_for, prompts):
         live = [item for item in stored if not item.get("dropped")] + [added]
         if len(live) > MAX_ITEMS:
             raise LedgerError(
-                f"at most {MAX_ITEMS} items, not counting dropped ones; "
-                f"got {len(live)}"
+                f"at most {MAX_ITEMS} items, not counting dropped ones; got {len(live)}"
             )
         _check_dependencies(
             [{"key": i["key"], "depends_on": i.get("depends_on") or []} for i in live]

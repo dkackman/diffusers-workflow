@@ -1939,6 +1939,39 @@ async def test_set_request_names_what_an_agent_reads_and_writes_on_an_item():
     assert 'get_guide("workspaces", section="Requests")' in doc
 
 
+@pytest.mark.asyncio
+async def test_set_request_item_sends_only_item_revision_and_why():
+    """#1977: `item` appends one new item; title, goal and items stay out."""
+    sent = []
+
+    def handler(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"id": "cats", "revision": 2})
+
+    server = server_over(handler)
+    new = {"key": "sfx", "title": "sfx bed"}
+    await server.call_tool(
+        "set_request",
+        {"request": "cats", "item": new, "revision": 1, "why": "add sfx"},
+    )
+    assert sent == [{"item": new, "revision": 1, "why": "add sfx", "by": "agent"}]
+
+
+@pytest.mark.asyncio
+async def test_set_request_schema_has_item_and_optional_plan_fields():
+    tools = await tools_of(server_over(ok({})))
+    tool = tools["set_request"]
+    schema = tool.input_schema
+    assert "item" in schema["properties"]
+    required = schema.get("required", [])
+    for field in ("item", "title", "goal", "items"):
+        assert field not in required, field
+    assert {"request", "revision", "why"} <= set(required)
+    assert "`item`: append one new item, the rest kept" in " ".join(
+        tool.description.split()
+    )
+
+
 def test_the_instructions_say_requests_exist_and_where_the_keeper_goes():
     """An agent that never reads the workspaces guide still has to learn
     that a multi-job ask gets a request, and that its keeper is the item's
