@@ -97,6 +97,12 @@ class TestRevisions:
         assert error.detail()["current_revision"] == 1
         refused(tmp_path, plan(revision=5), code="stale_revision")
 
+    def test_a_long_why_is_refused_naming_the_limit_and_the_length(self, tmp_path):
+        write(tmp_path, plan(why="x" * ledger.MAX_WHY_LENGTH))
+        error = refused(tmp_path, plan(revision=1, why="x" * 250))
+        assert error.status == 400
+        assert str(error) == "why: String too long: 250 > 200"
+
     def test_prompt_is_write_once(self, tmp_path):
         write(tmp_path, plan(prompt="the ask"))
         error = refused(

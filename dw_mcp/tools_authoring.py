@@ -122,12 +122,13 @@ class WorkspaceTools:
             object, WithJsonSchema(PROPOSE_CLOSE), Field(json_schema_extra=_bare)
         ] = {},
     ) -> dict:
-        """Write a request's whole plan at the revision read (0
+        """Write a request's whole plan at revision read (0
         creates; prompt: the ask). items: ordered {key, title, workflow,
-        arguments, accepted: {job} the keeper, ...}; one left out is
-        dropped, purge deletes it. Act on `notes`; never write them. state:
-        `open` reopens; only the user closes: propose_close (null
-        withdraws), read close_proposal.outcome.
+        arguments, accepted: {job} the keeper, ...}; omitted ones drop,
+        purge deletes. Act on `notes`; never write them.
+        state `open` reopens; only the user closes: propose_close (null
+        withdraws), see close_proposal.outcome. why: one line, at most 200
+        characters.
         get_guide("workspaces", section="Requests")."""
         return ledger.set_request(
             self.client,

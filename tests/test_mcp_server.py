@@ -11,6 +11,7 @@ import pytest
 
 pytest.importorskip("mcp", reason="the mcp extra is not installed")
 
+from dw.ledger import MAX_WHY_LENGTH  # noqa: E402
 from dw_mcp import authoring, catalog, diagnose, media, models, prompts  # noqa: E402
 from dw_mcp.client import DwClient  # noqa: E402
 from dw_mcp.server import build_server  # noqa: E402
@@ -1933,6 +1934,8 @@ async def test_set_request_names_what_an_agent_reads_and_writes_on_an_item():
     doc = tools["set_request"].description
     for word in ("accepted", "notes", "purge", "revision"):
         assert word in doc, word
+    cap = f"why: one line, at most {MAX_WHY_LENGTH} characters"
+    assert cap in " ".join(doc.split())
     assert 'get_guide("workspaces", section="Requests")' in doc
 
 
