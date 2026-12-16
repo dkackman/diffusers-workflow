@@ -118,7 +118,52 @@ audio_duration}`. Each section is trimmed, faded and crossfaded into the next
   around it if two bins tie.
 - **Room tone.** `find_loop_bed` picks the window of a recording worth
   looping, measured as it will sound looped. `loop_audio` then lays it under
-  dialogue gaps.
+  dialogue gaps. When it returns no candidates, see the next section.
+
+### A generated bed when no shot has room tone
+
+When `find_loop_bed` on the cut returns `candidates: []` (studio shots whose
+gaps between lines sit near digital silence, so there is nothing to loop),
+or `assess_output` reports `shot_dead_air` or `shot_bed_drop` on such a cut,
+generate the bed and hand it to `assemble-and-score`. No workflow JSON is
+needed: both are templates.
+
+1. **Generate the tone.** Run `templates/text-to-sound-effect` with a
+   `prompt` along the lines of `"quiet studio room tone, ventilation hum"`
+   (name the room the shots are in), `negative_prompt: "music, speech"`, and
+   `duration` 10-12 s, an even number of seconds so the loop has no lap
+   pulse. A longer take is heard as a loop less: prefer the longest even
+   take the scene tolerates, up to the template's 20 s ceiling (past 12 s
+   the model warns it is outside its training length; listen to the take).
+   Its level doesn't matter: the effect runs 7-25 dB hot, and the next
+   step levels it.
+2. **Lay it under the cut.** Rerun `templates/assemble-and-score` with the
+   same shots and score, plus:
+   - `bed_audio: "output:<job>/<file>.wav"`, the generated take (or
+     `asset:<name>` after `keep_output`). This replaces the cut-slice bed,
+     so `bed_slice` is elided and `bed_start_seconds`/`bed_seconds` are
+     not used;
+   - **`bed_dbfs: -50`**, the bed's level in dBFS RMS;
+   - **`bed_gain: 1.0`**. `bed_gain` stays the mix multiplier (0, off, by
+     default); with `bed_dbfs` set it must be 1.0 so the bed sits at the
+     level `bed_dbfs` names.
+3. **Check it.** `assess_output` on the new cut should no longer report
+   `shot_dead_air` in the gaps, and the tone should sit well under the
+   lines (30+ dB).
+
+**Why -50 and not `find_loop_bed`'s -60.** `bed_dbfs` is the bed's level in
+the mix, *before* the template's `balanced` step normalizes it. That
+normalize moves every track together, so the bed's level against the
+dialogue holds, but the film's floor lands lower than `bed_dbfs` by the
+normalize's gain: 6-8 dB on a typical dialogue cut (`normalize_audio` logs
+it). `shot_dead_air` reads the film against an absolute -65 dBFS floor per
+50 ms window, and a bed's quietest windows sit a few dB under its mean. At
+-60 those windows land under the floor; at -50 they clear it. **If
+`shot_dead_air` still fires** on a hot cut (a normalize past 10 dB), raise
+`bed_dbfs` to about -45.
+
+With `limit: true` or `target_lufs` set, the bed rises with the whole mix.
+That is by design: it is part of the mix those steps act on.
 
 ## Voice across chain seams
 

@@ -3181,6 +3181,29 @@ class TestFinishTheCut:
             "**`templates/assemble-and-score`**"
         )
 
+    def test_the_generated_bed_recipe_has_its_own_section(self):
+        """#1976: no room tone to loop -> text-to-sound-effect as bed_audio,
+        levelled by bed_dbfs -50 with bed_gain 1.0 (plan v2 on #1967)."""
+        raw = _read(os.path.join(LONG_FORM_DIR, "references", "audio.md"))
+        heading = "### A generated bed when no shot has room tone"
+        assert heading in raw
+        audio = _flat(raw)
+        recipe = audio[audio.index(heading) :]
+        recipe = recipe[: recipe.index("## Voice across chain seams")]
+        for claim in (
+            "`templates/text-to-sound-effect`",
+            '`negative_prompt: "music, speech"`',
+            "10-12 s",
+            "20 s",
+            "`bed_audio:",
+            "**`bed_dbfs: -50`**",
+            "**`bed_gain: 1.0`**",
+            "*before* the template's `balanced` step",
+            "`bed_dbfs` to about -45",
+            "`limit: true` or `target_lufs`",
+        ):
+            assert claim in recipe, claim
+
 
 SCRIPT_REQUEST = os.path.join(os.path.dirname(SCRIPT_SKILL), "references", "request.md")
 REQUEST_SKILLS = [SCRIPT_SKILL, LONG_FORM_SKILL, STORYBOARD_SKILL, SERIES_SKILL]

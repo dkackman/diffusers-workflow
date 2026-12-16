@@ -2151,7 +2151,12 @@ first; one whose `envelope_peak_db` is above -15 dB carries the
 is `mix_audio`'s multiplier for reaching `target_bed_dbfs`; the task builds
 nothing. Finding nothing is not an error: `candidates` is `[]`, `rejected`
 counts the windows each rule threw out, and one `no_loop_bed` finding says
-which rule to relax.
+which rule to relax. When no rule is worth relaxing (no shot carries room
+tone, its gaps near digital silence), generate the bed instead: a 10-12 s
+`text-to-sound-effect` room tone passed to `assemble-and-score` as
+`bed_audio`, with `bed_dbfs: -50` and `bed_gain: 1.0` (#1967; the recipe is
+the `long-form` skill's `references/audio.md`, *A generated bed when no shot
+has room tone*).
 
 It is not an assessment probe (it is not in `list_tasks`' `assessment` list).
 The result must be saved as `application/json`; read it over MCP with
@@ -2863,7 +2868,8 @@ Guards beyond the threshold:
 - `shot_dead_air` is skipped inside a shot whose own RMS is at or below
   -30 dBFS, and for a shot record marked `silent_by_design: true`. The
   remedy for a gap it reports is a room-tone bed: `slice_audio` ->
-  `loop_audio` -> `mix_audio`.
+  `loop_audio` -> `mix_audio`, or, when `find_loop_bed` finds no room tone
+  to loop, the generated `bed_audio` bed below.
 - `shot_bed_drop` takes the same quiet guard as `shot_dead_air`. It is the
   relative check: a gap above the -65 dBFS dead-air floor still fires it when
   the shots either side keep a bed 20 dB louder. Its remedy is `find_loop_bed`

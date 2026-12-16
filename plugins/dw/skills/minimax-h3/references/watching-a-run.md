@@ -28,6 +28,9 @@ under a neighbour's bed (a storm, a crowd): run `find_loop_bed` with its
 then rerun `assemble-and-score` with the pick's `start_seconds`,
 `duration_seconds` and `gain` as `bed_start_seconds`, `bed_seconds` and
 `bed_gain`, unless the cut is a deliberate scene change.
+When `find_loop_bed` returns no candidates (no shot has room tone), generate
+a bed with `text-to-sound-effect` and pass it as `assemble-and-score`'s
+`bed_audio` with `bed_dbfs: -50` and `bed_gain: 1.0`: `long-form/references/audio.md`, *A generated bed when no shot has room tone*.
 
 ## Babble off-mouth: mute it
 

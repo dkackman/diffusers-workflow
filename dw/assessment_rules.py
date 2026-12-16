@@ -133,7 +133,11 @@ RULES = (
             " tone sits at - find_loop_bed on the cut names a quiet stretch inside"
             " one shot and the gain to lay it at; cut it with slice_audio, loop it"
             " to the gap's length with loop_audio, and mix it under the line with"
-            " mix_audio rather than leaving the drop silent"
+            " mix_audio rather than leaving the drop silent. When find_loop_bed"
+            " returns no candidates (no shot carries room tone), generate a bed"
+            " with text-to-sound-effect and rerun assemble-and-score with it as"
+            " bed_audio, bed_dbfs -50 and bed_gain 1.0; if the gap survives,"
+            " raise bed_dbfs to about -45"
         ),
         "unless": f"the shot's own rms is at or below {HOLE_VOICED_DBFS} dBFS",
     },
@@ -157,8 +161,11 @@ RULES = (
             " duration_seconds and gain as bed_start_seconds, bed_seconds and"
             " bed_gain - the template cuts that stretch with slice_audio, loops"
             " it with loop_audio and mixes it under the cut with mix_audio (a"
-            " hand-built cut lays the same chain itself). Leave it at a"
-            " deliberate scene change, where the set itself goes quiet"
+            " hand-built cut lays the same chain itself). When find_loop_bed"
+            " returns no candidates, generate a bed with text-to-sound-effect"
+            " and pass it as bed_audio with bed_dbfs -50 and bed_gain 1.0."
+            " Leave it at a deliberate scene change, where the set itself goes"
+            " quiet"
         ),
         "unless": f"the shot's own rms is at or below {HOLE_VOICED_DBFS} dBFS",
     },

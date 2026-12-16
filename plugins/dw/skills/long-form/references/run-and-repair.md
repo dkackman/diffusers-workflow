@@ -397,7 +397,11 @@ it. The palette and grain values are one grade's entry from
   beat*, says how to pick it.
 - Any other `assemble-and-score` variable goes in `cut`'s `arguments`
   (`target_lufs`, `world_fade_out_ms`, `fps`); `validate_workflow` warns
-  about a name the template doesn't declare.
+  about a name the template doesn't declare. A room-tone bed is one too:
+  a `find_loop_bed` pick's `bed_start_seconds`/`bed_seconds`/`bed_gain`, or,
+  when no shot has room tone, a generated `bed_audio` with `bed_dbfs: -50`
+  and `bed_gain: 1.0` (`audio.md`, *A generated bed when no shot has room
+  tone*). Don't hand-build the bed in the finish workflow.
 - `apply_lut` and `film_grain` keep the cut's size, frame rate, frame
   count, mixed audio and shot map, so `grain`'s file exports with one clip
   per shot.
