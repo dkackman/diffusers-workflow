@@ -198,8 +198,9 @@ def gain_audio(
         sample_rate: Sample rate of a waveform passed directly; given for a
             file or a video it overrides the rate they carry
         regions: A list of {start_seconds, duration_seconds} (start at least
-            0, duration above 0, at most 32 entries) gained together, in
-            place of the single-region arguments
+            0, duration above 0, at most 32 entries; the list may not be
+            empty, an empty list is refused) gained together, in place of
+            the single-region arguments
         ramp_ms: Length of the linear ramp at each region edge inside the
             track, inside the region, in milliseconds; 0 (the default) is a
             hard edge
