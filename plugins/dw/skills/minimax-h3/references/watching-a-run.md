@@ -36,10 +36,14 @@ a bed with `text-to-sound-effect` and pass it as `assemble-and-score`'s
 
 H3 sometimes voices a stretch where no one on screen is speaking: babble
 under a turned head, a line run on past the closed mouth. When the picture is
-a keeper, mute that stretch rather than reroll the take. Find its times by
-ear (`get_output_audio`) and by eye (`get_output_frames`), then run the
-`mute-region` template on the `output:` take with `regions` set to those
-`{start_seconds, duration_seconds}` stretches. `gain_db` -120 mutes and
+a keeper, mute that stretch rather than reroll the take. `check-script` on
+the shot's own take reports it as `unscripted_speech`, whose `at.regions` are
+the stretches, split around every scripted word and padded 0.1 s, as
+`{start_seconds, duration_seconds}`; listen (`get_output_audio`) and look
+(`get_output_frames`) to confirm it is babble, not a wanted ad-lib, then run
+the `mute-region` template on the `output:` take with `regions` set to them.
+A finding from a joined cut is in the cut's seconds: subtract the shot's
+offset, or check the shot itself. `gain_db` -120 mutes and
 `ramp_ms` 30 keeps the edges from clicking. Digital silence under a moving
 picture reads as a dropout (`shot_dead_air`), so give the hole a bed: run
 `find_loop_bed` on the take and pass its pick's `start_seconds`,

@@ -22,7 +22,7 @@ from dw.script_lines import (
     with_full_shot_names,
     strip_markup,
 )
-from dw.tasks import script_check
+from dw.tasks import script_check, script_findings
 from dw.tasks.script_check import (
     align,
     check,
@@ -871,6 +871,86 @@ class TestUnscriptedSpeech(unittest.TestCase):
     def test_clean_take_has_none(self):
         answer = shot_run([{"text": "alpha bravo", "shot": "A"}], words("alpha bravo"))
         self.assertEqual(rules(answer, "unscripted_speech"), [])
+
+
+def regions(answer):
+    (found,) = rules(answer, "unscripted_speech")
+    return [
+        (round(r["start_seconds"], 3), round(r["duration_seconds"], 3))
+        for r in found["at"]["regions"]
+    ]
+
+
+class TestUnscriptedRegions(unittest.TestCase):
+    """#1975: `at.regions`, the unmatched words as mute-region's regions."""
+
+    def test_babble_either_side_of_a_line_is_two_regions_clear_of_it(self):
+        chunks = (
+            words("zulu yankee", 0.0)
+            + words("alpha bravo charlie", 1.0)
+            + words("xray whiskey", 2.6)
+        )
+        answer = run(["alpha bravo charlie"], chunks, voiced(4.0))
+        (found,) = rules(answer, "unscripted_speech")
+        # seconds/end still span the first to the last unmatched word
+        self.assertEqual((found["at"]["seconds"], found["at"]["end"]), (0.0, 3.5))
+        self.assertEqual(regions(answer), [(0.0, 1.0), (2.5, 1.1)])
+        line = answer["lines"][0]
+        for start, duration in regions(answer):
+            self.assertTrue(
+                start + duration <= line["start"] or start >= line["end"],
+                (start, duration, line),
+            )
+
+    def test_a_silence_over_the_gap_starts_a_new_region(self):
+        # 1.1 s between yankee and xray splits; 0.6 s between xray and whiskey
+        # does not
+        chunks = (
+            words("zulu yankee", 0.0)
+            + words("xray whiskey", 2.0, step=1.0)
+            + words("alpha bravo", 5.0)
+        )
+        answer = run(["alpha bravo"], chunks, voiced(6.5))
+        self.assertEqual(regions(answer), [(0.0, 1.0), (1.9, 1.6)])
+
+    def test_padding_stops_at_a_matched_word(self):
+        chunks = (
+            words("alpha bravo", 0.0)
+            + words("zulu yankee", 0.95)
+            + words("charlie delta", 1.9)
+        )
+        answer = run(["alpha bravo", "charlie delta"], chunks, voiced(3.0))
+        # padded 0.1 s would be 0.85 to 1.95: bravo ends at 0.9, charlie
+        # starts at 1.9
+        self.assertEqual(regions(answer), [(0.9, 1.0)])
+
+    def test_padding_stays_inside_the_shot(self):
+        chunks = words("alpha bravo", 0.0) + words("zulu yankee", 3.02)
+        chunks += words("delta echo", 4.5)
+        answer = shot_run(
+            [{"text": "alpha bravo", "shot": "A"}, {"text": "delta echo", "shot": "B"}],
+            chunks,
+            mono=voiced(6.0),
+        )
+        # padded would start at 2.92, before shot B's cut at 3.0
+        self.assertEqual(regions(answer), [(3.0, 1.02)])
+
+    def test_says_names_the_repair(self):
+        chunks = words("zulu yankee", 0.0) + words("alpha bravo", 1.0)
+        (found,) = rules(run(["alpha bravo"], chunks), "unscripted_speech")
+        self.assertEqual(
+            found["says"],
+            "this many words were heard inside a shot that has a scripted line,"
+            " matched to no line - a line spoken twice (see 'repeats_line'), or"
+            " an ad-lib; listen. If it is off-mouth babble, mute 'at.regions'"
+            " with templates/mute-region on the shot's own clip: the regions are"
+            " in the checked file's seconds, so a finding from a joined cut needs"
+            " the shot's offset in the cut subtracted - check the shot itself",
+        )
+        self.assertEqual(
+            script_check.THRESHOLDS["region_gap_seconds"],
+            script_findings.REGION_GAP_SECONDS,
+        )
 
 
 class TestSpeechNotTranscribed(unittest.TestCase):
