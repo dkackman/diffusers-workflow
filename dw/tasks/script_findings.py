@@ -11,6 +11,7 @@ alignment and the shot placement that these read.
 
 import difflib
 import logging
+import math
 
 from .. import dsp
 from ..assessment_rules import finding
@@ -642,7 +643,14 @@ def babble_regions(heard, indices, matched, span):
         start = max(first["start"] - REGION_PAD_SECONDS, min(floor, first["start"]))
         end = min(last["end"] + REGION_PAD_SECONDS, max(ceiling, last["end"]))
         start = round_seconds(max(start, 0.0))
-        duration = round_seconds(end - start)
+        duration = (end - start) if end < span["end"] else None
+        if duration is None:
+            # A stretch that runs to its shot's end is rounded out, not to the
+            # nearest ms: a region a few samples short of the file's end would
+            # leave gain_audio an edge inside the track to ramp, fading the
+            # babble back up over its last ramp_ms (#1975 bounce)
+            duration = math.ceil(round((end - start) * 1000, 6)) / 1000
+        duration = round_seconds(duration)
         if duration > 0:
             regions.append({"start_seconds": start, "duration_seconds": duration})
     return regions

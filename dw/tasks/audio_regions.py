@@ -1,5 +1,5 @@
 """gain_audio's `regions` and `ramp_ms` (#1972): several stretches of a track
-gained in one pass, with a linear ramp at each edge.
+gained in one pass, with a linear ramp at each edge inside the track.
 
 The rules for a `regions` list are one function, `regions_problems`, which
 validation runs as gain_audio's registered `static_check` (`gain_audio_errors`)
@@ -167,39 +167,58 @@ def merge_spans(spans):
     return merged
 
 
+def ramped_edges(start, end, total):
+    """How many of a span's edges fall inside the track and so take a ramp.
+
+    An edge flush with the track's first or last sample has no material on
+    the far side to step from, so it gets no ramp: a mute that runs to the
+    end of the file stays down to its last sample rather than fading the
+    babble back up there (#1975; paste_box's frame edge is the same rule).
+    """
+    return int(start > 0) + int(end < total)
+
+
 def apply_gain(waveform, spans, gain, ramp_samples):
     """A copy of `waveform` with each sample span gained by `gain`, ramping
     linearly from unity to `gain` over the span's first `ramp_samples` and
-    back over its last, the ramp inside the span. A span shorter than two
-    ramps has its ramp clamped to half its length.
+    back over its last, the ramp inside the span. Only an edge inside the
+    track ramps (`ramped_edges`). A span shorter than its ramps has them
+    clamped to fit: half its length with two, all of it with one.
 
-    Returns the gained copy and, per span, the ramp it actually got.
+    Returns the gained copy and, per span, the ramp it actually got (0 for a
+    span with no edge inside the track).
     """
     # Imported here: audio_handlers imports this module for its static check
     # at startup, and a workflow that never touches audio should not pay for
     # numpy there
     import numpy
 
+    total = waveform.shape[1]
     gained = waveform.copy()
     applied = []
     for start, end in spans:
         length = end - start
-        ramp = min(ramp_samples, length // 2)
+        edges = ramped_edges(start, end, total)
+        ramp = min(ramp_samples, length // edges) if edges else 0
         applied.append(ramp)
+        lead = ramp if start > 0 else 0
+        tail = ramp if end < total else 0
         # The middle is the plain scalar multiply every gain_audio has always
         # done, so a region with no ramp comes out bit-for-bit as before
-        gained[:, start + ramp : end - ramp] = (
-            gained[:, start + ramp : end - ramp] * gain
+        gained[:, start + lead : end - tail] = (
+            gained[:, start + lead : end - tail] * gain
         ).astype(waveform.dtype)
         if ramp:
             # ramp + 1 steps from 1 to gain, dropping both ends: unity sits on
             # the sample before the span, the full gain on the first one past
             # the ramp
             envelope = numpy.linspace(1.0, gain, ramp + 2)[1:-1]
-            gained[:, start : start + ramp] = (
-                gained[:, start : start + ramp] * envelope
-            ).astype(waveform.dtype)
-            gained[:, end - ramp : end] = (
-                gained[:, end - ramp : end] * envelope[::-1]
-            ).astype(waveform.dtype)
+            if lead:
+                gained[:, start : start + ramp] = (
+                    gained[:, start : start + ramp] * envelope
+                ).astype(waveform.dtype)
+            if tail:
+                gained[:, end - ramp : end] = (
+                    gained[:, end - ramp : end] * envelope[::-1]
+                ).astype(waveform.dtype)
     return gained, applied

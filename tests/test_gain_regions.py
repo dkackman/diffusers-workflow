@@ -126,6 +126,39 @@ class TestRamp:
         assert 0 < gained[205] < 1
         assert numpy.all(numpy.abs(gained[210:390]) < 1e-5)
 
+    def test_an_edge_at_the_tracks_end_takes_no_ramp(self):
+        # #1975: a region reaching the end stays down to the last sample
+        gained, events = run(
+            ones(), gain_db=-120, ramp_ms=30, regions=[region(0.7, 0.3)]
+        )
+        assert numpy.all(numpy.diff(gained[700:730]) < 0)
+        assert numpy.all(numpy.abs(gained[730:]) < 1e-5)
+        assert kinds(events, "warning") == []
+        assert "none at the track's start or end" in kinds(events, "log")[0]["message"]
+
+    def test_an_edge_at_the_tracks_start_takes_no_ramp(self):
+        gained, _ = run(ones(), gain_db=-120, ramp_ms=30, regions=[region(0.0, 0.3)])
+        assert numpy.all(numpy.abs(gained[:270]) < 1e-5)
+        assert numpy.all(numpy.diff(gained[270:300]) > 0)
+        assert gained[300] == 1.0
+
+    def test_a_region_past_the_end_takes_no_ramp_there(self):
+        gained, _ = run(ones(), gain_db=-120, ramp_ms=30, regions=[region(0.9, 5.0)])
+        assert numpy.all(numpy.abs(gained[930:]) < 1e-5)
+
+    def test_one_ramped_edge_clamps_to_the_whole_region(self):
+        gained, events = run(
+            ones(), gain_db=-120, ramp_ms=30, regions=[region(0.99, 0.01)]
+        )
+        (warning,) = kinds(events, "warning")
+        assert warning["regions"][0]["ramp_ms"] == pytest.approx(10)
+        assert numpy.all(numpy.diff(gained[990:]) < 0)
+
+    def test_a_region_over_the_whole_track_takes_no_ramp_or_warning(self):
+        gained, events = run(ones(), gain_db=-120, ramp_ms=30, regions=[region(0, 1)])
+        assert numpy.all(numpy.abs(gained) < 1e-5)
+        assert kinds(events, "warning") == []
+
     def test_the_whole_track_form_takes_no_ramp(self):
         gained, _ = run(ones(), gain_db=-6.0, ramp_ms=50)
         assert numpy.allclose(gained, 10 ** (-6.0 / 20))

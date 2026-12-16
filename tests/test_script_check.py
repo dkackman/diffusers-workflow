@@ -935,6 +935,38 @@ class TestUnscriptedRegions(unittest.TestCase):
         # padded would start at 2.92, before shot B's cut at 3.0
         self.assertEqual(regions(answer), [(3.0, 1.02)])
 
+    def test_babble_to_the_files_end_is_muted_to_its_last_sample(self):
+        # #1975 bounce: a region clamped to the file's end must reach it even
+        # when the end is not on a ms boundary, and gain_audio at
+        # mute-region's default ramp must not fade the babble back up there
+        from dw.events import RunContext, activate_context, deactivate_context
+        from dw.tasks.audio_utils import gain_audio
+
+        mono = voiced(2.45)[:-7]  # 2.4495625 s
+        chunks = words("alpha bravo", 0.0) + words("zulu yankee", 1.5)
+        answer = run(["alpha bravo"], chunks, mono)
+        ((start, duration),) = regions(answer)
+        self.assertEqual(start, 1.4)
+        self.assertGreaterEqual(
+            int(round(start * RATE)) + int(round(duration * RATE)), mono.size
+        )
+        token = activate_context(RunContext(on_event=lambda event: None))
+        try:
+            track = gain_audio(
+                mono[numpy.newaxis, :],
+                gain_db=-120,
+                ramp_ms=30,
+                regions=rules(answer, "unscripted_speech")[0]["at"]["regions"],
+                sample_rate=RATE,
+            )
+        finally:
+            deactivate_context(token)
+        muted = numpy.asarray(track.audio)[0]
+        # the lead edge ramps down inside the region; from there to the last
+        # sample it stays down
+        tail = muted[int(round((start + 0.03) * RATE)) :]
+        self.assertLess(float(numpy.max(numpy.abs(tail))), 1e-5)
+
     def test_says_names_the_repair(self):
         chunks = words("zulu yankee", 0.0) + words("alpha bravo", 1.0)
         (found,) = rules(run(["alpha bravo"], chunks), "unscripted_speech")

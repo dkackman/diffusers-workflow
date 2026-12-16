@@ -32,7 +32,7 @@ from ..task_domains import (
     slice_region,
     whole_number,
 )
-from .audio_regions import apply_gain, merge_spans, read_regions
+from .audio_regions import apply_gain, merge_spans, ramped_edges, read_regions
 from .bed_length import bed_samples, measure_length_of
 from .bed_level import level_bed
 from .joins import crossfade_concat
@@ -167,8 +167,10 @@ def gain_audio(
     a shot (`dw/tasks/audio_regions.py` holds the rules validation shares).
 
     `ramp_ms` puts a linear ramp of that length at each edge of every region,
-    inside it, so a mute fades rather than clicks. It is clamped to half a
-    region that is too short for two (warned). The default 0 is the hard
+    inside it, so a mute fades rather than clicks. An edge flush with the
+    track's start or end has nothing to click against and takes no ramp, so a
+    mute that runs to the end of the file stays down to its last sample
+    (#1975). It is clamped to fit a region too short for its ramps (warned). The default 0 is the hard
     edge every existing workflow has, with the same output. The whole-track
     form has no edge inside the track, so it takes no ramp.
 
@@ -198,8 +200,9 @@ def gain_audio(
         regions: A list of {start_seconds, duration_seconds} (start at least
             0, duration above 0, at most 32 entries) gained together, in
             place of the single-region arguments
-        ramp_ms: Length of the linear ramp at each region edge, inside the
-            region, in milliseconds; 0 (the default) is a hard edge
+        ramp_ms: Length of the linear ramp at each region edge inside the
+            track, inside the region, in milliseconds; 0 (the default) is a
+            hard edge
 
     Returns:
         An AudioTrack holding the whole track with the regions' gain
@@ -267,6 +270,7 @@ def gain_audio(
         len(asked),
         whole_track,
         sample_rate,
+        total,
     )
     return as_track(gained, sample_rate, "gain_audio")
 
@@ -315,7 +319,7 @@ def _asked_spans(
 
 
 def _log_gain(
-    gain_db, spans, ramps, ramp_ms, ramp_samples, asked, whole_track, sample_rate
+    gain_db, spans, ramps, ramp_ms, ramp_samples, asked, whole_track, sample_rate, total
 ):
     """gain_audio's #294 log line - every region as it landed and the ramp -
     and the warning for a ramp clamped to half a region."""
@@ -338,6 +342,10 @@ def _log_gain(
         else ""
     )
     ramp_text = "no ramp" if not ramp_samples else f"{ramp_ms:g} ms ramp"
+    if ramp_samples and any(
+        ramped_edges(start, end, total) < 2 for start, end in spans
+    ):
+        ramp_text += ", none at the track's start or end"
     first = spans[0] if spans else (0, 0)
     emit_log(
         f"gain_audio: {gain_db:.1f} dB over {where} "
@@ -353,7 +361,12 @@ def _log_gain(
         regions_asked=asked,
         ramp_ms=ramp_ms,
     )
-    clamped = [region for region, ramp in zip(landed, ramps) if ramp < ramp_samples]
+    # a span with no edge inside the track takes no ramp by design, not by clamping
+    clamped = [
+        region
+        for region, ramp, (start, end) in zip(landed, ramps, spans)
+        if ramp < ramp_samples and ramped_edges(start, end, total)
+    ]
     if clamped:
         emit_warning(
             f"gain_audio: the {ramp_ms:g} ms ramp is longer than half of "
