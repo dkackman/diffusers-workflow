@@ -95,6 +95,7 @@ Which registration each Claude surface uses:
 | Claude Desktop, double-click | the `dw-mcp-<version>.mcpb` bundle attached to each release (also listed in the MCP Registry as `io.github.dkackman/dw`, once the maintainer switches publishing on) | opening the file |
 | Cursor | `mcpServers.dw` in `~/.cursor/mcp.json` (`"type": "stdio"`); no plugin, so ask the agent to read `get_guide("agent-rules")` first | `dw setup` when `~/.cursor` exists (macOS, Linux), or [by hand](#cursor-and-gemini-cli) |
 | Gemini CLI | `mcpServers.dw` in `~/.gemini/settings.json`; no plugin, as for Cursor | `dw setup` when `~/.gemini` exists (macOS, Linux), or [by hand](#cursor-and-gemini-cli) |
+| Codex CLI | `[mcp_servers.dw]` in `$CODEX_HOME/config.toml`, else `~/.codex/config.toml`; no plugin, as for Cursor | `dw setup` when that directory exists (every OS), or [by hand](#codex-cli) |
 | Any other MCP host | `dw-mcp` over stdio, or `dw.serve --mcp` over HTTP | its own config ([below](#client-configuration)) |
 
 The bundle is `dw_mcp` alone, run with `uv run --frozen` from the lock made at
@@ -219,6 +220,28 @@ A config with comments (JSONC) is not parsed: setup refuses it, leaves it as
 it is and prints this entry to paste. Neither client has the dw plugin, so its
 skills' family rules do not reach the agent: ask it to read
 `get_guide("agent-rules")` before composing (setup prints this reminder).
+
+### Codex CLI
+
+`dw setup` appends this block to Codex's config, `$CODEX_HOME/config.toml`, else
+`~/.codex/config.toml`, when that directory exists; `--clients` picks it as for
+the others ([INSTALL.md](INSTALL.md#dw-setup)). dw has no TOML writer, so setup
+never rewrites the file: it keeps every existing byte, adds the block at the
+end, and refuses (printing the block to paste) a file that does not parse or
+that would not parse with the block added, such as one whose `mcp_servers` is
+an inline table. A `[mcp_servers.dw]` table you wrote is reported and left
+alone. `dw setup --uninstall` removes the block only while it is unchanged.
+
+```toml
+# added by dw setup
+[mcp_servers.dw]
+command = '/absolute/path/to/venv/bin/dw-mcp'
+args = []
+```
+
+The path is a TOML literal string (single quotes), so a Windows path needs no
+escaping. As for Cursor, there is no plugin: ask the agent to read
+`get_guide("agent-rules")` before composing.
 
 ## Verify the setup
 

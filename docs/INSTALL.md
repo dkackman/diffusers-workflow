@@ -146,9 +146,9 @@ that wants to make the choice itself (a Pinokio script, say) passes
 6. registers dw with Claude Code, when it finds `claude` (on `PATH`, or in
    `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin`,
    or `%APPDATA%\npm` on Windows), and warns about a duplicate `dw` server;
-7. registers dw with Cursor and Gemini CLI (macOS, Linux), as `--clients`
-   chooses: by default each whose config directory (`~/.cursor`, `~/.gemini`)
-   exists. It then prints that they have no dw plugin and their agent should
+7. registers dw with Codex CLI (every OS) and with Cursor and Gemini CLI
+   (macOS, Linux), as `--clients` chooses: by default each whose config
+   directory (`$CODEX_HOME` or `~/.codex`, `~/.cursor`, `~/.gemini`) exists. It then prints that they have no dw plugin and their agent should
    read `get_guide("agent-rules")` first;
 8. offers `hf auth login` when no Hugging Face token is found;
 9. opens the web UI, and says to start a new Claude session.
@@ -163,7 +163,7 @@ prints why, the rest still run, and setup exits 1.
 | `--no-desktop` | Leave Claude Desktop alone |
 | `--no-code` | Leave Claude Code alone |
 | `--no-open` | Do not open the web UI |
-| `--clients LIST` | Which of Cursor and Gemini CLI to register: a comma list (`cursor,gemini`), or `detected` (each whose config directory exists; the default), `recorded` (only those setup registered before, which is what the web UI's **Update dw** runs) or `none`. A named client that is not installed is skipped with the reason. Claude Desktop and Claude Code keep `--no-desktop` and `--no-code` |
+| `--clients LIST` | Which of Codex CLI, Cursor and Gemini CLI to register: a comma list (`codex,cursor,gemini`), or `detected` (each whose config directory exists; the default), `recorded` (only those setup registered before, which is what the web UI's **Update dw** runs) or `none`. A named client that is not installed is skipped with the reason. Claude Desktop and Claude Code keep `--no-desktop` and `--no-code` |
 | `--status` | Report what is installed, running and registered; change nothing |
 | `--json` | With `--status`, print the report as JSON |
 | `--uninstall` | Remove what setup added |
@@ -193,6 +193,7 @@ terminal each takes its default. Under `curl | bash` the script hands setup
 | Claude Desktop plugin | nothing: setup prints the steps (below) |
 | Cursor | `mcpServers.dw` = `{"type": "stdio", "command": "<root>/venv/bin/dw-mcp", "args": []}`, merged into `~/.cursor/mcp.json` |
 | Gemini CLI | `mcpServers.dw` = `{"command": "<root>/venv/bin/dw-mcp", "args": []}`, merged into `~/.gemini/settings.json` (created if absent) |
+| Codex CLI | one block appended to `$CODEX_HOME/config.toml`, else `~/.codex/config.toml` (created if absent): a blank line, `# added by dw setup`, `[mcp_servers.dw]`, `command = '<root>/venv/bin/dw-mcp'` and `args = []`. Every earlier byte of the file is kept |
 | The shim | `~/.local/share/diffusers-workflow/bin/dw-mcp` (below) |
 | Claude Code | `claude plugin marketplace add dkackman/diffusers-workflow@v<version>`, `claude plugin install dw@diffusers-workflow`, and `claude mcp add --scope user dw-notes -- <root>/venv/bin/dw-mcp --notes-channel` |
 
@@ -236,9 +237,12 @@ moved; setup reports the ref it is pinned at.
 config write merges into the file and leaves your other MCP servers and
 settings alone; the first change backs the original up to `<file>.dw-backup`,
 and that backup is never overwritten. A config file that does not parse is
-refused and left as it is; for Cursor and Gemini CLI (whose configs may hold
-comments) setup prints the entry to paste by hand, and exits 1. A `dw` entry
-in Claude Desktop, Cursor or Gemini CLI, a launchd plist,
+refused and left as it is; for Codex CLI, Cursor and Gemini CLI (whose configs
+may hold comments) setup prints the entry to paste by hand, and exits 1.
+Codex's TOML is never rewritten: setup appends its block after the last byte,
+parses the result first, and refuses (printing the entry) one that would not
+parse, such as a file whose `mcp_servers` is an inline table. A `dw` entry
+in Claude Desktop, Codex CLI, Cursor or Gemini CLI, a launchd plist,
 systemd unit or scheduled task, or a file at the shim's path that setup did not
 write (or one changed since it wrote it) is left alone and reported. A
 Claude Code MCP server named `dw`, or one
@@ -328,7 +332,7 @@ script, say) polls it. It always exits 0. The keys:
 | `service` | `installed`; `running`; `stops_at_logout` (`true` on macOS and Windows, from lingering on Linux, `null` when it cannot be told) |
 | `desktop` | `present` (Claude Desktop's config directory exists); `registered` (a `dw` entry is in the config); `ours` (setup wrote it) |
 | `code` | `cli` (the `claude` path, or `null`); `plugin`; `plugin_version`; `notes_channel`; `duplicates` (Claude Code MCP servers that duplicate the plugin's tools, other than ones setup added) |
-| `clients` | one key per client without a Claude flag (`codex`, `cursor`, `gemini`), each `registered` (setup's entry is there), `not registered`, `foreign` (a `dw` entry setup did not write), `not installed` (no config directory), `unparseable` (the config does not parse), or `unsupported` (no documented path on this OS: Cursor and Gemini CLI on Windows). Setup does not register Codex yet; its `dw` entry always reads `foreign` |
+| `clients` | one key per client without a Claude flag (`codex`, `cursor`, `gemini`), each `registered` (setup's entry is there), `not registered`, `foreign` (a `dw` entry setup did not write), `not installed` (no config directory), `unparseable` (the config does not parse), or `unsupported` (no documented path on this OS: Cursor and Gemini CLI on Windows). Codex's entry is `registered` only while setup's appended block is there verbatim; an edited one reads `foreign` |
 | `plugin_version_mismatch` | `true` when the installed plugin's version is not dw's, compared as versions (`0.23.0-alpha.1` matches `0.23.0a1`) |
 | `missing` | a list of what is absent: `install record`, `server not answering`, `service`, `Claude Desktop registration`, `Claude Code plugin`, `dw-notes channel` |
 
@@ -342,7 +346,10 @@ removes what the manifest records, in this order: the Claude Code plugin, its
 marketplace and the `dw-notes` server; the shim (only if it is still the link
 or copy setup made); the Claude Desktop `dw` entry (only if its command is
 still the one setup wrote); the Cursor and Gemini CLI `dw` entries, on the
-same terms; the service. One you already removed yourself is
+same terms; Codex's block, only if it is still there exactly as setup wrote
+it, which leaves the file with its original bytes (a file setup created and
+that holds nothing else is deleted), while an edited block is reported as
+changed since setup and left as it is; the service. One you already removed yourself is
 forgotten. With no manifest entries it says so and changes nothing. When
 `claude` cannot be found, the Claude Code entries stay recorded for a later
 run.
