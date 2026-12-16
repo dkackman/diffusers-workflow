@@ -104,6 +104,25 @@ def test_jsonc_is_refused_untouched_with_the_snippet(cursor_cfg, manifest):
     assert setup_clients.client_state(CURSOR, manifest, "darwin") == "unparseable"
 
 
+@pytest.mark.parametrize(
+    "content",
+    [b"\xff\xfe not utf-8", b"[1, 2]", b'{"a": 1,}'],
+    ids=["bytes", "list", "trailing-comma"],
+)
+def test_one_parse_decision_for_merge_snippet_and_status(cursor_cfg, manifest, content):
+    """`setup_state.read_json_object` owns "does this config parse": the merge, the
+    snippet refusal and `--status` agree on every file it refuses."""
+    cursor_cfg.write_bytes(content)
+    with pytest.raises(setup_state.UnparseableConfig):
+        setup_state.read_json_object(cursor_cfg, "config file")
+    with pytest.raises(setup_state.SetupError):
+        setup_state.merge_json_file(cursor_cfg, lambda d: {**d, "x": 1})
+    with pytest.raises(setup_state.SetupError, match="add this entry by hand"):
+        setup_clients.register_json_client(CURSOR, manifest, "darwin")
+    assert cursor_cfg.read_bytes() == content
+    assert setup_clients.client_state(CURSOR, manifest, "darwin") == "unparseable"
+
+
 def test_uninstall_removes_exactly_setups_entry(cursor_cfg, manifest):
     other = {"command": "other", "args": []}
     cursor_cfg.write_text(json.dumps({"mcpServers": {"other": other}}))

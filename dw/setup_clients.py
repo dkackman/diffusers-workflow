@@ -29,9 +29,11 @@ from dw.setup_service import Runner
 from dw.setup_state import (
     Manifest,
     SetupError,
+    UnparseableConfig,
     beside_python,
     claude_executable,
     merge_json_file,
+    read_json_object,
     shim_dir,
 )
 
@@ -185,24 +187,14 @@ def _entry(spec: JsonClient, command: str) -> dict:
 
 
 def _refuse_unparseable(spec: JsonClient, path: Path, entry: dict) -> None:
-    """Refuse a file that is not a JSON object, printing the entry to paste."""
+    """Refuse a file `read_json_object` cannot parse, printing the entry to paste."""
     try:
-        text = path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return
-    except OSError as e:
-        raise SetupError(f"cannot read {path}: {e}") from e
-    if not text.strip():
-        return
-    try:
-        if isinstance(json.loads(text), dict):
-            return
-    except ValueError:
-        pass
-    snippet = json.dumps({"mcpServers": {_SERVER: entry}}, indent=2)
-    raise SetupError(
-        f"cannot parse {path} (comments?); add this entry by hand:\n{snippet}"
-    )
+        read_json_object(path, "config file")
+    except UnparseableConfig as e:
+        snippet = json.dumps({"mcpServers": {_SERVER: entry}}, indent=2)
+        raise SetupError(
+            f"cannot parse {path} (comments?); add this entry by hand:\n{snippet}"
+        ) from e
 
 
 def register_json_client(
@@ -296,12 +288,11 @@ def client_state(spec: JsonClient, manifest: Manifest, platform: str) -> str:
     if not path.parent.exists():
         return "not installed"
     try:
-        text = path.read_text(encoding="utf-8") if path.exists() else ""
-        data = json.loads(text) if text.strip() else {}
-    except (OSError, ValueError):
+        data = read_json_object(path, "config file")
+    except SetupError:
         return "unparseable"
-    servers = data.get("mcpServers") if isinstance(data, dict) else None
-    if not isinstance(data, dict) or not isinstance(servers, (dict, type(None))):
+    servers = data.get("mcpServers")
+    if not isinstance(servers, (dict, type(None))):
         return "unparseable"
     existing = (servers or {}).get(_SERVER)
     if existing is None:

@@ -112,11 +112,24 @@ def claude_executable(platform: str | None = None) -> str | None:
     return None
 
 
-def _read_json(path: Path, what: str) -> dict:
+class UnparseableConfig(SetupError):
+    """A file that exists and reads, but is not a JSON object."""
+
+
+def read_json_object(path: Path, what: str) -> dict:
+    """The JSON object in `path`; a missing or empty file is `{}`.
+
+    The one decision of whether a setup-touched config parses: `merge_json_file`,
+    the JSON clients' snippet refusal and `--status` all ask here. A file that
+    cannot be read raises `SetupError`; one that reads but is not a JSON object
+    (comments, bad UTF-8, a list) raises `UnparseableConfig`.
+    """
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         return {}
+    except UnicodeDecodeError as e:
+        raise UnparseableConfig(f"{what} {path} is not valid JSON: {e}") from e
     except OSError as e:
         raise SetupError(f"cannot read {what} {path}: {e}") from e
     if not text.strip():
@@ -124,9 +137,9 @@ def _read_json(path: Path, what: str) -> dict:
     try:
         data = json.loads(text)
     except json.JSONDecodeError as e:
-        raise SetupError(f"{what} {path} is not valid JSON: {e}") from e
+        raise UnparseableConfig(f"{what} {path} is not valid JSON: {e}") from e
     if not isinstance(data, dict):
-        raise SetupError(f"{what} {path} is not a JSON object")
+        raise UnparseableConfig(f"{what} {path} is not a JSON object")
     return data
 
 
@@ -135,7 +148,7 @@ def read_install_record(root: Path | None = None) -> dict | None:
     path = (root if root is not None else install_root()) / "install.json"
     if not path.exists():
         return None
-    return _read_json(path, "install record")
+    return read_json_object(path, "install record")
 
 
 class Manifest:
@@ -148,7 +161,7 @@ class Manifest:
     @classmethod
     def load(cls, path: Path | None = None) -> "Manifest":
         path = path if path is not None else get_settings_dir() / "setup-manifest.json"
-        data = _read_json(path, "setup manifest")
+        data = read_json_object(path, "setup manifest")
         entries = data.get("entries", [])
         if not isinstance(entries, list):
             raise SetupError(f"setup manifest {path} has no entries list")
@@ -208,7 +221,7 @@ def merge_json_file(path: Path, update: Callable[[dict], dict]) -> bool:
     not parse raises `SetupError` and is left as it was.
     """
     path = Path(os.path.realpath(path))  # write through a symlink, keep it a link
-    current = _read_json(path, "config file")
+    current = read_json_object(path, "config file")
     updated = update(json.loads(json.dumps(current)))
     if updated == current:
         return False
