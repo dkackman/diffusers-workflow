@@ -25,7 +25,7 @@ What it runs:
 - arms, seeds 1001 and 2002: `plain` (the base prompt), `embed` (base prompt + " " + the
   placeholders, per effect) and `words` (base prompt + one sentence, per effect): 14 clips.
 
-Only `embeddings/{bullet_time,spiral_ascent,four_seasons}.safetensors` are fetched from
+Only `embeddings/minimaxh3_{bullet_time,spiral_ascent,four_seasons}.safetensors` are fetched from
 `Comfy-Org/MiniMax-H3`, one `hf_hub_download` each, and read with `safetensors` (no
 pickle). Nothing else from that repo.
 
@@ -358,7 +358,7 @@ def fetch_embeddings(scratch):
     for effect in EFFECTS:
         path = hf_hub_download(
             EMBEDDING_REPO,
-            f"embeddings/{effect}.safetensors",
+            f"embeddings/minimaxh3_{effect}.safetensors",
             local_dir=str(scratch),
         )
         files[effect] = Path(path)

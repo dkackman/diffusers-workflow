@@ -20,7 +20,7 @@ filled in after the run.
   (`minimax_h3_fl2v_turbo_4step_v1.2_768p_bf16.safetensors`), 124 frames, 5 steps, shift
   6/3, sparse attention. The pipeline loads once and is reused for all 14 clips.
 - **Embeddings:** `Comfy-Org/MiniMax-H3`, files
-  `embeddings/{bullet_time,spiral_ascent,four_seasons}.safetensors`, fetched with one
+  `embeddings/minimaxh3_{bullet_time,spiral_ascent,four_seasons}.safetensors`, fetched with one
   `hf_hub_download` each and read with safetensors (no pickle).
 - **Splice:** after the LoRAs load and before any offload hook is installed. N
   placeholder tokens `<minimaxh3_<id>_k>` are added per file, where N is the file's row
