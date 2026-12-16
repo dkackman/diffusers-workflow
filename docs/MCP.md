@@ -93,6 +93,8 @@ Which registration each Claude surface uses:
 | Claude Desktop chat | `mcpServers.dw` in `claude_desktop_config.json`; Desktop chat ignores a plugin's server | `dw setup`, or [by hand](#claude-desktop) |
 | Claude Code, no local install (a laptop on a remote box) | an HTTP `dw` registration to the box's `/mcp`; the skills from the `dw-remote` plugin, which has no server | by hand ([REMOTE.md](REMOTE.md#claude-code-no-local-install)) |
 | Claude Desktop, double-click | the `dw-mcp-<version>.mcpb` bundle attached to each release (also listed in the MCP Registry as `io.github.dkackman/dw`, once the maintainer switches publishing on) | opening the file |
+| Cursor | `mcpServers.dw` in `~/.cursor/mcp.json` (`"type": "stdio"`); no plugin, so ask the agent to read `get_guide("agent-rules")` first | `dw setup` when `~/.cursor` exists (macOS, Linux), or [by hand](#cursor-and-gemini-cli) |
+| Gemini CLI | `mcpServers.dw` in `~/.gemini/settings.json`; no plugin, as for Cursor | `dw setup` when `~/.gemini` exists (macOS, Linux), or [by hand](#cursor-and-gemini-cli) |
 | Any other MCP host | `dw-mcp` over stdio, or `dw.serve --mcp` over HTTP | its own config ([below](#client-configuration)) |
 
 The bundle is `dw_mcp` alone, run with `uv run --frozen` from the lock made at
@@ -190,6 +192,33 @@ more here, because a desktop app never inherits a shell's `PATH`:
 
 In either config, an `"env"` object beside `"command"`/`"args"` can set
 `DW_MCP_URL` instead of `--url`.
+
+### Cursor and Gemini CLI
+
+`dw setup` merges `mcpServers.dw` into Cursor's global `~/.cursor/mcp.json`
+and Gemini CLI's user `~/.gemini/settings.json` when their directory exists,
+backing an existing file up first; `--clients` picks which
+([INSTALL.md](INSTALL.md#dw-setup)). Setup skips both on Windows, where
+neither client's docs give the path: add the entry by hand there. Cursor's
+entry carries `"type": "stdio"`, which its docs list for a stdio server;
+Gemini's is the Claude Desktop shape above:
+
+```json
+{
+  "mcpServers": {
+    "dw": {
+      "type": "stdio",
+      "command": "/absolute/path/to/venv/bin/dw-mcp",
+      "args": []
+    }
+  }
+}
+```
+
+A config with comments (JSONC) is not parsed: setup refuses it, leaves it as
+it is and prints this entry to paste. Neither client has the dw plugin, so its
+skills' family rules do not reach the agent: ask it to read
+`get_guide("agent-rules")` before composing (setup prints this reminder).
 
 ## Verify the setup
 

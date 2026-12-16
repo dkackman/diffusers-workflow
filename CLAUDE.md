@@ -14,7 +14,7 @@ bash ./install.sh && source ./activate
 
 # HTTP server + web UI (http://127.0.0.1:8765, API docs at /docs)
 python -m dw.serve
-dw setup    # service + Claude registrations (docs/INSTALL.md); checkout: venv/bin/dw setup --no-service --no-desktop
+dw setup    # service + MCP client registrations (docs/INSTALL.md); checkout: venv/bin/dw setup --no-service --no-desktop
 dw agent    # Claude Code with the dw-notes channel
 
 # Run a workflow - dw.run only queues it on a running dw.serve. This is the SD 1.5

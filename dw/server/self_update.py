@@ -145,7 +145,16 @@ def build_upgrade_commands(
     return [
         command,
         *build_pip_commands(python=python, git=git),
-        [str(beside_python("dw")), "setup", "--yes", "--no-open", "--no-service"],
+        # `recorded`: refresh the clients setup registered, add none (#1984 Q1)
+        [
+            str(beside_python("dw")),
+            "setup",
+            "--yes",
+            "--no-open",
+            "--no-service",
+            "--clients",
+            "recorded",
+        ],
     ]
 
 
