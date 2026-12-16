@@ -666,3 +666,27 @@ def test_uninstall_leaves_a_hand_written_entry(fakes, tmp_path):
     assert "left as it is" in fakes.out
     fakes.run(["setup", "--uninstall", "--yes"])
     assert cursor.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    "body, registered",
+    [
+        (None, False),
+        (b"{}", False),
+        (b'{"mcpServers": {"dw": {"command": "/elsewhere/dw-mcp"}}}', True),
+        (b'{"mcpServers": {"dw": {}}} // note', False),
+        (b"[1, 2]", False),
+        (b"\xff\xfe not utf-8", False),
+        (b'{"mcpServers": ["dw"]}', False),
+    ],
+)
+def test_desktop_status_asks_the_one_config_reader(fakes, tmp_path, body, registered):
+    """`--status`'s Desktop `registered` comes from `client_state`, so an
+    unparseable config reads as not registered, as `read_json_object` rules."""
+    path = setup_clients.desktop_config_path("darwin")
+    if body is not None:
+        path.parent.mkdir(parents=True)
+        path.write_bytes(body)
+    state = setup_cli._desktop_state(fakes.manifest, "darwin")
+    assert state["registered"] is registered
+    assert state["ours"] is False

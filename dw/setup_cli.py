@@ -166,17 +166,12 @@ def _plugin_version(out: str) -> str | None:
 
 
 def _desktop_state(manifest: Manifest, platform: str) -> dict:
-    registered = False
-    path = setup_clients.desktop_config_path(platform)
-    if path is not None and path.exists():
-        try:
-            servers = json.loads(path.read_text(encoding="utf-8")).get("mcpServers")
-            registered = isinstance(servers, dict) and "dw" in servers
-        except (OSError, ValueError, AttributeError):
-            registered = False
+    # Whether the config parses is `client_state`'s (through `read_json_object`);
+    # Desktop's `registered` counts any dw entry, setup's or a hand-made one
+    state = setup_clients.client_state(setup_clients.DESKTOP, manifest, platform)
     return {
         "present": setup_clients.desktop_present(platform),
-        "registered": registered,
+        "registered": state in ("registered", "foreign"),
         "ours": manifest.has("desktop", "dw"),
     }
 
