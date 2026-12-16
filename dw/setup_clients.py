@@ -1,10 +1,13 @@
-"""Registering dw with MCP clients (Claude Desktop, Claude Code, Cursor, Gemini CLI), and undoing exactly that.
+"""Registering dw with MCP clients (Claude Desktop, Claude Code, Codex CLI, Cursor, Gemini CLI), and undoing exactly that.
 
 Claude Desktop, Cursor and Gemini CLI are rows of one table (`JsonClient`): each is
 registered by merging `mcpServers.dw` into its JSON config (backed up first, other
 servers untouched; a file that does not parse, JSONC with comments say, is refused
 with the entry to paste by hand). Cursor and Gemini CLI are registered on macOS and
-Linux only, since their docs give no Windows path. Claude Code
+Linux only, since their docs give no Windows path. Codex CLI is the TOML row
+of `CLIENTS` (`setup_codex.CodexClient`): one block appended, never a
+rewrite. Each row answers `present`, `register`, `unregister` and `state`,
+which is all `setup_cli` calls. Claude Code
 is registered through the `claude` CLI: the dw marketplace, the `dw` plugin and the
 `dw-notes` channel server. Setup records what it added in the manifest and removes only
 that; an entry the person made themselves, or edited in any field since setup wrote
@@ -19,13 +22,13 @@ import os
 import re
 import shutil
 import sys
-import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from packaging.version import InvalidVersion, Version
 
+from dw.setup_codex import CodexClient
 from dw.setup_service import Runner
 from dw.setup_state import (
     Manifest,
@@ -105,6 +108,18 @@ class JsonClient:
     extra: tuple = ()
     snippet: bool = True
 
+    def present(self, platform: str = sys.platform) -> bool:
+        return client_present(self, platform)
+
+    def register(self, manifest: Manifest, platform: str = sys.platform) -> str:
+        return register_json_client(self, manifest, platform)
+
+    def unregister(self, manifest: Manifest, platform: str = sys.platform) -> str:
+        return unregister_json_client(self, manifest, platform)
+
+    def state(self, manifest: Manifest, platform: str = sys.platform) -> str:
+        return client_state(self, manifest, platform)
+
 
 def _home_config(*parts: str) -> Callable[[str], Path | None]:
     """A file under the home directory, on macOS and Linux. Windows is not
@@ -127,7 +142,8 @@ DESKTOP = JsonClient(
 # `~/.cursor/mcp.json` lists a stdio server with `type: "stdio"`; Gemini CLI's
 # user settings are `~/.gemini/settings.json`, servers under `mcpServers`.
 _NO_WINDOWS = "its docs give no Windows path; add the entry by hand (docs/MCP.md)"
-CLIENTS = {
+CLIENTS: dict[str, "JsonClient | CodexClient"] = {
+    "codex": CodexClient(),
     "cursor": JsonClient(
         "cursor",
         "Cursor",
@@ -166,7 +182,7 @@ def parse_clients(value: str) -> str | tuple[str, ...]:
 
 def chosen_clients(
     choice: str | tuple[str, ...], manifest: Manifest, platform: str
-) -> list[JsonClient]:
+) -> list["JsonClient | CodexClient"]:
     """The clients `--clients` names: `detected` is every installed one,
     `recorded` every one setup has registered, a list exactly those."""
     if choice == "none":
@@ -174,7 +190,7 @@ def chosen_clients(
     if choice == "recorded":
         return [c for c in CLIENTS.values() if manifest.entries(c.name)]
     if choice == "detected":
-        return [c for c in CLIENTS.values() if client_present(c, platform)]
+        return [c for c in CLIENTS.values() if c.present(platform)]
     return [CLIENTS[name] for name in choice]
 
 
@@ -312,25 +328,6 @@ def client_state(spec: JsonClient, manifest: Manifest, platform: str) -> str:
     if _wrote(existing, _recorded_detail(spec, manifest)):
         return "registered"
     return "foreign"
-
-
-def codex_state(platform: str = sys.platform) -> str:
-    """`--status`'s word for Codex CLI, read-only: setup does not register it
-    yet, so a dw entry there is foreign."""
-    home = os.environ.get("CODEX_HOME")
-    directory = Path(home) if home else Path.home() / ".codex"
-    if not directory.is_dir():
-        return "not installed"
-    try:
-        data = tomllib.loads((directory / "config.toml").read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return "not registered"
-    except (OSError, ValueError):
-        return "unparseable"
-    servers = data.get("mcp_servers")
-    if isinstance(servers, dict) and _SERVER in servers:
-        return "foreign"
-    return "not registered"
 
 
 def register_desktop(manifest: Manifest, platform: str = sys.platform) -> str:

@@ -225,12 +225,6 @@ def test_parse_clients_refuses_unknown(value):
         setup_clients.parse_clients(value)
 
 
-def test_codex_name_is_refused_until_stage_b():
-    # Codex joins the table in stage B; until then the name is refused
-    with pytest.raises(ValueError):
-        setup_clients.parse_clients("codex")
-
-
 def test_chosen_clients(cursor_cfg, manifest):
     def names(choice):
         chosen = setup_clients.chosen_clients(choice, manifest, "darwin")
@@ -244,13 +238,14 @@ def test_chosen_clients(cursor_cfg, manifest):
     assert names("recorded") == ["cursor"]
 
 
-def test_codex_state(tmp_path, monkeypatch):
-    assert setup_clients.codex_state("darwin") == "not installed"
-    codex = tmp_path / "codex-home"
-    codex.mkdir()
-    monkeypatch.setenv("CODEX_HOME", str(codex))
-    assert setup_clients.codex_state("darwin") == "not registered"
-    (codex / "config.toml").write_text("[mcp_servers.dw]\ncommand = 'x'\n")
-    assert setup_clients.codex_state("darwin") == "foreign"
-    (codex / "config.toml").write_text("not = = toml")
-    assert setup_clients.codex_state("darwin") == "unparseable"
+def test_codex_state(tmp_path, monkeypatch, manifest):
+    codex = setup_clients.CLIENTS["codex"]
+    assert codex.state(manifest, "darwin") == "not installed"
+    home = tmp_path / "codex-home"
+    home.mkdir()
+    monkeypatch.setenv("CODEX_HOME", str(home))
+    assert codex.state(manifest, "darwin") == "not registered"
+    (home / "config.toml").write_text("[mcp_servers.dw]\ncommand = 'x'\n")
+    assert codex.state(manifest, "darwin") == "foreign"
+    (home / "config.toml").write_text("not = = toml")
+    assert codex.state(manifest, "darwin") == "unparseable"

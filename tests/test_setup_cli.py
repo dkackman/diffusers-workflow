@@ -690,3 +690,35 @@ def test_desktop_status_asks_the_one_config_reader(fakes, tmp_path, body, regist
     state = setup_cli._desktop_state(fakes.manifest, "darwin")
     assert state["registered"] is registered
     assert state["ours"] is False
+
+
+def test_codex_through_the_cli_registers_reports_and_uninstalls(
+    fakes, tmp_path, monkeypatch
+):
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    (tmp_path / ".codex").mkdir()
+    cfg = tmp_path / ".codex" / "config.toml"
+    cfg.write_text("# mine\n[mcp_servers.other]\ncommand = 'o'\n")
+    original = cfg.read_bytes()
+    assert fakes.run([*_QUIET, "--clients", "codex"]) == 0
+    assert "registered dw in Codex CLI" in fakes.out
+    assert setup_clients.AGENT_RULES_POINTER in fakes.out
+    assert cfg.read_bytes().startswith(original)
+    fakes.out = ""
+    assert fakes.run([*_QUIET, "--clients", "codex"]) == 0
+    assert "dw is already registered in Codex CLI" in fakes.out
+    fakes.out = ""
+    fakes.run(["setup", "--status", "--json"])
+    assert json.loads(fakes.out)["clients"]["codex"] == "registered"
+    assert fakes.run(["setup", "--uninstall", "--yes"]) == 0
+    assert cfg.read_bytes() == original
+
+
+def test_unparseable_codex_config_fails_setup_untouched(fakes, tmp_path, monkeypatch):
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    (tmp_path / ".codex").mkdir()
+    cfg = tmp_path / ".codex" / "config.toml"
+    cfg.write_text("model = = 'x'\n")
+    assert fakes.run(_QUIET) == 1
+    assert "add this entry by hand" in fakes.out
+    assert cfg.read_text() == "model = = 'x'\n"

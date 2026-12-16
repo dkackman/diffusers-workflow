@@ -2,7 +2,7 @@
 
 `dw setup` reads the install record, leaves an already-running server alone,
 installs the per-user service, registers Claude Desktop and Claude Code (and,
-as `--clients` chooses, Cursor and Gemini CLI: `setup_clients.CLIENTS`), and can
+as `--clients` chooses, Codex CLI, Cursor and Gemini CLI: `setup_clients.CLIENTS`), and can
 report (`--status`) or undo (`--uninstall`) what it did. It changes only what
 its manifest records. `dw agent` starts Claude Code with the dw-notes channel.
 Every OS and Claude call goes through a collaborator module, so a test fakes
@@ -33,9 +33,7 @@ from dw.setup_state import (
 DEFAULT_PORT = 8765
 _PROMPT_DONE = "Start a new Claude session to pick up the registration."
 _NO_CLAUDE = "Claude Code not found"
-_LABELS = {"codex": "Codex CLI"} | {
-    name: spec.label for name, spec in setup_clients.CLIENTS.items()
-}
+_LABELS = {name: spec.label for name, spec in setup_clients.CLIENTS.items()}
 
 
 def _platform() -> str:
@@ -210,9 +208,10 @@ def status_report(runner, platform: str, port: int = DEFAULT_PORT) -> dict:
     answering = server_answering(port)
     desktop = _desktop_state(manifest, platform)
     code = _code_state(runner, manifest)
-    clients = {"codex": setup_clients.codex_state(platform)}
-    for name, spec in setup_clients.CLIENTS.items():
-        clients[name] = setup_clients.client_state(spec, manifest, platform)
+    clients = {
+        name: spec.state(manifest, platform)
+        for name, spec in setup_clients.CLIENTS.items()
+    }
     record = read_install_record()
     version = dw.__version__
     missing = []
@@ -358,14 +357,9 @@ def _other_clients(args, manifest: Manifest, platform: str, failures) -> None:
         _step(
             spec.label,
             failures,
-            lambda spec=spec: setup_clients.register_json_client(
-                spec, manifest, platform
-            ),
+            lambda spec=spec: spec.register(manifest, platform),
         )
-    if any(
-        setup_clients.client_state(spec, manifest, platform) == "registered"
-        for spec in chosen
-    ):
+    if any(spec.state(manifest, platform) == "registered" for spec in chosen):
         print(setup_clients.AGENT_RULES_POINTER)
 
 
@@ -480,9 +474,7 @@ def _uninstall(args, runner, platform: str) -> int:
             _step(
                 spec.label,
                 failures,
-                lambda spec=spec: setup_clients.unregister_json_client(
-                    spec, manifest, platform
-                ),
+                lambda spec=spec: spec.unregister(manifest, platform),
             )
     if manifest.entries("service"):
         _step(
@@ -557,7 +549,7 @@ def _parser() -> argparse.ArgumentParser:
         type=_clients_arg,
         default="detected",
         metavar="LIST",
-        help="which of cursor,gemini to register: a comma list, or detected "
+        help="which of codex,cursor,gemini to register: a comma list, or detected "
         "(installed ones, the default), recorded (those setup registered before) "
         "or none; Claude Desktop and Claude Code keep --no-desktop/--no-code",
     )
