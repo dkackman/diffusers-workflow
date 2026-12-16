@@ -7,7 +7,8 @@ with the entry to paste by hand). Cursor and Gemini CLI are registered on macOS 
 Linux only, since their docs give no Windows path. Claude Code
 is registered through the `claude` CLI: the dw marketplace, the `dw` plugin and the
 `dw-notes` channel server. Setup records what it added in the manifest and removes only
-that; an entry the person made themselves is reported and left alone. Output of
+that; an entry the person made themselves, or edited in any field since setup wrote
+it (the manifest keeps the whole entry), is reported and left alone. Output of
 `claude ... list` is parsed defensively - anything unrecognised means "unknown", which
 never removes anything and never reports a duplicate.
 """
@@ -186,6 +187,25 @@ def _entry(spec: JsonClient, command: str) -> dict:
     return {**dict(spec.extra), "command": command, "args": []}
 
 
+def _wrote(existing, detail: dict) -> bool:
+    """Whether `existing` is the `dw` entry setup recorded: equal to the whole
+    entry it wrote, so an edit to any field (`args`, `env`, ...) makes it the
+    person's. A record from before the entry was kept has only its command."""
+    if not isinstance(existing, dict):
+        return False
+    if "entry" in detail:
+        return existing == detail["entry"]
+    return (
+        detail.get("command") is not None
+        and existing.get("command") == detail["command"]
+    )
+
+
+def _recorded_detail(spec: JsonClient, manifest: Manifest) -> dict:
+    recorded = next(iter(manifest.entries(spec.name)), None)
+    return (recorded or {}).get("detail") or {}
+
+
 def _refuse_unparseable(spec: JsonClient, path: Path, entry: dict) -> None:
     """Refuse a file `read_json_object` cannot parse, printing the entry to paste."""
     try:
@@ -211,8 +231,7 @@ def register_json_client(
     entry = _entry(spec, command)
     if spec.snippet:
         _refuse_unparseable(spec, path, entry)
-    recorded = next(iter(manifest.entries(spec.name)), None)
-    ours = ((recorded or {}).get("detail") or {}).get("command")
+    ours = _recorded_detail(spec, manifest)
     outcome: dict = {}
 
     def update(data: dict) -> dict:
@@ -220,11 +239,7 @@ def register_json_client(
         if not isinstance(servers, dict):
             raise SetupError(f"{path} has an mcpServers value that is not an object")
         existing = servers.get(_SERVER)
-        if existing is not None and not (
-            ours is not None
-            and isinstance(existing, dict)
-            and existing.get("command") == ours
-        ):
+        if existing is not None and not _wrote(existing, ours):
             outcome["foreign"] = True
             return data
         return {**data, "mcpServers": {**servers, _SERVER: entry}}
@@ -235,7 +250,9 @@ def register_json_client(
             f"{spec.label} already has a dw entry in {path} that setup did not "
             "write; left as it is"
         )
-    manifest.record(spec.name, _SERVER, {"path": str(path), "command": command})
+    manifest.record(
+        spec.name, _SERVER, {"path": str(path), "command": command, "entry": entry}
+    )
     manifest.save()
     verb = "registered dw in" if changed else "dw is already registered in"
     return f"{verb} {spec.label} ({path})"
@@ -244,24 +261,19 @@ def register_json_client(
 def unregister_json_client(
     spec: JsonClient, manifest: Manifest, platform: str = sys.platform
 ) -> str:
-    """Remove the `mcpServers.dw` setup recorded, if it still names the
-    command setup wrote; forget the record either way."""
+    """Remove the `mcpServers.dw` setup recorded, if it is still exactly the
+    entry setup wrote; forget the record either way."""
     entry = next(iter(manifest.entries(spec.name)), None)
     if entry is None:
         return f"nothing to remove: setup did not register {spec.label}"
     detail = entry.get("detail") or {}
     path = Path(detail["path"]) if detail.get("path") else spec.config_path(platform)
-    wrote = detail.get("command")
     removed: dict = {}
 
     def update(data: dict) -> dict:
         servers = data.get("mcpServers")
         existing = servers.get(_SERVER) if isinstance(servers, dict) else None
-        if (
-            wrote is not None
-            and isinstance(existing, dict)
-            and existing.get("command") == wrote
-        ):
+        if _wrote(existing, detail):
             removed["yes"] = True
             return {
                 **data,
@@ -297,13 +309,7 @@ def client_state(spec: JsonClient, manifest: Manifest, platform: str) -> str:
     existing = (servers or {}).get(_SERVER)
     if existing is None:
         return "not registered"
-    recorded = next(iter(manifest.entries(spec.name)), None)
-    ours = ((recorded or {}).get("detail") or {}).get("command")
-    if (
-        ours is not None
-        and isinstance(existing, dict)
-        and existing.get("command") == ours
-    ):
+    if _wrote(existing, _recorded_detail(spec, manifest)):
         return "registered"
     return "foreign"
 

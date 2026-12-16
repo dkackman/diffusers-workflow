@@ -133,6 +133,48 @@ def test_uninstall_removes_exactly_setups_entry(cursor_cfg, manifest):
     assert manifest.entries("cursor") == []
 
 
+@pytest.mark.parametrize(
+    "edit",
+    [
+        {"args": ["--edited"]},
+        {"env": {"X": "1"}},
+    ],
+)
+def test_an_edit_keeping_the_command_is_left_alone(cursor_cfg, manifest, edit):
+    """The bounce on #1985: an edit to `args` or `env` with the command kept
+    is the person's entry, for uninstall, re-register and status alike."""
+    other = {"command": "/bin/echo", "args": ["x"]}
+    cursor_cfg.write_text(json.dumps({"mcpServers": {"other": other}}))
+    setup_clients.register_json_client(CURSOR, manifest, "darwin")
+    data = json.loads(cursor_cfg.read_text())
+    data["mcpServers"]["dw"] = {**data["mcpServers"]["dw"], **edit}
+    cursor_cfg.write_text(json.dumps(data))
+    content = cursor_cfg.read_bytes()
+
+    assert setup_clients.client_state(CURSOR, manifest, "darwin") == "foreign"
+    msg = setup_clients.register_json_client(CURSOR, manifest, "darwin")
+    assert "that setup did not write; left as it is" in msg
+    assert cursor_cfg.read_bytes() == content
+
+    msg = setup_clients.unregister_json_client(CURSOR, manifest, "darwin")
+    assert msg == "the dw entry in Cursor was changed since setup; left as it is"
+    assert cursor_cfg.read_bytes() == content
+    assert manifest.entries("cursor") == []
+
+
+def test_a_record_without_the_entry_matches_on_command(cursor_cfg, manifest):
+    """A manifest written before the whole entry was kept still uninstalls."""
+    command = _dw_mcp()
+    cursor_cfg.write_text(
+        json.dumps({"mcpServers": {"dw": {"command": command, "args": []}}})
+    )
+    manifest.record("cursor", "dw", {"path": str(cursor_cfg), "command": command})
+    assert setup_clients.client_state(CURSOR, manifest, "darwin") == "registered"
+    msg = setup_clients.unregister_json_client(CURSOR, manifest, "darwin")
+    assert msg == f"removed dw from Cursor ({cursor_cfg})"
+    assert json.loads(cursor_cfg.read_text()) == {"mcpServers": {}}
+
+
 def test_uninstall_after_a_hand_edit_leaves_it(gemini_cfg, manifest):
     setup_clients.register_json_client(GEMINI, manifest, "darwin")
     gemini_cfg.write_text(json.dumps({"mcpServers": {"dw": {"command": "edited"}}}))
