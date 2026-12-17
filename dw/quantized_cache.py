@@ -62,7 +62,7 @@ import secrets
 import shutil
 import threading
 import time
-from functools import lru_cache, partial
+from functools import partial
 from types import SimpleNamespace
 
 from .component_load import SPEC_FIELDS, load_checked, names_to_load, per_component
@@ -167,8 +167,9 @@ def is_key(name):
     return isinstance(name, str) and bool(_KEY_PATTERN.match(name))
 
 
-@lru_cache(maxsize=1)
 def installed_versions():
+    # Not cached: the server process outlives `update_diffusers`, and a key
+    # built from stale versions admits a cold quantize the gate must refuse.
     return {
         package: importlib.metadata.version(package) for package in VERSIONED_PACKAGES
     }
