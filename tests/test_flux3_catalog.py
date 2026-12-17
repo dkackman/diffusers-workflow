@@ -251,3 +251,12 @@ def test_the_typography_suffix_is_the_one_the_lettering_a_b_measured():
     # The 2048x2048 run fits a 24 GB card only with the tiled decode (#1960)
     vae = klein["pipeline"]["configuration"]["components"]["vae"]
     assert vae["enable_tiling"] is True
+
+
+@pytest.mark.parametrize("name", ["image-edit.json", "multi-reference.json"])
+def test_reference_edit_tiles_the_vae_encode(name):
+    # A 4.2 MP reference OOMs Klein's VAE encode on a 24 GB card untiled (#1996)
+    definition = load(os.path.join(TEMPLATES, name))
+    edit = definition["steps"][-1]
+    vae = edit["pipeline"]["configuration"]["components"]["vae"]
+    assert vae["enable_tiling"] is True

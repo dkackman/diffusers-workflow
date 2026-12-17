@@ -54,7 +54,8 @@
                             "device": "cuda"
                         },
                         "vae": {
-                            "device": "cuda"
+                            "device": "cuda",
+                            "enable_tiling": true
                         }
                     }
                 },
