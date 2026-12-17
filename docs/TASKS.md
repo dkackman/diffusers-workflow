@@ -173,6 +173,7 @@ Each takes an `image`. The detector's own parameters go beside it in `arguments`
 | `remove_background` | Remove image background | |
 | `resize_center_crop` | Crop to a centered square, then stretch to width x height - distorts a non-square target | `width`, `height` |
 | `resize_resample` | Scale the short side to `resolution` (default 1024), each side rounded to a multiple of 64 | `resolution` |
+| `resize_area` | Scale down to at most `megapixels` (default 1.0) at the same aspect ratio, sides rounded down to `alignment` (default 16); a smaller image is left as it is | `megapixels`, `alignment` |
 | `resize_rescale` | Resize to exact dimensions | `width`, `height` |
 | `resize_bucket` | Snap to closest model-native aspect ratio | `resolution`, `ratios`, `alignment` |
 | `crop_square` | Center crop to square | |
