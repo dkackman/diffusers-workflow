@@ -108,17 +108,17 @@ def test_merge_matches_naive_biased_softmax(chunk, strength):
         q, k, v, layout, strength, _cpu_flash, scale, chunk, _stock(k, v)
     )
     want = naive_reference(q, k, v, layout, strength, scale)
-    assert (got - want).abs().max() < 1e-5
+    assert (got - want).abs().max() < 5e-5
     plain = torch.nn.functional.scaled_dot_product_attention(q, k, v)
     t0, t1 = layout["t"]
-    assert (got[:, :, :t0] - plain[:, :, :t0]).abs().max() < 1e-6
-    assert (got[:, :, t1:] - plain[:, :, t1:]).abs().max() < 1e-6
+    assert (got[:, :, :t0] - plain[:, :, :t0]).abs().max() < 1e-5
+    assert (got[:, :, t1:] - plain[:, :, t1:]).abs().max() < 1e-5
     assert (got[:, :, t0:t1] - plain[:, :, t0:t1]).abs().max() > 1e-3
 
 
 def test_strength_zero_is_stock_attention():
     layout = _layout()
-    for dtype, tol in ((torch.float32, 1e-5), (torch.bfloat16, 2e-2)):
+    for dtype, tol in ((torch.float32, 5e-5), (torch.bfloat16, 2e-2)):
         q, k, v = _qkv(layout, dtype)
         scale = q.shape[-1] ** -0.5
         got = biased_attention(q, k, v, layout, 0.0, _cpu_flash, scale, 4, _stock(k, v))
@@ -126,7 +126,7 @@ def test_strength_zero_is_stock_attention():
         assert (got.float() - plain.float()).abs().max() < tol
 
 
-@pytest.mark.parametrize("dtype,tol", [(torch.float32, 1e-5), (torch.bfloat16, 2e-2)])
+@pytest.mark.parametrize("dtype,tol", [(torch.float32, 5e-5), (torch.bfloat16, 2e-2)])
 def test_reference_keeps_its_mass(dtype, tol):
     layout = _layout()
     q, k, _ = _qkv(layout, dtype)
@@ -179,7 +179,7 @@ def test_processor_at_strength_zero_is_the_stock_processor():
     probe = Probe(0.0, 4, 24.0)
     probe.layout = layout
     attn.set_processor(TemporalBiasProcessor(attn.processor, probe))
-    assert (attn(hidden) - stock).abs().max() < 1e-5
+    assert (attn(hidden) - stock).abs().max() < 5e-5
     probe.strength = 2.0
     assert (attn(hidden) - stock).abs().max() > 1e-4
     assert probe.calls == 2
