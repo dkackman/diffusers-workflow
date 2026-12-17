@@ -63,6 +63,7 @@ EXEMPT = {
     "reference-leak.md": "a CPU corpus probe with no template; its verdict (no pixel margin) settles #1942's plan v2 (stage A, #1944)",
     "h3-effect-embeddings.md": "an out-of-engine probe with no template; its gate settles #1983's build-or-not (stage 1, #1987)",
     "h3-reference-token-drop.md": "an out-of-engine probe with no template; its gate settles #1989's build-or-not (stage 1, #1990)",
+    "temporal-reference-bias.md": "an MCP probe with no template; its stop rule settles #1988's build-or-not (stage A, #1993)",
     "turbo-fusion.md": "a LoRA bench stopped at its load check (0 of 1089 keys loadable); it settles no intent row, only that Fusion isn't adopted (#1951)",
 }
 
