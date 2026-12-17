@@ -1,7 +1,7 @@
 # Temporal reference bias: does H3 ref2va follow a reference's cuts? (#1988 stage A, #1993)
 
-**Status: in progress. Fixture built and confirmed; arm 0 not yet run.** The fixture's beat frames and the
-arm-0 prompt below were written before any arm job ran.
+**Status: done. Verdict: drift.** Seed 1946 moved both cuts by 12-14 frames; seed 1947 could not run (see
+Runs). The fixture's beat frames and the arm-0 prompt below were written before any arm job ran.
 Frame reads are an agent's (claude-opus-5-5, anthropic).
 
 ## Question
@@ -125,24 +125,81 @@ A steady upbeat electronic beat at about 120 BPM, a kick drum on every beat.
 
 ## Runs
 
-(pending)
+All on lem, workspace `bench`, `motion-transfer` unedited, `motion` = `asset:bench/1988/cuts.mp4`,
+`subject` = `asset:cast/mara-body.png`, `attention_backend: null`, the prompt above. Times are the job's own.
+
+| Run | Job | Card | Status | Wall | Where the time went |
+|---|---|---|---|---|---|
+| fixture shot 1 (wide) | 7a11e6cddee7 | cuda:0 | succeeded | 89 s | denoise 44.5 s |
+| fixture shot 2 (medium) | c6252255a2df | cuda:0 | succeeded | 78 s | denoise 43.7 s |
+| fixture shot 3 (close-up) | bd283c9e2e47 | cuda:0 | succeeded | 78 s | denoise 44.0 s |
+| fixture assembly | 453aa4f81714 | cuda:0 | succeeded | 8 s | task only |
+| arm 0, seed 1946 | 316961c24200 | cuda:0 | succeeded | 1071 s (17.9 min) | load 17.4 s, encode 90.7 s, denoise 938.0 s (8 passes, ~117 s each), decode 21.5 s; host peak 23078 MB |
+| arm 0, seed 1947 | ceb0e0763d14 | cuda:1 | failed | ~15 s | CUDA OOM at text-encoder onload |
+| arm 0, seed 1947 (rerun) | dd613821df89 | cuda:1 | failed | ~15 s | same |
+| arm 0, seed 1947 (rerun) | 98d93cbc51cf | cuda:1 | failed | ~15 s | same |
+| cuts, seed 1946 | 3d8ccb97d64a | cuda:0 | succeeded | seconds | `detect_cuts` |
+| SFace, seed 1946 | f4fed5042bc8 | cuda:0 | succeeded | 3 s | `templates/face-drift-check` |
+
+Seed 1947 never ran. All three attempts were scheduled on cuda:1, where a process that is not a dw worker
+(pid 259257; the workers are 184834 on cuda:0 and 187372 on cuda:1) held 20-23 GiB. The agent may not stop
+another program, so it stopped retrying. One seed failing the rule already settles the verdict (stop rule:
+*both* seeds must land both cuts), so seed 1947 could only confirm it.
+
+Measured lem time this stage: fixture ~4.2 min, arm 0 one seed 17.9 min, scoring under 1 min.
+
+Output, seed 1946: `motion-transfer/20261217-033515-384be5bd/final/MotionTransfer-motion_transfer.0-0.0.mp4`
+(124 frames, 24 fps).
 
 ## Cuts
 
-(pending)
+`detect_cuts` on the output (`bench1993CutsArm0s1946/20261217-035405-d09e69da/bench1993CutsArm0s1946-cuts.0-0.json`):
+
+| Cut | Fixture frame | Seed 1946 frame | Off by | Detector |
+|---|---|---|---|---|
+| wide -> medium | 40 | 54 | +14 | content, hist corr 0.001, frame change 0.274 |
+| medium -> close-up | 82 | 94 | +12 | hist corr 0.955, frame change 0.171 |
+
+By eye (frames cut-3..cut+3 at the fixture's cuts and around the output's own):
+- 37, 40, 43: still the wide dam shot, continuous. No cut at 40.
+- 52, 53: wide, arms out. 54: teal backdrop, medium shot. One clean hard cut, between 53 and 54.
+- 79, 82, 85: medium on teal, continuous (mid-spin, then arms opening). No cut at 82.
+- 92, 93: medium, arms wide. 94: close-up of a different face. A hard cut between 93 and 94.
+
+The output keeps three shots in the fixture's order with hard cuts, but each one comes 12-14 frames
+(about 0.5 s) late. Both cuts are off by more than the rule's 2 frames.
 
 ## Beats
 
-(pending)
+Fixture beats against the same frames of the output:
+
+| Beat | Fixture | Seed 1946 |
+|---|---|---|
+| B1 arm snap | 22 -> 30 | 22 arms down, 26-30 turning away. No arm snap here; arms are wide by 48 |
+| B2 spin, back at 60, arms wide at 76-80 | 48 -> 76 | 60 front-on and still; back turned at 76; arms wide 85-93. About +14 late, like the cut |
+| B3 head snap | 96 -> 104 | 100 and 104 front-on, no snap seen |
+| B4 claps closed | 96, 108, 116 | hands together at 100; open at 104, 108 and 116. Not on the fixture's beats |
+
+The motion runs late along with the framing; at B1 and B3 it doesn't come through at all.
 
 ## Identity (SFace)
 
-(pending)
+`templates/face-drift-check`, defaults (8 samples, threshold 0.363), against `asset:cast/mara-body.png`:
+the whole file counts as one shot (the check found no shot list), and it found 7 faces in 8 samples, median
+**0.344**, min **-0.013**, a `face_drift` warn. The min is the close-up, which is the performer's face and not
+Mara's (see Leaks).
 
 ## Leaks
 
-(pending)
+- **Performer's face: severe.** From frame 94 to the end, the close-up is the fixture's bald, bearded
+  performer, not Mara.
+- **Yellow shirt: severe.** The performer's yellow T-shirt comes with the face in the close-up.
+- **Teal backdrop: severe.** Shot 2 (54-93) and shot 3 are both on the fixture's teal wall, not the prompt's
+  dam. Only shot 1 (0-53) is on the dam, in Mara's hi-vis.
 
 ## Verdict
 
-(pending)
+**Drift.** Native ref2va keeps the reference's shot order and hard cuts but lands them 12-14 frames late (54
+and 94 against 40 and 82), the beats run late or drop out, and the reference leaks: from shot 2 on the
+backdrop, and in the close-up the performer replaces the subject outright. Per the stop rule, stage B goes
+back to Don as a `spend` ask on #1988 and is not built or filed here.
