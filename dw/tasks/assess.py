@@ -786,6 +786,58 @@ def analyze_seams(video, shots=None):
     return seams_answer(media, *resolve_shots(video, media, shots))
 
 
+def _seam_record(media, index, previous, shot):
+    """One seam's measurements and the rules to skip there: (record, skip)."""
+    fade = int(shot.get("overlap_frames") or 0)
+    start_frame = int(shot.get("start_frame", 0))
+    seam_frame = start_frame + fade / 2.0
+    seconds = seam_frame / media.fps if media.fps else None
+    record = {
+        "seam": index,
+        "between": [previous.get("name"), shot.get("name")],
+        "seconds": dsp.rounded(seconds, 3),
+        "kind": "dissolve" if fade else "cut",
+        "hard_cut": bool(shot.get("hard_cut")),
+    }
+    if shot.get("seam_fade_ms") is not None:
+        record["seam_fade_ms"] = shot["seam_fade_ms"]
+    if shot.get("audio_bleed_ms") is not None:
+        record["audio_bleed_ms"] = shot["audio_bleed_ms"]
+    if shot.get("crossfade_ms") is not None:
+        record["crossfade_ms"] = shot["crossfade_ms"]
+    skip = set()
+    if media.audio is not None and media.sample_rate:
+        start, _count, _source = sample_span(shot, media)
+        if start is not None:
+            fade_samples = (
+                int(round(fade / media.fps * media.sample_rate))
+                if fade and media.fps
+                else 0
+            )
+            record.update(
+                _seam_audio(
+                    media,
+                    start,
+                    start + fade_samples,
+                    _shot_rms(media, previous),
+                    _shot_rms(media, shot),
+                )
+            )
+            if (
+                record["before_rms_dbfs"] is None
+                or record["after_rms_dbfs"] is None
+                or record["before_rms_dbfs"] <= HOLE_VOICED_DBFS
+                or record["after_rms_dbfs"] <= HOLE_VOICED_DBFS
+            ):
+                skip.add("seam_hole")
+    else:
+        skip.add("seam_hole")
+    if media.thumbs is not None:
+        record.update(_seam_video(media, previous, shot, fade))
+    record.update(measure_seam_look(media, previous, shot, fade))
+    return record, skip
+
+
 def seams_answer(media, records, source):
     """`analyze_seams` over an already-read Media and resolved shots."""
     if not records or len(records) < 2:
@@ -804,53 +856,7 @@ def seams_answer(media, records, source):
     findings = _shot_span_findings("analyze_seams", records, media)
     for index in range(1, len(records)):
         previous, shot = records[index - 1], records[index]
-        fade = int(shot.get("overlap_frames") or 0)
-        start_frame = int(shot.get("start_frame", 0))
-        seam_frame = start_frame + fade / 2.0
-        seconds = seam_frame / media.fps if media.fps else None
-        record = {
-            "seam": index,
-            "between": [previous.get("name"), shot.get("name")],
-            "seconds": dsp.rounded(seconds, 3),
-            "kind": "dissolve" if fade else "cut",
-            "hard_cut": bool(shot.get("hard_cut")),
-        }
-        if shot.get("seam_fade_ms") is not None:
-            record["seam_fade_ms"] = shot["seam_fade_ms"]
-        if shot.get("audio_bleed_ms") is not None:
-            record["audio_bleed_ms"] = shot["audio_bleed_ms"]
-        if shot.get("crossfade_ms") is not None:
-            record["crossfade_ms"] = shot["crossfade_ms"]
-        skip = set()
-        if media.audio is not None and media.sample_rate:
-            start, _count, _source = sample_span(shot, media)
-            if start is not None:
-                fade_samples = (
-                    int(round(fade / media.fps * media.sample_rate))
-                    if fade and media.fps
-                    else 0
-                )
-                record.update(
-                    _seam_audio(
-                        media,
-                        start,
-                        start + fade_samples,
-                        _shot_rms(media, previous),
-                        _shot_rms(media, shot),
-                    )
-                )
-                if (
-                    record["before_rms_dbfs"] is None
-                    or record["after_rms_dbfs"] is None
-                    or record["before_rms_dbfs"] <= HOLE_VOICED_DBFS
-                    or record["after_rms_dbfs"] <= HOLE_VOICED_DBFS
-                ):
-                    skip.add("seam_hole")
-        else:
-            skip.add("seam_hole")
-        if media.thumbs is not None:
-            record.update(_seam_video(media, previous, shot, fade))
-        record.update(measure_seam_look(media, previous, shot, fade))
+        record, skip = _seam_record(media, index, previous, shot)
         if is_cut_shot(record):
             # A bled seam is still a picture cut (#783)
             skip.add("seam_frame_jump")

@@ -10,7 +10,7 @@ import pytest
 import dw.media
 import dw.plan_downloads
 from dw.plan import build_plan
-from dw.plan_pricing import task_rate_price
+from dw.task_rate_pricing import task_rate_price
 from dw.server.observed_cost import observed_for
 from dw.tasks.registry import RegistryTable, register_command
 from dw.workflow import workflow_from_definition
@@ -79,10 +79,10 @@ class TestTheRegistry:
 def test_the_price_reads_media_by_the_location_checks_rule():
     """One predicate owns which arguments are media: the declared-rate probe
     asks dw/locations.py rather than writing the rule out again."""
-    import dw.plan_pricing
+    import dw.task_rate_pricing
     from dw.locations import is_media_argument
 
-    assert not hasattr(dw.plan_pricing, "_is_media_argument")
+    assert not hasattr(dw.task_rate_pricing, "_is_media_argument")
     assert is_media_argument("media", "apply_lut")
     assert not is_media_argument("media")
     assert is_media_argument("latent_anchor")

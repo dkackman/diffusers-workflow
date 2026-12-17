@@ -51,8 +51,6 @@ from .plan_pricing import (
     _ChildTotals,
     _IncludedSteps,
     _own_price,
-    task_rate_price,
-    undeclared_task_commands,
     list_entries,
     _frames_rescaled,
     _observed,
@@ -61,6 +59,7 @@ from .plan_pricing import (
     _with_worst_case,
 )
 from .presets import effective_variables
+from .task_rate_pricing import task_rate_price, undeclared_task_commands
 from .cost_scaling import declares_per_step
 from .presets import selectors as preset_selectors
 

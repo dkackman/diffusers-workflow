@@ -5,7 +5,7 @@ import json
 import numpy
 import pytest
 
-from dw import dsp
+from dw import dsp, dsp_beats
 from dw.task_domains import task_argument_errors
 from dw.task_problems import beats_problems
 from dw.tasks.beats import QUIET_DBFS, analyze_beats
@@ -57,7 +57,7 @@ class TestPulseConfidence:
         rate = 100.0
         frames = numpy.arange(1000)
         pulse = (frames % 50 == 0).astype(float)
-        detrended = dsp.detrended(pulse + numpy.linspace(0, 5, 1000), rate)
+        detrended = dsp_beats.detrended(pulse + numpy.linspace(0, 5, 1000), rate)
         assert abs(detrended[100:900].mean()) < 0.05
         peaks = numpy.nonzero(detrended > 0.5)[0]
         assert set(peaks) <= set(frames[frames % 50 == 0])
@@ -67,11 +67,11 @@ class TestPulseConfidence:
         envelope = numpy.abs(rng.standard_normal(1000))
         clicks = numpy.arange(25, 1000, 50)
         envelope[clicks] += 20
-        assert dsp.beat_salience(envelope, clicks) > 10
+        assert dsp_beats.beat_salience(envelope, clicks) > 10
         noise = numpy.arange(10, 1000, 50)
-        assert dsp.beat_salience(envelope, noise) < dsp.CONFIDENT_SALIENCE
-        assert dsp.is_confident(envelope, noise, dsp.CONFIDENT_PERIODICITY)
-        assert not dsp.is_confident(envelope, noise, 0.1)
+        assert dsp_beats.beat_salience(envelope, noise) < dsp_beats.CONFIDENT_SALIENCE
+        assert dsp_beats.is_confident(envelope, noise, dsp_beats.CONFIDENT_PERIODICITY)
+        assert not dsp_beats.is_confident(envelope, noise, 0.1)
 
 
 class TestFaintPulse:
@@ -79,7 +79,7 @@ class TestFaintPulse:
         # Periodicity under CONFIDENT_PERIODICITY and salience under
         # CONFIDENT_SALIENCE together mean faint, not absent (a song with a
         # long quiet build, 2026-10-06): the beats stay, the caller is told
-        monkeypatch.setattr(dsp, "is_confident", lambda *_: False)
+        monkeypatch.setattr(dsp_beats, "is_confident", lambda *_: False)
         waveform, times, confident = track128
         result = run(waveform)
         assert result["method"] == "onset"
@@ -209,9 +209,9 @@ class TestRange:
         assert any("no octave" in warning for warning in result["warnings"])
 
     def test_fold_bpm(self):
-        assert dsp.fold_bpm(85.7, 140, 200) == pytest.approx(171.4)
-        assert dsp.fold_bpm(85.7, 119, 120) is None
-        assert dsp.fold_bpm(240, 60, 200, centre=120) == 120
+        assert dsp_beats.fold_bpm(85.7, 140, 200) == pytest.approx(171.4)
+        assert dsp_beats.fold_bpm(85.7, 119, 120) is None
+        assert dsp_beats.fold_bpm(240, 60, 200, centre=120) == 120
 
 
 class TestFallback:
@@ -258,7 +258,7 @@ class TestFallback:
         result = run(bed.astype(numpy.float32)[None, :])
         assert result["method"] == "rms_peaks"
         assert result["warnings"]
-        if dsp.rms_peaks(bed, SR, 200)[1] >= QUIET_DBFS:
+        if dsp_beats.rms_peaks(bed, SR, 200)[1] >= QUIET_DBFS:
             assert "no reliable beat" in result["warnings"][0]
 
     def test_silence(self, monkeypatch):

@@ -242,7 +242,7 @@ def register_command(
             extensionless file
         cost: {"fixed_seconds": F, "per_input_second": R} - the declared rate
             a task-only workflow's plan prices this command at before it has
-            run history of its own (`dw/plan_pricing.py` `task_rate_price`,
+            run history of its own (`dw/task_rate_pricing.py` `task_rate_price`,
             #1619): F seconds plus R seconds for every second of input media.
             Only a command that runs no model may declare one - a model's
             time is the catalog's to measure, so `consumes_device=True` with
