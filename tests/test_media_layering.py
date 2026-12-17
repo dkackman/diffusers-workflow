@@ -140,6 +140,18 @@ def test_dsp_imports_nothing_from_dw():
     assert engine == [], f"dw/dsp.py imports the engine: {engine}"
 
 
+def test_dsp_beats_imports_only_dsp():
+    tree = ast.parse((DW / "dsp_beats.py").read_text(encoding="utf-8"))
+    engine = [
+        name
+        for name in imported_modules(tree, "dw")
+        if (name == "dw" or name.startswith("dw."))
+        and name != "dw.dsp"
+        and not name.startswith("dw.dsp.")
+    ]
+    assert engine == [], f"dw/dsp_beats.py imports beyond dw.dsp: {engine}"
+
+
 def test_media_imports_no_step_types():
     tree = ast.parse((DW / "media.py").read_text(encoding="utf-8"))
     forbidden = [
