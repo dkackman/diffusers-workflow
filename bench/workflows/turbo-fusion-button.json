@@ -21,7 +21,7 @@
         },
         "frames_field": "num_frames",
         "references_field": "references",
-        "fit": "#1908: least squares on the 16 thirty-step finals of the pass_s TSV (lem RTX 3090, int8, sparse attention, 1344x768): pass_s = -67.2 + 0.42 x frames + 40 x references, max error 25 s; setup_s from the TSV's wall clock less steps x pass_s. The references fitted are image references (one audio row, about 4 s per step); every entry of references_field is counted at this rate, so a voice reference is over-priced (#1931 hand-off)."
+        "fit": "#1908: least squares on the 16 thirty-step finals of the pass_s TSV (lem RTX 3090, int8, sparse attention, 1344x768): pass_s = -67.2 + 0.42 x frames + 40 x references, max error 25 s; setup_s from the TSV's wall clock less steps x pass_s. The references fitted are image references (one audio row, about 4 s per step); only image references with a source are counted at this rate; audio and video references are not (#1959, #2000)."
       }
     }
   ],

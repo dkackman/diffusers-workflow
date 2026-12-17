@@ -201,8 +201,9 @@ class TestCost:
     def test_a_per_step_price_multiplies_its_passes_not_its_setup(self):
         """#1908: the declared per-step price was fitted without a video
         reference, so the clip's rule multiplies the passes, never setup_s.
-        The unmultiplied baseline is the same clip with no exponent: a set
-        video reference is a counted reference, a null one is not (#1959)."""
+        The unmultiplied baseline is the same clip with no exponent: a video
+        reference is priced by the exponent alone, never as a counted
+        reference (#2000)."""
         definition = driven(per_step=True)
         setup = definition["cost"][0]["per_step"]["setup_s"] / 60.0
         whole = quote(definition, "clip124.mp4")
@@ -388,3 +389,21 @@ class TestComposableReferencesVram:
         (warning,) = warnings("clip124.mp4")
         assert "video reference 124 frames" in warning
         assert not warnings("clip22.mp4")
+
+
+class TestPricedReferences:
+    def test_a_set_video_reference_is_not_a_counted_reference(self):
+        """#2000: one image plus one video, both with a source, count 1."""
+        from dw.plan_pricing import _priced_references
+
+        entries = [
+            {"reference_type": IMAGE, "from_file": "a.png"},
+            {"reference_type": VIDEO, "from_file": "clip124.mp4"},
+        ]
+        assert _priced_references(entries, {}) == 1
+
+    def test_an_unresolved_type_still_counts(self):
+        from dw.plan_pricing import _priced_references
+
+        entries = [{"reference_type": "no.such.Type", "from_file": "a.png"}]
+        assert _priced_references(entries, {}) == 1
