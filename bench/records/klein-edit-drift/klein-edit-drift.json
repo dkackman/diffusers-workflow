@@ -1,0 +1,74 @@
+[
+  {
+    "edit": "dog",
+    "what": "red bandana around the dog's neck",
+    "source": "dog-source.png",
+    "source_size": [
+      1024,
+      1024
+    ],
+    "output_size": [
+      1024,
+      1024
+    ],
+    "resized": false,
+    "hand_mask_fraction": 0.07,
+    "outside_fraction": 0.9127,
+    "derived_mask_fraction": 0.0402,
+    "derived_outside_hand_fraction": 0.0161,
+    "before": {
+      "mae": 5.54,
+      "psnr": 29.82,
+      "dL": -0.57,
+      "da": 1.18,
+      "db": -0.32
+    },
+    "after_snapback": {
+      "mae": 1.01,
+      "psnr": 35.09,
+      "dL": -0.06,
+      "da": -0.0,
+      "db": -0.03
+    },
+    "crops": [
+      "sand",
+      "sky"
+    ]
+  },
+  {
+    "edit": "sign",
+    "what": "FRESH -> WARM on the sign",
+    "source": "sign-source.jpg",
+    "source_size": [
+      1024,
+      1024
+    ],
+    "output_size": [
+      1024,
+      1024
+    ],
+    "resized": false,
+    "hand_mask_fraction": 0.0433,
+    "outside_fraction": 0.9421,
+    "derived_mask_fraction": 0.4176,
+    "derived_outside_hand_fraction": 0.385,
+    "before": {
+      "mae": 13.64,
+      "psnr": 22.85,
+      "dL": 4.64,
+      "da": 0.31,
+      "db": -0.18
+    },
+    "after_snapback": {
+      "mae": 9.29,
+      "psnr": 25.38,
+      "dL": 1.75,
+      "da": 0.22,
+      "db": -0.16
+    },
+    "crops": [
+      "brick",
+      "ivy"
+    ]
+  }
+]
