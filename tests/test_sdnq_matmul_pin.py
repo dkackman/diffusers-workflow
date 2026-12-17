@@ -2,8 +2,8 @@
 
 Autotuning it cost 4-7 minutes of a MiniMax-H3 job's first denoise step at
 each new sequence length. The pin rests on environment variables sdnq reads
-when it is imported, and pyproject.toml no longer caps sdnq (0.3.0 was
-measured to keep the pin, #2003), so a release still lands unseen: the last test here runs the installed sdnq's own kernel module, so an upgrade that
+when it is imported, and pyproject.toml only caps sdnq below 0.3 (lifting it waits on #2003's
+end-to-end H3 measurement), so a patch release still lands unseen: the last test here runs the installed sdnq's own kernel module, so an upgrade that
 renames a variable (or adds a config dimension) fails instead of quietly
 bringing the autotune back.
 """
