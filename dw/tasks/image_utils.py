@@ -302,6 +302,21 @@ def resize_resample(image, resolution=1024):
     return input_image.resize((W, H), resample=Image.LANCZOS)
 
 
+def resize_area(image, megapixels=1.0, alignment=16):
+    """Scale the image down to at most `megapixels` million pixels, keeping its
+    aspect ratio, each side rounded down to a multiple of `alignment`. An image
+    already within the budget is returned as it is (never scaled up)."""
+    input_image = image.convert("RGB")
+    W, H = input_image.size
+    budget = float(megapixels) * 1_000_000
+    if W * H <= budget:
+        return input_image
+    k = (budget / (W * H)) ** 0.5
+    new_w = max(alignment, int(W * k) // alignment * alignment)
+    new_h = max(alignment, int(H * k) // alignment * alignment)
+    return input_image.resize((new_w, new_h), resample=Image.LANCZOS)
+
+
 # Standard aspect ratios used by SDXL, Flux, and similar models.
 # Each entry is (width_ratio, height_ratio).
 _DEFAULT_RATIOS = [
@@ -537,6 +552,7 @@ _PROCESSORS = {
     "crop_square": lambda image, device, kwargs: crop_square(image, **kwargs),
     "recenter_crop": lambda image, device, kwargs: recenter_crop(image, **kwargs),
     "resize_rescale": lambda image, device, kwargs: resize_rescale(image, **kwargs),
+    "resize_area": lambda image, device, kwargs: resize_area(image, **kwargs),
     "resize_bucket": lambda image, device, kwargs: resize_bucket(image, **kwargs),
     "strip_exif": lambda image, device, kwargs: strip_exif(image),
     "add_watermark": lambda image, device, kwargs: add_watermark(image, **kwargs),
@@ -635,6 +651,7 @@ _PROCESSOR_TARGETS = {
     "crop_square": crop_square,
     "recenter_crop": recenter_crop,
     "resize_rescale": resize_rescale,
+    "resize_area": resize_area,
     "resize_bucket": resize_bucket,
     "strip_exif": strip_exif,
     "add_watermark": add_watermark,
