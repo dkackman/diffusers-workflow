@@ -657,16 +657,20 @@ def _through_variables(value, variables):
     return value
 
 
+IMAGE_KIND = "image"
+
+
 def _priced_references(entries, variables):
     """How many of `entries` a `per_step` price counts (#1959): the image
     references the pipeline receives. An entry whose source
     (`from_file`/`from_previous_result`) is null or missing is dropped before
     the pipeline sees it (`vram_estimate.reference_count`), and one whose
-    `reference_type` resolves to an audio-kind class is not an image
-    reference (the fit priced a voice at about 4 s a step, not 40). An entry
-    whose type does not resolve still counts, so it is priced high, never
-    low."""
-    from .reference_limits import AUDIO_KIND, REFERENCE_TYPE_KEY, reference_kind
+    `reference_type` resolves to an audio or video kind is not an image
+    reference (the fit priced a voice at about 4 s a step, not 40, and a
+    video reference is priced by `video_reference_exponent` alone, #2000).
+    An entry whose type does not resolve (kind None) still counts, so it is
+    priced high, never low."""
+    from .reference_limits import REFERENCE_TYPE_KEY, reference_kind
 
     count = 0
     for entry in entries:
@@ -685,7 +689,7 @@ def _priced_references(entries, variables):
                 )
             }
         )
-        if kind != AUDIO_KIND:
+        if kind in (None, IMAGE_KIND):
             count += 1
     return count
 
