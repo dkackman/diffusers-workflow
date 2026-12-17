@@ -1,6 +1,6 @@
 # Temporal reference bias: does H3 ref2va follow a reference's cuts? (#1988 stage A, #1993)
 
-**Status: done. Verdict: drift.** Seed 1946 moved both cuts by 12-14 frames; seed 1947 could not run (see
+**Status: done. Verdict: drift** (stage A); **arm 1: gate not met** (stage B, see Arm 1). Seed 1946 moved both cuts by 12-14 frames; seed 1947 could not run (see
 Runs). The fixture's beat frames and the arm-0 prompt below were written before any arm job ran.
 Frame reads are an agent's (claude-opus-5-5, anthropic).
 
@@ -203,3 +203,120 @@ Mara's (see Leaks).
 and 94 against 40 and 82), the beats run late or drop out, and the reference leaks: from shot 2 on the
 backdrop, and in the close-up the performer replaces the subject outright. Per the stop rule, stage B goes
 back to Don as a `spend` ask on #1988 and is not built or filed here.
+
+## Arm 1: TARA redistribute bias, dense (#1988 stage B, #1995)
+
+**Status: done. Verdict: gate not met.** Seed 1946 missed cut 1 by 5 frames and scored SFace median
+0.269, under the 0.294 floor. The delegate's ruling of 2026-12-16 on #1988 runs seed 1946 first and
+stops if it fails, because the gate needs both seeds. So seed 1947 (arm 0 and arm 1) was not run.
+Frame reads are an agent's (claude-opus-5-5, anthropic).
+
+### What arm 1 changes
+
+`bench/h3_temporal_bias_probe.py` runs `bench/workflows/motion-transfer.json` in-process. Everything
+matches arm 0: the same prompt (parsed from this record's Prompt block), subject, fixture,
+`attention_backend: null`, 124 frames, 9 steps and seed. The one change is that every
+`MiniMaxH3Attention` processor in `transformer_blocks` is replaced by `TemporalBiasProcessor`.
+
+- **Which queries it touches.** Only target queries (`vid[first_gap+1:]`) are touched, and only their
+  attention to `<Video 1>`'s rows (R).
+- **The bias.** Within R, each key's logit is lowered by `p(dt) = min(6, s * (max(|dt| - 0.2, 0) / 0.25)^2)`,
+  where `dt` is the gap in seconds between the query's target time and the key's reference time, after
+  both clocks are re-based to their own block's first frame. The strength is `s = 2.0`, which is the
+  plan's formula.
+- **Mass and stock attention.** R's total softmax mass is kept: the merge renormalizes within R only.
+  Image-reference rows, text rows and every non-target query go through stock `dispatch_attention_fn`.
+  At strength 0 it is stock attention.
+- **Merge form.** The merge is computed as `out_full + m_R * (out_R,biased - out_R,unbiased)`, with
+  `m_R = exp(lse_R,unbiased - lse_full)`. The R passes run per R latent frame, with a float32 online
+  softmax. This is equivalent to the plan's partition merge: R's mass is unchanged, and within R the
+  weights are the biased softmax.
+- **LSE op.** The full-attention LSE comes from `pick_lse_op` (the keystone's helper; the keystone itself
+  is not installed). On lem it chose native flash.
+
+### Pre-flight (all passed, `probe.json`)
+
+| Check | Result |
+|---|---|
+| layout | R rows [21085, 58381), target rows [58795, 77665); 37 R and 37 target latent frames; grid 24x42; image rows 7232; sequence 77665. Re-based seconds agree: R 0.0, 0.042, 0.208, 0.375, ... and target 0.0, 0.042, 0.208, 0.375, ... |
+| fps | fixture 24 fps = H3 24 fps; the rotary steps per latent frame agree |
+| strength 0 is stock (CPU) | max abs diff 0.0 (CPU flash) |
+| mass kept (CPU, strength 2) | R mass change 0.0; against a naive biased softmax max abs 0.0029; output moved by 0.64 |
+
+### Runs
+
+lem, card cuda:1 (`CUDA_VISIBLE_DEVICES=1`), develop @ a3fba287 deployed. The probe ran from a clone of
+branch `feat/1988-b-temporal-bias` @ d3f9b6e at `~/probe-1995`. At the start cuda:1 held the tester's cached
+Klein models from #1996's verification. The agent cleared them with `clear_memory(device="cuda:1")`, which
+left the worker process running. The probe's idle check then passed at 04:28:54 UTC, with 0 jobs running.
+
+| Run | Where | Card | Status | Wall | Where the time went |
+|---|---|---|---|---|---|
+| arm 1, seed 1946 | probe, in-process | cuda:1 | succeeded | 1517.7 s (25.3 min) | first forward 218.2 s; denoise 1277.5 s over 8 forwards, **159.7 s/step** (arm 0: ~117 s, so +36%); 400 processor calls; peak reserved VRAM **22.85 GiB** |
+| SFace, seed 1946 | `55845734e900` | cuda:0 | succeeded | 3 s | `templates/face-drift-check` |
+| arm 0 / arm 1, seed 1947 | not run | | | | stopped by the ruling, seed 1946 failed |
+
+**Measured lem time for stage B:** 25.4 min for the probe plus under 1 min of scoring, about 26 min of
+the 1.75 h cap. The run was under the 45-min per-run limit.
+
+**Output.** The clip is `asset:uploads/bench/1988/arm1-1946.mp4` in workspace `bench` (124 frames, 24 fps).
+The probe's scorer could not read the clip from the probe directory (`PathTraversalError`). The agent
+uploaded it through dw.serve's upload route, which files assets under `uploads/`, and scored it over MCP.
+
+### Cuts
+
+The cuts are scored the way `detect_cuts` scores them (content cuts, then lasting cuts), against the fixture:
+
+| Cut | Fixture | Arm 0, seed 1946 | Arm 1, seed 1946 | Arm 1 off by | Detector (arm 1) |
+|---|---|---|---|---|---|
+| wide -> medium | 40 | 54 (+14) | **45** | **+5** | hist corr -0.0031, frame change 0.266 |
+| medium -> close-up | 82 | 94 (+12) | **81** | **-1** | hist corr 0.926, frame change 0.174 |
+
+By eye: frames 43 and 44 are the wide dam shot with her arm overhead, and 45 is the medium shot on teal.
+That is one hard cut. Frames 79 and 80 are the medium shot, arms wide, and 81 is the close-up. That is one
+hard cut. The bias pulled cut 2 inside the rule and cut 1 from +14 to +5, still 3 frames past it.
+
+### Beats
+
+| Beat | Fixture | Arm 1, seed 1946 |
+|---|---|---|
+| B1 arm snap | 22 -> 30 | arms down at 22, the right (frame-left) arm leaving at 26, raised by the head at 30, straight overhead at 43-44. On time, held to the cut |
+| B2 spin, back at 60, arms wide 76-80 | 48 -> 76 | front-on and still at 48, back to camera at 60, turning front at 68, facing front with arms wide at 76-80. On the fixture's frames |
+| B3 head snap | 96 -> 104 | turned to frame right at 81-96, frontal by 100-104. On time |
+| B4 claps | 96, 108, 116 | hands closing at 92-96, together at 100, apart at 104, together at 108, apart at 112, together at 116. On the beats from 108 on |
+
+Against arm 0, where the motion ran about 14 frames late and B1 and B3 dropped out, every beat lands
+within a few frames of the fixture.
+
+### Identity (SFace)
+
+`templates/face-drift-check` with defaults (8 samples, threshold 0.363) against `asset:cast/mara-body.png`
+(job `55845734e900`): 7 faces in 8 samples, median **0.269**, min **-0.058**, a `face_drift` warn. Arm 0 had
+0.344 / -0.013. The median falls because the close-up starts at 81 rather than 94, so more of the samples
+land on the performer's face (see Leaks).
+
+### Leaks
+
+The same leaks as arm 0, and no new one:
+- **Performer's face: severe.** From 81 to the end, the close-up is the fixture's bald, bearded performer,
+  not Mara.
+- **Yellow shirt: severe.** It comes with the face in the close-up.
+- **Teal backdrop: severe.** Shot 2 (45-80) and shot 3 are on the fixture's teal wall. In shot 2 she stays
+  Mara (hard hat, braid, hi-vis). Only shot 1 (0-44) is on the dam.
+
+### Gate verdict
+
+**Gate not met.**
+
+| Gate condition (ruling, 2026-12-16) | Seed 1946 | Met |
+|---|---|---|
+| each cut within 2 frames of 40 / 82 | 45 (+5) / 81 (-1) | no (cut 1) |
+| no new leak | the same three leaks as arm 0 | yes |
+| SFace median >= 0.294 | 0.269 | no |
+
+Two of the three conditions fail on seed 1946. The gate needs both seeds, so seed 1947 can't save it,
+and per the ruling it was not run.
+
+The bias does move timing a lot: cut 2 and all four beats land on the fixture's frames, and cut 1 moves
+from +14 to +5. But it does nothing for the appearance leaks, and they cost identity: the earlier close-up
+puts the performer on screen longer. Per plan v2, #1988 goes to close-out.
