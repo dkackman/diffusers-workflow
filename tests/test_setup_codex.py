@@ -207,3 +207,40 @@ def test_codex_is_a_client_row(cfg, manifest):
     setup_clients.CLIENTS["codex"].register(manifest, "darwin")
     recorded = setup_clients.chosen_clients("recorded", manifest, "darwin")
     assert [c.name for c in recorded] == ["codex"]
+
+
+@pytest.mark.parametrize(
+    "extra", ["startup_timeout_sec = 30\n", "[mcp_servers.dw.env]\nTOKEN = 'x'\n"]
+)
+def test_user_addition_to_the_block_is_foreign_and_survives_uninstall(
+    cfg, manifest, extra
+):
+    cfg.write_text(_EXISTING)
+    setup_codex.register(manifest, "darwin")
+    edited = cfg.read_text() + extra
+    cfg.write_text(edited)
+    assert setup_codex.state(manifest, "darwin") == "foreign"
+    msg = setup_codex.unregister(manifest, "darwin")
+    assert "changed since setup; left as it is" in msg
+    assert cfg.read_bytes() == edited.encode()
+
+
+def test_backup_of_a_private_file_is_private(cfg, manifest):
+    cfg.write_text(_EXISTING)
+    cfg.chmod(0o600)
+    setup_codex.register(manifest, "darwin")
+    backup = cfg.with_name("config.toml.dw-backup")
+    assert backup.stat().st_mode & 0o777 == 0o600
+
+
+def test_uninstall_through_a_later_symlink_keeps_the_link(tmp_path, cfg, manifest):
+    cfg.write_text(_EXISTING)
+    setup_codex.register(manifest, "darwin")
+    dotfiles = tmp_path / "dotfiles"
+    dotfiles.mkdir()
+    real = dotfiles / "config.toml"
+    cfg.rename(real)
+    cfg.symlink_to(real)
+    setup_codex.unregister(manifest, "darwin")
+    assert cfg.is_symlink()
+    assert real.read_text() == _EXISTING

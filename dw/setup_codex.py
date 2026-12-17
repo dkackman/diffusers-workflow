@@ -93,12 +93,14 @@ def _ours(text: str, data: dict, detail: dict) -> bool:
     """Whether the dw table in `text` is the block setup recorded, unedited."""
     wrote = detail.get("block")
     servers = _servers(data)
-    return (
-        bool(wrote)
-        and wrote in text
-        and isinstance(servers, dict)
-        and _SERVER in servers
-    )
+    if not (wrote and wrote in text and isinstance(servers, dict)):
+        return False
+    written = _parse(wrote)
+    if written is None:
+        return False
+    # the parsed table must be exactly what setup wrote: a key added under the
+    # block, or a `[mcp_servers.dw.*]` table below it, makes it the person's
+    return servers.get(_SERVER) == (_servers(written) or {}).get(_SERVER)
 
 
 def _cut(text: str, wrote: str) -> str:
@@ -176,11 +178,13 @@ def unregister(manifest: Manifest, platform: str = sys.platform) -> str:
         return f"nothing to remove: setup did not register {LABEL}"
     detail = entry.get("detail") or {}
     path = Path(detail["path"]) if detail.get("path") else config_path()
+    path = Path(os.path.realpath(path))  # write through a symlink, keep it a link
     wrote = detail.get("block") or ""
     removed = False
     if wrote and path.exists():
         text = _read(path)
-        if wrote in text:
+        data = _parse(text)
+        if data is not None and _ours(text, data, detail):
             rest = _cut(text, wrote)
             if _parse(rest) is not None:
                 if rest == "" and detail.get("created"):

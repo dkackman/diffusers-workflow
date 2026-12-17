@@ -193,7 +193,7 @@ terminal each takes its default. Under `curl | bash` the script hands setup
 | Claude Desktop plugin | nothing: setup prints the steps (below) |
 | Cursor | `mcpServers.dw` = `{"type": "stdio", "command": "<root>/venv/bin/dw-mcp", "args": []}`, merged into `~/.cursor/mcp.json` |
 | Gemini CLI | `mcpServers.dw` = `{"command": "<root>/venv/bin/dw-mcp", "args": []}`, merged into `~/.gemini/settings.json` (created if absent) |
-| Codex CLI | one block appended to `$CODEX_HOME/config.toml`, else `~/.codex/config.toml` (created if absent): a blank line, `# added by dw setup`, `[mcp_servers.dw]`, `command = '<root>/venv/bin/dw-mcp'` and `args = []`. Every earlier byte of the file is kept |
+| Codex CLI | one block appended to `$CODEX_HOME/config.toml`, else `~/.codex/config.toml` (the file is created if absent, but the `~/.codex` or `$CODEX_HOME` directory must already exist, else Codex is skipped as not installed): a blank line, `# added by dw setup`, `[mcp_servers.dw]`, `command = '<root>/venv/bin/dw-mcp'` and `args = []`. Every earlier byte of the file is kept |
 | The shim | `~/.local/share/diffusers-workflow/bin/dw-mcp` (below) |
 | Claude Code | `claude plugin marketplace add dkackman/diffusers-workflow@v<version>`, `claude plugin install dw@diffusers-workflow`, and `claude mcp add --scope user dw-notes -- <root>/venv/bin/dw-mcp --notes-channel` |
 

@@ -225,7 +225,12 @@ def back_up_once(path: Path) -> None:
     already: the first original is the one kept."""
     backup = path.with_name(path.name + ".dw-backup")
     if path.exists() and path.read_bytes().strip() and not backup.exists():
-        backup.write_bytes(path.read_bytes())
+        data = path.read_bytes()
+        # created owner-only, then given the original's mode: it can hold tokens
+        fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.chmod(backup, stat.S_IMODE(path.stat().st_mode))
 
 
 def merge_json_file(path: Path, update: Callable[[dict], dict]) -> bool:
