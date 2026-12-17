@@ -20,6 +20,7 @@ PACKAGES = (
     "peft",
     "safetensors",
     "sentencepiece",
+    "sdnq",
 )
 
 
