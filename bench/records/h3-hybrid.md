@@ -154,5 +154,4 @@ run the hybrid probe again with the path changed.
 
 ## Verdict
 
-_For Don:_ ______ (SFace says identity is lost at b20-49: 0.788 vs 0.855.
-Is the hybrid's look a gain worth trying b25-49 for, or drop the idea?)
+**Don (2026-12-17): drop the idea.** SFace says identity is lost at b20-49 (0.788 vs 0.855), and there is no look gain to try b25-49 for. #1891 (the DopeRef graft variant) closed with it.
