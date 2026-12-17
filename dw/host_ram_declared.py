@@ -224,6 +224,8 @@ def _component_spec(source, name, indexed):
     )
 
 
+# The cap the safetensors library applies to a header.
+_MAX_HEADER_BYTES = 100_000_000
 _FLOAT_BYTES = {"F64": 8, "F32": 4, "F16": 2, "BF16": 2}
 _DTYPE_BYTES = {"float64": 8, "float32": 4, "float16": 2, "bfloat16": 2}
 
@@ -236,7 +238,12 @@ def _loaded_mb(repo_folder, files, torch_dtype):
     total = 0
     for path in files:
         with open(validate_path(path, repo_folder), "rb") as f:
-            header = json.loads(f.read(struct.unpack("<Q", f.read(8))[0]))
+            (length,) = struct.unpack("<Q", f.read(8))
+            if length > _MAX_HEADER_BYTES:
+                raise ValueError(
+                    f"safetensors header of {length} bytes exceeds {_MAX_HEADER_BYTES}"
+                )
+            header = json.loads(f.read(length))
         for name, tensor in header.items():
             if name == "__metadata__":
                 continue
