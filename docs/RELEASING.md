@@ -85,6 +85,8 @@ oversized reference at full size, and Kandinsky 6 can upscale a user's clip.
   `SDNQ_TRITON_MM_*_LIST` variables, only when they are unset; an operator's
   own value wins. It removes a 4-7 minute autotune from a MiniMax-H3 job's
   first step at each new sequence length (#1910).
+- **sdnq is capped below 0.3**: the pin was written against 0.2.x, and 0.3.0 is
+  unmeasured on CUDA (#1997).
 
 **Pricing and the server**
 
