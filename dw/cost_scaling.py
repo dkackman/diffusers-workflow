@@ -889,7 +889,9 @@ def fixed_share(definition, device):
 # A `cost` entry's declared per-step price (`per_step`, #1908): one step's
 # seconds are `seconds_at + per_frame_s x frames + per_reference_s x refs`,
 # times the canvas over `measured_at`, floored at MIN_STEP_S because
-# `seconds_at` is a fit's intercept and may be negative. `frames` is
+# `seconds_at` is a fit's intercept and may be negative. A call that counts no
+# image reference whose fitted step is zero or less is outside the fit and is
+# priced at one reference instead (`step_outside_fit`, #2004). `frames` is
 # `frames_field`'s value, `refs` the entries in `references_field`'s list:
 # nothing here knows a model. `dw/plan_pricing.py` `per_step_price` prices a
 # run from it; `dw/plan.py` skips the whole-job observed paths for it.
