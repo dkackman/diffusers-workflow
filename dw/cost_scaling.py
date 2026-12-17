@@ -988,15 +988,33 @@ def per_step_errors(definition):
     return errors
 
 
-def step_seconds(block, frames, refs, canvas_ratio):
-    """One denoising step's seconds for a call rendering `frames` with
-    `refs` references, at `canvas_ratio` of the fitted canvas."""
-    raw = (
+def _raw_step_seconds(block, frames, refs, canvas_ratio):
+    return (
         float(block.get("seconds_at", 0))
         + float(block.get("per_frame_s", 0)) * frames
         + float(block.get("per_reference_s", 0)) * refs
     ) * canvas_ratio
-    return max(MIN_STEP_S, raw)
+
+
+def step_outside_fit(block, frames, refs, canvas_ratio):
+    """True when a call with no counted reference fits a step time of zero or
+    less: the fit's rows all had an image reference, so the line is
+    extrapolated past what it measured (#2004)."""
+    return (
+        refs < 1
+        and float(block.get("per_reference_s", 0)) > 0
+        and _raw_step_seconds(block, frames, refs, canvas_ratio) <= 0
+    )
+
+
+def step_seconds(block, frames, refs, canvas_ratio):
+    """One denoising step's seconds for a call rendering `frames` with
+    `refs` references, at `canvas_ratio` of the fitted canvas. A call outside
+    the fit (`step_outside_fit`) is priced at the one-reference step time
+    rather than a floor (#2004)."""
+    if step_outside_fit(block, frames, refs, canvas_ratio):
+        refs = 1
+    return max(MIN_STEP_S, _raw_step_seconds(block, frames, refs, canvas_ratio))
 
 
 def _scaled(price, scaling, fixed=0.0, repriced=None):

@@ -41,6 +41,7 @@ from .cost_scaling import (
     is_number,
     observed_render_scaling,
     per_step,
+    step_outside_fit,
     per_step_block_errors,
     reference_multiplier,
     step_seconds,
@@ -788,6 +789,11 @@ def per_step_price(definition, expanded, device, base_dir=None):
         "references " + "+".join(str(r) for _, r in shapes),
         canvas,
     ] + ([video_reason] if video_reason else [])
+    if any(step_outside_fit(block, f, r, ratio) for f, r in shapes):
+        parts.append(
+            "no image reference: the fit measured one or more, so each step is "
+            "priced as one reference"
+        )
     where = f" over {len(shapes)} {driver}" if driver else ""
     return {
         "minutes": (setup * len(shapes) + passes * video) / 60.0,

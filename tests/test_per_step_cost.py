@@ -456,3 +456,16 @@ def test_only_the_two_fitted_templates_declare_it():
         if '"per_step"' in path.read_text()
     )
     assert carrying == sorted([DIALOGUE, REFERENCE])
+
+
+def test_zero_reference_step_priced_as_one_reference_2004():
+    from dw.cost_scaling import step_outside_fit
+
+    block = {
+        "seconds_at": -67.2,
+        "per_frame_s": 0.42,
+        "per_reference_s": 40,
+    }
+    assert step_outside_fit(block, 124, 0, 1.0)
+    assert not step_outside_fit(block, 124, 1, 1.0)
+    assert step_seconds(block, 124, 0, 1.0) == step_seconds(block, 124, 1, 1.0)
