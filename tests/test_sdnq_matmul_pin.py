@@ -24,6 +24,9 @@ torch.version.cuda = sys.argv[1] or None
 import dw
 import torch.library
 triton = MagicMock()
+# sdnq 0.3 reads device properties while building the list (get_warp_props);
+# an empty dict makes it use its own defaults, and 0.2.x never asks
+triton.runtime.driver.active.utils.get_device_properties.return_value = {}
 sys.modules["triton"] = triton
 sys.modules["triton.language"] = triton.language
 torch.library.triton_op = lambda *a, **k: lambda f: MagicMock()
