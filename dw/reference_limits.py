@@ -417,6 +417,7 @@ VIDEO_SAMPLE_BLOCK = (
     "diffusers.modular_pipelines.minimax_h3.encoders",
     "MiniMaxH3Ref2VATextEncoderStep",
 )
+IMAGE_KIND = "image"
 VIDEO_KIND = "video"
 
 
