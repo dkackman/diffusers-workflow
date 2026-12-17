@@ -53,20 +53,114 @@ GitHub generates notes from commits at tag time. The sections below are the hand
 
 ### Next
 
-- The MCP Registry listing publishes. 0.24.0's first publish was refused because
-  `server.json`'s description ran one character past the registry's 100. A test now
-  checks the rendered `server.json` against the registry's own schema (#1955).
+<!-- Drafted from v0.24.0..develop (2026-12-17). The lead paragraph is Don's to edit before the release. -->
+
+This release prices H3 shots by what they are given instead of a guessed
+first-pass term, makes `/mcp` stream so a long wait shows progress, and
+brings the audio tasks and the setup command a step further: a clip's cuts
+are no longer blended, a bed can be sized to another track, and `dw setup`
+registers Cursor, Gemini CLI and Codex CLI. Flux 3 edits no longer run an
+oversized reference at full size, and Kandinsky 6 can upscale a user's clip.
+
+**Breaking and behaviour changes**
+
+- **`/mcp` answers in SSE** (`json_response` is dropped). `wait_for_job` and
+  `run_workflow` stream a progress heartbeat at least every 15 s, so a proxy
+  in front of `/mcp` must not buffer it (#1930).
+- **A cold SDNQ quantize is refused on an Apple silicon host that cannot hold
+  the unquantized weights**, at validate and at submit. The host-RAM gate sizes
+  the load from safetensors headers and asks the loader what it quantizes and
+  caches (#1905).
+- **`audio-trim-fade` writes wav, not mp3** (#1912).
+- **`interpolate_frames` no longer blends across a hard cut.** The gap at a cut
+  holds the nearer real frame (#1941).
+- **flux3 `image-edit` and multi-reference scale an oversized reference to a
+  1024x1024 area** (a new `resize_area` task) and tile Klein's VAE encode
+  (#1996).
+- **A `per_step` price counts only image references that have a source**: a
+  voice reference and an entry with no source are not counted.
+  `dialogue-short`'s `first_at_shape` term is retired (it was SDNQ's Triton
+  autotune, which #1910 pinned away), so its estimate drops (#1959).
+- **On CUDA, dw pins SDNQ's Triton matmul to one config** through the
+  `SDNQ_TRITON_MM_*_LIST` variables, only when they are unset; an operator's
+  own value wins. It removes a 4-7 minute autotune from a MiniMax-H3 job's
+  first step at each new sequence length (#1910).
+- **sdnq is capped below 0.3**: the pin was written against 0.2.x, and 0.3.0 is
+  unmeasured on CUDA (#1997).
+
+**Pricing and the server**
+
+- Declared `per_step` pricing for H3 shots; it refuses unknown keys, and a
+  `for_each` list prices frames per entry (#1931).
+- `plan.host_memory.concurrent` on validate, and the UI's one-at-a-time line
+  and host-RAM label in the event log (#1926, #1927).
+- A bound `acknowledged_cost` keeps the server's `unpriced_reason` (#1929).
+- `list_gallery` takes `offset`, so entries past `limit` can be paged (#1922).
+- `set_request` can add a single item (`item`, `revision`, `why`) (#1977).
+- The MCP Registry listing publishes. 0.24.0's first publish was refused
+  because `server.json`'s description ran one character past the registry's 100.
+  A test now checks the rendered `server.json` against the registry's own
+  schema (#1955).
+
+**Setup and plugins**
+
+- `dw setup` registers Cursor, Gemini CLI and Codex CLI as well; `--clients`
+  chooses, and `--status` reports them (#1985, #1986).
+- A hand-edited JSON client entry is kept on uninstall: setup removes an entry
+  only if it equals the whole entry it wrote (#1985). Codex's TOML block is
+  checked for ownership, its backup keeps mode 0600, and uninstall resolves the
+  real path (#1998).
+- `dw-remote`, a skills-only plugin for a machine that reaches dw over HTTP
+  (#1928). `plugin.update` names the reinstall pair for `dw` and `dw-remote`
+  (#1940).
+
+**Models and templates**
+
+- `kandinsky6/upscale-clip`: a faithful 2x of the user's clip on VSR 2.0, and
+  the plugin routes "upscale this clip 2x" to it (#1936, #1937, #1938).
+- `ace-step/music`: ACE-Step 1.5 XL turbo (#1953).
+- `flux3/typography`: Klein for legible text, tiled 2048² (#1960).
+- `kandinsky6/generate-and-upscale`'s audio track is as long as the picture
+  (#1962). The K6 upscale VRAM figures are the measured peak reserved
+  (22.8 / 21.8 GiB), not 19.3 GiB (#1961).
+- H3 cache guidance: MagCache at 0.06 with copyable ratios, `first_block` 0.08
+  as the fallback (#1964).
+
+**Audio tasks**
+
+- `gain_audio` gains `regions` and `ramp_ms` (#1972, #1982); no ramp is added at
+  a track's start or end.
+- `loop_audio` gains `length_of`, which sizes a bed to another track's audio,
+  and a `mute-region` template (#1973); and `rms_dbfs`, with
+  `assemble-and-score` taking an external bed (#1974).
+- `unscripted_speech` reports `at.regions`, which name `mute-region` (#1975).
+- A generated room-tone bed recipe in the audio skill (#1976).
+- `quiet_by_design` in the level rules: `shot_level_spread`, `seam_level_step`
+  and `inner_level_step` honour it (#1978).
+- `interpolate_frames`' shot record changes where the picture does (#1952).
+
+**Warnings and fixes**
+
+- `validate` warns that an untrusted Hub kernel fails at load without
+  `DIFFUSERS_TRUST_REMOTE_KERNELS` (#1971).
+- A chain resumed with an anchor warns that its unanchored kept segments stay
+  unanchored (#1900).
 - `validate` warns when a chain anchored on `segment_1` is given
-  `anchor_strength: null` and `anchor_mode: null` without `anchor: none`: that pair runs
-  the full match, not no anchor (#1901).
-- The H3, `long-form` and `series-episodes` skill references and the acceleration
-  guide say a same-seed draft doesn't guarantee the final's composition, and add a
-  whole-take check before a final is accepted: a cinema final with its draft's exact
-  arguments cut to a reference portrait mid-shot. When the arguments match, re-roll the
-  final's seed or drop a reference (#1911). A probe was declined: ~50-75 GPU-h to
-  resolve a ~4% rate; it reopens on a second field report of a final cutting away when
-  its same-seed draft was clean. A 2-reference re-run of the shot came out clean: one
-  sample, not a rule.
+  `anchor_strength: null` and `anchor_mode: null` without `anchor: none`: that
+  pair runs the full match, not no anchor (#1901).
+- The video-reference label in the plan prints the applied factor and names an
+  empty clip list (#1958).
+- The wait text points at Client time limits and drops "~60" and "loop"
+  (#1956); `set_request`'s 200-character cap on `why` is stated (#1969).
+- The H3, `long-form` and `series-episodes` skill references and the
+  acceleration guide say a same-seed draft doesn't guarantee the final's
+  composition, and add a whole-take check before a final is accepted: a cinema
+  final with its draft's exact arguments cut to a reference portrait mid-shot.
+  When the arguments match, re-roll the final's seed or drop a reference
+  (#1911). A probe was declined: ~50-75 GPU-h to resolve a ~4% rate; it
+  reopens on a second field report of a final cutting away when its same-seed
+  draft was clean. A 2-reference re-run of the shot came out clean: one sample,
+  not a rule.
 
 ### 0.24.0
 
@@ -377,10 +471,7 @@ dialogs. Estimates lean further on this box's own history.
   rescaled by frames, not discarded (#1696).
 - A `cost` row may declare `first_at_shape`, the extra minutes of a first
   pass at a shape this box's compile caches have not seen (#1763, #1764).
-  `dialogue-short`'s 6 min term is gone: it was SDNQ's triton autotune,
-  which #1910 pinned away, so no catalog workflow declares one (#1959). A
-  `per_step` price counts image references only: a voice reference and an
-  entry with no source are not counted (#1959). A task-only workflow is priced from declared task rates (#1698).
+  A task-only workflow is priced from declared task rates (#1698).
 - A repo's download is sized by the files `from_pretrained` would fetch, not
   the whole repo (#1580, #1745); a component set to null, a
   `model_index.json` setting, and a component an older snapshot already
