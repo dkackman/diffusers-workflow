@@ -77,8 +77,8 @@ oversized reference at full size, and Kandinsky 6 can upscale a user's clip.
 - **flux3 `image-edit` and multi-reference scale an oversized reference to a
   1024x1024 area** (a new `resize_area` task) and tile Klein's VAE encode
   (#1996).
-- **A `per_step` price counts only image references that have a source**: a
-  voice reference and an entry with no source are not counted.
+- **A `per_step` price no longer counts a voice reference or an entry with no
+  source.**
   `dialogue-short`'s `first_at_shape` term is retired (it was SDNQ's Triton
   autotune, which #1910 pinned away), so its estimate drops (#1959).
 - **On CUDA, dw pins SDNQ's Triton matmul to one config** through the
