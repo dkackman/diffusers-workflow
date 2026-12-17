@@ -2,7 +2,7 @@
 
 A music video cuts on the beat, and a generated song (Music 3) carries no
 tempo map. This reads one off the audio: an onset envelope, a tempo from its
-autocorrelation, and the beats by dynamic programming (`dw/dsp.py`). A track
+autocorrelation, and the beats by dynamic programming (`dw/dsp_beats.py`). A track
 with no attacks to find - a pad, a swell, silence - falls back to the peaks
 of its loudness, and says so.
 
@@ -153,9 +153,9 @@ def _detect(mono, rate, args, warnings):
     """(beat seconds, bpm, downbeat phase, method) detected from the audio."""
     import numpy
 
-    from .. import dsp
+    from .. import dsp_beats
 
-    peaks, loudest = dsp.rms_peaks(mono, rate, args.max_bpm)
+    peaks, loudest = dsp_beats.rms_peaks(mono, rate, args.max_bpm)
     # The onset envelope is log-compressed, so it finds the same pulse in a
     # song at -120 dB as at full scale: the level is checked first
     if loudest < SILENT_DBFS:
@@ -172,14 +172,14 @@ def _detect(mono, rate, args, warnings):
         )
         return numpy.zeros(0), None, None, "rms_peaks"
 
-    envelope, frame_rate = dsp.onset_envelope(mono, rate)
-    bpm, periodicity, missed = dsp.estimate_tempo(
+    envelope, frame_rate = dsp_beats.onset_envelope(mono, rate)
+    bpm, periodicity, missed = dsp_beats.estimate_tempo(
         envelope, frame_rate, args.min_bpm, args.max_bpm, hint_bpm=args.tempo_bpm
     )
-    if bpm is not None and dsp.is_trackable(envelope, periodicity):
-        frames = dsp.track_beats(envelope, frame_rate, bpm)
+    if bpm is not None and dsp_beats.is_trackable(envelope, periodicity):
+        frames = dsp_beats.track_beats(envelope, frame_rate, bpm)
         if frames.shape[0] >= 2:
-            if not dsp.is_confident(envelope, frames, periodicity):
+            if not dsp_beats.is_confident(envelope, frames, periodicity):
                 # Faint, not absent: a song with a long quiet build keeps its
                 # beats low against its own loud end, and a noise bed's
                 # bumps can repeat about this well - the caller is told, and
@@ -200,7 +200,7 @@ def _detect(mono, rate, args, warnings):
             return (
                 frames / frame_rate,
                 bpm,
-                dsp.downbeat_phase(envelope, frames),
+                dsp_beats.downbeat_phase(envelope, frames),
                 "onset",
             )
     if peaks.shape[0] < 2:
@@ -215,7 +215,7 @@ def _detect(mono, rate, args, warnings):
         "follow swells rather than a pulse"
     )
     rate_bpm = 60.0 / float(numpy.median(numpy.diff(peaks)))
-    folded = dsp.fold_bpm(rate_bpm, args.min_bpm, args.max_bpm)
+    folded = dsp_beats.fold_bpm(rate_bpm, args.min_bpm, args.max_bpm)
     if folded is None:
         warnings.append(
             f"{COMMAND}: the loudness peaks come at {rate_bpm:.1f} BPM, and no "

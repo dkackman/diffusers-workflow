@@ -70,15 +70,12 @@ The guides in `docs/`, by topic:
 
 ### Claude Code plugin
 
-`.claude-plugin/marketplace.json` publishes the `dw` plugin in `plugins/dw/` (it also starts the `dw` MCP server,
-`plugins/dw/.mcp.json`): one composition skill per model family (`minimax-h3`, `minimax-music3`, `ltx-2.5`, `kandinsky-6`,
-`flux3-klein`, `minimax-h3-image`) that chooses a template for a request's shape and states the family's hard rules, the
-cross-cutting shapes above the families (`script-to-video`, `series-episodes`, `cinematography`, `storyboard`, `long-form`), and
-`choosing-a-model`, which routes a request naming no family, workflow or model to the server's `preference:` ladder. Every skill
-is named in `plugins/dw/README.md` (which says what each does and how it is pinned and versioned) and here, pinned by
-`tests/test_plugin_skills.py`. A second entry, `dw-remote` (`plugins/dw-remote/`), is the same skills through a symlink
-(`skills -> ../dw/skills`) and no MCP server, for a machine that reaches dw over HTTP (`docs/REMOTE.md`); install one of
-the two. `scripts/release.sh` bumps both `plugin.json` versions with the engine's.
+`.claude-plugin/marketplace.json` publishes the `dw` plugin in `plugins/dw/` (it also starts the `dw` MCP server): one
+composition skill per model family (`minimax-h3`, `minimax-music3`, `ltx-2.5`, `kandinsky-6`, `flux3-klein`,
+`minimax-h3-image`), the cross-cutting shapes above them (`script-to-video`, `series-episodes`, `cinematography`,
+`storyboard`, `long-form`), and `choosing-a-model` for a request naming no family, workflow or model. Every skill is
+named in `plugins/dw/README.md` (what each does, pinning, versioning, the `dw-remote` entry that carries the same skills
+without the MCP server, `scripts/release.sh`) and here, pinned by `tests/test_plugin_skills.py`.
 
 ## Security Rules
 
