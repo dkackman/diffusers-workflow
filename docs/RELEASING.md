@@ -51,9 +51,9 @@ A PyPI install gets released `diffusers`, which may lag the newest pipelines; in
 
 GitHub generates notes from commits at tag time. The sections below are the hand-written notes: the newest is drafted at release prep and pasted into the GitHub release body once the tag has published (`gh release edit v<version> --notes-file ...`). Items a branch's author wants the next note to name go in a new section at the top.
 
-### Next
+### 0.25.0
 
-<!-- Drafted from v0.24.0..develop (2026-12-17). The lead paragraph is Don's to edit before the release. -->
+<!-- Drafted from v0.24.0..develop at release prep (2026-12-17). Paste into the GitHub release body once the tag has published: gh release edit v0.25.0 --notes-file ... -->
 
 This release makes a MiniMax-H3 shot on CUDA start sooner and quote closer
 to what it costs. dw now pins SDNQ's Triton matmul, which removes a 4-7
