@@ -82,7 +82,11 @@ oversized reference at full size, and Kandinsky 6 can upscale a user's clip.
   video reference is priced by `video_reference_exponent` alone); an entry
   whose `reference_type` does not resolve still counts. `dialogue-short`'s
   `first_at_shape` term is retired (it was SDNQ's Triton autotune, which #1910
-  pinned away), so its estimate drops (#1959, #2000).
+  pinned away), so its estimate drops (#1959, #2000). A call that counts no
+  image reference and whose fitted step is zero or less at that size is priced
+  at one reference, and `scaled` says so (#2004): a video-only list on
+  `reference-to-video`'s own block was quoted at 4.1 min before, against 14.9
+  min for an image-only list.
 - **On CUDA, dw pins SDNQ's Triton matmul to one config** through the
   `SDNQ_TRITON_MM_*_LIST` variables, only when they are unset; an operator's
   own value wins. It removes a 4-7 minute autotune from a MiniMax-H3 job's
