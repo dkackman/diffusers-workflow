@@ -55,12 +55,22 @@ GitHub generates notes from commits at tag time. The sections below are the hand
 
 <!-- Drafted from v0.24.0..develop (2026-12-17). The lead paragraph is Don's to edit before the release. -->
 
-This release prices H3 shots by what they are given instead of a guessed
-first-pass term, makes `/mcp` stream so a long wait shows progress, and
-brings the audio tasks and the setup command a step further: a clip's cuts
-are no longer blended, a bed can be sized to another track, and `dw setup`
-registers Cursor, Gemini CLI and Codex CLI. Flux 3 edits no longer run an
-oversized reference at full size, and Kandinsky 6 can upscale a user's clip.
+This release makes a MiniMax-H3 shot on CUDA start sooner and quote closer
+to what it costs. dw now pins SDNQ's Triton matmul, which removes a 4-7
+minute autotune from a job's first step at each new sequence length, and an
+H3 shot is priced per step from its frames and image references instead of
+a guessed first-pass term (#1910, #1931, #2000). sdnq stays below 0.3 until
+0.3.0 has had an end-to-end H3 run (#2003). `/mcp` now streams, so a long
+`wait_for_job` shows progress at least every 15 s; a proxy in front of it
+must not buffer (#1930). `dw setup` registers Cursor, Gemini CLI and Codex
+CLI, and `dw-remote` carries the skills to a machine that reaches dw over
+HTTP (#1985, #1986, #1928). The audio tasks can size a bed to another
+track and gain or mute a region, and frame interpolation no longer blends
+across a cut (#1972, #1973, #1941). New templates upscale a user's clip 2x
+on Kandinsky 6, write music on ACE-Step 1.5 and set legible text on FLUX 3
+Klein (#1936, #1953, #1960). On Apple silicon, a cold SDNQ quantize the
+host cannot hold is refused at validate instead of running the host out of
+memory (#1905).
 
 **Breaking and behaviour changes**
 
