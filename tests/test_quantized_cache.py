@@ -154,7 +154,6 @@ class TestKey:
 
     def test_installed_versions_reads_the_four_packages(self, monkeypatch):
         monkeypatch.undo()
-        qc.installed_versions.cache_clear()
         versions = qc.installed_versions()
         assert set(versions) == set(qc.VERSIONED_PACKAGES)
         assert all(isinstance(v, str) and v for v in versions.values())

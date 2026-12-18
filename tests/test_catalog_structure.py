@@ -165,6 +165,7 @@ UTILITIES = {
     "workflows/templates/image-processors.json",
     "workflows/templates/minimax/music-video-cuts.json",
     "workflows/templates/minimax/replace-performer-cuts.json",
+    "workflows/templates/mute-region.json",
     "workflows/templates/recenter-crop.json",
     "workflows/templates/relevel-clip.json",
     "workflows/templates/segment.json",
@@ -701,7 +702,16 @@ def test_no_stale_entry_in_the_allowlist():
 # the compact listing carries every variable name.
 # Then to 16_295 (measured 16_272, 2026-12-11) for #1645 S7 (#1888):
 # `minimax/turn-away-reset`, one new entry, the narrated walk's hidden reset.
-COMPACT_BUDGET = 16_295
+# Then to 16_425 (measured 16_413, 2026-12-13) for #1934 stage A (#1936):
+# `kandinsky6/upscale-clip`, one new entry, a faithful 2x of the user's clip.
+# Then to 16_550 (measured 16_527, 2026-12-13) for #1933 stage B (#1953):
+# `ace-step/music`, one new entry, the fast own-style music model beside Music 3.
+# Then to 16_650 (measured 16_625, 2026-12-13) for #1945 stage 1 (#1960):
+# `flux3/typography`, one new entry, Klein for legible text, with no cost block.
+# Then to 16_750 (measured 16_726, 2026-12-15) for #1966 stage 2 (#1973):
+# `mute-region`, one new entry, unpriced, whose seven variable names cost more
+# than its summary.
+COMPACT_BUDGET = 16_750
 # The shape=sequence listing to 1_650 (measured 1_642) for
 # `minimax/replace-performer` (#1374), the catalog's only sequence that recasts
 # a take.
@@ -711,7 +721,9 @@ COMPACT_BUDGET = 16_295
 # Then to 1_700 (measured 1_686) on 2026-12-10 for narrated-take's anchor,
 # anchor_strength and anchor_mode (#1814 S3, #1886): its 'dialogue' preset
 # anchors, and the three-key off-switch needs the names listed.
-FILTERED_BUDGET = 1_700
+# Then to 1_725 (measured 1_692) on 2026-12-14 for assemble-and-score's
+# bed_audio and bed_dbfs (#1967 stage 1, #1974): an external bed, levelled.
+FILTERED_BUDGET = 1_725
 
 
 def _tokens(payload):

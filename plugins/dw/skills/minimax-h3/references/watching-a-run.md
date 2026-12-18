@@ -1,18 +1,16 @@
 # Watching an H3 run
 
 Part of the `minimax-h3` skill: what a healthy run looks like while it is
-running, and the dead-air fix after it finishes.
+running, and the dead-air and babble fixes after it finishes.
 
 ## Silence is no hang
 
 - `denoise_step` is null at first, through the encode and into the first
   pass, which takes the most time (the measured figures are in the skill).
 - The block cache makes later steps uneven, so two-minute gaps are healthy.
-  A slow first step at a new shape is healthy too: Triton autotunes once per
-  shape per box (about 6 min on a 3090). `dialogue-short`'s quote already
-  includes it: its `scaled` names `first pass at N shape(s) this card hasn't
-  run` when the size, `weights_dtype`, `attention_backend` or a shot's frame
-  count is new here, or the `triton` cache was cleared since it ran.
+  A first step somewhat slower than the rest is healthy too. The 6 min
+  Triton autotune a new shape used to pay is gone (#1910), so no template's
+  quote adds a first-pass term for it (#1959).
 - `phase_stall` in `get_job_events` describes the wait; it does not mean a
   fault. Judge progress by `denoise_step`.
 - A cancelled H3 job runs on to its next step boundary before it stops. If
@@ -30,6 +28,30 @@ under a neighbour's bed (a storm, a crowd): run `find_loop_bed` with its
 then rerun `assemble-and-score` with the pick's `start_seconds`,
 `duration_seconds` and `gain` as `bed_start_seconds`, `bed_seconds` and
 `bed_gain`, unless the cut is a deliberate scene change.
+When `find_loop_bed` returns no candidates (no shot has room tone), generate
+a bed with `text-to-sound-effect` and pass it as `assemble-and-score`'s
+`bed_audio` with `bed_dbfs: -50` and `bed_gain: 1.0`: `long-form/references/audio.md`, *A generated bed when no shot has room tone*.
+
+## Babble off-mouth: mute it
+
+H3 sometimes voices a stretch where no one on screen is speaking: babble
+under a turned head, a line run on past the closed mouth. When the picture is
+a keeper, mute that stretch rather than reroll the take. `check-script` on
+the shot's own take reports it as `unscripted_speech`, whose `at.regions` are
+the stretches, split around every scripted word and padded 0.1 s, as
+`{start_seconds, duration_seconds}`; listen (`get_output_audio`) and look
+(`get_output_frames`) to confirm it is babble, not a wanted ad-lib, then run
+the `mute-region` template on the `output:` take with `regions` set to them.
+A finding from a joined cut is in the cut's seconds: subtract the shot's
+offset, or check the shot itself. `gain_db` -120 mutes and
+`ramp_ms` 30 keeps the edges from clicking. Digital silence under a moving
+picture reads as a dropout (`shot_dead_air`), so give the hole a bed: run
+`find_loop_bed` on the take and pass its pick's `start_seconds`,
+`duration_seconds` and `gain` as `bed_start_seconds`, `bed_seconds` and
+`bed_gain`. The bed runs under the whole shot, not just the muted stretch,
+so the pick must be room, not speech. At `bed_gain` 0, the default, the
+template mutes only. Reroll instead when the babble overlaps a line the shot
+needs.
 
 ## Held frames
 

@@ -1,8 +1,41 @@
 """Tool class for running, watching and diagnosing jobs."""
 
+import logging
 from typing import Literal
 
+import anyio.from_thread
+from mcp.server.mcpserver import Context
+
 from dw_mcp import diagnose, exports
+
+logger = logging.getLogger(__name__)
+
+
+def reporter_for(ctx, tool):
+    """The SDK adapter for the wait's progress heartbeat
+    (`dw_mcp/heartbeat.py`): a plain `report(progress, total, message)` built
+    from a tool's MCP `Context`, or None when there is no request to report on
+    (a handler called directly, or `call_tool` with no session).
+
+    Whether anything is sent is the SDK's call: `ctx.report_progress` is a
+    no-op when the caller asked for no progress (no `progressToken` on
+    JSON-RPC, no callback in process). The SDK runs a sync tool through
+    `anyio.to_thread`, so the report crosses back to the event loop with
+    `anyio.from_thread.run`. The request's `_meta` is logged at DEBUG, which
+    is how a client's token is read off a live server (docs/MCP.md, "Client
+    time limits")."""
+    if ctx is None:
+        return None
+    try:
+        request = ctx.request_context
+    except (AttributeError, ValueError):
+        return None
+    logger.debug("%s request _meta: %r", tool, getattr(request, "meta", None))
+
+    def report(progress, total, message):
+        anyio.from_thread.run(ctx.report_progress, progress, total, message)
+
+    return report
 
 
 class JobTools:
@@ -23,6 +56,7 @@ class JobTools:
         wait_seconds: int = 0,
         note: str | None = None,
         request: str | None = None,
+        ctx: Context | None = None,
     ) -> dict:
         """Queue a workflow for generation. This costs GPU time: a run
         occupies a GPU for minutes.
@@ -68,6 +102,7 @@ class JobTools:
             wait_seconds=wait_seconds,
             note=note,
             request=request,
+            report=reporter_for(ctx, "run_workflow"),
         )
 
     # The cap is a number a caller paces against, so the description
@@ -135,7 +170,9 @@ class JobTools:
             self.client, job_id, after=after, limit=limit, kinds=kinds
         )
 
-    def wait_for_job(self, job_id: str, timeout_seconds: int = 20) -> dict:
+    def wait_for_job(
+        self, job_id: str, timeout_seconds: int = 20, ctx: Context | None = None
+    ) -> dict:
         """Block until a job finishes, instead of polling get_job or
         get_job_events by hand: returns as soon as its status is succeeded,
         failed or cancelled, or with still_running: true when
@@ -143,13 +180,14 @@ class JobTools:
         nothing, so no acknowledged_cost.
 
         One call blocks for at most {cap} seconds, whatever timeout_seconds
-        asks for - this deployment's cap, set for the tool-call budget the
-        client holds open; a larger value is clamped, not honoured, so
-        budget one call per {cap}s of the job. Every reply says which happened:
-        waited_seconds, timeout_requested_seconds, timeout_applied_seconds
-        and timeout_capped. If the call dies client-side ("timed out"), call again
-        with timeout_seconds ~60 and loop; progress survives, get_job loses it.
-        A running job lists finished_steps.
+        asks for - this deployment's cap; a larger value is clamped, not
+        honoured, so budget one call per {cap}s of the job. Every reply says
+        which happened: waited_seconds, timeout_requested_seconds,
+        timeout_applied_seconds and timeout_capped. A call that dies
+        client-side ("timed out") means the client's own limit is under the
+        cap: call again, and see
+        get_guide("mcp", section="Client time limits"). A running job lists
+        finished_steps.
 
         Returns a slim job - status, warnings, error, the manifest once
         finished - without the arguments (get_job has those). A running job
@@ -163,7 +201,10 @@ class JobTools:
         narrated, repeating every ~30s: not a fault, not progress. Full diagnosis
         in WORKFLOW_GUIDE's "The loop", step 5."""
         return diagnose.wait_for_job(
-            self.client, job_id, timeout_seconds=timeout_seconds
+            self.client,
+            job_id,
+            timeout_seconds=timeout_seconds,
+            report=reporter_for(ctx, "wait_for_job"),
         )
 
     # The cap is a number a caller paces against, so the description states

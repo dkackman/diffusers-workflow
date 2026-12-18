@@ -28,6 +28,8 @@ shift the LoRA names.
 | L5 | 1344x768 | int8 | none | 30 | sage_hub | 29.5 | 4 |
 | L6 | 1344x768 | int8 | none | 30 | native | 44.2 | 4 |
 | P1 | 1344x768 | int8 | none | 30 | sage_hub + `first_block` 0.05 | 23.1 | 4 |
+| P6 | 1344x768 | int8 | none | 30 | sage_hub + `first_block` 0.08 | 19.5 | = P1 (Don) |
+| M2 | 1344x768 | int8 | none | 30 | sage_hub + `mag` 0.06, H3 ratios | 18.1 | = P1 (Don) |
 | C1 / C2 (close-up) | 1344x768 | int8 | none | 12 / 30 | sage_hub | 13.9 / 22.8 | 4 / 4 |
 | L1s / L7s | 1344x768 | int4 / int8 | ref2v 4-step v0.1 | 5 | sparse | 5.2 / 6.5 | = L1 / L7 (Don, 3 seeds) |
 | B3s | 1344x768 | int8 | none | 12 | sparse | 12.1 | = B3 (Don, 3 seeds) |
@@ -40,7 +42,10 @@ shift the LoRA names.
   it. `sparse` against either keeps the shot but shifts details (a figure's
   height, props), so a draft and its final use the same backend. Quantization
   doesn't move it on a turbo LoRA (L1 = L7) but does on the base model (int4
-  vs int8); a different LoRA family re-stages; base step count doesn't.
+  vs int8); a different LoRA family re-stages; base step count doesn't move
+  blocking on the measured seeds, but a final can still cut away or paste a
+  reference in that its draft didn't (#1911), so check the final's whole take
+  (*Ramp* §3).
 - **Steps**: the base floor is 12. 8 steps duplicated a character (B6).
 - **Two-character shots at 960x544 smear** (~60 px faces): render them at
   1344x768 from the start, not at 544 and upscaled.
@@ -62,15 +67,18 @@ render**, because a draft only carries to a final on its own path.
 Both tiers use the same template (`templates/minimax/reference-to-video`, or
 `templates/minimax/dialogue-short` for a cut). `attention_backend=sage_hub`
 is an argument on every H3 template, `dialogue-short` included. Set it at
-both tiers on CUDA: it never moves composition.
+both tiers only on a CUDA server with `DIFFUSERS_TRUST_REMOTE_KERNELS=true`
+(it never moves composition). Without that the job fails at load and
+`validate_workflow` warns `attention_backend_unavailable`: keep the default
+`sparse` at both tiers.
 
 The H3 templates default to `attention_backend=sparse` with top-k routing
 (`sparse_topk` 0.15), which shifts details against sage (see *Composition*).
 The sparse rows below were timed at `sparse_tau` 0.5, 6-12% faster than
 `sage_hub` with equal faces and staging on 3 seeds (#931). Top-k is faster
 again at equal or better faces (#932): L7 ~6.0 min, L5 ~24.4 min. Its
-draft-to-final carry is not separately measured; the draft and the final
-share the setting either way. Draft and final always share one backend: pass
+draft-to-final carry is not separately measured (a reference cut on top-k is
+recorded once, #1911); the draft and the final share the setting either way. Draft and final always share one backend: pass
 the backend the row names at both tiers.
 
 **`dialogue-short` at 1344x768** (every rung below is that canvas): a shot
@@ -86,7 +94,7 @@ shot's line still fits 5.17 s.
 | Target | Draft | Final | Only these change |
 |---|---|---|---|
 | **TV** (sitcom, social, previs) | **L1s**, ~5.2 min | **L7s**, ~6.5 min | `weights_dtype` `{int4}` to `{int8}` |
-| **Cinema** (realistic faces), sage | **B3**, ~12.9 min | **P1**, ~23.1 min (or L5, ~29.5) | `num_inference_steps` 12 to 30; P1 adds `cache` |
+| **Cinema** (realistic faces), sage | **B3**, ~12.9 min | **M2**, ~18.1 min (or L5, ~29.5) | `num_inference_steps` 12 to 30; M2 adds `cache` |
 | **Cinema**, sparse | **B3s**, ~12.1 min | **L5s**, ~26.6 min | `num_inference_steps` 12 to 30 |
 | **Close-up** | **C1**, ~13.9 min | ship the draft | nothing |
 
@@ -104,15 +112,15 @@ shot's line still fits 5.17 s.
   the start. The L7 final (3/5) is **not confirmed by ear or in playback**.
 - **Cinema.** The base model: `lora_model_name` `null`, `weights_dtype`
   `{int8}`, 1344x768, `video_shift` 12, `audio_shift` 3. B3 is 12 steps, L5 is
-  30. On `dialogue-short`, add the 124-frame `shots` above at both tiers. **P1** is L5 plus the template's `cache` argument
-  `{"type": "first_block", "threshold": 0.05}` (-22%, the same staging and
-  faces). Both tiers warn `lora_disabled`. That is expected: the warning asks
+  30. On `dialogue-short`, add the 124-frame `shots` above at both tiers. **M2** is L5 plus the template's `cache` argument set to the MagCache
+  object with the H3 ratios (-39%; *Speed levers*). The staging carry below
+  was measured with P1 (`first_block` 0.05) as the final, not M2. Both tiers warn `lora_disabled`. That is expected: the warning asks
   for the base schedule, and these values are it. Never draft at B4 (960x544
   int4 base) for a 1344x768 final: its staging held on only 2 of 4 seeds.
   The sparse pair (B3s -> L5s) is the same arguments with
   `attention_backend=sparse`: skin equal to sage and staging carried on 3 of 3
-  seeds (#931). The sage pair with P1 is still the fastest cinema final;
-  sparse with the `first_block` cache is not measured, so don't combine them.
+  seeds (#931). The sage pair with M2 is still the fastest cinema final;
+  sparse with either cache is not measured, so don't combine them.
 - **Close-ups**: C1 is B3's arguments on a close-up shot. It scores 4/5 at
   12 steps (C1 = C2), so the draft is the deliverable.
 
@@ -120,8 +128,10 @@ shot's line still fits 5.17 s.
 
 The composition rules under *Quality ladder* hold: sage never moves
 staging, sparse shifts details (so it never changes between tiers), and
-neither does base step count; a different LoRA family re-stages; so does int4
-against int8 on the base model. On top of those:
+base step count doesn't move blocking on the measured seeds (but a final can
+still cut away or paste a reference in that its draft didn't, #1911, below); a
+different LoRA family re-stages; so does int4 against int8 on the base model. On top of
+those:
 
 - keep the seed, canvas, prompt and references identical between the tiers;
 - blocking carries, but props and set dressing sometimes don't (a jacket on
@@ -135,13 +145,29 @@ itself) is measured on **1 seed** (42). B4 -> B5 held on only 2 of 4 seeds
 base model the canvas moved staging more than the weights did. That is one
 seed against the int4/int8 rule, which stands until it's measured further.
 
+One counter-sample (#1911): a B3s -> L5s pair on the default top-k routing,
+3 references (face, body, place), 175 frames, seed 1011, with identical
+arguments but the step count, gave a clean draft and a final that cut hard
+to a reference portrait. The 3-of-3 record above measured blocking at
+`sparse_tau` 0.5, not reference paste-ins and not top-k, so it doesn't cover
+this case. A re-run of that shot with 2 references came out clean; that is
+one take, not a rule that 2 references are safer. Keep drafting for
+blocking, and check the final on its own (§3).
+
 ### 3. What to approve at each tier
 
 - **Draft:** blocking, line delivery, timing and head count. Re-roll the
   seed or the prompt here, and only here.
-- **Final:** faces, skin and hair. On these paths a final that re-stages
-  usually has an argument the table doesn't allow: diff its arguments
-  against the draft's before suspecting the seed.
+- **Final:** faces, skin and hair, and its own composition check. A same-seed
+  draft doesn't guarantee the final's composition (#1911): before accepting
+  a final, check the whole take, frames across it and not just the opening,
+  for a hard cut or a reference image pasted in (`reference_leak` in
+  `script-to-video/references/beat-review.md`).
+- **A final that re-stages or leaks:** first compare its arguments with the
+  draft's. One the table doesn't allow is the cause; fix it and re-render.
+  If the arguments match the draft's, don't hunt for an argument diff:
+  re-roll the final's seed (the draft is spent) or drop a reference, then
+  check the whole take again.
 
 ### 4. How to judge
 
@@ -163,12 +189,26 @@ human for those.
 ### 5. Cost
 
 Quote `validate_workflow`'s `plan.estimate` for each tier, draft plus
-final. It scales by steps, canvas and frames (#866), but not by
+final. For `dialogue-short` and `reference-to-video` the quote is a declared
+per-step price (#1908), not observed history or a proportional scaling of
+frames: each shot costs `setup_s` (150 s) plus its steps times a step time
+that grows with its frames, its reference count and its canvas, and the shots
+are summed. It is `derived`, whatever this box has run. It is fitted on image
+references, so only image references with a source set are counted; a voice
+reference (about 4 s a step) is not (#1959). Other templates scale by
+steps, canvas and frames (#866), but not by
 `weights_dtype`, `attention_backend`, `cache` or a null LoRA. When one of
 those moves it sets `low_confidence` and names the variable in `differs`.
 Every rung above moves one. Quote that rung's minutes from the ladder instead
 (the *Attn* column says which backend they were measured with), and say
 which figure you are quoting.
+
+A batch is not each job's minutes over the card count. Read
+`plan.host_memory.concurrent` on the same answer: how many of these runs the
+host's RAM holds at once (absent on a single-card host, where it is 1). Quote
+the batch as finishing at now + Σ estimates ÷ `concurrent`. At 1 the jobs run
+one at a time however many cards are free, and validate warns so: say that
+in the quote, before the user approves the batch.
 
 ## Past 768p: the latent refine
 
@@ -231,18 +271,28 @@ block-level group offload: compute-bound, not PCIe-bound.
   falls back to dense with a warning. Pick the backend before seed-hunting:
   sparse and dense give different samples for one seed, so switching on a
   kept seed (or changing `sparse_tau`/`sparse_topk`) re-rolls the motion.
-- **`first_block` 0.05**: -22% at 30 base steps with identical staging and
-  faces (PSNR 27.5 dB against L5). It skips nothing at 12 steps or on a
-  turbo schedule, yet still perturbs the result: use it at ~20 or more base
-  steps only, never with the turbo LoRAs. It is the `cache` argument on every H3
-  template, `{"type": "first_block", "threshold": 0.05}`; `null` (the default)
-  is off.
-- **A new shape's first pass**: about +6 min (351 s at 226 frames, 374 s at
-  243 on a 3090) the first time a box runs a size, dtype, attention backend or
-  frame count, then nothing (0.8 s on the repeat, #1697). It is Triton
-  autotune, kept in the `triton` cache, so clearing that cache pays it again.
-  `dialogue-short`'s estimate adds it per unseen shape (`first_at_shape`);
-  other H3 templates' quotes don't yet, so budget it for a new shape there.
+- **Caches at 30 base steps** (#875, `sage_hub`, int8, against L5 at 29.5 min):
+  - **MagCache 0.06 with the H3 ratios**: 18.1 min, **-39%**, skipping 15 of
+    29 forwards. The cinema-final cache. Copy the whole `cache` object from
+    `get_guide("acceleration", section="MiniMax-H3 ratios")`; its
+    `num_inference_steps` 29 goes with a 30-step call.
+  - **`first_block` 0.08**, `{"type": "first_block", "threshold": 0.08}`:
+    19.5 min, -34%. The fallback where no calibrated ratios apply (another
+    step count, say). 0.10 reached -40% but is past the ship line.
+  - `first_block` 0.05: 23.1 min, -22%, held on a second seed and a close-up.
+  - At 20 steps the saving is the step cut: 18.9 min with `first_block` 0.05,
+    20.3 min uncached.
+  - Don judged P1 (`first_block` 0.05) and both picks `ok` against L5, motion
+    and audio included.
+- **Using a cache**: `cache` is an argument on every H3 template and `null`
+  (the default) is off. Use it at ~20 or more base steps only, never with the
+  turbo LoRAs: it skips nothing on a short schedule yet still perturbs the
+  result.
+- **A new shape's first pass**: it was about +6 min (351 s at 226 frames,
+  374 s at 243 on a 3090) the first time a box ran a size, dtype, attention
+  backend or frame count (#1697): SDNQ's Triton autotune. #1910 pinned it
+  away, so no H3 template's quote adds a first-pass term now (#1959) and a
+  new shape needs no extra budget for it.
 - **`torch.compile`**: +289 s on the first pass, ~1% per pass after. A net
   loss for one job; it breaks even only across ~16 shots at one shape in one
   warm worker.
@@ -257,7 +307,3 @@ block-level group offload: compute-bound, not PCIe-bound.
   - dw doesn't run it: it would need a second transformer and a non-VAE latent path.
   - Use the turbo LoRA.
 - **Did a speed setting change the output?** Run it with and without the setting (same seed) and pass both to `compare_outputs`; read the PSNR against the bands in the workflow guide's *Assessing a run's output* (about 44 dB is rerun noise, 23-27 dB is changed numerics with the same shot, about 19 dB is a re-staged shot). An H3 chain can differ rerun to rerun at one seed (workflow guide, the H3 guides section), so for a chain run the baseline twice too and count only a difference well outside that gap.
-
-Open: `first_block` 0.08-0.10 at 30 steps (speed against face cost);
-`first_block` at 20 steps against plain 30; whether P1 holds on a close-up and
-a second seed; MagCache needs a calibration run (no H3 preset).

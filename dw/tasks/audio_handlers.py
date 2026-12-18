@@ -14,6 +14,8 @@ what registers its commands (`docs/TASKS.md` *Adding a task*).
 
 import logging
 
+from .audio_regions import gain_audio_errors
+from .bed_length import length_of_name, loop_audio_errors
 from .registry import register_command
 from ..task_domains import (
     FINITE,
@@ -101,11 +103,13 @@ def _handle_slice_audio(task, arguments, previous_pipelines):
         "fps": POSITIVE,
         "gain_db": FINITE,
         "sample_rate": POSITIVE,
+        "ramp_ms": NON_NEGATIVE,
     },
     whole_numbers=("start_frame", "num_frames"),
+    static_check=gain_audio_errors,
 )
 def _handle_gain_audio(task, arguments, previous_pipelines):
-    """Apply a gain to a time- or frame-aligned region of an audio track"""
+    """Apply a gain to one or more regions of an audio track, ramped at the edges"""
     logger.debug("Gaining audio region")
     from .audio_utils import gain_audio
 
@@ -163,14 +167,25 @@ def _handle_crossfade_audio(task, arguments, previous_pipelines):
         "fps": POSITIVE,
         "crossfade_ms": NON_NEGATIVE,
         "sample_rate": POSITIVE,
+        "rms_dbfs": NON_POSITIVE,
     },
     whole_numbers=("target_frames",),
+    static_check=loop_audio_errors,
+    media_arguments=("length_of",),
+    provided=("length_of_name",),
 )
 def _handle_loop_audio(task, arguments, previous_pipelines):
     """Loop a short recording into a bed of a given length"""
     logger.debug("Looping audio")
     from .audio_utils import loop_audio
 
+    # The task is handed `length_of` resolved - a `previous_result:` is a
+    # result object with no name - so the log's "where from" is read off the
+    # step as written
+    if arguments.get("length_of") is not None:
+        written = task.argument_template
+        written = written.get("length_of") if isinstance(written, dict) else None
+        arguments["length_of_name"] = length_of_name(written, arguments["length_of"])
     return loop_audio(**arguments)
 
 

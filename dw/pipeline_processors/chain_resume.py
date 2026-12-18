@@ -594,6 +594,14 @@ def _resumed_warning(config, count, reference):
         )
     if config.latent_keystone:
         message += "; the latent keystone is segment 1's decoded frame 0, encoded again"
+    if config.anchor == ANCHOR_SEGMENT_1:
+        # The kept files do not record their anchor, so this cannot be detected
+        message += (
+            "; if this take was started without an anchor (a narrated take from "
+            "before 0.24), the kept segments stay unanchored and the look can "
+            "shift at the resume point - resume it with the anchor off (on "
+            "narrated-take, shot: dialogue_unanchored)"
+        )
     return message
 
 

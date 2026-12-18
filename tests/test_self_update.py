@@ -41,7 +41,14 @@ class TestUpgradeCommands:
             "--extra-index-url",
             "https://download.pytorch.org/whl/cu130",
         ]
-        assert cmds[-1][-4:] == ["setup", "--yes", "--no-open", "--no-service"]
+        assert cmds[-1][-6:] == [
+            "setup",
+            "--yes",
+            "--no-open",
+            "--no-service",
+            "--clients",
+            "recorded",
+        ]
 
     def test_diffusers_moves_to_main_between_them(self, tmp_path):
         cmds = build_upgrade_commands("/v/py", "2.1", None, tmp_path, git=True)

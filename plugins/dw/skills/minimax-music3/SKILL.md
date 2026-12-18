@@ -12,7 +12,7 @@ shapes; do not author a new workflow until the shape decision below fails.
 
 ## Before anything
 
-This skill is written for dw `0.24.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.25.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device. On `mps` the `music` template runs, slower
    than the CUDA `cost` says; `music-video` (it also runs H3) hasn't been
@@ -156,7 +156,7 @@ Control" section.
    `{fingerprint, minutes, downloads}`.
 3. `wait_for_job` with `timeout_seconds` = the estimate plus a margin
    (`timeout_capped` says the server's cap cut it; call again while
-   `still_running`). If the call dies client-side ("timed out") first, call again with `timeout_seconds` 60 and loop; a running job lists `finished_steps`. Then `get_job` for the manifest. Each manifest entry
+   `still_running`). If the call dies client-side ("timed out") first, call again: the client's limit is under the cap (`get_guide("mcp", section="Client time limits")`); a running job lists `finished_steps`. Then `get_job` for the manifest. Each manifest entry
    carries `subfolder`: `templates/minimax/music-video` puts the cut in
    `final` and the song, the singer's portrait and each shot in
    `intermediate`, and `list_gallery(subfolder="final")` lists only

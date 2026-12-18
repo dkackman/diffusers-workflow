@@ -9,7 +9,7 @@ H3 generates video and audio together. Every template fits a 24 GB card.
 
 ## Before anything
 
-This skill is written for dw `0.24.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.25.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device (H3 is CUDA) and the workspace.
 2. `list_workflows` with `shape` "shot", "sequence" and "audio": the family's templates by name,
@@ -87,7 +87,7 @@ A wanted look (clay, paper): `references/style.md`. Film-term camera or look: th
 1. `validate_workflow` first: free, catches rejected arguments.
 2. Quote `plan.estimate` (warm minutes; a first load or `downloads_required` adds). When `basis` is `unknown`, give the shape: a 124-frame turbo clip is a few minutes on 24 GB, 345 frames three times that, an image reference twice a turbo clip, a video reference ~4x again, a chain times its segments. Once approved, `run_workflow` with `acknowledged_cost` = the plan's `{fingerprint, minutes, downloads}`.
 3. `wait_for_job` with `timeout_seconds` = the estimate plus a margin, `get_job`. Silence is no hang (encode ~6 s img, ~50 s video; 1st pass 165-508 s); judge by `denoise_step` (`references/watching-a-run.md`). Each entry carries `subfolder`: `final` is the deliverable (`episode`, `music_video`, `voyage`), `intermediate` the scratch.
-4. Judge: `get_output_frames(count=12)` for a clip's shape, `seams=true` (each later shot's start frame) for a cut's joins - a character changing between shots (same portraits everywhere), a portrait's framing imposed on every shot - `at` late in a chain for drift sharpening to noise, and `get_output_audio` for a voice-over without affect. It returns sound, not text; to confirm lines, run `templates/check-script` with them as `lines` (each `<d>` block's contents, markup and all, never the prose between blocks, which H3 doesn't speak) and read its `findings` with `get_output_text`. Dialogue gaps (`shot_dead_air`) need room tone (that reference). Per take, `assess_output(name, probe="analyze_held_frames")` (same reference). Then `get_gallery_metadata` and hand over the gallery `url`.
+4. Judge: `get_output_frames(count=12)` for a clip's shape, `seams=true` (each later shot's start frame) for a cut's joins - a character changing between shots (same portraits everywhere), a portrait's framing imposed on every shot - `at` late in a chain for drift sharpening to noise, and `get_output_audio` for a voice-over without affect. Sound only; to confirm lines, run `templates/check-script` with them as `lines` (each `<d>` block's contents, markup and all, never the prose between blocks, which H3 doesn't speak) and read its `findings` with `get_output_text`. `unscripted_speech` babble: mute `at.regions`; `shot_dead_air`: room tone; per take, `assess_output(name, probe="analyze_held_frames")` (all: that reference). Then `get_gallery_metadata` and hand over the gallery `url`.
 5. After a run worth keeping, `get_job_workflow` and `save_workflow` it; `export_job` bundles it: fetch `open_url` into `exports/` (never a temp dir), or with `auth_required: true` hand it to the person.
 
 ## Sources

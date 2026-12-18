@@ -13,7 +13,7 @@ says not to run it without one: a short prompt gives a generic picture.
 
 ## Before anything
 
-This skill is written for dw `0.24.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.25.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device. The templates place every component on
    `cuda`. Apple Silicon is unmeasured (the same 19 GB of weights in unified
@@ -52,6 +52,8 @@ This skill is written for dw `0.24.0`; `get_server_info`'s `plugin` says whether
   caption carries the boxes; the format is in `references/layout-boxes.md`.
   Boxes from a short request (BFL's box upsampler) are not in the catalog
   yet, so the caption is written by hand.
+- **Words in the picture** (a title card, sign, poster or label):
+  `templates/flux3/typography`. See *Words in the picture* below.
 - **The base (non-distilled) checkpoint, guidance, LoRA, fp8 or NVFP4**: not
   in the catalog. Say so rather than improvising.
 
@@ -70,8 +72,11 @@ argument, or `output:` for an earlier run's file.
   weights load, so the templates declare the rule and `validate_workflow`
   catches it first.
 - Sides run from 64 to 4096, as BFL states it. Nothing in the templates or
-  the pipeline checks that ceiling, and above 1024x1024 a 24 GB card has not
-  been measured: everything resident leaves under 2 GB spare at 1024x1024.
+  the pipeline checks that ceiling. Everything resident leaves under 2 GB
+  spare at 1024x1024. At 2048x2048 a 24 GB card runs out of memory in the
+  VAE decode unless the VAE sets `enable_tiling: true`. Tiled, it was measured
+  at 21.8 GiB peak and under a minute with no seams (only `typography` sets
+  it). Above 2048 is unmeasured.
 - Up to 10 references. That is BFL's training limit, and the pipeline does
   not enforce it: an 11th reference runs, outside what the model learned.
 - In a caption written by hand, name references `<ref_image_0>`,
@@ -90,6 +95,17 @@ argument, or `output:` for an earlier run's file.
   upsampler and Klein receives the caption as written, never rewritten twice. A Klein
   workflow you author needs the same setting, plus `load_components.names` listing only
   the four components the run uses.
+
+## Words in the picture
+
+`templates/flux3/typography` runs no upsampler. Its `typeset` step appends a
+measured typography suffix to the prompt, and that suffix fixed Klein's
+misspelling and its stray text in the lettering A/B. Write the prompt as a
+full prose caption with every word to appear in double quotes, as the
+default does. The suffix is in the template; don't add your own. Its VAE
+decodes in tiles, so `width=2048 height=2048` fits a 24 GB card. Read every
+word back at full resolution with `get_output_image`, since a near-miss
+letter is easy to overlook in a thumbnail.
 
 ## Prompts
 
@@ -117,14 +133,16 @@ Starting from a result rather than a template: `references/intents.md`.
 
 1. `validate_workflow` first - free, and catches an off-grid size.
 2. Quote `plan.estimate` and name any `downloads_required` (Klein, plus the
-   upsampler for every template but text-to-image and layout-boxes). Do not
+   upsampler for every template but text-to-image, typography and
+   layout-boxes). Do not
    quote minutes from memory: the estimate is the number. More references
    cost more per step, because each one adds tokens. Get the go-ahead, then
    `run_workflow` with `acknowledged_cost` set to the plan's
    `{fingerprint, minutes, downloads}`.
 3. `wait_for_job`, `timeout_seconds` = estimate plus margin. Call again
-   while `still_running`. If the call dies client-side first, call again
-   with `timeout_seconds` 60 and loop.
+   while `still_running`. If the call dies client-side first, call again:
+   the client's limit is under the cap
+   (`get_guide("mcp", section="Client time limits")`).
 4. A saving step carries a `subfolder`: the image shown to the user is
    `final`, the upsampler's caption `intermediate`.
    `list_gallery(subfolder="final")` lists only deliverables, so keep both

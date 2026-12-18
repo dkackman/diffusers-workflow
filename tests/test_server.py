@@ -2971,6 +2971,47 @@ def test_gallery_only_orphans_lists_media_less_run_directories(server, tmp_path)
         assert not orphan_run.exists()
 
 
+def test_the_mcp_list_gallery_tool_pages_orphans_with_offset(server, tmp_path):
+    """#1922: the route paged, but the tool had no `offset`, so an argument
+    naming one was dropped and the first page came back again."""
+    import asyncio
+    import json
+
+    import httpx
+
+    from dw.runs import new_run_id
+    from dw_mcp.client import DwClient
+    from dw_mcp.server import build_server
+
+    with server(success_script) as client:
+        for seed in range(4):
+            run = tmp_path / "outputs" / "ltx" / new_run_id({"id": "ltx", "seed": seed})
+            run.mkdir(parents=True)
+            (run / "manifest.json").write_text("{}")
+
+        def forward(request):
+            # TestClient's own transport is not an httpx one: relay to the app
+            answer = client.get(request.url.path, params=request.url.params)
+            return httpx.Response(answer.status_code, json=answer.json())
+
+        tools = build_server(DwClient(transport=httpx.MockTransport(forward)))
+
+        def page(offset):
+            result = asyncio.run(
+                tools.call_tool(
+                    "list_gallery",
+                    {"only_orphans": True, "limit": 3, "offset": offset},
+                )
+            )
+            return json.loads(result.content[0].text)
+
+        first, second = page(0), page(3)
+
+    assert (first["offset"], second["offset"]) == (0, 3)
+    assert len(first["runs"]) == 3 and len(second["runs"]) == 1
+    assert len({r["name"] for r in first["runs"] + second["runs"]}) == 4
+
+
 def test_a_text_shape_run_is_not_an_orphan(server, tmp_path):
     """#170 defined an orphan by 'no image/video/audio file', which made every
     text-shape run (enhance-prompt writes .txt) an orphan - and the MCP

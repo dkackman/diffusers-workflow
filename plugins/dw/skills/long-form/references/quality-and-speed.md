@@ -35,13 +35,21 @@ Unless a row says otherwise, these are H3 chains at the template defaults:
   unknown). Rerun the baseline before crediting a difference between two
   takes to what you changed. The first job on a fresh worker narrates the
   flags it ran with (`torch: cudnn benchmark=...`).
+- **A same-seed draft doesn't guarantee the final's composition** across
+  tiers either. On the H3 cinema ramp a 30-step final with the draft's exact
+  arguments cut hard to a reference portrait that its 12-step draft never
+  showed (#1911). The draft still approves blocking; before accepting the
+  final, check the whole take, frames across it and not just the opening.
+  The `minimax-h3` skill's quality-and-speed reference (*Ramp* §3) says what
+  to do when it cuts away.
 
 ## The tier dial
 
 The design names three tiers for every family:
 
 - **draft**: approve blocking, timing, head count and line delivery. It is
-  the cheapest path whose staging carries to the final.
+  the cheapest path whose staging usually carries to the final; check the
+  final's frames.
 - **standard**: the default for a deliverable, chosen quality-first.
 - **best**: the highest measured quality, at any cost.
 
@@ -61,7 +69,8 @@ Defaults favour quality. A speedup with no marked loss becomes a default.
   0.66). Offer it when the host runs one H3 job at a time; it is not the
   default. Any argument you pass still wins over the tier. Promote a draft
   you like with `rerun_job(job_id, arguments={"tier": "standard"})`: the
-  rerun keeps the draft's seed, so its staging. `best` re-stages, so it is a
+  rerun keeps the draft's seed, so usually its staging; check the final's
+  frames. `best` re-stages, so it is a
   render of its own, not a promotion. LTX chains have no tier: their
   schedule is fixed, and the step up is `ltx2/upscale-clip`.
 - **LTX-2.5 parity** (Task 23, `bench/records/ltx.md`): measured.

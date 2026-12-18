@@ -398,3 +398,70 @@ def test_a_bad_restore_frame_rate_is_refused_at_validate(template, bad, tmp_path
     errors = workflow.validation_errors(arguments={"frame_rate": bad})
 
     assert any("fps" in str(error) for error in errors), errors
+
+
+@pytest.mark.parametrize("frame_rate", [24, 12])
+def test_the_kandinsky_sr_clip_s_track_is_as_long_as_its_picture(frame_rate, tmp_path):
+    """#1962: Kandinsky6SRPipeline's frames carry no rate, so pair_audio fitted
+    the track at the writer's 8 fps fallback - 15.1 s of audio over 5 s of
+    video. The shipped template's own pairing step, saved through its own
+    result definition; only the two pipelines are stood in for."""
+    import av
+
+    from dw.events import RunContext, activate_context, deactivate_context
+    from dw.media import stream_seconds, video_shape
+    from dw.media_types import AudioVideo
+
+    frames, rate = 25, 16000
+    workflow = workflow_from_file(
+        os.path.join(
+            os.path.dirname(TEMPLATES), "kandinsky6", "generate-and-upscale.json"
+        ),
+        str(tmp_path / "out"),
+    )
+    steps = workflow.expanded_definition(
+        arguments={"num_frames": frames, "frame_rate": frame_rate}
+    )["steps"]
+    realize_args(steps, run_base_dir(workflow))
+
+    def picture():
+        return numpy.zeros((frames, 64, 64, 3), numpy.float32)
+
+    warnings = []
+
+    def record(event):
+        if event["event"] == "warning":
+            warnings.append(event.get("kind") or event["message"])
+
+    token = activate_context(RunContext(on_event=record))
+    try:
+        results = {}
+        for step in steps:
+            result = Result(step.get("result", {}))
+            if step["name"] == "text_to_video":
+                seconds = numpy.arange(round(rate * frames / frame_rate)) / rate
+                tone = 0.1 * numpy.sin(2 * numpy.pi * 440 * seconds)
+                track = numpy.stack([tone, tone]).astype(numpy.float32)
+                result.add_result(AudioVideo(picture(), track, rate))
+            elif step["name"] == "upscale":
+                result.add_result(picture())
+            else:
+                (task_arguments,) = get_iterations(step["task"]["arguments"], results)
+                result.add_result(Task(step["task"], "cpu").run(task_arguments))
+                saved = tmp_path / "saved"
+                saved.mkdir()
+                result.save(str(saved), "sr-final.0")
+            results[step["name"]] = result
+    finally:
+        deactivate_context(token)
+
+    (name,) = [n for n in os.listdir(saved) if n.endswith(".mp4")]
+    path = str(saved / name)
+    with av.open(path) as container:
+        audio_seconds = stream_seconds(container.streams.audio[0])
+    shape = video_shape(path)
+
+    assert shape["frame_count"] == frames
+    assert shape["fps"] == pytest.approx(frame_rate)
+    assert audio_seconds == pytest.approx(frames / frame_rate, abs=0.1)
+    assert warnings == []

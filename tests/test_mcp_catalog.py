@@ -102,6 +102,16 @@ def test_list_gallery_sends_its_limit():
     assert seen["params"]["limit"] == "7"
 
 
+def test_list_gallery_sends_offset_only_when_given():
+    client, seen = recording_client()
+    catalog.list_gallery(client, limit=7)
+    assert "offset" not in seen["params"]
+
+    client, seen = recording_client()
+    catalog.list_gallery(client, limit=7, offset=14)
+    assert seen["params"]["offset"] == "14"
+
+
 def test_list_gallery_sends_a_subfolder_only_when_given():
     client, seen = recording_client()
     catalog.list_gallery(client, limit=7)

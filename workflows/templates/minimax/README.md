@@ -78,8 +78,9 @@ H3 step's transformer only (never a Z-Image or Music3 step beside it):
 with the `kernels` package and `DIFFUSERS_TRUST_REMOTE_KERNELS=true`; leave it
 null on mps, where it fails at run time ([ACCELERATION.md](../../../docs/ACCELERATION.md)).
 So is `cache`, `null` (off) by default on the same H3 step: pass
-`{"type": "first_block", "threshold": 0.05}` only at ~20 or more base steps, never
-with the turbo LoRAs. Four combinations are known good:
+`{"type": "first_block", "threshold": 0.08}`, or MagCache with the
+[H3 ratios](../../../docs/ACCELERATION.md#minimax-h3-ratios), only at ~20 or more base
+steps, never with the turbo LoRAs. Four combinations are known good:
 
 | Checkpoint | Canvas | Shift (video/audio) | Alpha | Steps | Where |
 | --- | --- | --- | --- | --- | --- |

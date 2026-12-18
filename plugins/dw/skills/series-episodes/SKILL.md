@@ -18,7 +18,7 @@ and the one step (0 below) that keeps the cast fixed; everything past it is
 
 ## Before anything
 
-This skill is written for dw `0.24.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.25.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info` for the device and workspace.
 2. `list_workflows(shape="sequence")` for the H3 templates and for
@@ -129,7 +129,8 @@ composes into, not something to re-derive:
   `assemble-and-score`'s `bed_start_seconds`, `bed_seconds` and `bed_gain`
   (0, off, by default) and the template loops that stretch under the whole
   cut. Choose the window with `find_loop_bed`, which rejects tonal windows,
-  so the bed carries no speech.
+  so the bed carries no speech. No candidates: generate the bed
+  (`long-form/references/audio.md`).
 - **match_levels**: shots generated independently drift in loudness -
   `assemble-and-score`'s `match_levels` (`"rms"` or `"peak"`) evens them
   before the cut; leaving it null only warns on a wide spread instead of
@@ -162,7 +163,8 @@ with `envelope=true`, speech from `check-script`, sung lines from
 A `shot_dead_air` finding is an H3 dialogue gap (0.5-2s of near-silence
 between lines) inside one shot, not a seam problem - see `minimax-h3`'s
 room-tone bed recipe (`find_loop_bed`, then its pick as
-`assemble-and-score`'s `bed_start_seconds`/`bed_seconds`/`bed_gain`) rather
+`assemble-and-score`'s `bed_start_seconds`/`bed_seconds`/`bed_gain`; no pick:
+a generated `bed_audio`) rather
 than treating it as a cut to fix.
 
 `output:` a shot straight from its generation run rather than downloading

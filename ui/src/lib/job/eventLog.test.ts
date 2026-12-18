@@ -101,6 +101,23 @@ describe('row text', () => {
       'Status: running',
     )
     expect(said({ seq: 1, event: 'queue_wait' })).toBe('Waiting for a card')
+    expect(
+      said({
+        seq: 1,
+        event: 'queue_wait',
+        reason: 'host_ram',
+        message:
+          'waiting for host RAM: needs ~70 GB with its margin, ~40 GB free',
+      }),
+    ).toBe('Waiting for host RAM')
+    expect(
+      said({
+        seq: 1,
+        event: 'queue_wait',
+        reason: 'gpu_busy',
+        message: 'queued behind 2 running job(s) on every card',
+      }),
+    ).toBe('Waiting for a card')
     expect(said({ seq: 1, event: 'warning', message: 'clipped' })).toBe(
       'clipped',
     )

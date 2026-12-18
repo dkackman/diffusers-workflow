@@ -42,6 +42,14 @@ A shot is a dict:
   `crossfade_ms` as it does `seam_fade_ms` (#660). `trimmed_shots` drops every
   seam attribute from a shot its cut falls inside: that seam is not in the
   kept span (#674)
+- `quiet_by_design` - never set by a join: a caller writes it `true` in the
+  `shots=` it hands `analyze_shots`/`analyze_seams` on a shot that is quiet on
+  purpose (dead air held for effect, a quiet closing beat). `shot_level_spread`
+  leaves the shot out of its loudest/quietest pick and `seam_level_step` skips
+  every seam touching it, each listed in `rules_skipped` with
+  `reason: "quiet_by_design"`; concat_videos' inner_level_step warning leaves
+  it out too (`is_quiet_by_design`, #1968). A shot-wide flag, not a seam
+  attribute, so every copy, rescale, nest and trim keeps it
 - `segment_file` - a chain run with `save_segments` and `keep_segments` names
   each segment's file on its shot, as written (a rerun's '-2' dedupe
   included), beside the take - how `chain_repair_cut` finds them (#1169)
@@ -84,6 +92,19 @@ from .references import PREVIOUS_RESULT, ref_name
 from .task_domains import frames_to_samples
 
 
+def is_cut_shot(shot):
+    """Whether a shot record opens with a picture cut: `hard_cut`, or
+    `audio_bleed_ms`, which a bled seam carries instead of it (#783)."""
+    return bool(shot.get("hard_cut")) or shot.get("audio_bleed_ms") is not None
+
+
+def is_quiet_by_design(shot):
+    """Whether a shot record is marked `quiet_by_design: true` - quiet on
+    purpose, so the level rules (`shot_level_spread`, `seam_level_step`)
+    and concat_videos' inner_level_step warning leave it out (#1968)."""
+    return isinstance(shot, dict) and shot.get("quiet_by_design") is True
+
+
 def shot_record(
     name, start_frame, num_frames, start_sample=None, num_samples=None, **extra
 ):
@@ -110,22 +131,30 @@ def without_samples(shots):
     return [{**shot, "start_sample": None, "num_samples": None} for shot in shots]
 
 
-def rescaled_shots(shots, multiplier):
+def rescaled_shots(shots, multiplier, cuts=(), early=0):
     """The shots of a video whose frames were multiplied by interpolation.
 
     N frames become (N - 1) * multiplier + 1: every frame but the last gains
     multiplier - 1 frames after it. A shot starting at frame s now starts at
     s * multiplier, and the last shot keeps the one frame nothing follows.
     Interpolation drops the track, so the sample side goes with it.
+
+    `cuts` are the source frames that open a new shot after a hard cut, and
+    `early` how many output frames before s * multiplier the picture changes
+    there: the record changes shot where the picture does (#1952).
     """
     if not shots:
         return None
     total = sum(shot["num_frames"] for shot in shots)
+
+    def boundary(frame):
+        return frame * multiplier - (early if frame in cuts else 0)
+
     rescaled = []
     for shot in shots:
-        start = shot["start_frame"] * multiplier
+        start = boundary(shot["start_frame"])
         end = shot["start_frame"] + shot["num_frames"]
-        new_end = (end - 1) * multiplier + 1 if end == total else end * multiplier
+        new_end = (end - 1) * multiplier + 1 if end == total else boundary(end)
         entry = {
             **shot,
             "start_frame": start,

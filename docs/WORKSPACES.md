@@ -397,6 +397,12 @@ Read it with `get_request(request=None)` (MCP) or `GET
   item reads back with derived fields (below). A field not listed is refused on
   write, apart from the derived ones and `notes`, which are ignored - so a plan
   can be written back as it was read.
+- **Adding one item.** A write may send `item` (one new item) in place of
+  `items`, with only `revision` and `why`: it is appended last and every
+  stored item is kept as stored. A key already stored, live or dropped, is 422
+  `item_exists`; a missing request 404 `unknown_request` (never created); a
+  closed one 422 `request_closed`; any other field, or both or neither of
+  `item`/`items`, 422. Edits, restores and drops stay whole-plan writes.
 - **`purge`** on a write lists keys of stored items the plan leaves out
   that are to be removed for good instead of kept as dropped. Their jobs
   keep their history rows, their link and their files; a key written again

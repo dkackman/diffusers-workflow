@@ -22,6 +22,13 @@ blur or grain - so name the defect and let the user correct you.
 
 ## Upscale or sharpen
 
+"Upscale this clip 2x" runs `templates/kandinsky6/upscale-clip` (the
+`kandinsky-6` skill): a faithful upscale that sharpens what is there, keeping
+faces and content, CUDA only, up to 121 frames. The LTX routes below
+re-render: more invented detail and about 3x faster, but they
+may age or redraw a face. Offer them only when the user wants added detail
+over fidelity, or the clip is longer than 121 frames, or the host is not CUDA.
+
 `templates/ltx2/upscale-clip` (IC-LoRA re-render), `width`/`height` the
 render size (rounded up to a multiple of 64), or `refine-clip` (its own latents, no LoRA), `width`/`height`
 the working size. Both fit the source first and restore after: output

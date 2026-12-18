@@ -64,7 +64,7 @@ def measure_sync(
         `confidence` is the correlation at that lag, 0 to 1. `findings` are
         {rule, severity, at, value, threshold, says}
     """
-    from .. import dsp
+    from .. import dsp, dsp_beats
     from ..events import emit_warning
     from ..task_domains import real_number
     from .audio_utils import waveform_and_rate
@@ -122,9 +122,9 @@ def measure_sync(
             )
         )
     else:
-        envelope, frame_rate = dsp.onset_envelope(mono, rate)
-        ref_envelope, _ = dsp.onset_envelope(ref_mono, rate)
-        lag, confidence = dsp.envelope_lag(
+        envelope, frame_rate = dsp_beats.onset_envelope(mono, rate)
+        ref_envelope, _ = dsp_beats.onset_envelope(ref_mono, rate)
+        lag, confidence = dsp_beats.envelope_lag(
             envelope, ref_envelope, frame_rate, values["max_lag_seconds"]
         )
         if lag is None:

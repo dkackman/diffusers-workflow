@@ -300,10 +300,17 @@ class TestFindingSaysTheRemedy:
             " tone sits at - find_loop_bed on the cut names a quiet stretch inside"
             " one shot and the gain to lay it at; cut it with slice_audio, loop it"
             " to the gap's length with loop_audio, and mix it under the line with"
-            " mix_audio rather than leaving the drop silent"
+            " mix_audio rather than leaving the drop silent. When find_loop_bed"
+            " returns no candidates (no shot carries room tone), generate a bed"
+            " with text-to-sound-effect and rerun assemble-and-score with it as"
+            " bed_audio, bed_dbfs -50 and bed_gain 1.0; if the gap survives,"
+            " raise bed_dbfs to about -45"
         )
         for command in ("find_loop_bed", "slice_audio", "loop_audio", "mix_audio"):
             assert command in says
+        # #1976: no room tone to loop -> the generated-bed recipe
+        for name in ("text-to-sound-effect", "bed_audio", "bed_dbfs"):
+            assert name in says
 
     def test_shot_bed_drop_names_the_bed_chain_and_the_scene_change(self):
         """#1620: the hand-built bed chain, with find_loop_bed's thresholds
@@ -323,6 +330,10 @@ class TestFindingSaysTheRemedy:
             "bed_start_seconds",
             "bed_seconds",
             "bed_gain",
+            # #1976: no candidates -> a generated bed, level-targeted
+            "text-to-sound-effect",
+            "bed_audio",
+            "bed_dbfs",
         ):
             assert name in says
 

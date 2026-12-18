@@ -266,7 +266,10 @@ It uses Claude Code's channels research preview, so it needs an interactive
 session started with the development-channels flag, and may change. Setup:
 [the notes channel](docs/MCP.md#the-notes-channel).
 
-The tool reference, setup for other MCP hosts and the troubleshooting table are in
+`dw setup` also registers dw with Codex CLI, Cursor and Gemini CLI when it finds them
+(`--clients`, [INSTALL.md](docs/INSTALL.md#dw-setup)). They have no dw plugin: ask
+the agent to read `get_guide("agent-rules")` first. The tool reference, setup for
+other MCP hosts and the troubleshooting table are in
 [MCP Server](docs/MCP.md).
 
 ## Then tweak it in the browser

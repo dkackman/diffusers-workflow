@@ -20,6 +20,7 @@ loads where:
 | Claude Code | yes | yes |
 | Cowork | yes | yes |
 | Claude Desktop chat | yes | no: Desktop chat uses the `dw` entry `dw setup` writes to `claude_desktop_config.json` |
+| A laptop with no local install | install [`dw-remote`](../dw-remote/README.md) instead: these skills (a symlink), no server | none: an HTTP `dw` registration to the box serves the tools ([docs/REMOTE.md](../../docs/REMOTE.md#the-skills-dw-remote)) |
 
 In Claude Desktop the plugin is added by hand, which also makes it available to
 Cowork: open Customize > Plugins (or Settings > Plugins), choose Add
@@ -45,7 +46,9 @@ Update it by refreshing the marketplace and reinstalling, then `/reload-plugins`
 Each skill that starts at `get_server_info` states the dw release it was written
 for (`scripts/release.sh` rewrites the line with `plugin.json`). The server's
 `get_server_info` answer carries `plugin.current_from`, the oldest release that
-counts as current, and these commands, so a session whose skill states an older
+counts as current, and the update commands (these, and the pair for
+[`dw-remote`](../dw-remote/README.md), which a machine with that plugin runs
+instead), so a session whose skill states an older
 release, or none, tells the user once.
 
 | Skill | Teaches |

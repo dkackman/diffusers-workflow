@@ -68,7 +68,11 @@ Each segment is measured before it is kept (segment 1 for `audio_dbfs` and
   not catch one word dropped at a segment's head, which is what Don's bad
   takes shared (similarities 0.94-0.96, above two good takes at 0.90). A segment
   also fails, at any similarity, on `line_clipped_at_end`,
-  `transcript_loop`, `tag_spoken` or `unscripted_speech`.
+  `transcript_loop`, `tag_spoken` or `unscripted_speech`. When a keeper's
+  `unscripted_speech` is off-mouth babble (listen first), mute it instead:
+  `check-script` on that shot alone, then `templates/mute-region` on its
+  clip with the finding's `at.regions` (`minimax-h3`'s
+  `references/watching-a-run.md`, *Babble off-mouth*).
   - **The line.** `lines` holds one string per segment, exactly as many as
     there are segments; unlike `prompts`, the last is not repeated. Without
     `lines`, segment k's line is the `<d>` dialogue of its prompt. A segment
@@ -397,7 +401,11 @@ it. The palette and grain values are one grade's entry from
   beat*, says how to pick it.
 - Any other `assemble-and-score` variable goes in `cut`'s `arguments`
   (`target_lufs`, `world_fade_out_ms`, `fps`); `validate_workflow` warns
-  about a name the template doesn't declare.
+  about a name the template doesn't declare. A room-tone bed is one too:
+  a `find_loop_bed` pick's `bed_start_seconds`/`bed_seconds`/`bed_gain`, or,
+  when no shot has room tone, a generated `bed_audio` with `bed_dbfs: -50`
+  and `bed_gain: 1.0` (`audio.md`, *A generated bed when no shot has room
+  tone*). Don't hand-build the bed in the finish workflow.
 - `apply_lut` and `film_grain` keep the cut's size, frame rate, frame
   count, mixed audio and shot map, so `grain`'s file exports with one clip
   per shot.

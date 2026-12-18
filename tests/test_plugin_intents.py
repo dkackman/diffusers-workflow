@@ -59,6 +59,13 @@ EXEMPT = {
     "hybrid-windows.md": "a flag-gated engine experiment with no template; its walk verdict is Don's and pending, and it settles #1188's S4-or-not (#1571)",
     "h3-dmad.md": "a LoRA probe stopped at its load check (0 tensors mapped); it settles no intent row, only that DMAD isn't adopted (#1584)",
     "side-by-side-canvas.md": "a bench probe with no template; its verdict settles #1870's re-plan (stage 1, #1875)",
+    "texture-growth.md": "a CPU bench probe with no template; its verdict settles #1878's gate (stage 1, #1924)",
+    "reference-leak.md": "a CPU corpus probe with no template; its verdict (no pixel margin) settles #1942's plan v2 (stage A, #1944)",
+    "h3-effect-embeddings.md": "an out-of-engine probe with no template; its gate settles #1983's build-or-not (stage 1, #1987)",
+    "h3-reference-token-drop.md": "an out-of-engine probe with no template; its gate settles #1989's build-or-not (stage 1, #1990)",
+    "temporal-reference-bias.md": "an MCP probe with no template; its stop rule settles #1988's build-or-not (stage A, #1993)",
+    "klein-edit-drift.md": "an MCP and CPU probe with no template change; its gate settles #1992's build-or-not (stage A, #1994)",
+    "turbo-fusion.md": "a LoRA bench stopped at its load check (0 of 1089 keys loadable); it settles no intent row, only that Fusion isn't adopted (#1951)",
 }
 
 

@@ -20,6 +20,9 @@ import pytest
 from tests.test_examples import REPO_ROOT
 
 PLUGIN_DIR = os.path.join(REPO_ROOT, "plugins", "dw")
+# The skills-only plugin for a machine that reaches dw over HTTP (#1914): no
+# MCP server, and dw's skills through a relative symlink
+REMOTE_PLUGIN_DIR = os.path.join(REPO_ROOT, "plugins", "dw-remote")
 
 
 def intents_evidence(family, row):
@@ -86,9 +89,7 @@ def test_the_plugin_declares_the_dw_server_at_the_stable_shim_path():
     )
 
 
-def test_the_marketplace_names_the_plugin():
-    import json
-
+def test_the_marketplace_names_both_plugins():
     manifest = json.load(
         open(
             os.path.join(REPO_ROOT, ".claude-plugin", "marketplace.json"),
@@ -97,9 +98,63 @@ def test_the_marketplace_names_the_plugin():
     )
 
     assert manifest["name"] == "diffusers-workflow"
-    (plugin,) = manifest["plugins"]
-    assert plugin["name"] == "dw"
-    assert plugin["source"] == "./plugins/dw"
+    sources = {p["name"]: p["source"] for p in manifest["plugins"]}
+    assert sources == {"dw": "./plugins/dw", "dw-remote": "./plugins/dw-remote"}
+    (remote,) = [p for p in manifest["plugins"] if p["name"] == "dw-remote"]
+    assert "skills only; pair with an HTTP `dw` registration" in remote["description"]
+
+
+def _remote_manifest():
+    with open(
+        os.path.join(REMOTE_PLUGIN_DIR, ".claude-plugin", "plugin.json"),
+        encoding="utf-8",
+    ) as f:
+        return json.load(f)
+
+
+def test_dw_remote_declares_no_mcp_server():
+    """A laptop with no local install can start no stdio server; a declared
+    one fails before any skill loads (#1914). Neither a `.mcp.json` nor the
+    manifest's `mcpServers` may bring one in."""
+    assert not os.path.lexists(os.path.join(REMOTE_PLUGIN_DIR, ".mcp.json"))
+    manifest = _remote_manifest()
+    assert manifest["name"] == "dw-remote"
+    assert "mcpServers" not in manifest
+
+
+def test_dw_remote_skills_are_dws_through_a_relative_symlink():
+    """The skills exist once: a relative link, so it holds in any checkout
+    and in the copy Claude Code makes of the marketplace."""
+    link = os.path.join(REMOTE_PLUGIN_DIR, "skills")
+    assert os.path.islink(link)
+    assert os.readlink(link) == os.path.join("..", "dw", "skills")
+    assert os.path.realpath(link) == os.path.realpath(
+        os.path.join(PLUGIN_DIR, "skills")
+    )
+
+
+def test_dw_remote_version_is_dws_and_the_engines():
+    assert _remote_manifest()["version"] == _plugin_version() == _pyproject_version()
+
+
+def test_dw_remote_describes_itself_alike_in_marketplace_and_manifest():
+    with open(
+        os.path.join(REPO_ROOT, ".claude-plugin", "marketplace.json"),
+        encoding="utf-8",
+    ) as f:
+        marketplace = json.load(f)
+    entry = next(p for p in marketplace["plugins"] if p["name"] == "dw-remote")
+    assert _remote_manifest()["description"] == entry["description"]
+
+
+def test_the_skill_checks_count_each_skill_once():
+    """SKILLS globs plugins/dw only, so the link through dw-remote never
+    doubles a skill (or a count like the eleven server-first skills)."""
+    assert len(SKILLS) == len(set(SKILLS))
+    assert len({os.path.realpath(p) for p in SKILLS}) == len(SKILLS)
+    assert all(os.path.commonpath([p, PLUGIN_DIR]) == PLUGIN_DIR for p in SKILLS), (
+        "every skill is read from plugins/dw, never through dw-remote"
+    )
 
 
 def test_the_plugin_version_is_the_engine_version():
@@ -197,8 +252,16 @@ def test_release_sh_rewrites_the_written_for_lines(tmp_path):
     assert re.search(
         r"^skill_paths=\$\(ls plugins/dw/skills/\*/SKILL\.md\)$", script, re.M
     )
-    # Both commits carry the skills along with the other two version files
-    assert script.count('"$plugin_path" $skill_paths') == 3
+    # Both commits carry the skills along with the other version files, and
+    # both plugin manifests are bumped (dw-remote's since #1914)
+    assert script.count("$plugin_paths $skill_paths") == 3
+    assert re.search(
+        r'^plugin_paths="plugins/dw/\.claude-plugin/plugin\.json '
+        r'plugins/dw-remote/\.claude-plugin/plugin\.json"$',
+        script,
+        re.M,
+    )
+    assert "for plugin_path in $plugin_paths; do" in script
 
     skill = tmp_path / "SKILL.md"
     before = "# x\n\n" + WRITTEN_FOR_LINE.format(version="0.9.0") + "\n\nrest `0.9.0`\n"
@@ -862,6 +925,53 @@ class TestMiniMaxH3Skill:
         line = judge[judge.index("Head counts") :]
         assert "`max_dimension`" in line and "`crop`" in line
 
+    def test_a_same_seed_draft_does_not_vouch_for_the_final(self):
+        """#1911: a 30-step final with its 12-step draft's exact arguments cut
+        to a reference portrait. The references that say staging carries name
+        the counter-sample and say to check the whole take, and "base step
+        count doesn't" re-stage never stands unqualified again."""
+        quality = self._h3_reference("quality-and-speed.md")
+        staging = self._h3_reference("staging.md")
+        long_form = _flat(
+            _read(os.path.join(LONG_FORM_DIR, "references", "quality-and-speed.md"))
+        )
+        for text in (quality, staging, long_form):
+            assert "#1911" in text
+            assert "check the whole take" in text
+        assert "base step count doesn't." not in quality
+        assert "neither does base step count" not in quality
+        # Every "doesn't move blocking" claim carries the #1911 qualifier in
+        # its own sentence
+        claim = "base step count doesn't move blocking"
+        start = quality.find(claim)
+        assert start != -1
+        while start != -1:
+            end = quality.find(". ", start)
+            assert "#1911" in quality[start : end if end != -1 else None], quality[
+                start : start + 200
+            ]
+            start = quality.find(claim, start + 1)
+        approve = quality[
+            quality.index("### 3. What to approve") : quality.index(
+                "### 4. How to judge"
+            )
+        ]
+        assert "re-roll the final's seed (the draft is spent) or drop a reference" in (
+            approve
+        )
+        assert "don't hunt for an argument diff" in approve
+        assert "`reference_leak`" in approve
+        # The opening rate stays attributed to the opening, and the unprobed
+        # 2-vs-3 re-run stays out of the probed section
+        assert "about 1 in 25 for the opening" in staging
+        probed = staging[
+            staging.index("## Probed and not a rule") : staging.index(
+                "## Reported from outside"
+            )
+        ]
+        assert "#1911" not in probed
+        assert "not a rule that 2 references are safer" in quality
+
     def test_the_lyric_hand_check_is_marked_outside_reported(self):
         cuts = self._h3_reference("cuts.md")
         assert "hand-check the plan's last lyric lines and any held note" in cuts
@@ -937,6 +1047,41 @@ class TestLtx25Skill:
 
 
 KANDINSKY6_SKILL = os.path.join(PLUGIN_DIR, "skills", "kandinsky-6", "SKILL.md")
+
+
+class TestClipUpscaleRoute:
+    """An "upscale this clip 2x" routes to the faithful Kandinsky upscale, Don's
+    pick by eye (#1938, bench/records/clip-upscale-ab.md); the LTX re-render
+    stays named as the alternative that may redraw a face."""
+
+    ROUTE = "templates/kandinsky6/upscale-clip"
+    ALTERNATIVE = "templates/ltx2/upscale-clip"
+
+    def _text(self, *parts):
+        path = os.path.join(PLUGIN_DIR, "skills", *parts)
+        return " ".join(open(path, encoding="utf-8").read().split())
+
+    def test_repair_sends_upscale_this_clip_to_kandinsky_first(self):
+        section = self._text("ltx-2.5", "references", "repair.md").split(
+            "## Upscale or sharpen"
+        )[1]
+        assert '"Upscale this clip 2x" runs `' + self.ROUTE + "`" in section
+        assert section.index(self.ROUTE) < section.index(self.ALTERNATIVE)
+        assert "redraw a face" in section
+
+    def test_each_skill_that_names_both_puts_kandinsky_first(self):
+        for parts in (
+            ("ltx-2.5", "SKILL.md"),
+            ("kandinsky-6", "SKILL.md"),
+            ("choosing-a-model", "SKILL.md"),
+        ):
+            text = self._text(*parts)
+            assert self.ROUTE in text and self.ALTERNATIVE in text, parts
+            assert text.index(self.ROUTE) < text.index(self.ALTERNATIVE), parts
+
+    def test_the_kandinsky_skill_triggers_on_a_clip_upscale(self):
+        front = open(KANDINSKY6_SKILL, encoding="utf-8").read().split("---")[1]
+        assert "upscale this clip 2x" in front
 
 
 class TestKandinsky6Skill:
@@ -3035,6 +3180,29 @@ class TestFinishTheCut:
         assert audio.index("**Placing the score on a beat.**") > audio.index(
             "**`templates/assemble-and-score`**"
         )
+
+    def test_the_generated_bed_recipe_has_its_own_section(self):
+        """#1976: no room tone to loop -> text-to-sound-effect as bed_audio,
+        levelled by bed_dbfs -50 with bed_gain 1.0 (plan v2 on #1967)."""
+        raw = _read(os.path.join(LONG_FORM_DIR, "references", "audio.md"))
+        heading = "### A generated bed when no shot has room tone"
+        assert heading in raw
+        audio = _flat(raw)
+        recipe = audio[audio.index(heading) :]
+        recipe = recipe[: recipe.index("## Voice across chain seams")]
+        for claim in (
+            "`templates/text-to-sound-effect`",
+            '`negative_prompt: "music, speech"`',
+            "10-12 s",
+            "20 s",
+            "`bed_audio:",
+            "**`bed_dbfs: -50`**",
+            "**`bed_gain: 1.0`**",
+            "*before* the template's `balanced` step",
+            "`bed_dbfs` to about -45",
+            "`limit: true` or `target_lufs`",
+        ):
+            assert claim in recipe, claim
 
 
 SCRIPT_REQUEST = os.path.join(os.path.dirname(SCRIPT_SKILL), "references", "request.md")

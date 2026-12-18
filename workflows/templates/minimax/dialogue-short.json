@@ -15,9 +15,15 @@
               ]
             },
             "video_reference_exponent": 2.0,
-            "first_at_shape": {
-                "minutes": 6.0,
-                "keys": ["width", "height", "weights_dtype", "attention_backend"]
+            "per_step": {
+                "setup_s": 150,
+                "seconds_at": -67.2,
+                "per_frame_s": 0.42,
+                "per_reference_s": 40.0,
+                "measured_at": {"width": 1344, "height": 768},
+                "frames_field": "num_frames",
+                "references_field": "references",
+                "fit": "#1908: least squares on the 16 thirty-step finals of the pass_s TSV (lem RTX 3090, int8, sparse attention, 1344x768): pass_s = -67.2 + 0.42 x frames + 40 x references, max error 25 s; setup_s from the TSV's wall clock less steps x pass_s. The references fitted are image references (one audio row, about 4 s per step), so only image references whose source is set are counted (#1959). The 6 min first-pass term is retired: the first pass at a new shape paid SDNQ's triton autotune, which #1910 pinned away."
             }
         }
     ],

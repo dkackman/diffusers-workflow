@@ -1,7 +1,8 @@
 """`dw setup` and `dw agent`: the command that ties the installer together.
 
 `dw setup` reads the install record, leaves an already-running server alone,
-installs the per-user service, registers Claude Desktop and Claude Code, and can
+installs the per-user service, registers Claude Desktop and Claude Code (and,
+as `--clients` chooses, Codex CLI, Cursor and Gemini CLI: `setup_clients.CLIENTS`), and can
 report (`--status`) or undo (`--uninstall`) what it did. It changes only what
 its manifest records. `dw agent` starts Claude Code with the dw-notes channel.
 Every OS and Claude call goes through a collaborator module, so a test fakes
@@ -32,6 +33,7 @@ from dw.setup_state import (
 DEFAULT_PORT = 8765
 _PROMPT_DONE = "Start a new Claude session to pick up the registration."
 _NO_CLAUDE = "Claude Code not found"
+_LABELS = {name: spec.label for name, spec in setup_clients.CLIENTS.items()}
 
 
 def _platform() -> str:
@@ -162,17 +164,12 @@ def _plugin_version(out: str) -> str | None:
 
 
 def _desktop_state(manifest: Manifest, platform: str) -> dict:
-    registered = False
-    path = setup_clients.desktop_config_path(platform)
-    if path is not None and path.exists():
-        try:
-            servers = json.loads(path.read_text(encoding="utf-8")).get("mcpServers")
-            registered = isinstance(servers, dict) and "dw" in servers
-        except (OSError, ValueError, AttributeError):
-            registered = False
+    # Whether the config parses is `client_state`'s (through `read_json_object`);
+    # Desktop's `registered` counts any dw entry, setup's or a hand-made one
+    state = setup_clients.client_state(setup_clients.DESKTOP, manifest, platform)
     return {
         "present": setup_clients.desktop_present(platform),
-        "registered": registered,
+        "registered": state in ("registered", "foreign"),
         "ours": manifest.has("desktop", "dw"),
     }
 
@@ -211,6 +208,10 @@ def status_report(runner, platform: str, port: int = DEFAULT_PORT) -> dict:
     answering = server_answering(port)
     desktop = _desktop_state(manifest, platform)
     code = _code_state(runner, manifest)
+    clients = {
+        name: spec.state(manifest, platform)
+        for name, spec in setup_clients.CLIENTS.items()
+    }
     record = read_install_record()
     version = dw.__version__
     missing = []
@@ -239,6 +240,7 @@ def status_report(runner, platform: str, port: int = DEFAULT_PORT) -> dict:
         "service": service,
         "desktop": desktop,
         "code": code,
+        "clients": dict(sorted(clients.items())),
         "plugin_version_mismatch": code["plugin_version"] is not None
         and setup_clients.versions_differ(code["plugin_version"], version),
         "missing": missing,
@@ -273,6 +275,11 @@ def _print_status(report: dict, readable: bool = True) -> None:
         f"Claude Code: {code['cli'] or _NO_CLAUDE}; plugin "
         f"{code['plugin_version'] or ('installed' if code['plugin'] else 'missing')}; "
         f"notes channel {'present' if code['notes_channel'] else 'missing'}"
+    )
+    clients = report.get("clients") or {}
+    print(
+        "other clients: "
+        + "; ".join(f"{_LABELS.get(n, n)} {state}" for n, state in clients.items())
     )
     if code["duplicates"]:
         print(f"duplicate dw servers in Claude Code: {', '.join(code['duplicates'])}")
@@ -334,11 +341,26 @@ def _install(args, runner, platform: str) -> int:
                     "that duplicates the plugin's dw tools; remove it with "
                     f"`claude mcp remove {name}`."
                 )
+    _other_clients(args, manifest, platform, failures)
     _hf(args)
     if not args.no_open:
         _open_browser(_url(args.port))
     print(_PROMPT_DONE)
     return 1 if failures else 0
+
+
+def _other_clients(args, manifest: Manifest, platform: str, failures) -> None:
+    """Register the clients `--clients` chooses (Claude's have their own flags),
+    then point their agents at the agent-rules guide."""
+    chosen = setup_clients.chosen_clients(args.clients, manifest, platform)
+    for spec in chosen:
+        _step(
+            spec.label,
+            failures,
+            lambda spec=spec: spec.register(manifest, platform),
+        )
+    if any(spec.state(manifest, platform) == "registered" for spec in chosen):
+        print(setup_clients.AGENT_RULES_POINTER)
 
 
 def _service(args, manifest: Manifest, runner, platform: str, failures) -> None:
@@ -447,6 +469,13 @@ def _uninstall(args, runner, platform: str) -> int:
             failures,
             lambda: setup_clients.unregister_desktop(manifest, platform),
         )
+    for spec in setup_clients.CLIENTS.values():
+        if manifest.entries(spec.name):
+            _step(
+                spec.label,
+                failures,
+                lambda spec=spec: spec.unregister(manifest, platform),
+            )
     if manifest.entries("service"):
         _step(
             "service",
@@ -499,6 +528,13 @@ def _agent(extra: list[str]) -> int:
     return 0  # pragma: no cover
 
 
+def _clients_arg(value: str):
+    try:
+        return setup_clients.parse_clients(value)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from e
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="dw")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -508,6 +544,15 @@ def _parser() -> argparse.ArgumentParser:
     setup.add_argument("--no-desktop", action="store_true")
     setup.add_argument("--no-code", action="store_true")
     setup.add_argument("--no-open", action="store_true", help="do not open the web UI")
+    setup.add_argument(
+        "--clients",
+        type=_clients_arg,
+        default="detected",
+        metavar="LIST",
+        help="which of codex,cursor,gemini to register: a comma list, or detected "
+        "(installed ones, the default), recorded (those setup registered before) "
+        "or none; Claude Desktop and Claude Code keep --no-desktop/--no-code",
+    )
     # --status and --uninstall exclude each other; --json needs --status (main)
     mode = setup.add_mutually_exclusive_group()
     mode.add_argument("--status", action="store_true", help="report, change nothing")

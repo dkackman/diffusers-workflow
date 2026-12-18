@@ -11,6 +11,7 @@ alignment and the shot placement that these read.
 
 import difflib
 import logging
+import math
 
 from .. import dsp
 from ..assessment_rules import finding
@@ -91,6 +92,14 @@ BED_MIN_OVERLAP_SECONDS = 0.5
 
 BED_CORRELATION = 0.98
 
+# unscripted_speech's `at.regions` (#1975): the unmatched words grouped into
+# stretches ready to paste into templates/mute-region. A stretch ends at a
+# matched word or at a silence longer than REGION_GAP_SECONDS, and is padded
+# REGION_PAD_SECONDS each side, never into a matched word or out of its shot
+REGION_GAP_SECONDS = 0.75
+
+REGION_PAD_SECONDS = 0.1
+
 THRESHOLDS = {
     "similarity": DEFAULT_SIMILARITY,
     "guard_floor_dbfs": GUARD_FLOOR_DBFS,
@@ -103,6 +112,8 @@ THRESHOLDS = {
     "bed_correlation": BED_CORRELATION,
     "repeat_run_min": REPEAT_RUN_MIN,
     "repeat_max_period": REPEAT_MAX_PERIOD,
+    "region_gap_seconds": REGION_GAP_SECONDS,
+    "region_pad_seconds": REGION_PAD_SECONDS,
 }
 
 LINE_RULES = (
@@ -169,7 +180,11 @@ UNSCRIPTED_SPEECH = _rule(
     "unscripted_speech",
     0,
     "this many words were heard inside a shot that has a scripted line, matched to"
-    " no line - a line spoken twice (see 'repeats_line'), or an ad-lib; listen",
+    " no line - a line spoken twice (see 'repeats_line'), or an ad-lib; listen."
+    " If it is off-mouth babble, mute 'at.regions' with templates/mute-region on"
+    " the shot's own clip: the regions are in the checked file's seconds, so a"
+    " finding from a joined cut needs the shot's offset in the cut subtracted -"
+    " check the shot itself",
 )
 
 
@@ -558,12 +573,14 @@ def silent_shot_findings(spans, parsed_lines, heard, claimed):
 
 
 def unscripted_findings(
-    spans, parsed_lines, expected, heard, unassigned, similarity_threshold
+    spans, parsed_lines, expected, heard, unassigned, similarity_threshold, matched=()
 ):
     """unscripted_speech: heard words align left to no line that sit inside a
     shot a line names. `repeats_line` is set when the shot's words, in order,
     contain one of its lines' words again, or score at least the mismatch
-    threshold against one of them (a repeat misheard as the line was)."""
+    threshold against one of them (a repeat misheard as the line was).
+    `regions` is those words as stretches to mute (`babble_regions`);
+    `matched` is the heard indices a line was matched to."""
     findings = []
     for span in spans:
         lines = [
@@ -573,16 +590,16 @@ def unscripted_findings(
         ]
         if not lines:
             continue
-        inside = [
-            heard[j]
-            for j, _ in unassigned
-            if heard_shot(spans, heard[j]) == span["name"]
+        indices = [
+            j for j, _ in unassigned if heard_shot(spans, heard[j]) == span["name"]
         ]
-        if not inside:
+        if not indices:
             continue
+        inside = [heard[j] for j in indices]
         at = entry_at(None, inside[0], shot=span["name"])
         words = [word["word"] for word in inside]
         at["end"] = round_seconds(inside[-1]["end"])
+        at["regions"] = babble_regions(heard, indices, matched, span)
         at["repeats_line"] = any(
             line and contains_words(words, line) for line in lines
         ) or any(line and contains_words(line, words) for line in lines)
@@ -593,6 +610,50 @@ def unscripted_findings(
             )
         findings.append(finding(UNSCRIPTED_SPEECH, len(inside), at))
     return findings
+
+
+def babble_regions(heard, indices, matched, span):
+    """The unmatched heard words `indices` (in order) grouped into stretches,
+    as mute-region's `regions`: [{start_seconds, duration_seconds}] in the
+    checked file's seconds. A stretch ends where a matched word sits between
+    two of its words, or at a silence over REGION_GAP_SECONDS; each is padded
+    REGION_PAD_SECONDS a side, but never past the nearest matched word
+    either side nor out of `span` (its shot)."""
+    matched = sorted(matched)
+    stretches = []
+    for j in indices:
+        if stretches:
+            last = stretches[-1][-1]
+            split = heard[j]["start"] - heard[last]["end"] > REGION_GAP_SECONDS
+            if split or any(last < k < j for k in matched):
+                stretches.append([j])
+                continue
+            stretches[-1].append(j)
+        else:
+            stretches.append([j])
+    regions = []
+    for stretch in stretches:
+        first, last = heard[stretch[0]], heard[stretch[-1]]
+        floor = max(
+            [span["start"]] + [heard[k]["end"] for k in matched if k < stretch[0]]
+        )
+        ceiling = min(
+            [span["end"]] + [heard[k]["start"] for k in matched if k > stretch[-1]]
+        )
+        start = max(first["start"] - REGION_PAD_SECONDS, min(floor, first["start"]))
+        end = min(last["end"] + REGION_PAD_SECONDS, max(ceiling, last["end"]))
+        start = round_seconds(max(start, 0.0))
+        duration = (end - start) if end < span["end"] else None
+        if duration is None:
+            # A stretch that runs to its shot's end is rounded out, not to the
+            # nearest ms: a region a few samples short of the file's end would
+            # leave gain_audio an edge inside the track to ramp, fading the
+            # babble back up over its last ramp_ms (#1975 bounce)
+            duration = math.ceil(round((end - start) * 1000, 6)) / 1000
+        duration = round_seconds(duration)
+        if duration > 0:
+            regions.append({"start_seconds": start, "duration_seconds": duration})
+    return regions
 
 
 def contains_words(words, part):

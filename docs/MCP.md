@@ -54,7 +54,11 @@ skills for scripts, series, cinematography and storyboards. See
 without the plugin. To update it, run `/plugin marketplace update
 diffusers-workflow`, `/plugin uninstall dw@diffusers-workflow` and
 `/plugin install dw@diffusers-workflow`, then `/reload-plugins`.
-`get_server_info`'s `plugin` block carries those commands and
+A machine that reaches dw only over HTTP installs `dw-remote` instead: the
+same skills, no tool server, paired with an HTTP `dw` registration
+([REMOTE.md](REMOTE.md#the-skills-dw-remote)).
+`get_server_info`'s `plugin` block carries the update commands for both
+plugins, each pair under the name it applies to, and
 `current_from`, the oldest plugin release that counts as current; each skill
 states the release it was written for, so a session with an older or
 unversioned skill says once that the plugin is out of date.
@@ -87,7 +91,11 @@ Which registration each Claude surface uses:
 | Claude Code | the plugin's `dw` server, which launches `~/.local/share/diffusers-workflow/bin/dw-mcp` (a shim `dw setup` writes to the `dw-mcp` beside the `dw` that ran it; Cowork starts the same shim) | `dw setup`, or [by hand](#claude-code) |
 | Cowork | the plugin's `dw` server, from the plugin installed on your claude.ai account | adding the plugin in Claude Desktop ([INSTALL.md](INSTALL.md#which-claude-uses-what)) |
 | Claude Desktop chat | `mcpServers.dw` in `claude_desktop_config.json`; Desktop chat ignores a plugin's server | `dw setup`, or [by hand](#claude-desktop) |
+| Claude Code, no local install (a laptop on a remote box) | an HTTP `dw` registration to the box's `/mcp`; the skills from the `dw-remote` plugin, which has no server | by hand ([REMOTE.md](REMOTE.md#claude-code-no-local-install)) |
 | Claude Desktop, double-click | the `dw-mcp-<version>.mcpb` bundle attached to each release (also listed in the MCP Registry as `io.github.dkackman/dw`, once the maintainer switches publishing on) | opening the file |
+| Cursor | `mcpServers.dw` in `~/.cursor/mcp.json` (`"type": "stdio"`); no plugin, so ask the agent to read `get_guide("agent-rules")` first | `dw setup` when `~/.cursor` exists (macOS, Linux), or [by hand](#cursor-and-gemini-cli) |
+| Gemini CLI | `mcpServers.dw` in `~/.gemini/settings.json`; no plugin, as for Cursor | `dw setup` when `~/.gemini` exists (macOS, Linux), or [by hand](#cursor-and-gemini-cli) |
+| Codex CLI | `[mcp_servers.dw]` in `$CODEX_HOME/config.toml`, else `~/.codex/config.toml`; no plugin, as for Cursor | `dw setup` when that directory exists (every OS), or [by hand](#codex-cli) |
 | Any other MCP host | `dw-mcp` over stdio, or `dw.serve --mcp` over HTTP | its own config ([below](#client-configuration)) |
 
 The bundle is `dw_mcp` alone, run with `uv run --frozen` from the lock made at
@@ -97,8 +105,8 @@ lock depends on it running the manifest's launch command, which is unverified.
 
 The plugin's server needs the shim. On a machine that has the plugin but never
 ran `dw setup` (a checkout, or a laptop that uses a remote box) it fails to
-start; [INSTALL.md](INSTALL.md#the-plugin-without-dw-setup) gives the two ways
-out.
+start; [INSTALL.md](INSTALL.md#the-plugin-without-dw-setup) gives the ways
+out. A laptop installs `dw-remote` instead of `dw`.
 
 Claude Code with the `dw` plugin is the tested path. Any MCP client gets every
 tool and every served guide. A no-plugin Claude Sonnet session
@@ -185,6 +193,55 @@ more here, because a desktop app never inherits a shell's `PATH`:
 
 In either config, an `"env"` object beside `"command"`/`"args"` can set
 `DW_MCP_URL` instead of `--url`.
+
+### Cursor and Gemini CLI
+
+`dw setup` merges `mcpServers.dw` into Cursor's global `~/.cursor/mcp.json`
+and Gemini CLI's user `~/.gemini/settings.json` when their directory exists,
+backing an existing file up first; `--clients` picks which
+([INSTALL.md](INSTALL.md#dw-setup)). Setup skips both on Windows, where
+neither client's docs give the path: add the entry by hand there. Cursor's
+entry carries `"type": "stdio"`, which its docs list for a stdio server;
+Gemini's is the Claude Desktop shape above:
+
+```json
+{
+  "mcpServers": {
+    "dw": {
+      "type": "stdio",
+      "command": "/absolute/path/to/venv/bin/dw-mcp",
+      "args": []
+    }
+  }
+}
+```
+
+A config with comments (JSONC) is not parsed: setup refuses it, leaves it as
+it is and prints this entry to paste. Neither client has the dw plugin, so its
+skills' family rules do not reach the agent: ask it to read
+`get_guide("agent-rules")` before composing (setup prints this reminder).
+
+### Codex CLI
+
+`dw setup` appends this block to Codex's config, `$CODEX_HOME/config.toml`, else
+`~/.codex/config.toml`, when that directory exists; `--clients` picks it as for
+the others ([INSTALL.md](INSTALL.md#dw-setup)). dw has no TOML writer, so setup
+never rewrites the file: it keeps every existing byte, adds the block at the
+end, and refuses (printing the block to paste) a file that does not parse or
+that would not parse with the block added, such as one whose `mcp_servers` is
+an inline table. A `[mcp_servers.dw]` table you wrote is reported and left
+alone. `dw setup --uninstall` removes the block only while it is unchanged.
+
+```toml
+# added by dw setup
+[mcp_servers.dw]
+command = '/absolute/path/to/venv/bin/dw-mcp'
+args = []
+```
+
+The path is a TOML literal string (single quotes), so a Windows path needs no
+escaping. As for Cursor, there is no plugin: ask the agent to read
+`get_guide("agent-rules")` before composing.
 
 ## Verify the setup
 
@@ -488,7 +545,7 @@ carries `rerun_of`.
 | `get_server_info(cache_entries=False)` | `device`, `version`, this session's `workspace` and its `directories`, the bind address and port, `auth_required`, `trust_workflows`, the MCP mount, and `runtime` (Python, torch, CUDA build, NVIDIA driver, and the diffusers, transformers, accelerate, bitsandbytes, peft, safetensors and sentencepiece versions, `null` when not installed). Check `device` before authoring: CUDA-only choices (bitsandbytes, `torch.compile`, flash attention) fail on `mps` or `cpu`. `caches` sizes dw's disk caches (`inductor`, `triton`, `quantized`); `cache_entries=true` lists the quantized cache's entries. `storage` sizes the job history (rows, oldest, newest) and the logs (backups, total), read-only. No tool clears a cache; that is `DELETE /api/caches/{name}` ([SERVER.md](SERVER.md)) |
 | `get_preferences(key=None)` | The `preference:` ladders: per key the `ladder` (tier → ordered targets, the first that fits this host wins), its `source` (`shipped`, or `server` when this server's overlay replaces the key) and `etag`, plus `default_tier`, the tier a reference without `tier` resolves at. `resolutions` gives this host's pick per tier, with each target skipped and why (`mps-only`, ...), or the refusal validate would give. It makes no Hub calls, so a gated or undownloaded target shows up only in validate's plan. Read-only: a server's ladders are set over REST (`PUT`/`DELETE /api/preferences/{key}`, [SERVER.md](SERVER.md)) |
 | `list_jobs(limit=20, status=None, workspace=None, request=None)` | Queued, running and recent jobs, **newest first**, with queue position, `device`, `acknowledged` and (when held for host RAM or behind busy cards) `waiting_for`. `status` is one state or a comma-separated set of `queued`, `running`, `succeeded`, `failed`, `cancelled`. `request` (`"<id>"`, or `"<id>/<item>"` for one item) keeps the jobs linked to that ledger request. `total`, `truncated` and `next` show a cut answer. Without `workspace`, a named workspace lists its own jobs and the default lists every job |
-| `list_gallery(limit=50, subfolder=None, only_orphans=False, workspace=None, folder=None, version=None, media=False, role=None, request=None)` | Generated files, newest first (`request`: `"<id>"`, or `"<id>/<item>"` for one item, keeps the files of runs whose jobs are linked to that ledger request), named `<workflow>/<run id>/<file>` (`<file>` may sit in a subfolder: `final/episode.mp4`). Each entry carries `folder`, `subfolder` (`final`, `intermediate`, `''` or any path the workflow wrote), `role` (`final`, `intermediate`, or null; see `dw/roles.py`), `starred` when kept in the web UI, `run_id`, `version` and a workspace-scoped `url` (a hand-built `/outputs/<name>` 404s outside the default workspace). `version` is the run's ordinal (`v5` in the UI): assigned when the run opens, never renumbered, `null` in the flat layout; `output:<folder>/v5/<file>` names a file by it. `folder` with `version` lists one run. `role=["final"]` lists only deliverables. `only_orphans=True` returns run directories with no media (`runs`, each `{name, mtime}`), each a name `delete_output` accepts |
+| `list_gallery(limit=50, subfolder=None, only_orphans=False, workspace=None, folder=None, version=None, media=False, role=None, request=None, offset=0)` | Generated files, newest first; `offset` skips entries, so `offset=limit` is the second page, of files or orphan `runs` (`request`: `"<id>"`, or `"<id>/<item>"` for one item, keeps the files of runs whose jobs are linked to that ledger request), named `<workflow>/<run id>/<file>` (`<file>` may sit in a subfolder: `final/episode.mp4`). Each entry carries `folder`, `subfolder` (`final`, `intermediate`, `''` or any path the workflow wrote), `role` (`final`, `intermediate`, or null; see `dw/roles.py`), `starred` when kept in the web UI, `run_id`, `version` and a workspace-scoped `url` (a hand-built `/outputs/<name>` 404s outside the default workspace). `version` is the run's ordinal (`v5` in the UI): assigned when the run opens, never renumbered, `null` in the flat layout; `output:<folder>/v5/<file>` names a file by it. `folder` with `version` lists one run. `role=["final"]` lists only deliverables. `only_orphans=True` returns run directories with no media (`runs`, each `{name, mtime}`), each a name `delete_output` accepts |
 | `get_gallery_metadata(name, envelope=False, workspace=None, interval_seconds=None, include_workflow=True)` | What produced a file and what it measures. `name` may be an `asset:` reference, for an input's duration, frame count, fps and sample rate before a run (`source` says which; `job` is null). Only an image or an .mp4/.mov saved with `embed_metadata` carries `metadata`; for any other file it is null and `next` points at `get_job_workflow(job_id)` when the job is known. `include_workflow=false` omits the embedded workflow. `media` holds duration, rates, channels, fps, size and peak/mean dBFS; an image with transparency data also has `media.alpha` (`min`, `max`, `transparent_fraction`, `partial_fraction`, `opaque_fraction`); `findings` lists each level problem (`full_scale`, `near_silent`, thresholds in `dw/audio_qc.py`) with its fix, and `alpha_opaque` (info) for an alpha channel that is opaque everywhere. `envelope=true` adds `media.envelope` (`rms_dbfs`, `peak_dbfs`) per second or per `interval_seconds` (0.05 to 3600; over 2400 bins is refused). `media.pcm_sha256` hashes the decoded samples; two hashes compare only when `sample_format`, `frames`, `sample_rate` and `channels` agree. `media.shots` places a joined output's shots (`{name, start_frame, num_frames, start_sample, num_samples}`). For an `.otioz` (`export_timeline`), `media` is the timeline: `tracks` (clips in order with name, frames, seconds and media member), `has_audio_track` and `members` |
 
 ### Media
@@ -533,7 +590,7 @@ isolation on a mounted server passes `workspace=` on every call that takes it.
 | `keep_output(name, asset_name=None, overwrite=False, shared=False, workspace=None, note=None)` | Keep a generated file as an input asset under a stable `asset:` name, copied on the server. `asset_name` may name a folder and takes the file's extension when it has none; `shared=true` keeps it in the shared library, where a recurring cast belongs. `note` defaults to the source file's note |
 | `set_note(target, note=None, workspace=None)` | Set the note (plain text, up to 4000 characters) on a run (`<workflow>/<run id>`), an output file, `asset:<name>` or `workspace:<name>`; null or `""` clears it. Returns `{target, note, note_source}`. Listings clip notes to 200 characters (`note_truncated`); `get_job` and `get_gallery_metadata` return them whole, and `get_job` shows the current note |
 | `get_request(request=None, workspace=None)` | Read the workspace's requests ledger (`requests.json` at its root). With no `request`, every request newest change first, with item counts by status (`revised` when any), `ready` (items a job could be queued for now) and `cover` (up to three outputs of the latest results); with one, its whole plan: the user's `notes` on it, every item with its `notes` and its derived `status` (`revised`: the plan moved after its take, with `revised_because`, which names `prompt:<name>` when a saved prompt the item's arguments reference changed its text; see [WORKSPACES.md](WORKSPACES.md#requests)), `ready`, `attempts`, `result` and `spent_minutes` (from the jobs linked by `run_workflow(request=...)`), the request's `spent_minutes` and `remaining_minutes`, its `close_proposal` when there is one, and its history. Each attempt and result carries `output`, `{name, kind}` of the one file that stands for the job - a gallery name the output tools take |
-| `set_request(request, title, goal, items, revision, why, prompt=None, state=None, propose_close=None, workspace=None, purge=None)` | Write one request's whole plan against the `revision` it was read at (0 creates it); another revision is refused with `stale_revision` and the current one. `prompt` is the user's ask, set on create only. Items match by `key`: one left out is deleted, or kept as dropped when jobs link to it; `purge` lists dropped keys to remove for good. `why` is one line saying what changed. `state: "open"` reopens; only the user closes: `propose_close: {state, reason}` (`done` or `abandoned`, one line) proposes it, and the request stays open until the user accepts or declines (`get_request` shows `close_proposal.outcome`); `propose_close: null` withdraws it; left out sends nothing. A closing `state` is refused `close_needs_user`. The user's `notes`, on the request and on an item, are theirs: read them with `get_request` and act on them; this tool never sends one and the server keeps what is there. A note is `{id, text, created, at, refs?}`; each ref is `{item, job?, output?, kind?, attempt?, gone?}`, naming the item, take (`attempt`, 1-based) and file the note is about, and `gone` marks one that no longer exists. An item's `accepted` takes `{"job": id}` (or a bare job id): a succeeded job linked to that item - how a keeper is recorded in a request, not `set_note`. `ledger_full` means 100 open requests: propose a close or delete one. See `get_guide("workspaces", section="Requests")` |
+| `set_request(request, revision, why, title=None, goal=None, items=None, prompt=None, state=None, propose_close=None, workspace=None, purge=None, item=None)` | `item` in place of `items` (with only `revision` and `why`) appends one new item to an open request, every stored item kept as stored; a key already stored is `item_exists`. Otherwise: Write one request's whole plan against the `revision` it was read at (0 creates it); another revision is refused with `stale_revision` and the current one. `prompt` is the user's ask, set on create only. Items match by `key`: one left out is deleted, or kept as dropped when jobs link to it; `purge` lists dropped keys to remove for good. `why` is one line, at most 200 characters, saying what changed. `state: "open"` reopens; only the user closes: `propose_close: {state, reason}` (`done` or `abandoned`, one line) proposes it, and the request stays open until the user accepts or declines (`get_request` shows `close_proposal.outcome`); `propose_close: null` withdraws it; left out sends nothing. A closing `state` is refused `close_needs_user`. The user's `notes`, on the request and on an item, are theirs: read them with `get_request` and act on them; this tool never sends one and the server keeps what is there. A note is `{id, text, created, at, refs?}`; each ref is `{item, job?, output?, kind?, attempt?, gone?}`, naming the item, take (`attempt`, 1-based) and file the note is about, and `gone` marks one that no longer exists. An item's `accepted` takes `{"job": id}` (or a bare job id): a succeeded job linked to that item - how a keeper is recorded in a request, not `set_note`. `ledger_full` means 100 open requests: propose a close or delete one. See `get_guide("workspaces", section="Requests")` |
 | `delete_request(request, revision, workspace=None)` | Remove one request from the ledger at the `revision` it was read at (`stale_revision` otherwise). Only the ledger entry goes: every linked job keeps its history row, its `request`/`item` and its files, and the `request` filters still find them, but a request later created under the same id does not take them as its attempts. Refused with `request_has_active_jobs` while a linked job is queued or running. Answers `{id, workspace, deleted, revision, linked_jobs}` |
 | `upload_asset(file_path=None, content=None, asset_name=None, shared=False, workspace=None, note=None)` | Put an image, video, audio file or `.cube` LUT into the asset library and get its `asset:` reference. Exactly one of `file_path` (read on the machine running the MCP server, up to 200MB) or `content` (base64 inline, up to 4MB; `asset_name` required). The file is stored under the library's `uploads/`, named `asset_name` when given (`cast/priya-voice.wav`, folders allowed, the extension matching the file's kind) and randomly otherwise; `shared=true` uses the shared library |
 | `delete_asset(name, workspace=None)` | Permanently remove one asset, by the name `list_assets` reports, from whichever library holds it (the workspace's own before the shared one). One from a read-only examples library is refused. A workflow still carrying the reference stops loading |
@@ -565,11 +622,11 @@ enhancers and the LoRA catalog.
 | Tool | Purpose |
 | --- | --- |
 | `run_workflow(workflow_path=None, inline_workflow=None, workflow=None, name=None, arguments=None, acknowledged_cost=False, workspace=None, wait_seconds=0, note=None, request=None)` | Queue a workflow. Exactly one of `workflow_path` (a catalog name from `list_workflows`, with or without `.json`, or a path on the server) or `inline_workflow` (an object or JSON-encoded string); `validate_workflow`'s spellings `name` and `workflow` are accepted too. `arguments` overrides variables by name and is checked as `validate_workflow` checks it; a bad one is refused before queueing. `acknowledged_cost` is `true` or the bound `{fingerprint, minutes, downloads}` from the validate plan; a 409 means the plan changed and carries the new estimate. Returns once queued, unless `wait_seconds` > 0: then it waits as `wait_for_job(job_id, timeout_seconds=wait_seconds)` would, under the same cap, and adds that wait's fields. `note` says what the run tests (see `set_note`). `request` is `"<request-id>/<item-key>"`: it links the job to that ledger item (exactly one `/`, refused before any call otherwise; each half must meet the key rule, a 422 from the server before anything queues, as is the server's 422 `unknown_request`, `request_closed`, `unknown_item` or `item_dropped` is shown as its message). See `get_guide("workspaces", section="Requests")` |
-| `get_job(job_id)` | Status, warnings, output manifest, error and traceback. Each manifest entry's `subfolder` is the one the step declared. A running job carries `progress`; a job held for host RAM or behind busy cards carries `waiting_for`. `host_memory_job_peak_committed_mb` is the job's peak committed host memory, the figure the host-RAM gate projects from (null until a reading lands) |
+| `get_job(job_id)` | Status, warnings, output manifest, error and traceback. Each manifest entry's `subfolder` is the one the step declared. A running job carries `progress`; a job held for host RAM or behind busy cards carries `waiting_for`. `host_memory_job_peak_committed_mb` is the job's peak committed host memory, the figure the host-RAM gate projects from (null until a reading lands). `acknowledged_cost` is the bound acknowledgement, with `unpriced_reason` when its plan had no figure: taken from the server's own plan when the job was queued, never from what the caller sent |
 | `get_job_workflow(job_id)` | The workflow the job ran (`GET /api/jobs/{id}/workflow`, [SERVER.md](SERVER.md#jobs-api)). `realized: true` pins every mutable input (arguments, seed, prompts, `output:latest`); `false` is the submitted definition of a job from before run tracking. `seed_variable` names the variable `rerun_job(new_seed=true)` draws into. Pass it to `save_workflow` to keep it |
 | `export_job(job_id, overwrite=False)` | Gather a finished job into `<workspace>/exports/<job id>/` **on the server machine**: the realized workflow, the manifest, the job row, a README, and copies of its assets, earlier-run inputs and outputs (`total_bytes` is what was copied). Returns the directory, a zip URL, the file list and the total. The zip `open_url` needs no token: fetch it (prefixing a relative URL with the server address) and unpack it into `exports/` in the session's working directory; it unpacks into one folder named after the job id. `auth_required: true` would mean a gated zip, to hand to the person. Refuses a running job, and an existing export without `overwrite=true` |
 | `get_job_events(job_id, after=-1, limit=200, kinds=None)` | A page of progress events. `after` is exclusive: pass back `last_seq`. Each event's `at` is seconds since the job started. `kinds` (e.g. `["log", "warning"]`) filters the page, which `memory` events otherwise dominate. A `phase_stall` entry is a watchdog notice every ~30 s of a quiet phase, not evidence of a hang |
-| `wait_for_job(job_id, timeout_seconds=20)` | Block until the job is terminal or `timeout_seconds` elapses. One call blocks for at most the server's cap (`DW_MCP_MAX_WAIT_SECONDS`; the tool's description states the live value); a larger timeout is clamped, and every reply carries `waited_seconds`, `timeout_requested_seconds`, `timeout_applied_seconds` and `timeout_capped`. On `still_running: true`, call again. A deployment raises the cap only as far as its clients hold a silent HTTP request open (Claude Code: `MCP_TOOL_TIMEOUT`). Returns a slim job: status, warnings, error, `run_id`, `run_version`, the manifest once finished, `progress` while running, `waiting_for` when held, and `host_memory_job_peak_committed_mb` |
+| `wait_for_job(job_id, timeout_seconds=20)` | Block until the job is terminal or `timeout_seconds` elapses. One call blocks for at most the server's cap (`DW_MCP_MAX_WAIT_SECONDS`; the tool's description states the live value); a larger timeout is clamped, and every reply carries `waited_seconds`, `timeout_requested_seconds`, `timeout_applied_seconds` and `timeout_capped`. On `still_running: true`, call again. While it blocks it sends MCP progress at least every 15 s, to a client that asked for progress, so the client's idle limit does not cut a long wait; how far a deployment can raise the cap is [Client time limits](#client-time-limits). Returns a slim job: status, warnings, error, `run_id`, `run_version`, the manifest once finished, `progress` while running, `waiting_for` when held, and `host_memory_job_peak_committed_mb` |
 | `cancel_job(job_id)` | Ask a queued or running job to stop. A running job stops at the next denoise or step boundary. A job that reaches none has its worker killed and ends `cancelled`: after 30 s in a load or task step, after 300 s in any other phase (`cancel_requested` till then). The next job starts a new worker with nothing cached |
 | `clear_memory(device=None)` | Drop every loaded pipeline and the step cache on each idle card (`device`'s alone when named), so a seeded workflow regenerates on its next run. A busy card is skipped (`workers` reports `job_running`); a 409 when no card asked about is idle. It frees memory only: the worker process stays alive with the same pid |
 | `rerun_job(job_id, acknowledged_cost=False, new_seed=False, arguments=None, restart_batch=False)` | Queue a fresh job from a previous job's stored specification, behind the same gate as `run_workflow`. `restart_batch=true` on a `server restart:` tombstone reruns every job that restart cancelled, oldest first, each in its own workspace with `rerun_of`: without `acknowledged_cost` it answers a preview (`would_queue` with each member's estimate, plus `skipped`) and queues nothing; a member already rerun is skipped as `already rerun as <id>`; `new_seed` and `arguments` are refused with it, as is a bound acknowledgement ([After a restart](SERVER.md#after-a-restart)). Without `new_seed=true` a seeded rerun repeats its arguments exactly and the step cache serves it from the earlier files (`reused: true`). `arguments` overrides variables over the stored ones (a draft promoted with `{"tier": "standard"}`, which keeps the draft's staging at the same seed; `best` re-stages, so it is a render of its own). A rerun with `arguments` keeps the original's seed unless `new_seed` - one the template drew at run time is read from the original's realized workflow, and when that is gone the job carries a `rerun_seed_unknown` warning and draws a fresh one. An undeclared name is a 400, the seed variable cannot be overridden together with `new_seed`, and a bound `acknowledged_cost` is checked against the plan of the merged arguments, so validate first. The new job's `overrides` records what differed |
@@ -617,7 +674,9 @@ changed since (a longer list, an edited stored prompt, weights that now need
 downloading). The `plan` passed unedited binds the same way: with no
 `downloads` key, its `downloads_required` repos and `estimate.minutes` stand
 in. Bare `true` is for a `plan` that came back null. The job records the form
-it got (`acknowledged: none | boolean | bound`).
+it got (`acknowledged: none | boolean | bound`). A plan with `minutes: null`
+and an `unpriced_reason` keeps that reason on the job's `acknowledged_cost`,
+and a 409 quotes it ("unpriced: ...") in place of the bare null.
 
 The flag does not make a tool wait. The five that start work return once it is
 queued or started; `delete_model` and `delete_workspace` complete before they
@@ -694,6 +753,51 @@ workflow, and a workflow can execute arbitrary Python
 `--trust-workflows` flag, off by default: leave it off on any server an MCP
 client can reach.
 
+## Client time limits
+
+A client cuts a tool call it has waited on too long, and two Claude Code
+limits decide how long that is:
+
+| Limit | Default | What resets or raises it |
+| --- | --- | --- |
+| `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` (idle) | 5 min on an HTTP server, 30 min on stdio | Any progress notification for the call resets it |
+| `MCP_TOOL_TIMEOUT` (whole call) | about 28 h | Nothing: it caps the call however much progress arrives |
+
+`wait_for_job`, and `run_workflow` with `wait_seconds`, report progress
+while they block: at least every 15 s, and again when the job's phase or
+denoise step moves, with a message like `generating (MiniMax-H3) step 2/3,
+denoise 14/30, 6s since event`. The idle limit, the one a silent stretch
+trips, therefore never fires during a wait. A caller that asked for no
+progress (no `progressToken` on the request) is sent none, and the reply is
+the same either way. Over `dw.serve --mcp` the reply arrives as an SSE
+stream, so the progress reaches the client ahead of the result
+([SERVER.md](SERVER.md)); a proxy in front must not buffer `/mcp`
+([REMOTE.md](REMOTE.md)).
+
+Measured with Claude Code 2.1.346, with neither timeout variable set (#1930):
+it sends a `progressToken` on every tool call, over stdio and over a local
+HTTP mount alike, so the heartbeat reaches it without configuration.
+
+There is no 60 s per-request limit on HTTP. Measured with Claude Code
+2.1.346 (#1907, stage B), neither timeout variable set, registered over HTTP
+to a mount built as `dw.serve --mcp` builds `/mcp`, with no per-server
+`timeout`: a tool call held 120 s while sending progress, and it returned.
+The same call held with `"timeout": 1900000` in the registration, and a call
+that sent no progress at all also held 120 s. So a cap
+(`DW_MCP_MAX_WAIT_SECONDS`) up to the idle limit is safe over HTTP with no
+client configuration, and the heartbeat carries it past that.
+
+**When a wait is cut client-side anyway** ("operation timed out" before
+`timeout_applied_seconds` elapsed), that client's own limit is under the
+cap: an older Claude Code, another MCP client, or `MCP_TOOL_TIMEOUT` set
+low. Call `wait_for_job` again: the job keeps running and the next call
+picks it up. To stop the cuts, raise the client's limit: for Claude Code,
+`MCP_TOOL_TIMEOUT` (milliseconds) or a per-server `timeout` in the
+registration. `claude mcp add` has no flag for it, so register with
+`claude mcp add-json dw '{"type":"http","url":"http://<host>:8765/mcp","headers":{"Authorization":"Bearer <token>"},"timeout":1900000}'`
+(1 900 000 ms covers the 1800 s cap `init-env.sh` and the systemd unit write, plus a margin; a server with a larger
+`DW_MCP_MAX_WAIT_SECONDS` needs a larger value).
+
 ## Known limits
 
 - **Event history is bounded.** A finished job keeps its last 200 events
@@ -717,7 +821,7 @@ client can reach.
 | The server shows connected, but every tool fails | "Connected" means `dw-mcp` launched, not that the engine is reachable. Check `dw.serve` is running |
 | "Cannot reach diffusers-workflow at …" | `dw.serve` is not running. Start it with `dw-serve` (or `python -m dw.serve`) |
 | `dw-mcp` exits 2 at startup | A non-loopback `--url` with no token, the startup probe failed against a remote URL (unreachable, or the token was rejected with a 401), or `--interval` under 2. The reason is on stderr, prefixed `dw-mcp:` |
-| The plugin's `dw` server shows failed in `/mcp` | No shim at `~/.local/share/diffusers-workflow/bin/dw-mcp`: `dw setup` was never run on this machine ([INSTALL.md](INSTALL.md#the-plugin-without-dw-setup)) |
+| The plugin's `dw` server shows failed in `/mcp` | No shim at `~/.local/share/diffusers-workflow/bin/dw-mcp`: `dw setup` was never run on this machine ([INSTALL.md](INSTALL.md#the-plugin-without-dw-setup)). On a machine without a local install, use `dw-remote` instead of `dw` ([REMOTE.md](REMOTE.md#the-skills-dw-remote)) |
 | A config change has no effect | A running session holds the old config. Start a new session |
 | It broke after rebuilding the venv | Re-run `pip install -e ".[server,mcp]"`. If the repo moved, re-register the new absolute path |
 | A tool call times out | One API request exceeded `--timeout` (30 s); raise it. For a long job use `wait_for_job`, which returns at its cap rather than timing out |

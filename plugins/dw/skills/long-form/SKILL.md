@@ -19,7 +19,7 @@ has no verdict yet: quote no number for it.
 
 ## Before anything
 
-This skill is written for dw `0.24.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.25.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device. H3 is CUDA-first. On a 24 GB Mac,
    `templates/minimax/chained-segments` at its defaults is refused
@@ -172,9 +172,9 @@ GPU-min per minute of it: `templates/minimax/h3-seam-pass`, not a burn fix.
 
 ## 5. Per piece: the soundtrack
 
-- Cut scenes: one bed, `templates/assemble-and-score` (to grade in
-  the same job: `references/run-and-repair.md`, *Finish the cut in one
-  job*). Room tone under dialogue gaps: `find_loop_bed`.
+- Cut scenes: one bed, `templates/assemble-and-score` (grade in one
+  job: `references/run-and-repair.md`, *Finish the cut in one job*). Room
+  tone: `find_loop_bed`, else a generated bed.
 - Across chain seams, the voice carries in the guide.
 - Music longer than one Music 3 track (300 s practical):
   `templates/minimax/music-long`. The lyric, not the ceiling, sets a

@@ -90,6 +90,8 @@ from .script_findings import (  # noqa: F401 - some re-exported
     line_similarity,
     loop_findings,
     mismatch_rule,
+    REGION_GAP_SECONDS,
+    REGION_PAD_SECONDS,
     SHOT_RULES,
     SILENT_RULES,
     silent_shot_findings,
@@ -577,7 +579,13 @@ def _shot_rules(
         findings.extend(silent_shot_findings(spans, parsed_lines, heard, claimed))
         findings.extend(
             unscripted_findings(
-                spans, parsed_lines, expected, heard, unassigned, similarity_threshold
+                spans,
+                parsed_lines,
+                expected,
+                heard,
+                unassigned,
+                similarity_threshold,
+                matched=claimed,
             )
         )
     else:
@@ -601,6 +609,7 @@ def _shot_rules(
                     heard,
                     unassigned,
                     similarity_threshold,
+                    matched=claimed,
                 )
             )
     return rules_applied, rules_skipped, findings

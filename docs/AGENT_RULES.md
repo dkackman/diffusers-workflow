@@ -72,7 +72,9 @@ The Claude Code skill `long-form` carries the same rules, with their evidence.
   35 s and changed face from 45 s). Offer chains of 35 s or less, joined by
   cuts, instead of a longer single take.
 - Under cut scenes use one score bed: `templates/assemble-and-score`. If you
-  swap it for a mix you wrote, say so.
+  swap it for a mix you wrote, say so. A cut with no room tone to loop takes
+  a `text-to-sound-effect` bed as its `bed_audio`, with `bed_dbfs: -50` and
+  `bed_gain: 1.0` (`long-form/references/audio.md`, *A generated bed when no shot has room tone*), not a hand-built mix.
 - A score past about 90 s is `templates/minimax/music-long` sections: the
   lyric, not the ceiling, sets a Music 3 track's length.
 - A chain you mean to keep runs with `check: true, retries: 1`. Its worst case

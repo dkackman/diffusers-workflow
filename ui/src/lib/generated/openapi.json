@@ -2,7 +2,7 @@
   "components": {
     "schemas": {
       "AcknowledgedCost": {
-        "description": "A cost acknowledgement bound to the plan a validate call answered\nwith (#85): the server refuses to queue a run whose plan no longer\nmatches it. `minutes` is recorded, never compared.",
+        "description": "A cost acknowledgement bound to the plan a validate call answered\nwith (#85): the server refuses to queue a run whose plan no longer\nmatches it. `minutes` is recorded, never compared. It declares no\n`unpriced_reason`, so one a caller sends is ignored: the stored reason\nis the server's (`acknowledged_record`, #1913).",
         "properties": {
           "downloads": {
             "description": "The repos in plan.downloads_required that were acknowledged",
@@ -2003,7 +2003,7 @@
           "acknowledged_cost": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/AcknowledgedCost"
+                "$ref": "#/components/schemas/RecordedAcknowledgedCost"
               },
               {
                 "type": "null"
@@ -5919,6 +5919,11 @@
             "title": "Basis",
             "type": "string"
           },
+          "concurrent": {
+            "description": "On a host with more than one card: how many runs like this one its total RAM holds at once with the host-RAM gate's margin, at most the card count. 1 means they run one at a time, so a batch takes the sum of their estimates. A floor on waiting, not a prediction: other jobs' memory can hold a run longer (a queued job's `waiting_for` says so).",
+            "title": "Concurrent",
+            "type": "integer"
+          },
           "inherited_from": {
             "description": "With basis `inherited`: the template's name.",
             "title": "Inherited From",
@@ -6551,9 +6556,56 @@
         "title": "PromptSaved",
         "type": "object"
       },
+      "RecordedAcknowledgedCost": {
+        "description": "A bound acknowledgement as a job records it (`acknowledged_record`).",
+        "properties": {
+          "downloads": {
+            "description": "The repos in plan.downloads_required that were acknowledged",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Downloads",
+            "type": "array"
+          },
+          "fingerprint": {
+            "description": "plan.fingerprint from POST /api/validate",
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "plan.estimate.minutes, recorded on the job",
+            "title": "Minutes"
+          },
+          "unpriced_reason": {
+            "description": "Why the plan had no figure (minutes null), from the server's own queue-time plan, never the caller's body (#1913). Absent on a priced plan and on a job recorded before it.",
+            "title": "Unpriced Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fingerprint"
+        ],
+        "title": "RecordedAcknowledgedCost",
+        "type": "object"
+      },
       "RequestWrite": {
         "additionalProperties": false,
-        "description": "One request's whole plan.",
+        "description": "One request's whole plan (`items`, with `title` and `goal`), or one\nnew item added to it (`item`, with only `revision` and `why`).",
         "properties": {
           "by": {
             "default": "user",
@@ -6585,18 +6637,45 @@
             "title": "Close Proposal"
           },
           "goal": {
-            "description": "What done looks like",
-            "title": "Goal",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What done looks like; a whole-plan write needs it",
+            "title": "Goal"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Instead of items: one new item, appended last, every stored item kept as stored. Sent with revision and why only; a key already stored, live or dropped, is 422 `item_exists`; a missing request is 404 `unknown_request` (never created)",
+            "title": "Item"
           },
           "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "description": "The ordered plan; each item is key, title, depends_on, estimate_minutes, workflow, arguments, accepted, review_until (an ISO time with a UTC offset, 60 seconds to 24 hours ahead, holding the item for the user's review; null clears it); an item's `notes` are ignored (the request-notes routes write them)",
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Items",
-            "type": "array"
+            "title": "Items"
           },
           "prompt": {
             "anyOf": [
@@ -6647,9 +6726,16 @@
             "title": "State"
           },
           "title": {
-            "description": "One line, at most 200",
-            "title": "Title",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One line, at most 200; a whole-plan write needs it",
+            "title": "Title"
           },
           "why": {
             "description": "One line, at most 200",
@@ -6658,9 +6744,6 @@
           }
         },
         "required": [
-          "title",
-          "goal",
-          "items",
           "revision",
           "why"
         ],
@@ -14132,7 +14215,7 @@
         "summary": "Get Request"
       },
       "put": {
-        "description": "Write one request's whole plan. `revision` is the revision it was\nread at, or 0 to create it; any other is 409 `stale_revision` with\n`current_revision`. `prompt` is set on create only (422\n`prompt_is_write_once`). An item left out is deleted, or kept as dropped\nwhen jobs link to it. `reasons=true` adds a failed take's `reason`.",
+        "description": "Write one request's whole plan. `revision` is the revision it was\nread at, or 0 to create it; any other is 409 `stale_revision` with\n`current_revision`. `prompt` is set on create only (422\n`prompt_is_write_once`). An item left out is deleted, or kept as dropped\nwhen jobs link to it. Or `item` in place of `items`, with only\n`revision` and `why`: one new item appended, the rest kept as stored\n(404 `unknown_request`, 422 `item_exists`). `reasons=true` adds a failed take's `reason`.",
         "operationId": "put_request_api_workspaces__name__requests__request_id__put",
         "parameters": [
           {

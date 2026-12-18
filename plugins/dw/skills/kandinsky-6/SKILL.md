@@ -1,6 +1,6 @@
 ---
 name: kandinsky-6
-description: Use when a dw MCP server is connected and the user wants Kandinsky 6.0 video - a five-second clip with its own soundtrack from text, or from a picture that becomes the first frame. Picks the template, states the distilled schedule and the size and frame rules the pipeline does not enforce for you, quotes cost, and points at Kandinsky Lab's own prompt format.
+description: Use when a dw MCP server is connected and the user wants Kandinsky 6.0 video - a five-second clip with its own soundtrack from text, or from a picture that becomes the first frame - or a faithful 2x upscale of the user's own clip ("upscale this clip 2x"). Picks the template, states the distilled schedule and the size and frame rules the pipeline does not enforce for you, quotes cost, and points at Kandinsky Lab's own prompt format.
 ---
 
 # Kandinsky 6.0 on a dw server
@@ -12,7 +12,7 @@ Lite-distill checkpoint, which fits a 24 GB card.
 
 ## Before anything
 
-This skill is written for dw `0.24.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.25.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device. On `mps` stop and say so: the video VAE's
    decode keeps memory per tile on Apple Silicon and the worker is killed
@@ -39,6 +39,17 @@ This skill is written for dw `0.24.0`; `get_server_info`'s `plugin` says whether
   than resizing. CUDA only (its attention must be compiled), and about 9
   minutes on a 24 GB card. Its tiles are held to 512x512 and the scale to 2,
   because the default tiles need about 26 GB. Do not raise either on 24 GB.
+- **The user's own clip, sharper**: `templates/kandinsky6/upscale-clip`
+  takes `source_video` (an `asset:` or `output:` reference) and returns it
+  at exactly 2x, with the source's frame rate and soundtrack kept; a silent
+  source fails at the last step. It is a faithful upscale with no prompt,
+  and the route for any "upscale this clip 2x".
+  `templates/ltx2/upscale-clip` is the generative re-render: more invented
+  detail and about 3x faster, but it may age or redraw a face. Up to 121
+  frames: a longer clip is cut to its first 121, so say so before running
+  one. `width`/`height` (default 864x480, at most 864 a side) are the size
+  it renders before the 2x: a larger source is fit down and resized back,
+  2x in pixels but not in detail. CUDA only, about 6.5 minutes.
 - **Longer than five seconds, or a different checkpoint**: not in the
   catalog. The 29B Pro transformer is 60 GB in bf16. For a longer piece, cut
   several five-second clips together (`list_tasks`, the concat and dissolve
@@ -104,7 +115,7 @@ sentence.
    takes about 9 minutes. Get the go-ahead, then `run_workflow` with `acknowledged_cost`
    set to the plan's `{fingerprint, minutes, downloads}`.
 3. `wait_for_job`, `timeout_seconds` = estimate plus margin. Call again
-   while `still_running`. If the call dies client-side ("timed out") first, call again with `timeout_seconds` 60 and loop; a running job lists `finished_steps`.
+   while `still_running`. If the call dies client-side ("timed out") first, call again: the client's limit is under the cap (`get_guide("mcp", section="Client time limits")`); a running job lists `finished_steps`.
 4. A saving step carries a `subfolder`: the one shown to the user is
    `final`, the rest `intermediate`. `list_gallery(subfolder="final")` lists
    only deliverables, so keep both in anything you compose.

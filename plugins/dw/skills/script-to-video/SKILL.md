@@ -15,7 +15,7 @@ engine; "Not in scope" lists its refusals.
 
 ## 1. Read the script and the server
 
-This skill is written for dw `0.24.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.25.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 `get_server_info` for device and workspace, as every dw skill starts.
 Read the script as prose and dialogue; this skill does not parse screenplay
@@ -126,7 +126,7 @@ and its item's `request`. Accept the take you keep in the request with
 
 Wait with `wait_for_job`, asking for the plan's estimate plus a margin as
 `timeout_seconds`; `timeout_capped` says the server's cap cut it short, and
-a `still_running` reply means call again. If the call dies client-side ("timed out") first, call again with `timeout_seconds` 60 and loop; a running job lists `finished_steps`. After the job completes, read `get_job_events` / `get_gallery_metadata` for
+a `still_running` reply means call again. If the call dies client-side ("timed out") first, call again: the client's limit is under the cap (`get_guide("mcp", section="Client time limits")`); a running job lists `finished_steps`. After the job completes, read `get_job_events` / `get_gallery_metadata` for
 the warnings the engine already emits (`audio_no_headroom`, `audio_clipped`,
 an elision diagnostic) and `rerun_job(new_seed=True)` a shot that reads
 wrong, reading what the engine already surfaces. On an H3 shot with dialogue a new seed also redraws the voice: in

@@ -173,6 +173,7 @@ Each takes an `image`. The detector's own parameters go beside it in `arguments`
 | `remove_background` | Remove image background | |
 | `resize_center_crop` | Crop to a centered square, then stretch to width x height - distorts a non-square target | `width`, `height` |
 | `resize_resample` | Scale the short side to `resolution` (default 1024), each side rounded to a multiple of 64 | `resolution` |
+| `resize_area` | Scale down to at most `megapixels` (default 1.0) at the same aspect ratio, sides rounded down to `alignment` (default 16); a smaller image is left as it is | `megapixels`, `alignment` |
 | `resize_rescale` | Resize to exact dimensions | `width`, `height` |
 | `resize_bucket` | Snap to closest model-native aspect ratio | `resolution`, `ratios`, `alignment` |
 | `crop_square` | Center crop to square | |
@@ -703,7 +704,9 @@ laugh track, room tone) a longer fade only deepens the hole (54-59 dB with a
 there is material to bleed. A bleed covers the gap but cannot fill it; the
 complete fix is a continuous bed under the whole cut: `slice_audio` a few
 seconds of tone, [`loop_audio`](#loop_audio) it to the cut's length,
-`mix_audio` it under and `pair_audio` it back onto the picture.
+`mix_audio` it under and `pair_audio` it back onto the picture. A cut with no
+tone to slice takes a generated one, levelled by `loop_audio`'s `rms_dbfs`
+(`assemble-and-score`'s `bed_audio` and `bed_dbfs`).
 
 #### Join input rules
 
@@ -1784,10 +1787,42 @@ end of the track is clipped to it, not zero-padded:
 | `gain_db` | Yes | Gain to apply within the region, in decibels - negative ducks it, positive boosts it |
 | `start_seconds` / `duration_seconds` | No | The region in seconds; either may be omitted |
 | `start_frame` / `num_frames` / `fps` | No | The region in video frames; `fps` is required if either is given, start and count may be omitted |
+| `regions` | No | Several regions at once, as a list of `{"start_seconds", "duration_seconds"}` (start 0 or more, duration above 0, both finite; at most 32 entries), gained together in one pass. Regions that overlap or touch are merged into one. Refused beside `start_seconds`/`duration_seconds`/`start_frame`/`num_frames`; an empty list is refused, not read as the whole track |
+| `ramp_ms` | No | A linear ramp of this length at each edge of every region, inside the region, so a mute fades in and out instead of clicking. An edge at the track's start or end takes no ramp: there is nothing on the far side to click against, and a mute that runs to the end of the file stays down to its last sample. Default 0: a hard edge, the same output as before. A ramp too long for its region is clamped to fit (half the region with two ramped edges, all of it with one), with a `gain_ramp_clamped` warning naming each region |
 | `sample_rate` | With a waveform | Rate of a bare waveform |
 
-With no region argument the gain applies to the whole track. A start
-with no duration runs to the end of the track.
+With no region argument the gain applies to the whole track (and takes no
+ramp: the track has no edge to ramp). A start with no duration runs to the
+end of the track.
+
+Muting several stretches of a line's babble, with a 30 ms fade at each edge:
+
+```json
+{
+    "task": {
+        "command": "gain_audio",
+        "arguments": {
+            "audio": "asset:shot-3.mp4",
+            "gain_db": -120,
+            "regions": [
+                { "start_seconds": 0.06, "duration_seconds": 4.56 },
+                { "start_seconds": 7.2, "duration_seconds": 1.1 }
+            ],
+            "ramp_ms": 30
+        }
+    },
+    "result": { "content_type": "audio/wav" }
+}
+```
+
+The log line names every region as it landed (after merging and clipping to
+the track), the ramp, and how many regions were merged.
+
+`check_script`'s `unscripted_speech` finding hands over regions in this form:
+its `at.regions` pastes straight into `regions` here, or into the
+[`mute-region`](#examples) template's, which also lays room tone under the
+shot. They are in the checked file's seconds, so run `check_script` on the
+shot's own clip, not a joined cut.
 
 ### crossfade_audio
 
@@ -1952,8 +1987,28 @@ whole cut, the complete fix for the hole at a seam:
 | `audio` | Yes | Path or URL of an audio or video file, a video generated with a soundtrack (which brings its sample rate along), or a waveform |
 | `duration_seconds` | One of | How long the bed should be, in seconds |
 | `target_frames` / `fps` | One of | How long the bed should be, in video frames — how a bed is matched to a cut exactly |
+| `length_of` | One of | An audio or video file (or a result) whose audio length the bed takes — a video's soundtrack, converted to the bed's sample rate if the two differ. Media with no audio is refused |
 | `crossfade_ms` | No | Crossfade at each loop point, clamped to the material available (default 250) |
 | `sample_rate` | With a waveform | Sample rate of a waveform passed directly; given for a file or a video it overrides the rate they carry |
+| `rms_dbfs` | No | The level to bring the bed to, in dBFS RMS over 50 ms bins - `find_loop_bed`'s reading, so `-60` is its `target_bed_dbfs`. At or below 0; a positive value is refused at validate time. Unset (the default), the bed keeps its source's level, byte for byte |
+
+Exactly one length is given: `duration_seconds`, `target_frames` (with `fps`)
+or `length_of`; two together are refused at validate time and at run time,
+with the same sentence. `length_of` is how a bed is made to run under a whole
+clip without counting it: `mute-region` loops a slice of the clip to
+`length_of: clip`. The step's log line says which length it took and where
+from (`length_from`) (#1973).
+
+With `rms_dbfs` set, the looped bed is measured once and gained by the
+difference, so a source of any level - a slice of the cut's room tone near
+-60 dBFS or a text-to-sound-effect bed 7-25 dB hotter - lands on the same
+level (#1967). The level is the bed's in the mix: a template that normalizes
+afterwards (`assemble-and-score`'s `balanced`) moves the bed with every other
+track, so the film's floor lands lower by that normalize's gain, and the
+external-bed recipe there uses `bed_dbfs: -50`, not -60. Two rules hold the gain back, each with a warning rather than an
+error: a gain that would put the bed's peak above -1 dBFS is held there
+(`bed_level_capped`, naming the level reached), and a digitally silent source
+has no level to move, so it is returned unchanged (`bed_silent`).
 
 Laps are joined with an equal-power crossfade, so the loop point does not
 click, but a transient in the source recurs once per lap as a level pulse (9.3
@@ -2103,7 +2158,12 @@ first; one whose `envelope_peak_db` is above -15 dB carries the
 is `mix_audio`'s multiplier for reaching `target_bed_dbfs`; the task builds
 nothing. Finding nothing is not an error: `candidates` is `[]`, `rejected`
 counts the windows each rule threw out, and one `no_loop_bed` finding says
-which rule to relax.
+which rule to relax. When no rule is worth relaxing (no shot carries room
+tone, its gaps near digital silence), generate the bed instead: a 10-12 s
+`text-to-sound-effect` room tone passed to `assemble-and-score` as
+`bed_audio`, with `bed_dbfs: -50` and `bed_gain: 1.0` (#1967; the recipe is
+the `long-form` skill's `references/audio.md`, *A generated bed when no shot
+has room tone*).
 
 It is not an assessment probe (it is not in `list_tasks`' `assessment` list).
 The result must be saved as `application/json`; read it over MCP with
@@ -2563,7 +2623,7 @@ tasks such as [`attribute_voices`](#voice-attribution) and
 file - `asset:`, `output:` or a path - or the video an earlier step returned;
 not a URL, whose download has no soundtrack) and answers one JSON document:
 every measurement, plus `findings` (measurements that crossed a rule in the
-table below), `rules_applied`, `rules_skipped` (rules that could not run, with
+table below), `rules_applied`, `rules_skipped` (rules that could not run, or ran only in part, with
 a reason) and `shots_source`. A probe streams the file (a 64x36 grey thumbnail
 per frame plus the soundtrack), so it runs on a cut of any length.
 
@@ -2796,6 +2856,16 @@ its threshold, and the severity of a crossing:
 
 Guards beyond the threshold:
 
+- `shot_level_spread` leaves a shot record marked `quiet_by_design: true` out of
+  its loudest/quietest pick, and `seam_level_step` is skipped at every seam
+  touching one: a shot quiet on purpose, a mark the caller writes in `shots=`.
+  Each lists what it left out in `rules_skipped`, `{rule: "shot_level_spread",
+  reason: "quiet_by_design", shots: [{index, name}]}` and `{rule:
+  "seam_level_step", reason: "quiet_by_design", seams: [n]}`. A rule left with
+  nothing to measure (fewer than two unmarked shots; every seam touching a
+  marked shot) moves out of `rules_applied`. `rms_range_db` and `level_step_db`
+  are still measured over every shot. `concat_videos`' `inner_level_step`
+  warning leaves a marked shot out too, so the two keep agreeing.
 - `seam_hole` fires only while both sides of the seam are voiced above -30 dBFS
   (a quiet join between quiet shots is a pause, not a hole), and is skipped at
   a seam carrying `seam_fade_ms` or `crossfade_ms` (listed in `rules_skipped`
@@ -2805,14 +2875,21 @@ Guards beyond the threshold:
 - `shot_dead_air` is skipped inside a shot whose own RMS is at or below
   -30 dBFS, and for a shot record marked `silent_by_design: true`. The
   remedy for a gap it reports is a room-tone bed: `slice_audio` ->
-  `loop_audio` -> `mix_audio`.
+  `loop_audio` -> `mix_audio`, or, when `find_loop_bed` finds no room tone
+  to loop, the generated `bed_audio` bed below.
 - `shot_bed_drop` takes the same quiet guard as `shot_dead_air`. It is the
   relative check: a gap above the -65 dBFS dead-air floor still fires it when
   the shots either side keep a bed 20 dB louder. Its remedy is `find_loop_bed`
   with its `max_bin_dbfs`, `max_mean_dbfs` and `target_bed_dbfs` raised to
   find the loud bed, its pick passed to `assemble-and-score` as
-  `bed_start_seconds`, `bed_seconds` and `bed_gain` (#1719); at a deliberate
-  scene change, leave it.
+  `bed_start_seconds`, `bed_seconds` and `bed_gain` (#1719). A cut with no
+  room tone of its own to slice takes an external bed: a few seconds from
+  text-to-sound-effect passed as `bed_audio`, with `bed_dbfs: -50` and
+  `bed_gain: 1.0` (#1967). `bed_dbfs` is the bed's level in the mix, before
+  the final `balanced` normalize, so the film's floor lands lower by that
+  normalize's gain (6-8 dB on a dialogue cut): hence -50, not
+  `find_loop_bed`'s -60, to clear the -65 dBFS dead-air floor. At a
+  deliberate scene change, leave it.
 
 A `shots` record reaching past the file's own length is a separate finding,
 `shot_span_overrun` (severity `warn`), on the shot probes (`analyze_shots`, `analyze_seams`, `analyze_sync_drift`); the record is
@@ -4196,7 +4273,7 @@ Markup stripped from an expected line: `<d>[Language] ...</d>`, `<scenetrans>`, 
 | `line_clipped_at_end` | A line's last heard word ends inside the final `CLIP_TAIL_SECONDS` of its shot (when the line has one) or of the file, and that tail is still above `GUARD_FLOOR_DBFS` and within `CLIP_TAIL_BELOW_WORD_DB` of the last word's own loudest window (a quieter tail is a score bed or room tone, not the word) | The tail's level in dBFS / `GUARD_FLOOR_DBFS` | `{line, seconds, word, shot}` - `shot` when the line has one. A line nothing was heard for has no last word: when a `speech_not_transcribed` block credited to it runs to its shot's end and that tail is voiced, it fires at the block's end with no `word`; otherwise the line is listed in `rules_skipped` with its `line` index |
 | `speech_where_silent` | `lines` is `[]` and words were heard above the floor and outside a repetition loop | Number of words heard / 0 | `{line: null, seconds, word}` - the first; `shot` when shots are known |
 | `speech_in_silent_shot` | Shots are known, at least one line names a shot, and words were heard above the floor and outside a repetition loop in a shot no line names. A word is in the shot its midpoint falls in; one a line in another shot matched (a word straddling the cut) is that line's, not counted | Number of words heard in the shot / 0 | `{line: null, seconds, word, shot}` - the shot's first counted word, `seconds` no earlier than the shot's start |
-| `unscripted_speech` | Shots are known and a line names the shot; words were heard inside it that align to no line (a line spoken twice, an ad-lib; a lone hesitation sound such as "Uh," that the script never uses is not one) | Number of unmatched words in the shot / 0 | `{line: null, seconds, end, word, shot, repeats_line}` - the first such word; `repeats_line` is true when those words repeat or contain one of the shot's lines |
+| `unscripted_speech` | Shots are known and a line names the shot; words were heard inside it that align to no line (a line spoken twice, an ad-lib; a lone hesitation sound such as "Uh," that the script never uses is not one) | Number of unmatched words in the shot / 0 | `{line: null, seconds, end, word, shot, repeats_line, regions}` - the first such word; `repeats_line` is true when those words repeat or contain one of the shot's lines; `regions` is the unmatched words as `[{start_seconds, duration_seconds}]` in the checked file's seconds, ready to paste into `templates/mute-region` (or `gain_audio`'s `regions`) when the words are off-mouth babble: a new region starts at any matched word or after a silence over `REGION_GAP_SECONDS` (0.75), and each is padded `REGION_PAD_SECONDS` (0.1) a side, never into a matched word or out of the shot; a region that reaches the shot's end is rounded out to it, so a mute there runs to the last sample (`gain_audio` ramps no edge at the track's start or end). `seconds`..`end` still spans the first to the last such word, a scripted line between them included. From a joined cut, subtract the shot's offset in the cut, or check the shot itself |
 | `speech_not_transcribed` | Between two words of one matched line, or between one line's last word and the next line's first (the finding sits on the next line, and a gap holding heard-but-unmatched words is `unscripted_speech`'s), there is a gap of `UNHEARD_MIN_SECONDS` or more, or one of its words lasts `UNHEARD_MIN_SECONDS` + 2 `UNHEARD_MARGIN_SECONDS` or more, and the interior (trimmed by `UNHEARD_MARGIN_SECONDS` each side) holds a window above `UNHEARD_FLOOR_DBFS`: audible speech the ASR left out of its text, which the line's timing absorbed. A block that repeats itself sample for sample (`BED_CORRELATION` 0.98 at a lag of 0.3 s or more, 0.5 s compared) is a looped bed from `loop_audio`, not speech, and is no finding | The gap's length in seconds / `UNHEARD_FLOOR_DBFS` | `{line, seconds, end, shot}` - `shot` when the line has one |
 
 Every finding is severity `warn`; `at.shot` is set whenever the shot is known. A rule that does not apply to the call is listed in `rules_skipped` with its reason: `speech_in_silent_shot` and `unscripted_speech` are skipped when the shots carry neither a sample span nor a frame span the take's frame rate can place, or when no line names a shot (no shot is known to be meant silent). When no shots are known at all (no `shots`, none carried by the take, no manifest beside the file) and the lines name at most one shot, the whole file is checked as one implicit shot: `unscripted_speech` runs (a line spoken twice, an ad-lib) and `speech_in_silent_shot` is skipped; `line_clipped_at_end` looks at the file's end only. Lines naming two or more shots with none placed skip both. With shots known there is no minimum word count - one unmatched word inside a named shot fires it.
@@ -4231,7 +4308,11 @@ A malformed `lines` - not a list, an entry without text, an unknown key in a lin
 
 ## Frame Interpolation
 
-Raise a video's frame rate with RIFE, inserting frames between each pair. The result is one video without a soundtrack; [`pair_audio`](#pair_audio) puts the original track back. [interpolate-frames.json](../workflows/templates/interpolate-frames.json) is the template.
+Raise a video's frame rate with RIFE, inserting frames between each pair. The result is one video without a soundtrack; [`pair_audio`](#pair_audio) puts the original track back.
+
+No frame is blended across a hard cut: the frames between the two shots repeat the nearer real one (the outgoing frame at the midpoint), so the frame count is the same. Cuts come from the input's `shots` (a `concat_videos` seam) and are otherwise measured as `detect_cuts` measures them, less flashes, strobes and light changes: a picture that comes back within 4 frames is one shot. A dissolve is not a cut.
+
+[interpolate-frames.json](../workflows/templates/interpolate-frames.json) is the template.
 
 ```json
 {
@@ -4471,6 +4552,7 @@ Canny edge detection followed by ControlNet generation:
 - [audio-trim-fade.json](../workflows/templates/audio-trim-fade.json) — Trim a generated track and fade its tail
 - [best-of-n-to-video.json](../workflows/templates/best-of-n-to-video.json) — `judge` and `select` pick the best of several stills
 - [relevel-clip.json](../workflows/templates/relevel-clip.json) — Fix a clipping soundtrack on a rendered clip without re-rendering
+- [mute-region.json](../workflows/templates/mute-region.json) — Mute stretches of a rendered clip's soundtrack, with an optional room-tone bed under the shot
 - [generate-speech.json](../workflows/templates/generate-speech.json) — Speak a line with a local text-to-speech model
 - [split-takes.json](../workflows/templates/split-takes.json) — `split_takes` alone: see or edit a long text's takes before speaking them
 - [check-narration.json](../workflows/templates/check-narration.json) — `check_narration`: the script against the joined speech, per take

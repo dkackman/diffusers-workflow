@@ -38,6 +38,7 @@ Read them in this order and each introduces one new idea on top of the last.
 | [image-edit.json](image-edit.json) | One reference and an instruction. The upsampler sees the same image as the pipeline. With no width or height the output is 1 MP at the reference's aspect ratio, on the 16-pixel grid |
 | [multi-reference.json](multi-reference.json) | Several references, in order. A caption written by hand names them `<ref_image_0>`, `<ref_image_1>` and so on (zero-based). The first reference sets the aspect ratio. BFL trained on up to 10; the pipeline does not enforce that, so more than 10 run but are outside what the model learned. Two references ran in 45 s on an RTX 3090 (2.6 s/step, references add tokens), also peaking at 22.1GB reserved |
 | [layout-boxes.json](layout-boxes.json) | Placement by box. Elements are tagged `<id>` in the prose, and a JSON table gives each id a `[top, left, bottom, right]` box on a 0 to 1000 grid. Boxes are hints, not masks: a small boxed element may not appear, and elements can run past their box |
+| [typography.json](typography.json) | Words in the picture. A `compose_text` step appends the typography suffix measured in the #1945 lettering A/B (`bench/records/ideogram4.md`) to a prose prompt that quotes every word, and Klein draws from that, with no upsampler. The VAE sets `enable_tiling: true`, so 2048x2048 fits a 24GB card: 0.9 min cold and 0.8 min warm on an RTX 3090, 21.8GiB peak reserved, with no seams through the lettering |
 
 ## dw craft, not vendor guidance
 
@@ -51,8 +52,11 @@ in the text encoder, and `Cannot generate a cpu tensor from a generator of type 
 `residency: on_demand` on the text encoder breaks for the same reason, because the
 encoder step moves `input_ids` to the execution device before the wrapper moves the
 weights. The weights are about 19GB in bf16, so with everything resident a 24GB card
-fits 1024x1024 with under 2GB to spare. A larger output, or several references, wants
-the VAE on demand or a quantized transformer, and neither has been measured yet.
+fits 1024x1024 with under 2GB to spare. At 2048x2048 the untiled VAE decode runs out of
+memory. With `enable_tiling: true` on the VAE (typography.json) it fits, at 21.8GiB peak
+reserved with no seams (`bench/records/ideogram4.md`, *Klein 2048², tiled*). Several
+references at a large size, the VAE on demand and a quantized transformer have not been
+measured.
 
 **The upsampler is released before Klein loads.** The pup (Qwen3.5-9B, Apache-2.0,
 ungated) is about 18GB and Klein about 19GB, which do not fit a 24GB card together. The
@@ -70,5 +74,5 @@ thinking mode off, which BFL's usage assumes.
 These follow-ups are dated 2026-10-15 and are in the audit's reading order:
 - The base (non-distilled) checkpoint with classifier-free guidance, which needs the modular `guider` to be reachable from a workflow.
 - Upsampled layout boxes from a short request (BFL's `t2i_bbox`), which need BFL's box planning and reconciling code.
-- LoRA, a typography template, the fp8 and NVFP4 checkpoints (fused only on Ada and Blackwell cards), and a measurement on Apple Silicon.
+- LoRA, the fp8 and NVFP4 checkpoints (fused only on Ada and Blackwell cards), and a measurement on Apple Silicon.
 - Re-pinning the system prompts when diffusers PR #15058, which carries them, merges.

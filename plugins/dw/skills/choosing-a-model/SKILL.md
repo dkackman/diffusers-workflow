@@ -15,7 +15,7 @@ once a family is named.
 
 ## Before anything
 
-This skill is written for dw `0.24.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.25.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device. A ladder target can be CUDA-only, so the
    same tier can resolve to a different workflow on a Mac than on a CUDA box.
@@ -41,7 +41,10 @@ This skill is written for dw `0.24.0`; `get_server_info`'s `plugin` says whether
    `preference:text_to_image`. Use the matching `preference:` key for the
    task; `text_to_image` is the one the catalog holds today, so a request of
    another shape (video, an edit, audio) goes to `list_workflows(shape=...)`
-   instead.
+   instead. One such route is fixed: "upscale this clip 2x" with no model
+   named runs `templates/kandinsky6/upscale-clip`, the faithful upscale (the
+   `kandinsky-6` skill); `templates/ltx2/upscale-clip` re-renders the clip
+   and may redraw a face.
 
 ## The tier
 

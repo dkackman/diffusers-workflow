@@ -36,6 +36,11 @@ MemAvailable counts as free. Two workers loading different checkpoints evict
 and re-read each other's pages - a slowdown, not an OOM. The figure is a
 peak as recorded, a lower bound; the gate adds its margin
 (`dw/host_ram_declared.py`: `with_margin`).
+
+Validate quotes the figure as `plan.host_memory` (`host_memory_block`) and, on
+a multi-card host, how many such runs the host's total RAM holds at once with
+that margin (`concurrent_runs`, #1909) - the gate's own arithmetic stated
+before the job is queued, with a warning when it is fewer than the cards.
 """
 
 import hashlib
@@ -46,7 +51,7 @@ from ..host_memory_projection import projected_mb, releases_between_iterations
 
 # The declaration and its refusal live in dw/host_ram_declared.py (the
 # preference resolver reads them too); re-exported for this module's callers
-from ..host_ram_declared import declared_mb, host_too_small  # noqa: F401
+from ..host_ram_declared import declared_mb, host_too_small, with_margin  # noqa: F401
 from ..presets import effective_variables
 from ..variables import VariableNotFoundError, replace_variables
 from ..vram_estimate import pipeline_identity
@@ -151,3 +156,38 @@ def host_memory_block(need):
     if source:
         block["inherited_from"] = source[0]
     return block
+
+
+def concurrent_runs(block, total_mb, cards):
+    """How many runs with `block`'s projected peak this host's total RAM holds
+    at once with the gate's margin (`with_margin`), at most `cards` - or None
+    on a single-card host, with no block, or with no reading of the host
+    (#1909). Never below 1: the gate never holds a job with nothing else
+    running (`pool.host_ram_wait`). Total RAM, not MemAvailable, so it is a
+    floor on waiting rather than a prediction."""
+    if not block or not total_mb or not cards or cards < 2:
+        return None
+    needed = with_margin(block["projected_mb"])
+    return max(1, min(cards, int(total_mb // needed)))
+
+
+def concurrent_warning(block, total_mb, cards):
+    """The validate line when fewer runs fit the host at once than it has
+    cards, worded from figures and naming no model, or None. Never a
+    refusal."""
+    concurrent = (block or {}).get("concurrent")
+    if concurrent is None or concurrent >= cards:
+        return None
+    needed = with_margin(block["projected_mb"]) / 1024
+    figures = (
+        f"needs ~{needed:.0f} GB of {total_mb / 1024:.0f} GB host RAM with its margin"
+    )
+    if concurrent == 1:
+        return (
+            f"runs one at a time on this host: {figures}, so a second card won't "
+            "shorten a batch of these. N of them take about N × the estimate"
+        )
+    return (
+        f"runs at most {concurrent} at a time on this host's {cards} cards: "
+        f"{figures}. N of them take about N ÷ {concurrent} × the estimate"
+    )

@@ -153,3 +153,15 @@ class TestDetectorCaching(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_resize_area_scales_a_large_image_down_and_leaves_a_small_one():
+    from PIL import Image
+
+    from dw.tasks.image_utils import resize_area
+
+    big = resize_area(Image.new("RGB", (1536, 2720)), megapixels=1.0)
+    assert big.size[0] * big.size[1] <= 1_000_000
+    assert big.size[0] % 16 == 0 and big.size[1] % 16 == 0
+    assert abs(big.size[0] / big.size[1] - 1536 / 2720) < 0.02
+    assert resize_area(Image.new("RGB", (1000, 1000))).size == (1000, 1000)

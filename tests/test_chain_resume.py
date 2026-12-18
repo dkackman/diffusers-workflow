@@ -200,6 +200,29 @@ def test_guide_resume_warns_about_the_decoded_audio_guide(outputs, events):
     assert "decoded" in resumed["message"]
 
 
+@pytest.mark.parametrize("anchor", ["segment_1", "none"])
+def test_an_anchored_resume_warns_that_an_unanchored_take_stays_so(
+    outputs, events, anchor
+):
+    chain = _chain(continuity="guide", guide_frames=22, segments=3)
+    del chain["trim_frames"]
+    arguments = {"prompt": "test", "num_frames": 39}
+    # The dead run is a take started before the anchor existed
+    _dead_run(outputs, events, chain=chain, arguments=arguments, fail_at=1, audio=True)
+    pipeline = _pipeline(outputs, SECOND_RUN, _factory(audio=True))
+
+    run_chain(
+        pipeline,
+        {**chain, "anchor": anchor, "resume_from": _first_file_reference()},
+        arguments,
+    )
+
+    (resumed,) = _warnings(events, "chain_resumed")
+    said = "shot: dialogue_unanchored" in resumed["message"]
+    assert said == (anchor == "segment_1")
+    assert ("stay unanchored" in resumed["message"]) == said
+
+
 def test_latent_carry_and_resume_combine_at_validate(monkeypatch):
     # Task 9 (ruling R3): the first resumed seam is a decoded guide instead
     monkeypatch.setenv(REFINE_WINDOWS_ENV_VAR, "1")

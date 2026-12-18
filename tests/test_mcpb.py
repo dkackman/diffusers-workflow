@@ -9,6 +9,7 @@ import sys
 import tomllib
 from pathlib import Path
 
+import jsonschema
 import pytest
 
 
@@ -181,3 +182,15 @@ def test_the_identifier_contains_mcp_and_points_at_the_release():
     assert pkg["identifier"].endswith("/v0.23.0/dw-mcp-0.23.0.mcpb")
     assert pkg["fileSha256"] == "f" * 64
     assert rendered["name"] == "io.github.dkackman/dw"
+
+
+def test_server_json_validates_against_the_registry_schema():
+    """The publish step validates server.json against the schema its $schema
+    names; a vendored copy of it, so a limit shows up before a release does.
+    Changing $schema in the template means vendoring the new schema."""
+    schema = json.loads(
+        (REPO / "tests" / "fixtures" / "mcp-server.schema.json").read_text()
+    )
+    rendered = _script().render_server_json(PYPROJECT_VERSION, "f" * 64)
+    assert rendered["$schema"] == schema["$id"]
+    jsonschema.validate(rendered, schema)

@@ -678,7 +678,7 @@ layout, the reserved names and how each client picks one are in
 
 | Route | What it does |
 | --- | --- |
-| `POST /api/jobs` | Queue a run: `{"workflow_path": ...}` or an inline `{"workflow": {...}, "base_dir": ...}`, plus `arguments` for variable overrides. `workflow_path` accepts a stored workflow name as listed by `/api/workflows` (with or without `.json`, nested names included), or a relative/absolute path that still resolves under `--workflow-dir` - confined the same way the `/api/workflows` CRUD routes are; a path that names a real file outside that directory is rejected with 400, not opened. Answers with argument warnings from signature checking. Takes an optional `acknowledged_cost`: `true` is recorded as `acknowledged: boolean`; the object `{fingerprint, minutes, downloads}` from a validate answer's `plan` is `bound` - the server re-plans the run for the arguments given and answers **409** when the fingerprint differs or a repo in `downloads_required` (pipeline `model_name`s and the repos task steps fetch) is not in `downloads` (a download that has since vanished is not a refusal); the body is `{"detail": {message, reason: "fingerprint" \| "downloads" \| "unplannable", acknowledged, plan, acknowledge}}` with the current plan, so the caller re-quotes from it, and `acknowledge` - the `{fingerprint, minutes, downloads}` to resend - whenever there is a plan. A `null` in `downloads` (a URL with no repo) is ignored. The validate `plan` sent unedited is bound too: when `downloads` is absent, its `downloads_required` repos (and `estimate.minutes`) are what was acknowledged; an explicit `downloads`, even `[]`, wins. `minutes` is recorded, never compared. Nothing is required: the web UI and every caller that sends nothing are `acknowledged: none`, and every job answer and history row carries `acknowledged` (and `acknowledged_cost` when bound). `POST /api/jobs/{id}/rerun` takes the same field and checks against the stored spec; a fresh seed does not change a fingerprint. Takes optional `request` and `item` (both or neither, each matching `^[a-z0-9][a-z0-9-]{0,63}$`) linking the job to an item of that workspace's requests ledger; a link the ledger cannot admit is refused **422** with `detail: {code, message}`, `code` one of `unknown_request` (no such request, or no workspace root), `request_closed` (done or abandoned), `unknown_item`, `item_dropped`. The job summary and detail carry `request` and `item` when set (absent otherwise). A rerun inherits the link; when it no longer admits, the rerun still queues and keeps the link, with a `rerun_ledger_link_<code>` warning. |
+| `POST /api/jobs` | Queue a run: `{"workflow_path": ...}` or an inline `{"workflow": {...}, "base_dir": ...}`, plus `arguments` for variable overrides. `workflow_path` accepts a stored workflow name as listed by `/api/workflows` (with or without `.json`, nested names included), or a relative/absolute path that still resolves under `--workflow-dir` - confined the same way the `/api/workflows` CRUD routes are; a path that names a real file outside that directory is rejected with 400, not opened. Answers with argument warnings from signature checking. Takes an optional `acknowledged_cost`: `true` is recorded as `acknowledged: boolean`; the object `{fingerprint, minutes, downloads}` from a validate answer's `plan` is `bound` - the server re-plans the run for the arguments given and answers **409** when the fingerprint differs or a repo in `downloads_required` (pipeline `model_name`s and the repos task steps fetch) is not in `downloads` (a download that has since vanished is not a refusal); the body is `{"detail": {message, reason: "fingerprint" \| "downloads" \| "unplannable", acknowledged, plan, acknowledge}}` with the current plan, so the caller re-quotes from it, and `acknowledge` - the `{fingerprint, minutes, downloads}` to resend - whenever there is a plan. A `null` in `downloads` (a URL with no repo) is ignored. The validate `plan` sent unedited is bound too: when `downloads` is absent, its `downloads_required` repos (and `estimate.minutes`) are what was acknowledged; an explicit `downloads`, even `[]`, wins. `minutes` is recorded, never compared. Nothing is required: the web UI and every caller that sends nothing are `acknowledged: none`, and every job answer and history row carries `acknowledged` (and `acknowledged_cost` when bound). A bound record carries `unpriced_reason` when the server's re-plan at queue time had `minutes: null` and said why (a task-only workflow, #948): the reason is the server's, never the caller's - one sent in the body is ignored. A rerun without its own bound acknowledgement keeps the original's record; one with it takes the reason from the rerun's re-plan. A record from before this field simply has none. `POST /api/jobs/{id}/rerun` takes the same field and checks against the stored spec; a fresh seed does not change a fingerprint. Takes optional `request` and `item` (both or neither, each matching `^[a-z0-9][a-z0-9-]{0,63}$`) linking the job to an item of that workspace's requests ledger; a link the ledger cannot admit is refused **422** with `detail: {code, message}`, `code` one of `unknown_request` (no such request, or no workspace root), `request_closed` (done or abandoned), `unknown_item`, `item_dropped`. The job summary and detail carry `request` and `item` when set (absent otherwise). A rerun inherits the link; when it no longer admits, the rerun still queues and keeps the link, with a `rerun_ledger_link_<code>` warning. |
 | `GET /api/jobs?workspace=&status=&request=&item=&limit=&prompts=` | Queue + history summaries, oldest first, with `total` beside them. `request` keeps the jobs linked to that request, and `item` (with `request`) those linked to that item. `status` narrows to one state or a comma-separated set (`queued`, `running`, `succeeded`, `failed`, `cancelled`; anything else is a 400); `limit` keeps the newest N, and `total` still reports how many matched, so a bounded answer cannot be mistaken for a complete one. Each summary carries `device`, the card the job ran on (`"cuda:1 NVIDIA GeForce RTX 3090"`; null while queued and for older jobs), and `rerun_of`, present on a job started by rerun: the id of the job it reran; absent for a fresh submit. A failed or cancelled job with an error carries `reason`, the error's first line clipped to 160 characters with a trailing `…` (the full error stays on the detail); a restart tombstone also carries `restart_batch`, its dead server's `server_instance` - the key a restart batch groups by. Both are absent, never null, otherwise. No parameters means every job; the web UI asks for every queued and running job and the newest finished ones with `limit`. `prompts=true` adds `prompts`: job id -> the `prompt` argument each listed job was submitted with (queued, running and historical alike; read the same way as the gallery's), absent unless asked |
 | `GET /api/jobs/{id}` | Full detail: spec, events, manifest, error. A manifest entry for a step served from the step cache carries `reused: true`. Every entry carries `subfolder` - the in-run subfolder the step's `result.subfolder` chose, `''` for none. A `for_each` step appears in the manifest as its members (`shot@wide_open`, `shot@closeup`), because the manifest records what ran; the run's `workflow.json` keeps the `for_each` form, because it records what was asked. Carries `output_kinds`: each manifest file mapped to its media kind (`image`, `video`, `audio`, `text`, or null), and each file-carrying run event (`step_end`) carries the same map for its own files. The entry of a pipeline step that ran carries `timing` (see [Step timing](WORKSPACES.md#step-timing)). Carries `rerun_of` - present on a job started by rerun: the id of the job it reran; absent for a fresh submit. Carries `host_memory_job_peak_committed_mb`, the job's peak committed host memory (anonymous + shared + device-mapped pages, the figure the host-RAM gate projects from), null until a reading lands. |
 | `DELETE /api/jobs/{id}/run` | Delete the run directory a finished job wrote, whole, from the output root the job ran against (no workspace selector applies): `{job_id, run_dir, deleted, run_swept}`. 404 for an unknown job or one with no run directory, 409 for one still queued or running |
@@ -758,6 +758,10 @@ declared `host_ram_gb` (a number or a `variable:` a `presets.tier` bundle
 sets) is a floor under the projection, and the one figure that refuses:
 validate and submit fail at `host_ram_gb` when it, with the margin, exceeds
 the host's total RAM - the H3 `best` tier's 69 GB on a 64 GB machine.
+Validate states the hold's arithmetic before a job is queued:
+`plan.host_memory.concurrent` is how many such runs fit the host's total RAM
+at once with the margin, and a warning says when that is fewer than the cards
+(*Host memory* under the plan fields).
 
 **Affinity.** Among the free cards a job fits, dispatch prefers a rerun's
 original card, else the card whose worker last ran the same workflow (the
@@ -995,7 +999,7 @@ invalid answer carries no `plan` key.
 | `workspace` | The name of the workspace whose step cache was probed, so a `cached_steps: 0` against the wrong workspace's outputs can be seen |
 | `downloads_required` | What the run must fetch first (*Downloads* below); `[]` when nothing |
 | `estimate` | The run's minutes and what they rest on (*Estimate* below) |
-| `host_memory` | `{projected_mb, basis, runs}` (plus `inherited_from` when `basis` is `inherited`), the run's projected host-RAM peak (*Host memory* below); absent when there is no figure |
+| `host_memory` | `{projected_mb, basis, runs}` (plus `inherited_from` when `basis` is `inherited`, and `concurrent` on a multi-card host), the run's projected host-RAM peak (*Host memory* below); absent when there is no figure |
 
 **Fingerprint.** Taken over the realized, expanded definition after elision,
 with each `prompt:` inlined, the seed and every key that cannot change the
@@ -1158,6 +1162,30 @@ it has one, otherwise from the workflow's `cost` block. Quote `minutes`;
   with no `entry_frames` (older history, entries without `num_frames`, a
   matched chain's per-segment figure, or an `inherited` one) keeps the
   discard above.
+- *A declared per-step price.* A workflow whose `cost` entry declares
+  `per_step` (`dialogue-short`, `reference-to-video`; `dw/plan_pricing.py`,
+  #1908) is never quoted from this box's observed history: the observed,
+  frames-rescale, tempered and borrowed-bucket paths above are skipped, since
+  a bucket does not split by what each shot renders. Each pipeline call costs
+  `(setup_s + steps x step_s) / 60` minutes, `step_s = max(1 s, (seconds_at +
+  per_frame_s x frames + per_reference_s x references) x canvas area /
+  measured_at area)`, `references` being the image references in the list
+  `references_field` names: an entry with neither `from_file` nor
+  `from_previous_result` set is skipped, as is one whose `reference_type`
+  (`variable:` resolved) is a class of kind `audio`, read through
+  `dw/reference_limits.py`; an entry whose type does not resolve still counts
+  (#1959). A list driver (`shots`) is priced entry by entry
+  and summed, `setup_s` charged per entry. The basis is `derived`
+  (`other_device` when the entry is another device's), and `scaled` reads
+  "priced per step over 5 shots (150 s setup each): 9 steps, frames 124+...,
+  references 2+1+..., canvas 960x544 vs 1344x768". A `first_at_shape` term,
+  where an entry declares one, is still added on top, and composed children
+  named in `includes` are priced on top of it (the per-step figure covers
+  only the workflow's own passes). A video reference multiplies the passes,
+  never `setup_s`, by the `video_reference_exponent` rule
+  (`reference_multiplier`). A workflow without `per_step` is priced as
+  above. The fit's references are image references, so a voice reference
+  (a few seconds per step) is not counted at the image rate.
 - *Drivers this box never ran.* A run whose drivers have no history of their
   own (a preset tier, other steps, a bigger canvas) is priced from the same
   run's history at the default preset, or failing that at the default drivers
@@ -1176,8 +1204,9 @@ it has one, otherwise from the workflow's `cost` block. Quote `minutes`;
   `stop_after`) run of the same workflow - an inline one's `inherited_from`
   template - on a card of this card's name that finished after the `triton`
   cache's newest clear (its `.dw-cleared` record; none, every run counts).
-  `templates/minimax/dialogue-short` declares 6.0 min on the 3090 row
-  (#1697's probe). The term is added last, after
+  No catalog workflow declares one now: `templates/minimax/dialogue-short`'s
+  6.0 min (#1697's probe) was SDNQ's triton autotune, which #1910 pinned
+  away, and #1959 retired it. The term is added last, after
   the checked-chain floor, and `scaled` names up to three unseen shapes;
   `basis`, `warm_minutes`, `cached_minutes` and `low_confidence` are not
   moved, and the fixed share above does not include it. The fingerprint
@@ -1213,6 +1242,17 @@ blend toward, `minutes` is left alone and `low_confidence` is set instead.
   that load the same single pipeline identity, each at its default
   arguments; `runs` counts the runs of the template that gave it, and
   `inherited_from` names that template.
+
+On a host with more than one card, `host_memory` also carries `concurrent`:
+how many runs with this projected peak the host's total RAM holds at once
+with the gate's margin (*Host-RAM hold*), at most the card count and never
+below 1. When it is fewer than the cards, validate adds a warning worded from
+the figures, e.g. `runs one at a time on this host: needs ~69 GB of 126 GB
+host RAM with its margin, so a second card won't shorten a batch of these. N
+of them take about N × the estimate`. It reads total RAM, not `MemAvailable`,
+so it is a floor on waiting, not a prediction - other jobs' memory can still
+hold a run, which `waiting_for` reports live - and it never refuses. A batch
+of runs whose `concurrent` is 1 takes the sum of their estimates.
 
 ## Files and models
 
@@ -1446,7 +1486,9 @@ blend toward, `minutes` is left alone and `low_confidence` is set instead.
   /api/workspaces/{name}/requests/{id}`, `DELETE
   /api/workspaces/{name}/requests/{id}?revision=N` — the requests ledger
   ([WORKSPACES.md](WORKSPACES.md#requests) has the rules). Reads derive from
-  the jobs linked through `POST /api/jobs` `request`/`item`.
+  the jobs linked through `POST /api/jobs` `request`/`item`. A `PUT` body
+  carries `items` (the whole plan) or `item` (one new item appended, with only
+  `revision` and `why`; 422 `item_exists` for a key already stored).
   `GET` and `PUT` of one request take `reasons=true` (the web page sends it):
   a failed or cancelled attempt then carries `reason`, the first line of the
   job's error. Without it no attempt does, so the agent's reads are unchanged.
@@ -1698,11 +1740,12 @@ blend toward, `minutes` is left alone and `low_confidence` is set instead.
   or re-autotune on the next first step of each shape (100-300 s per shape on
   MiniMax-H3 for `triton`). A clear also writes its time to a `.dw-cleared`
   file beside the marker; a `triton` clear makes estimates forget the shapes
-  run before it, so a template's `first_at_shape` term comes back for each
-  one (#1615). A populated root that an environment variable
-  points away from its default has no marker and is not clearable until you
-  create the `.dw-cache` file in it by hand (read per request, no restart);
-  see [SECURITY.md](SECURITY.md#disk-caches). The System page's Caches panel
+  run before it, so a `first_at_shape` term, for a workflow that declares
+  one (no catalog workflow does now), comes back for each one (#1615). A
+  populated root that an environment variable points away from its default
+  has no marker and is not clearable until you create the `.dw-cache` file
+  in it by hand (read per request, no restart); see
+  [SECURITY.md](SECURITY.md#disk-caches). The System page's Caches panel
   drives all three. Behind the bearer token like every `/api/*` route
 - `POST /api/models/download` (`{"repo_id": ...}`), `GET /api/models/downloads`,
   `POST /api/models/downloads/{id}/cancel` — background snapshot downloads
@@ -1980,7 +2023,10 @@ network:
   the same token as `/api`, for an agent on another machine with no local
   install. Both `/mcp` and `/mcp/` are answered, and the token is accepted
   only as an `Authorization: Bearer` header there - never as `?token=`.
-  It is refused on a non-loopback bind without a token. See
+  It is refused on a non-loopback bind without a token. A `POST /mcp`
+  answers as a Server-Sent Events stream (`text/event-stream`), not one
+  JSON body, so a long `wait_for_job`'s progress heartbeat reaches the
+  client ahead of the result ([MCP.md](MCP.md#client-time-limits)). See
   [REMOTE.md](REMOTE.md).
 
 ### Authentication

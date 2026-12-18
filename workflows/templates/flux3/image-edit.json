@@ -1,6 +1,6 @@
 {
     "id": "Flux3KleinImageEdit",
-    "description": "FLUX 3 Image Klein image edit: BFL's prompt upsampler reads the reference and the instruction and writes the caption Klein was trained on, then Klein edits the reference by that caption. The upsampler sees the same reference as the pipeline, and is freed (release_models) before Klein loads. The caption is saved as an intermediate. Width and height are left unset, so the output defaults to 1 MP at the reference's aspect ratio, rounded to the 16-pixel grid. Family rules (16 steps, no guidance, component placement, the gated license) are as in text-to-image.json.",
+    "description": "FLUX 3 Image Klein image edit: BFL's prompt upsampler reads the reference and the instruction and writes the caption Klein was trained on, then Klein edits the reference by that caption. The upsampler sees the same reference as the pipeline, and is freed (release_models) before Klein loads. The caption is saved as an intermediate. A reference over 1 MP is scaled down to at most 1024x1024 pixels of area first (the `reference` step), so a large reference does not enlarge the edit's memory. Width and height are left unset, so the output defaults to 1 MP at the reference's aspect ratio, rounded to the 16-pixel grid. Family rules (16 steps, no guidance, component placement, the gated license) are as in text-to-image.json.",
     "summary": "FLUX 3 Klein edit of one picture, the instruction expanded by BFL's upsampler first.",
     "cost_drivers": [
         "image"
@@ -15,6 +15,20 @@
     "seed": "variable:seed",
     "steps": [
         {
+            "name": "reference",
+            "task": {
+                "command": "resize_area",
+                "arguments": {
+                    "image": "variable:image",
+                    "megapixels": 1.048576
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "intermediate"
+            }
+        },
+        {
             "name": "upsample",
             "release_models": true,
             "workflow": {
@@ -22,7 +36,7 @@
                 "arguments": {
                     "instruction": "variable:instruction",
                     "images": [
-                        "variable:image"
+                        "previous_result:reference"
                     ]
                 }
             },
@@ -54,7 +68,8 @@
                             "device": "cuda"
                         },
                         "vae": {
-                            "device": "cuda"
+                            "device": "cuda",
+                            "enable_tiling": true
                         }
                     }
                 },
@@ -64,7 +79,7 @@
                 "arguments": {
                     "prompt": "previous_result:upsample",
                     "image": [
-                        "variable:image"
+                        "previous_result:reference"
                     ],
                     "num_inference_steps": 16,
                     "output": "images"

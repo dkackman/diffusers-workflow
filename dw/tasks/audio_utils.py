@@ -28,11 +28,13 @@ from ..media_types import AudioTrack, warn_on_rate_override
 from ..task_domains import (
     as_number,
     check_arguments,
-    frames_to_samples,
     real_number,
     slice_region,
     whole_number,
 )
+from .audio_regions import apply_gain, merge_spans, ramped_edges, read_regions
+from .bed_length import bed_samples, measure_length_of
+from .bed_level import level_bed
 from .joins import crossfade_concat
 from ..security import (
     validate_file_extension,
@@ -138,8 +140,10 @@ def gain_audio(
     num_frames=None,
     fps=None,
     sample_rate=None,
+    regions=None,
+    ramp_ms=0,
 ):
-    """Task command: apply a gain to a region of an audio track.
+    """Task command: apply a gain to one or more regions of an audio track.
 
     The region is addressed the same way slice_audio's is - either in
     seconds (start_seconds + duration_seconds) or in video frames
@@ -154,6 +158,21 @@ def gain_audio(
     start_frame=0 + fps) and leave duration_seconds/num_frames unset, which
     runs to the end of the track without the caller needing to already know
     how long that is.
+
+    Several stretches are one step too (#1972): `regions` lists them as
+    {start_seconds, duration_seconds}, up to 32, gained together in one
+    pass. Regions that overlap or touch are merged into one. `regions` is
+    refused beside the single-region arguments, and an empty list is refused
+    rather than read as the whole track, so a pasted empty list cannot mute
+    a shot (`dw/tasks/audio_regions.py` holds the rules validation shares).
+
+    `ramp_ms` puts a linear ramp of that length at each edge of every region,
+    inside it, so a mute fades rather than clicks. An edge flush with the
+    track's start or end has nothing to click against and takes no ramp, so a
+    mute that runs to the end of the file stays down to its last sample
+    (#1975). It is clamped to fit a region too short for its ramps (warned). The default 0 is the hard
+    edge every existing workflow has, with the same output. The whole-track
+    form has no edge inside the track, so it takes no ramp.
 
     Unlike slice_audio, a region reaching past the end of the track is
     clipped to it rather than zero-padded: there is no silence there to
@@ -178,9 +197,16 @@ def gain_audio(
         fps: Frame rate used to convert start_frame/num_frames to samples
         sample_rate: Sample rate of a waveform passed directly; given for a
             file or a video it overrides the rate they carry
+        regions: A list of {start_seconds, duration_seconds} (start at least
+            0, duration above 0, at most 32 entries; the list may not be
+            empty, an empty list is refused) gained together, in place of
+            the single-region arguments
+        ramp_ms: Length of the linear ramp at each region edge inside the
+            track, inside the region, in milliseconds; 0 (the default) is a
+            hard edge
 
     Returns:
-        An AudioTrack holding the whole track with the region's gain
+        An AudioTrack holding the whole track with the regions' gain
         applied, and the rate it is at
     """
     command = "gain_audio"
@@ -190,6 +216,7 @@ def gain_audio(
     num_frames = whole_number(num_frames, "num_frames", command)
     fps = real_number(fps, "fps", command, exact=True)
     gain_db = real_number(gain_db, "gain_db", command)
+    ramp_ms = real_number(ramp_ms, "ramp_ms", command)
 
     check_arguments(
         "gain_audio",
@@ -199,11 +226,77 @@ def gain_audio(
         num_frames=num_frames,
         fps=fps,
         sample_rate=sample_rate,
+        ramp_ms=ramp_ms,
     )
+    asked_regions = None
+    if regions is not None:
+        asked_regions = read_regions(
+            {
+                "regions": regions,
+                "start_seconds": start_seconds,
+                "duration_seconds": duration_seconds,
+                "start_frame": start_frame,
+                "num_frames": num_frames,
+            }
+        )
 
     waveform, sample_rate = waveform_and_rate(audio, sample_rate, "gain_audio")
     total = waveform.shape[1]
 
+    asked, whole_track = _asked_spans(
+        asked_regions,
+        start_seconds,
+        duration_seconds,
+        start_frame,
+        num_frames,
+        fps,
+        sample_rate,
+        total,
+    )
+
+    clipped = [
+        (max(0, min(start, total)), max(0, min(end, total))) for start, end in asked
+    ]
+    spans = merge_spans(clipped)
+    ramp_samples = 0 if whole_track else int(round((ramp_ms or 0) * sample_rate / 1000))
+    gain = 10 ** (gain_db / 20)
+    gained, ramps = apply_gain(waveform, spans, gain, ramp_samples)
+
+    _log_gain(
+        gain_db,
+        spans,
+        ramps,
+        ramp_ms or 0,
+        ramp_samples,
+        len(asked),
+        whole_track,
+        sample_rate,
+        total,
+    )
+    return as_track(gained, sample_rate, "gain_audio")
+
+
+def _asked_spans(
+    asked_regions,
+    start_seconds,
+    duration_seconds,
+    start_frame,
+    num_frames,
+    fps,
+    sample_rate,
+    total,
+):
+    """The sample spans gain_audio was asked for, and whether that is the whole track.
+
+    One span per `regions` entry, else one for the seconds or frames form, else the
+    whole track. Spans are not yet clipped to the track or merged.
+    """
+    if asked_regions is not None:
+        spans = []
+        for start, length in asked_regions:
+            first = int(round(start * sample_rate))
+            spans.append((first, first + int(round(length * sample_rate))))
+        return spans, False
     if start_seconds is not None or duration_seconds is not None:
         start = int(round((start_seconds or 0) * sample_rate))
         length = (
@@ -211,7 +304,8 @@ def gain_audio(
             if duration_seconds is None
             else int(round(duration_seconds * sample_rate))
         )
-    elif start_frame is not None or num_frames is not None:
+        return [(start, start + max(length, 0))], False
+    if start_frame is not None or num_frames is not None:
         if fps is None:
             raise ValueError("gain_audio needs 'fps' to address a region in frames")
         start, length = slice_region(
@@ -221,36 +315,76 @@ def gain_audio(
             fps=fps,
             total=total,
         )
-    else:
-        start = 0
-        length = total
+        return [(start, start + max(length, 0))], False
+    return [(0, total)], True
 
-    region_start = max(0, min(start, total))
-    region_end = max(region_start, min(start + max(length, 0), total))
 
-    gained = waveform.copy()
-    if region_end > region_start:
-        gain = 10 ** (gain_db / 20)
-        gained[:, region_start:region_end] = (
-            gained[:, region_start:region_end] * gain
-        ).astype(waveform.dtype)
-
-    region_start_seconds = region_start / float(sample_rate)
-    region_end_seconds = region_end / float(sample_rate)
+def _log_gain(
+    gain_db, spans, ramps, ramp_ms, ramp_samples, asked, whole_track, sample_rate, total
+):
+    """gain_audio's #294 log line - every region as it landed and the ramp -
+    and the warning for a ramp clamped to half a region."""
+    rate = float(sample_rate)
+    landed = [
+        {
+            "start_seconds": start / rate,
+            "duration_seconds": (end - start) / rate,
+            "ramp_ms": ramp * 1000 / rate,
+        }
+        for (start, end), ramp in zip(spans, ramps)
+    ]
+    where = (
+        ", ".join(f"{start / rate:.3f}-{end / rate:.3f} s" for start, end in spans)
+        or "nothing (every region lies past the end of the track)"
+    )
+    merged = (
+        f"; {asked} regions merged into {len(spans)}"
+        if not whole_track and len(spans) < asked
+        else ""
+    )
+    ramp_text = "no ramp" if not ramp_samples else f"{ramp_ms:g} ms ramp"
+    if ramp_samples and any(
+        ramped_edges(start, end, total) < 2 for start, end in spans
+    ):
+        ramp_text += ", none at the track's start or end"
+    first = spans[0] if spans else (0, 0)
     emit_log(
-        f"gain_audio: {gain_db:.1f} dB over "
-        f"{region_start_seconds:.3f}-{region_end_seconds:.3f} s "
-        f"(samples {region_start}-{region_end} @ {sample_rate} Hz)",
+        f"gain_audio: {gain_db:.1f} dB over {where} "
+        f"({ramp_text}{merged}; @ {sample_rate} Hz)",
         command="gain_audio",
         gain_db=gain_db,
-        start_seconds=region_start_seconds,
-        duration_seconds=region_end_seconds - region_start_seconds,
-        start_sample=region_start,
-        end_sample=region_end,
+        start_seconds=first[0] / rate,
+        duration_seconds=(first[1] - first[0]) / rate,
+        start_sample=first[0],
+        end_sample=first[1],
         sample_rate=sample_rate,
+        regions=landed,
+        regions_asked=asked,
+        ramp_ms=ramp_ms,
     )
-
-    return as_track(gained, sample_rate, "gain_audio")
+    # a span with no edge inside the track takes no ramp by design, not by clamping
+    clamped = [
+        region
+        for region, ramp, (start, end) in zip(landed, ramps, spans)
+        if ramp < ramp_samples and ramped_edges(start, end, total)
+    ]
+    if clamped:
+        emit_warning(
+            f"gain_audio: the {ramp_ms:g} ms ramp is longer than half of "
+            + ", ".join(
+                f"the {r['start_seconds']:.3f}-"
+                f"{r['start_seconds'] + r['duration_seconds']:.3f} s region"
+                for r in clamped
+            )
+            + "; each was clamped to half its region "
+            + "("
+            + ", ".join(f"{r['ramp_ms']:.1f} ms" for r in clamped)
+            + ")",
+            kind="gain_ramp_clamped",
+            command="gain_audio",
+            ramp_ms=ramp_ms,
+            regions=clamped,
+        )
 
 
 def resample_audio(audio, target_sample_rate, sample_rate=None):
@@ -597,6 +731,9 @@ def loop_audio(
     fps=None,
     crossfade_ms=250,
     sample_rate=None,
+    rms_dbfs=None,
+    length_of=None,
+    length_of_name=None,
 ):
     """Task command: make a bed of a given length out of a short recording.
 
@@ -629,6 +766,17 @@ def loop_audio(
             the material available
         sample_rate: Sample rate of a waveform passed directly; given for a
             file or a video it overrides the rate they carry
+        rms_dbfs: The level to bring the bed to, in dBFS RMS over 50 ms bins
+            (find_loop_bed's reading, so -60 is its target). The looped bed
+            is measured once and gained by the difference, with the
+            peak held at -1 dBFS ('bed_level_capped'); a silent source is
+            returned unchanged ('bed_silent'). Unset, the bed keeps the
+            source's own level
+        length_of: An audio or video reference whose audio length, at the
+            bed's rate, is the bed's. Exactly one of 'duration_seconds',
+            'target_frames' or 'length_of' is given
+        length_of_name: Supplied by the dispatch, not the workflow: how the
+            log names 'length_of' - the reference as the step wrote it
 
     Returns:
         An AudioTrack holding the bed and the rate it is at
@@ -638,24 +786,23 @@ def loop_audio(
     target_frames = whole_number(target_frames, "target_frames", command)
     fps = real_number(fps, "fps", command, exact=True)
     crossfade_ms = real_number(crossfade_ms, "crossfade_ms", command)
+    rms_dbfs = real_number(rms_dbfs, "rms_dbfs", command)
+    check_arguments(command, rms_dbfs=rms_dbfs)
 
     waveform, sample_rate = waveform_and_rate(audio, sample_rate, "loop_audio")
     if waveform.size == 0:
         raise ValueError("loop_audio needs a source with samples in it")
 
-    if duration_seconds is not None:
-        length = int(round(duration_seconds * sample_rate))
-    elif target_frames is not None:
-        if fps is None:
-            raise ValueError("loop_audio needs 'fps' to count a length in frames")
-        length = frames_to_samples(target_frames, fps, sample_rate)
-    else:
-        raise ValueError(
-            "loop_audio needs either 'duration_seconds' or 'target_frames'/'fps' "
-            "to know how long a bed to make"
-        )
-    if length <= 0:
-        raise ValueError(f"loop_audio needs a length above zero, got {length} samples")
+    length, length_from = bed_samples(
+        {
+            "duration_seconds": duration_seconds,
+            "target_frames": target_frames,
+            "fps": fps,
+            "length_of": length_of,
+        },
+        sample_rate,
+        lambda: measure_length_of(length_of, waveform_and_rate, length_of_name),
+    )
     if crossfade_ms < 0:
         raise ValueError("loop_audio 'crossfade_ms' cannot be negative")
 
@@ -671,13 +818,18 @@ def loop_audio(
         laps += 1
     emit_log(
         f"loop_audio: {waveform.shape[1]} samples at {sample_rate}Hz looped "
-        f"{laps}x to {length} samples ({length / sample_rate:.2f} s)",
+        f"{laps}x to {length} samples ({length / sample_rate:.2f} s), the "
+        f"length from {length_from}",
         command="loop_audio",
         laps=laps,
+        length_from=length_from,
         output_samples=length,
         output_seconds=round(length / sample_rate, 2),
     )
-    return as_track(bed[:, :length], sample_rate, "loop_audio")
+    bed = bed[:, :length]
+    if rms_dbfs is not None:
+        bed = level_bed(bed, sample_rate, float(rms_dbfs))
+    return as_track(bed, sample_rate, "loop_audio")
 
 
 def fade_audio(audio, fade_in_ms=0, fade_out_ms=0, sample_rate=None):

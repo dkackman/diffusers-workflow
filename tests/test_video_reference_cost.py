@@ -151,11 +151,15 @@ class TestVram:
             ) == [counted]
 
 
-def driven():
+def driven(per_step=False):
     """The template with its video reference a variable (null: no reference,
-    as the figure was measured), the way a catalog template offers one."""
+    as the figure was measured), the way a catalog template offers one.
+    Without its `per_step` (#1908) unless asked: these pin the whole-job
+    rule, which every other `video_reference_exponent` workflow is priced by."""
     definition = with_video("variable:clip")
     definition["variables"]["clip"] = None
+    if not per_step:
+        del definition["cost"][0]["per_step"]
     return definition
 
 
@@ -193,6 +197,32 @@ class TestCost:
         plain = quote(definition)["minutes"]
         whole = quote(definition, "clip124.mp4")["minutes"]
         assert whole == pytest.approx(2.0 + (plain - 2.0) * 4.0, rel=0.03)
+
+    def test_a_per_step_price_multiplies_its_passes_not_its_setup(self):
+        """#1908: the declared per-step price was fitted without a video
+        reference, so the clip's rule multiplies the passes, never setup_s.
+        The unmultiplied baseline is the same clip with no exponent: a video
+        reference is priced by the exponent alone, never as a counted
+        reference (#2000)."""
+        definition = driven(per_step=True)
+        setup = definition["cost"][0]["per_step"]["setup_s"] / 60.0
+        whole = quote(definition, "clip124.mp4")
+        del definition["cost"][0]["video_reference_exponent"]
+        plain = quote(definition, "clip124.mp4")
+        assert plain["basis"] == whole["basis"] == "derived"
+        assert whole["minutes"] - setup == pytest.approx(
+            (plain["minutes"] - setup) * 4.0, rel=0.03
+        )
+        assert "video reference 124 of 124 frames" in whole["scaled"]
+
+    def test_dropping_the_default_clip_labels_the_factor_applied(self):
+        """#1958: x0.25 printed as x0.2, after a double space."""
+        definition = driven()
+        definition["variables"]["clip"] = "clip124.mp4"
+        plain = quote(definition, "clip124.mp4")["minutes"]
+        price = quote(definition, None)
+        assert price["minutes"] / plain == pytest.approx(0.25, abs=0.01)
+        assert "min: no video reference of known length (x0.25, " in price["scaled"]
 
     def test_without_a_declared_exponent_a_video_reference_is_not_priced(self):
         definition = driven()
@@ -359,3 +389,21 @@ class TestComposableReferencesVram:
         (warning,) = warnings("clip124.mp4")
         assert "video reference 124 frames" in warning
         assert not warnings("clip22.mp4")
+
+
+class TestPricedReferences:
+    def test_a_set_video_reference_is_not_a_counted_reference(self):
+        """#2000: one image plus one video, both with a source, count 1."""
+        from dw.plan_pricing import _priced_references
+
+        entries = [
+            {"reference_type": IMAGE, "from_file": "a.png"},
+            {"reference_type": VIDEO, "from_file": "clip124.mp4"},
+        ]
+        assert _priced_references(entries, {}) == 1
+
+    def test_an_unresolved_type_still_counts(self):
+        from dw.plan_pricing import _priced_references
+
+        entries = [{"reference_type": "no.such.Type", "from_file": "a.png"}]
+        assert _priced_references(entries, {}) == 1

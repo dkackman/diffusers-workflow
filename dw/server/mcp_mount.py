@@ -81,8 +81,11 @@ def build_mcp_app(*, host, port, token):
         # the SDK app routes at "/"; the parent routes /mcp here and
         # _SingleRouteApp rewrites the path to "/" on the way in
         streamable_http_path="/",
-        # one JSON reply per request, no sessions to strand on a restart
-        json_response=True,
+        # A POST answers as an SSE stream: a long wait_for_job's progress
+        # heartbeat rides it ahead of the result, which a single JSON reply
+        # cannot carry (dw_mcp/heartbeat.py). Stateless all the same: no
+        # sessions to strand on a restart
+        json_response=False,
         stateless_http=True,
         # dw.server.app's own Origin/Host middleware runs first and owns this
         transport_security=TransportSecuritySettings(

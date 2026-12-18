@@ -25,9 +25,23 @@ declaration, and the defaults its own `variables`.
 import json
 import math
 
-from . import references
 from .presets import effective_variables
 from .step_passes import STEP_LIST_KEY, step_list_passes
+from .cost_chain import (  # noqa: F401 - re-exported
+    CHAIN_LENGTH_DRIVERS,
+    _resolved,
+    _chain_blocks,
+    _chain_segments,
+    _chain_retries,
+    _chain_checks_audio,
+    _chain_checks_words,
+    _is_literal_text,
+    _chain_lined_segments,
+    _chain_kept,
+    STOP_AFTER_UNRESOLVED_NOTE,
+    _chain_stop_after,
+    matched_chain,
+)
 
 # The basis an estimate quotes its minutes on
 UNKNOWN = "unknown"
@@ -125,6 +139,19 @@ def _positive(value):
 
 def _shown(number):
     return f"{round(number, 1):g}"
+
+
+def _reference_label(found, factor, exponent):
+    """A video reference's reason: the factor at two places, so it agrees with
+    the minutes beside it (#1958)."""
+    shown = " + ".join(f"{frames} of {own} frames" for frames, own in found)
+    named = (
+        f"video reference {shown}" if found else "no video reference of known length"
+    )
+    return (
+        f"{named} (x{round(factor, 2):g}, "
+        f"(1 + reference frames / frames) ^ {round(exponent, 2):g})"
+    )
 
 
 def scale_curated(minutes, defaults, effective):
@@ -258,145 +285,6 @@ def _list_frames_scaling(
     return factor, f"{label} {_shown(now)} vs {_shown(was)}{per} over {name}"
 
 
-# The declared drivers that set how many segments a chain runs; the count
-# itself is the chain's own to tell (`chain_segment_count`), so a figure
-# measured per segment scales by it
-CHAIN_LENGTH_DRIVERS = ("segments", "duration_seconds")
-
-
-def _resolved(value, variables):
-    """`value` with a `variable:` reference read from `variables`."""
-    name = references.ref_name(references.VARIABLE, value)
-    return variables.get(name) if name is not None else value
-
-
-def _chain_blocks(node):
-    """Every (chain block, arguments) pair under `node`: a dict holding a
-    `chain` beside its `arguments`."""
-    if isinstance(node, dict):
-        if isinstance(node.get("chain"), dict):
-            yield node["chain"], node.get("arguments") or {}
-        for value in node.values():
-            yield from _chain_blocks(value)
-    elif isinstance(node, list):
-        for value in node:
-            yield from _chain_blocks(value)
-
-
-def _chain_segments(definition, variables):
-    """The segments the workflow's chain runs at `variables`, or None when
-    there is no single chain or its count cannot be told."""
-    from .pipeline_processors.chain_config import chain_segment_count
-
-    blocks = list(_chain_blocks(definition.get("steps")))
-    if len(blocks) != 1:
-        return None
-    chain, arguments = blocks[0]
-    chain = {key: _resolved(value, variables) for key, value in chain.items()}
-    arguments = {key: _resolved(value, variables) for key, value in arguments.items()}
-    return chain_segment_count(chain, arguments)
-
-
-def _chain_retries(definition, variables):
-    """The re-rolls a checked segment of the workflow's one chain may take
-    at `variables`: its `retries` with `check` on, else 0."""
-    blocks = list(_chain_blocks(definition.get("steps")))
-    if len(blocks) != 1:
-        return 0
-    chain = blocks[0][0]
-    check = _resolved(chain.get("check"), variables)
-    retries = _resolved(chain.get("retries", 0), variables)
-    if not (check is True or isinstance(check, dict)):
-        return 0
-    if isinstance(retries, bool) or not isinstance(retries, int):
-        return 0
-    return max(0, retries)
-
-
-def _chain_checks_audio(definition, variables):
-    """Whether the workflow's one checked chain measures its generated audio
-    from segment 1 on (#1221): the floor is on (`check` true, or an object
-    whose `audio_dbfs_min` is not null) and the audio is not held - no
-    `match_audio`, no step `hold_audio` (a guide carrying its audio holds
-    only its head trim, so it is measured).
-    The estimate cannot see whether the pipeline makes audio at all, so it
-    assumes one that can does, as the worst case. The rule is the run's own,
-    `chain_config.chain_checks_segment_1`, asked at `variables`."""
-    from .pipeline_processors.chain_config import chain_checks_segment_1
-
-    blocks = list(_chain_blocks(definition.get("steps")))
-    if len(blocks) != 1:
-        return False
-    chain, arguments = blocks[0]
-    chain = {key: _resolved(value, variables) for key, value in chain.items()}
-    if isinstance(chain.get("check"), dict):
-        chain["check"] = {
-            key: _resolved(value, variables) for key, value in chain["check"].items()
-        }
-    arguments = {key: _resolved(value, variables) for key, value in arguments.items()}
-    return chain_checks_segment_1(chain, arguments)
-
-
-def _chain_checks_words(definition, variables):
-    """Whether the workflow's one checked chain runs the words measure
-    (#1262): `check` an object whose `words_similarity_min` is not null, the
-    audio not held. The rule is the run's own,
-    `chain_config.chain_checks_words`, asked at `variables`."""
-    from .pipeline_processors.chain_config import chain_checks_words
-
-    blocks = list(_chain_blocks(definition.get("steps")))
-    if len(blocks) != 1:
-        return False
-    chain, arguments = blocks[0]
-    chain = {key: _resolved(value, variables) for key, value in chain.items()}
-    if isinstance(chain.get("check"), dict):
-        chain["check"] = {
-            key: _resolved(value, variables) for key, value in chain["check"].items()
-        }
-    arguments = {key: _resolved(value, variables) for key, value in arguments.items()}
-    return chain_checks_words(chain, arguments)
-
-
-def _is_literal_text(value):
-    """Whether `value` is text the estimate can read a `<d>` from as it
-    stands: a string that is no reference and holds no `{...}` substitution."""
-    return (
-        isinstance(value, str)
-        and not references.is_ref(references.DEFERRED, value)
-        and "{" not in value
-    )
-
-
-def _chain_lined_segments(definition, variables, kept, segments):
-    """How many of segments kept..segments-1 the words measure checks: those
-    with a line, as the run's `chain_config.segment_line` reads it. A segment
-    whose line source the estimate cannot read as it stands (a reference, a
-    substitution) is counted as having one - the worst case."""
-    from .pipeline_processors.chain_config import segment_line
-
-    chain, arguments = list(_chain_blocks(definition.get("steps")))[0]
-    lines = _resolved(chain.get("lines"), variables)
-    prompts = _resolved(chain.get("prompts"), variables)
-    prompt = _resolved(arguments.get("prompt"), variables)
-    if isinstance(lines, list) and lines:
-        if not all(isinstance(line, str) for line in lines):
-            return segments - kept
-    elif prompts is not None:
-        if not (
-            isinstance(prompts, list)
-            and prompts
-            and all(_is_literal_text(p) for p in prompts)
-        ):
-            return segments - kept
-    elif not _is_literal_text(prompt):
-        return segments - kept
-    return sum(
-        1
-        for index in range(kept, segments)
-        if segment_line(lines, prompts, prompt, index) is not None
-    )
-
-
 # One Whisper pass on CPU per checked attempt, at the first pass's 3.0 s on
 # lem (bench/records/words.md): the warm passes are 1.3 s, so this is the
 # worst case, as the re-roll count is
@@ -479,61 +367,6 @@ def _worst_case_retries(definition, variables):
         ],
         [],
     )
-
-
-def _chain_kept(definition, variables):
-    """(kept, unscaled) for the workflow's one chain at `variables`: the
-    segments its `resume_from` keeps (`chain_resume.kept_count`), and the
-    plan note when it names a file that does not resolve yet, so the figure
-    is priced for every segment."""
-    blocks = list(_chain_blocks(definition.get("steps")))
-    if len(blocks) != 1:
-        return 0, []
-    value = _resolved(blocks[0][0].get("resume_from"), variables)
-    if value is None:
-        return 0, []
-    from .pipeline_processors.chain_resume import (
-        FANOUT_NOTE,
-        UNRESOLVED_NOTE,
-        kept_count,
-    )
-
-    kept = kept_count({"resume_from": value})
-    if not kept:
-        return kept, [UNRESOLVED_NOTE]
-    fans_out = any(
-        True
-        for _ in references.iter_previous_result_references(
-            blocks[0][1], descend_into_from=False
-        )
-    )
-    return kept, [FANOUT_NOTE] if fans_out else []
-
-
-# The estimate's note when a chain's stop_after does not resolve at validate
-STOP_AFTER_UNRESOLVED_NOTE = (
-    "priced for the whole take; stop_after is not resolvable at validate"
-)
-
-
-def _chain_stop_after(definition, variables):
-    """(k, unscaled) for the workflow's one chain at `variables`: its
-    `stop_after` as a whole number (a digit string read as one, as the run
-    reads it - `chain_rules.stop_after_value`), None when absent, null or
-    not resolvable, with the plan note for the last, so the take is priced
-    whole."""
-    from .pipeline_processors.chain_rules import stop_after_value
-
-    blocks = list(_chain_blocks(definition.get("steps")))
-    if len(blocks) != 1:
-        return None, []
-    value = _resolved(blocks[0][0].get("stop_after"), variables)
-    if value is None:
-        return None, []
-    stop = stop_after_value(value)
-    if isinstance(stop, bool) or not isinstance(stop, int) or stop < 1:
-        return None, [STOP_AFTER_UNRESOLVED_NOTE]
-    return stop, []
 
 
 def _probe_scaling(definition, variables, stop, kept, segments):
@@ -630,18 +463,6 @@ def _chain_render_scaling(definition, variables):
             )
         ],
         unscaled,
-    )
-
-
-def matched_chain(definition, variables):
-    """Whether the workflow's one chain takes its length from its
-    `match_audio` track at `variables`, so its segment count is the run's to
-    find and unknown at validate."""
-    blocks = list(_chain_blocks(definition.get("steps")))
-    return (
-        len(blocks) == 1
-        and bool(_resolved(blocks[0][0].get("match_audio"), variables))
-        and not _chain_segments(definition, variables)
     )
 
 
@@ -906,11 +727,22 @@ def reference_scaling(
     )
     if math.isclose(now, was):
         return 1.0, None
-    shown = " + ".join(f"{frames} of {own} frames" for frames, own in found)
-    return now / was, (
-        f"video reference {shown} (x{_shown(round(now / was, 2))}, "
-        f"(1 + reference frames / frames) ^ {_shown(exponent)})"
-    )
+    return now / was, _reference_label(found, now / was, exponent)
+
+
+def reference_multiplier(definition, arguments, base_dir=None):
+    """(multiplier, reason) for a run's video references against the same
+    run without one, by the rule `reference_scaling` applies: for a price
+    fitted on runs with no video reference, a declared `per_step` (#1908).
+    (1.0, None) when nothing declares an exponent or no clip's length is
+    known."""
+    exponent = declared_reference_exponent(definition)
+    if exponent is None:
+        return 1.0, None
+    now, found = _reference_multipliers(definition, arguments, exponent, base_dir)
+    if math.isclose(now, 1.0):
+        return 1.0, None
+    return now, _reference_label(found, now, exponent)
 
 
 def _conditioning_scaling(definition, defaults, effective, base_dir):
@@ -1052,6 +884,139 @@ def fixed_share(definition, device):
     if isinstance(total, bool) or not isinstance(total, (int, float)) or total <= 0:
         return 0.0
     return min(1.0, fixed / total)
+
+
+# A `cost` entry's declared per-step price (`per_step`, #1908): one step's
+# seconds are `seconds_at + per_frame_s x frames + per_reference_s x refs`,
+# times the canvas over `measured_at`, floored at MIN_STEP_S because
+# `seconds_at` is a fit's intercept and may be negative. A call that counts no
+# image reference whose fitted step is zero or less is outside the fit and is
+# priced at one reference instead (`step_outside_fit`, #2004). `frames` is
+# `frames_field`'s value, `refs` the entries in `references_field`'s list:
+# nothing here knows a model. `dw/plan_pricing.py` `per_step_price` prices a
+# run from it; `dw/plan.py` skips the whole-job observed paths for it.
+MIN_STEP_S = 1.0
+PER_STEP_COEFFICIENTS = ("setup_s", "per_frame_s", "per_reference_s")
+PER_STEP_FIELDS = ("frames_field", "references_field")
+# Every key a block may carry: a typo ("per_refrence_s") would otherwise be
+# dropped and price the run low with no word said
+PER_STEP_KEYS = (
+    PER_STEP_COEFFICIENTS
+    + PER_STEP_FIELDS
+    + (
+        "seconds_at",
+        "measured_at",
+        "fit",
+    )
+)
+
+
+def per_step(entry):
+    """`entry`'s `per_step` block when it is a dict, else None."""
+    block = entry.get("per_step") if isinstance(entry, dict) else None
+    return block if isinstance(block, dict) else None
+
+
+def declares_per_step(definition, device):
+    """Whether the cost entry a run on `device` is quoted from declares
+    `per_step`."""
+    return per_step(_choose_entry(definition.get("cost"), device)[0]) is not None
+
+
+def is_number(value):
+    """A finite int or float, not a bool."""
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
+
+
+def per_step_block_errors(block, path):
+    """One `per_step` block's problems, as {path, message}."""
+    errors = []
+
+    def refuse(key, message):
+        errors.append({"path": f"{path}.{key}", "message": f"per_step.{key} {message}"})
+
+    for key in sorted(set(block) - set(PER_STEP_KEYS)):
+        refuse(key, f"is not a per_step key (one of {', '.join(PER_STEP_KEYS)})")
+    for key in PER_STEP_COEFFICIENTS:
+        value = block.get(key, 0)
+        if not is_number(value) or value < 0:
+            refuse(key, f"must be a non-negative number of seconds, got {value!r}")
+    if not is_number(block.get("seconds_at")):
+        refuse(
+            "seconds_at",
+            f"must be a number of seconds, got {block.get('seconds_at')!r}",
+        )
+    measured_at = block.get("measured_at")
+    if not isinstance(measured_at, dict):
+        refuse(
+            "measured_at",
+            "must be {width, height}, the canvas the coefficients were fitted at",
+        )
+    else:
+        for key in ("width", "height"):
+            value = measured_at.get(key)
+            if not is_number(value) or value <= 0:
+                refuse(
+                    f"measured_at.{key}", f"must be a positive number, got {value!r}"
+                )
+    for key in PER_STEP_FIELDS:
+        value = block.get(key)
+        if value is not None and (not isinstance(value, str) or not value):
+            refuse(key, f"must name a variable or list-entry field, got {value!r}")
+    return errors
+
+
+def per_step_errors(definition):
+    """Every malformed `cost[].per_step`, as {path, message}: a coefficient
+    that is negative or not a number, a `measured_at` that is not a positive
+    canvas, a field that is not a name. `seconds_at` may be negative (a
+    fit's intercept), never non-numeric."""
+    cost = definition.get("cost") if isinstance(definition, dict) else None
+    errors = []
+    for index, entry in enumerate(cost if isinstance(cost, list) else []):
+        if not isinstance(entry, dict) or "per_step" not in entry:
+            continue
+        path = f"cost[{index}].per_step"
+        if not isinstance(entry["per_step"], dict):
+            errors.append(
+                {"path": path, "message": "per_step must be an object of coefficients"}
+            )
+            continue
+        errors.extend(per_step_block_errors(entry["per_step"], path))
+    return errors
+
+
+def _raw_step_seconds(block, frames, refs, canvas_ratio):
+    return (
+        float(block.get("seconds_at", 0))
+        + float(block.get("per_frame_s", 0)) * frames
+        + float(block.get("per_reference_s", 0)) * refs
+    ) * canvas_ratio
+
+
+def step_outside_fit(block, frames, refs, canvas_ratio):
+    """True when a call with no counted reference fits a step time of zero or
+    less: the fit's rows all had an image reference, so the line is
+    extrapolated past what it measured (#2004)."""
+    return (
+        refs < 1
+        and float(block.get("per_reference_s", 0)) > 0
+        and _raw_step_seconds(block, frames, refs, canvas_ratio) <= 0
+    )
+
+
+def step_seconds(block, frames, refs, canvas_ratio):
+    """One denoising step's seconds for a call rendering `frames` with
+    `refs` references, at `canvas_ratio` of the fitted canvas. A call outside
+    the fit (`step_outside_fit`) is priced at the one-reference step time
+    rather than a floor (#2004)."""
+    if step_outside_fit(block, frames, refs, canvas_ratio):
+        refs = 1
+    return max(MIN_STEP_S, _raw_step_seconds(block, frames, refs, canvas_ratio))
 
 
 def _scaled(price, scaling, fixed=0.0, repriced=None):

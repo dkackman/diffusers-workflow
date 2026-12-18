@@ -45,33 +45,35 @@ def get_request(client, request=None, workspace=None, headers=None):
 def set_request(
     client,
     request,
-    title,
-    goal,
-    items,
-    revision,
-    why,
+    title=None,
+    goal=None,
+    items=None,
+    revision=0,
+    why=None,
     prompt=None,
     state=None,
     workspace=None,
     purge=None,
     propose_close=...,
+    item=None,
 ):
-    """Write a request's whole plan, as the agent. The user's notes are
-    never sent: the server keeps what is there. `propose_close` left as
-    `...` sends nothing (the stored proposal is kept); `{state, reason}`
-    proposes a close, None withdraws a pending one."""
-    payload = {
-        "title": title,
-        "goal": goal,
-        "items": items,
-        "revision": revision,
-        "why": why,
-        "by": "agent",
-    }
-    if prompt is not None:
-        payload["prompt"] = prompt
-    if state is not None:
-        payload["state"] = state
+    """Write a request's whole plan (`items`, with `title` and `goal`), or
+    add one new item to it (`item`, every stored item kept), as the agent.
+    Only what is given is sent, so the server refuses a mix of the two. The
+    user's notes are never sent: the server keeps what is there.
+    `propose_close` left as `...` sends nothing (the stored proposal is
+    kept); `{state, reason}` proposes a close, None withdraws a pending one."""
+    payload = {"revision": revision, "why": why, "by": "agent"}
+    for field, value in (
+        ("title", title),
+        ("goal", goal),
+        ("items", items),
+        ("item", item),
+        ("prompt", prompt),
+        ("state", state),
+    ):
+        if value is not None:
+            payload[field] = value
     if purge:
         payload["purge"] = purge
     if propose_close is not ...:

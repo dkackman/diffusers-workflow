@@ -3,6 +3,7 @@ and their placement. The vendor values here are the ones the design states."""
 
 import json
 import os
+import re
 
 import pytest
 
@@ -214,6 +215,7 @@ KLEIN_DEFINITIONS = [
     "workflows/templates/flux3/multi-reference.json",
     "workflows/templates/flux3/layout-boxes.json",
     "workflows/templates/flux3/upsample-then-generate.json",
+    "workflows/templates/flux3/typography.json",
     "workflows/models/flux3-klein.json",
 ]
 
@@ -231,3 +233,30 @@ def test_every_klein_definition_removes_the_in_pipeline_upsampler(path):
     assert klein
     for configuration in klein:
         assert configuration["remove_blocks"] == ["prompt_upsampler"]
+
+
+def test_the_typography_suffix_is_the_one_the_lettering_a_b_measured():
+    """#1960: the suffix is the record's arm (b), verbatim; a reworded one is unmeasured"""
+    with open(os.path.join(ROOT, "bench", "records", "ideogram4.md")) as f:
+        record = f.read()
+    heading = record.index("### Prompts: Klein typography arm (b)")
+    measured = re.search(r"`([^`]+)`", record[heading:]).group(1)
+    definition = load(os.path.join(TEMPLATES, "typography.json"))
+    typeset, klein = definition["steps"]
+    assert typeset["task"]["command"] == "compose_text"
+    arguments = typeset["task"]["arguments"]
+    assert arguments["parts"] == ["variable:prompt", measured]
+    assert arguments["separator"] == " "
+    assert klein["pipeline"]["arguments"]["prompt"] == "previous_result:typeset"
+    # The 2048x2048 run fits a 24 GB card only with the tiled decode (#1960)
+    vae = klein["pipeline"]["configuration"]["components"]["vae"]
+    assert vae["enable_tiling"] is True
+
+
+@pytest.mark.parametrize("name", ["image-edit.json", "multi-reference.json"])
+def test_reference_edit_tiles_the_vae_encode(name):
+    # A 4.2 MP reference OOMs Klein's VAE encode on a 24 GB card untiled (#1996)
+    definition = load(os.path.join(TEMPLATES, name))
+    edit = definition["steps"][-1]
+    vae = edit["pipeline"]["configuration"]["components"]["vae"]
+    assert vae["enable_tiling"] is True

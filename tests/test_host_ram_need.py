@@ -11,9 +11,23 @@ import copy
 import json
 import os
 import sqlite3
+import struct
+from types import SimpleNamespace
 
 import pytest
+import torch
 from fastapi.testclient import TestClient
+
+from dw import quantized_cache
+from dw.arguments import realize_args
+from dw.component_load import names_to_load
+from dw.host_ram_declared import _quantized_loads
+from dw.pipeline_processors.config_objects import (
+    create_quantization_config,
+    get_load_components_arguments,
+)
+from dw.presets import effective_variables
+from dw.variables import replace_variables
 
 from dw.host_memory_projection import host_memory_warnings, projected_mb
 from dw.server.app import create_app
@@ -996,3 +1010,336 @@ def test_inherited_host_memory_names_its_example():
         "runs": 2,
         "inherited_from": "H3-template",
     }
+
+
+GB = 1024**3
+COMMIT = "a" * 40
+
+
+def cached_component(hub, repo, subfolder, gigabytes, dtype="BF16"):
+    """One component in a hub cache whose safetensors header declares
+    `gigabytes` of weights (the header is what gets sized, so no data)."""
+    root = hub / ("models--" + repo.replace("/", "--"))
+    (root / "refs").mkdir(parents=True, exist_ok=True)
+    (root / "refs" / "main").write_text(COMMIT)
+    folder = root / "snapshots" / COMMIT / subfolder
+    folder.mkdir(parents=True)
+    (folder / "config.json").write_text("{}")
+    header = json.dumps(
+        {"w": {"dtype": dtype, "shape": [1], "data_offsets": [0, gigabytes * GB]}}
+    ).encode()
+    (folder / "model.safetensors").write_bytes(struct.pack("<Q", len(header)) + header)
+
+
+def catalog(name):
+    with open(os.path.join("workflows", "templates", name)) as f:
+        return json.load(f)
+
+
+def sdnq():
+    return {
+        "configuration": {"config_type": "sdnq.SDNQConfig"},
+        "arguments": {"weights_dtype": "{int4}"},
+    }
+
+
+def modular(quantization, **load):
+    return {
+        "steps": [
+            {
+                "pipeline": {
+                    "configuration": {
+                        "load_components": {
+                            **load,
+                            "quantization_config": quantization,
+                        }
+                    },
+                    "from_pretrained_arguments": {"model_name": "org/base"},
+                }
+            }
+        ]
+    }
+
+
+def index(hub, repo, **components):
+    """The repo's `modular_model_index.json`, each component in the subfolder
+    of its own name."""
+    folder = hub / ("models--" + repo.replace("/", "--")) / "snapshots" / COMMIT
+    entries = {
+        name: [
+            "diffusers",
+            "Model",
+            {"pretrained_model_name_or_path": repo, "subfolder": name, **spec},
+        ]
+        for name, spec in components.items()
+    }
+    (folder / "modular_model_index.json").write_text(json.dumps(entries))
+
+
+def realized(values):
+    values = copy.deepcopy(values)
+    realize_args(values)
+    return values
+
+
+def cache_entry(candidate):
+    root = quantized_cache.cache_root()
+    key = quantized_cache.cache_key(candidate.inputs(COMMIT))
+    os.makedirs(quantized_cache.entry_path(root, key))
+
+
+def cache_what_the_load_keys(definition, arguments):
+    """Entries under the keys the loader itself computes for this run."""
+    variables = effective_variables(definition, arguments)
+    pipeline = definition["steps"][-1]["pipeline"]
+    load = replace_variables(
+        {"load": pipeline["configuration"]["load_components"]}, variables
+    )["load"]
+    load = get_load_components_arguments({"load_components": realized(load)})
+    repo = pipeline["from_pretrained_arguments"]["model_name"]
+    specs = {
+        name: SimpleNamespace(
+            pretrained_model_name_or_path=repo,
+            subfolder=name,
+            revision=None,
+            variant=None,
+            type_hint=object,
+            default_creation_method="from_pretrained",
+        )
+        for name in load["quantization_config"]
+    }
+    stub = SimpleNamespace(_component_specs=specs, **dict.fromkeys(specs))
+    for candidate in quantized_cache._candidates(stub, load):
+        cache_entry(candidate)
+
+
+@pytest.fixture
+def mps_hub(tmp_path, monkeypatch):
+    """An Apple silicon host with its own, empty hub and quantized caches."""
+    hub = tmp_path / "hub"
+    hub.mkdir()
+    monkeypatch.setattr("huggingface_hub.constants.HF_HUB_CACHE", str(hub))
+    monkeypatch.setattr("dw.host_ram_declared.get_device_type", lambda: "mps")
+    monkeypatch.delenv("DW_QUANTIZED_CACHE", raising=False)
+    monkeypatch.setenv("DW_QUANTIZED_CACHE_DIR", str(tmp_path / "quantized"))
+    return hub
+
+
+class TestColdQuantizeOnAppleSilicon:
+    """#1905: a tier within its declared host RAM still took a 64 GB Mac down
+    quantizing the full snapshot's text encoder as it loaded."""
+
+    RUN = {"tier": "standard", "shot": "dialogue_unanchored"}
+
+    def h3_snapshot(self, hub):
+        for name, size in (("text_encoder", 62), ("transformer", 62), ("vae", 10)):
+            cached_component(hub, "MiniMaxAI/MiniMax-H3", name, size)
+
+    def refusal(self, total_gb=64):
+        definition = catalog("minimax/narrated-take.json")
+        return host_too_small(definition, self.RUN, total_gb * 1024)
+
+    def test_an_h3_template_is_refused_on_a_64_gb_mac(self, mps_hub):
+        self.h3_snapshot(mps_hub)
+        message = self.refusal()
+        assert message is not None
+        assert "MiniMaxAI/MiniMax-H3" in message and "62 GB" in message
+        assert "int4" in message and "64 GB" in message
+
+    def test_a_template_that_declares_nothing_is_refused_too(self, mps_hub):
+        self.h3_snapshot(mps_hub)
+        definition = catalog("minimax/video-with-audio.json")
+        assert "host_ram_gb" not in definition
+        assert host_too_small(definition, {}, 64 * 1024) is not None
+
+    def test_a_larger_mac_and_a_cuda_host_are_admitted(self, mps_hub, monkeypatch):
+        self.h3_snapshot(mps_hub)
+        assert self.refusal(128) is None
+        monkeypatch.setattr("dw.host_ram_declared.get_device_type", lambda: "cuda")
+        assert self.refusal() is None
+
+    def test_weights_not_downloaded_refuse_nothing(self, mps_hub):
+        assert self.refusal() is None
+
+    def test_a_cached_quantization_is_admitted(self, mps_hub, monkeypatch):
+        self.h3_snapshot(mps_hub)
+        monkeypatch.setenv("DW_QUANTIZED_CACHE", "1")
+        definition = catalog("minimax/narrated-take.json")
+        assert self.refusal() is not None
+        cache_what_the_load_keys(definition, self.RUN)
+        assert self.refusal() is None
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            lambda load: load.update(dtype="torch.float16"),
+            lambda load: load["quantization_config"]["transformer"]["arguments"].update(
+                modules_to_not_convert=["proj_out"]
+            ),
+        ],
+        ids=["load-dtype", "quantizer-argument"],
+    )
+    def test_an_entry_the_load_would_miss_does_not_admit(
+        self, mps_hub, monkeypatch, change
+    ):
+        self.h3_snapshot(mps_hub)
+        monkeypatch.setenv("DW_QUANTIZED_CACHE", "1")
+        other = catalog("minimax/narrated-take.json")
+        change(other["steps"][-1]["pipeline"]["configuration"]["load_components"])
+        cache_what_the_load_keys(other, self.RUN)
+        message = self.refusal()
+        assert message is not None and "transformer" in message
+
+    def test_a_default_entry_quantizes_every_indexed_component(self, mps_hub):
+        cached_component(mps_hub, "org/base", "unet", 62)
+        index(mps_hub, "org/base", unet={})
+        definition = modular({"default": sdnq()})
+        message = host_too_small(definition, {}, 64 * 1024)
+        assert message is not None and "the unet of org/base" in message
+
+    def test_a_component_moved_to_another_repo_is_sized_there(self, mps_hub):
+        cached_component(mps_hub, "org/base", "unet", 1)
+        cached_component(mps_hub, "org/other", "heavy", 62)
+        index(mps_hub, "org/base", unet={})
+        definition = modular(
+            {"unet": sdnq()},
+            pretrained_model_name_or_path={"unet": "org/other"},
+            subfolder={"unet": "heavy"},
+        )
+        message = host_too_small(definition, {}, 64 * 1024)
+        assert message is not None and "the unet of org/other" in message
+
+    def test_a_per_component_dtype_sizes_the_load(self, mps_hub):
+        cached_component(mps_hub, "org/base", "unet", 96, dtype="F32")
+        definition = modular(
+            {"unet": sdnq()},
+            names=["unet"],
+            torch_dtype={"default": "torch.float32", "unet": "torch.bfloat16"},
+        )
+        assert host_too_small(definition, {}, 64 * 1024) is None
+        message = host_too_small(definition, {}, 48 * 1024)
+        assert message is not None and "48 GB" in message
+
+    def test_a_name_the_index_lacks_is_not_sized(self, mps_hub):
+        # load_components() drops a requested name the pipeline has no spec for
+        cached_component(mps_hub, "org/base", "unet", 1)
+        cached_component(mps_hub, "org/base", "heavy", 62)
+        index(mps_hub, "org/base", unet={})
+        assert (
+            host_too_small(modular({"default": sdnq()}, names=["heavy"]), {}, 64 * 1024)
+            is None
+        )
+        message = host_too_small(
+            modular({"default": sdnq()}, names=["unet", "heavy"]), {}, 1
+        )
+        assert message is not None and "the unet of org/base" in message
+
+    def test_an_index_entry_with_no_source_is_not_chosen(self, mps_hub):
+        cached_component(mps_hub, "org/base", "unet", 62)
+        index(mps_hub, "org/base", unet={"pretrained_model_name_or_path": None})
+        assert host_too_small(modular({"default": sdnq()}), {}, 64 * 1024) is None
+
+    def test_an_attached_component_is_chosen_only_when_named(self, mps_hub):
+        cached_component(mps_hub, "org/base", "unet", 62)
+        index(mps_hub, "org/base", unet={})
+        definition = modular({"default": sdnq()})
+        definition["steps"][0]["pipeline"]["reused_components"] = ["unet"]
+        assert host_too_small(definition, {}, 64 * 1024) is None
+        load = definition["steps"][0]["pipeline"]["configuration"]["load_components"]
+        load["names"] = ["unet"]
+        assert host_too_small(definition, {}, 64 * 1024) is not None
+
+    @pytest.mark.parametrize("names", [None, ["unet", "vae", "nope"], "vae"])
+    def test_the_gate_and_the_load_choose_the_same_components(self, mps_hub, names):
+        """The gate chooses through load_components()'s own rule
+        (`choose_names`): the live path over the same specs, with the reused
+        component attached, picks the same names."""
+        for name in ("unet", "vae", "text_encoder"):
+            cached_component(mps_hub, "org/base", name, 62)
+        index(mps_hub, "org/base", unet={}, vae={}, text_encoder={})
+        load = {} if names is None else {"names": names}
+        definition = modular({"default": sdnq()}, **load)
+        definition["steps"][0]["pipeline"]["reused_components"] = ["text_encoder"]
+        gated = [
+            candidate.name
+            for candidate, _, _ in _quantized_loads(
+                definition, effective_variables(definition, {})
+            )
+        ]
+        specs = {
+            name: SimpleNamespace(
+                pretrained_model_name_or_path="org/base",
+                default_creation_method="from_pretrained",
+            )
+            for name in ("unet", "vae", "text_encoder")
+        }
+        stub = SimpleNamespace(
+            _component_specs=specs, unet=None, vae=None, text_encoder=object()
+        )
+        assert gated == names_to_load(stub, load)
+        assert gated == (["vae"] if names == "vae" else ["unet", "vae"])
+
+    def test_a_component_block_is_refused_until_cached(self, mps_hub, monkeypatch):
+        cached_component(mps_hub, "org/base", "transformer", 62)
+        monkeypatch.setenv("DW_QUANTIZED_CACHE", "1")
+        block = {
+            "from_pretrained_arguments": {
+                "model_name": "org/base",
+                "subfolder": "transformer",
+                "torch_dtype": "torch.bfloat16",
+            },
+            "quantization_config": sdnq(),
+        }
+        definition = {"steps": [{"pipeline": {"transformer": block}}]}
+        assert host_too_small(definition, {}, 64 * 1024) is not None
+        arguments = {
+            "subfolder": "transformer",
+            "torch_dtype": torch.bfloat16,
+            "quantization_config": create_quantization_config(realized(sdnq())),
+        }
+        candidate, cacheable = quantized_cache.component_candidate(
+            "transformer", object, "org/base", arguments
+        )
+        assert cacheable
+        cache_entry(candidate)
+        assert host_too_small(definition, {}, 64 * 1024) is None
+
+    def test_pre_quantized_local_folders_are_admitted(self, mps_hub, tmp_path):
+        self.h3_snapshot(mps_hub)
+        definition = catalog("minimax/video-with-audio.json")
+        source = definition["steps"][-1]["pipeline"]["from_pretrained_arguments"]
+        source["model_name"] = str(tmp_path)
+        assert host_too_small(definition, {}, 64 * 1024) is None
+
+    def test_a_component_is_sized_at_the_dtype_it_loads_as(self, mps_hub):
+        # LTX-2.5 quantizes per component: 96 GB of fp32 on disk is 48 as bf16
+        definition = catalog("ltx2/text-to-video.json")
+        repo = "Lightricks/LTX-2.5-Diffusers"
+        cached_component(mps_hub, repo, "transformer", 96, dtype="F32")
+        assert host_too_small(definition, {}, 64 * 1024) is None
+        message = host_too_small(definition, {}, 48 * 1024)
+        assert message is not None and "48 GB" in message
+
+    def test_validate_refuses_it(self, server, monkeypatch, mps_hub):
+        self.h3_snapshot(mps_hub)
+        monkeypatch.setattr(
+            "dw.server.admission.host_memory_stats",
+            lambda: {"total_mb": 64 * 1024},
+        )
+        _, client = server
+        with client:
+            response = client.post(
+                "/api/validate",
+                json={
+                    "workflow": catalog("minimax/video-with-audio.json"),
+                    "arguments": {
+                        "width": 640,
+                        "height": 384,
+                        "num_frames": 124,
+                        "prompt": "a fox",
+                    },
+                },
+            )
+            body = response.json()
+            assert body["valid"] is False, body
+            assert any(e["path"] == "host_ram_gb" for e in body["errors"]), body

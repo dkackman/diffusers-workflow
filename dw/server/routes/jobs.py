@@ -46,6 +46,7 @@ from ..admission import (
     AcknowledgedCost,
     JobRequest,
     ValidatorFailure,
+    acknowledged_record,
     acknowledgement_form,
     admitted_note,
     admit_for,
@@ -63,7 +64,7 @@ from ..deps import (
     workspace_for,
 )
 from ..exports import export_job
-from ..host_ram_need import host_memory_block
+from ..host_ram_need import concurrent_runs, concurrent_warning, host_memory_block
 from ..http_security import query_token_ok
 from ..job_record import (
     ACK_BOOLEAN,
@@ -217,7 +218,9 @@ def submit_job(
             catalog_name=catalog_name_for(resolved, source),
             acknowledged=form,
             acknowledged_cost=(
-                request.acknowledged_cost.model_dump() if form == ACK_BOUND else None
+                acknowledged_record(request.acknowledged_cost, admission.plan)
+                if form == ACK_BOUND
+                else None
             ),
             # The job carries every warning validate would have answered
             warnings=admission.warnings,
@@ -551,7 +554,9 @@ def rerun_job(request: Request, job_id: str, body: RerunRequest = RerunRequest()
             job_id,
             acknowledged=form,
             acknowledged_cost=(
-                body.acknowledged_cost.model_dump() if form == ACK_BOUND else None
+                acknowledged_record(body.acknowledged_cost, admission.plan)
+                if form == ACK_BOUND
+                else None
             ),
             warnings=admission.warnings,
             # The arguments admitted - the fresh seed already drawn
@@ -947,6 +952,7 @@ def _annotate_plan(state, answer, admission, workspace, source, catalog_name):
     host_memory = host_memory_block(admission.host_ram_need)
     if host_memory:
         answer["plan"]["host_memory"] = host_memory
+        answer["warnings"] += _concurrency(state, host_memory)
     # cached_steps is 0 both when nothing hit and when the probe ran
     # against the wrong workspace's output root (#184) - echoing
     # what it was actually probed against turns the second case
@@ -974,6 +980,22 @@ def _annotate_plan(state, answer, admission, workspace, source, catalog_name):
             answer["plan"]["list_entries"],
             workspace=workspace.name if source.writable else None,
         )
+
+
+def _concurrency(state, host_memory):
+    """Set `host_memory.concurrent` on a multi-card host (#1909) and answer
+    its warning, if any - best effort: a missing reading leaves it out."""
+    from ...host_memory import host_memory_stats
+
+    manager = getattr(state, "job_manager", None)
+    cards = len(getattr(manager, "slots", None) or [])
+    total_mb = host_memory_stats().get("total_mb")
+    concurrent = concurrent_runs(host_memory, total_mb, cards)
+    if concurrent is None:
+        return []
+    host_memory["concurrent"] = concurrent
+    warning = concurrent_warning(host_memory, total_mb, cards)
+    return [warning] if warning else []
 
 
 def _inherited_cost_warnings(estimate):

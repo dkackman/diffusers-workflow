@@ -24,6 +24,7 @@ The record behind each row stays in the dw repo, in
 | A whisper or a tempo written in the caption is delivered |  | `SKILL.md` § Prompts | untested |
 | Colorize colours a clip when the prompt names its colours; a low-rate or portrait source may stay grey | `templates/ltx2/restore-colorize` | `references/repair.md` § One defect each | confirmed |
 | Deblur and decompression each invert one defect and no other | `templates/ltx2/restore-deblur` | `references/repair.md` § One defect each | untested |
+| Upscale the user's clip 2x and keep its faces and content: the faithful upscale, not the LTX re-render, which ages and redraws a face | `templates/kandinsky6/upscale-clip` | `references/repair.md` § Upscale or sharpen | confirmed |
 | Upscale or refine the user's clip to exactly twice its size, soundtrack kept | `templates/ltx2/upscale-clip` | `references/repair.md` § Upscale or sharpen | confirmed |
 | Refine-in-place's strength runs from preserving the source to reinterpreting it | `templates/ltx2/refine-in-place` | `references/repair.md` § Upscale or sharpen | confirmed |
 | Face repair sharpens a small far face and leaves a near face untouched | `templates/ltx2/face-repair` | `references/repair.md` § A small face | confirmed |

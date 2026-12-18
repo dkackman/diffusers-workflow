@@ -11,7 +11,7 @@ schedule that is not a knob (except refine-in-place's `strength`, 0 preserve
 
 ## Before anything
 
-This skill is written for dw `0.24.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.25.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device and workspace. On `mps` they run
    slower than CUDA `cost` says (only text-to-video has run
@@ -42,7 +42,8 @@ This skill is written for dw `0.24.0`; `get_server_info`'s `plugin` says whether
 - **A generative 2x render**: `templates/ltx2/generative-upscale` draws its own
   low-res pass, then an IC-LoRA re-renders it twice the size,
   inventing detail. `base_width`/`base_height` are the first render's size,
-  `width`/`height` the doubled target (multiples of 64). The user's clip: `templates/ltx2/upscale-clip`.
+  `width`/`height` the doubled target (multiples of 64). The user's clip 2x: `templates/kandinsky6/upscale-clip`,
+  faithful; `templates/ltx2/upscale-clip` re-renders it and may redraw a face (`references/repair.md`).
 - **Keeping a subject across a clip**: `templates/ltx2/reference-sheet`. The
   family's only identity route; the user must author the reference sheet
   - one composite image, a clean panel per character, prop and location, no
@@ -150,7 +151,7 @@ caption spec, verbatim from the pipeline, which the caption must follow.
    plan's `{fingerprint, minutes, downloads}`.
 3. `wait_for_job`, `timeout_seconds` = estimate plus margin;
    `timeout_applied_seconds` is what you got (`timeout_capped`: the cap cut
-   it). Call again while `still_running`. If the call dies client-side ("timed out") first, call again with `timeout_seconds` 60 and loop; a running job lists `finished_steps`.
+   it). Call again while `still_running`. If the call dies client-side ("timed out") first, call again: the client's limit is under the cap (`get_guide("mcp", section="Client time limits")`); a running job lists `finished_steps`.
 4. Writing costs on a long chain: `"result": {"save": false}` on every step
    not worth keeping, as `two-stage` does for `base` and `upscale`; a miss
    is silent. A saving step carries a `subfolder` - the one shown to the user

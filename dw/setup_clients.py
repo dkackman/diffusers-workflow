@@ -1,30 +1,43 @@
-"""Registering dw with Claude Desktop and Claude Code, and undoing exactly that.
+"""Registering dw with MCP clients (Claude Desktop, Claude Code, Codex CLI, Cursor, Gemini CLI), and undoing exactly that.
 
-Claude Desktop is registered by merging `mcpServers.dw` into its
-`claude_desktop_config.json` (backed up first, other servers untouched). Claude Code
+Claude Desktop, Cursor and Gemini CLI are rows of one table (`JsonClient`): each is
+registered by merging `mcpServers.dw` into its JSON config (backed up first, other
+servers untouched; a file that does not parse, JSONC with comments say, is refused
+with the entry to paste by hand). Cursor and Gemini CLI are registered on macOS and
+Linux only, since their docs give no Windows path. Codex CLI is the TOML row
+of `CLIENTS` (`setup_codex.CodexClient`): one block appended, never a
+rewrite. Each row answers `present`, `register`, `unregister` and `state`,
+which is all `setup_cli` calls. Claude Code
 is registered through the `claude` CLI: the dw marketplace, the `dw` plugin and the
 `dw-notes` channel server. Setup records what it added in the manifest and removes only
-that; an entry the person made themselves is reported and left alone. Output of
+that; an entry the person made themselves, or edited in any field since setup wrote
+it (the manifest keeps the whole entry), is reported and left alone. Output of
 `claude ... list` is parsed defensively - anything unrecognised means "unknown", which
 never removes anything and never reports a duplicate.
 """
 
 import glob
+import json
 import os
 import re
 import shutil
 import sys
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from packaging.version import InvalidVersion, Version
 
+from dw.setup_codex import CodexClient
 from dw.setup_service import Runner
 from dw.setup_state import (
     Manifest,
     SetupError,
+    UnparseableConfig,
     beside_python,
     claude_executable,
     merge_json_file,
+    read_json_object,
     shim_dir,
 )
 
@@ -77,15 +90,164 @@ def _dw_mcp() -> str:
     return str(beside_python("dw-mcp"))
 
 
-def register_desktop(manifest: Manifest, platform: str = sys.platform) -> str:
-    path = desktop_config_path(platform)
+@dataclass(frozen=True)
+class JsonClient:
+    """A client dw is registered with by merging `mcpServers.dw` into a JSON file.
+
+    `config_path(platform)` is the file (it may not exist yet), or None where the
+    client's docs name no path for that OS, and `unsupported` says why. The client
+    counts as installed when the file's directory exists. `extra` is what the entry
+    carries beside `command` and `args`. With `snippet`, a file that does not parse
+    (comments, say) is refused with the entry to paste by hand.
+    """
+
+    name: str
+    label: str
+    config_path: Callable[[str], Path | None]
+    unsupported: str
+    extra: tuple = ()
+    snippet: bool = True
+
+    def present(self, platform: str = sys.platform) -> bool:
+        return client_present(self, platform)
+
+    def register(self, manifest: Manifest, platform: str = sys.platform) -> str:
+        return register_json_client(self, manifest, platform)
+
+    def unregister(self, manifest: Manifest, platform: str = sys.platform) -> str:
+        return unregister_json_client(self, manifest, platform)
+
+    def state(self, manifest: Manifest, platform: str = sys.platform) -> str:
+        return client_state(self, manifest, platform)
+
+
+def _home_config(*parts: str) -> Callable[[str], Path | None]:
+    """A file under the home directory, on macOS and Linux. Windows is not
+    registered: neither Cursor's nor Gemini CLI's docs give a Windows path."""
+
+    def path(platform: str) -> Path | None:
+        return None if platform == "win32" else Path.home().joinpath(*parts)
+
+    return path
+
+
+DESKTOP = JsonClient(
+    "desktop",
+    "Claude Desktop",
+    lambda platform: desktop_config_path(platform),
+    "Claude Desktop has no Linux build; nothing to register",
+    snippet=False,
+)
+# Rows checked against each client's docs (#1985): Cursor's global
+# `~/.cursor/mcp.json` lists a stdio server with `type: "stdio"`; Gemini CLI's
+# user settings are `~/.gemini/settings.json`, servers under `mcpServers`.
+_NO_WINDOWS = "its docs give no Windows path; add the entry by hand (docs/MCP.md)"
+CLIENTS: dict[str, "JsonClient | CodexClient"] = {
+    "codex": CodexClient(),
+    "cursor": JsonClient(
+        "cursor",
+        "Cursor",
+        _home_config(".cursor", "mcp.json"),
+        f"Cursor on Windows: skipped, {_NO_WINDOWS}",
+        extra=(("type", "stdio"),),
+    ),
+    "gemini": JsonClient(
+        "gemini",
+        "Gemini CLI",
+        _home_config(".gemini", "settings.json"),
+        f"Gemini CLI on Windows: skipped, {_NO_WINDOWS}",
+    ),
+}
+CLIENT_WORDS = ("detected", "recorded", "none")
+AGENT_RULES_POINTER = (
+    "Codex/Cursor/Gemini have no dw plugin: ask the agent to read "
+    'get_guide("agent-rules") first (the server\'s instructions name it too).'
+)
+
+
+def parse_clients(value: str) -> str | tuple[str, ...]:
+    """`--clients`: one of CLIENT_WORDS, or a comma list of CLIENTS names."""
+    value = value.strip()
+    if value in CLIENT_WORDS:
+        return value
+    names = tuple(dict.fromkeys(n.strip() for n in value.split(",") if n.strip()))
+    unknown = [n for n in names if n not in CLIENTS]
+    if not names or unknown:
+        raise ValueError(
+            f"unknown client {', '.join(unknown) or value!r}; choose from "
+            f"{', '.join(CLIENTS)} or one of {', '.join(CLIENT_WORDS)}"
+        )
+    return names
+
+
+def chosen_clients(
+    choice: str | tuple[str, ...], manifest: Manifest, platform: str
+) -> list["JsonClient | CodexClient"]:
+    """The clients `--clients` names: `detected` is every installed one,
+    `recorded` every one setup has registered, a list exactly those."""
+    if choice == "none":
+        return []
+    if choice == "recorded":
+        return [c for c in CLIENTS.values() if manifest.entries(c.name)]
+    if choice == "detected":
+        return [c for c in CLIENTS.values() if c.present(platform)]
+    return [CLIENTS[name] for name in choice]
+
+
+def client_present(spec: JsonClient, platform: str = sys.platform) -> bool:
+    path = spec.config_path(platform)
+    return path is not None and path.parent.exists()
+
+
+def _entry(spec: JsonClient, command: str) -> dict:
+    return {**dict(spec.extra), "command": command, "args": []}
+
+
+def _wrote(existing, detail: dict) -> bool:
+    """Whether `existing` is the `dw` entry setup recorded: equal to the whole
+    entry it wrote, so an edit to any field (`args`, `env`, ...) makes it the
+    person's. A record from before the entry was kept has only its command."""
+    if not isinstance(existing, dict):
+        return False
+    if "entry" in detail:
+        return existing == detail["entry"]
+    return (
+        detail.get("command") is not None
+        and existing.get("command") == detail["command"]
+    )
+
+
+def _recorded_detail(spec: JsonClient, manifest: Manifest) -> dict:
+    recorded = next(iter(manifest.entries(spec.name)), None)
+    return (recorded or {}).get("detail") or {}
+
+
+def _refuse_unparseable(spec: JsonClient, path: Path, entry: dict) -> None:
+    """Refuse a file `read_json_object` cannot parse, printing the entry to paste."""
+    try:
+        read_json_object(path, "config file")
+    except UnparseableConfig as e:
+        snippet = json.dumps({"mcpServers": {_SERVER: entry}}, indent=2)
+        raise SetupError(
+            f"cannot parse {path} (comments?); add this entry by hand:\n{snippet}"
+        ) from e
+
+
+def register_json_client(
+    spec: JsonClient, manifest: Manifest, platform: str = sys.platform
+) -> str:
+    """Merge setup's `mcpServers.dw` into the client's config and record it. A
+    `dw` entry setup did not write is reported and left as it is."""
+    path = spec.config_path(platform)
     if path is None:
-        return "Claude Desktop has no Linux build; nothing to register"
+        return spec.unsupported
     if not path.parent.exists():
-        return "Claude Desktop is not installed; skipped"
+        return f"{spec.label} is not installed; skipped"
     command = _dw_mcp()
-    recorded = next(iter(manifest.entries("desktop")), None)
-    ours = ((recorded or {}).get("detail") or {}).get("command")
+    entry = _entry(spec, command)
+    if spec.snippet:
+        _refuse_unparseable(spec, path, entry)
+    ours = _recorded_detail(spec, manifest)
     outcome: dict = {}
 
     def update(data: dict) -> dict:
@@ -93,47 +255,41 @@ def register_desktop(manifest: Manifest, platform: str = sys.platform) -> str:
         if not isinstance(servers, dict):
             raise SetupError(f"{path} has an mcpServers value that is not an object")
         existing = servers.get(_SERVER)
-        if existing is not None and not (
-            ours is not None
-            and isinstance(existing, dict)
-            and existing.get("command") == ours
-        ):
+        if existing is not None and not _wrote(existing, ours):
             outcome["foreign"] = True
             return data
-        return {
-            **data,
-            "mcpServers": {**servers, _SERVER: {"command": command, "args": []}},
-        }
+        return {**data, "mcpServers": {**servers, _SERVER: entry}}
 
     changed = merge_json_file(path, update)
     if outcome.get("foreign"):
         return (
-            f"Claude Desktop already has a dw entry in {path} that setup did not "
+            f"{spec.label} already has a dw entry in {path} that setup did not "
             "write; left as it is"
         )
-    manifest.record("desktop", _SERVER, {"path": str(path), "command": command})
+    manifest.record(
+        spec.name, _SERVER, {"path": str(path), "command": command, "entry": entry}
+    )
     manifest.save()
     verb = "registered dw in" if changed else "dw is already registered in"
-    return f"{verb} Claude Desktop ({path})"
+    return f"{verb} {spec.label} ({path})"
 
 
-def unregister_desktop(manifest: Manifest, platform: str = sys.platform) -> str:
-    entry = next(iter(manifest.entries("desktop")), None)
+def unregister_json_client(
+    spec: JsonClient, manifest: Manifest, platform: str = sys.platform
+) -> str:
+    """Remove the `mcpServers.dw` setup recorded, if it is still exactly the
+    entry setup wrote; forget the record either way."""
+    entry = next(iter(manifest.entries(spec.name)), None)
     if entry is None:
-        return "nothing to remove: setup did not register Claude Desktop"
+        return f"nothing to remove: setup did not register {spec.label}"
     detail = entry.get("detail") or {}
-    path = Path(detail["path"]) if detail.get("path") else desktop_config_path(platform)
-    wrote = detail.get("command")
+    path = Path(detail["path"]) if detail.get("path") else spec.config_path(platform)
     removed: dict = {}
 
     def update(data: dict) -> dict:
         servers = data.get("mcpServers")
         existing = servers.get(_SERVER) if isinstance(servers, dict) else None
-        if (
-            wrote is not None
-            and isinstance(existing, dict)
-            and existing.get("command") == wrote
-        ):
+        if _wrote(existing, detail):
             removed["yes"] = True
             return {
                 **data,
@@ -143,11 +299,43 @@ def unregister_desktop(manifest: Manifest, platform: str = sys.platform) -> str:
 
     if path is not None and path.exists():
         merge_json_file(path, update)
-    manifest.forget("desktop", entry["key"])
+    manifest.forget(spec.name, entry["key"])
     manifest.save()
     if removed:
-        return f"removed dw from Claude Desktop ({path})"
-    return "the dw entry in Claude Desktop was changed since setup; left as it is"
+        return f"removed dw from {spec.label} ({path})"
+    return f"the dw entry in {spec.label} was changed since setup; left as it is"
+
+
+def client_state(spec: JsonClient, manifest: Manifest, platform: str) -> str:
+    """`--status`'s word for a client: registered (setup's entry is there),
+    not registered, foreign (a dw entry setup did not write), not installed,
+    unparseable, or unsupported (no path on this OS)."""
+    path = spec.config_path(platform)
+    if path is None:
+        return "unsupported"
+    if not path.parent.exists():
+        return "not installed"
+    try:
+        data = read_json_object(path, "config file")
+    except SetupError:
+        return "unparseable"
+    servers = data.get("mcpServers")
+    if not isinstance(servers, (dict, type(None))):
+        return "unparseable"
+    existing = (servers or {}).get(_SERVER)
+    if existing is None:
+        return "not registered"
+    if _wrote(existing, _recorded_detail(spec, manifest)):
+        return "registered"
+    return "foreign"
+
+
+def register_desktop(manifest: Manifest, platform: str = sys.platform) -> str:
+    return register_json_client(DESKTOP, manifest, platform)
+
+
+def unregister_desktop(manifest: Manifest, platform: str = sys.platform) -> str:
+    return unregister_json_client(DESKTOP, manifest, platform)
 
 
 def claude_cli() -> str | None:

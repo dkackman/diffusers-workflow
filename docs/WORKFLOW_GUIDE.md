@@ -592,6 +592,15 @@ over it. Validate and submit refuse a run whose declared need exceeds the
 host's total RAM, so the H3 `best` (int8) tier, which declares 69 GB, is
 refused on a 64 GB machine.
 
+On Apple silicon they also refuse a run that would quantize a component too
+large for the machine, whether or not it declares anything: a
+`quantization_config` on a downloaded Hub repo with no quantized-cache entry,
+whose weights (at the load `torch_dtype`, plus the margin) exceed total RAM.
+MiniMax H3's text encoder is about 62 GB unquantized, so the catalog H3
+templates are refused on a 64 GB Mac; load pre-quantized components from
+local folders there instead. A repo that isn't downloaded yet can't be sized
+and isn't refused, and passing this check doesn't promise the whole run fits.
+
 ### A workflow you wrote inherits the catalog's VRAM ceiling
 
 A template can declare a `vram_estimate`, and a workflow over it that
@@ -823,7 +832,11 @@ by the source, and `validate_workflow` names the entries to add or drop.
      (`scaled` names each axis; a `cost` entry's `fixed_minutes`, the share
      that does not scale, is held out): say it is an estimate. On any basis,
      `scaled` naming a "first pass at N shape(s)" means a one-time term
-     (`first_at_shape`) is in the minutes for shapes this card has not run.
+     (`first_at_shape`, which no catalog workflow declares now) is in the
+     minutes for shapes this card has not run. A workflow declaring
+     `cost[].per_step` is `derived` from that declared price over its steps,
+     frames, image references and canvas, never from observed history; a
+     voice reference is not counted (#1908, #1959).
    - `inherited` - an inline workflow priced from this box's runs of the
      catalog template with the same pipeline (`inherited_from`): say it is an
      approximation, and relay the warning if offload, quantization or frame
@@ -832,8 +845,10 @@ by the source, and `validate_workflow` names the entries to add or drop.
    - `unknown` - no figure. A workflow you wrote carries no `cost`, but
      `list_workflows(include_models=true)` finds the `models/` entry that loads
      the same checkpoint, and its per-image figure times the number of images
-     is the number to quote. Say "a few minutes" only when no entry with that
-     pipeline has been measured.
+     is the number to quote. A workflow with no pipeline (task steps only)
+     has no such entry: quote its `unpriced_reason` - which commands have no
+     declared rate - and say the run is unmeasured. Say "a few minutes" only
+     when no entry with that pipeline has been measured.
 
    `gb` on a `downloads_required` entry is null when the hub could not be
    asked, and `steps`/`list_entries` say how many members the list produced.
@@ -1231,7 +1246,9 @@ adds `minutes` once per distinct shape this card has not yet run the
 workflow at, where a shape is the effective values of `keys` (each a
 variable the workflow declares) plus each list-driver entry's `num_frames`.
 It is not part of `minutes` or `fixed_minutes` and is never scaled. Absent,
-no first pass is priced. Its `includes`
+no first pass is priced. No catalog workflow declares one now:
+`dialogue-short`'s 6 min was SDNQ's triton autotune, which #1910 pinned away
+(#1959). Its `includes`
 (`{"models/z-image": ["draw_character_a"]}`) names the composed steps whose
 time `minutes` already holds, keyed by the child that was measured: a named
 step resolving to that child adds nothing to the estimate, one resolving to
@@ -1239,6 +1256,45 @@ any other child (an override, another `preference:`) is priced on top and
 `scaled` says the quote comes out high by the covered share, and a step not
 named is added as any composed child is. Declare it when the row was measured
 as a whole run, composed steps and all.
+
+Its `per_step` (#1908) declares a price per denoising step for a workflow whose
+pass time moves with what each run feeds it, in place of one measured total:
+
+```json
+"per_step": {
+  "setup_s": 150, "seconds_at": -67.2, "per_frame_s": 0.42,
+  "per_reference_s": 40, "measured_at": {"width": 1344, "height": 768},
+  "frames_field": "num_frames", "references_field": "references",
+  "fit": "16 thirty-step finals, RTX 3090 int8 sparse"
+}
+```
+
+Each pipeline call is quoted `minutes = (setup_s + steps x step_s) / 60`, with
+`step_s = max(1 s, (seconds_at + per_frame_s x frames + per_reference_s x
+references) x canvas area / measured_at area)`. `setup_s` is the fixed seconds
+(encode, decode) a call pays whatever its steps; `seconds_at` the seconds per
+step before frames and references (a fit's intercept, so it may be negative;
+the others are non-negative numbers, `measured_at` positive); `frames_field` and
+`references_field` name the variable, or the list entry's field, holding the
+frame count and the references list. `references` is the number of image
+references in that list: an entry with neither `from_file` nor
+`from_previous_result` set is skipped, as is one whose `reference_type`
+(`variable:` resolved) is a class of kind `audio`, the kind read through
+`dw/reference_limits.py`; an entry whose type does not resolve still counts. A
+list
+driver (`shots`: a list of objects named in `cost_drivers` or iterated by a
+pipeline step's `for_each`) is priced entry by entry and summed, `setup_s`
+charged per entry, since each is its own pipeline call; an entry without the
+field takes the run's value. `fit` records the source of the
+coefficients. A workflow declaring `per_step` is never quoted from this box's
+observed history, and the basis is `derived`; a `first_at_shape` term is still
+added on top, and a composed child named in `includes` is priced on top of the
+per-step figure, which covers only the workflow's own passes. A video
+reference multiplies the passes, never `setup_s`, by the entry's
+`video_reference_exponent` rule (#1429). A malformed block,
+or one carrying a key not listed here, is refused by validation, naming the key. `dialogue-short` and
+`reference-to-video` declare it, fitted on image references; a voice reference
+costs about 4 s per step, so it is not counted (#1959).
 
 An entry carrying `cost` has been run to completion on the device it names; one
 without has only been authored, and its first run is the one that finds out
@@ -1305,7 +1361,7 @@ shift `jump_ratio` misses; no rule reads them (the tasks guide's
 | --- | --- |
 | `findings` | Every rule a measurement crossed, each `{rule, severity, at, value, threshold, says}`. `severity` is `warn` or `info`. `at` names the shot or seam. |
 | `rules_applied` | The rules that were checked, so an empty `findings` list says which checks came back clean. |
-| `rules_skipped` | `{probe, rule, reason}` for each rule that could not be measured on this file. |
+| `rules_skipped` | `{probe, rule, reason}` for each rule that could not be measured on this file, or was left out at some shots or seams (`shots` or `seams` names them). |
 | `not_applicable` | `{probe: why}` for each probe that does not apply to this file. A still has no shots, seams, soundtrack or held frames. A mute file has no levels. A file with no recorded shots has no seams. |
 | `shots_source` | Where the boundaries came from: `manifest` (the run's manifest, or an asset's sidecar), or `none`. |
 
@@ -1313,8 +1369,8 @@ The thresholds live in one table, `dw/assessment_rules.py`:
 
 | Rule | Probe | Fires when |
 | --- | --- | --- |
-| `shot_level_spread` | `analyze_shots` | the shots' RMS levels span 6 dB or more |
-| `seam_level_step` | `analyze_seams` | the shots either side of a seam differ by more than 3 dB |
+| `shot_level_spread` | `analyze_shots` | the shots' RMS levels span 6 dB or more (a shot marked `quiet_by_design: true` is left out of the loudest/quietest pick) |
+| `seam_level_step` | `analyze_seams` | the shots either side of a seam differ by more than 3 dB (skipped at every seam touching a shot marked `quiet_by_design: true`) |
 | `seam_click` | `analyze_seams` | the join peaks more than 12 dB above the audio either side |
 | `seam_hole` | `analyze_seams` | the join's floor drops below -50 dBFS while both sides are voiced (above -30 dBFS) |
 | `seam_frame_jump` | `analyze_seams` | the picture changes more than 25x as much across the seam as inside either shot (`info`, and skipped at a shot marked `hard_cut: true`) |
@@ -1323,6 +1379,18 @@ The thresholds live in one table, `dw/assessment_rules.py`:
 | `sync_drift` | `analyze_sync_drift` | by a shot's end, the audio sits more than 40 ms off the picture |
 | `sync_length` | `analyze_sync_drift` | the soundtrack and the picture differ in length by more than 40 ms |
 | `held_frames` | `analyze_held_frames` | the picture holds a repeated frame, 13 or more times in the file (a few are normal; a static shot holds none) |
+
+Two shot-record marks tell the probes a seam or a quiet is meant. `hard_cut: true`
+(set by `concat_videos` on each seam it cuts) keeps `seam_frame_jump` quiet there.
+`quiet_by_design: true` is one you write yourself, on a shot that is quiet on purpose -
+dead air held for effect, a hushed closing beat - in the `shots=` records you hand
+`analyze_shots` and `analyze_seams` (`get_gallery_metadata` gives the cut's records to
+copy). That shot is left out of `shot_level_spread` and every seam touching it skips
+`seam_level_step`; `rules_skipped` names them, `{rule, reason: "quiet_by_design",
+shots: [{index, name}]}` or `{..., seams: [n]}`, so the skipped check stays visible. With
+fewer than two unmarked shots left, `shot_level_spread` is skipped, not passed. It marks
+a whole shot: a wrong level on that shot's line is not checked against its neighbours.
+`concat_videos`' `inner_level_step` warning honours the same mark.
 
 A `shots` record whose `start_frame`/`num_frames` already reaches past the
 file's own length is not measured against a threshold - it is clipped to the
@@ -1399,12 +1467,12 @@ already made: each entry in `videos` is `output:` + the run's
 
 | Finding | Fix | Kind |
 | --- | --- | --- |
-| `shot_level_spread`, `seam_level_step` | `match_levels: "rms"` (with `match_levels_dbfs` for the target) on the `concat_videos` / `dissolve_videos` step | recut |
+| `shot_level_spread`, `seam_level_step` | `match_levels: "rms"` (with `match_levels_dbfs` for the target) on the `concat_videos` / `dissolve_videos` step. If a shot is quiet on purpose, mark it `quiet_by_design: true` in the `shots=` records instead | recut |
 | `seam_click` | a longer `crossfade_ms` on the join | recut |
 | `seam_hole` | `audio_bleed_ms` on the join, so the outgoing tail rings on across the seam | recut |
 | `seam_frame_jump` | a `dissolve_videos` join, or regenerate the incoming shot from the outgoing shot's last frame. If the cut was meant, leave it alone | recut, or regenerate |
-| `shot_dead_air` | `find_loop_bed` on the cut names a quiet stretch inside one shot and its gain; cut that bed with `slice_audio`, `loop_audio` it to the gap's length, and `mix_audio` it under the line rather than leaving the drop silent | recut |
-| `shot_bed_drop` | `find_loop_bed` on the cut with `max_bin_dbfs`, `max_mean_dbfs` and `target_bed_dbfs` raised to find the loud bed; rerun `assemble-and-score` with its pick as `bed_start_seconds`, `bed_seconds` and `bed_gain`, which cuts it with `slice_audio`, `loop_audio`s it under the cut and `mix_audio`s it in. At a deliberate scene change, leave it alone | recut |
+| `shot_dead_air` | `find_loop_bed` on the cut names a quiet stretch inside one shot and its gain; cut that bed with `slice_audio`, `loop_audio` it to the gap's length, and `mix_audio` it under the line rather than leaving the drop silent. When `find_loop_bed` returns no candidates (no shot carries room tone), generate a bed with `text-to-sound-effect` and rerun `assemble-and-score` with it as `bed_audio`, `bed_dbfs: -50` and `bed_gain: 1.0` | recut |
+| `shot_bed_drop` | `find_loop_bed` on the cut with `max_bin_dbfs`, `max_mean_dbfs` and `target_bed_dbfs` raised to find the loud bed; rerun `assemble-and-score` with its pick as `bed_start_seconds`, `bed_seconds` and `bed_gain`, which cuts it with `slice_audio`, `loop_audio`s it under the cut and `mix_audio`s it in. With no candidates, a `text-to-sound-effect` bed as `bed_audio`, `bed_dbfs: -50`, `bed_gain: 1.0`. At a deliberate scene change, leave it alone | recut |
 | `sync_drift` | regenerate the shot. Drift inside a shot is the model's, not the join's | regenerate |
 | `sync_length` | rerun the mux through `pair_audio` with `fit: "video"`, which cuts or pads the track to the picture | recut |
 | `held_frames` | look at each cluster's time with `get_output_frames`; if the stutter shows, run `interpolate_frames` with `refill: "held"` on the take, which interpolates over the held frames at the same length and keeps the soundtrack. Reroll or re-plan the shot (less fast motion) when the holds sit against a cut or the motion itself is wrong | recut, or regenerate |
@@ -2315,7 +2383,9 @@ guide chain with `anchor: "none"`, and one plain value, so `python -m dw.run` ca
 `"anchor_strength": null` and `"anchor_mode": null`. `"none"` alone is refused, naming the
 keys the preset left set. The two nulls without `"none"` are not an off-switch: the
 preset's `anchor: "segment_1"` stays, and with no mode and no strength it is the full match
-at strength 1.
+at strength 1. `validate` warns about that pair (it refuses nothing). A chain that leaves
+the two unset, or a run that passes `anchor` itself, is not warned: that is the full match
+asked for.
 
 | Rule | Value |
 |---|---|

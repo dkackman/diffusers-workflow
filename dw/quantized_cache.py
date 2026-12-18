@@ -62,7 +62,7 @@ import secrets
 import shutil
 import threading
 import time
-from functools import lru_cache, partial
+from functools import partial
 from types import SimpleNamespace
 
 from .component_load import SPEC_FIELDS, load_checked, names_to_load, per_component
@@ -167,8 +167,9 @@ def is_key(name):
     return isinstance(name, str) and bool(_KEY_PATTERN.match(name))
 
 
-@lru_cache(maxsize=1)
 def installed_versions():
+    # Not cached: the server process outlives `update_diffusers`, and a key
+    # built from stale versions admits a cold quantize the gate must refuse.
     return {
         package: importlib.metadata.version(package) for package in VERSIONED_PACKAGES
     }
@@ -260,12 +261,12 @@ def _is_unvarianted_weights(name, suffix):
     return name.endswith(suffix) and "." not in name[: -len(suffix)]
 
 
-def snapshot_complete(model_name, commit, subfolder=None, cache_dir=None):
-    """Whether the snapshot at `commit` holds the component whole: its
-    `config.json` and every weight file it names, each present on disk.
-    huggingface_hub finds each file; which files a component needs (each
-    shard in the index's `weight_map`, or the unvarianted single file) is
-    dw's own rule."""
+def snapshot_weight_files(model_name, commit, subfolder=None, cache_dir=None):
+    """(repo folder, paths of the weight files the component at `commit`
+    loads), or None when the snapshot does not hold it whole: its `config.json` and every
+    weight file it names, each present on disk. huggingface_hub finds each
+    file; which files a component needs (each shard in the index's
+    `weight_map`, or the unvarianted single file) is dw's own rule."""
     from huggingface_hub.file_download import repo_folder_name
 
     hub = _hub_cache_dir(cache_dir)
@@ -281,25 +282,41 @@ def snapshot_complete(model_name, commit, subfolder=None, cache_dir=None):
         )
         config = present("config.json")
         if config is None:
-            return False
+            return None
         names = os.listdir(validate_path(os.path.dirname(config), repo))
         indexes = [
             n for n in names if _is_unvarianted_weights(n, ".safetensors.index.json")
         ]
         if indexes:
+            weights = set()
             for index in indexes:
                 index_path = present(index)
                 if index_path is None:
-                    return False
+                    return None
                 with open(validate_path(index_path, repo)) as f:
-                    weight_map = json.load(f).get("weight_map", {})
-                if any(present(shard) is None for shard in set(weight_map.values())):
-                    return False
-            return True
-        singles = [n for n in names if _is_unvarianted_weights(n, ".safetensors")]
-        return bool(singles) and all(present(n) is not None for n in singles)
+                    weights.update(json.load(f).get("weight_map", {}).values())
+        else:
+            weights = {n for n in names if _is_unvarianted_weights(n, ".safetensors")}
+            if not weights:
+                return None
+        paths = [present(name) for name in sorted(weights)]
+        if any(path is None for path in paths):
+            return None
+        return repo, paths
     except Exception:
-        return False
+        return None
+
+
+def snapshot_complete(model_name, commit, subfolder=None, cache_dir=None):
+    """Whether the snapshot at `commit` holds the component whole."""
+    files = snapshot_weight_files(model_name, commit, subfolder, cache_dir)
+    return files is not None
+
+
+def has_entry(root, candidate, commit):
+    """Whether the cache at `root` holds the entry `candidate`'s load would
+    read at `commit` - the same key `_lookup` computes, asked before a load."""
+    return os.path.isdir(entry_path(root, cache_key(candidate.inputs(commit))))
 
 
 def lookup_commit(model_name, subfolder=None, revision=None, cache_dir=None):
@@ -806,6 +823,18 @@ _PER_COMPONENT_KEYWORDS = frozenset(
 )
 
 
+def component_candidate(name, model_cls, model_name, arguments):
+    """(the candidate one component's `from_pretrained(model_name,
+    **arguments)` is keyed as, whether its keywords allow caching it)."""
+    spec = SimpleNamespace(
+        pretrained_model_name_or_path=model_name, type_hint=model_cls, load_id=None
+    )
+    return (
+        _Candidate(name, spec, arguments),
+        not set(arguments) - _PER_COMPONENT_KEYWORDS,
+    )
+
+
 def from_pretrained(name, model_cls, model_name, arguments, load):
     """`load()` - one component's `model_cls.from_pretrained(model_name,
     **arguments)` - with an SDNQ-quantized component read from the cache
@@ -816,14 +845,11 @@ def from_pretrained(name, model_cls, model_name, arguments, load):
         return load()
 
     try:
-        spec = SimpleNamespace(
-            pretrained_model_name_or_path=model_name,
-            type_hint=model_cls,
-            load_id=None,
+        candidate, cacheable = component_candidate(
+            name, model_cls, model_name, arguments
         )
-        candidate = _Candidate(name, spec, arguments)
         reason = candidate.unsupported()
-        if reason is None and set(arguments) - _PER_COMPONENT_KEYWORDS:
+        if reason is None and not cacheable:
             reason = UNSUPPORTED
     except Exception as e:
         logger.warning(f"Quantized cache: could not key {name}: {e}")
@@ -889,16 +915,23 @@ def _lookup(root, candidate):
 
 
 def _candidates(pipeline, arguments):
-    quantization = arguments.get("quantization_config")
-    if quantization is None:
+    if arguments.get("quantization_config") is None:
         return []
+    return sdnq_candidates(
+        names_to_load(pipeline, arguments), pipeline._component_specs, arguments
+    )
+
+
+def sdnq_candidates(names, specs, arguments):
+    """The candidates among `names` that load_components(**arguments) has an
+    SDNQ config quantize, each with its spec from `specs`."""
     forwarded = {k: v for k, v in arguments.items() if k not in ("names", "workflow")}
     candidates = []
-    for name in names_to_load(pipeline, arguments):
+    for name in names:
         kwargs = per_component(forwarded, name)
         if not is_sdnq_config(kwargs.get("quantization_config")):
             continue
-        candidates.append(_Candidate(name, pipeline._component_specs[name], kwargs))
+        candidates.append(_Candidate(name, specs[name], kwargs))
     return candidates
 
 

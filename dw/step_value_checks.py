@@ -14,6 +14,7 @@ in validation.py. Their only caller is the error registry there.
 import copy
 from functools import lru_cache
 
+from .introspection import task_signature_errors
 from . import references
 from .arguments import names_no_media
 from .for_each import render_path
@@ -450,4 +451,43 @@ def chain_length_errors(workflow_definition, source_indices=None, written=None):
             problem = match_audio_source_problem(pipeline.get("arguments"))
         if problem:
             errors.append({"path": path, "message": problem})
+    return errors
+
+
+# --- The error registry ------------------------------------------------------
+#
+# Every check validation_errors runs once its gates (schema, 'constraint:'
+# references, the expansion) have passed, in the order the response lists
+# what they find - the editor shows the first error first, so a reorder is a
+# surface change. Each entry is today's call, reading what it needs from the
+# context.
+
+
+def _task_errors(context):
+    """A required task argument left unset validated as `valid: true` and
+    then failed the job on Python's own signature error (dw/introspection.py,
+    #141). When the step supplies it by `variable:name` and only the
+    variable's value is null, the error carries a `variable` key (#364).
+
+    With no arguments - save_workflow, or validate_workflow checking the
+    document rather than a specific run - that case is dropped here, since
+    the variable just hasn't been given a value yet; it is reported as a
+    warning instead (null_variable_argument_warnings), since a run left
+    as-is would still fail. Anything else task_signature_errors reports - a
+    genuinely missing or unknown argument - stays a hard error regardless.
+    """
+    errors = task_signature_errors(
+        context.expanded, context.source_indices, context.definition
+    )
+    if context.arguments is None:
+        errors = [e for e in errors if "variable" not in e]
+    elif context.argument_errors:
+        # A bad argument leaves every argument unfolded, so a variable the
+        # caller did supply still reads as null here (#972). The argument
+        # error is the one to say; drop the finding for a supplied name
+        errors = [
+            e
+            for e in errors
+            if "variable" not in e or e["variable"] not in context.supplied
+        ]
     return errors

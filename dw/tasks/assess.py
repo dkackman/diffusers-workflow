@@ -39,6 +39,7 @@ from ..assessment_rules import (
 from .. import dsp
 from ..media import iter_rgb_frames, read_thumbnails_and_track
 from ..events import emit_warning
+from ..shots import is_cut_shot, is_quiet_by_design
 from .audio_utils import (  # noqa: F401 - re-exported: the level probes' names live here too
     DEAD_AIR_WINDOW,
     SILENCE_PEAK,
@@ -467,7 +468,11 @@ def analyze_shots(video, shots=None):
 
     Args:
         video: A video file's path, or the video an earlier step returned
-        shots: Shot records to measure by, overriding any the video carries
+        shots: Shot records to measure by, overriding any the video carries.
+            A shot marked `quiet_by_design: true` is left out of
+            `shot_level_spread`'s loudest/quietest pick (listed in
+            `rules_skipped`; with fewer than two unmarked shots left the rule
+            is skipped, not passed). `rms_range_db` stays the whole cut's (#1968)
 
     Returns:
         {shots: [{name, start_frame, num_frames, peak_dbfs, rms_dbfs, crest_db, low_dbfs, mid_dbfs,
@@ -537,23 +542,14 @@ def shots_answer(media, records, source):
 
     _floors_below_neighbours(measured)
 
-    voiced = [shot for shot in measured if shot["rms_dbfs"] is not None]
-    rms_range = None
-    at = None
-    if len(voiced) > 1:
-        loudest = max(voiced, key=lambda shot: shot["rms_dbfs"])
-        quietest = min(voiced, key=lambda shot: shot["rms_dbfs"])
-        rms_range = dsp.rounded(loudest["rms_dbfs"] - quietest["rms_dbfs"])
-        # Names repeat once a cut re-joins earlier episodes, so the shots'
-        # positions in `shots` and their start frames say which is meant
-        at = {
-            "between": [loudest["name"], quietest["name"]],
-            "indices": [measured.index(loudest), measured.index(quietest)],
-            "start_frames": [loudest["start_frame"], quietest["start_frame"]],
-        }
-    elif voiced:
-        rms_range = 0.0
+    rms_range, _at = _level_spread(measured, range(len(measured)))
     answer = {"shots": measured, "rms_range_db": rms_range, "has_audio": True}
+    # A shot marked quiet_by_design is quiet on purpose, so it is left out of
+    # the loudest/quietest pick; rms_range_db stays the whole cut's (#1968)
+    marked = quiet_indices(records)
+    unmarked = [index for index in range(len(measured)) if index not in marked]
+    spread, at = _level_spread(measured, unmarked)
+    spread_record = {"rms_range_db": spread}
     dead_air_findings = []
     for index, (shot, record) in enumerate(zip(measured, records)):
         # A shot that is quiet throughout, on purpose, holds no gap to find -
@@ -577,14 +573,64 @@ def shots_answer(media, records, source):
                 skip={"shot_dead_air", "shot_bed_drop"} if quiet else (),
             )
         )
-    return probe_answer(
+    answer = probe_answer(
         "analyze_shots",
         answer,
         overrun_findings
-        + (probe_findings("analyze_shots", answer, at) if at else [])
+        + (probe_findings("analyze_shots", spread_record, at) if at else [])
         + dead_air_findings,
         source,
         shot_dependent=CROSS_SHOT_RULES,
+    )
+    if marked and "shot_level_spread" in answer["rules_applied"]:
+        answer["rules_skipped"].append(
+            {
+                "rule": "shot_level_spread",
+                "reason": "quiet_by_design",
+                "shots": [
+                    {"index": index, "name": measured[index]["name"]}
+                    for index in sorted(marked)
+                ],
+            }
+        )
+        if at is None:
+            # Fewer than two unmarked shots with a level: nothing was
+            # compared, which is a skip, not a clean pass (#394 contract)
+            answer["rules_applied"].remove("shot_level_spread")
+    return answer
+
+
+def quiet_indices(records):
+    """The positions of the shot records marked `quiet_by_design: true`
+    (`dw/shots.py` `is_quiet_by_design`), left out of the level rules (#1968)."""
+    return {
+        index
+        for index, record in enumerate(records or [])
+        if is_quiet_by_design(record)
+    }
+
+
+def _level_spread(measured, indices):
+    """(rms_range_db, at) over the measured shots at `indices`: the loudest
+    minus the quietest RMS, and where the two sit - `at` None when fewer
+    than two of them carry a level (one such shot spans 0.0)."""
+    voiced = [index for index in indices if measured[index]["rms_dbfs"] is not None]
+    if len(voiced) < 2:
+        return (0.0 if voiced else None), None
+    loudest = max(voiced, key=lambda index: measured[index]["rms_dbfs"])
+    quietest = min(voiced, key=lambda index: measured[index]["rms_dbfs"])
+    # Names repeat once a cut re-joins earlier episodes, so the shots'
+    # positions in `shots` and their start frames say which is meant
+    return (
+        dsp.rounded(measured[loudest]["rms_dbfs"] - measured[quietest]["rms_dbfs"]),
+        {
+            "between": [measured[loudest]["name"], measured[quietest]["name"]],
+            "indices": [loudest, quietest],
+            "start_frames": [
+                measured[loudest]["start_frame"],
+                measured[quietest]["start_frame"],
+            ],
+        },
     )
 
 
@@ -716,7 +762,10 @@ def analyze_seams(video, shots=None):
         shots: Shot records to measure by, overriding any the video carries.
             A shot marked `hard_cut: true` opens a seam meant as a cut;
             one with `audio_bleed_ms` a cut with the tail bled on;
-            one with `seam_fade_ms` or `crossfade_ms` opens a seam faded on request
+            one with `seam_fade_ms` or `crossfade_ms` opens a seam faded on request;
+            a shot marked `quiet_by_design: true` is quiet on purpose, and
+            every seam touching it skips `seam_level_step` (listed in
+            `rules_skipped` with those seams, #1968)
 
     Returns:
         {seams: [{seam, between, seconds, kind, level_step_db,
@@ -737,6 +786,58 @@ def analyze_seams(video, shots=None):
     return seams_answer(media, *resolve_shots(video, media, shots))
 
 
+def _seam_record(media, index, previous, shot):
+    """One seam's measurements and the rules to skip there: (record, skip)."""
+    fade = int(shot.get("overlap_frames") or 0)
+    start_frame = int(shot.get("start_frame", 0))
+    seam_frame = start_frame + fade / 2.0
+    seconds = seam_frame / media.fps if media.fps else None
+    record = {
+        "seam": index,
+        "between": [previous.get("name"), shot.get("name")],
+        "seconds": dsp.rounded(seconds, 3),
+        "kind": "dissolve" if fade else "cut",
+        "hard_cut": bool(shot.get("hard_cut")),
+    }
+    if shot.get("seam_fade_ms") is not None:
+        record["seam_fade_ms"] = shot["seam_fade_ms"]
+    if shot.get("audio_bleed_ms") is not None:
+        record["audio_bleed_ms"] = shot["audio_bleed_ms"]
+    if shot.get("crossfade_ms") is not None:
+        record["crossfade_ms"] = shot["crossfade_ms"]
+    skip = set()
+    if media.audio is not None and media.sample_rate:
+        start, _count, _source = sample_span(shot, media)
+        if start is not None:
+            fade_samples = (
+                int(round(fade / media.fps * media.sample_rate))
+                if fade and media.fps
+                else 0
+            )
+            record.update(
+                _seam_audio(
+                    media,
+                    start,
+                    start + fade_samples,
+                    _shot_rms(media, previous),
+                    _shot_rms(media, shot),
+                )
+            )
+            if (
+                record["before_rms_dbfs"] is None
+                or record["after_rms_dbfs"] is None
+                or record["before_rms_dbfs"] <= HOLE_VOICED_DBFS
+                or record["after_rms_dbfs"] <= HOLE_VOICED_DBFS
+            ):
+                skip.add("seam_hole")
+    else:
+        skip.add("seam_hole")
+    if media.thumbs is not None:
+        record.update(_seam_video(media, previous, shot, fade))
+    record.update(measure_seam_look(media, previous, shot, fade))
+    return record, skip
+
+
 def seams_answer(media, records, source):
     """`analyze_seams` over an already-read Media and resolved shots."""
     if not records or len(records) < 2:
@@ -750,63 +851,23 @@ def seams_answer(media, records, source):
 
     seams = []
     blended = set()
+    marked = quiet_indices(records)
+    quiet_seams = set()
     findings = _shot_span_findings("analyze_seams", records, media)
     for index in range(1, len(records)):
         previous, shot = records[index - 1], records[index]
-        fade = int(shot.get("overlap_frames") or 0)
-        start_frame = int(shot.get("start_frame", 0))
-        seam_frame = start_frame + fade / 2.0
-        seconds = seam_frame / media.fps if media.fps else None
-        record = {
-            "seam": index,
-            "between": [previous.get("name"), shot.get("name")],
-            "seconds": dsp.rounded(seconds, 3),
-            "kind": "dissolve" if fade else "cut",
-            "hard_cut": bool(shot.get("hard_cut")),
-        }
-        if shot.get("seam_fade_ms") is not None:
-            record["seam_fade_ms"] = shot["seam_fade_ms"]
-        if shot.get("audio_bleed_ms") is not None:
-            record["audio_bleed_ms"] = shot["audio_bleed_ms"]
-        if shot.get("crossfade_ms") is not None:
-            record["crossfade_ms"] = shot["crossfade_ms"]
-        skip = set()
-        if media.audio is not None and media.sample_rate:
-            start, _count, _source = sample_span(shot, media)
-            if start is not None:
-                fade_samples = (
-                    int(round(fade / media.fps * media.sample_rate))
-                    if fade and media.fps
-                    else 0
-                )
-                record.update(
-                    _seam_audio(
-                        media,
-                        start,
-                        start + fade_samples,
-                        _shot_rms(media, previous),
-                        _shot_rms(media, shot),
-                    )
-                )
-                if (
-                    record["before_rms_dbfs"] is None
-                    or record["after_rms_dbfs"] is None
-                    or record["before_rms_dbfs"] <= HOLE_VOICED_DBFS
-                    or record["after_rms_dbfs"] <= HOLE_VOICED_DBFS
-                ):
-                    skip.add("seam_hole")
-        else:
-            skip.add("seam_hole")
-        if media.thumbs is not None:
-            record.update(_seam_video(media, previous, shot, fade))
-        record.update(measure_seam_look(media, previous, shot, fade))
-        if record["hard_cut"] or "audio_bleed_ms" in record:
+        record, skip = _seam_record(media, index, previous, shot)
+        if is_cut_shot(record):
             # A bled seam is still a picture cut (#783)
             skip.add("seam_frame_jump")
         if "seam_fade_ms" in record or "crossfade_ms" in record:
             # A fade or chain crossfade dips the join by design (#659, #660)
             skip.add("seam_hole")
             blended.add(index)
+        if index in marked or index - 1 in marked:
+            # A shot quiet on purpose steps down by design (#1968)
+            skip.add("seam_level_step")
+            quiet_seams.add(index)
         seams.append(record)
         findings.extend(
             probe_findings(
@@ -839,6 +900,16 @@ def seams_answer(media, records, source):
         if len(blended) == len(seams):
             # Measured nowhere: not "applied" (#394 contract, #1179)
             answer["rules_applied"].remove("seam_hole")
+    if quiet_seams and "seam_level_step" in answer["rules_applied"]:
+        answer["rules_skipped"].append(
+            {
+                "rule": "seam_level_step",
+                "reason": "quiet_by_design",
+                "seams": sorted(quiet_seams),
+            }
+        )
+        if len(quiet_seams) == len(seams):
+            answer["rules_applied"].remove("seam_level_step")
     return answer
 
 

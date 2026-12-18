@@ -3,7 +3,8 @@
 The install record (`<root>/install.json`) says how the venv was built - the torch
 index, the dw version and the diffusers commit - so an update rebuilds it the same way.
 The setup manifest (`setup-manifest.json` in the settings directory) lists every
-outside change setup made (a service, a Claude registration, linger), so `dw setup
+outside change setup made (a service, a Claude, Codex, Cursor or
+Gemini CLI registration, linger), so `dw setup
 --uninstall` undoes exactly those and nothing else. `merge_json_file` is how setup
 edits a config file it does not own: it merges, backs the original up to
 `<file>.dw-backup` before the first change, and refuses a file it cannot parse rather
@@ -29,6 +30,9 @@ _KINDS = (
     "code-plugin",
     "code-marketplace",
     "code-mcp",
+    "codex",
+    "cursor",
+    "gemini",
     "shim",
     "linger",
 )
@@ -109,11 +113,24 @@ def claude_executable(platform: str | None = None) -> str | None:
     return None
 
 
-def _read_json(path: Path, what: str) -> dict:
+class UnparseableConfig(SetupError):
+    """A file that exists and reads, but is not a JSON object."""
+
+
+def read_json_object(path: Path, what: str) -> dict:
+    """The JSON object in `path`; a missing or empty file is `{}`.
+
+    The one decision of whether a setup-touched config parses: `merge_json_file`,
+    the JSON clients' snippet refusal and `--status` all ask here. A file that
+    cannot be read raises `SetupError`; one that reads but is not a JSON object
+    (comments, bad UTF-8, a list) raises `UnparseableConfig`.
+    """
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         return {}
+    except UnicodeDecodeError as e:
+        raise UnparseableConfig(f"{what} {path} is not valid JSON: {e}") from e
     except OSError as e:
         raise SetupError(f"cannot read {what} {path}: {e}") from e
     if not text.strip():
@@ -121,9 +138,9 @@ def _read_json(path: Path, what: str) -> dict:
     try:
         data = json.loads(text)
     except json.JSONDecodeError as e:
-        raise SetupError(f"{what} {path} is not valid JSON: {e}") from e
+        raise UnparseableConfig(f"{what} {path} is not valid JSON: {e}") from e
     if not isinstance(data, dict):
-        raise SetupError(f"{what} {path} is not a JSON object")
+        raise UnparseableConfig(f"{what} {path} is not a JSON object")
     return data
 
 
@@ -132,7 +149,7 @@ def read_install_record(root: Path | None = None) -> dict | None:
     path = (root if root is not None else install_root()) / "install.json"
     if not path.exists():
         return None
-    return _read_json(path, "install record")
+    return read_json_object(path, "install record")
 
 
 class Manifest:
@@ -145,7 +162,7 @@ class Manifest:
     @classmethod
     def load(cls, path: Path | None = None) -> "Manifest":
         path = path if path is not None else get_settings_dir() / "setup-manifest.json"
-        data = _read_json(path, "setup manifest")
+        data = read_json_object(path, "setup manifest")
         entries = data.get("entries", [])
         if not isinstance(entries, list):
             raise SetupError(f"setup manifest {path} has no entries list")
@@ -182,19 +199,38 @@ class Manifest:
 
 
 def _write_atomic(path: Path, data: dict) -> None:
-    """Write beside the target and `os.replace` it, so a crash never leaves half a file."""
+    write_text_atomic(path, json.dumps(data, indent=2) + "\n")
+
+
+def write_text_atomic(path: Path, text: str, newline: str | None = None) -> None:
+    """Write beside the target and `os.replace` it, so a crash never leaves half a file.
+
+    `newline` is `open`'s: `""` writes `text` byte for byte, None translates
+    `\n` to the OS's line ending, as the JSON configs always were."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-            f.write("\n")
+        with os.fdopen(fd, "w", encoding="utf-8", newline=newline) as f:
+            f.write(text)
         if path.exists():  # keep the target's permission bits (mkstemp makes 0600)
             os.chmod(tmp, stat.S_IMODE(path.stat().st_mode))
         os.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+
+
+def back_up_once(path: Path) -> None:
+    """Copy a non-empty `path` to `<path>.dw-backup`, unless a backup is there
+    already: the first original is the one kept."""
+    backup = path.with_name(path.name + ".dw-backup")
+    if path.exists() and path.read_bytes().strip() and not backup.exists():
+        data = path.read_bytes()
+        # created owner-only, then given the original's mode: it can hold tokens
+        fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.chmod(backup, stat.S_IMODE(path.stat().st_mode))
 
 
 def merge_json_file(path: Path, update: Callable[[dict], dict]) -> bool:
@@ -205,16 +241,10 @@ def merge_json_file(path: Path, update: Callable[[dict], dict]) -> bool:
     not parse raises `SetupError` and is left as it was.
     """
     path = Path(os.path.realpath(path))  # write through a symlink, keep it a link
-    current = _read_json(path, "config file")
+    current = read_json_object(path, "config file")
     updated = update(json.loads(json.dumps(current)))
     if updated == current:
         return False
-    backup = path.with_name(path.name + ".dw-backup")
-    if (
-        path.exists()
-        and path.read_text(encoding="utf-8").strip()
-        and not backup.exists()
-    ):
-        backup.write_bytes(path.read_bytes())
+    back_up_once(path)
     _write_atomic(path, updated)
     return True

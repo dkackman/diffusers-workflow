@@ -181,6 +181,8 @@ The cache never fails a job; one that can't help steps aside.
 
 A cold SDNQ quantize peaks host RAM well above the warm footprint (MiniMax-H3-Image measured ~117 GB peak RSS cold against ~64 GB warm), so the first run needs the larger host; changing the quantizer arguments changes the key, invalidates the entry and repeats the cold pass.
 
+On Apple silicon that cold pass can take the machine down (the unquantized weights sit in the memory the GPU shares), so validate and submit refuse it when the largest component to be quantized, plus margin, exceeds total RAM and the cache holds no entry for it ([Declaring host RAM](WORKFLOW_GUIDE.md#declaring-host-ram)).
+
 ### Pre-quantized models
 
 Pre-quantized SDNQ repos load as complete pipelines. The `sdnq` module must be imported before loading so it can register with diffusers:

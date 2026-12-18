@@ -84,8 +84,10 @@ from .pipeline_processors.chain_rules import (
     chain_stop_after_problem,
     resume_reference_problem,
 )
+from .presets import coerced_bundles
 from .pipeline_processors.h3_chain_rules import (
     ANCHOR_NONE,
+    ANCHOR_SEGMENT_1,
     CHAIN_CONTINUITY_MODES,
     GUIDE_CHAIN_DEFAULT,
     GUIDE_CHAIN_FRAMES,
@@ -583,6 +585,68 @@ def _segment_count(chain, arguments):
     from .pipeline_processors.chain_config import chain_segment_count
 
     return chain_segment_count(chain, arguments)
+
+
+_ANCHOR_NULLABLE = ("anchor_strength", "anchor_mode")
+
+
+def _anchor_off_preset(definition, anchor_variable):
+    """The "name: preset" of a preset that turns the chain anchor off whole
+    (`anchor_variable` to "none", both settings to null), or None."""
+    for selector, choice, values in coerced_bundles(definition):
+        if values.get(anchor_variable) == ANCHOR_NONE and all(
+            k in values and values[k] is None for k in _ANCHOR_NULLABLE
+        ):
+            return f"{selector}: {choice}"
+    return None
+
+
+def chain_anchor_warnings(context):
+    """A warning for a chain anchored on segment 1 whose `anchor_strength` and
+    `anchor_mode` were both nulled: that reads as switching the anchor off and
+    is the full match at strength 1. Only a null the author wrote counts - a
+    literal one in the chain block, or one the caller passed for the variable
+    it reads. Unset settings (a variable left at a null default included) are
+    the documented full match, and so is a null pair beside an anchor the
+    caller passed."""
+    definition = context.definition
+    given = context.arguments or {}
+    written_chains = {
+        source: pipeline.get("chain")
+        for _, _, pipeline, source, _ in references.iter_steps(
+            definition.get("steps"), None, "pipeline"
+        )
+    }
+    warnings = []
+    for _, _, pipeline, source, where in references.iter_steps(
+        context.expanded.get("steps"), context.source_indices, "pipeline"
+    ):
+        chain = pipeline.get("chain")
+        if not isinstance(chain, dict) or chain.get("anchor") != ANCHOR_SEGMENT_1:
+            continue
+        written = written_chains.get(source)
+        written = written if isinstance(written, dict) else {}
+        variables = {
+            key: references.ref_name(references.VARIABLE, written.get(key))
+            for key in ("anchor",) + _ANCHOR_NULLABLE
+        }
+        if variables["anchor"] in given:
+            continue
+        if not all(
+            (key in chain and chain[key] is None)
+            or (variables[key] in given and given[variables[key]] is None)
+            for key in _ANCHOR_NULLABLE
+        ):
+            continue
+        preset = _anchor_off_preset(definition, variables["anchor"] or "anchor")
+        path = render_path(("steps", source, "pipeline", "chain", "anchor"))
+        warnings.append(
+            f"{path}: anchor_strength and anchor_mode are both null but anchor is "
+            f'still "segment_1", so the chain runs the full match at strength 1.0; '
+            f'to turn the anchor off, pass anchor: "none" with them'
+            f"{f', or use {preset}' if preset else ''}{where}"
+        )
+    return warnings
 
 
 def chain_lines_warnings(workflow_definition, source_indices=None):

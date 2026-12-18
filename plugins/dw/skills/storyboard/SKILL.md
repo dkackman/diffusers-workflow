@@ -14,7 +14,7 @@ from `cinematography`; the shot list's fields from `script-to-video`.
 
 ## Before anything
 
-This skill is written for dw `0.24.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.25.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: Klein needs a CUDA card (`flux3-klein`'s rules apply:
    16 steps, no guidance, sides in multiples of 16, gated license). Board
@@ -46,6 +46,8 @@ has the rules). One or two boards need none.
    attempts, and the request's `spent_minutes`. To keep a board, write the
    plan back with `set_request` at the `revision` it read, every item as
    read, and that board's `accepted: {"job": "<job id>"}`: not `set_note`.
+   A new board alone is `set_request(request=..., revision=..., why=...,
+   item={...})`; changing an existing board stays a whole-plan write.
 5. Before redrawing or judging any board, `get_request` and read its `notes`
    (the user's, from the request page, job page or gallery), and `get_job`
    each earlier attempt for the `rejected:` lines in its `note`. When you

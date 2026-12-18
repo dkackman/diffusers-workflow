@@ -12,7 +12,9 @@ and runs it without re-reading the file or validating it again.
 
 The plan a valid answer carries is built here too (`validation_plan`), and
 the same plan is what a bound acknowledgement is checked against
-(`bound_plan_for`, `check_bound_acknowledgement`).
+(`bound_plan_for`, `check_bound_acknowledgement`), and the record a bound
+acknowledgement leaves on the job takes its unpriced reason from that plan,
+never from the caller (`acknowledged_record`).
 """
 
 import copy
@@ -141,7 +143,9 @@ class Admission:
     vram_need: Optional[tuple] = None
     # The host RAM it is projected to hold at its peak, (mb, basis, runs) -
     # plus inherited_from when basis is inherited - or None for no figure
-    # (dw/server/host_ram_need.py, #869). Set by admit_for, which has the server's history; nothing dispatches on it yet
+    # (dw/server/host_ram_need.py, #869). Set by admit_for, which has the
+    # server's history; a queued job carries it to the host-RAM gate
+    # (pool.host_ram_wait), and validate quotes it as plan.host_memory
     host_ram_need: Optional[tuple] = None
     # The Hub repos the run names (dw.plan_downloads.repos_named) - a
     # submit hands them to the job, which stamps them in dw/model_use.py
@@ -468,7 +472,9 @@ def _resolve_reference(leaf, outputs, asset_library, prompt_library):
 class AcknowledgedCost(BaseModel):
     """A cost acknowledgement bound to the plan a validate call answered
     with (#85): the server refuses to queue a run whose plan no longer
-    matches it. `minutes` is recorded, never compared."""
+    matches it. `minutes` is recorded, never compared. It declares no
+    `unpriced_reason`, so one a caller sends is ignored: the stored reason
+    is the server's (`acknowledged_record`, #1913)."""
 
     fingerprint: str = Field(description="plan.fingerprint from POST /api/validate")
     minutes: Optional[float] = Field(
@@ -756,6 +762,20 @@ def check_bound_acknowledgement(current, acknowledged, workspace):
             "downloads",
             current,
         )
+
+
+def acknowledged_record(acknowledged, plan):
+    """The bound acknowledgement as the job stores it: what the caller
+    acknowledged, plus - when the server's own queue-time `plan` has no
+    figure and says why - that plan's `unpriced_reason` (#1913). The reason
+    is never the caller's: `AcknowledgedCost` declares no such field, so
+    one in the body is dropped before it gets here."""
+    record = acknowledged.model_dump()
+    estimate = (plan or {}).get("estimate") or {}
+    reason = estimate.get("unpriced_reason")
+    if estimate.get("minutes") is None and isinstance(reason, str) and reason:
+        record["unpriced_reason"] = reason
+    return record
 
 
 def _probe_command_for(candidate, request, workspace, workflow_dir):

@@ -318,9 +318,8 @@ def _derive_traits(steps, variables=None):
             traits.add("has-audio")
         # A pipeline whose own result is a waveform generates one. The three
         # checks below it all ask about a *video* step that also carries
-        # audio, which left Music 3's template - the one entry in the catalog
-        # whose whole output is a track - answering a `has-audio` filter with
-        # nothing.
+        # audio, which left the music templates - the entries whose whole
+        # output is a track - answering a `has-audio` filter with nothing.
         if _generates(step) and _kind(step) == "audio":
             traits.add("has-audio")
         output = arguments.get("output")
@@ -510,6 +509,7 @@ def _compact_entry(detail, inputs):
                     "scales_with",
                     "video_reference_exponent",
                     "first_at_shape",
+                    "per_step",
                     "includes",
                 )
             }

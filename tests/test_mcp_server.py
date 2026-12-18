@@ -11,6 +11,7 @@ import pytest
 
 pytest.importorskip("mcp", reason="the mcp extra is not installed")
 
+from dw.ledger import MAX_WHY_LENGTH  # noqa: E402
 from dw_mcp import authoring, catalog, diagnose, media, models, prompts  # noqa: E402
 from dw_mcp.client import DwClient  # noqa: E402
 from dw_mcp.server import build_server  # noqa: E402
@@ -1480,11 +1481,14 @@ async def test_wrapper_and_handler_defaults_match():
         handler_fn = getattr(handler_module, handler_fn_name)
         handler_sig = inspect.signature(handler_fn)
 
-        # Extract defaults from handler signature (skip 'client' parameter)
+        # Extract defaults from handler signature, skipping plumbing the wrapper
+        # fills itself rather than exposes: 'client', and 'report' (the wait's
+        # progress heartbeat, built from the tool's Context by tools_jobs.reporter_for)
         handler_defaults = {
             param_name: param.default
             for param_name, param in handler_sig.parameters.items()
-            if param_name != "client" and param.default is not inspect.Parameter.empty
+            if param_name not in ("client", "report")
+            and param.default is not inspect.Parameter.empty
         }
 
         # Extract defaults from wrapper tool schema
@@ -1930,7 +1934,42 @@ async def test_set_request_names_what_an_agent_reads_and_writes_on_an_item():
     doc = tools["set_request"].description
     for word in ("accepted", "notes", "purge", "revision"):
         assert word in doc, word
+    cap = f"why: one line, at most {MAX_WHY_LENGTH} characters"
+    assert cap in " ".join(doc.split())
     assert 'get_guide("workspaces", section="Requests")' in doc
+
+
+@pytest.mark.asyncio
+async def test_set_request_item_sends_only_item_revision_and_why():
+    """#1977: `item` appends one new item; title, goal and items stay out."""
+    sent = []
+
+    def handler(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"id": "cats", "revision": 2})
+
+    server = server_over(handler)
+    new = {"key": "sfx", "title": "sfx bed"}
+    await server.call_tool(
+        "set_request",
+        {"request": "cats", "item": new, "revision": 1, "why": "add sfx"},
+    )
+    assert sent == [{"item": new, "revision": 1, "why": "add sfx", "by": "agent"}]
+
+
+@pytest.mark.asyncio
+async def test_set_request_schema_has_item_and_optional_plan_fields():
+    tools = await tools_of(server_over(ok({})))
+    tool = tools["set_request"]
+    schema = tool.input_schema
+    assert "item" in schema["properties"]
+    required = schema.get("required", [])
+    for field in ("item", "title", "goal", "items"):
+        assert field not in required, field
+    assert {"request", "revision", "why"} <= set(required)
+    assert "`item`: append one new item, the rest kept" in " ".join(
+        tool.description.split()
+    )
 
 
 def test_the_instructions_say_requests_exist_and_where_the_keeper_goes():

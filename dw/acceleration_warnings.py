@@ -26,7 +26,9 @@ Each of these cost a render to find out in Don's `h3-quality` matrix:
 - `compile_fullgraph_with_cache`: `fullgraph` forbids the graph break a
   cache's skip decision needs (`docs/ACCELERATION.md`).
 - `attention_backend_unavailable`: a CUDA-only attention backend on a device
-  that isn't CUDA passes validate and fails at load.
+  that isn't CUDA passes validate and fails at load. So does, on CUDA, a Hub
+  kernel from a publisher diffusers does not trust (`sage_hub`) when
+  `DIFFUSERS_TRUST_REMOTE_KERNELS` is not set for this server (#1971).
 - `sparse_attention_fallback`: the `sparse` attention backend on a device that
   isn't CUDA. It never fails a run: it falls back to dense attention, so this
   says the speedup is not coming, not that the job will break.
@@ -43,7 +45,10 @@ silent rather than guessed at.
 """
 
 import inspect
+import os
 import typing
+
+from huggingface_hub import constants as hub_constants
 
 from . import get_device_type
 from .introspection import load_pipeline_class
@@ -90,6 +95,13 @@ CUDA_ONLY_ATTENTION_BACKENDS = frozenset(
     }
 )
 
+# The Hub kernels diffusers loads from a publisher the Hub does not list as
+# trusted (`SageAttention`; `kernels-community` is). diffusers asks the Hub at
+# load, which validate does not, and its registry is behind a torch import, so
+# these are matched by name. A name missing from this set only means no warning
+UNTRUSTED_KERNEL_BACKENDS = frozenset({"sage_hub", "sage_blackwell_hub"})
+TRUST_KERNELS_VARIABLE = "DIFFUSERS_TRUST_REMOTE_KERNELS"
+
 SHORT_SCHEDULE = "cache_short_schedule"
 TAYLORSEER_STATE = "taylorseer_state_unestimated"
 FULLGRAPH_WITH_CACHE = "compile_fullgraph_with_cache"
@@ -130,6 +142,22 @@ def _backend(device_type):
         return get_device_type(device_type)
     except (RuntimeError, ValueError):
         return None
+
+
+def _environment_flag(name):
+    """Whether `name` is set the way diffusers reads a boolean variable."""
+    return os.environ.get(name, "").upper() in ("1", "ON", "YES", "TRUE")
+
+
+def _untrusted_kernels_refused():
+    """Whether diffusers will refuse an untrusted publisher's Hub kernel in
+    this environment, which the worker inherits. Offline, it asks the Hub
+    nothing and refuses nothing; disabled remote code wins over the opt-in."""
+    if hub_constants.HF_HUB_OFFLINE:
+        return False
+    return not _environment_flag(TRUST_KERNELS_VARIABLE) or _environment_flag(
+        "DIFFUSERS_DISABLE_REMOTE_CODE"
+    )
 
 
 def _components(configuration):
@@ -302,10 +330,21 @@ def acceleration_warnings(context):
                 )
             backends.append((component_path + ("attention_backend",), component))
 
-        if backend is None or backend == "cuda":
+        if backend is None:
             continue
         for path, block in backends:
             name = block.get("attention_backend")
+            if backend == "cuda":
+                if name in UNTRUSTED_KERNEL_BACKENDS and _untrusted_kernels_refused():
+                    warnings.append(
+                        f"{render_path(path)}: {BACKEND_UNAVAILABLE}: attention "
+                        f"backend '{name}' runs a Hub kernel from a publisher "
+                        f"diffusers does not trust, and this server does not allow "
+                        f"one ({TRUST_KERNELS_VARIABLE} is unset, or remote code is "
+                        f"disabled), so the job will fail at load{where}; use "
+                        f"'{SPARSE_BACKEND}' or 'native'"
+                    )
+                continue
             if name == SPARSE_BACKEND:
                 warnings.append(
                     f"{render_path(path)}: {SPARSE_FALLBACK}: sparse attention "

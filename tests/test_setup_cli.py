@@ -165,9 +165,10 @@ def test_status_json_has_the_contract_keys(fakes):
     report = json.loads(fakes.out)
     assert set(report) == {
         "version", "install_root", "install_record", "server", "service",
-        "desktop", "code", "plugin_version_mismatch", "missing",
+        "desktop", "code", "clients", "plugin_version_mismatch", "missing",
     }  # fmt: skip
     assert set(report["server"]) == {"url", "answering", "managed"}
+    assert set(report["clients"]) == {"codex", "cursor", "gemini"}
     assert set(report["desktop"]) == {"present", "registered", "ours"}
     assert fakes.manifest.entries() == []
 
@@ -557,3 +558,167 @@ def test_its_own_service_is_not_restarted_unasked_when_health_cannot_be_read(fak
     assert "cannot tell whether it is running a job" in fakes.out
     fakes.run(["setup", "--yes", "--no-open"])
     assert fakes.service_installs == ["darwin"]
+
+
+def _client_dirs(tmp_path, cursor=True, gemini=True):
+    if cursor:
+        (tmp_path / ".cursor").mkdir()
+    if gemini:
+        (tmp_path / ".gemini").mkdir()
+    return tmp_path / ".cursor" / "mcp.json", tmp_path / ".gemini" / "settings.json"
+
+
+_QUIET = ["setup", "--yes", "--no-open", "--no-service", "--no-desktop", "--no-code"]
+
+
+def test_detected_clients_are_registered_with_the_pointer(fakes, tmp_path):
+    cursor, gemini = _client_dirs(tmp_path)
+    cursor.write_text(json.dumps({"mcpServers": {"other": {"command": "o"}}}))
+    assert fakes.run(_QUIET) == 0
+    assert fakes.out.count("registered dw in Cursor") == 1
+    assert fakes.out.count("registered dw in Gemini CLI") == 1
+    assert setup_clients.AGENT_RULES_POINTER in fakes.out
+    assert set(json.loads(cursor.read_text())["mcpServers"]) == {"other", "dw"}
+    assert "dw" in json.loads(gemini.read_text())["mcpServers"]
+
+
+def test_status_json_reports_the_clients(fakes, tmp_path, monkeypatch):
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    _client_dirs(tmp_path)
+    fakes.run(_QUIET)
+    fakes.out = ""
+    fakes.run(["setup", "--status", "--json"])
+    report = json.loads(fakes.out)
+    assert report["clients"] == {
+        "codex": "not installed",
+        "cursor": "registered",
+        "gemini": "registered",
+    }
+
+
+def test_clients_none_touches_nothing(fakes, tmp_path):
+    _client_dirs(tmp_path)
+    assert fakes.run([*_QUIET, "--clients", "none"]) == 0
+    assert not (tmp_path / ".cursor" / "mcp.json").exists()
+    assert not (tmp_path / ".gemini" / "settings.json").exists()
+    assert setup_clients.AGENT_RULES_POINTER not in fakes.out
+
+
+def test_clients_named_touches_only_that_one(fakes, tmp_path):
+    cursor, gemini = _client_dirs(tmp_path)
+    assert fakes.run([*_QUIET, "--clients", "gemini"]) == 0
+    assert gemini.exists() and not cursor.exists()
+
+
+def test_clients_recorded_refreshes_only_recorded(fakes, tmp_path):
+    cursor, gemini = _client_dirs(tmp_path)
+    fakes.run([*_QUIET, "--clients", "gemini"])
+    assert fakes.run([*_QUIET, "--clients", "recorded"]) == 0
+    assert "dw is already registered in Gemini CLI" in fakes.out
+    assert not cursor.exists()
+
+
+def test_named_absent_client_is_skipped(fakes, tmp_path):
+    assert fakes.run([*_QUIET, "--clients", "cursor"]) == 0
+    assert "Cursor is not installed; skipped" in fakes.out
+    assert "Gemini" not in fakes.out
+    assert not (tmp_path / ".cursor").exists()
+
+
+def test_no_client_dirs_no_client_lines(fakes, tmp_path):
+    assert fakes.run(_QUIET) == 0
+    assert "Cursor" not in fakes.out and "Gemini" not in fakes.out
+    assert not (tmp_path / ".cursor").exists()
+    assert not (tmp_path / ".gemini").exists()
+
+
+def test_jsonc_client_fails_setup_untouched(fakes, tmp_path):
+    cursor, _ = _client_dirs(tmp_path, gemini=False)
+    cursor.write_text('{\n  // mine\n  "mcpServers": {}\n}\n')
+    original = cursor.read_bytes()
+    assert fakes.run(_QUIET) == 1
+    assert "add this entry by hand" in fakes.out
+    assert cursor.read_bytes() == original
+
+
+def test_unknown_client_is_a_usage_error(fakes):
+    with pytest.raises(SystemExit) as e:
+        fakes.run([*_QUIET, "--clients", "vscode"])
+    assert e.value.code == 2
+
+
+def test_uninstall_removes_the_client_entries(fakes, tmp_path):
+    cursor, gemini = _client_dirs(tmp_path)
+    cursor.write_text(json.dumps({"mcpServers": {"other": {"command": "o"}}}))
+    fakes.run(_QUIET)
+    assert fakes.run(["setup", "--uninstall", "--yes"]) == 0
+    assert json.loads(cursor.read_text()) == {"mcpServers": {"other": {"command": "o"}}}
+    assert json.loads(gemini.read_text()) == {"mcpServers": {}}
+    assert fakes.manifest.entries("cursor") == []
+    assert fakes.manifest.entries("gemini") == []
+
+
+def test_uninstall_leaves_a_hand_written_entry(fakes, tmp_path):
+    cursor, _ = _client_dirs(tmp_path, gemini=False)
+    cursor.write_text(json.dumps({"mcpServers": {"dw": {"command": "mine"}}}))
+    original = cursor.read_bytes()
+    fakes.run(_QUIET)
+    assert "left as it is" in fakes.out
+    fakes.run(["setup", "--uninstall", "--yes"])
+    assert cursor.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    "body, registered",
+    [
+        (None, False),
+        (b"{}", False),
+        (b'{"mcpServers": {"dw": {"command": "/elsewhere/dw-mcp"}}}', True),
+        (b'{"mcpServers": {"dw": {}}} // note', False),
+        (b"[1, 2]", False),
+        (b"\xff\xfe not utf-8", False),
+        (b'{"mcpServers": ["dw"]}', False),
+    ],
+)
+def test_desktop_status_asks_the_one_config_reader(fakes, tmp_path, body, registered):
+    """`--status`'s Desktop `registered` comes from `client_state`, so an
+    unparseable config reads as not registered, as `read_json_object` rules."""
+    path = setup_clients.desktop_config_path("darwin")
+    if body is not None:
+        path.parent.mkdir(parents=True)
+        path.write_bytes(body)
+    state = setup_cli._desktop_state(fakes.manifest, "darwin")
+    assert state["registered"] is registered
+    assert state["ours"] is False
+
+
+def test_codex_through_the_cli_registers_reports_and_uninstalls(
+    fakes, tmp_path, monkeypatch
+):
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    (tmp_path / ".codex").mkdir()
+    cfg = tmp_path / ".codex" / "config.toml"
+    cfg.write_text("# mine\n[mcp_servers.other]\ncommand = 'o'\n")
+    original = cfg.read_bytes()
+    assert fakes.run([*_QUIET, "--clients", "codex"]) == 0
+    assert "registered dw in Codex CLI" in fakes.out
+    assert setup_clients.AGENT_RULES_POINTER in fakes.out
+    assert cfg.read_bytes().startswith(original)
+    fakes.out = ""
+    assert fakes.run([*_QUIET, "--clients", "codex"]) == 0
+    assert "dw is already registered in Codex CLI" in fakes.out
+    fakes.out = ""
+    fakes.run(["setup", "--status", "--json"])
+    assert json.loads(fakes.out)["clients"]["codex"] == "registered"
+    assert fakes.run(["setup", "--uninstall", "--yes"]) == 0
+    assert cfg.read_bytes() == original
+
+
+def test_unparseable_codex_config_fails_setup_untouched(fakes, tmp_path, monkeypatch):
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    (tmp_path / ".codex").mkdir()
+    cfg = tmp_path / ".codex" / "config.toml"
+    cfg.write_text("model = = 'x'\n")
+    assert fakes.run(_QUIET) == 1
+    assert "add this entry by hand" in fakes.out
+    assert cfg.read_text() == "model = = 'x'\n"

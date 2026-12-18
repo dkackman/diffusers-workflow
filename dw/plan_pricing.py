@@ -38,7 +38,13 @@ from .cost_scaling import (
     _shown,
     fixed_minutes,
     fixed_share,
+    is_number,
     observed_render_scaling,
+    per_step,
+    step_outside_fit,
+    per_step_block_errors,
+    reference_multiplier,
+    step_seconds,
     words_check_term,
     with_words_check,
 )
@@ -72,6 +78,17 @@ def list_entry_frames(definition, variables):
 FOR_EACH_KEY = "for_each"
 
 
+def for_each_variables(definition, key=None):
+    """The variables the definition's steps iterate with `for_each`
+    ("variable:shots" -> "shots"), in step order; with `key` ("pipeline")
+    only the steps carrying that block. The one walk `list_entries` and the
+    per-step price read (#1931); a literal list names no variable."""
+    for _, step, _, _, _ in references.iter_steps(definition.get("steps"), key=key):
+        name = references.ref_name(references.VARIABLE, step.get(FOR_EACH_KEY))
+        if name is not None:
+            yield name
+
+
 def list_entries(definition, realized):
     """{variable: length} for every `for_each` that names a list variable,
     read from `realized`'s folded variables - a literal list is not an
@@ -84,22 +101,21 @@ def list_entries(definition, realized):
     """
     variables = realized.get("variables") or {}
     entries = {}
-    for step in definition.get("steps") or []:
-        if not isinstance(step, dict):
-            continue
-        reference = step.get(FOR_EACH_KEY)
-        name = references.ref_name(references.VARIABLE, reference)
-        if name is not None:
-            value = variables.get(name)
-            if isinstance(value, list):
-                entries[name] = len(value)
+    for name in for_each_variables(definition):
+        value = variables.get(name)
+        if isinstance(value, list):
+            entries[name] = len(value)
     return entries
 
 
 def _own_price(
     definition, expanded, list_entries, device, measured_entries, base_dir=None
 ):
-    """The workflow's own price, scaled along the cost drivers that moved."""
+    """The workflow's own price, scaled along the cost drivers that moved -
+    or, when its entry declares `per_step`, priced from that (#1908)."""
+    declared = per_step_price(definition, expanded, device, base_dir)
+    if declared is not None:
+        return with_words_check(declared, definition, expanded)
     own, repricing = _price(
         definition.get("cost"), device, list_entries, measured_entries or {}
     )
@@ -211,7 +227,9 @@ class _IncludedSteps:
         if own_minutes is not None:
             entry = _choose_entry(definition.get("cost"), device)[0]
         includes = entry.get("includes") if entry else None
-        if not isinstance(includes, dict):
+        if not isinstance(includes, dict) or per_step(entry) is not None:
+            # A per-step figure prices only the passes it declares: a
+            # composed child is added on top (#1908)
             includes = {}
         self._measured = {
             step: child
@@ -457,161 +475,6 @@ def _repriced(minutes, list_entries, measured_entries):
     )
 
 
-# The registrations' declared task rates (`register_command(cost=...)`,
-# dw/tasks/registry.py): {"fixed_seconds", "per_input_second"} per command
-def _task_rates():
-    from .tasks.registry import RegistryTable
-
-    return RegistryTable("cost")
-
-
-def _task_steps(definition):
-    """The steps when every one is a task step, else None - the shape
-    `observed_cost._is_task_only` reads, here over the steps alone."""
-    steps = (definition or {}).get("steps") or []
-    if not steps or not all(
-        isinstance(step, dict)
-        and isinstance(step.get("task"), dict)
-        and not any(
-            key in step for key in ("pipeline", "pipeline_reference", "workflow")
-        )
-        for step in steps
-    ):
-        return None
-    return steps
-
-
-def undeclared_task_commands(definition):
-    """The commands of a task-only workflow that declare no rate, sorted, or
-    None when the workflow is not task-only (#1619)."""
-    steps = _task_steps(definition)
-    if steps is None:
-        return None
-    rates = _task_rates()
-    return sorted(
-        {
-            str(step["task"].get("command", "unknown"))
-            for step in steps
-            if step["task"].get("command") not in rates
-        }
-    )
-
-
-def _media_seconds(path, probes):
-    """A probed file's length in seconds, or None, memoised in `probes`."""
-    if path not in probes:
-        from .media import probe_metadata
-
-        try:
-            info = probe_metadata(path) or {}
-        except Exception:
-            info = {}
-        seconds = info.get("duration_seconds")
-        if not seconds and info.get("frame_count") and info.get("fps"):
-            seconds = info["frame_count"] / info["fps"]
-        probes[path] = float(seconds) if seconds else None
-    return probes[path]
-
-
-def _step_input_seconds(command, arguments, base_dir, probes):
-    """(seconds, deferred) for one task step's media inputs: the longest
-    argument's length, a list argument summed over its entries (a join's
-    `videos`), or None when none resolved. `deferred` is whether an input
-    is an earlier step's output, unknown until the run."""
-    from .locations import is_media_argument
-    from .probe_paths import resolve_probe_path
-
-    longest, deferred = None, False
-    for name, value in (arguments or {}).items():
-        if not is_media_argument(name, command):
-            continue
-        values = value if isinstance(value, list) else [value]
-        total, found = 0.0, False
-        for entry in values:
-            if isinstance(entry, str) and references.is_ref(
-                references.UNRESOLVED, entry
-            ):
-                deferred = True
-                continue
-            path = resolve_probe_path(entry, base_dir, f"{command} {name}")
-            seconds = _media_seconds(path, probes) if path else None
-            if seconds is not None:
-                total += seconds
-                found = True
-        if found and (longest is None or total > longest):
-            longest = total
-    return longest, deferred
-
-
-def _seconds_text(value):
-    return f"{value:g}"
-
-
-def task_rate_price(expanded, base_dir=None, probes=None):
-    """A task-only workflow priced from its commands' declared rates (#1619),
-    or None when it is not task-only or any command declares none.
-
-    Each step costs its command's `fixed_seconds` plus `per_input_second`
-    for every second of input media, probed at validate time. A step whose
-    input is an earlier step's output (`previous_result:`) takes the longest
-    length any step's inputs resolved to; one with no input that resolves is
-    priced at its fixed seconds alone. Either is named in `differs`. The
-    whole is an estimate - `derived` and always `low_confidence` - rounded
-    up to a tenth of a minute.
-    """
-    steps = _task_steps(expanded)
-    if steps is None:
-        return None
-    rates = _task_rates()
-    if any(step["task"].get("command") not in rates for step in steps):
-        return None
-    probes = {} if probes is None else probes
-    measured = []
-    for step in steps:
-        command = step["task"]["command"]
-        arguments = step["task"].get("arguments")
-        seconds, deferred = _step_input_seconds(
-            command, arguments if isinstance(arguments, dict) else {}, base_dir, probes
-        )
-        measured.append((step, command, seconds, deferred))
-    resolved = [seconds for _, _, seconds, _ in measured if seconds is not None]
-    longest = max(resolved) if resolved else None
-    total, parts, differs = 0.0, [], []
-    for index, (step, command, seconds, deferred) in enumerate(measured):
-        rate = rates[command]
-        fixed, per = rate["fixed_seconds"], rate["per_input_second"]
-        name = step.get("name") or f"step {index}"
-        if seconds is None and deferred and longest is not None:
-            seconds = longest
-            differs.append(
-                f"{name}: its input is an earlier step's output, so its length "
-                f"is unknown until the run; priced at the longest input "
-                f"resolved ({_seconds_text(round(longest, 1))} s)"
-            )
-        elif seconds is None:
-            differs.append(
-                f"{name}: no input media resolved to a length, so it is "
-                f"priced at {command}'s fixed {_seconds_text(fixed)} s alone"
-            )
-        total += fixed + per * (seconds or 0.0)
-        part = f"{command} {_seconds_text(fixed)} s"
-        if seconds is not None:
-            part += (
-                f" + {_seconds_text(per)} s/input-s over "
-                f"{_seconds_text(round(seconds, 1))} s"
-            )
-        parts.append(part)
-    minutes = math.ceil(round(total / 60.0 * 10, 6)) / 10.0
-    return {
-        "minutes": minutes,
-        "basis": DERIVED,
-        "measured_on": None,
-        "scaled": "task rates: " + "; ".join(parts),
-        "differs": differs,
-        "task_rates": True,
-    }
-
-
 # The first pass at a new shape (#1615): a cost row's one-time term, beside
 # the curated price it is added to, but never part of it or of its scaling
 FIRST_AT_SHAPE_KEY = "first_at_shape"
@@ -625,6 +488,165 @@ def _first_at_shape_minutes(value):
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return float(value) if math.isfinite(value) and value >= 0 else None
+
+
+def _through_variables(value, variables):
+    """`value` with any `variable:` chain followed through `variables`; left
+    as written when a name is not declared (or the chain loops)."""
+    seen = set()
+    while references.is_ref(references.VARIABLE, value):
+        name = references.ref_name(references.VARIABLE, value)
+        if name in seen or name not in variables:
+            return value
+        seen.add(name)
+        value = variables[name]
+    return value
+
+
+def _priced_references(entries, variables):
+    """How many of `entries` a `per_step` price counts (#1959): the image
+    references the pipeline receives. An entry whose source
+    (`from_file`/`from_previous_result`) is null or missing is dropped before
+    the pipeline sees it (`vram_estimate.reference_count`), and one whose
+    `reference_type` resolves to an audio or video kind is not an image
+    reference (the fit priced a voice at about 4 s a step, not 40, and a
+    video reference is priced by `video_reference_exponent` alone, #2000).
+    An entry whose type does not resolve (kind None) still counts, so it is
+    priced high, never low."""
+    from .reference_limits import IMAGE_KIND, REFERENCE_TYPE_KEY, reference_kind
+
+    count = 0
+    for entry in entries:
+        if not isinstance(entry, dict):
+            count += 1
+            continue
+        if all(
+            _through_variables(entry.get(key), variables) is None
+            for key in (references.FROM_FILE_KEY, references.FROM_PREVIOUS_RESULT_KEY)
+        ):
+            continue
+        kind = reference_kind(
+            {
+                REFERENCE_TYPE_KEY: _through_variables(
+                    entry.get(REFERENCE_TYPE_KEY), variables
+                )
+            }
+        )
+        if kind in (None, IMAGE_KIND):
+            count += 1
+    return count
+
+
+def _step_references(expanded, field, variables):
+    """The most priced references (`_priced_references`) `field` carries in
+    any pipeline step's arguments - a workflow whose references are written
+    into the step, not a variable."""
+    counts = [
+        _priced_references(block["arguments"][field], variables)
+        for _, _, block, _, _ in references.iter_steps(
+            expanded.get("steps"), key="pipeline"
+        )
+        if isinstance(block.get("arguments"), dict)
+        and isinstance(block["arguments"].get(field), list)
+    ]
+    return max(counts) if counts else 0
+
+
+def _per_step_shapes(definition, expanded, block):
+    """Each pipeline call's (frames, references) for a `per_step` price, the
+    list driver's name when one sets them (a `shots` list of dicts, declared in
+    `cost_drivers` or iterated by a pipeline step's `for_each`, priced entry by
+    entry, each entry's fields else the run's), and the variables."""
+    variables = {**effective_variables(definition), **(expanded.get("variables") or {})}
+    frames_field = block.get("frames_field") or "num_frames"
+    refs_field = block.get("references_field") or "references"
+
+    def frames_of(value):
+        return float(value) if is_number(value) else None
+
+    def refs_of(value):
+        if not isinstance(value, list):
+            return None
+        return _priced_references(value, variables)
+
+    run_frames = frames_of(variables.get(frames_field)) or 0.0
+    run_refs = refs_of(variables.get(refs_field))
+    if run_refs is None:
+        run_refs = _step_references(
+            expanded, refs_field, variables
+        ) or _step_references(definition, refs_field, variables)
+    drivers = _declared_drivers(definition)
+    drivers += [
+        name
+        for name in for_each_variables(definition, key="pipeline")
+        if name not in drivers
+    ]
+    for name in drivers:
+        entries = variables.get(name)
+        if (
+            isinstance(entries, list)
+            and entries
+            and all(isinstance(e, dict) for e in entries)
+        ):
+            shapes = []
+            for entry in entries:
+                frames = frames_of(entry.get(frames_field))
+                refs = refs_of(entry.get(refs_field))
+                shapes.append(
+                    (
+                        run_frames if frames is None else frames,
+                        run_refs if refs is None else refs,
+                    )
+                )
+            return shapes, name, variables
+    return [(run_frames, run_refs)], None, variables
+
+
+def per_step_price(definition, expanded, device, base_dir=None):
+    """The run priced from its cost entry's `per_step` (#1908), as {minutes,
+    basis, measured_on, scaled}, or None when the entry declares none (or one
+    `per_step_errors` refuses): `setup_s` per pipeline call - each list entry
+    is its own call, with its own encode and decode - plus steps x
+    `step_seconds`. A video reference multiplies the passes by the declared
+    `video_reference_exponent` rule, never the setup (#1429)."""
+    entry, chosen = _choose_entry(definition.get("cost"), device)
+    block = per_step(entry)
+    if block is None or per_step_block_errors(block, "per_step"):
+        return None
+    shapes, driver, variables = _per_step_shapes(definition, expanded, block)
+    steps = variables.get("num_inference_steps")
+    steps = float(steps) if is_number(steps) and steps else 1.0
+    measured = block["measured_at"]
+    width, height = variables.get("width"), variables.get("height")
+    if is_number(width) and is_number(height) and width and height:
+        ratio = (width * height) / (
+            float(measured["width"]) * float(measured["height"])
+        )
+        canvas = f"canvas {int(width)}x{int(height)} vs {int(measured['width'])}x{int(measured['height'])}"
+    else:
+        ratio, canvas = 1.0, f"canvas {measured['width']}x{measured['height']}"
+    setup = float(block.get("setup_s", 0))
+    video, video_reason = reference_multiplier(definition, variables, base_dir)
+    passes = sum(steps * step_seconds(block, f, r, ratio) for f, r in shapes)
+    parts = [
+        f"{_shown(steps)} steps",
+        "frames " + "+".join(_shown(f) for f, _ in shapes),
+        "references " + "+".join(str(r) for _, r in shapes),
+        canvas,
+    ] + ([video_reason] if video_reason else [])
+    if any(step_outside_fit(block, f, r, ratio) for f, r in shapes):
+        parts.append(
+            "no image reference: the fit measured one or more, so each step is "
+            "priced as one reference"
+        )
+    where = f" over {len(shapes)} {driver}" if driver else ""
+    return {
+        "minutes": (setup * len(shapes) + passes * video) / 60.0,
+        "basis": OTHER_DEVICE if chosen == OTHER_DEVICE else DERIVED,
+        "measured_on": entry.get("name"),
+        "scaled": f"priced per step{where} ({_shown(setup)} s setup each): "
+        + ", ".join(parts),
+    }
 
 
 def first_at_shape(entry):

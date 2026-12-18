@@ -1,7 +1,8 @@
 {
   "flux3-klein": {
     "Keep two people on their sides of frame from the two-shot to each single, by writing each one's side and facing in every card": "`bench/records/continuity-grammar.md` (PRELIMINARY)",
-    "Match eyelines across the singles: each looks toward the partner's named off-screen side": "`bench/records/continuity-grammar.md` (PRELIMINARY)"
+    "Match eyelines across the singles: each looks toward the partner's named off-screen side": "`bench/records/continuity-grammar.md` (PRELIMINARY)",
+    "a still whose point is legible text": "`bench/records/ideogram4.md` (lettering A/B, Klein (b) 47/47; *Klein 2048², tiled*, 16/16 with no seams, #1960)"
   },
   "ltx-2.5": {
     "Chain past one clip on the last frame, capping a take and cutting to a fresh still of the subject": "`bench/records/ltx.md`",
@@ -14,7 +15,8 @@
     "A whisper or a tempo written in the caption is delivered": "measured on mps in commit ebe8d215, no record",
     "Colorize colours a clip when the prompt names its colours; a low-rate or portrait source may stay grey": "`docs/proposals/complete/ltx2-ic-loras-complete.md`",
     "Deblur and decompression each invert one defect and no other": "vendor model cards, per `docs/proposals/audits/2026-10-02-ltx-2.5-audit.md`",
-    "Upscale or refine the user's clip to exactly twice its size, soundtrack kept": "`docs/proposals/complete/fit-to-model-restore-complete.md`",
+    "Upscale the user's clip 2x and keep its faces and content: the faithful upscale, not the LTX re-render, which ages and redraws a face": "`bench/records/clip-upscale-ab.md` (Don's verdict by eye, #1938)",
+    "Upscale or refine the user's clip to exactly twice its size, soundtrack kept":"`docs/proposals/complete/fit-to-model-restore-complete.md`",
     "Refine-in-place's strength runs from preserving the source to reinterpreting it": "`docs/proposals/complete/ltx2-refine-in-place-complete.md`",
     "Face repair sharpens a small far face and leaves a near face untouched": "`docs/proposals/complete/face-repair-complete.md`",
     "Restore footage longer than one window with no visible seam": "`docs/proposals/complete/overlap-windowing-complete.md`",
@@ -27,6 +29,7 @@
   },
   "minimax-h3": {
     "Swap a clip's environment or weather and keep its motion, through a video reference": "`bench/records/env-swap-ref2va.md`",
+    "A pose skeleton of a performer, as the video reference, moves a cast still better than the performer's footage": "`bench/records/motion-transfer-ref2va.md`",
     "A full-length guide plus a style prompt restyles a clip": "`docs/proposals/complete/h3-guides-complete.md`",
     "Hold a set's furniture and clothes across a cut with the earlier shot as a video reference": "`bench/records/visual-memory-cut.md`",
     "Hold a set across a cut with a still of the set without the cast (a place card) after the people": "`bench/records/place-card.md` (PRELIMINARY)",

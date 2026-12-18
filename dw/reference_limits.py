@@ -113,6 +113,14 @@ def _reference_class(value):
         return None
 
 
+def reference_kind(entry):
+    """The 'kind' a reference entry's resolved class declares ('image',
+    'audio', 'video'), or None when its type does not resolve or declares
+    none - the one read every other module makes of what a reference is."""
+    kind = getattr(_reference_class(entry), "kind", None)
+    return kind if isinstance(kind, str) else None
+
+
 def _kinds(entries):
     """(family, [kind, ...]) for a list of reference entries, or None.
 
@@ -409,6 +417,7 @@ VIDEO_SAMPLE_BLOCK = (
     "diffusers.modular_pipelines.minimax_h3.encoders",
     "MiniMaxH3Ref2VATextEncoderStep",
 )
+IMAGE_KIND = "image"
 VIDEO_KIND = "video"
 
 

@@ -627,6 +627,9 @@ def test_normalized_downstream_false_when_nothing_references_it():
 # the latent upsampler's component_type moved to its diffusers 0.43 home,
 # diffusers.models.latent_upscaler (#1341): a worker reloads it once.
 TEMPLATE_PIPELINE_KEYS = {
+    "ace-step/music.json": {
+        "generate_music": "2c410081490bde22381def02a2a4477f0876ff9d17e2c986d3b0f17ab86a1482"
+    },
     "animatic.json": {},
     "assemble-and-score.json": {},
     "attention-processor.json": {
@@ -672,16 +675,21 @@ TEMPLATE_PIPELINE_KEYS = {
     "expand-prompt.json": {},
     "face-drift-check.json": {},
     "flux3/image-edit.json": {
-        "edit": "af1014c287ace2f22907a6a91d05107d5874f22f6aeb066c58c639c0243d6a66"
+        "edit": "7538e376c40c6ebcca9ec9fccd707c2d7f40744b4428de6ce29d64792d960ca0"
     },
     "flux3/layout-boxes.json": {
         "layout_to_image": "af1014c287ace2f22907a6a91d05107d5874f22f6aeb066c58c639c0243d6a66"
     },
     "flux3/multi-reference.json": {
-        "edit": "af1014c287ace2f22907a6a91d05107d5874f22f6aeb066c58c639c0243d6a66"
+        "edit": "7538e376c40c6ebcca9ec9fccd707c2d7f40744b4428de6ce29d64792d960ca0"
     },
     "flux3/text-to-image.json": {
         "text_to_image": "af1014c287ace2f22907a6a91d05107d5874f22f6aeb066c58c639c0243d6a66"
+    },
+    # The VAE's enable_tiling is part of how the pipeline is loaded, so this key
+    # is not text-to-image's (#1960)
+    "flux3/typography.json": {
+        "text_to_image": "7538e376c40c6ebcca9ec9fccd707c2d7f40744b4428de6ce29d64792d960ca0"
     },
     "flux3/upsample-then-generate.json": {
         "text_to_image": "af1014c287ace2f22907a6a91d05107d5874f22f6aeb066c58c639c0243d6a66"
@@ -722,6 +730,10 @@ TEMPLATE_PIPELINE_KEYS = {
     },
     "kandinsky6/text-to-video.json": {
         "text_to_video": "3095873d2e63833c2e8c8048379035840694ca108309e544ff17a0722b4ee51a"
+    },
+    # Its own SR load since the repin to VSR 2.0 (#1937); generate-and-upscale stays on 1.0
+    "kandinsky6/upscale-clip.json": {
+        "upscale": "6e5f5cffdba9d92eaa7a5b09e2488545d94a612c7a972ffc70bd4ace102286c9"
     },
     "lora-styles.json": {
         "couple": "4ccc3e1cf80d2117f2be5a9b29c345a8d105cc901ef7f0e87330bd918d12c03b",
@@ -940,6 +952,7 @@ TEMPLATE_PIPELINE_KEYS = {
     },
     "recenter-crop.json": {},
     "relevel-clip.json": {},
+    "mute-region.json": {},
     "remove-object.json": {},
     "restore-faces.json": {
         "generate": "8655c1f1635a7f9a1d3ce02a9cbf6f0f9e8b27130052d6e2758fcb7838270c14"

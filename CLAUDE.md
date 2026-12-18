@@ -14,7 +14,7 @@ bash ./install.sh && source ./activate
 
 # HTTP server + web UI (http://127.0.0.1:8765, API docs at /docs)
 python -m dw.serve
-dw setup    # service + Claude registrations (docs/INSTALL.md); checkout: venv/bin/dw setup --no-service --no-desktop
+dw setup    # service + MCP client registrations (docs/INSTALL.md); checkout: venv/bin/dw setup --no-service --no-desktop
 dw agent    # Claude Code with the dw-notes channel
 
 # Run a workflow - dw.run only queues it on a running dw.serve. This is the SD 1.5
@@ -70,13 +70,12 @@ The guides in `docs/`, by topic:
 
 ### Claude Code plugin
 
-`.claude-plugin/marketplace.json` publishes the `dw` plugin in `plugins/dw/` (it also starts the `dw` MCP server,
-`plugins/dw/.mcp.json`): one composition skill per model family (`minimax-h3`, `minimax-music3`, `ltx-2.5`, `kandinsky-6`,
-`flux3-klein`, `minimax-h3-image`) that chooses a template for a request's shape and states the family's hard rules, the
-cross-cutting shapes above the families (`script-to-video`, `series-episodes`, `cinematography`, `storyboard`, `long-form`), and
-`choosing-a-model`, which routes a request naming no family, workflow or model to the server's `preference:` ladder. Every skill
-is named in `plugins/dw/README.md` (which says what each does and how it is pinned and versioned) and here, pinned by
-`tests/test_plugin_skills.py`.
+`.claude-plugin/marketplace.json` publishes the `dw` plugin in `plugins/dw/` (it also starts the `dw` MCP server): one
+composition skill per model family (`minimax-h3`, `minimax-music3`, `ltx-2.5`, `kandinsky-6`, `flux3-klein`,
+`minimax-h3-image`), the cross-cutting shapes above them (`script-to-video`, `series-episodes`, `cinematography`,
+`storyboard`, `long-form`), and `choosing-a-model` for a request naming no family, workflow or model. Every skill is
+named in `plugins/dw/README.md` (what each does, pinning, versioning, the `dw-remote` entry that carries the same skills
+without the MCP server, `scripts/release.sh`) and here, pinned by `tests/test_plugin_skills.py`.
 
 ## Security Rules
 

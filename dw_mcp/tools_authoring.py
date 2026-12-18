@@ -109,11 +109,11 @@ class WorkspaceTools:
     def set_request(
         self,
         request: str,
-        title: str,
-        goal: str,
-        items: list[dict],
         revision: int,
         why: str,
+        title: str | None = None,
+        goal: str | None = None,
+        items: list[dict] | None = None,
         prompt: str | None = None,
         state: str | None = None,
         workspace: str | None = None,
@@ -121,13 +121,16 @@ class WorkspaceTools:
         propose_close: Annotated[
             object, WithJsonSchema(PROPOSE_CLOSE), Field(json_schema_extra=_bare)
         ] = {},
+        item: dict | None = None,
     ) -> dict:
-        """Write a request's whole plan at the revision read (0
-        creates; prompt: the ask). items: ordered {key, title, workflow,
-        arguments, accepted: {job} the keeper, ...}; one left out is
-        dropped, purge deletes it. Act on `notes`; never write them. state:
-        `open` reopens; only the user closes: propose_close (null
-        withdraws), read close_proposal.outcome.
+        """Write a request's whole plan at revision read (0
+        creates; prompt: the ask): title, goal, items: ordered {key, title,
+        workflow, arguments, accepted: {job} the keeper, ...}; omitted ones
+        drop, purge deletes. Or `item`: append one new item, the rest kept.
+        Act on `notes`; never write them.
+        state `open` reopens; only the user closes: propose_close (null
+        withdraws), see close_proposal.outcome. why: one line, at most 200
+        characters.
         get_guide("workspaces", section="Requests")."""
         return ledger.set_request(
             self.client,
@@ -142,6 +145,7 @@ class WorkspaceTools:
             workspace,
             purge,
             ... if propose_close == {} else propose_close,
+            item,
         )
 
 
@@ -174,11 +178,12 @@ class AuthoringTools:
         `per_entry`, `catalog`, `derived`, `inherited`, `other_device` or `unknown` -
         how to quote each is WORKFLOW_GUIDE's "The loop", step 4), each
         `downloads_required` entry as its own cost line, and
-        `steps`/`list_entries` for how many members the list produced.
-        `plan` is null when it could not be built; the verdict stands.
+        `steps`/`list_entries` for the list's size.
+        A batch whose `host_memory.concurrent` is 1 takes the sum of its
+        estimates. `plan` is null when it can't be built; the verdict stands.
 
-        Pass the same `arguments` you will pass to `run_workflow` and they
-        are checked too: an undeclared name, a value that will not coerce,
+        Pass the `arguments` you will pass to `run_workflow` and they
+        are checked too: an undeclared name, a value that won't coerce,
         and an `asset:`/`prompt:`/`output:` reference naming nothing this
         workspace can reach, each at `arguments.<name>`.
         `checked_arguments` says whether your values or only the stored
@@ -189,9 +194,8 @@ class AuthoringTools:
 
         Also checked: an unwritable `result.subfolder` or `file_base_name`,
         after `for_each` expansion; and each sub-workflow step - an
-        unreachable `workflow.path`, the composed workflow in turn, a
-        composition cycle, and (as a warning) an argument passed down that
-        it declares no variable for."""
+        unreachable `workflow.path`, the composed workflow, a cycle, and
+        (a warning) an argument passed down it declares no variable for."""
         return authoring.validate_workflow(
             self.client,
             workflow=workflow,
