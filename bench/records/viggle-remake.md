@@ -1,11 +1,11 @@
 # Viggle Remake on dw - stage A record (#2032, feature #2017)
 
-**Status (plan v4): the loader fix and the probe workflows have landed; the four GPU runs
-are owed.** The bare-key loader (commit a7da316a) resolves the blocker below. The probes are
-`bench/workflows/probe-viggle-{swap,edit}.json`. The runs need a dw that has the loader deployed,
-which this build session can't do, so "Runs" lists them unfilled with the gate they decide.
+**Status (plan v4): gate passed. Both ranks (r256 and r128) pass both demos on one 24 GB RTX 3090,
+so stage B goes ahead.** The bare-key loader (commit a7da316a) resolves the blocker below. The probes are
+`bench/workflows/probe-viggle-{swap,edit}.json`, saved on lem in workspace `bench` as
+`bench/probe-viggle-swap` and `bench/probe-viggle-edit`. The four runs are under "Runs".
 
-Written by claude-opus-5-5 (anthropic), build session, 2026-12-19.
+Written by claude-opus-5-5 (anthropic), build sessions, 2026-12-19 (lem on develop @ 27c6aca1).
 
 **Read against lem's installed diffusers:** 0.44.0.dev0, commit `3a37ebf233d96432fbc3b56217059329255f3b06`,
 under `/home/don/diffusers-workflow/venv/lib/python3.14/site-packages/diffusers/`. Every
@@ -114,8 +114,10 @@ probe should record it as a possible cause of any loss of quality.
 
 ### Timestep check (the refine path)
 
-This is a static check. The run-time half (the job log's `Refining from sigma 1.0 over 6 steps on refine_sigmas [...]`)
-is owed by the probe runs.
+The static half is below. **The run-time half holds.** lem's journal for the r256 runs reads
+`Refining from sigma 1 over 6 steps on refine_sigmas [1, 0.983607, 0.96, 0.923077, 0.857143, 0.705882, 0]` (edit)
+and `... [1, 0.990476, 0.965243, 0.923077, 0.8, 0.631579, 0]` (swap). Every run's timing reports `passes: 6`.
+The events log `Regional edit: no mask, re-denoising the whole source_video at refine_strength 1`.
 - `refine_sigmas` reaches `explicit_sigmas` (`dw/pipeline_processors/h3_hold_steps.py:130-143`). That function
   pins the first point to `refine_strength` (1.0) and the last to 0. Both grids already start at 1 and end at 0.
 - `set_verbatim_sigmas` (`:107-127`) holds `shift_provided_sigmas` false for the call, so the
@@ -144,6 +146,7 @@ step each. Their pipeline setup is `motion-transfer.json`'s: int4 sdnq, sparse a
 group offload.
 - **LoRA:** `Viggle/Viggle-Remake` as adapter `viggle`, scale 1.0, chosen by `lora_subfolder`:
   `lora/<mode>` (r256, the default) or `lora_lowrank/<mode>-r128`. There is no turbo LoRA.
+  `weight_name` is named explicitly (`pytorch_lora_weights.safetensors`); engine gap 2 below says why.
 - **References:** `ref1` and `ref2` (Viggle's painted frames) are plain `<Picture 1>` and
   `<Picture 2>`. `source` is `<Video 1>` (fps 24, `audio` null), as `sample.py` passes it.
 - **Refine:** the same `source` is also `source_video` (with no mask) and `hold_audio`.
@@ -159,26 +162,60 @@ whole-frame refine, so every latent row starts from noise at sigma 1.0, which is
 does. `source_video` must match the canvas and `num_frames` exactly, so the source is trimmed
 before upload.
 
-**Prep (once, on the server):**
-- For each demo (`swap-pineapple-mascot`, `edit-remove-turbines`), take Viggle's
-  `examples/inputs/<demo>/source.mp4`, which is already 832x480 at 24 fps.
-- Trim it with `trim_video` (`start_frame` 0, `num_frames` 124). That task keeps the audio.
-- Upload the trimmed clip as `asset:bench/2017/<demo>/source-124.mp4`, and `ref1.png`/`ref2.png`
-  as `asset:bench/2017/<demo>/ref1.png` and `ref2.png`.
-- The workflows' default prompt is a short paraphrase. A run passes the text of Viggle's
-  `examples/prompts/<demo>.txt` as `prompt`.
+**Prep (done on lem, workspace `bench`):** `bench/workflows/prep-viggle-remake.json` runs once per demo
+(`swap-pineapple-mascot`, `edit-remove-turbines`) from Viggle's Hub URLs (`examples/inputs/<demo>/source.mp4`,
+832x480, 24 fps, 226 frames, AAC; `ref1.png`, `ref2.png`).
+- `trim_video` (`num_frames` 124) gives the frames. `slice_audio` and `pair_audio` (fit video, fps 24) mux the
+  source's soundtrack back in, because a URL `video` argument loads frames only (engine gap 1). `hold_audio`
+  refuses a silent source.
+- `strip_exif` passes each painted reference through.
+- Jobs: edit 55183d1a7407 (run 20261219-162020-1a96988b), swap c8968bb1589b (run 20261219-162119-b8e0744e).
+  Each source has 124 frames and 227850 audio samples.
+- Kept as `asset:bench/2017/<demo>/source-124.mp4`, `ref1.png` and `ref2.png`.
+- **Prompts:** the probes' default `prompt` is Viggle's `examples/prompts/<demo>.txt` verbatim, so a run passes no
+  prompt.
+
+**Engine gaps found during prep (outside this stage's scope, recorded here):**
+1. A task's `video` argument given an http(s) URL is prefetched as frames only (`dw/argument_media.py`
+   `_fetch_remote_video`). Only a local path is wrapped in a `VideoFileReference` (`dw/arguments.py`), so
+   `trim_video` of a URL comes out silent. The workaround is the `slice_audio` + `pair_audio` route above.
+2. `loras` with a `subfolder` and no `weight_name` goes through diffusers' weight-name guess. The guess lists the
+   whole repo and ignores the subfolder: `lora/swap` resolved to `lora/swap/lora/edit/pytorch_lora_weights.safetensors`
+   and 404'd (job 86daff7cc459). The probes name the file.
+3. `validate_workflow` prices a LoRA download as its one file once `weight_name` is named (2.49 GB r256, 1.24 GB
+   r128). Without `weight_name`, it priced the whole repo at 156.1 GB.
+4. Validation warns `adapter_unrecognized`: the file name names neither `ref2v` nor `fl2v`. Viggle's adapters are
+   ref-trained (`sample.py` loads them into `transformer_ref`), and every run's `lora_bare_keys` warning confirms
+   they landed on `transformer_ref`. The warning is expected for these files.
 
 ## Runs
 
-These are owed: each run needs the loader (a7da316a) deployed on lem. Per run, record the job id, wall
-time, peak VRAM (`get_job` / events) and peak host RAM.
+Setup: lem, one RTX 3090 (24 GB) per job, develop @ 27c6aca1, workspace `bench`, probe defaults (unpinned,
+seed 0, 124 frames, 832x480, 7 steps). Wall is `finished_at - started_at`. Peak VRAM is the CUDA allocator's
+`gpu_memory_reserved_mb` at the end of denoise; the events carry no max_reserved. Host RAM is
+`host_memory_job_peak_committed_mb`; the worker's RSS also holds about 21 GB of file-backed mapped weights.
+Each run's events carry `lora_bare_keys` (604 keys into `transformer_ref`).
 
 | Demo | Rank (`lora_subfolder`) | Job | Wall | Peak VRAM | Host RAM | Verdict |
 |---|---|---|---|---|---|---|
-| swap-pineapple-mascot | r256 (`lora/swap`) | - | - | - | - | - |
-| swap-pineapple-mascot | r128 (`lora_lowrank/swap-r128`) | - | - | - | - | - |
-| edit-remove-turbines | r256 (`lora/edit`) | - | - | - | - | - |
-| edit-remove-turbines | r128 (`lora_lowrank/edit-r128`) | - | - | - | - | - |
+| swap-pineapple-mascot | r256 (`lora/swap`) | 2030f0a48d0b (cuda:1) | 21.6 min (denoise 1111 s) | 22820 MB | 24077 MB | **pass** |
+| swap-pineapple-mascot | r128 (`lora_lowrank/swap-r128`) | 542211958f12 (cuda:1) | 21.2 min (denoise 1095 s) | 22820 MB | 24186 MB | **pass** |
+| edit-remove-turbines | r256 (`lora/edit`) | 8930d041130f (cuda:0) | 16.8 min (denoise 824 s) | 22600 MB | 23918 MB | **pass** |
+| edit-remove-turbines | r128 (`lora_lowrank/edit-r128`) | 28ea0cb9d623 (cuda:0) | 16.6 min (denoise 816 s) | 22680 MB | 24047 MB | **pass** |
+
+Outputs: `bench/probe-viggle-<mode>/<run>/final/viggle-<mode>-0.0.mp4`. The runs are 20261219-162459-1bf80710
+(swap r256), 20261219-164657-5a18168d (swap r128), 20261219-162504-fc48abe8 (edit r256) and
+20261219-164658-6051b014 (edit r128).
+
+**Verdicts** (contact sheets at frames 0, 25, 49, 74, 98, 123):
+- **Swap:** in every sampled frame, the pineapple mascot (yellow textured body, leaf crown, cartoon face, green
+  shoes) stands where the pizza maker was. It spins the dough through the source's motion, on the source's
+  background (park, path, pizza stand). r128 is close to r256.
+- **Edit:** the source shows several wind turbines along the horizon. Both ranks remove every one of them, with
+  sky and horizon filled in. The house, the dirt road, the field and the camera move are kept. The two ranks are
+  close.
+- These are visual verdicts from frames and were not listened to. The soundtrack is the held source audio
+  (`hold_audio`).
 
 **Pass** (Viggle's own failure test): the swap shows the pineapple mascot where the pizza maker
 was, and the edit has no turbines left.
@@ -187,3 +224,7 @@ was, and the edit has no turbines left.
 - **Pass:** at least one rank passes both demos and fits on 24 GB. Stage B goes ahead.
 - **Fail:** if #2014 S1 has landed, A-fb is a `spend` ask to Don. If it hasn't, this record says
   so and the feature goes to Don.
+
+**Outcome: pass.** Both ranks pass both demos at 22.6-22.8 GB reserved on a 24 GB card. Stage B goes ahead.
+r128 costs no visible quality on either demo and halves the download (1.24 GB against 2.49 GB). The 124-frame
+confounder (`<Picture 2>`'s timestamp falls past the render) didn't cause a miss.
