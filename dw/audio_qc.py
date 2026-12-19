@@ -17,6 +17,7 @@ from .dsp import dbfs
 from .content_types import LOSSY_AUDIO_CONTENT_TYPES
 from .events import emit_log, emit_warning
 from .media_types import AUDIO_FIT_TOLERANCE_SECONDS
+from .output_integrity import refuse_non_finite
 
 logger = logging.getLogger("dw")
 
@@ -70,6 +71,14 @@ def warn_without_headroom(waveform, file_name, emit=True, lossless=False):
     ground-truth check for this file the way it does for an mp3/ogg/opus save.
     """
     peak = _peak_dbfs(waveform)
+    if peak is not None and not math.isfinite(peak):
+        # A NaN peak compares false against the ceiling and passed as
+        # headroom; an Inf one warned about "+inf dBFS". Either is a
+        # non-finite waveform, refused before it is written (#2018)
+        samples = getattr(waveform, "audio", waveform)
+        if not hasattr(samples, "detach"):
+            samples = numpy.asarray(samples, dtype=numpy.float64)
+        refuse_non_finite(samples, component="audio", context={"source": file_name})
     if peak is None or peak < HEADROOM_WARN_DBFS:
         return None
     if emit:

@@ -74,6 +74,7 @@ from .pipeline_outputs import (  # noqa: F401 - re-exported
     _denoiser,
     _diagnose_image_crf_error,
     attach_audio_sample_rate,
+    refuse_non_finite_output,
     warn_if_safety_checker_blanked,
 )
 
@@ -633,6 +634,8 @@ class Pipeline(H3Arguments):
         # Run standard pipeline
         logger.debug("Running standard pipeline")
         output = self._execute_pipeline(arguments)
+        # Before anything is saved, cached or encoded from it (#2018)
+        refuse_non_finite_output(self, output, arguments)
 
         # A raw tensor result - latents, embeddings - is held for the rest of the
         # workflow, so it rests in system memory instead of occupying the
