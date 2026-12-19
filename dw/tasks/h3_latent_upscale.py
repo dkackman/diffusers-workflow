@@ -31,6 +31,7 @@ import torch
 from .. import empty_device_cache, get_device_type
 from ..events import emit_warning
 from ..media import media_duration
+from ..output_integrity import describe_dtypes, guard_postprocess
 from ..media_readers import (
     ForwardFrameReader,
     ShortFrameRange,
@@ -495,7 +496,14 @@ def decode_h3_latents(latents, device="cpu", model_name=None, num_frames=None):
             )
     with _decoder_on(device, model_name or DEFAULT_H3_REPO) as pipeline:
         x = latents.to(device=pipeline._execution_device, dtype=torch.float32)
-        videos = pipeline(latents=x, output_type="pil", output="videos")
+        # The decoded float frames are checked before `pil` turns NaN black (#2018)
+        context = {
+            "source": "decode_h3_latents",
+            "pipeline_dtype": describe_dtypes(pipeline),
+            "device": device,
+        }
+        with guard_postprocess(pipeline, context):
+            videos = pipeline(latents=x, output_type="pil", output="videos")
     frames = list(videos[0])
     if num_frames is not None:
         frames = frames[:num_frames]

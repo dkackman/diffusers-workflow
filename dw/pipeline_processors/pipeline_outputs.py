@@ -160,25 +160,23 @@ def refuse_non_finite_output(step, output, arguments):
         output: The call's raw output
         arguments: The call's arguments, for its `output_type`
     """
-    from ..output_integrity import (
-        describe_dtypes,
-        describe_quantization,
-        refuse_non_finite,
-    )
+    from ..output_integrity import refuse_non_finite
 
     if hasattr(output, "to") or arguments.get("output_type") == "latent":
         return
-    refuse_non_finite(
-        output,
-        component="image",
-        context={
-            "source": (
-                f"{step.name} ({step.segment_label})"
-                if step.segment_label
-                else step.name
-            ),
-            "pipeline_dtype": describe_dtypes(step.pipeline),
-            "quantization": describe_quantization(step.pipeline_definition),
-            "device": step.device,
-        },
-    )
+    refuse_non_finite(output, component="image", context=non_finite_context(step))
+
+
+def non_finite_context(step):
+    """What a non-finite refusal names about the step that made the call:
+    its label, the pipeline's dtypes, its quantization and its device."""
+    from ..output_integrity import describe_dtypes, describe_quantization
+
+    return {
+        "source": (
+            f"{step.name} ({step.segment_label})" if step.segment_label else step.name
+        ),
+        "pipeline_dtype": describe_dtypes(step.pipeline),
+        "quantization": describe_quantization(step.pipeline_definition),
+        "device": step.device,
+    }

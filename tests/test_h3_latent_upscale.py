@@ -435,6 +435,33 @@ class TestDecodeH3Latents:
         assert result.fps == 24
         assert result.audio is None
 
+    def test_nan_frames_are_refused_before_pil(self, monkeypatch):
+        """The decode asks for `pil`; NaN frames fail instead of going black."""
+        from diffusers.video_processor import VideoProcessor
+
+        from dw.output_integrity import NonFiniteOutputError
+
+        class FakePipeline:
+            _execution_device = torch.device("cpu")
+            dtype = torch.float32
+
+            def __init__(self):
+                self.video_processor = VideoProcessor(vae_scale_factor=8)
+
+            def __call__(self, latents, output_type, output):
+                video = torch.full((1, 3, 3, 8, 8), float("nan"))
+                return self.video_processor.postprocess_video(
+                    video, output_type=output_type
+                )
+
+        pipeline = FakePipeline()
+        monkeypatch.setattr(hlu, "_load_decoder", lambda device, model_name: pipeline)
+        with pytest.raises(NonFiniteOutputError) as raised:
+            decode_h3_latents(h3_latents(frames=3, height=34, width=60), device="cpu")
+        assert raised.value.details["source"] == "decode_h3_latents"
+        assert raised.value.details["component"] == "video frames"
+        assert "postprocess_video" not in pipeline.video_processor.__dict__
+
     def test_load_decoder_builds_from_the_streamed_video_decode_step(self, monkeypatch):
         import dw.pipeline_processors.h3_windows as windows_module
 

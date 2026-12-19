@@ -62,6 +62,7 @@ from ..events import (
 )
 from ..step_passes import step_list_passes
 from ..output_extraction import attach_video_frame_rate
+from ..output_integrity import guard_postprocess
 from ..step_cache import component_names, copy_containers
 from ..sparse_attention import (
     SPARSE_BACKEND,
@@ -74,6 +75,7 @@ from .pipeline_outputs import (  # noqa: F401 - re-exported
     _denoiser,
     _diagnose_image_crf_error,
     attach_audio_sample_rate,
+    non_finite_context,
     refuse_non_finite_output,
     warn_if_safety_checker_blanked,
 )
@@ -634,8 +636,11 @@ class Pipeline(H3Arguments):
 
         # Run standard pipeline
         logger.debug("Running standard pipeline")
-        output = self._execute_pipeline(arguments)
-        # Before anything is saved, cached or encoded from it (#2018)
+        # The default `pil` output is checked as diffusers postprocesses it,
+        # before NaN becomes black; a float output after the call (#2018).
+        # Both run before anything is saved, cached or encoded from it
+        with guard_postprocess(self.pipeline, non_finite_context(self)):
+            output = self._execute_pipeline(arguments)
         refuse_non_finite_output(self, output, arguments)
 
         # A raw tensor result - latents, embeddings - is held for the rest of the

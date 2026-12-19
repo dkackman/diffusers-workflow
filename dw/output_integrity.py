@@ -15,13 +15,16 @@ The NaN/Inf counts are only taken on the failure path; a clean output costs one
 `isfinite().all()` per array.
 
 Callers: `Pipeline._run_once` on the raw pipeline output (every segment of a
-chain, before `chain_spill` encodes it), `Result._artifacts_for` for task
+chain, before `chain_spill` encodes it), and - through `guard_postprocess` -
+on the float tensor a pipeline hands its `image_processor` /
+`video_processor`, before the default `pil` output turns NaN into black; `Result._artifacts_for` for task
 outputs before any file is opened, and the writers (`frames_for_encoding`,
 `warn_without_headroom`) as the last line of defence. The message carries no
 `Step '...'` prefix: the worker labels a failure once (#1719).
 """
 
 from collections.abc import Mapping
+from contextlib import contextmanager
 
 import numpy
 
@@ -240,3 +243,72 @@ def _quantization_entry(component, config):
     name = getattr(config_type, "__name__", None) or str(config_type or "quantized")
     name = name.rsplit(".", 1)[-1]
     return f"{component}={name}" if component else name
+
+
+# The processors diffusers itself names on a pipeline, the method that turns
+# their float tensor into PIL / uint8, and what that tensor is. Nothing here
+# names a model: every stock pipeline and modular block calls these.
+_POSTPROCESSORS = (
+    ("image_processor", "postprocess", "image"),
+    ("video_processor", "postprocess_video", "video frames"),
+)
+
+
+@contextmanager
+def guard_postprocess(pipeline, context):
+    """Check what a pipeline postprocesses, for the duration of one call.
+
+    A pipeline's default `output_type` `pil` converts the decoded float
+    tensor to PIL inside diffusers, where NaN is cast to black before dw
+    sees the output (#2018). While this is entered, the live pipeline's
+    `image_processor.postprocess` and `video_processor.postprocess_video`
+    (when present) run `refuse_non_finite` on the tensor they receive first.
+    The wrap goes on the processor instance, so a modular pipeline's blocks,
+    which reach it through `components`, see it too; the originals come back
+    in a `finally`, after a success or a failure.
+
+    A pipeline without these processors - one that hand-rolls
+    `numpy_to_pil` - is left alone, covered only for float outputs.
+
+    Args:
+        pipeline: The live diffusers pipeline about to be called
+        context: As `refuse_non_finite`'s `context`
+    """
+    restore = []
+    try:
+        for attribute, method, component in _POSTPROCESSORS:
+            processor = _processor(pipeline, attribute)
+            original = getattr(processor, method, None) if processor else None
+            if not callable(original):
+                continue
+            own = method in getattr(processor, "__dict__", {})
+            setattr(
+                processor,
+                method,
+                _checked(original, component, context),
+            )
+            restore.append((processor, method, own, original))
+        yield
+    finally:
+        for processor, method, own, original in reversed(restore):
+            if own:
+                setattr(processor, method, original)
+            else:
+                processor.__dict__.pop(method, None)
+
+
+def _processor(pipeline, attribute):
+    try:
+        return getattr(pipeline, attribute, None)
+    except Exception:  # a modular pipeline's lookup of a missing component
+        return None
+
+
+def _checked(original, component, context):
+    def postprocess(*args, **kwargs):
+        if kwargs.get("output_type", args[1] if len(args) > 1 else None) != "latent":
+            tensor = args[0] if args else kwargs.get("image", kwargs.get("video"))
+            refuse_non_finite(tensor, component=component, context=context)
+        return original(*args, **kwargs)
+
+    return postprocess
