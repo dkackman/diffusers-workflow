@@ -186,17 +186,11 @@ def test_an_unfiltered_listing_is_summarised():
     assert answer["workflows"] == ["a"]
 
 
-def test_summary_view_cuts_long_summaries_but_shape_listing_keeps_them():
-    long = "word " * 40
-    entry = {**FULL_ENTRY, "summary": long.strip()}
-    client, _ = recording_client({"workflows": ["a"], "details": {"a": dict(entry)}})
-    cut = catalog.list_workflows(client)["details"]["a"]["summary"]
-    assert len(cut) <= catalog.SUMMARY_VIEW_LIMIT and cut.endswith("…")
-    client, _ = recording_client({"workflows": ["a"], "details": {"a": dict(entry)}})
-    assert (
-        catalog.list_workflows(client, shape="sequence")["details"]["a"]["summary"]
-        == entry["summary"]
-    )
+def test_an_unfiltered_listing_asks_the_server_for_the_summary_view():
+    """The server owns the cut (#2009); the MCP side only asks for it."""
+    client, seen = recording_client({"workflows": [], "details": {}})
+    catalog.list_workflows(client)
+    assert seen["params"] == {"view": "summary"}
 
 
 def test_a_listing_asked_for_by_shape_comes_back_whole():
@@ -210,13 +204,13 @@ def test_a_listing_asked_for_by_shape_comes_back_whole():
     assert "note" not in answer
 
 
-def test_list_workflows_always_asks_for_the_compact_view():
+def test_list_workflows_asks_for_the_summary_view_unfiltered():
     client, seen = recording_client({"workflows": [], "details": {}})
 
     catalog.list_workflows(client)
 
     assert seen["path"] == "/api/workflows"
-    assert seen["params"] == {"view": "compact"}
+    assert seen["params"] == {"view": "summary"}
 
 
 def test_list_workflows_passes_its_filters_through():
