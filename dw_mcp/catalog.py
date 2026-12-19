@@ -76,7 +76,7 @@ def _summarised(answer):
     }
 
 
-def get_workflow(client, name, variables_only=False):
+def get_workflow(client, name, variables_only=False, workspace=None):
     """One workflow's full JSON definition.
 
     With variables_only=True, just its variables and what they default to -
@@ -92,12 +92,14 @@ def get_workflow(client, name, variables_only=False):
     """
     variables_path = api_path("api", "workflows", name, "variables")
     if variables_only:
-        return client.get_json(variables_path)
+        return client.get_json(variables_path, workspace=workspace)
     try:
-        observed = client.get_json(variables_path).get("observed")
+        observed = client.get_json(variables_path, workspace=workspace).get("observed")
     except DwApiError:
         observed = None
-    definition = client.get_json(api_path("api", "workflows", name))
+    definition = client.get_json(
+        api_path("api", "workflows", name), workspace=workspace
+    )
     if observed and isinstance(definition, dict):
         definition["observed"] = observed
     return definition
