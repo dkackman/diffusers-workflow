@@ -1,0 +1,225 @@
+{
+  "id": "BenchRefVSRA",
+  "description": "#2037 (#2019) arm A, dw's v1 path: encode_h3_latents re-encodes a finished 960x544 H3 take, the v1 latent upscaler (LBH-123-AI/Minimax_h3_latent_Upscaler, pinned) promotes it 2x per axis to 1920x1088, and an H3 t2va refine_tiles refine (1344x768 tiles, overlap 256) at today's recommended settings - refine_strength 0.2, 5 steps, video_shift 6, the fl2v 768p turbo LoRA - re-denoises it holding the take's own soundtrack, no references. decode_h3_latents trims back to the take's length and pair_audio puts the take's own track back.",
+  "host_ram_gb": 56,
+  "variables": {
+    "source": "output:H3Ladder_L0_544_int4_t4_sage/20261013-035349-fa5ef3b5/final/H3Ladder_L0_544_int4_t4_sage-episode.1-0.0.mp4",
+    "prompt": "integrated_multimodal_description:\nThe target video is in the style of a 1990s multi-camera sitcom, shot on studio video with warm, even, shadowless lighting. [Shot 1] A medium-wide two-shot, framed from the knees up, shows a server-room set: tall racks of blinking equipment and a metal desk with a beige CRT monitor on it, the desk centre frame. Both faces are large in frame, turned three-quarters toward the camera and evenly lit, every facial feature crisp. A broad man in his 50s with a thick gray walrus moustache, in a short-sleeved tan button-down shirt with a pen in the breast pocket, sits at the desk in a rolling chair, leaning back, filling in a folded newspaper crossword with a pencil and not looking up. A tall anxious woman in her late 20s, round wire glasses, dark hair in a messy ponytail, faded blue hoodie over a plain t-shirt and black trousers, hurries in from frame left and stops beside the desk, both hands pressed flat on its edge, leaning toward him. Immediately, in the first moments of the shot, the woman, in a quick, bright female alto voice, breathless and tight with alarm, says <d>[English] The customer database is gone. All of it. Please tell me we have backups.</d> He fills in one more square and does not look up. A live studio audience laughs warmly as he fails to react, and the laugh runs on while both of them hold still. The camera holds a static medium-wide shot throughout, level with the set, the way a sitcom master camera holds a scene.\n\noverall_soundscape:\nA bright, close television-studio room tone under a steady low hum of cooling fans. Quick footsteps on a hollow stage floor as she hurries in, two palms slapping onto a metal desk, the scratch of a pencil, and a warm burst of live studio-audience laughter that begins after her line as he fails to look up and carries on to the end of the shot.\n\nnon_diegetic_music:\nN/A",
+    "width": 1920,
+    "height": 1088,
+    "refine_strength": 0.2,
+    "num_inference_steps": 5,
+    "video_shift": 6,
+    "audio_shift": 3,
+    "weights_dtype": "{int4}",
+    "lora_model_name": "lightx2v/Minimax-h3-Turbo",
+    "lora_weight_name": "minimax_h3_fl2v_turbo_4step_v1.2_768p_bf16.safetensors",
+    "attention_backend": "sparse",
+    "seed": 42
+  },
+  "variable_constraints": {
+    "width": {
+      "modulus": 32,
+      "remainder": 0,
+      "reason": "H3 refuses width/height not a multiple of 32"
+    },
+    "height": {
+      "modulus": 32,
+      "remainder": 0,
+      "reason": "H3 refuses width/height not a multiple of 32"
+    }
+  },
+  "seed": "variable:seed",
+  "steps": [
+    {
+      "name": "encode",
+      "task": {
+        "command": "encode_h3_latents",
+        "arguments": {
+          "source": "variable:source"
+        }
+      },
+      "release_models": true
+    },
+    {
+      "name": "upscale",
+      "task": {
+        "command": "upscale_h3_latents",
+        "arguments": {
+          "latents": "previous_result:encode.latents",
+          "width": "variable:width",
+          "height": "variable:height",
+          "device": "cuda"
+        }
+      },
+      "release_models": true
+    },
+    {
+      "name": "refine",
+      "release_pipeline": true,
+      "pipeline": {
+        "configuration": {
+          "component_type": "ModularPipeline",
+          "pre_load_modules": [
+            "sdnq"
+          ],
+          "load_components": {
+            "dtype": "torch.bfloat16",
+            "quantization_config": {
+              "transformer": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "variable:weights_dtype",
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "use_quantized_matmul": true,
+                  "dequantize_fp32": false,
+                  "modules_to_not_convert": [
+                    "proj_in",
+                    "audio_proj_in",
+                    "context_embedder",
+                    "time_embedder",
+                    "time_proj",
+                    "token_refiner",
+                    "norm_out",
+                    "proj_out",
+                    "audio_proj_out"
+                  ]
+                }
+              },
+              "text_encoder": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "variable:weights_dtype",
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "dequantize_fp32": false,
+                  "modules_to_not_convert": [
+                    ".model.visual",
+                    "lm_head"
+                  ]
+                }
+              },
+              "vae": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "{int8}",
+                  "quant_conv": true,
+                  "use_quantized_matmul_conv": true,
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "dequantize_fp32": false
+                }
+              }
+            }
+          },
+          "components": {
+            "transformer": {
+              "attention_backend": "variable:attention_backend",
+              "sparse_tau": 0.5,
+              "sparse_topk": 0.15,
+              "group_offload": {
+                "offload_type": "block_level",
+                "num_blocks_per_group": 2,
+                "use_stream": true,
+                "record_stream": true,
+                "low_cpu_mem_usage": true
+              }
+            },
+            "text_encoder": {
+              "remove_modules": [
+                "lm_head"
+              ]
+            },
+            "text_encoder.model": {
+              "truncate_layers": {
+                "language_model.layers": 51
+              },
+              "group_offload": {
+                "offload_type": "leaf_level"
+              }
+            },
+            "vae": {
+              "device": "cuda",
+              "residency": "on_demand"
+            },
+            "audio_vae": {
+              "device": "cuda",
+              "residency": "on_demand"
+            }
+          }
+        },
+        "from_pretrained_arguments": {
+          "model_name": "MiniMaxAI/MiniMax-H3",
+          "workflow": "t2va"
+        },
+        "loras": [
+          {
+            "model_name": "variable:lora_model_name",
+            "weight_name": "variable:lora_weight_name",
+            "adapter_name": "turbo",
+            "scale": 1
+          }
+        ],
+        "scheduler": {
+          "shift": "variable:video_shift"
+        },
+        "audio_scheduler": {
+          "shift": "variable:audio_shift"
+        },
+        "arguments": {
+          "prompt": "variable:prompt",
+          "latents": "previous_result:upscale",
+          "num_frames": "previous_result:encode.num_frames",
+          "width": "variable:width",
+          "height": "variable:height",
+          "hold_audio": "variable:source",
+          "refine_strength": "variable:refine_strength",
+          "num_inference_steps": "variable:num_inference_steps",
+          "output": [
+            "latents"
+          ],
+          "refine_tiles": {
+            "width": 1344,
+            "height": 768,
+            "overlap": 256
+          }
+        }
+      }
+    },
+    {
+      "name": "decode",
+      "task": {
+        "command": "decode_h3_latents",
+        "arguments": {
+          "latents": "previous_result:refine.latents",
+          "num_frames": "previous_result:encode.source_frames"
+        }
+      },
+      "release_models": true
+    },
+    {
+      "name": "mux",
+      "task": {
+        "command": "pair_audio",
+        "arguments": {
+          "video": "previous_result:decode",
+          "audio": "variable:source",
+          "fps": 24,
+          "fit": "video"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "final"
+      }
+    }
+  ]
+}

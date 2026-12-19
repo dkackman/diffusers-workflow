@@ -1,0 +1,22 @@
+[
+  {
+    "name": "L0--A-v1-tiles",
+    "scene": "s3-dialogue-walk",
+    "moments": ["frame:12", "frame:62", "frame:112"],
+    "workflow": "refvsr-a.json",
+    "arguments": {
+      "source": "output:H3Ladder_L0_544_int4_t4_sage/20261013-035349-fa5ef3b5/final/H3Ladder_L0_544_int4_t4_sage-episode.1-0.0.mp4"
+    },
+    "seed": 42
+  },
+  {
+    "name": "L0--B-taomate",
+    "scene": "s3-dialogue-walk",
+    "moments": ["frame:12", "frame:62", "frame:112"],
+    "workflow": "refvsr-b.json",
+    "arguments": {
+      "source": "output:H3Ladder_L0_544_int4_t4_sage/20261013-035349-fa5ef3b5/final/H3Ladder_L0_544_int4_t4_sage-episode.1-0.0.mp4"
+    },
+    "seed": 42
+  }
+]

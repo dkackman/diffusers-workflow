@@ -1,0 +1,266 @@
+{
+  "id": "BenchRefVSRB",
+  "description": "#2037 (#2019) arm B, TaoMate-RefVSR (TaoLiveAIGC/TaoMate-RefVSR; academic research and demonstration, no commercial use): encode_h3_latents re-encodes the same 960x544 take, TaoMate's upsampler.safetensors through upscale_h3_latents promotes it 2x per axis (strict v1 LatentResizer3D load - gate G1; the 'preview' decode is G1's evidence, written before any refine), then one untiled ref2va refine with TaoMate's adapter.safetensors LoRA (pinned by revision, scale 1.0 - gate G2), the two cast stills as <Picture 1>/<Picture 2>, refine_strength 0.5 over refine_sigmas [0.5, 0.25, 0.0], holding the take's own soundtrack and with its own prompt.",
+  "host_ram_gb": 56,
+  "variables": {
+    "source": "output:H3Ladder_L0_544_int4_t4_sage/20261013-035349-fa5ef3b5/final/H3Ladder_L0_544_int4_t4_sage-episode.1-0.0.mp4",
+    "prompt": "subject_definitions:\n<Subject 1> is the tall anxious woman in <Picture 1>, late 20s, round wire glasses, dark hair in a messy ponytail, faded blue hoodie over a plain t-shirt, black trousers.\n<Subject 2> is the broad man in <Picture 2>, 50s, thick gray walrus moustache, calm and heavy-lidded, short-sleeved tan button-down shirt with a pen in the breast pocket.\nThe portrait backdrops, poses and framing of <Picture 1> and <Picture 2> are not reused; only the two people are.\n<Audio 1> is the voice timbre reference for <Subject 1> (S1): a quick, bright female alto voice.\n<Audio 2> is the voice timbre reference for <Subject 2>, who does not speak in this shot.\n\nsummary:\n[reference generation + audio reference] The target video is one medium-wide two-shot of a 1990s multi-camera sitcom: <Subject 1> hurries in from the side of the set, alarmed, and tells <Subject 2> the database is gone while he does his crossword. The voice timbre of <Subject 1> references <Audio 1>.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - the face, hair, clothing and proportions of <Picture 1> are kept exactly, with the body newly animated to stand and speak.\n<Subject 2> (appears in [Shot 1]): fully_preserved - the face, hair, clothing and proportions of <Picture 2> are kept exactly, with the body newly posed seated at the desk.\n<Audio 1>: reference - only the timbre, pitch and quick bright delivery of the voice are referenced for <Subject 1>'s speech; none of its content is reused.\n<Audio 2>: reference - <Subject 2> does not speak in this shot, so no speech is generated from it.\n\ndetailed_description:\nThe target video is in the style of a 1990s multi-camera sitcom, shot on studio video with warm, even, shadowless lighting. [Shot 1] A medium-wide two-shot, framed from the knees up, shows a server-room set: tall racks of blinking equipment and a metal desk with a beige CRT monitor on it, the desk centre frame. Both faces are large in frame, turned three-quarters toward the camera and evenly lit, every facial feature crisp. <Subject 2> sits at the desk in a rolling chair, leaning back, filling in a folded newspaper crossword with a pencil and not looking up. <Subject 1> hurries in from frame left and stops beside the desk, both hands pressed flat on its edge, leaning toward him. Immediately, in the first moments of the shot, <Subject 1> (S1), in a quick, bright female alto voice, breathless and tight with alarm, whose timbre references <Audio 1>, says <d>[English] The customer database is gone. All of it. Please tell me we have backups.</d> <Subject 2> fills in one more square and does not look up. A live studio audience laughs warmly as he fails to react, and the laugh runs on while both of them hold still. The camera holds a static medium-wide shot throughout, level with the set, the way a sitcom master camera holds a scene.\n\noverall_soundscape:\nA bright, close television-studio room tone under a steady low hum of cooling fans. Quick footsteps on a hollow stage floor as she hurries in, two palms slapping onto a metal desk, the scratch of a pencil, and a warm burst of live studio-audience laughter that begins after her line as he fails to look up and carries on to the end of the shot.\n\nnon_diegetic_music:\nN/A",
+    "width": 1920,
+    "height": 1088,
+    "reference_1": "asset:cast/howie.jpg",
+    "reference_2": "asset:cast/pat.jpg",
+    "adapter_repo": "TaoLiveAIGC/TaoMate-RefVSR",
+    "taomate_revision": "af5609462769ef88096229319e75963ed65e4c79",
+    "refine_strength": 0.5,
+    "num_inference_steps": 3,
+    "refine_sigmas": [
+      0.5,
+      0.25,
+      0.0
+    ],
+    "video_shift": 6,
+    "audio_shift": 3,
+    "weights_dtype": "{int4}",
+    "seed": 42
+  },
+  "variable_constraints": {
+    "width": {
+      "modulus": 32,
+      "remainder": 0,
+      "reason": "H3 refuses width/height not a multiple of 32"
+    },
+    "height": {
+      "modulus": 32,
+      "remainder": 0,
+      "reason": "H3 refuses width/height not a multiple of 32"
+    }
+  },
+  "seed": "variable:seed",
+  "steps": [
+    {
+      "name": "encode",
+      "task": {
+        "command": "encode_h3_latents",
+        "arguments": {
+          "source": "variable:source"
+        }
+      },
+      "release_models": true
+    },
+    {
+      "name": "upscale",
+      "task": {
+        "command": "upscale_h3_latents",
+        "arguments": {
+          "latents": "previous_result:encode.latents",
+          "width": "variable:width",
+          "height": "variable:height",
+          "device": "cuda",
+          "model_name": "variable:adapter_repo",
+          "weight_name": "upsampler.safetensors"
+        }
+      },
+      "release_models": true
+    },
+    {
+      "name": "preview",
+      "task": {
+        "command": "decode_h3_latents",
+        "arguments": {
+          "latents": "previous_result:upscale",
+          "num_frames": "previous_result:encode.source_frames"
+        }
+      },
+      "release_models": true
+    },
+    {
+      "name": "preview_mux",
+      "task": {
+        "command": "pair_audio",
+        "arguments": {
+          "video": "previous_result:preview",
+          "audio": "variable:source",
+          "fps": 24,
+          "fit": "video"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "intermediate"
+      }
+    },
+    {
+      "name": "refine",
+      "release_pipeline": true,
+      "pipeline": {
+        "configuration": {
+          "component_type": "ModularPipeline",
+          "pre_load_modules": [
+            "sdnq"
+          ],
+          "load_components": {
+            "dtype": "torch.bfloat16",
+            "quantization_config": {
+              "text_encoder": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "variable:weights_dtype",
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "dequantize_fp32": false,
+                  "modules_to_not_convert": [
+                    ".model.visual",
+                    "lm_head"
+                  ]
+                }
+              },
+              "vae": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "{int8}",
+                  "quant_conv": true,
+                  "use_quantized_matmul_conv": true,
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "dequantize_fp32": false
+                }
+              },
+              "transformer_ref": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "variable:weights_dtype",
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "use_quantized_matmul": true,
+                  "dequantize_fp32": false,
+                  "modules_to_not_convert": [
+                    "proj_in",
+                    "audio_proj_in",
+                    "context_embedder",
+                    "time_embedder",
+                    "time_proj",
+                    "token_refiner",
+                    "norm_out",
+                    "proj_out",
+                    "audio_proj_out"
+                  ]
+                }
+              }
+            }
+          },
+          "components": {
+            "transformer_ref": {
+              "group_offload": {
+                "offload_type": "block_level",
+                "num_blocks_per_group": 1,
+                "use_stream": true,
+                "record_stream": true,
+                "low_cpu_mem_usage": true
+              },
+              "attention_backend": "sage_hub"
+            },
+            "text_encoder": {
+              "remove_modules": [
+                "lm_head"
+              ]
+            },
+            "text_encoder.model": {
+              "truncate_layers": {
+                "language_model.layers": 51
+              },
+              "group_offload": {
+                "offload_type": "leaf_level"
+              }
+            },
+            "vae": {
+              "device": "cuda",
+              "residency": "on_demand"
+            },
+            "audio_vae": {
+              "device": "cuda",
+              "residency": "on_demand"
+            }
+          }
+        },
+        "from_pretrained_arguments": {
+          "model_name": "MiniMaxAI/MiniMax-H3",
+          "workflow": "ref2va"
+        },
+        "loras": [
+          {
+            "model_name": "variable:adapter_repo",
+            "weight_name": "adapter.safetensors",
+            "revision": "variable:taomate_revision",
+            "adapter_name": "taomate_refvsr",
+            "scale": 1.0
+          }
+        ],
+        "scheduler": {
+          "shift": "variable:video_shift"
+        },
+        "audio_scheduler": {
+          "shift": "variable:audio_shift"
+        },
+        "arguments": {
+          "prompt": "variable:prompt",
+          "references": [
+            {
+              "reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3ImageReference",
+              "from_file": "variable:reference_1"
+            },
+            {
+              "reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3ImageReference",
+              "from_file": "variable:reference_2"
+            }
+          ],
+          "latents": "previous_result:upscale",
+          "num_frames": "previous_result:encode.num_frames",
+          "width": "variable:width",
+          "height": "variable:height",
+          "hold_audio": "variable:source",
+          "refine_strength": "variable:refine_strength",
+          "num_inference_steps": "variable:num_inference_steps",
+          "refine_sigmas": "variable:refine_sigmas",
+          "output": [
+            "latents"
+          ]
+        }
+      }
+    },
+    {
+      "name": "decode",
+      "task": {
+        "command": "decode_h3_latents",
+        "arguments": {
+          "latents": "previous_result:refine.latents",
+          "num_frames": "previous_result:encode.source_frames"
+        }
+      },
+      "release_models": true
+    },
+    {
+      "name": "mux",
+      "task": {
+        "command": "pair_audio",
+        "arguments": {
+          "video": "previous_result:decode",
+          "audio": "variable:source",
+          "fps": 24,
+          "fit": "video"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "final"
+      }
+    }
+  ]
+}
