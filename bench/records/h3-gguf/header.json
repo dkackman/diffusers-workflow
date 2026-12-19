@@ -1,0 +1,662 @@
+{
+  "converter_repo": "MiniMaxAI/MiniMax-H3",
+  "converter_config_subfolder": "transformer",
+  "model_keys": 638,
+  "files": [
+    {
+      "url": "https://huggingface.co/leejet/MiniMax-H3-GGUF/resolve/main/minimax_h3_ref2va-Q4_K_M.gguf",
+      "file_bytes": 18779848448,
+      "header_bytes": 33979,
+      "gguf_version": 3,
+      "metadata": {},
+      "tensor_count": 535,
+      "quant_types": {
+        "BF16": 264,
+        "Q4_K": 208,
+        "Q4_0": 50,
+        "F32": 13
+      },
+      "quant_types_by_pattern": {
+        "audio_patch_proj.bias": {
+          "F32": 1
+        },
+        "audio_patch_proj.weight": {
+          "F32": 1
+        },
+        "blocks.N.adaln_proj.linear.bias": {
+          "BF16": 50
+        },
+        "blocks.N.adaln_proj.linear.weight": {
+          "Q4_0": 50
+        },
+        "blocks.N.attn.k_norm.weight": {
+          "BF16": 50
+        },
+        "blocks.N.attn.out_proj.weight": {
+          "Q4_K": 50
+        },
+        "blocks.N.attn.q_norm.weight": {
+          "BF16": 50
+        },
+        "blocks.N.attn.qkv_proj.weight": {
+          "Q4_K": 50
+        },
+        "blocks.N.mlp.fc1.weight": {
+          "Q4_K": 50
+        },
+        "blocks.N.mlp.fc2.weight": {
+          "Q4_K": 50
+        },
+        "blocks.N.norm1.weight": {
+          "BF16": 50
+        },
+        "blocks.N.norm2.weight": {
+          "BF16": 50
+        },
+        "condition_proj.bias": {
+          "BF16": 1
+        },
+        "condition_proj.weight": {
+          "BF16": 1
+        },
+        "final_layer.adaln_proj.linear.bias": {
+          "BF16": 1
+        },
+        "final_layer.adaln_proj.linear.weight": {
+          "BF16": 1
+        },
+        "final_layer.audio_out.bias": {
+          "F32": 1
+        },
+        "final_layer.audio_out.weight": {
+          "F32": 1
+        },
+        "final_layer.norm.weight": {
+          "BF16": 1
+        },
+        "final_layer.video_out.bias": {
+          "F32": 1
+        },
+        "final_layer.video_out.weight": {
+          "F32": 1
+        },
+        "rope.inv_freq": {
+          "F32": 1
+        },
+        "time_embedder.proj_in.bias": {
+          "F32": 1
+        },
+        "time_embedder.proj_in.weight": {
+          "F32": 1
+        },
+        "time_embedder.proj_out.bias": {
+          "F32": 1
+        },
+        "time_embedder.proj_out.weight": {
+          "F32": 1
+        },
+        "token_refiner.blocks.N.attn.k_norm.weight": {
+          "BF16": 2
+        },
+        "token_refiner.blocks.N.attn.out_proj.weight": {
+          "Q4_K": 2
+        },
+        "token_refiner.blocks.N.attn.q_norm.weight": {
+          "BF16": 2
+        },
+        "token_refiner.blocks.N.attn.qkv_proj.weight": {
+          "Q4_K": 2
+        },
+        "token_refiner.blocks.N.mlp.fc1.weight": {
+          "Q4_K": 2
+        },
+        "token_refiner.blocks.N.mlp.fc2.weight": {
+          "Q4_K": 2
+        },
+        "token_refiner.blocks.N.norm1.weight": {
+          "BF16": 2
+        },
+        "token_refiner.blocks.N.norm2.weight": {
+          "BF16": 2
+        },
+        "token_refiner.final_norm.weight": {
+          "BF16": 1
+        },
+        "video_patch_proj.bias": {
+          "F32": 1
+        },
+        "video_patch_proj.weight": {
+          "F32": 1
+        }
+      },
+      "unsupported_quant_types": [],
+      "key_prefixes": [
+        "audio_patch_proj",
+        "blocks",
+        "condition_proj",
+        "final_layer",
+        "rope",
+        "time_embedder",
+        "token_refiner",
+        "video_patch_proj"
+      ],
+      "qkv": {
+        "tensors": 52,
+        "shape": [
+          21504,
+          5376
+        ],
+        "types": [
+          "Q4_K"
+        ],
+        "layout": "not determinable from the header: stacked and interleaved share keys and shapes; the converter's default is 'stacked' (its docstring: every published single file and the GGUFs derived from it)"
+      },
+      "converter": {
+        "refused": null,
+        "converted": true,
+        "missing": [],
+        "unexpected": [],
+        "shape_mismatches": []
+      },
+      "fits": true
+    },
+    {
+      "url": "https://huggingface.co/leejet/MiniMax-H3-GGUF/resolve/main/minimax_h3_ref2va_pruned-Q4_K_M.gguf",
+      "file_bytes": 11420663904,
+      "header_bytes": 33778,
+      "gguf_version": 3,
+      "metadata": {},
+      "tensor_count": 532,
+      "quant_types": {
+        "BF16": 212,
+        "Q4_K": 208,
+        "F16": 102,
+        "F32": 10
+      },
+      "quant_types_by_pattern": {
+        "adaln_t_table": {
+          "F32": 1
+        },
+        "audio_patch_proj.bias": {
+          "F32": 1
+        },
+        "audio_patch_proj.weight": {
+          "F32": 1
+        },
+        "blocks.N.adaln_proj.linear.bias": {
+          "F16": 50
+        },
+        "blocks.N.adaln_proj.linear.weight": {
+          "F16": 50
+        },
+        "blocks.N.attn.k_norm.weight": {
+          "BF16": 50
+        },
+        "blocks.N.attn.out_proj.weight": {
+          "Q4_K": 50
+        },
+        "blocks.N.attn.q_norm.weight": {
+          "BF16": 50
+        },
+        "blocks.N.attn.qkv_proj.weight": {
+          "Q4_K": 50
+        },
+        "blocks.N.mlp.fc1.weight": {
+          "Q4_K": 50
+        },
+        "blocks.N.mlp.fc2.weight": {
+          "Q4_K": 50
+        },
+        "blocks.N.norm1.weight": {
+          "BF16": 50
+        },
+        "blocks.N.norm2.weight": {
+          "BF16": 50
+        },
+        "condition_proj.bias": {
+          "BF16": 1
+        },
+        "condition_proj.weight": {
+          "BF16": 1
+        },
+        "final_layer.adaln_proj.linear.bias": {
+          "F16": 1
+        },
+        "final_layer.adaln_proj.linear.weight": {
+          "F16": 1
+        },
+        "final_layer.audio_out.bias": {
+          "F32": 1
+        },
+        "final_layer.audio_out.weight": {
+          "F32": 1
+        },
+        "final_layer.norm.weight": {
+          "BF16": 1
+        },
+        "final_layer.video_out.bias": {
+          "F32": 1
+        },
+        "final_layer.video_out.weight": {
+          "F32": 1
+        },
+        "rope.inv_freq": {
+          "F32": 1
+        },
+        "token_refiner.blocks.N.attn.k_norm.weight": {
+          "BF16": 2
+        },
+        "token_refiner.blocks.N.attn.out_proj.weight": {
+          "Q4_K": 2
+        },
+        "token_refiner.blocks.N.attn.q_norm.weight": {
+          "BF16": 2
+        },
+        "token_refiner.blocks.N.attn.qkv_proj.weight": {
+          "Q4_K": 2
+        },
+        "token_refiner.blocks.N.mlp.fc1.weight": {
+          "Q4_K": 2
+        },
+        "token_refiner.blocks.N.mlp.fc2.weight": {
+          "Q4_K": 2
+        },
+        "token_refiner.blocks.N.norm1.weight": {
+          "BF16": 2
+        },
+        "token_refiner.blocks.N.norm2.weight": {
+          "BF16": 2
+        },
+        "token_refiner.final_norm.weight": {
+          "BF16": 1
+        },
+        "video_patch_proj.bias": {
+          "F32": 1
+        },
+        "video_patch_proj.weight": {
+          "F32": 1
+        }
+      },
+      "unsupported_quant_types": [],
+      "key_prefixes": [
+        "adaln_t_table",
+        "audio_patch_proj",
+        "blocks",
+        "condition_proj",
+        "final_layer",
+        "rope",
+        "token_refiner",
+        "video_patch_proj"
+      ],
+      "qkv": {
+        "tensors": 52,
+        "shape": [
+          21504,
+          5376
+        ],
+        "types": [
+          "Q4_K"
+        ],
+        "layout": "not determinable from the header: stacked and interleaved share keys and shapes; the converter's default is 'stacked' (its docstring: every published single file and the GGUFs derived from it)"
+      },
+      "converter": {
+        "refused": "ValueError: This is a pruned MiniMax-H3 checkpoint: it replaces `time_embedder` with `adaln_t_table` of shape (1025, 8), which `MiniMaxH3Transformer3DModel` does not support. Use the unpruned checkpoint from https://huggingface.co/MiniMaxAI/MiniMax-H3.",
+        "converted": false
+      },
+      "fits": false
+    },
+    {
+      "url": "https://huggingface.co/leejet/MiniMax-H3-GGUF/resolve/main/minimax_h3_ref2va_pruned-Q2_K_M.gguf",
+      "file_bytes": 6724190304,
+      "header_bytes": 33778,
+      "gguf_version": 3,
+      "metadata": {},
+      "tensor_count": 532,
+      "quant_types": {
+        "BF16": 212,
+        "Q2_K": 208,
+        "F16": 102,
+        "F32": 10
+      },
+      "quant_types_by_pattern": {
+        "adaln_t_table": {
+          "F32": 1
+        },
+        "audio_patch_proj.bias": {
+          "F32": 1
+        },
+        "audio_patch_proj.weight": {
+          "F32": 1
+        },
+        "blocks.N.adaln_proj.linear.bias": {
+          "F16": 50
+        },
+        "blocks.N.adaln_proj.linear.weight": {
+          "F16": 50
+        },
+        "blocks.N.attn.k_norm.weight": {
+          "BF16": 50
+        },
+        "blocks.N.attn.out_proj.weight": {
+          "Q2_K": 50
+        },
+        "blocks.N.attn.q_norm.weight": {
+          "BF16": 50
+        },
+        "blocks.N.attn.qkv_proj.weight": {
+          "Q2_K": 50
+        },
+        "blocks.N.mlp.fc1.weight": {
+          "Q2_K": 50
+        },
+        "blocks.N.mlp.fc2.weight": {
+          "Q2_K": 50
+        },
+        "blocks.N.norm1.weight": {
+          "BF16": 50
+        },
+        "blocks.N.norm2.weight": {
+          "BF16": 50
+        },
+        "condition_proj.bias": {
+          "BF16": 1
+        },
+        "condition_proj.weight": {
+          "BF16": 1
+        },
+        "final_layer.adaln_proj.linear.bias": {
+          "F16": 1
+        },
+        "final_layer.adaln_proj.linear.weight": {
+          "F16": 1
+        },
+        "final_layer.audio_out.bias": {
+          "F32": 1
+        },
+        "final_layer.audio_out.weight": {
+          "F32": 1
+        },
+        "final_layer.norm.weight": {
+          "BF16": 1
+        },
+        "final_layer.video_out.bias": {
+          "F32": 1
+        },
+        "final_layer.video_out.weight": {
+          "F32": 1
+        },
+        "rope.inv_freq": {
+          "F32": 1
+        },
+        "token_refiner.blocks.N.attn.k_norm.weight": {
+          "BF16": 2
+        },
+        "token_refiner.blocks.N.attn.out_proj.weight": {
+          "Q2_K": 2
+        },
+        "token_refiner.blocks.N.attn.q_norm.weight": {
+          "BF16": 2
+        },
+        "token_refiner.blocks.N.attn.qkv_proj.weight": {
+          "Q2_K": 2
+        },
+        "token_refiner.blocks.N.mlp.fc1.weight": {
+          "Q2_K": 2
+        },
+        "token_refiner.blocks.N.mlp.fc2.weight": {
+          "Q2_K": 2
+        },
+        "token_refiner.blocks.N.norm1.weight": {
+          "BF16": 2
+        },
+        "token_refiner.blocks.N.norm2.weight": {
+          "BF16": 2
+        },
+        "token_refiner.final_norm.weight": {
+          "BF16": 1
+        },
+        "video_patch_proj.bias": {
+          "F32": 1
+        },
+        "video_patch_proj.weight": {
+          "F32": 1
+        }
+      },
+      "unsupported_quant_types": [],
+      "key_prefixes": [
+        "adaln_t_table",
+        "audio_patch_proj",
+        "blocks",
+        "condition_proj",
+        "final_layer",
+        "rope",
+        "token_refiner",
+        "video_patch_proj"
+      ],
+      "qkv": {
+        "tensors": 52,
+        "shape": [
+          21504,
+          5376
+        ],
+        "types": [
+          "Q2_K"
+        ],
+        "layout": "not determinable from the header: stacked and interleaved share keys and shapes; the converter's default is 'stacked' (its docstring: every published single file and the GGUFs derived from it)"
+      },
+      "converter": {
+        "refused": "ValueError: This is a pruned MiniMax-H3 checkpoint: it replaces `time_embedder` with `adaln_t_table` of shape (1025, 8), which `MiniMaxH3Transformer3DModel` does not support. Use the unpruned checkpoint from https://huggingface.co/MiniMaxAI/MiniMax-H3.",
+        "converted": false
+      },
+      "fits": false
+    }
+  ],
+  "pruned_vs_full": [
+    {
+      "file": "minimax_h3_ref2va_pruned-Q4_K_M.gguf",
+      "dropped": {
+        "time_embedder.proj_in.bias": 1,
+        "time_embedder.proj_in.weight": 1,
+        "time_embedder.proj_out.bias": 1,
+        "time_embedder.proj_out.weight": 1
+      },
+      "added": {
+        "adaln_t_table": [
+          1025,
+          8
+        ]
+      },
+      "reshaped": {
+        "blocks.N.adaln_proj.linear.weight": 50,
+        "final_layer.adaln_proj.linear.weight": 1
+      },
+      "reshaped_examples": {
+        "blocks.0.adaln_proj.linear.weight": {
+          "full": [
+            96768,
+            2688
+          ],
+          "pruned": [
+            96768,
+            8
+          ]
+        },
+        "blocks.1.adaln_proj.linear.weight": {
+          "full": [
+            96768,
+            2688
+          ],
+          "pruned": [
+            96768,
+            8
+          ]
+        },
+        "blocks.10.adaln_proj.linear.weight": {
+          "full": [
+            96768,
+            2688
+          ],
+          "pruned": [
+            96768,
+            8
+          ]
+        },
+        "blocks.11.adaln_proj.linear.weight": {
+          "full": [
+            96768,
+            2688
+          ],
+          "pruned": [
+            96768,
+            8
+          ]
+        },
+        "blocks.12.adaln_proj.linear.weight": {
+          "full": [
+            96768,
+            2688
+          ],
+          "pruned": [
+            96768,
+            8
+          ]
+        },
+        "blocks.13.adaln_proj.linear.weight": {
+          "full": [
+            96768,
+            2688
+          ],
+          "pruned": [
+            96768,
+            8
+          ]
+        },
+        "blocks.14.adaln_proj.linear.weight": {
+          "full": [
+            96768,
+            2688
+          ],
+          "pruned": [
+            96768,
+            8
+          ]
+        },
+        "blocks.15.adaln_proj.linear.weight": {
+          "full": [
+            96768,
+            2688
+          ],
+          "pruned": [
+            96768,
+            8
+          ]
+        }
+      }
+    },
+    {
+      "file": "minimax_h3_ref2va_pruned-Q2_K_M.gguf",
+      "dropped": {
+        "time_embedder.proj_in.bias": 1,
+        "time_embedder.proj_in.weight": 1,
+        "time_embedder.proj_out.bias": 1,
+        "time_embedder.proj_out.weight": 1
+      },
+      "added": {
+        "adaln_t_table": [
+          1025,
+          8
+        ]
+      },
+      "reshaped": {
+        "blocks.N.adaln_proj.linear.weight": 50,
+        "final_layer.adaln_proj.linear.weight": 1
+      },
+      "reshaped_examples": {
+        "blocks.0.adaln_proj.linear.weight": {
+          "full": [
+            96768,
+            2688
+          ],
+          "pruned": [
+            96768,
+            8
+          ]
+        },
+        "blocks.1.adaln_proj.linear.weight": {
+          "full": [
+            96768,
+            2688
+          ],
+          "pruned": [
+            96768,
+            8
+          ]
+        },
+        "blocks.10.adaln_proj.linear.weight": {
+          "full": [
+            96768,
+            2688
+          ],
+          "pruned": [
+            96768,
+            8
+          ]
+        },
+        "blocks.11.adaln_proj.linear.weight": {
+          "full": [
+            96768,
+            2688
+          ],
+          "pruned": [
+            96768,
+            8
+          ]
+        },
+        "blocks.12.adaln_proj.linear.weight": {
+          "full": [
+            96768,
+            2688
+          ],
+          "pruned": [
+            96768,
+            8
+          ]
+        },
+        "blocks.13.adaln_proj.linear.weight": {
+          "full": [
+            96768,
+            2688
+          ],
+          "pruned": [
+            96768,
+            8
+          ]
+        },
+        "blocks.14.adaln_proj.linear.weight": {
+          "full": [
+            96768,
+            2688
+          ],
+          "pruned": [
+            96768,
+            8
+          ]
+        },
+        "blocks.15.adaln_proj.linear.weight": {
+          "full": [
+            96768,
+            2688
+          ],
+          "pruned": [
+            96768,
+            8
+          ]
+        }
+      }
+    }
+  ],
+  "versions": {
+    "diffusers": "0.43.0",
+    "gguf": null
+  }
+}
