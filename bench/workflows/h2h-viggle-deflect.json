@@ -1,0 +1,261 @@
+{
+  "id": "H2hViggleDeflect",
+  "description": "Feature #2017 stage C (#2034), head-to-head arm 1: bench/workflows/probe-viggle-swap-pinned.json pointed at #1194's deflect cut (asset:bench/t16/deflect-cut.mp4, 960x544, 124 frames). ref1/ref2 are deflect frames 12 and 96 repainted with the t26 stranger portrait by templates/flux3/multi-reference (bench/workflows/paint-deflect-keyframe.json; asset:bench/2017/deflect/ref1.png, ref2.png), pinned at those frames. The prompt is a hand-written H3 Ref2VA six-section prompt (subject_definitions, summary, retention_analysis, detailed_description, overall_soundscape, non_diegetic_music). Arm 2 is templates/minimax/replace-performer with the inputs of bench/records/performer-replacement.md. Record: bench/records/viggle-remake.md.",
+  "summary": "#2034 head-to-head arm 1: Viggle swap pinned on the deflect cut, Klein-painted frames 12 and 96",
+  "seed": "variable:seed",
+  "cost_drivers": [
+    "num_frames",
+    "num_inference_steps",
+    "width",
+    "height",
+    "weights_dtype",
+    "attention_backend",
+    "cache",
+    "lora_subfolder"
+  ],
+  "cost": [
+    {
+      "device": "cuda",
+      "name": "RTX 3090",
+      "vram_gb": 24,
+      "minutes": 19.5,
+      "video_reference_exponent": 2.0
+    }
+  ],
+  "vram_estimate": {
+    "base_gb": 15.7,
+    "bytes_per_voxel": 28.71,
+    "gb_per_reference": 1.0,
+    "bytes_per_reference_voxel": 40,
+    "voxel_variables": [
+      "width",
+      "height",
+      "num_frames"
+    ],
+    "reason": "Copied from bench/workflows/probe-viggle-swap.json (Ref2VA base + per-voxel + per-reference terms; #479, #324, #1586, #1429, #1798)."
+  },
+  "variables": {
+    "prompt": "subject_definitions:\n<Video 1> is the source video for the editing task: one continuous 5.2 s static medium close-up from a 1990s multi-camera sitcom in which a shaved-head man in a grey flannel shirt, seated at the end of an olive-green couch in front of a brick wall, reads an open magazine, answers a line without looking up and turns a page.\n<Picture 1> and <Picture 2> are two frames of the target video, both from [Shot 1].\n<Subject 1> is the man in <Picture 1> and <Picture 2>: early 60s, short greying dark hair, round wire-rimmed glasses, a full grey-and-dark beard, wearing a mustard corduroy jacket over a dark green crew-neck t-shirt. He replaces the shaved-head man in the grey flannel shirt in <Video 1>.\n\nsummary:\n[video editing + character replacement] The target video is an edited version of <Video 1> in which the shaved-head man becomes <Subject 1>, looking exactly as he does in <Picture 1> and <Picture 2>, reading the same magazine and speaking the same line. The olive-green couch, the brick wall, the magazine and the warm studio light are unchanged. The single static shot, the framing, the motion, the timing and the lip movement of <Video 1> are kept.\n\nretention_analysis:\n<Video 1> (source video editing): fully_preserved - the single static shot with no cut, the framing, the couch, the brick wall, the studio lighting, the magazine, the page turn, and the timing of every head and mouth movement are copied frame for frame.\n<Picture 1> (appears in [Shot 1]): reference - a frame of the target video. <Subject 1>'s face, glasses, beard, hair, mustard corduroy jacket and green t-shirt, and the couch and brick wall behind him, are taken from <Picture 1>.\n<Picture 2> (appears in [Shot 1]): reference - a frame of the target video, later in the shot. <Subject 1>'s face, glasses, beard, jacket and t-shirt are taken from <Picture 2>. The man in both pictures is the same <Subject 1>.\n<Subject 1> (appears in [Shot 1]): fully_preserved - the face, round wire-rimmed glasses, grey-and-dark beard, greying hair, mustard corduroy jacket and dark green t-shirt stay identical in every frame, with the head and jaw animated to speak exactly as the man in <Video 1> does.\n\ndetailed_description:\nThe target video is in the style of a 1990s multi-camera sitcom, shot on studio video with warm, even, shadowless lighting.\n[Shot 1] At 00:00.000 a static medium close-up frames <Subject 1> from the chest up, seated at the end of an olive-green couch in front of a brick wall, holding an open magazine just below the frame line and reading it, his glasses low on his nose, matching <Picture 1>. He does not look up. <Subject 1> (S1), a flat, low, unhurried male baritone voice, completely unbothered, speaks his line, his mouth moving exactly as the man's does in <Video 1>. At about 00:04.000 he is still reading, matching <Picture 2>, and on the last word he turns a page. A live studio audience laughs as the line lands. The camera holds a static close-up throughout.\nIn every frame, from the first to the last, the man is this same <Subject 1> exactly as in <Picture 1> and <Picture 2>: no shaved head, no grey flannel shirt, no bare beardless face at any moment. Only this one man changes, and everything else stays as in <Video 1>.\n\noverall_soundscape:\nThe source soundtrack continues throughout: his voice speaking the line, a bright, close television-studio room tone, a soft page turn, and a rolling wave of live studio-audience laughter at the end.\n\nnon_diegetic_music:\nN/A",
+    "source": "asset:bench/t16/deflect-cut.mp4",
+    "ref1": "asset:bench/2017/deflect/ref1.png",
+    "ref2": "asset:bench/2017/deflect/ref2.png",
+    "lora_subfolder": "lora/swap",
+    "lora_scale": 1.0,
+    "num_frames": 124,
+    "width": 960,
+    "height": 544,
+    "num_inference_steps": 7,
+    "video_shift": 12.0,
+    "audio_shift": 3.0,
+    "weights_dtype": "{int4}",
+    "seed": 0,
+    "attention_backend": "sparse",
+    "sparse_tau": 0.5,
+    "sparse_topk": 0.15,
+    "cache": null,
+    "pin1": 12,
+    "pin2": 96,
+    "keyframe_until": 0.9
+  },
+  "variable_constraints": {
+    "num_frames": {
+      "modulus": 17,
+      "remainder": 5,
+      "min_frames": 124,
+      "max_frames": 345,
+      "snap": "up",
+      "reason": "the video VAE encodes 17 * n + 5 frames, and MiniMax-H3 generates between 5 and 15 seconds at 24 fps"
+    },
+    "width": {
+      "modulus": 32,
+      "remainder": 0,
+      "reason": "MiniMax-H3 refuses a width not a multiple of 32"
+    },
+    "height": {
+      "modulus": 32,
+      "remainder": 0,
+      "reason": "MiniMax-H3 refuses a height not a multiple of 32"
+    }
+  },
+  "steps": [
+    {
+      "name": "viggle_swap",
+      "pipeline": {
+        "configuration": {
+          "component_type": "ModularPipeline",
+          "pre_load_modules": [
+            "sdnq"
+          ],
+          "load_components": {
+            "dtype": "torch.bfloat16",
+            "quantization_config": {
+              "transformer_ref": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "variable:weights_dtype",
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "use_quantized_matmul": true,
+                  "dequantize_fp32": false,
+                  "modules_to_not_convert": [
+                    "proj_in",
+                    "audio_proj_in",
+                    "context_embedder",
+                    "time_embedder",
+                    "time_proj",
+                    "token_refiner",
+                    "norm_out",
+                    "proj_out",
+                    "audio_proj_out"
+                  ]
+                }
+              },
+              "text_encoder": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "variable:weights_dtype",
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "dequantize_fp32": false,
+                  "modules_to_not_convert": [
+                    ".model.visual",
+                    "lm_head"
+                  ]
+                }
+              },
+              "vae": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "{int8}",
+                  "quant_conv": true,
+                  "use_quantized_matmul_conv": true,
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "dequantize_fp32": false
+                }
+              }
+            }
+          },
+          "components": {
+            "transformer_ref": {
+              "attention_backend": "variable:attention_backend",
+              "sparse_tau": "variable:sparse_tau",
+              "sparse_topk": "variable:sparse_topk",
+              "group_offload": {
+                "offload_type": "block_level",
+                "num_blocks_per_group": 1,
+                "use_stream": true,
+                "record_stream": true,
+                "low_cpu_mem_usage": true
+              }
+            },
+            "text_encoder": {
+              "remove_modules": [
+                "lm_head"
+              ]
+            },
+            "text_encoder.model": {
+              "truncate_layers": {
+                "language_model.layers": 51
+              },
+              "group_offload": {
+                "offload_type": "leaf_level"
+              }
+            },
+            "vae": {
+              "device": "cuda",
+              "residency": "on_demand"
+            },
+            "audio_vae": {
+              "device": "cuda",
+              "residency": "on_demand"
+            }
+          },
+          "cache": "variable:cache"
+        },
+        "from_pretrained_arguments": {
+          "model_name": "MiniMaxAI/MiniMax-H3",
+          "workflow": "ref2va"
+        },
+        "loras": [
+          {
+            "model_name": "Viggle/Viggle-Remake",
+            "subfolder": "variable:lora_subfolder",
+            "weight_name": "pytorch_lora_weights.safetensors",
+            "adapter_name": "viggle",
+            "scale": "variable:lora_scale"
+          }
+        ],
+        "scheduler": {
+          "shift": "variable:video_shift"
+        },
+        "audio_scheduler": {
+          "shift": "variable:audio_shift"
+        },
+        "arguments": {
+          "prompt": "variable:prompt",
+          "references": [
+            {
+              "reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3ImageReference",
+              "from_file": "variable:ref1"
+            },
+            {
+              "reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3ImageReference",
+              "from_file": "variable:ref2"
+            },
+            {
+              "reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3VideoReference",
+              "from_file": "variable:source",
+              "fps": 24,
+              "audio": null
+            }
+          ],
+          "source_video": "variable:source",
+          "hold_audio": "variable:source",
+          "refine_strength": 1.0,
+          "refine_sigmas": [
+            1.0,
+            0.990476,
+            0.965243,
+            0.923077,
+            0.8,
+            0.631579,
+            0.0
+          ],
+          "num_frames": "variable:num_frames",
+          "width": "variable:width",
+          "height": "variable:height",
+          "num_inference_steps": "variable:num_inference_steps",
+          "output": [
+            "videos",
+            "audio",
+            "sampling_rate"
+          ],
+          "keyframes": [
+            {
+              "image": "variable:ref1",
+              "frame": "variable:pin1"
+            },
+            {
+              "image": "variable:ref2",
+              "frame": "variable:pin2"
+            }
+          ],
+          "keyframe_until": "variable:keyframe_until"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "final",
+        "file_base_name": "viggle-swap"
+      }
+    }
+  ]
+}
