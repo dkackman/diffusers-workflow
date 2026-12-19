@@ -1,6 +1,6 @@
 {
     "id": "PrepViggleRemake",
-    "description": "Prep job for feature #2017 stage A (#2032): fetches one of Viggle's demo inputs from the Hub (Viggle/Viggle-Remake examples/inputs/<demo>/, Apache-2.0) and saves what the probe workflows read. 'source-124': source.mp4 trimmed to its first 124 frames with its audio (trim_video), so it matches the probes' 832x480 canvas and num_frames exactly. 'ref1'/'ref2': the painted frames through a pixel pass-through (strip_exif), saved as png. No model runs; CPU only. After the run, keep each file as asset:bench/2017/<demo>/{source-124.mp4,ref1.png,ref2.png} (keep_output). Defaults are the edit demo; pass the three URLs with 'swap-pineapple-mascot' in place of 'edit-remove-turbines' for the swap demo. Record: bench/records/viggle-remake.md.",
+    "description": "Prep job for feature #2017 stage A (#2032): fetches one of Viggle's demo inputs from the Hub (Viggle/Viggle-Remake examples/inputs/<demo>/, Apache-2.0) and saves what the probe workflows read. 'source-124': source.mp4 trimmed to its first 124 frames (trim_video), with its soundtrack cut to the same span (slice_audio) and muxed back on (pair_audio) - a URL handed to trim_video's 'video' is fetched as frames only, so its audio has to come by the audio route - so it matches the probes' 832x480 canvas and num_frames exactly. 'ref1'/'ref2': the painted frames through a pixel pass-through (strip_exif), saved as png. No model runs; CPU only. After the run, keep each file as asset:bench/2017/<demo>/{source-124.mp4,ref1.png,ref2.png} (keep_output). Defaults are the edit demo; pass the three URLs with 'swap-pineapple-mascot' in place of 'edit-remove-turbines' for the swap demo. Record: bench/records/viggle-remake.md.",
     "summary": "#2032 prep: Viggle demo source trimmed to 124 frames, and its two painted frames",
     "variables": {
         "source_url": "https://huggingface.co/Viggle/Viggle-Remake/resolve/main/examples/inputs/edit-remove-turbines/source.mp4",
@@ -10,7 +10,7 @@
     },
     "steps": [
         {
-            "name": "source",
+            "name": "frames",
             "task": {
                 "command": "trim_video",
                 "arguments": {
@@ -18,6 +18,30 @@
                     "start_frame": 0,
                     "num_frames": "variable:num_frames",
                     "fps": 24
+                }
+            }
+        },
+        {
+            "name": "track",
+            "task": {
+                "command": "slice_audio",
+                "arguments": {
+                    "audio": "variable:source_url",
+                    "start_frame": 0,
+                    "num_frames": "variable:num_frames",
+                    "fps": 24
+                }
+            }
+        },
+        {
+            "name": "source",
+            "task": {
+                "command": "pair_audio",
+                "arguments": {
+                    "video": "previous_result:frames",
+                    "audio": "previous_result:track",
+                    "fps": 24,
+                    "fit": "video"
                 }
             },
             "result": {
