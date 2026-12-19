@@ -1,0 +1,59 @@
+{
+    "id": "PrepViggleRemake",
+    "description": "Prep job for feature #2017 stage A (#2032): fetches one of Viggle's demo inputs from the Hub (Viggle/Viggle-Remake examples/inputs/<demo>/, Apache-2.0) and saves what the probe workflows read. 'source-124': source.mp4 trimmed to its first 124 frames with its audio (trim_video), so it matches the probes' 832x480 canvas and num_frames exactly. 'ref1'/'ref2': the painted frames through a pixel pass-through (strip_exif), saved as png. No model runs; CPU only. After the run, keep each file as asset:bench/2017/<demo>/{source-124.mp4,ref1.png,ref2.png} (keep_output). Defaults are the edit demo; pass the three URLs with 'swap-pineapple-mascot' in place of 'edit-remove-turbines' for the swap demo. Record: bench/records/viggle-remake.md.",
+    "summary": "#2032 prep: Viggle demo source trimmed to 124 frames, and its two painted frames",
+    "variables": {
+        "source_url": "https://huggingface.co/Viggle/Viggle-Remake/resolve/main/examples/inputs/edit-remove-turbines/source.mp4",
+        "ref1_url": "https://huggingface.co/Viggle/Viggle-Remake/resolve/main/examples/inputs/edit-remove-turbines/ref1.png",
+        "ref2_url": "https://huggingface.co/Viggle/Viggle-Remake/resolve/main/examples/inputs/edit-remove-turbines/ref2.png",
+        "num_frames": 124
+    },
+    "steps": [
+        {
+            "name": "source",
+            "task": {
+                "command": "trim_video",
+                "arguments": {
+                    "video": "variable:source_url",
+                    "start_frame": 0,
+                    "num_frames": "variable:num_frames",
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "final",
+                "file_base_name": "source-124"
+            }
+        },
+        {
+            "name": "ref1",
+            "task": {
+                "command": "strip_exif",
+                "arguments": {
+                    "image": "variable:ref1_url"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "final",
+                "file_base_name": "ref1"
+            }
+        },
+        {
+            "name": "ref2",
+            "task": {
+                "command": "strip_exif",
+                "arguments": {
+                    "image": "variable:ref2_url"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "final",
+                "file_base_name": "ref2"
+            }
+        }
+    ]
+}
