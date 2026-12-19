@@ -3,7 +3,7 @@ time. Each is a pass-through - the API's shapes are already the ones the
 web UI consumes, and reshaping them here would only add a second thing to
 keep in sync."""
 
-from dw_mcp.client import DwApiError, api_path, clip_note, project
+from dw_mcp.client import DwApiError, api_path, clip_note
 from dw_mcp.ledger import request_filter
 
 
@@ -53,31 +53,19 @@ def list_workflows(
     return _summarised(answer) if unfiltered else answer
 
 
-# What a summarised entry keeps: enough to choose a shape to ask about,
-# nothing that reading one needs
-SUMMARY_FIELDS = ("summary", "shape")
-
-
 def _summarised(answer):
-    """The unfiltered listing, each entry cut to its summary and shape.
+    """The unfiltered listing, tagged and annotated for the agent.
 
-    The whole catalog in full compact detail is ~6.8k tokens - variables,
-    traits, cost and list fields for every workflow on the server, when
-    the question the call answers is "which of these is the shape I
-    want" (#101). Asking with a `shape` still gets the full entries, and
-    the note says so, so nothing is unreachable.
+    The server builds the summary view (#2009): it owns both the cut of
+    each summary and which fields an entry keeps, so `details` pass
+    through as it built them. Only the `view` tag and the note are added
+    here - they are MCP wording, not a copy of a server rule. Asking with
+    a `shape` still gets the full entries, and the note says so (#101).
     """
-    details = answer.get("details")
-    if not isinstance(details, dict):
+    if not isinstance(answer, dict) or not isinstance(answer.get("details"), dict):
         return answer
-    summarised = {
-        name: project(detail, SUMMARY_FIELDS)
-        for name, detail in details.items()
-        if isinstance(detail, dict)
-    }
     return {
         **answer,
-        "details": summarised,
         "view": "summary",
         "note": (
             "Summarised because no `shape` was given: each entry is its "
