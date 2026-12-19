@@ -6,7 +6,9 @@ offline (a key-diff against each family's real diffusers converter) and on the
 GPU (one short dw job per family, with and without the LoRA, on the same
 seed). Nothing here is part of dw: the workflows are not in the catalog, and
 `keydiff.py` only calls diffusers. The record is
-`bench/records/aitoolkit-lora-load.md`.
+`bench/records/aitoolkit-lora-load.md`: Klein and H3 pass, and LTX-2.5 is
+unchecked: no file. No public ai-toolkit LTX-2.5 file exists, so `arm-ltx.json`
+runs an LTX-trainer file with the same layout, as a proxy only.
 
 | file | what it is |
 |---|---|

@@ -2,16 +2,20 @@
 
 Measured 2026-12-19 by claude-opus-5-5 via anthropic. The key-diff ran offline (diffusers 0.43.0). The jobs ran on lem (2x RTX 3090 24 GB, dw 0.26.0-alpha.1, develop @ 9a2dfafe). The probe is in `scripts/probes/aitoolkit_lora/` (see its README).
 
-**Verdict: an ai-toolkit-saved LoRA loads on all three families with every key matched. No converter keys are dropped, so stage 2 needs no re-plan.**
-- On Klein and H3, the file is a real public ai-toolkit save. Each one loaded in a dw job and changed the output against a no-LoRA arm on the same seed.
-- LTX-2.5 has no public ai-toolkit file. Its job ran a file with the same `diffusion_model.` key layout that ai-toolkit's LTX save writes. An ai-toolkit-rewritten file was checked offline only (see Deviations).
+**Verdict: Klein passes and H3 passes. LTX-2.5 is unchecked: no file.**
+- **Klein, H3: pass.** Each file is a real public ai-toolkit save. Each one matched every key in the key-diff, loaded in a dw job, and changed the output against a no-LoRA arm on the same seed.
+- **LTX-2.5: unchecked: no file.** No public ai-toolkit LTX-2.5 file exists, and the file made with ai-toolkit's save map was not hosted, so no dw job has loaded an ai-toolkit-saved LTX-2.5 file. Supporting evidence only, not a pass: a file made with ai-toolkit's LTX save map matches 768/768 keys offline, and an LTX-trainer file with the same `diffusion_model.` layout (`aztro/ltx-2.5-tessy-lora`) loaded in a dw job. Stage 2 should not treat the LTX row as proven.
+- No key-diff found a key diffusers drops, so there is no re-plan for a dw-side converter.
 - `.diff`/`.diff_b` keys never come from ai-toolkit's save on these families. A non-ai-toolkit Klein file that has them is a separate format gap, outside this feature.
 
 ## Per family
 
-| | Klein (flux-3-image-klein) | LTX-2.5 | H3 (fl2va) |
+The LTX-2.5 column is a proxy, kept as supporting evidence only. **LTX-2.5 result: unchecked: no file.**
+
+| | Klein (flux-3-image-klein) | LTX-2.5 (proxy, not a pass) | H3 (fl2va) |
 |---|---|---|---|
-| Hub repo :: file | `DenRakEiw/Flux_3_klein_360_Degree` :: `360_f3.safetensors` | `aztro/ltx-2.5-tessy-lora` (LTX-trainer save; ai-toolkit layout proxy) | `JOKER141/MiniMaxH3-GunFu-Gunfight-LORA` :: `GunFu.safetensors` |
+| result | **pass** | **unchecked: no file** | **pass** |
+| Hub repo :: file | `DenRakEiw/Flux_3_klein_360_Degree` :: `360_f3.safetensors` | no ai-toolkit file; proxy `aztro/ltx-2.5-tessy-lora` (LTX-trainer save, same layout) | `JOKER141/MiniMaxH3-GunFu-Gunfight-LORA` :: `GunFu.safetensors` |
 | revision | `fb60ab05…` | `ad26cb59…` | `abb58f27741fd57c7e3da71081adc09ad2eefd7f` |
 | saved by (header metadata) | ai-toolkit 0.13.26 | LTX-trainer (`diffusion_model.` prefix) | ai-toolkit 1.18.2 |
 | key-diff (`keydiff.py check`) | 516 / 516 matched, 0 dropped | 2304 / 2304 matched, 0 dropped | 416 in → 624 after the converter's qkv split, 624 matched, 0 dropped |
@@ -50,7 +54,7 @@ Outputs (workspace `default`):
 
 ## Deviations from plan v1
 
-1. **LTX has no public ai-toolkit file.** The GPU arm ran the LTX-trainer file `aztro/ltx-2.5-tessy-lora`. It has the same `diffusion_model.` layout as ai-toolkit's LTX save.
+1. **LTX has no public ai-toolkit file, so LTX-2.5 is unchecked: no file.** The GPU arm ran the LTX-trainer file `aztro/ltx-2.5-tessy-lora` as a proxy. It has the same `diffusion_model.` layout as ai-toolkit's LTX save, but it is not an ai-toolkit save, so its run is supporting evidence, not a pass.
 2. **The rewritten LTX file is not hosted.** The Q1 ruling was a private `dkackman/dw-probe-aitoolkit-ltx` repo created with lem's HF token. This session was not allowed to reach that token, so the repo was not created. The file's state is "made, loads 768/768 offline, not run on the GPU". Hosting it needs Don, or a session he authorizes to use the token.
 3. **The no-LoRA arms are `rerun_job`s with `probe_lora_model_name: null`.** They inherit the original job's note, which says "with LoRA". The arguments and the `null-lora` warning on each job are what count.
 4. **H3 `adapter_unrecognized`.** `GunFu.safetensors` names neither `ref2v` nor `fl2v`, so dw can't check it against the `fl2va` partition. It is a warning only: the LoRA loaded and changed the output.
@@ -61,4 +65,4 @@ Outputs (workspace `default`):
 - **`hub: []` for Klein and LTX.** Confirmed for LTX ("tessy portrait": the aztro file was not surfaced). For Klein, "360 panorama" did surface the DenRakEiw row, so Klein hub search works when the query matches a repo.
 - **`format`/`warnings` only on uncataloged hub rows.** Confirmed: catalog rows carry neither.
 - **The DenRakEiw row says `format: "unknown"`** even though the file is an ai-toolkit save. That is stage 2's detection gap. The GunFu row reports `"diffusers"`.
-- **Which repos to use.** Use the public ones: `DenRakEiw/Flux_3_klein_360_Degree` (Klein), `JOKER141/MiniMaxH3-GunFu-Gunfight-LORA` (H3) and `aztro/ltx-2.5-tessy-lora` (LTX layout). No private repo was created, so the deleted-repo skip doesn't arise. Whether the server's Hub search sees private repos was not tested, for the same reason.
+- **Which repos to use.** Use the public ones: `DenRakEiw/Flux_3_klein_360_Degree` (Klein), `JOKER141/MiniMaxH3-GunFu-Gunfight-LORA` (H3) and `aztro/ltx-2.5-tessy-lora` (LTX layout proxy only; LTX-2.5 is unchecked: no file). No private repo was created, so the deleted-repo skip doesn't arise. Whether the server's Hub search sees private repos was not tested, for the same reason.
