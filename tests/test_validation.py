@@ -213,6 +213,7 @@ ERROR_ORDER = [
     "selflift",
     "refine_windows",
     "experimental_tst",
+    "keyframes",
     "experimental_keystone_attention",
     "turbo_lead_in",
     "task_signatures",
