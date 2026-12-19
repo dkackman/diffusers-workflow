@@ -721,6 +721,7 @@ class TestOnlyConstructibleClassesUntrusted:
             "TorchAoConfig",
             "sdnq.SDNQConfig",
             "torchao.quantization.Int4WeightOnlyConfig",
+            "torchao.quantization.Int8DynamicActivationInt8WeightConfig",
             "transformers.AutoProcessor",
             "transformers.Gemma4ForConditionalGeneration",
             "diffusers.models.attention_processor.AttnProcessor2_0",
