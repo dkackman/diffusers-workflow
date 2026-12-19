@@ -1,7 +1,9 @@
 # Viggle Remake on dw - stage A record (#2032, feature #2017)
 
-**Status: stopped for a re-plan before any GPU run.** The plan's LoRA route doesn't
-load Viggle's files (see "Blocker" below). The audit answers below stand either way.
+**Status (plan v4): the loader fix and the probe workflows have landed; the four GPU runs
+are owed.** The bare-key loader (commit a7da316a) resolves the blocker below. The probes are
+`bench/workflows/probe-viggle-{swap,edit}.json`. The runs need a dw that has the loader deployed,
+which this build session can't do, so "Runs" lists them unfilled with the gate they decide.
 
 Written by claude-opus-5-5 (anthropic), build session, 2026-12-19.
 
@@ -12,7 +14,15 @@ under `/home/don/diffusers-workflow/venv/lib/python3.14/site-packages/diffusers/
 **Viggle reference:** `Viggle/Viggle-Remake` `inference/sample.py` and `demo.sh` (Apache-2.0, written
 for upstream diffusers d6726f3).
 
-## Blocker: dw's `loras` path loads nothing from Viggle's files
+## Blocker (resolved by a7da316a): dw's `loras` path loaded nothing from Viggle's files
+
+**Resolved.** When a safetensors file matches 0 keys and is bare-key, `load_loras` now re-keys it
+under `transformer.`, keeping its alpha, and loads it again. That reaches diffusers' route to
+`transformer_ref` at `:6609`. One `emit_warning` (`kind` `lora_bare_keys`) names the adapter. The
+code is in `dw/pipeline_processors/lora_keys.py` and `adapters.py`, the tests in
+`tests/test_lora_bare_keys.py`, and the docs in `docs/LORAS.md`. A file is bare-key when it is
+safetensors, no key carries a component prefix, no key contains `.default.`, and every key is a
+`lora_A`/`lora_B` factor. The finding that led to the re-plan follows.
 
 Viggle's weights use bare diffusers module names with no component prefix and no PEFT
 `.default.` infix. This is what `lora_lowrank/edit-r128/pytorch_lora_weights.safetensors`'s
@@ -127,6 +137,53 @@ is owed by the probe runs.
 - **Video reference:** `sample.py` trims the source to `--frames` and strips its audio (`:91-96`), so a dw probe
   trims the source to the render length and passes `"audio": null` on the `MiniMaxH3VideoReference`.
 
+## Probe workflows
+
+`bench/workflows/probe-viggle-swap.json` and `probe-viggle-edit.json` are one MiniMax-H3 `ref2va`
+step each. Their pipeline setup is `motion-transfer.json`'s: int4 sdnq, sparse attention and
+group offload.
+- **LoRA:** `Viggle/Viggle-Remake` as adapter `viggle`, scale 1.0, chosen by `lora_subfolder`:
+  `lora/<mode>` (r256, the default) or `lora_lowrank/<mode>-r128`. There is no turbo LoRA.
+- **References:** `ref1` and `ref2` (Viggle's painted frames) are plain `<Picture 1>` and
+  `<Picture 2>`. `source` is `<Video 1>` (fps 24, `audio` null), as `sample.py` passes it.
+- **Refine:** the same `source` is also `source_video` (with no mask) and `hold_audio`.
+  `refine_strength` is 1.0, `refine_sigmas` is `sample.py`'s `SIGMAS[mode]`, and `num_inference_steps`
+  is 7, one per sigma point.
+- **Shape:** 124 frames at 832x480 (`--short-edge 480` on Viggle's 16:9 source), seed 0.
+- **Off:** there are no keyframe pins (the probe is unpinned) and no guidance argument. There is no
+  token drop either: #1989 shipped none.
+
+Why `source_video` and not only the video reference: dw allows `refine_strength` 1.0 only with a
+`source_video` (`h3_rules.refine_problems`). A `source_video` with `hold_audio` and no mask is a
+whole-frame refine, so every latent row starts from noise at sigma 1.0, which is what `sample.py`
+does. `source_video` must match the canvas and `num_frames` exactly, so the source is trimmed
+before upload.
+
+**Prep (once, on the server):**
+- For each demo (`swap-pineapple-mascot`, `edit-remove-turbines`), take Viggle's
+  `examples/inputs/<demo>/source.mp4`, which is already 832x480 at 24 fps.
+- Trim it with `trim_video` (`start_frame` 0, `num_frames` 124). That task keeps the audio.
+- Upload the trimmed clip as `asset:bench/2017/<demo>/source-124.mp4`, and `ref1.png`/`ref2.png`
+  as `asset:bench/2017/<demo>/ref1.png` and `ref2.png`.
+- The workflows' default prompt is a short paraphrase. A run passes the text of Viggle's
+  `examples/prompts/<demo>.txt` as `prompt`.
+
 ## Runs
 
-None. They are held for the re-plan (see #2017).
+These are owed: each run needs the loader (a7da316a) deployed on lem. Per run, record the job id, wall
+time, peak VRAM (`get_job` / events) and peak host RAM.
+
+| Demo | Rank (`lora_subfolder`) | Job | Wall | Peak VRAM | Host RAM | Verdict |
+|---|---|---|---|---|---|---|
+| swap-pineapple-mascot | r256 (`lora/swap`) | - | - | - | - | - |
+| swap-pineapple-mascot | r128 (`lora_lowrank/swap-r128`) | - | - | - | - | - |
+| edit-remove-turbines | r256 (`lora/edit`) | - | - | - | - | - |
+| edit-remove-turbines | r128 (`lora_lowrank/edit-r128`) | - | - | - | - | - |
+
+**Pass** (Viggle's own failure test): the swap shows the pineapple mascot where the pizza maker
+was, and the edit has no turbines left.
+
+**Gate:**
+- **Pass:** at least one rank passes both demos and fits on 24 GB. Stage B goes ahead.
+- **Fail:** if #2014 S1 has landed, A-fb is a `spend` ask to Don. If it hasn't, this record says
+  so and the feature goes to Don.
