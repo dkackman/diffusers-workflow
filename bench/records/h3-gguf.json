@@ -12,15 +12,17 @@
     "pruned_q2_k_m": {"bytes": 6724190304, "converter_fit": false, "reason": "adaln_t_table (1025, 8)"}
   },
   "arms": {
-    "A_sdnq_int8": {"run": false, "reason": "arm B could not run a forward; no comparison to make"},
+    "A_sdnq_int8": {"run": false, "reason": "arm B could not run a forward; no comparison to make", "would_use": "templates/minimax/reference-to-video with weights_dtype={int8} (the template defaults to {int4})"},
     "B_gguf_q4_k_m": {
       "workflow": "bench/h3-gguf-ref2va",
       "jobs": [{"job_id": "50e36c6c01f9", "seed": 7, "role": "warm-up", "device": "cuda:1", "status": "failed", "wall_s": 157.9, "host_peak_committed_mb": 20494, "denoise_steps_run": 0,
         "error": "mat1 and mat2 must have the same dtype, but got Byte and BFloat16", "at": "transformer_minimax_h3.py:674 context_embedder"}],
-      "loads": true, "lora_loaded": true, "peft_wraps_gguflinear": "unproven (no forward)", "group_offload_gguf": "not reached"
+      "loads": true, "load_path": "declared transformer_ref registered before load_components (#2030)", "lora_loaded": true, "peft_wraps_gguflinear": "unproven (no forward)", "group_offload_gguf": "not reached"
     }
   },
   "gpu_minutes": 3,
   "downloads": ["leejet/MiniMax-H3-GGUF/minimax_h3_ref2va-Q4_K_M.gguf"],
-  "verdict": "not a pass on lem: loads, fails at the first forward; BF16 tensors load as uint8 GGUFParameter and get_parameter_dtype casts inputs to uint8. Speed is not the blocker; nothing was measured. Needs a code change outside the stage."
+  "verdict": "not a pass on lem; blocked by diffusers' BF16-as-GGUFParameter load, not by speed. Loads, fails at the first forward: BF16 tensors load as uint8 GGUFParameter and get_parameter_dtype casts inputs to uint8. Nothing was measured.",
+  "likely_fix": {"where": "diffusers load_gguf_checkpoint", "what": "keep BF16 tensors as plain torch tensors, as F32/F16 are", "evidence": "read from the code, not run"},
+  "ruling": "Don, 2026-12-19, #2014 plan v2 Q5 (a): record is the verdict; no engine shim, no upstream issue now. Reopen the A/B if a later diffusers fixes the GGUF dtype cast for H3."
 }

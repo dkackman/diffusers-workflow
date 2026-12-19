@@ -2,7 +2,9 @@
 
 Measured 2026-12-19 by claude-opus-5-5 via anthropic, on lem (2x RTX 3090 24 GB, 126 GB host RAM; develop @ bc41087e, diffusers as pinned there).
 
-**Verdict: not a pass on lem. The file loads, but the first transformer forward fails. Speed isn't the blocker: no step ran, so nothing was measured.** diffusers' GGUF loader keeps every tensor that isn't F32/F16 as a uint8-storage `GGUFParameter`, and that includes this file's 264 BF16 tensors. The MiniMax-H3 forward casts each projection's input to `get_parameter_dtype(<module>)`, and for a module whose weight and bias are both `GGUFParameter` that dtype is `uint8`. The first such module is `context_embedder` (`condition_proj`, BF16), and the run fails there. A workflow can't route around this: dw builds the quantization config as `GGUFQuantizationConfig(**arguments)`, and that constructor takes only `compute_dtype`, so `modules_to_not_convert` can't be set. The A/B (arm A SDNQ int8, arm B GGUF) wasn't run. Without arm B there is nothing to compare arm A to.
+**Verdict: not a pass on lem; blocked by diffusers' BF16-as-GGUFParameter load, not by speed.** The file loads, but the first transformer forward fails, so no step ran and nothing was measured. Don accepted this as the probe's verdict on 2026-12-19 (#2014, plan v2, Q5 (a)): the probe ends here, with no dw engine shim and no upstream issue filed. If a later diffusers fixes the GGUF dtype cast for H3, the A/B can be reopened.
+
+diffusers' GGUF loader keeps every tensor that isn't F32/F16 as a uint8-storage `GGUFParameter`, and that includes this file's 264 BF16 tensors. The MiniMax-H3 forward casts each projection's input to `get_parameter_dtype(<module>)`, and for a module whose weight and bias are both `GGUFParameter` that dtype is `uint8`. The first such module is `context_embedder` (`condition_proj`, BF16), and the run fails there. A workflow can't route around this: dw builds the quantization config as `GGUFQuantizationConfig(**arguments)`, and that constructor takes only `compute_dtype`, so `modules_to_not_convert` can't be set. The A/B (arm A SDNQ int8, arm B GGUF) wasn't run. Without arm B there is nothing to compare arm A to.
 
 ## Header check (`bench/h3_gguf_probe.py`, output `h3-gguf/header.json`)
 
@@ -30,6 +32,7 @@ The check read only each file's header, over HTTP range requests. Nothing was do
 - **Run:** `bench/h3-gguf-ref2va` (`bench/workflows/h3-gguf-ref2va.json`), the warm-up at seed 7, on cuda:1. Run dir `bench/h3-gguf-ref2va/20261219-142937-1eafadd2`.
 - **The load worked:**
   - The single file (18.8 GB) was fetched into the hub cache by this run, and the transformer was built from it as `transformer_ref`.
+  - It loaded through S1's declared-component path (#2030): the declared `transformer_ref` block is registered on the modular pipeline before `load_components`, so no stock transformer was loaded.
   - The template's turbo LoRA loaded onto it with no error, and the PEFT forward wrapper (`peft_utils.py:352`) is in the stack.
   - The job's host peak committed was 20,494 MB. The job took 158 s in total, download included.
 - **The failure:** `RuntimeError: mat1 and mat2 must have the same dtype, but got Byte and BFloat16`, at `transformer_minimax_h3.py:674` (`self.context_embedder(encoder_hidden_states.to(get_parameter_dtype(self.context_embedder)))`), then `gguf/utils.py:616 forward_native`. No denoise step ran.
@@ -43,10 +46,15 @@ The check read only each file's header, over HTTP range requests. Nothing was do
 - **The BF16 norm weights** (`norm1`, `norm2`, `q_norm`, `k_norm`) also load as `GGUFParameter` in non-Linear modules. Nothing dequantizes them before use.
 
 So a working GGUF path needs a code change, in one of two places:
-- **In diffusers:** have the GGUF loader keep BF16 tensors as plain tensors, as it does F32/F16; or have the H3 forward read `compute_dtype` for a GGUF module.
+- **In diffusers (the likely one-line fix):** have `load_gguf_checkpoint` keep BF16 tensors as plain torch tensors, as it already does F32/F16. Every module with a BF16 bias would then report bf16 from `get_parameter_dtype`. This is read from the code, not run. Another route is to have the H3 forward read `compute_dtype` for a GGUF module.
 - **In dw:** load the GGUF state dict with BF16 tensors converted before the model sees them.
 
-Either is outside this stage, which allowed no engine change.
+Either is outside this stage, which allowed no engine change, and Don's ruling (Q5 (a)) takes neither for now.
+
+## Arm A, had the A/B run
+
+- The plan named arm A as SDNQ int8. The template it copies, `workflows/templates/minimax/reference-to-video.json`, defaults `weights_dtype` to `{int4}` for both `transformer_ref` and `text_encoder`, so arm A would have run the template with `weights_dtype={int8}`, not at its default.
+- The bench workflow likewise defaults `weights_dtype` to `{int8}`. There it reaches only the text encoder (the transformer is the GGUF file), so both arms would have shared an int8 text encoder. This is the one place the bench workflow departs from the template's defaults.
 
 ## Spend
 
