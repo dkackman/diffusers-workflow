@@ -417,7 +417,7 @@ def list_workflows(
     }
     # The agent's compact view is a different, smaller card than the one
     # WorkflowList declares; it goes out as built, outside that model
-    return JSONResponse(answer) if view == "compact" else answer
+    return JSONResponse(answer) if view in ("compact", "summary") else answer
 
 
 @router.get("/api/builtin-workflows", response_model=BuiltinWorkflows)

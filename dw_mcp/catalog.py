@@ -36,7 +36,9 @@ def list_workflows(
     week are different things. `get_workflow(variables_only=true)` carries
     the whole block: the cold/warm split, the argument values the figure is
     for, and `since`."""
-    params = {"view": "compact"}
+    unfiltered = not (shape or traits or configures or include_models)
+    # The server cuts the summaries (#2009); it owns the cut rule
+    params = {"view": "summary" if unfiltered else "compact"}
     if shape:
         params["shape"] = shape
     if traits:
@@ -48,33 +50,12 @@ def list_workflows(
     if include_models:
         params["include_models"] = "true"
     answer = client.get_json("/api/workflows", params=params)
-    if not (shape or traits or configures or include_models):
-        return _summarised(answer)
-    return answer
+    return _summarised(answer) if unfiltered else answer
 
 
 # What a summarised entry keeps: enough to choose a shape to ask about,
 # nothing that reading one needs
 SUMMARY_FIELDS = ("summary", "shape")
-
-# The unfiltered reply must stay under 32 KB as delivered while the catalog
-# grows (#2009: 35.6 KB at ~158 entries), so each summary is cut shorter
-# here than in a `shape` listing, which keeps the full text.
-SUMMARY_VIEW_LIMIT = 48
-
-
-def _short(text):
-    if not isinstance(text, str) or len(text) <= SUMMARY_VIEW_LIMIT:
-        return text
-    cut = text[: SUMMARY_VIEW_LIMIT - 1]
-    cut = cut[: cut.rfind(" ")] if " " in cut else cut
-    return cut.rstrip(" ,;:-") + "…"
-
-
-def _short_summary(entry):
-    if "summary" in entry:
-        entry["summary"] = _short(entry["summary"])
-    return entry
 
 
 def _summarised(answer):
@@ -90,7 +71,7 @@ def _summarised(answer):
     if not isinstance(details, dict):
         return answer
     summarised = {
-        name: _short_summary(project(detail, SUMMARY_FIELDS))
+        name: project(detail, SUMMARY_FIELDS)
         for name, detail in details.items()
         if isinstance(detail, dict)
     }
