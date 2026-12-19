@@ -167,3 +167,22 @@ def test_unlicensed_workflow_carries_no_sentence(name):
 def test_music3_only_templates_are_unlicensed(name):
     assert _step_repos(CATALOG[name]) == {MUSIC3_REPO}
     assert name not in LICENSED
+
+
+@pytest.mark.parametrize("name", sorted(LICENSED))
+def test_licensed_workflow_declares_its_license(name):
+    # The `license` key a plan quotes is the sentence the description ends with.
+    definition = CATALOG[name]
+    assert definition.get("license") == LICENSED[name], name
+    assert definition["description"].endswith(" " + definition["license"]), name
+
+
+def test_model_entry_declares_its_license():
+    definition = json.loads(MODEL_ENTRY.read_text(encoding="utf-8"))
+    assert definition.get("license") == H3_IMAGE_SENTENCE
+    assert definition["description"].endswith(definition["license"])
+
+
+@pytest.mark.parametrize("name", sorted(n for n in CATALOG if n not in LICENSED))
+def test_unlicensed_workflow_declares_no_license(name):
+    assert "license" not in CATALOG[name], name

@@ -779,6 +779,12 @@ class Plan(ApiModel):
         "then each target it skipped and why (dw/preferences.py); absent when "
         "the workflow composes no preference."
     )
+    licenses: list[str] = sometimes(
+        "The terms the models this run loads are licensed under, as the catalog "
+        "declares them in each workflow's `license`: the root's, then every "
+        "composed or preference-resolved child's, each distinct string once. "
+        "Quote them with the estimate. Absent when none is declared."
+    )
 
 
 class ValidationResult(ApiModel):
