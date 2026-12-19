@@ -56,7 +56,9 @@ def test_the_viggle_lora_rides_ref2va(path):
     (lora,) = pipeline["loras"]
     assert lora["model_name"] == "Viggle/Viggle-Remake"
     assert lora["subfolder"] == "variable:lora_subfolder"
-    assert "weight_name" not in lora
+    # Named, not guessed: diffusers' weight-name guess lists the whole repo and
+    # ignores `subfolder`, so lora/swap resolved to lora/swap/lora/edit/... (job 86daff7cc459)
+    assert lora["weight_name"] == "pytorch_lora_weights.safetensors"
     assert definition["variables"]["lora_subfolder"] == f"lora/{_mode(path)}"
 
 

@@ -184,6 +184,7 @@
                     {
                         "model_name": "Viggle/Viggle-Remake",
                         "subfolder": "variable:lora_subfolder",
+                        "weight_name": "pytorch_lora_weights.safetensors",
                         "adapter_name": "viggle",
                         "scale": "variable:lora_scale"
                     }
