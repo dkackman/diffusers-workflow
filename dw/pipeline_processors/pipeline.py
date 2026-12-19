@@ -679,6 +679,7 @@ class Pipeline(H3Arguments):
         arguments = self._with_guides(arguments)
         arguments = self._with_guide_noise(arguments)
         arguments = self._with_latent_anchor(arguments)
+        arguments = self._with_keyframes(arguments)
         # The experimental TST correction (#1196), installed for this call only
         arguments, tst = self._take_tst(arguments)
         # The experimental keystone attention re-split (#1391), likewise

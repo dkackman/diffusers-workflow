@@ -174,6 +174,7 @@ from .h3_hold_steps import (  # noqa: F401 - re-exported: the decode's and the w
     without_rows,
 )
 from .h3_hold import core_denoise_sequences
+from .h3_keyframes import KEYFRAME_RELEASE_ROWS, released_rows
 from .h3_mask_cells import box_cells
 from .h3_rules import (
     GATED_GUIDE_ROWS,
@@ -383,6 +384,7 @@ class DwH3WindowedLoopDenoiser(MiniMaxH3LoopDenoiser):
             InputParam(name="num_condition_video_rows", type_hint=int, default=0),
             InputParam(name=HELD_ROWS, type_hint=int, default=0),
             InputParam(name=GATED_GUIDE_ROWS, type_hint=list, default=None),
+            InputParam(name=KEYFRAME_RELEASE_ROWS, type_hint=list, default=None),
         ]
 
     @torch.no_grad()
@@ -393,9 +395,14 @@ class DwH3WindowedLoopDenoiser(MiniMaxH3LoopDenoiser):
         settings = getattr(block_state, REFINE_WINDOWS_INPUT, None)
         if settings is not None:
             return self._windowed(components, block_state, i, settings)
-        rows = gated_out_rows(
-            getattr(block_state, GATED_GUIDE_ROWS, None), t, block_state.latents.device
-        )
+        device = block_state.latents.device
+        out = [
+            gated_out_rows(getattr(block_state, GATED_GUIDE_ROWS, None), t, device),
+            # keyframe pins past their `keyframe_until` (h3_keyframes.py, #2033)
+            released_rows(getattr(block_state, KEYFRAME_RELEASE_ROWS, None), t, device),
+        ]
+        out = [part for part in out if part is not None]
+        rows = torch.cat(out) if out else None
         if rows is None:
             return super().__call__(components, block_state, i, t)
         return self._gated(components, block_state, i, rows)
