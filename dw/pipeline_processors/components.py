@@ -548,46 +548,114 @@ def _check_declared_components(component, declared):
     _refuse_unknown(type(component).__name__, declared, specs)
 
 
-def _default_component_names(component_type):
-    """The component names a modular pipeline type's default blocks expect,
-    read from the block graph without weights; None when it cannot be read.
+_CONFIG_ARGUMENTS = ("cache_dir", "revision", "token", "local_files_only")
 
-    These are the names its instance's specs start from: the repository's
-    modular_model_index only updates the specs of names already there.
+
+def _blocks_class(component_type, blocks_name):
+    """The blocks class a name resolves to, beside the pipeline type or in
+    diffusers - None when there is none or it declares no blocks."""
+    import importlib
+
+    import diffusers
+
+    module = importlib.import_module(component_type.__module__)
+    blocks_class = getattr(module, blocks_name, None) or getattr(
+        diffusers, blocks_name, None
+    )
+    if not isinstance(blocks_class, type):
+        return None
+    if not getattr(blocks_class, "block_classes", True):
+        return None
+    return blocks_class
+
+
+def _repo_modular_type(component_type, from_pretrained_arguments):
+    """The concrete modular type and blocks name to read the components from.
+
+    A type naming default blocks of its own is read as it is, with no Hub
+    call. A generic ModularPipeline names none: its concrete type and blocks
+    come from the repository's modular_model_index.json, read the way
+    ModularPipeline.from_pretrained reads them (config files only, no
+    weights). None when they cannot be known without loading: no repo named,
+    remote code, a repo of its own blocks (modular_config.json), or no
+    modular index.
     """
-    blocks_name = getattr(component_type, "default_blocks_name", None)
-    if not isinstance(blocks_name, str):
+    if isinstance(getattr(component_type, "default_blocks_name", None), str):
+        return component_type, None
+    model_name = from_pretrained_arguments.get("model_name")
+    if (
+        not isinstance(model_name, str)
+        or from_pretrained_arguments.get("trust_remote_code")
+        or not has_method(component_type, "load_config")
+    ):
         return None
+    from diffusers.modular_pipelines.modular_pipeline import ModularPipelineBlocks
+    from diffusers.pipelines.pipeline_loading_utils import _get_pipeline_class
+
+    config_arguments = {
+        key: from_pretrained_arguments[key]
+        for key in _CONFIG_ARGUMENTS
+        if key in from_pretrained_arguments
+    }
     try:
-        import importlib
+        ModularPipelineBlocks.load_config(model_name, **config_arguments)
+        return None  # the repo carries its own blocks
+    except EnvironmentError:
+        pass
+    config = component_type.load_config(model_name, **config_arguments)
+    concrete = _get_pipeline_class(component_type, config=config)
+    return concrete, config.get("_blocks_class_name")
 
-        module = importlib.import_module(component_type.__module__)
-        blocks_class = getattr(module, blocks_name, None)
-        if blocks_class is None:
-            import diffusers
 
-            blocks_class = getattr(diffusers, blocks_name, None)
-        if not isinstance(blocks_class, type):
+def _default_component_names(component_type, from_pretrained_arguments=None):
+    """The component names a modular pipeline's default blocks expect, read
+    from the block graph without weights; None when it cannot be read.
+
+    A generic ModularPipeline (what the catalog's H3 templates declare) names
+    no blocks of its own: its concrete type and blocks come from the repo's
+    modular_model_index.json, as in ModularPipeline.from_pretrained. These are
+    the names the instance's specs start from: the index only updates the
+    specs of names already there.
+    """
+    try:
+        resolved = _repo_modular_type(component_type, from_pretrained_arguments or {})
+        if resolved is None:
             return None
-        return {spec.name for spec in blocks_class().expected_components}
+        concrete, blocks_name = resolved
+        blocks_class = None
+        if isinstance(blocks_name, str):
+            blocks_class = _blocks_class(concrete, blocks_name)
+        default_name = getattr(concrete, "default_blocks_name", None)
+        if blocks_class is None and isinstance(default_name, str):
+            blocks_class = _blocks_class(concrete, default_name)
+        if blocks_class is None:
+            return None
+        blocks = blocks_class()
+        workflow = (from_pretrained_arguments or {}).get("workflow")
+        if workflow is not None:
+            blocks = blocks.get_workflow(workflow)
+        return concrete.__name__, {spec.name for spec in blocks.expected_components}
     except Exception as error:
-        logger.debug(f"Could not read {blocks_name}'s components: {error}")
+        logger.debug(f"Could not read {component_type}'s components: {error}")
         return None
 
 
-def refuse_unknown_declared(component_type, declared_names):
-    """Refuse a declared component a modular pipeline type has no spec for,
-    before its block is loaded - a misnamed block would otherwise pay for its
-    whole load before the check after the pipeline is built refuses it.
+def refuse_unknown_declared(
+    component_type, declared_names, from_pretrained_arguments=None
+):
+    """Refuse a declared component a modular pipeline has no spec for, before
+    its block is loaded - a misnamed block would otherwise pay for its whole
+    load before the check after the pipeline is built refuses it.
 
-    A standard pipeline, or a modular type whose blocks cannot be read, passes
+    A standard pipeline, or a modular one whose blocks cannot be read, passes
     here; the check on the built pipeline (_check_declared_components) stays.
     """
     if not declared_names or not has_method(component_type, "update_components"):
         return
-    specs = _default_component_names(component_type)
-    if specs is not None:
-        _refuse_unknown(component_type.__name__, declared_names, specs)
+    read = _default_component_names(component_type, from_pretrained_arguments)
+    if read is not None:
+        type_name, specs = read
+        _refuse_unknown(type_name, declared_names, specs)
 
 
 def _register_after_load(configuration, component, reused_components, declared):

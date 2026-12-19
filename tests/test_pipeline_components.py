@@ -395,6 +395,83 @@ class TestUnknownDeclaredBeforeLoad:
         with pytest.raises(ValueError, match="no component named bogus_encoder"):
             refuse_unknown_declared(pipeline_type, ["bogus_encoder"])
 
+    @staticmethod
+    def h3_image_repo(tmp_path, **index):
+        """A local repo holding only a modular_model_index.json, as the H3
+        Image repo's names its pipeline and blocks"""
+        import json
+
+        import diffusers
+
+        if getattr(diffusers, "MiniMaxH3ImageModularPipeline", None) is None:
+            pytest.skip("this diffusers has no MiniMaxH3ImageModularPipeline")
+        index = {"_class_name": "MiniMaxH3ImageModularPipeline", **index}
+        (tmp_path / "modular_model_index.json").write_text(json.dumps(index))
+        return str(tmp_path)
+
+    def test_a_generic_modular_pipeline_is_read_through_the_repo_index(self, tmp_path):
+        # The catalog's H3 Image templates declare component_type ModularPipeline
+        # (#2030 bounce 2): the concrete type comes from the repo's index
+        from diffusers import ModularPipeline
+
+        repo = self.h3_image_repo(tmp_path, _blocks_class_name="MiniMaxH3ImageBlocks")
+        arguments = {"model_name": repo}
+
+        refuse_unknown_declared(ModularPipeline, ["transformer"], arguments)
+        with pytest.raises(
+            ValueError,
+            match="MiniMaxH3ImageModularPipeline has no component named bogus_encoder",
+        ):
+            refuse_unknown_declared(ModularPipeline, ["bogus_encoder"], arguments)
+
+    def test_an_index_without_a_blocks_name_uses_the_types_default(self, tmp_path):
+        from diffusers import ModularPipeline
+
+        arguments = {"model_name": self.h3_image_repo(tmp_path)}
+
+        with pytest.raises(ValueError, match="no component named bogus_encoder"):
+            refuse_unknown_declared(ModularPipeline, ["bogus_encoder"], arguments)
+
+    def test_a_generic_template_is_refused_before_the_block_loads(self, tmp_path):
+        from diffusers import ModularPipeline
+
+        RecordingBlock.loads = 0
+        definition = {
+            "configuration": {
+                "component_type": ModularPipeline,
+                "preserve_device_placement": True,
+            },
+            "from_pretrained_arguments": {"model_name": self.h3_image_repo(tmp_path)},
+            "arguments": {},
+            "bogus_encoder": {
+                "configuration": {
+                    "component_type": RecordingBlock,
+                    "preserve_device_placement": True,
+                },
+                "from_pretrained_arguments": {"model_name": "other/repo"},
+            },
+        }
+        pipeline = Pipeline(definition, 0, "cpu")
+
+        with pytest.raises(ValueError, match="no component named bogus_encoder"):
+            pipeline.populate_from_pretrained_arguments("cpu", {})
+        assert RecordingBlock.loads == 0
+
+    def test_a_generic_pipeline_naming_no_repo_is_left_to_the_built_check(self):
+        from diffusers import ModularPipeline
+
+        refuse_unknown_declared(ModularPipeline, ["bogus_encoder"], {})
+
+    def test_remote_code_is_left_to_the_built_check(self, tmp_path):
+        from diffusers import ModularPipeline
+
+        arguments = {
+            "model_name": self.h3_image_repo(tmp_path),
+            "trust_remote_code": True,
+        }
+
+        refuse_unknown_declared(ModularPipeline, ["bogus_encoder"], arguments)
+
     def test_a_type_without_readable_blocks_is_left_to_the_built_check(self):
         refuse_unknown_declared(SpeccedModular, ["bogus_encoder"])
 

@@ -245,7 +245,10 @@ is loaded first and registered on the pipeline through `update_components` befor
 `load_components()` runs. `load_components()` then skips that component instead of
 loading the stock one, and leaves it out of an explicit `names` list too. The block's
 name has to be one of the pipeline's components: one it has no spec for fails the run,
-naming it, before any block's weights load. The step's `components.<name>` settings
+naming it, before any block's weights load. For a generic `ModularPipeline` the names come
+from the pipeline and blocks its repository's `modular_model_index.json` names (config
+files only); a repository with remote code or blocks of its own is checked once the
+pipeline is built instead. The step's `components.<name>` settings
 still apply to the declared component, since it is this step's own load. The block's
 `subfolder` is the repository's folder, not the component name: a modular repository's
 `modular_model_index.json` can map a name elsewhere (MiniMax-H3-Image's `transformer`

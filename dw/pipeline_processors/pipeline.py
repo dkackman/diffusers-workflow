@@ -305,6 +305,7 @@ class Pipeline(H3Arguments):
         refuse_unknown_declared(
             self.configuration.get("component_type"),
             [n for n in names if self.pipeline_definition.get(n) is not None],
+            self.from_pretrained_arguments,
         )
         self.declared_components = tuple(
             component_name
