@@ -1,0 +1,46 @@
+{
+    "id": "ProbeTiledEditCaption",
+    "summary": "#2013 probe: one Klein caption for the whole image, written once and shared by every arm and tile.",
+    "description": "Stage P (#2029) of #2013. The flux3/image-edit template's reference and upsample steps alone: the image brought to 1 MP (resize_area) and BFL's prompt upsampler reading it with the instruction. Its text output is the `caption` argument of arm-a, arm-b and arm-c, so tiles never get per-tile captions.",
+    "variables": {
+        "image": "asset:cast/mara-body.png",
+        "instruction": "remove noise and sharpen fine detail, change nothing else",
+        "seed": 22
+    },
+    "seed": "variable:seed",
+    "steps": [
+        {
+            "name": "reference",
+            "task": {
+                "command": "resize_area",
+                "arguments": {
+                    "image": {
+                        "location": "variable:image"
+                    },
+                    "megapixels": 1.048576
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "upsample",
+            "release_models": true,
+            "workflow": {
+                "path": "builtin:flux3_klein_upsample_edit.json",
+                "arguments": {
+                    "instruction": "variable:instruction",
+                    "images": [
+                        "previous_result:reference"
+                    ]
+                }
+            },
+            "result": {
+                "content_type": "text/plain",
+                "subfolder": "final"
+            }
+        }
+    ]
+}

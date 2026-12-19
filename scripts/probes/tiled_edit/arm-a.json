@@ -1,0 +1,77 @@
+{
+    "id": "ProbeTiledEditArmA",
+    "summary": "#2013 probe arm A: today's 1 MP Klein edit of the whole image, fixed caption.",
+    "description": "Stage P (#2029) of #2013, the tiled native-resolution Klein edit probe; not a catalog template. Seed 22, 16 steps, no upsample: `caption` is the one caption every arm and tile shares (caption.json writes it once from the downscaled whole image, or pass the instruction verbatim). scripts/probes/tiled_edit/README.md runs it. Arm A: the flux3/image-edit path - the image brought to 1 MP (resize_area) and edited whole; the output is 1 MP at the image's aspect ratio. Stretched to native size it is the baseline `score` compares against; arm-d.json upscales it.",
+    "variables": {
+        "image": "asset:cast/mara-body.png",
+        "caption": "remove noise and sharpen fine detail, change nothing else",
+        "seed": 22
+    },
+    "seed": "variable:seed",
+    "steps": [
+        {
+            "name": "reference",
+            "task": {
+                "command": "resize_area",
+                "arguments": {
+                    "image": {
+                        "location": "variable:image"
+                    },
+                    "megapixels": 1.048576
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "edit",
+            "pipeline": {
+                "configuration": {
+                    "component_type": "ModularPipeline",
+                    "remove_blocks": [
+                        "prompt_upsampler"
+                    ],
+                    "load_components": {
+                        "names": [
+                            "text_encoder",
+                            "tokenizer",
+                            "transformer",
+                            "vae"
+                        ],
+                        "dtype": "torch.bfloat16"
+                    },
+                    "components": {
+                        "transformer": {
+                            "device": "cuda"
+                        },
+                        "text_encoder": {
+                            "device": "cuda"
+                        },
+                        "vae": {
+                            "device": "cuda",
+                            "enable_tiling": true
+                        }
+                    }
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "black-forest-labs/flux-3-image-klein"
+                },
+                "arguments": {
+                    "prompt": "variable:caption",
+                    "image": [
+                        "previous_result:reference"
+                    ],
+                    "num_inference_steps": 16,
+                    "output": "images"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "embed_metadata": true,
+                "subfolder": "final"
+            }
+        }
+    ]
+}

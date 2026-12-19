@@ -1,0 +1,131 @@
+{
+    "id": "ProbeTiledEditArmB",
+    "summary": "#2013 probe arm B: blind 1024x1024 tiles at native resolution, each edited alone.",
+    "description": "Stage P (#2029) of #2013, the tiled native-resolution Klein edit probe; not a catalog template. Seed 22, 16 steps, no upsample: `caption` is the one caption every arm and tile shares (caption.json writes it once from the downscaled whole image, or pass the instruction verbatim). scripts/probes/tiled_edit/README.md runs it. Arm B: `tiles` is the list `tiled_edit.py plan <image>` prints (the default is cast/mara-body.png's 2x4); each entry is cut with recenter_crop and edited alone, seeing only itself. `tiled_edit.py join` blends the edit@<name> outputs back to native size.",
+    "variables": {
+        "image": "asset:cast/mara-body.png",
+        "caption": "remove noise and sharpen fine detail, change nothing else",
+        "seed": 22,
+        "tiles": [
+            {
+                "name": "r0c0",
+                "cx": 0.3333333333333333,
+                "cy": 0.18823529411764706,
+                "crop": 0.6666666666666666
+            },
+            {
+                "name": "r0c1",
+                "cx": 0.6666666666666666,
+                "cy": 0.18823529411764706,
+                "crop": 0.6666666666666666
+            },
+            {
+                "name": "r1c0",
+                "cx": 0.3333333333333333,
+                "cy": 0.38823529411764707,
+                "crop": 0.6666666666666666
+            },
+            {
+                "name": "r1c1",
+                "cx": 0.6666666666666666,
+                "cy": 0.38823529411764707,
+                "crop": 0.6666666666666666
+            },
+            {
+                "name": "r2c0",
+                "cx": 0.3333333333333333,
+                "cy": 0.6,
+                "crop": 0.6666666666666666
+            },
+            {
+                "name": "r2c1",
+                "cx": 0.6666666666666666,
+                "cy": 0.6,
+                "crop": 0.6666666666666666
+            },
+            {
+                "name": "r3c0",
+                "cx": 0.3333333333333333,
+                "cy": 0.8117647058823529,
+                "crop": 0.6666666666666666
+            },
+            {
+                "name": "r3c1",
+                "cx": 0.6666666666666666,
+                "cy": 0.8117647058823529,
+                "crop": 0.6666666666666666
+            }
+        ]
+    },
+    "seed": "variable:seed",
+    "steps": [
+        {
+            "name": "tile",
+            "for_each": "variable:tiles",
+            "task": {
+                "command": "recenter_crop",
+                "arguments": {
+                    "image": {
+                        "location": "variable:image"
+                    },
+                    "center_x": "item:cx",
+                    "center_y": "item:cy",
+                    "crop": "item:crop"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "edit",
+            "for_each": "variable:tiles",
+            "pipeline": {
+                "configuration": {
+                    "component_type": "ModularPipeline",
+                    "remove_blocks": [
+                        "prompt_upsampler"
+                    ],
+                    "load_components": {
+                        "names": [
+                            "text_encoder",
+                            "tokenizer",
+                            "transformer",
+                            "vae"
+                        ],
+                        "dtype": "torch.bfloat16"
+                    },
+                    "components": {
+                        "transformer": {
+                            "device": "cuda"
+                        },
+                        "text_encoder": {
+                            "device": "cuda"
+                        },
+                        "vae": {
+                            "device": "cuda",
+                            "enable_tiling": true
+                        }
+                    }
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "black-forest-labs/flux-3-image-klein"
+                },
+                "arguments": {
+                    "prompt": "variable:caption",
+                    "image": [
+                        "previous_result:tile"
+                    ],
+                    "num_inference_steps": 16,
+                    "output": "images"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "embed_metadata": true,
+                "subfolder": "final"
+            }
+        }
+    ]
+}
