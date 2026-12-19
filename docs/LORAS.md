@@ -210,6 +210,7 @@ name). Hub rows are candidates to trial, never recommendations. Each carries a
 | `full_weight` | `.diff`/`.diff_b` full-weight deltas, with or without factors |
 | `lokr` | LyCORIS LoKr (`lokr_w1`/`lokr_w2`) |
 | `lowercase` | `lora_a`/`lora_b` spelt lowercase - no converter matches them |
+| `peft_dump` | peft's own state dict: `lora_A.default.weight`, with no component prefix (lightx2v's turbo LoRAs); MiniMax-H3's converter re-keys it |
 | `unprefixed` | diffusers module names with no component prefix, mixed factor names |
 | `unknown` | none of the above |
 
@@ -219,7 +220,7 @@ search used - what that family's diffusers loader does was measured for #2040
 
 | Warning | Meaning |
 | --- | --- |
-| `will_not_load` | The file can't load on this base: `full_weight` on MiniMax-H3 (its converter refuses `.diff`) or with no LoRA factors anywhere; `lokr` on a measured base; `lowercase` and `unprefixed` everywhere |
+| `will_not_load` | The file can't load on this base: `full_weight` on MiniMax-H3 (its converter refuses `.diff`) or with no LoRA factors anywhere; `lokr` on a measured base; `peft_dump` on Klein and LTX-2.5 (nothing routes it; it loads on MiniMax-H3); `lowercase` and `unprefixed` everywhere |
 | `full_weight_dropped` | `full_weight` with factors on a base whose converter skips `.diff` keys (Klein, LTX-2.5): the factors load, the full-weight deltas are dropped |
 | `unknown_format` | The tensor names match no known LoRA layout |
 | `header_unreadable` | The header range read failed; format unchecked |

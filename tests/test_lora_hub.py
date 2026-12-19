@@ -12,6 +12,8 @@ from dw.lora_hub import (
     BUSY_ERROR,
     CARD_TEXT_LIMIT,
     MEASURED_LOADERS,
+    PEFT_INFIX,
+    READS_PEFT_DUMP,
     REFUSES_FULL_WEIGHT,
     classify_format,
     hub_candidates,
@@ -348,6 +350,24 @@ FACTORS_AND_DIFF = [
     "diffusion_model.blocks.0.norm1.diff",
     "diffusion_model.blocks.0.norm1.diff_b",
 ]
+# lightx2v/Minimax-h3-Turbo's minimax_h3_fl2v_turbo_4step_v0.1 (catalog
+# `turbo-4step-keyframe`, proven): diffusers names in peft's own state dict
+TURBO_DUMP = [
+    "token_refiner.refiner_blocks.0.attn.to_k.lora_A.default.weight",
+    "token_refiner.refiner_blocks.0.attn.to_k.lora_B.default.weight",
+    "transformer_blocks.0.attn1.to_q.lora_A.default.weight",
+    "transformer_blocks.0.attn1.to_q.lora_B.default.weight",
+]
+# prithivMLmods' H3 LoRAs: the original checkpoint's names, same peft infix
+ORIGINAL_NAMES_DUMP = [
+    "blocks.25.attn.out_proj.lora_A.default.weight",
+    "blocks.25.attn.out_proj.lora_B.default.weight",
+]
+# ZhengmingYu/DMAD (bench/records/h3-dmad.md): no prefix, no infix, mixed factors
+DMAD = [
+    "transformer_blocks.0.attn.to_q.lora.down.weight",
+    "transformer_blocks.0.ff.net.2.lora_A.weight",
+]
 
 
 class TestFamilyFormats:
@@ -376,6 +396,13 @@ class TestFamilyFormats:
             "transformer_blocks.0.ff.net.2.lora_A.weight",
         ]
         assert classify_format(keys) == "unprefixed"
+
+    def test_a_peft_dump_over_either_naming_is_peft_dump(self):
+        assert classify_format(TURBO_DUMP) == "peft_dump"
+        assert classify_format(ORIGINAL_NAMES_DUMP) == "peft_dump"
+
+    def test_dmad_without_the_peft_infix_stays_unprefixed(self):
+        assert classify_format(DMAD) == "unprefixed"
 
     def test_bare_peft_factors_are_bare_keys(self):
         keys = ["blocks.0.attn.to_q.lora_A.weight", "blocks.0.attn.to_q.lora_B.weight"]
@@ -406,6 +433,13 @@ class TestLoadWarning:
     def test_lowercase_and_unprefixed_never_load(self):
         for form in ("lowercase", "unprefixed"):
             assert load_warning(form, ["x"], QWEN) == "will_not_load"
+
+    def test_a_peft_dump_loads_only_where_the_mixin_rekeys_it(self):
+        assert load_warning("peft_dump", TURBO_DUMP, H3) is None
+        for base in (KLEIN, LTX):
+            assert load_warning("peft_dump", TURBO_DUMP, base) == "will_not_load"
+        # unmeasured: no claim
+        assert load_warning("peft_dump", TURBO_DUMP, QWEN) is None
 
     def test_loadable_forms_carry_no_warning(self):
         for form in ("diffusers", "original", "kohya", "bare_keys"):
@@ -443,6 +477,18 @@ class TestFamilyAwareCandidates:
         assert row["format"] == "lowercase"
         assert "will_not_load" in row["warnings"]
 
+    def test_the_proven_turbo_lora_has_no_load_warning_on_h3(self):
+        for keys in (TURBO_DUMP, ORIGINAL_NAMES_DUMP):
+            row = hub_row(H3, keys)
+            assert row["format"] == "peft_dump"
+            assert "will_not_load" not in row["warnings"]
+            assert "unknown_format" not in row["warnings"]
+
+    def test_dmad_still_will_not_load_on_h3(self):
+        row = hub_row(H3, DMAD)
+        assert row["format"] == "unprefixed"
+        assert "will_not_load" in row["warnings"]
+
     def test_multiple_weights_classify_the_first_by_name(self):
         api = FakeApi(
             {(F, None): [info("a/x", files=("b.safetensors", "a.safetensors"))]},
@@ -478,3 +524,20 @@ class TestMeasuredLoadersMatchDiffusers:
             except ValueError:
                 raised = True
             assert raised == (name in REFUSES_FULL_WEIGHT), name
+
+    def test_only_the_reading_mixins_rekey_a_peft_dump(self):
+        import torch
+
+        shapes = {"lora_A": (2, 6), "lora_B": (6, 2)}
+        for dump in (TURBO_DUMP, ORIGINAL_NAMES_DUMP):
+            for name in set(MEASURED_LOADERS.values()):
+                state = {
+                    k: torch.zeros(*shapes["lora_A" if "lora_A" in k else "lora_B"])
+                    for k in dump
+                }
+                out = self.mixin(name).lora_state_dict(state)
+                out = out[0] if isinstance(out, tuple) else out
+                routed = bool(out) and all(
+                    k.startswith("transformer.") and PEFT_INFIX not in k for k in out
+                )
+                assert routed == (name in READS_PEFT_DUMP), (name, dump[0])

@@ -22,6 +22,11 @@ mixin's own converter, so a diffusers that changes it fails a test:
 - LoKr (`lokr_w1`/`lokr_w2`): none of the three converts it (`will_not_load`);
   diffusers converts it for other families (Z-Image, FLUX.2), so an
   unmeasured base gets the `lokr` label and no warning.
+- a peft dump (peft's `.default.` infix, no component prefix: lightx2v's
+  turbo LoRAs, over diffusers or original module names): MiniMax-H3's mixin
+  re-keys it under `transformer.` and it loads; Klein's and LTX-2.5's leave
+  it unrouted and dw's re-keying refuses `.default.` (`will_not_load`).
+  An unmeasured base gets the `peft_dump` label and no warning.
 - lowercase `lora_a`/`lora_b` and keys with no component prefix that are not
   all peft factors (DMAD's): no mixin maps them, so nothing loads
   (`will_not_load`). A file whose keys are all bare peft factors is the one
@@ -56,6 +61,8 @@ FULL_WEIGHT_SUFFIXES = (".diff", ".diff_b")
 DIFFUSERS_MARKERS = ("lora_A", "lora_B")
 KOHYA_MARKERS = ("lora_down", "lora_up")
 LOKR_MARKER = ".lokr_"
+# The adapter-name infix peft's own state dict carries (`lora_A.default.weight`)
+PEFT_INFIX = ".default."
 # peft's factor names spelt lowercase, as a whole dotted segment (TaoMate's)
 LOWERCASE_FACTORS = frozenset({"lora_a", "lora_b"})
 # The original checkpoint's module names, as ai-toolkit and the LTX trainer
@@ -72,6 +79,8 @@ MEASURED_LOADERS = {
 }
 # Mixins whose converter raises on a full-weight key rather than passing it on
 REFUSES_FULL_WEIGHT = frozenset({"MiniMaxH3LoraLoaderMixin"})
+# Mixins that re-key an unprefixed peft dump under their transformer themselves
+READS_PEFT_DUMP = frozenset({"MiniMaxH3LoraLoaderMixin"})
 CARD_TEXT_LIMIT = 200
 MAX_SEARCH_TERMS = 4
 BUSY_ERROR = "A Hub search is already running on this server; try again shortly"
@@ -85,7 +94,9 @@ def classify_format(keys):
     checked first, whatever else the file holds, then LoKr and Kohya; peft
     factors are `original` under the checkpoint's own prefix, `lowercase`
     when spelt `lora_a`, `bare_keys` when every key is a bare peft factor,
-    `unprefixed` when no key names a component, else `diffusers`."""
+    `peft_dump` when no key names a component and they carry peft's
+    `.default.` infix, `unprefixed` when no key names a component, else
+    `diffusers`."""
     keys = list(keys)
     if any(key.endswith(FULL_WEIGHT_SUFFIXES) for key in keys):
         return "full_weight"
@@ -104,6 +115,8 @@ def classify_format(keys):
     if is_bare_key(keys):
         return "bare_keys"
     if not any(has_component_prefix(key) for key in keys):
+        if any(PEFT_INFIX in key for key in keys):
+            return "peft_dump"
         return "unprefixed"
     return "diffusers"
 
@@ -117,6 +130,8 @@ def load_warning(form, keys, base):
             return "will_not_load"
         return "full_weight_dropped"
     if form in NEVER_LOADS or (form == "lokr" and loader is not None):
+        return "will_not_load"
+    if form == "peft_dump" and loader not in READS_PEFT_DUMP and loader is not None:
         return "will_not_load"
     if form == "unknown":
         return "unknown_format"
