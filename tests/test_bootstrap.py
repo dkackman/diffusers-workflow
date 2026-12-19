@@ -414,6 +414,33 @@ def test_the_powershell_upgrade_ends_setups_task_before_pip(tmp_path):
 
 
 @pytest.mark.skipif(PWSH is None, reason="pwsh not available")
+@pytest.mark.parametrize(
+    "args", [["-TorchIndex", "cpu", "--yes", "--no-service"], ["--yes", "--no-service"]]
+)
+def test_the_powershell_setup_flags_reach_dw_setup(args, tmp_path):
+    bin_dir = _fakes(tmp_path, None, "Linux", None)
+    env = {
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(tmp_path / "home"),
+        "DW_INSTALL_ROOT": str(tmp_path / "root"),
+        "DW_BOOTSTRAP_DRY_RUN": "1",
+        "DW_BOOTSTRAP_DIFFUSERS_SHA": SHA,
+    }
+    result = subprocess.run(
+        [PWSH, "-NoProfile", "-File", str(SCRIPTS / "bootstrap.ps1"), *args],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "==--" not in result.stdout
+    assert "--index-url --" not in result.stdout
+    exec_line = next(x for x in result.stdout.splitlines() if "+ exec" in x)
+    assert "setup --yes --no-service" in exec_line
+
+
+@pytest.mark.skipif(PWSH is None, reason="pwsh not available")
 def test_the_powershell_install_ends_no_task_setup_did_not_record(tmp_path):
     assert "schtasks" not in _pwsh_dry_run(tmp_path, tmp_path / "no-helper")
 

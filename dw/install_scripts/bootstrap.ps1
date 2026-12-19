@@ -8,6 +8,7 @@
 # DW_INSTALL_ROOT       install root (default %LOCALAPPDATA%\diffusers-workflow)
 # DW_BOOTSTRAP_WHEEL    install this wheel instead of the PyPI release
 # DW_BOOTSTRAP_DRY_RUN  print each command (prefixed "+ ") instead of running it
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [string]$TorchIndex = "",
     [string]$Version = "",
