@@ -171,6 +171,19 @@ What goes wrong, and where to look:
 - A boxed element missing or spilling over: boxes are hints, not masks.
   Enlarge the box or describe the element more, in the prose and the table.
 
+## W8A8 int8 transformer
+
+A TorchAO `Int8DynamicActivationInt8WeightConfig` transformer with
+`repeated_blocks` compile was measured on a 24 GB Ampere card: faster per
+denoise than compiled bf16 and less VRAM, and Don's picture verdict
+(2026-12-19, #2015, latest comment) found no visible loss against bf16.
+It is not a catalog template or recipe yet: `models/flux3-klein` is plain
+bf16.
+
+Caveat: W8A8 does not reproduce a bf16 image seed-for-seed. Composition
+shifts, most on seed 1234. Do not expect a W8A8 re-render to match a bf16
+keeper; judge it as a new picture.
+
 ## Sources
 
 The flux-3-image-klein and flux-3-image-klein-pup model cards (Hugging Face),
