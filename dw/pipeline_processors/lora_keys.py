@@ -82,6 +82,12 @@ def cached_weight_file(model_name, lora):
     return path if isinstance(path, str) and path.endswith(".safetensors") else None
 
 
+def has_component_prefix(key, known_prefixes=()):
+    """Whether a LoRA key names the component it belongs to: its first
+    segment is a mixin's routing prefix (`known_prefixes`, or a common one)."""
+    return key.split(".", 1)[0] in _COMPONENT_PREFIXES | set(known_prefixes or ())
+
+
 def is_bare_key(keys, known_prefixes=()):
     """Whether a LoRA file's keys are bare diffusers module names.
 
@@ -92,9 +98,8 @@ def is_bare_key(keys, known_prefixes=()):
     keys = list(keys)
     if not keys:
         return False
-    prefixes = _COMPONENT_PREFIXES | set(known_prefixes or ())
     for key in keys:
-        if ".default." in key or key.split(".", 1)[0] in prefixes:
+        if ".default." in key or has_component_prefix(key, known_prefixes):
             return False
         if not any(factor in key for factor in _LORA_FACTORS):
             return False
