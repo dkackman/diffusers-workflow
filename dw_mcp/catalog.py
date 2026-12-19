@@ -57,6 +57,25 @@ def list_workflows(
 # nothing that reading one needs
 SUMMARY_FIELDS = ("summary", "shape")
 
+# The unfiltered reply must stay under 32 KB as delivered while the catalog
+# grows (#2009: 35.6 KB at ~158 entries), so each summary is cut shorter
+# here than in a `shape` listing, which keeps the full text.
+SUMMARY_VIEW_LIMIT = 60
+
+
+def _short(text):
+    if not isinstance(text, str) or len(text) <= SUMMARY_VIEW_LIMIT:
+        return text
+    cut = text[: SUMMARY_VIEW_LIMIT - 1]
+    cut = cut[: cut.rfind(" ")] if " " in cut else cut
+    return cut.rstrip(" ,;:-") + "…"
+
+
+def _short_summary(entry):
+    if "summary" in entry:
+        entry["summary"] = _short(entry["summary"])
+    return entry
+
 
 def _summarised(answer):
     """The unfiltered listing, each entry cut to its summary and shape.
@@ -71,7 +90,7 @@ def _summarised(answer):
     if not isinstance(details, dict):
         return answer
     summarised = {
-        name: project(detail, SUMMARY_FIELDS)
+        name: _short_summary(project(detail, SUMMARY_FIELDS))
         for name, detail in details.items()
         if isinstance(detail, dict)
     }
@@ -81,7 +100,7 @@ def _summarised(answer):
         "view": "summary",
         "note": (
             "Summarised because no `shape` was given: each entry is its "
-            "summary and shape only. Call list_workflows(shape=...) for "
+            "summary (cut short) and shape only. Call list_workflows(shape=...) for "
             "the full entries - variables, traits, cost and list fields - "
             "of the shape you want."
         ),

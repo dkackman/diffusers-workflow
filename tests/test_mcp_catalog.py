@@ -186,6 +186,19 @@ def test_an_unfiltered_listing_is_summarised():
     assert answer["workflows"] == ["a"]
 
 
+def test_summary_view_cuts_long_summaries_but_shape_listing_keeps_them():
+    long = "word " * 40
+    entry = {**FULL_ENTRY, "summary": long.strip()}
+    client, _ = recording_client({"workflows": ["a"], "details": {"a": dict(entry)}})
+    cut = catalog.list_workflows(client)["details"]["a"]["summary"]
+    assert len(cut) <= catalog.SUMMARY_VIEW_LIMIT and cut.endswith("…")
+    client, _ = recording_client({"workflows": ["a"], "details": {"a": dict(entry)}})
+    assert (
+        catalog.list_workflows(client, shape="sequence")["details"]["a"]["summary"]
+        == entry["summary"]
+    )
+
+
 def test_a_listing_asked_for_by_shape_comes_back_whole():
     client, _seen = recording_client(
         {"workflows": ["a"], "details": {"a": dict(FULL_ENTRY)}}
