@@ -2067,6 +2067,34 @@ class TestDownloadsRequired:
             }
         ]
 
+    def test_a_hub_single_file_url_is_a_file_of_its_repo(self, plan):
+        spec = definition()
+        spec["steps"][0]["pipeline"]["from_pretrained_arguments"] = {
+            "from_single_file": "https://huggingface.co/acme/gguf/blob/main/m-Q4.gguf"
+        }
+        assert plan(spec)["downloads_required"] == [
+            {
+                "repo": "acme/gguf",
+                "filename": "m-Q4.gguf",
+                "revision": None,
+                "gb": None,
+                "gated": None,
+                "access_blocked": None,
+            }
+        ]
+
+    def test_a_cached_hub_single_file_url_is_not_listed(self, plan, monkeypatch):
+        from dw import plan_downloads
+
+        monkeypatch.setattr(
+            plan_downloads, "_cached_file", lambda *a, **k: "/cache/m-Q4.gguf"
+        )
+        spec = definition()
+        spec["steps"][0]["pipeline"]["from_pretrained_arguments"] = {
+            "from_single_file": "https://huggingface.co/acme/gguf/resolve/main/m-Q4.gguf"
+        }
+        assert plan(spec)["downloads_required"] == []
+
     def test_a_single_file_local_path_is_not_listed(self, plan):
         spec = definition()
         spec["steps"][0]["pipeline"]["from_pretrained_arguments"] = {
