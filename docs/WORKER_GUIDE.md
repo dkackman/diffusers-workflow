@@ -76,6 +76,8 @@ does not honor in time terminates it: after 30 s in a load or task step,
 300 s in any other phase (`JobManager._escalate_cancel`). The next job
 respawns it with a cold model cache.
 
+**Non-finite output**: a step fails with `NonFiniteOutputError` (after a `non_finite_output` warning event) when its output holds NaN or Inf; nothing is saved. The fields are `component` (what produced it), `nan` and `inf` counts out of `total` values, the tensor `dtype`, the `pipeline_dtype` (`n/a` for a task; differing component dtypes in parentheses), `quantization` per component (`none` when unquantized) and the `device`. Try a wider dtype for that component, such as a float32 VAE.
+
 **GPU out of memory**: `POST /api/memory/clear`, a smaller or quantized
 model, offloading ([ACCELERATION.md](ACCELERATION.md)), or check for other
 processes using the GPU.
