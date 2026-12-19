@@ -103,3 +103,35 @@ class TestOtherBackends:
             place(component, {"offload": "sequential"}, "cpu")
         assert component.calls == [("to", "cpu")]
         assert "not an accelerator" in caplog.text
+
+
+class TestOnDemandInputs:
+    """#2027: a tensor handed to an on-demand component follows its weights."""
+
+    def test_input_follows_the_weights_through_the_entry_point(self, monkeypatch):
+        import torch
+
+        from dw.pipeline_processors.placement import apply_on_demand_placement
+
+        seen = {}
+
+        class Component(torch.nn.Module):
+            placed = "cpu"
+
+            def to(self, device, *args, **kwargs):
+                # stands in for moving the weights; meta cannot be moved back
+                self.placed = str(device)
+                return self
+
+            def encode(self, x, scale=None):
+                seen["weight"] = self.placed
+                seen["input"] = x.device.type
+                seen["scale"] = scale.device.type
+                return x
+
+        monkeypatch.setattr(placement_module, "empty_device_cache", lambda: None)
+        component = Component()
+        # no accelerator in CI: "meta" is the device it runs on, cpu where it rests
+        apply_on_demand_placement(component, "vae", "meta", False)
+        component.encode(torch.zeros(1, 1, 1, 2, 2), scale=torch.zeros(1))
+        assert seen == {"weight": "meta", "input": "meta", "scale": "meta"}

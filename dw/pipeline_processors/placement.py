@@ -17,6 +17,13 @@ logger = logging.getLogger("dw")
 _ON_DEMAND_ENTRY_POINTS = ("forward", "encode", "decode")
 
 
+def _to_device(value, device):
+    """A tensor argument moved to `device`; anything else as it came."""
+    if isinstance(value, torch.Tensor) and value.device.type != get_device_type(device):
+        return value.to(device)
+    return value
+
+
 def apply_on_demand_placement(
     component, component_name, device, group_offloaded, offload_device="cpu"
 ):
@@ -93,6 +100,14 @@ def apply_on_demand_placement(
         @functools.wraps(original)
         def on_demand(*args, **kwargs):
             with hold():
+                # A caller reads the device a component runs on while it is still
+                # resting (diffusers' IC-LoRA pipelines size the reference pixels by
+                # get_module_execution_device(vae), which is the CPU then), so the
+                # tensors it passes in arrive on the wrong side of the weights this
+                # call just moved: conv3d on CPU pixels with CUDA weights dies with
+                # 'slow_conv3d_forward' not available on CUDA (#2027)
+                args = tuple(_to_device(a, device) for a in args)
+                kwargs = {k: _to_device(v, device) for k, v in kwargs.items()}
                 return original(*args, **kwargs)
 
         # functools.wraps carries __wrapped__, so inspect.signature() still reports
