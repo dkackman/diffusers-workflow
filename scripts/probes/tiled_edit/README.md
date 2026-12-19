@@ -15,6 +15,7 @@ at pixel scale.
 | `arm-a.json` | A: today's `flux3/image-edit` path, whole image at 1 MP, fixed caption |
 | `arm-b.json` | B: blind tiles - `for_each` over `tiles`, `recenter_crop`, Klein edit of the tile alone |
 | `arm-c.json` | C: B with `image: [tile, whole image at 1 MP]`; `context_note` before the caption names image 1 as the one to edit, image 2 as context |
+| `crops.json` | task-only: the named regions cut from every arm's output (see Crops) |
 | `arm-d.json` | D (task-only): A's output -> spandrel `upscale` (2x, `RealESRGAN_x2.pth`, as #1047) -> `resize_rescale` to native W x H |
 
 Every edit is seed 22, 16 steps, no per-tile upsample: all arms and tiles of
@@ -85,9 +86,29 @@ joined size - that is "A-stretched" - and prints JSON:
 - `max_abs_dL`, `max_abs_dhue`, `max_seam_mad`, and whole-image `detail`,
   `baseline_detail`, `detail_ref_detail`.
 
-Upload `b-joined.png` and `c-joined.png` with `upload_asset` so they can be
-viewed over MCP, and take crops of the same three regions (a seam crossing, a
-face, a flat area) from every arm with `get_output_image`.
+Upload `b-joined.png` and `c-joined.png` with `upload_asset` (a file over
+the 4 MB inline cap goes through REST `/api/uploads` with the server's token)
+so they can be viewed over MCP.
+
+## Crops
+
+`crops.json` (task-only, `ProbeTiledEditCrops`) cuts the same named regions
+out of every arm on the server, one `recenter_crop` per entry of `crops`,
+each resized to `size` (384) square; `keep_output` each one into the
+workspace's assets. An entry is `{name, image: {"location": "output:..."},
+cx, cy, crop}`. For a region centred at native pixel (X, Y), W x H native:
+
+- A and D (whole image): `cx = X/W`, `cy = Y/H`, `crop = 384/min(W, H)`
+  (0.25 for 1536 wide); A's 1 MP window comes out stretched, as A-stretched.
+- B and C (1024 tiles at (x0, y0) from `plan`): `cx = (X-x0)/1024`,
+  `cy = (Y-y0)/1024`, `crop = 0.375`, from every tile holding the region. A
+  seam crossing is cut from each tile meeting there: each side before
+  blending, which is what the seam MAD measures.
+
+The default is mara-body's 18 crops: face (768, 410) from A, D and tile
+r0c0; the four-tile crossing (768, 1344) from A, D and r1c0/r1c1/r2c0/r2c1;
+flat wall (200, 1300) from A, D and r1c0. Another run passes its own list as
+`crops` with its run paths.
 
 The gate the record is read against (plan Q3): no seam visible in the crops;
 every tile within |dL| <= 3 and |dhue| <= 5 deg of A-stretched on colourise;
