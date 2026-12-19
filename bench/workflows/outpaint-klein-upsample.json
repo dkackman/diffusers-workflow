@@ -1,0 +1,108 @@
+{
+    "id": "BenchOutpaintKleinUpsample",
+    "summary": "#2012 outpaint probe: padded canvas through the Klein edit (upsampler on), composited over the canvas.",
+    "description": "Stage #2024 of #2012, the K-*-u arms. The canvas is a source padded out to a wider aspect by bench/outpaint_pad.py (mirror-blur or flat); mask is white on the pad and black over the source's box. The steps are templates/flux3/image-edit.json's, inline: the 1 MP resize_area reference, BFL's prompt upsampler (released before Klein loads), the 16-step Klein edit. The raw edit is kept (intermediate) for the scorer's centre drift, then composite_masked keeps the canvas's own pixels in the box and the edit on the pad, feather 8 (final). bench/outpaint_score.py scores both.",
+    "variables": {
+        "instruction": "Seamlessly outpaint the blurred edges into a continuation of the scene; no border, frame, margin or split screen.",
+        "canvas": "asset:uploads/probe-2012/dog-mirror-blur.png",
+        "mask": "asset:uploads/probe-2012/dog-mask.png",
+        "seed": 2012
+    },
+    "seed": "variable:seed",
+    "steps": [
+        {
+            "name": "reference",
+            "task": {
+                "command": "resize_area",
+                "arguments": {
+                    "image": {"location": "variable:canvas"},
+                    "megapixels": 1.048576
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "upsample",
+            "release_models": true,
+            "workflow": {
+                "path": "builtin:flux3_klein_upsample_edit.json",
+                "arguments": {
+                    "instruction": "variable:instruction",
+                    "images": [
+                        "previous_result:reference"
+                    ]
+                }
+            },
+            "result": {
+                "content_type": "text/plain",
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "edit",
+            "pipeline": {
+                "configuration": {
+                    "component_type": "ModularPipeline",
+                    "remove_blocks": ["prompt_upsampler"],
+                    "load_components": {
+                        "names": [
+                            "text_encoder",
+                            "tokenizer",
+                            "transformer",
+                            "vae"
+                        ],
+                        "dtype": "torch.bfloat16"
+                    },
+                    "components": {
+                        "transformer": {
+                            "device": "cuda"
+                        },
+                        "text_encoder": {
+                            "device": "cuda"
+                        },
+                        "vae": {
+                            "device": "cuda",
+                            "enable_tiling": true
+                        }
+                    }
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "black-forest-labs/flux-3-image-klein"
+                },
+                "arguments": {
+                    "prompt": "previous_result:upsample",
+                    "image": [
+                        "previous_result:reference"
+                    ],
+                    "num_inference_steps": 16,
+                    "output": "images"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "embed_metadata": true,
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "composite",
+            "task": {
+                "command": "composite_masked",
+                "arguments": {
+                    "image": {"location": "variable:canvas"},
+                    "generated": "previous_result:edit",
+                    "mask": {"media_type": "image", "location": "variable:mask"},
+                    "feather": 8
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "embed_metadata": true,
+                "subfolder": "final"
+            }
+        }
+    ]
+}

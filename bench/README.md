@@ -104,3 +104,7 @@ A new `records/*.md` owes its row in a family's `plugins/dw/skills/<family>/refe
 The split says *where* a measure changes, not whether a viewer sees the change: it informs a viewing verdict and doesn't replace one (#1324: the "progressively glossy" levelled carry was missed by the measures). The concept is from [ComfyUI-Continuity](https://github.com/roadmaus/ComfyUI-Continuity) (MIT; no code adapted).
 
 **Face scores:** a face-score margin must clear the encode floor in `records/face-encode-floor.md` (0.016 on the median, 0.030 on the min, a lower bound; a first-encode H3 clip has shown 0.045 on a minimum, #1400, so 0.030 is not enough margin for H3 output), and an in-job score (frames in memory) is compared only with other in-job scores, never with a score of the saved file (#1420).
+
+## Outpaint probe (#2012)
+
+`bench/outpaint_pad.py --src-dir DIR --out PADS` writes each source's mirror-blur and flat canvases and its mask (the arms in `bench/arms/outpaint-2012.json` read them as workspace `probe-2012` assets); `bench/outpaint_score.py --pads PADS --outputs OUTS` scores the `<source>--<arm>--raw|composite` files for centre drift, seam, frame and haze, and writes `outpaint-2012.json` and a contact sheet.
