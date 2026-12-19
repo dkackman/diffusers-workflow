@@ -220,6 +220,9 @@ class Pipeline(H3Arguments):
         # Where a chain's injected `latent_anchor` frames came from ("segment
         # 1"), so the job log can name the anchor's source (#1181)
         self.latent_anchor_source = None
+        # The component blocks this step's definition loaded itself (a declared
+        # transformer, vae...), by name - set by populate_from_pretrained_arguments
+        self.declared_components = ()
         logger.debug(f"Initialized pipeline with device: {self.device}")
 
     @property
@@ -292,11 +295,16 @@ class Pipeline(H3Arguments):
         from_pretrained_arguments = dict(self.from_pretrained_arguments)
 
         # Load optional components (controlnet, vae, unet, etc.), including any
-        # component-shaped key outside the known names
-        for component_name in declared_component_names(self.pipeline_definition):
-            self.load_optional_component(
+        # component-shaped key outside the known names. Their names are kept so
+        # load_component can register them on a modular pipeline, which ignores
+        # a component handed to its from_pretrained
+        self.declared_components = tuple(
+            component_name
+            for component_name in declared_component_names(self.pipeline_definition)
+            if self.load_optional_component(
                 component_name, from_pretrained_arguments, device
             )
+        )
 
         # Handle remote text encoder configuration by setting local text_encoder to None
         if self.pipeline_definition.get("remote_text_encoder", None):
@@ -385,6 +393,7 @@ class Pipeline(H3Arguments):
                 self.device,
                 reused_components,
                 defer_placement=adapters_to_load,
+                declared_components=self.declared_components,
             )
 
             # Attention slicing trades speed for memory - automatic on MPS, where
@@ -813,7 +822,11 @@ class Pipeline(H3Arguments):
     def load_optional_component(
         self, component_name, from_pretrained_arguments, default_device
     ):
-        """Load an optional component if specified in pipeline definition."""
+        """Load an optional component if specified in pipeline definition.
+
+        Returns:
+            True when the component was loaded into from_pretrained_arguments
+        """
         component_definition = self.pipeline_definition.get(component_name, None)
 
         if component_definition is not None:
@@ -850,6 +863,8 @@ class Pipeline(H3Arguments):
 
                 logger.debug(f"Loaded optional component: {component_name}")
                 from_pretrained_arguments[component_name] = component
+                return True
+        return False
 
     def configure_loaded_components(self):
         # Configure VAE settings

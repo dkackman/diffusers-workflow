@@ -212,6 +212,118 @@ class TestReusedComponents:
         assert pipeline.registered == {}
 
 
+class SpeccedModular(ModularLike):
+    """A modular pipeline whose index declares its component specs, and whose
+    load_components records what it was asked to load"""
+
+    def __init__(self):
+        super().__init__()
+        self._component_specs = {name: MagicMock() for name in ("transformer", "vae")}
+        self.load_arguments = None
+
+    def load_components(self, **kwargs):
+        super().load_components(**kwargs)
+        self.load_arguments = kwargs
+
+
+class DeclaredTransformer:
+    """A component block a step declares, loaded its own way"""
+
+    @classmethod
+    def from_pretrained(cls, model_name, **kwargs):
+        return cls()
+
+
+class TestDeclaredComponents:
+    """A component the step's definition declares reaches a modular pipeline"""
+
+    def load(self, pipeline_type, transformer, **configuration):
+        return load_component(
+            "pipeline",
+            {
+                "component_type": pipeline_type,
+                "preserve_device_placement": True,
+                **configuration,
+            },
+            {"model_name": "some/repo", "transformer": transformer},
+            "cpu",
+            declared_components=("transformer",),
+        )
+
+    def test_it_is_registered_before_load_components(self):
+        transformer = MagicMock()
+        pipeline = self.load(
+            SpeccedModular, transformer, load_components={"dtype": "bfloat16"}
+        )
+
+        assert pipeline.registered == {"transformer": transformer}
+        # Not handed to from_pretrained, which would ignore it
+        assert "transformer" not in pipeline.constructor_arguments
+        # Registered first, so load_components skips it rather than loading
+        # the stock transformer
+        assert pipeline.load_order == ["update", "load"]
+        assert "transformer" not in pipeline.load_arguments.get("names", [])
+
+    def test_an_explicit_names_list_does_not_ask_for_it(self):
+        pipeline = self.load(
+            SpeccedModular,
+            MagicMock(),
+            load_components={"names": ["transformer", "vae"]},
+        )
+
+        assert pipeline.load_arguments["names"] == ["vae"]
+
+    def test_a_name_the_pipeline_has_no_spec_for_fails(self):
+        with pytest.raises(ValueError, match="no component named bogus_encoder"):
+            load_component(
+                "pipeline",
+                {"component_type": SpeccedModular, "preserve_device_placement": True},
+                {"model_name": "some/repo", "bogus_encoder": MagicMock()},
+                "cpu",
+                declared_components=("bogus_encoder",),
+            )
+
+    def test_a_standard_pipeline_still_takes_it_as_an_argument(self):
+        transformer = MagicMock()
+        pipeline = self.load(StandardLike, transformer)
+
+        assert pipeline.constructor_arguments["transformer"] is transformer
+
+    def test_the_definition_s_block_reaches_the_pipeline(self):
+        # The real path: the step loads its declared block, then the modular
+        # pipeline is given it by name
+        definition = {
+            "configuration": {
+                "component_type": SpeccedModular,
+                "preserve_device_placement": True,
+                "load_components": {"dtype": "bfloat16"},
+            },
+            "from_pretrained_arguments": {"model_name": "some/repo"},
+            "arguments": {},
+            "transformer": {
+                "configuration": {
+                    "component_type": DeclaredTransformer,
+                    "preserve_device_placement": True,
+                },
+                "from_pretrained_arguments": {"model_name": "other/repo"},
+            },
+        }
+        pipeline = Pipeline(definition, 0, "cpu")
+
+        arguments = pipeline.populate_from_pretrained_arguments("cpu", {})
+        loaded = load_component(
+            "pipeline",
+            pipeline.configuration,
+            arguments,
+            "cpu",
+            declared_components=pipeline.declared_components,
+        )
+
+        assert pipeline.declared_components == ("transformer",)
+        assert isinstance(loaded.registered["transformer"], DeclaredTransformer)
+        assert "transformer" not in loaded.constructor_arguments
+
+
 class TestComponentSharingNames:
     """The sharing lists are read from the configuration as well as the pipeline"""
 
