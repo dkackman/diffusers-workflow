@@ -220,6 +220,13 @@ Model code that dw vendors runs no code from its repo, trusted or not:
   vocoder are Kandinsky 6 safetensors at a pinned sha, built from
   `config.json` read as JSON. The modules take local paths and never fetch.
 
+**The one exemption: `remove_background`** (`dw/tasks/background_remover.py`).
+It loads `briaai/RMBG-2.0` with `trust_remote_code=True`, which runs
+BiRefNet's code from the Hub repo, and none of the gates in `dw/trust.py` see
+it. The revision is not pinned. No workflow can choose the repo: the name is
+fixed in code. [#2011](https://github.com/dkackman/diffusers-workflow/issues/2011)
+weighs a replacement.
+
 `text_generation`'s `system_prompt` may be a Hub file (`{"from_hub": {...}}`),
 pinned to a 40-hex commit. Before every use the Hub is asked, without
 credentials (`token=False`), whether it serves the file publicly, and the
