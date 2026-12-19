@@ -100,6 +100,7 @@ from .type_helpers import one_import_at_a_time
 from .type_references import (
     component_name_errors,
     component_type_errors,
+    single_file_loader_errors,
     unbraced_type_warnings,
 )
 from .presets import preset_errors
@@ -519,6 +520,12 @@ ERROR_CHECKS = [
     Check(
         "component_names",
         lambda c: component_name_errors(c.expanded, c.source_indices),
+    ),
+    # A `from_single_file` block on a class with no single-file loader
+    # (dw/type_references.py, #2046)
+    Check(
+        "single_file_loaders",
+        lambda c: single_file_loader_errors(c.expanded, c.source_indices),
     ),
     # A value outside a rule the workflow declares (dw/variable_constraints.py,
     # #96)

@@ -50,6 +50,8 @@ A LoRA (Low-Rank Adaptation) adapter applies a style, subject or step-distillati
 
 Any other property (e.g. `revision`) is passed to `load_lora_weights()` unchanged.
 
+A safetensors file whose keys are bare module names (`proj_in.lora_A.weight`: no `transformer.` prefix, no peft `.default.`), which the pipeline loads nothing from, is re-read from the Hugging Face cache, re-keyed under `transformer.` and loaded again, keeping the alpha its metadata records; a `lora_bare_keys` warning names the adapter and the component it landed on (on MiniMax-H3 ref2va, `transformer_ref`). Only a Hub repo's cached file is re-read, never a pickle or a local path.
+
 `scale` and `alpha` are set in place on the loaded adapter, so a server run that changes
 only them reuses the warm pipeline; changing `model_name` or `weight_name` reloads.
 

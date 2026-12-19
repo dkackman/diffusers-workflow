@@ -164,6 +164,24 @@ def downloads_required(expanded, base_dir, workflow_dir, cache_dir, lookup_sizes
     return required
 
 
+def _hub_file_url(url):
+    """`(repo, filename)` the loader reads a `from_single_file` URL as, else
+    None. The split is diffusers' own (`_extract_repo_id_and_weights_name`,
+    imported here as `_load_bytes` imports its selection), never a second
+    parser: it is what `from_single_file` runs on the string."""
+    try:
+        from diffusers.loaders.single_file_utils import (
+            _extract_repo_id_and_weights_name,
+        )
+
+        repo, filename = _extract_repo_id_and_weights_name(url)
+    except Exception:
+        return None
+    if isinstance(repo, str) and isinstance(filename, str) and filename:
+        return repo, filename
+    return None
+
+
 def _whole_entry(name, present, variant, skip, revision, cache_dir, lookup_sizes):
     """The entry for a repo the run loads whole, or None when the cache holds
     it complete (`repo_download_incomplete`). A step's pinned `revision` is
@@ -381,8 +399,23 @@ def _collect_sources(
                 elif whole is not None:
                     whole.add(name)
             single = source.get(SINGLE_FILE_KEY)
-            if isinstance(single, str) and _is_url(single) and single not in urls:
-                urls.append(single)
+            if isinstance(single, str) and _is_url(single):
+                # A Hub file URL is one file of its repo, at the step's own
+                # `revision` (what the loader passes), so a cached file is
+                # no download and an uncached one carries its repo (#2045)
+                hub = _hub_file_url(single) if files is not None else None
+                if hub is not None:
+                    revision = source.get(REVISION_KEY)
+                    key = (
+                        *hub,
+                        revision
+                        if isinstance(revision, str) and revision != "main"
+                        else None,
+                    )
+                    if key not in files:
+                        files.append(key)
+                elif single not in urls:
+                    urls.append(single)
         _collect_component_overrides(
             tree.get(LOAD_COMPONENTS_KEY), names, whole, folders
         )

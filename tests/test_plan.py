@@ -2067,6 +2067,72 @@ class TestDownloadsRequired:
             }
         ]
 
+    def test_a_hub_single_file_url_is_a_file_of_its_repo(self, plan):
+        spec = definition()
+        spec["steps"][0]["pipeline"]["from_pretrained_arguments"] = {
+            "from_single_file": "https://huggingface.co/acme/gguf/blob/main/m-Q4.gguf"
+        }
+        assert plan(spec)["downloads_required"] == [
+            {
+                "repo": "acme/gguf",
+                "filename": "m-Q4.gguf",
+                "revision": None,
+                "gb": None,
+                "gated": None,
+                "access_blocked": None,
+            }
+        ]
+
+    def test_a_cached_hub_single_file_url_is_not_listed(self, plan, monkeypatch):
+        from dw import plan_downloads
+
+        monkeypatch.setattr(
+            plan_downloads, "_cached_file", lambda *a, **k: "/cache/m-Q4.gguf"
+        )
+        spec = definition()
+        spec["steps"][0]["pipeline"]["from_pretrained_arguments"] = {
+            "from_single_file": "https://huggingface.co/acme/gguf/blob/main/m-Q4.gguf"
+        }
+        assert plan(spec)["downloads_required"] == []
+
+    def test_the_step_revision_is_the_files_revision(self, plan):
+        spec = definition()
+        spec["steps"][0]["pipeline"]["from_pretrained_arguments"] = {
+            "from_single_file": "https://huggingface.co/acme/gguf/blob/main/m-Q4.gguf",
+            "revision": "abc123",
+        }
+        (entry,) = plan(spec)["downloads_required"]
+        assert (entry["repo"], entry["filename"], entry["revision"]) == (
+            "acme/gguf",
+            "m-Q4.gguf",
+            "abc123",
+        )
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://huggingface.co/acme/gguf/blob/main/m-Q4.gguf",
+            "https://huggingface.co/acme/gguf/resolve/main/m-Q4.gguf",
+            "https://huggingface.co/acme/gguf/sub/m-Q4.gguf",
+        ],
+    )
+    def test_the_split_is_diffusers_own(self, url):
+        from diffusers.loaders.single_file_utils import (
+            _extract_repo_id_and_weights_name,
+        )
+
+        from dw.plan_downloads import _hub_file_url
+
+        assert _hub_file_url(url) == _extract_repo_id_and_weights_name(url)
+
+    def test_a_url_on_another_host_stays_a_url_entry(self, plan):
+        spec = definition()
+        spec["steps"][0]["pipeline"]["from_pretrained_arguments"] = {
+            "from_single_file": "https://example.com/a/b/m.safetensors"
+        }
+        (entry,) = plan(spec)["downloads_required"]
+        assert entry["repo"] is None and entry["url"].startswith("https://example.com")
+
     def test_a_single_file_local_path_is_not_listed(self, plan):
         spec = definition()
         spec["steps"][0]["pipeline"]["from_pretrained_arguments"] = {
