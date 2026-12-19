@@ -19,6 +19,7 @@ import soundfile
 import torch
 
 from .events import emit_warning
+from .output_integrity import refuse_non_finite
 from .security import MAX_DECODE_PIXELS, validate_output_path
 
 logger = logging.getLogger("dw")
@@ -198,6 +199,9 @@ def frames_for_encoding(frames):
         return torch.from_numpy(frames)
     if not numpy.issubdtype(frames.dtype, numpy.floating):
         return frames
+    # NaN makes min/max NaN, which used to fail the range test and hand the
+    # frames over untouched for diffusers to cast to undefined bytes (#2018)
+    refuse_non_finite(frames, component="video frames", context={})
     if float(frames.min()) < 0.0 or float(frames.max()) > 1.0:
         return frames
     denormalized = numpy.empty(frames.shape, dtype=numpy.uint8)

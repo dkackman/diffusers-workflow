@@ -29,6 +29,8 @@ from .media_types import (
     warn_on_rate_override,
 )
 from .output_extraction import get_artifact_list
+from .output_integrity import refuse_non_finite
+from . import get_device
 from .writers import (
     encode_video,
     _artifact_size,
@@ -82,6 +84,14 @@ def _is_still_beside_video(artifact, content_type):
     from PIL import Image
 
     return isinstance(artifact, Image.Image) and content_type.startswith("video")
+
+
+def _component_of(result_definition):
+    """What a refused artifact is, by the step's declared content type."""
+    kind = str(result_definition.get("content_type") or "").split("/")[0]
+    return {"audio": "audio", "image": "image", "video": "video frames"}.get(
+        kind, "output"
+    )
 
 
 def _refuse_scalar_artifact(artifact, file_base_name):
@@ -192,6 +202,9 @@ class Result:
         # _artifacts_for. Keeps result_list itself untouched, so
         # Result.retainable's attribute walk over result_list is unaffected.
         self._artifact_cache = {}
+        # The task that produced the results ("task 'name'"), set by Step.
+        # Only a task's artifacts are checked for NaN/Inf here (#2018)
+        self.source = None
         logger.debug(f"Initialized Result with definition: {result_definition}")
 
     def set_metadata(self, metadata):
@@ -267,8 +280,26 @@ class Result:
         """
         key = id(result)
         if key not in self._artifact_cache:
-            self._artifact_cache[key] = get_artifact_list(result)
+            artifacts = get_artifact_list(result)
+            # A task's output, before any file is opened or a later step
+            # reads it (#2018). A pipeline's was checked in _run_once, and
+            # its latents and embeddings are hand-offs this does not judge
+            if self.source is not None:
+                self._refuse_non_finite(artifacts)
+            self._artifact_cache[key] = artifacts
         return self._artifact_cache[key]
+
+    def _refuse_non_finite(self, artifacts):
+        refuse_non_finite(
+            artifacts,
+            component=_component_of(self.result_definition),
+            context={
+                "source": self.source,
+                "pipeline_dtype": "n/a",
+                "quantization": "n/a",
+                "device": get_device(),
+            },
+        )
 
     def get_artifact_properties(self, property_name):
         """Extract specific properties from results.

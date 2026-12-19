@@ -142,3 +142,43 @@ def _diagnose_image_crf_error(error, arguments):
         f"still from it first - `get_last_frame` or `video_frames` - and pass "
         f"that instead."
     )
+
+
+def refuse_non_finite_output(step, output, arguments):
+    """Fail the call when its raw output holds NaN or Inf (#2018).
+
+    Checked here, on the call's own output, because this is the last place
+    that still sees the live pipeline (its dtype, its components) and the
+    step's device - at save time the pipeline may already be released - and
+    because a chain segment is encoded to mp4 by `chain_spill` before
+    `Result` ever runs. A raw tensor result (latents, embeddings) and an
+    `output_type="latent"` call are hand-offs, not outputs, and are not
+    checked: a latent NaN is caught when a later step decodes it.
+
+    Args:
+        step: The dw Pipeline that made the call
+        output: The call's raw output
+        arguments: The call's arguments, for its `output_type`
+    """
+    from ..output_integrity import (
+        describe_dtypes,
+        describe_quantization,
+        refuse_non_finite,
+    )
+
+    if hasattr(output, "to") or arguments.get("output_type") == "latent":
+        return
+    refuse_non_finite(
+        output,
+        component="image",
+        context={
+            "source": (
+                f"{step.name} ({step.segment_label})"
+                if step.segment_label
+                else step.name
+            ),
+            "pipeline_dtype": describe_dtypes(step.pipeline),
+            "quantization": describe_quantization(step.pipeline_definition),
+            "device": step.device,
+        },
+    )
