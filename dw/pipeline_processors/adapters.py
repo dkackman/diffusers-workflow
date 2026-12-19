@@ -1,6 +1,6 @@
 import torch
 import logging
-from ..events import emit_phase
+from ..events import emit_phase, emit_warning
 from ..trust import workflows_are_trusted
 
 logger = logging.getLogger("dw")
@@ -189,20 +189,27 @@ def apply_adapter_settings(loras, pipeline, activate=False):
         set_adapter_scales(pipeline, names, weights)
 
 
+def _adapter_loaded(pipeline, adapter):
+    """Whether some layer carries the adapter. True for a pipeline with no
+    peft-aware component to inspect: there is nothing to look at."""
+    if not _lora_holders(pipeline):
+        return True
+    return any(
+        adapter in (getattr(module, "scaling", None) or {})
+        for module in _lora_layers(pipeline)
+    )
+
+
 def _require_adapter_loaded(pipeline, adapter, model_name, weight_name):
     """Fail at the load, naming the file, when no layer carries the adapter.
 
     diffusers drops a state dict whose keys it cannot map (an unprefixed or
     mixed-style file) with at most a log line, and the run then dies at
     set_adapters() with "not in the list of present adapters", which never
-    says the file was the problem. A pipeline with no peft-aware component to
-    inspect is skipped: there is nothing to look at.
+    says the file was the problem.
     """
-    if not _lora_holders(pipeline):
+    if _adapter_loaded(pipeline, adapter):
         return
-    for module in _lora_layers(pipeline):
-        if adapter in (getattr(module, "scaling", None) or {}):
-            return
     source = f"{model_name}/{weight_name}" if weight_name else str(model_name)
     raise ValueError(
         f"LoRA '{adapter}' ({source}) matched 0 keys: no module of the "
@@ -250,10 +257,93 @@ def load_loras(loras, pipeline):
         # entry from saying otherwise)
         safe = {} if workflows_are_trusted() else {"use_safetensors": True}
         adapter = next(names)
-        pipeline.load_lora_weights(model_name, adapter_name=adapter, **lora, **safe)
+        source = _source(model_name, lora)
+        try:
+            pipeline.load_lora_weights(model_name, adapter_name=adapter, **lora, **safe)
+        except OSError as e:
+            # A missing repo, subfolder or file: diffusers' message names the
+            # path it looked for, never the entry the workflow wrote
+            raise ValueError(
+                f"LoRA '{adapter}' ({source}) could not be loaded: {e}"
+            ) from e
+        if not _adapter_loaded(pipeline, adapter):
+            alpha = _load_bare_keys(pipeline, adapter, model_name, lora, source)
+            if alpha is not None and settings[i].get("alpha") is None:
+                settings[i]["alpha"] = alpha
         _require_adapter_loaded(pipeline, adapter, model_name, lora.get("weight_name"))
 
     apply_adapter_settings(settings, pipeline, activate=True)
+
+
+def _source(model_name, lora):
+    """The entry's file as a message names it: repo, subfolder, weight file."""
+    parts = [str(model_name), lora.get("subfolder"), lora.get("weight_name")]
+    return "/".join(str(p).strip("/") for p in parts if p)
+
+
+def _load_bare_keys(pipeline, adapter, model_name, lora, source):
+    """Load a LoRA whose keys are bare diffusers module names (#2017 Q4 (a)).
+
+    Called only once the normal load has matched nothing, so a file diffusers
+    loads today never comes here. Re-keys the cached safetensors file under
+    `transformer.` and loads the state dict, leaving diffusers' routing to pick
+    the partition. Returns the network alpha the file's metadata records (a
+    dict carries none of its own), or None; returns None too, loading
+    nothing, when the file is not cached safetensors or not bare-key - the
+    caller's _require_adapter_loaded then fails as before.
+    """
+    from .lora_keys import cached_weight_file, read_bare_key_file
+
+    path = cached_weight_file(model_name, lora)
+    known = getattr(pipeline, "_lora_loadable_modules", None) or ()
+    bare = read_bare_key_file(path, known) if path else None
+    if bare is None:
+        return None
+    state_dict, alpha = bare
+    # Only the state dict goes on: the file keywords named what is now read
+    extra = {
+        k: v
+        for k, v in lora.items()
+        if k not in ("weight_name", "subfolder", "revision", "cache_dir")
+    }
+    try:
+        pipeline.load_lora_weights(state_dict, adapter_name=adapter, **extra)
+    except ValueError as e:
+        # peft refuses keys that name no module of the model ("Target modules
+        # ... not found"); the caller's _require_adapter_loaded then fails
+        # naming the entry, as it does for any file that matched nothing
+        logger.info(f"LoRA '{adapter}' ({source}): bare keys not loaded: {e}")
+        return None
+    if _adapter_loaded(pipeline, adapter):
+        holders = _holders_carrying(pipeline, adapter)
+        into = f" into {', '.join(repr(h) for h in holders)}" if holders else ""
+        emit_warning(
+            f"LoRA '{adapter}' ({source}) was loaded as bare keys{into}: "
+            f"its {len(state_dict)} keys "
+            "name the denoiser's modules without a component prefix, so dw "
+            "re-keyed them under 'transformer.' for diffusers to route.",
+            kind="lora_bare_keys",
+            adapter=adapter,
+            components=holders,
+        )
+    return alpha
+
+
+def _holders_carrying(pipeline, adapter):
+    """The names of the pipeline's LoRA-loadable components that carry the
+    adapter on some layer."""
+    from peft.tuners.tuners_utils import BaseTunerLayer
+
+    names = []
+    for name in getattr(pipeline, "_lora_loadable_modules", []) or []:
+        holder = getattr(pipeline, name, None)
+        if isinstance(holder, torch.nn.Module) and any(
+            isinstance(m, BaseTunerLayer)
+            and adapter in (getattr(m, "scaling", None) or {})
+            for m in holder.modules()
+        ):
+            names.append(name)
+    return names
 
 
 def load_ip_adapter(ip_adapter_definition, pipeline):
