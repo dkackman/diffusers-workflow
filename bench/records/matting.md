@@ -78,7 +78,7 @@ Peak VRAM:
 |---|---|---|---|---|
 | BEN3 | — | 17.52 s (0.141 s/frame), peak 7581 MiB | cuda:1 | 124 mattes. Coverage mean 0.1804, transparent 0.8151, partial 0.0096, opaque 0.1753 |
 | RMBG-2.0 | `c535144a66b7` | 37 s to failure | cuda:0 | not run: `Workflow execution error: Step 'cutout': Content type image/png does not match result type <class 'dw.media_types.AudioVideo'>` |
-| segment | `f5886028fbb7` | 53.7 s | cuda:1 | `matting-segment-clip/20261219-120749-5c37f0e2/final/segment-0.0.mp4` |
+| segment | `f5886028fbb7` | 53.7 s | cuda:1 | `matting-segment-clip/20261219-120749-5c37f0e2/final/segment-0.0.mp4`: 124 frames, 960x544. Coverage mean 0.1919, transparent 0.8036, partial 0.0096, opaque 0.1868 (read off the grey matte mp4, as for alpha-matte) |
 | alpha-matte | `06e6358ec98b` | 115.8 s (load 25.7, encode 13.9, denoise 63.2 over 8 passes, decode 5.2); host peak 30046 MB | cuda:0 | `templates/ltx2/alpha-matte/20261219-125218-f602f133/final/LTX2AlphaMatte-final.2-0.0.mp4`: 121 frames, 960x544. Coverage mean 0.1859, transparent 0.7947, partial 0.0384, opaque 0.1669 |
 
 alpha-matte's coverage is read off its grey matte mp4, so a few of its partial pixels are h264 noise near 0 and 255. Its subject area agrees with BEN3's to within 0.006.
@@ -119,7 +119,7 @@ Plan v2's sweep finding 3 said `per_frame` turns `remove_background` on a video 
 
 **Reading:**
 - On the static region, BEN3's matte is about half as unsteady as alpha-matte's, and segment's is over three times as unsteady.
-- Over the whole frame, all three sit within 6 % of each other, because the walking figure's real motion dominates.
+- Over the whole frame, BEN3 and segment are each within 6 % of alpha-matte (ratios 0.948 and 1.059), because the walking figure's real motion dominates.
 - BEN3's matte is also nearer alpha-matte's than segment's is, at about half the mean |Δ|.
 - The first build's numbers, taken over all 124 frames with no reference (BEN3 0.0302, segment 0.2336 on the static region), agree with these.
 
@@ -139,7 +139,7 @@ The sheets are assets in workspace `bench-matting`, copied in by Don (plan v4, Q
 | `asset:matting/sheet-clip-f10.png`, `asset:matting/sheet-clip-f62.png`, `asset:matting/sheet-clip-f115.png` | head 400,20,240,200; coat-edge 360,260,160,200 | BEN3, segment, alpha-matte |
 
 - RMBG-2.0 has no clip column: it has no clip matte (above).
-- **The clip sheets were redrawn with an alpha-matte column in the finish.** The copies first put into `bench-matting` have only BEN3 and segment. The redrawn ones replace them under the same names when Don repeats the Q8 copy (the `install` line in #2011's plan). Until then, `get_output_image` on a clip sheet shows two columns.
+- **The clip sheets were redrawn with an alpha-matte column in the finish.** The redrawn three-column sheets (752x922) are installed in `bench-matting` under the same names (Q8 copy, 2026-12-19).
 - The source copy of every sheet is `/home/harnest-agent/matting/sheets/` on lem. The two-column clip sheets are kept in its `v1/`.
 
 **What the S1 sheet shows:**
@@ -161,4 +161,4 @@ The sheets are assets in workspace `bench-matting`, copied in by Don (plan v4, Q
 
 **Decision for Don:** Looking at the crop sheets, whose edges do you prefer: BEN3, RMBG-2.0 or segment on the stills, and BEN3, segment or alpha-matte on the clip?
 **Kind:** taste   **Default:** BEN3 is preferred: #2011 goes on to plan a BEN3 arm in dw (its licence is MIT, and RMBG-2.0's is non-commercial).
-**If otherwise:** If RMBG-2.0 or segment reads as good enough, #2011 closes with no new arm, and this record is its answer.   **Reversible:** yes
+**If otherwise:** If RMBG-2.0, segment or alpha-matte (for clips) reads as good enough, #2011 closes with no new arm, and this record is its answer.   **Reversible:** yes
