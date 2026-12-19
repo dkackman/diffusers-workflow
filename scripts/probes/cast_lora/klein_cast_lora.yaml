@@ -1,0 +1,72 @@
+# #2044: one Klein character LoRA, trained by ai-toolkit at 012d09f (ostris/ai-toolkit).
+# ai-toolkit ships no Klein example at that commit, so this is its 24 GB Flux recipe
+# (config/examples/train_lora_flux_24gb.yaml) with the model block swapped for the
+# registry's `flux3` defaults (toolkit/models/registry.py): klein-base, convrot8 on the
+# DiT and on the Qwen3-VL text encoder. ai-toolkit trains on the non-distilled
+# klein-base; dw runs the LoRA on the distilled black-forest-labs/flux-3-image-klein.
+#
+# Run on lem as harnest-agent, from its own venv, on an idle card:
+#   CUDA_VISIBLE_DEVICES=<idle> ~/aitk-venv/bin/python ~/ai-toolkit/run.py klein_cast_lora.yaml
+# The dataset is the 18 `train` stills of stills.json with one caption .txt each
+# ("a photo of zk4ra woman, <scene>"; the scene clause from stills.json, no identity words).
+job: extension
+config:
+  name: "dw_probe_cast_lora_klein"
+  process:
+    - type: "sd_trainer"
+      training_folder: "/home/harnest-agent/p2044/output"
+      device: cuda:0
+      trigger_word: "zk4ra"
+      network:
+        type: "lora"
+        linear: 16
+        linear_alpha: 16
+      save:
+        dtype: bf16
+        save_every: 500
+        max_step_saves_to_keep: 4
+        push_to_hub: false  # uploaded by hand to the private dkackman/dw-probe-cast-lora-klein
+      datasets:
+        - folder_path: "/home/harnest-agent/p2044/dataset"
+          caption_ext: "txt"
+          caption_dropout_rate: 0.05
+          shuffle_tokens: false
+          cache_latents_to_disk: true
+          resolution: [512, 768, 1024]
+      train:
+        batch_size: 1
+        steps: 1500
+        gradient_accumulation_steps: 1
+        train_unet: true
+        train_text_encoder: false
+        gradient_checkpointing: true
+        noise_scheduler: "flowmatch"
+        optimizer: "adamw8bit"
+        lr: 1e-4
+        ema_config:
+          use_ema: true
+          ema_decay: 0.99
+        dtype: bf16
+        disable_sampling: true  # the arms are the evaluation; sampling base at 28 steps only spends the cap
+      model:
+        arch: "flux3"
+        name_or_path: "black-forest-labs/flux-3-image-klein-base"
+        quantize: true
+        qtype: "convrot8"
+        quantize_te: true
+        qtype_te: "convrot8"
+      sample:
+        sampler: "flowmatch"
+        sample_every: 100000
+        width: 1024
+        height: 1024
+        prompts:
+          - "a photo of zk4ra woman, reading in a library"
+        neg: ""
+        seed: 42
+        walk_seed: true
+        guidance_scale: 3.5
+        sample_steps: 28
+meta:
+  name: "dw_probe_cast_lora_klein"
+  version: "1.0"
