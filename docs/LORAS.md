@@ -197,12 +197,30 @@ place dw searches the Hub, and only when called. It returns the catalog's
 entries for the model first, ranked against the query, then Hub adapters
 whose card declares that exact base (`base_model:adapter:<repo>`), most
 downloaded first. Nothing is downloaded: for a single-weight repo the weight
-file's header is read to check its layout. Hub rows are candidates to trial, never
-recommendations, and carry `warnings`:
+file's header is read to check its layout (with several weights, the first by
+name). Hub rows are candidates to trial, never recommendations. Each carries a
+`format` read off its tensor names:
+
+| Format | Keys |
+| --- | --- |
+| `diffusers` | peft `lora_A`/`lora_B` under a component prefix (`transformer.`) |
+| `original` | `lora_A`/`lora_B` under the checkpoint's own `diffusion_model.` prefix (ai-toolkit, musubi, LTX-trainer); the family's converter maps it |
+| `kohya` | `lora_unet_`/`lora_te_` names or `lora_down`/`lora_up` factors |
+| `bare_keys` | `lora_A`/`lora_B` with no prefix at all; dw re-keys it under `transformer.` and it loads |
+| `full_weight` | `.diff`/`.diff_b` full-weight deltas, with or without factors |
+| `lokr` | LyCORIS LoKr (`lokr_w1`/`lokr_w2`) |
+| `lowercase` | `lora_a`/`lora_b` spelt lowercase - no converter matches them |
+| `unprefixed` | diffusers module names with no component prefix, mixed factor names |
+| `unknown` | none of the above |
+
+and `warnings`. `will_not_load` and `full_weight_dropped` depend on the base the
+search used - what that family's diffusers loader does was measured for #2040
+(MiniMax-H3, FLUX.3 Klein, LTX-2.5):
 
 | Warning | Meaning |
 | --- | --- |
-| `will_not_load` | Full-weight `.diff` keys diffusers' converters refuse |
+| `will_not_load` | The file can't load on this base: `full_weight` on MiniMax-H3 (its converter refuses `.diff`) or with no LoRA factors anywhere; `lokr` on a measured base; `lowercase` and `unprefixed` everywhere |
+| `full_weight_dropped` | `full_weight` with factors on a base whose converter skips `.diff` keys (Klein, LTX-2.5): the factors load, the full-weight deltas are dropped |
 | `unknown_format` | The tensor names match no known LoRA layout |
 | `header_unreadable` | The header range read failed; format unchecked |
 | `multiple_weights` | Several `.safetensors`; pick one from `weights` |
