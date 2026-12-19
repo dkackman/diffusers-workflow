@@ -1,0 +1,42 @@
+{
+  "id": "Probe2044Score",
+  "description": "#2044: SFace for any list of stills against the held-out still - stills_to_video holds each still as one shot, then analyze_face_drift reads one frame of each. Pass images=[output:...] (all one size) to re-score arm outputs.",
+  "variables": {
+    "images": [
+      "output:Probe2044CastStills/20261219-181538-a60f86b7/base/Probe2044CastStills-base.0-0.0.png"
+    ],
+    "heldout": "output:Probe2044CastStills/20261219-181538-a60f86b7/heldout/Probe2044CastStills-heldout.19-0.0.png"
+  },
+  "steps": [
+    {
+      "name": "strip",
+      "task": {
+        "command": "stills_to_video",
+        "arguments": {
+          "images": "variable:images",
+          "durations": 1,
+          "fps": 4
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "save": false
+      }
+    },
+    {
+      "name": "sface",
+      "task": {
+        "command": "analyze_face_drift",
+        "arguments": {
+          "video": "previous_result:strip",
+          "reference": "variable:heldout",
+          "samples_per_shot": 1
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "score"
+      }
+    }
+  ]
+}

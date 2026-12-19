@@ -1,0 +1,169 @@
+{
+  "id": "Probe2044ArmA",
+  "description": "#2044 cast-LoRA probe, arm A (reference only: the base portrait as <ref_image_0>, no LoRA). FLUX 3 Image Klein, 1024x1024, 16 steps: six scenes absent from the training set, two seeds each. Then SFace (analyze_face_drift, one still per shot) against the held-out still, and a 12-image contact sheet.",
+  "variables": {
+    "shots": [
+      {
+        "name": "rain_bicycle_500",
+        "seed": 500,
+        "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, riding a bicycle down a rain-soaked city street at night under neon signs, wearing a dark raincoat, medium shot, face toward the camera."
+      },
+      {
+        "name": "rain_bicycle_501",
+        "seed": 501,
+        "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, riding a bicycle down a rain-soaked city street at night under neon signs, wearing a dark raincoat, medium shot, face toward the camera."
+      },
+      {
+        "name": "kitchen_dough_500",
+        "seed": 500,
+        "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, kneading bread dough at a farmhouse kitchen table in low morning sunlight, sleeves rolled up, flour on her hands, medium shot."
+      },
+      {
+        "name": "kitchen_dough_501",
+        "seed": 501,
+        "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, kneading bread dough at a farmhouse kitchen table in low morning sunlight, sleeves rolled up, flour on her hands, medium shot."
+      },
+      {
+        "name": "snow_ridge_500",
+        "seed": 500,
+        "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, standing on a snowy mountain ridge in a red parka with the hood down, bright overcast light, wind in her hair, medium close-up."
+      },
+      {
+        "name": "snow_ridge_501",
+        "seed": 501,
+        "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, standing on a snowy mountain ridge in a red parka with the hood down, bright overcast light, wind in her hair, medium close-up."
+      },
+      {
+        "name": "library_lamp_500",
+        "seed": 500,
+        "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, reading a book in an old library by the warm light of a green desk lamp, looking up from the page, medium shot."
+      },
+      {
+        "name": "library_lamp_501",
+        "seed": 501,
+        "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, reading a book in an old library by the warm light of a green desk lamp, looking up from the page, medium shot."
+      },
+      {
+        "name": "sailboat_sunset_500",
+        "seed": 500,
+        "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, at the helm of a small sailboat at a windy golden sunset, laughing, spray in the air, medium shot."
+      },
+      {
+        "name": "sailboat_sunset_501",
+        "seed": 501,
+        "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, at the helm of a small sailboat at a windy golden sunset, laughing, spray in the air, medium shot."
+      },
+      {
+        "name": "lab_goggles_500",
+        "seed": 500,
+        "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, in a laboratory under cold fluorescent light, safety goggles pushed up on her forehead, holding a test tube, three-quarter view, medium close-up."
+      },
+      {
+        "name": "lab_goggles_501",
+        "seed": 501,
+        "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, in a laboratory under cold fluorescent light, safety goggles pushed up on her forehead, holding a test tube, three-quarter view, medium close-up."
+      }
+    ],
+    "heldout": "output:Probe2044CastStills/20261219-181538-a60f86b7/heldout/Probe2044CastStills-heldout.19-0.0.png",
+    "reference": "output:Probe2044CastStills/20261219-181538-a60f86b7/base/Probe2044CastStills-base.0-0.0.png"
+  },
+  "seed": 2044,
+  "steps": [
+    {
+      "name": "shots",
+      "for_each": "variable:shots",
+      "seed": "item:seed",
+      "pipeline": {
+        "configuration": {
+          "component_type": "ModularPipeline",
+          "remove_blocks": [
+            "prompt_upsampler"
+          ],
+          "load_components": {
+            "names": [
+              "text_encoder",
+              "tokenizer",
+              "transformer",
+              "vae"
+            ],
+            "dtype": "torch.bfloat16"
+          },
+          "components": {
+            "transformer": {
+              "device": "cuda"
+            },
+            "text_encoder": {
+              "device": "cuda"
+            },
+            "vae": {
+              "device": "cuda"
+            }
+          }
+        },
+        "from_pretrained_arguments": {
+          "model_name": "black-forest-labs/flux-3-image-klein"
+        },
+        "arguments": {
+          "prompt": "item:prompt",
+          "width": 1024,
+          "height": 1024,
+          "num_inference_steps": 16,
+          "output": "images",
+          "image": [
+            "variable:reference"
+          ]
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "subfolder": "shots"
+      }
+    },
+    {
+      "name": "strip",
+      "task": {
+        "command": "stills_to_video",
+        "arguments": {
+          "images": "gather:shots",
+          "durations": 1,
+          "fps": 4
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "save": false
+      }
+    },
+    {
+      "name": "sface",
+      "task": {
+        "command": "analyze_face_drift",
+        "arguments": {
+          "video": "previous_result:strip",
+          "reference": "variable:heldout",
+          "samples_per_shot": 1
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "score"
+      }
+    },
+    {
+      "name": "sheet",
+      "task": {
+        "command": "ingredients_grid",
+        "arguments": {
+          "images": "gather:shots",
+          "width": 2048,
+          "height": 1536,
+          "layout": "panels"
+        }
+      },
+      "result": {
+        "content_type": "image/jpeg",
+        "subfolder": "sheet"
+      }
+    }
+  ]
+}
