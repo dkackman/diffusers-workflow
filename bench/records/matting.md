@@ -1,8 +1,11 @@
 # Matting probe: BEN3 against dw's remove_background, segment and ltx2/alpha-matte
 
-Stage A of #2011 (#2026), plan v2. The question: are BEN3's edges good enough to be worth a dw arm, set beside what dw already has? This record holds the numbers. The verdict on the edges is Don's (the question at the end).
+Stage A of #2011 (#2026), plans v2 and v4. The question: are BEN3's edges good enough to be worth a dw arm, set beside what dw already has? This record holds the numbers. The verdict on the edges is Don's (the question at the end).
 
-Run on 2026-12-19, on lem (2x RTX 3090), with dw at develop `0e734451`. Total GPU time was about 4 minutes, well under the 30-minute cap.
+Run on 2026-12-19, on lem (2x RTX 3090):
+- **First build (plan v2):** dw at develop `0e734451`, about 4 minutes of GPU time.
+- **Finish (plan v4):** once #2027 was fixed, `ltx2/alpha-matte` was rerun on the clip (dw at develop `0e943dba`, 116 s on cuda:0), and the clip's flicker and crop sheets were redone against its matte.
+- **Total GPU time:** about 6 minutes, well under the 30-minute cap.
 
 ## Arms and inputs
 
@@ -11,7 +14,7 @@ Run on 2026-12-19, on lem (2x RTX 3090), with dw at develop `0e734451`. Total GP
 | BEN3 | `bench/matting_probe.py ben3`, run with `python -I` in a bench-only venv as `harnest-agent`, outside dw. It ran `ben3.onnx` from HF `PramaLLC/BEN3` at revision `65375e59851e9ce58ca5033bfa44f4ff75aa00d5` (MIT; sha256 `a8aee342…d4f3`, 431,727,379 bytes) through `onnxruntime-gpu` 1.32.0 on cuda:1, with providers `CUDAExecutionProvider, CPUExecutionProvider`. Of the graph's candidate masks, the probe keeps the one with the highest ranking logit. The `ben3` package was never installed. |
 | RMBG-2.0 | dw `remove_background`, as workflow `matting-rmbg` (stills) and `matting-rmbg-clip` (clip) in workspace `bench-matting`. Its weights are CC BY-NC 4.0 (#2025). |
 | segment | dw `templates/segment`. The prompt was `person` for S1-S3 and `boxing gloves` for S4. The clip ran as workflow `matting-segment-clip`. |
-| alpha-matte | dw `templates/ltx2/alpha-matte`, clip only. |
+| alpha-matte | dw `templates/ltx2/alpha-matte`, clip only (`num_frames` 121, seed 42). It is the clip's reference. |
 
 | Input | What | Size | Hard regions |
 |---|---|---|---|
@@ -76,78 +79,86 @@ Peak VRAM:
 | BEN3 | — | 17.52 s (0.141 s/frame), peak 7581 MiB | cuda:1 | 124 mattes. Coverage mean 0.1804, transparent 0.8151, partial 0.0096, opaque 0.1753 |
 | RMBG-2.0 | `c535144a66b7` | 37 s to failure | cuda:0 | not run: `Workflow execution error: Step 'cutout': Content type image/png does not match result type <class 'dw.media_types.AudioVideo'>` |
 | segment | `f5886028fbb7` | 53.7 s | cuda:1 | `matting-segment-clip/20261219-120749-5c37f0e2/final/segment-0.0.mp4` |
-| alpha-matte | `2109b0eceec0`, retried as `9530b12d4190` | 42 s, then 12 s, to failure | cuda:0 | not run: `Workflow execution error: Step 'matte': Could not run 'aten::slow_conv3d_forward' with arguments from the 'CUDA' backend. This could be because the operator doesn't exist for this backend, or was omitted during the selective/custom build process (if using custom build). ... 'aten::slow_conv3d_forward' is only available for these backends: [CPU, Meta, ...]` |
+| alpha-matte | `06e6358ec98b` | 115.8 s (load 25.7, encode 13.9, denoise 63.2 over 8 passes, decode 5.2); host peak 30046 MB | cuda:0 | `templates/ltx2/alpha-matte/20261219-125218-f602f133/final/LTX2AlphaMatte-final.2-0.0.mp4`: 121 frames, 960x544. Coverage mean 0.1859, transparent 0.7947, partial 0.0384, opaque 0.1669 |
 
-### Why two arms didn't run
+alpha-matte's coverage is read off its grey matte mp4, so a few of its partial pixels are h264 noise near 0 and 255. Its subject area agrees with BEN3's to within 0.006.
 
-**RMBG-2.0:**
+### RMBG-2.0 × clip: no dw route (sweep finding 3)
+
+Plan v2's sweep finding 3 said `per_frame` turns `remove_background` on a video into RGBA frames. It doesn't. Plan v4 (Q7) lets the failed job stand as the cell, with its error verbatim:
+
+`Workflow execution error: Step 'cutout': Content type image/png does not match result type <class 'dw.media_types.AudioVideo'>` (job `c535144a66b7`)
+
 - `video_frames` → `remove_background` (result `image/png`) fails because `per_frame` hands the step its frames as one `AudioVideo`.
 - Saving as mp4 instead would drop the alpha, and `remove_background` has no mask output to save in its place.
 - `for_each` expands only over a variable list known before the run, so there is no other dw route.
-- The cell gives the error, as the plan asks.
+- Whether dw gains a video cutout is a question for #2011's build plan.
 
-**alpha-matte:**
-- It failed the same way twice.
-- The failure is in the LTX-2 VAE's `tiled_encode` → `conv_in` → `F.conv3d`. It is reached through `placement.py`'s `on_demand` path in `pipeline_ltx2_ic_lora._encode_reference_conditions`.
-- The op was dispatched as the slow (non-cuDNN) conv3d, on CUDA tensors.
-- That is a dw/torch bug, not a probe result.
+### alpha-matte × clip: failed twice, then fixed (#2027)
+
+- The first two runs, `2109b0eceec0` and `9530b12d4190`, failed with `Could not run 'aten::slow_conv3d_forward' with arguments from the 'CUDA' backend`. The failure was in the LTX-2 VAE's `tiled_encode`, reached through `placement.py`'s `on_demand` path.
+- That was a dw bug, filed as #2027 and fixed in `f08e7f57` (tensors passed to an on-demand component now follow its weights to the device).
+- The rerun `06e6358ec98b` (`rerun_of` `9530b12d4190`, same arguments) completed. The #2027 tester's own verify runs (`04de91d1ac0b`, `34fc231576a0`, `6f16a51a2755`) also sit in `bench-matting`; they are not arms of this probe.
 
 ### Flicker
 
 **Method:**
 - `bench/temporal_flicker.py`'s flicker is the mean |ΔY| between consecutive frames, on a 0-255 scale.
-- It is taken over the source clip's static mask: pixels that don't move in the source. Here that is `static_share` 0.1104.
-- Each arm's matte clip is scored on that same mask (`flicker`) and on the whole frame (`flicker_all`).
-- Lower is steadier.
+- It is taken over the source clip's static mask: pixels that don't move in the source.
+- Each arm's matte clip is scored on that same mask (`flicker`) and on the whole frame (`flicker_all`). Lower is steadier.
+- **Against alpha-matte** (`matting_probe.py flicker --reference alpha-matte`):
+  - `ratio` is the arm's flicker over alpha-matte's on the same mask.
+  - `mean |Δ|` is the mean |arm matte − alpha-matte matte| (0-255) over every pixel of every frame: how far the arm's matte sits from the reference's.
+- alpha-matte returns 121 frames (its `num_frames`), so every clip is cut to the first 121 of the source's 124. The static mask over those is `static_share` 0.1085.
 
-| Arm | flicker (static region) | flicker_all |
-|---|---|---|
-| BEN3 | 0.0302 | 0.9875 |
-| segment | 0.2336 | 1.1090 |
+| Arm | flicker (static region) | ratio to alpha-matte | flicker_all | ratio to alpha-matte | mean \|Δ\| from alpha-matte |
+|---|---|---|---|---|---|
+| alpha-matte (reference) | 0.0647 | 1 | 1.0396 | 1 | 0 |
+| BEN3 | 0.0315 | 0.486 | 0.9856 | 0.948 | 1.6417 |
+| segment | 0.2154 | 3.328 | 1.1009 | 1.059 | 3.4543 |
 
 **Reading:**
-- On the static region, BEN3's matte is about 8x steadier than segment's, frame to frame.
-- Over the whole frame, the two are close, because the walking figure's real motion dominates.
-- There is no alpha-matte reference to compare against (it failed above), so these are absolute numbers per arm, not a ratio to a reference.
+- On the static region, BEN3's matte is about half as unsteady as alpha-matte's, and segment's is over three times as unsteady.
+- Over the whole frame, all three sit within 6 % of each other, because the walking figure's real motion dominates.
+- BEN3's matte is also nearer alpha-matte's than segment's is, at about half the mean |Δ|.
+- The first build's numbers, taken over all 124 frames with no reference (BEN3 0.0302, segment 0.2336 on the static region), agree with these.
 
 ## Crop sheets
 
 - Each sheet is 1:1 crops of a still's hard regions: rows are crop × background (checkerboard, then mid-grey), columns are arms.
 - Each arm's alpha is laid over the source RGB, with no colour decontamination, so a fringe in the source's own background colour shows as it is.
 
-| Sheet | Crops (x, y, w, h) | Arms |
-|---|---|---|
-| `sheet-s1-maren.png` | hair 800,300,256,256; hands 200,1350,256,256 | BEN3, RMBG-2.0, segment |
-| `sheet-s2-redhair.png` | hair-side 1300,1100,320,320; hair-top 900,100,320,320 | BEN3, RMBG-2.0, segment |
-| `sheet-s3-cartoon.png` | beard 360,170,160,160; fist 30,150,128,128 | BEN3, RMBG-2.0, segment |
-| `sheet-s4-gloves.png` | laces 380,30,256,256; glove-edge 760,560,256,256 | BEN3, RMBG-2.0, segment |
-| `sheet-clip-f10.png`, `-f62.png`, `-f115.png` | head 400,20,240,200; coat-edge 360,260,160,200 | BEN3, segment |
+The sheets are assets in workspace `bench-matting`, copied in by Don (plan v4, Q8). `list_assets(workspace="bench-matting", prefix="matting/")` returns each reference below, and `get_output_image` shows it.
 
-**Where the sheets are (a deviation; see below):** `/home/harnest-agent/matting/sheets/` on lem. They are not yet assets in `bench-matting`.
+| Sheet | Crops (x, y, w, h) | Arms (columns) |
+|---|---|---|
+| `asset:matting/sheet-s1-maren.png` | hair 800,300,256,256; hands 200,1350,256,256 | BEN3, RMBG-2.0, segment |
+| `asset:matting/sheet-s2-redhair.png` | hair-side 1300,1100,320,320; hair-top 900,100,320,320 | BEN3, RMBG-2.0, segment |
+| `asset:matting/sheet-s3-cartoon.png` | beard 360,170,160,160; fist 30,150,128,128 | BEN3, RMBG-2.0, segment |
+| `asset:matting/sheet-s4-gloves.png` | laces 380,30,256,256; glove-edge 760,560,256,256 | BEN3, RMBG-2.0, segment |
+| `asset:matting/sheet-clip-f10.png`, `asset:matting/sheet-clip-f62.png`, `asset:matting/sheet-clip-f115.png` | head 400,20,240,200; coat-edge 360,260,160,200 | BEN3, segment, alpha-matte |
+
+- RMBG-2.0 has no clip column: it has no clip matte (above).
+- **The clip sheets were redrawn with an alpha-matte column in the finish.** The copies first put into `bench-matting` have only BEN3 and segment. The redrawn ones replace them under the same names when Don repeats the Q8 copy (the `install` line in #2011's plan). Until then, `get_output_image` on a clip sheet shows two columns.
+- The source copy of every sheet is `/home/harnest-agent/matting/sheets/` on lem. The two-column clip sheets are kept in its `v1/`.
 
 **What the S1 sheet shows:**
 - **BEN3** keeps separate hair strands crisp, with little partial alpha.
 - **RMBG-2.0** is soft. It carries a white fringe from the bright sky (no decontamination).
 - **segment** is blocky and binary, and keeps blobs of background inside the hair.
 
+**What the clip sheets show (frame 62):**
+- **BEN3** has a clean, hard edge. It trims the flyaway hair strands.
+- **segment** keeps a warm fringe of the source's background along the hair and coat. At the head crop's lower right it keeps a background blob.
+- **alpha-matte** keeps the most of the flyaway strands. It leaves a light rim around the hair and the coat edge, which shows on mid-grey.
+
 ## Deviations from the plan
 
-- **The crop sheets are not reachable over MCP yet.**
-  - The agent account can't put them there:
-    - `upload_asset`'s `file_path` reads only the server's own workspace directories.
-    - The HTTP upload needs `DW_API_TOKEN`, which the agent doesn't hold.
-    - `harnest-agent` can't write into `/home/don/diffusers-workspace/`.
-    - dw's SSRF guard rightly refuses a loopback URL.
-  - Committing the sheets to this public repo would publish crops of Don's assets, so they aren't here either.
-  - To make them reachable, Don would `upload_asset` the seven PNGs from `/home/harnest-agent/matting/sheets/` into `bench-matting` (or copy them in).
-  - The dw arms' own outputs are reachable over MCP now.
-- **No alpha-matte reference for flicker.** alpha-matte failed (above), so flicker is reported per arm in absolute terms.
-- **RMBG-2.0 has no clip cell.** dw has no route that keeps its per-frame alpha (above).
 - **VRAM is not like for like across arms.** BEN3's is the card-level peak from `nvidia-smi`, and the dw arms report none per job.
 - **ORT warnings.** ORT logged `No registered plugin EP device found for 'CUDAExecutionProvider' with device_id=1`, plus Memcpy-node warnings. The card-1 memory rise (2152 → 7581 MiB) and the 0.15 s per still show the graph ran on the GPU.
 
 ## Question for Don
 
-**Decision for Don:** Looking at the crop sheets, whose edges do you prefer: BEN3, RMBG-2.0 or segment?
+**Decision for Don:** Looking at the crop sheets, whose edges do you prefer: BEN3, RMBG-2.0 or segment on the stills, and BEN3, segment or alpha-matte on the clip?
 **Kind:** taste   **Default:** BEN3 is preferred: #2011 goes on to plan a BEN3 arm in dw (its licence is MIT, and RMBG-2.0's is non-commercial).
 **If otherwise:** If RMBG-2.0 or segment reads as good enough, #2011 closes with no new arm, and this record is its answer.   **Reversible:** yes

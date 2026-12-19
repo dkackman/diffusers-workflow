@@ -380,7 +380,12 @@ def cmd_sheet(args):
 def cmd_flicker(args):
     """Mean |matte_t - matte_{t-1}| (0-255) over the source clip's static
     pixels, per arm (bench/temporal_flicker.py `flicker`). Clips are cut to the
-    shortest; a matte at another size is resized to the source's."""
+    shortest; a matte at another size is resized to the source's.
+
+    With `--reference NAME`, that arm is the yardstick: every other arm also
+    gets `flicker_ratio` (its flicker over the reference's, on each mask) and
+    `mad_vs_reference`, the mean |matte - reference| (0-255) over every pixel
+    of every frame - how far its matte sits from the reference's."""
     import cv2
 
     sys.path.insert(0, str(Path(args.flicker_module).resolve().parent))
@@ -388,6 +393,9 @@ def cmd_flicker(args):
 
     source, fps = tf.read_clip(args.source)
     arms = [(name, tf.read_clip(path)[0]) for name, path in _pairs(args.arm)]
+    names = [name for name, _ in arms]
+    if args.reference is not None and args.reference not in names:
+        raise SystemExit(f"--reference {args.reference!r} is not one of {names}")
     n = min([len(source)] + [len(f) for _, f in arms])
     h, w = source.shape[1:3]
     static, _moving = tf.motion_masks(source[:n])
@@ -396,19 +404,32 @@ def cmd_flicker(args):
         frames=n,
         fps=fps,
         static_share=round(float(static.mean()), 4),
+        reference=args.reference,
     )
+    scored = {}
     for name, frames in arms:
         frames = frames[:n]
         if frames.shape[1:3] != (h, w):
             frames = np.stack(
                 [cv2.resize(f, (w, h), interpolation=cv2.INTER_LINEAR) for f in frames]
             )
-        record(
-            arm=name,
-            frames=n,
-            flicker=round(tf.flicker(frames, static), 4),
-            flicker_all=round(tf.flicker(frames, np.ones_like(static)), 4),
+        scored[name] = (
+            frames,
+            tf.flicker(frames, static),
+            tf.flicker(frames, np.ones_like(static)),
         )
+    ref = scored.get(args.reference)
+    ref_luma = np.stack(tf._luma(ref[0])) if ref is not None else None
+    for name, (frames, fl, fl_all) in scored.items():
+        row = dict(
+            arm=name, frames=n, flicker=round(fl, 4), flicker_all=round(fl_all, 4)
+        )
+        if ref is not None and name != args.reference:
+            row["flicker_ratio"] = round(fl / ref[1], 3) if ref[1] else None
+            row["flicker_all_ratio"] = round(fl_all / ref[2], 3) if ref[2] else None
+            luma = np.stack(tf._luma(frames))
+            row["mad_vs_reference"] = round(float(np.abs(luma - ref_luma).mean()), 4)
+        record(**row)
     return 0
 
 
@@ -444,6 +465,7 @@ def main(argv=None):
     p.add_argument(
         "--flicker-module", default=str(Path(__file__).with_name("temporal_flicker.py"))
     )
+    p.add_argument("--reference", help="arm NAME the others are compared against")
     p.set_defaults(func=cmd_flicker)
     args = parser.parse_args(argv)
     return args.func(args)
