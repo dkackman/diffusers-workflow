@@ -383,3 +383,56 @@ def component_name_errors(workflow_definition, source_indices=None):
                 }
             )
     return errors
+
+
+def _single_file_blocks(node, path):
+    """(path, block) for every dict under `node` that declares a bare
+    `configuration.component_type` and a `from_pretrained_arguments` holding
+    `from_single_file` - a pipeline or one of its component blocks."""
+    if isinstance(node, dict):
+        configuration = node.get("configuration")
+        arguments = node.get("from_pretrained_arguments")
+        if (
+            isinstance(configuration, dict)
+            and isinstance(arguments, dict)
+            and "from_single_file" in arguments
+        ):
+            yield path, configuration.get("component_type")
+        for key, value in node.items():
+            yield from _single_file_blocks(value, path + (key,))
+
+
+def single_file_loader_errors(workflow_definition, source_indices=None):
+    """Every `from_single_file` block whose class has no `from_single_file`
+    loader, as [{path, message}] - the run's load died on a raw AttributeError
+    after releasing the warm models (#2046). Whether a class can load a single
+    file is known from the class alone. A class that does not resolve is left
+    to component_type_errors."""
+    errors = []
+    for _, step, pipeline, source, where in references.iter_steps(
+        workflow_definition.get("steps"), source_indices, "pipeline"
+    ):
+        for path, component_type in _single_file_blocks(
+            pipeline, ("steps", source, "pipeline")
+        ):
+            if not isinstance(component_type, str) or not _DOTTED_NAME_PATTERN.match(
+                component_type
+            ):
+                continue
+            try:
+                cls = load_type_from_name(component_type, "component_type")
+            except Exception:
+                continue
+            if hasattr(cls, "from_single_file"):
+                continue
+            errors.append(
+                {
+                    "path": render_path(path + ("from_pretrained_arguments",)),
+                    "message": (
+                        f"Step '{step.get('name')}': {component_type} has no "
+                        "single-file loader, so 'from_single_file' cannot load "
+                        f"it; load it with 'model_name' instead{where}."
+                    ),
+                }
+            )
+    return errors

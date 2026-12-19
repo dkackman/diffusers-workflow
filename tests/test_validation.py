@@ -220,6 +220,7 @@ ERROR_ORDER = [
     "pipeline_remote_code",
     "component_types",
     "component_names",
+    "single_file_loaders",
     "constraints",
     "presets",
     "first_at_shape",
