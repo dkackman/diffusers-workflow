@@ -582,6 +582,16 @@ All of it is reported by `validate_workflow`, before anything is queued, so
 a draft that names a file the server may not read costs nothing to find out.
 `get_server_info`'s `trust_workflows` says which posture is in force.
 
+### Declaring a licence
+
+A top-level `license` (a non-empty string) states the terms the models a
+workflow loads are licensed under, as one sentence a client quotes before a
+run. `validate_workflow`'s plan carries it as `plan.licenses`, with every
+composed or preference-resolved child's: the root's first, each distinct
+string once. It is documentation: it never changes the fingerprint or busts an
+acknowledgement. The catalog's MiniMax H3, H3-Image and Pika-H3 workflows
+declare theirs, the same sentence their `description` ends with.
+
 ### Declaring host RAM
 
 A top-level `host_ram_gb` (a number, or `variable:` set per tier by a
@@ -819,7 +829,9 @@ by the source, and `validate_workflow` names the entries to add or drop.
    costs; without it the call is refused. The figure to tell them is the
    `plan` on the validate answer: `estimate.minutes` with its `basis`, and
    every `downloads_required` entry as its own line item, since weights not on
-   this box are minutes and gigabytes the estimate does not count. `basis`
+   this box are minutes and gigabytes the estimate does not count. Quote
+   `plan.licenses` with the estimate: the terms the models the run loads are
+   licensed under, as the catalog declares them (absent when none is). `basis`
    decides how to quote it:
    - `observed` - this box's own finished runs of this shape (the cold median
      over `runs` of them, preferred over any curated figure): "about N

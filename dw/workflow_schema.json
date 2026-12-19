@@ -10,6 +10,11 @@
         "description": {
             "type": "string"
         },
+        "license": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The terms the models this workflow loads are licensed under, as one sentence a client quotes before a run - validate_workflow's plan carries it, with every composed or preference-resolved child's, as plan.licenses. Documentation only: it never changes the fingerprint or busts an acknowledgement."
+        },
         "configures": {
             "type": "string",
             "description": "For a workflow under models/: the templates/ workflow this is a tuned per-checkpoint configuration of, as a catalog name such as 'templates/text-to-image'."

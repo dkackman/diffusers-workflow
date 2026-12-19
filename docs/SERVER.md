@@ -1000,10 +1000,11 @@ invalid answer carries no `plan` key.
 | `downloads_required` | What the run must fetch first (*Downloads* below); `[]` when nothing |
 | `estimate` | The run's minutes and what they rest on (*Estimate* below) |
 | `host_memory` | `{projected_mb, basis, runs}` (plus `inherited_from` when `basis` is `inherited`, and `concurrent` on a multi-card host), the run's projected host-RAM peak (*Host memory* below); absent when there is no figure |
+| `licenses` | The terms the models the run loads are licensed under, as the catalog declares them in each workflow's top-level `license`: the root's, then every composed or preference-resolved child's, each distinct string once. Quote them with the estimate. Absent when none is declared |
 
 **Fingerprint.** Taken over the realized, expanded definition after elision,
 with each `prompt:` inlined, the seed and every key that cannot change the
-output (cost, `cost_drivers`, `vram_estimate`, descriptions, a result's role,
+output (cost, `cost_drivers`, `vram_estimate`, descriptions, `license`, a result's role,
 subfolder and file name) removed, and `output:…/latest/…` left unpinned. The
 same work hashes the same; a longer list or an edited stored prompt does not.
 

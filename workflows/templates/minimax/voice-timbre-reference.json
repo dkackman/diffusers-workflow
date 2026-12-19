@@ -1,6 +1,7 @@
 {
     "id": "MiniMaxH3GeneratedVoice",
     "description": "Generates the voice it conditions on. A 'generate_speech' step speaks a throwaway line with a chosen Bark preset, and that clip goes in as H3's <Audio 1> - which references timbre, pitch and delivery only, while H3 still generates the dialogue itself and so keeps the lip sync it is good at. Repeat the same preset across every shot of a scene and a character's voice is a conditioning signal rather than a prose description hoping to land the same way twice. The reference is built with 'from_previous_result', which carries the clip's own sample rate across, and 'release_models' drops the speech model before the video model loads. Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
+    "license": "Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
     "summary": "H3 video whose voice is conditioned on a Bark-spoken line, so a character sounds the same across shots.",
     "cost_drivers": [
         "num_frames",

@@ -179,6 +179,7 @@ class AuthoringTools:
         how to quote each is WORKFLOW_GUIDE's "The loop", step 4), each
         `downloads_required` entry as its own cost line, and
         `steps`/`list_entries` for the list's size.
+        Quote `plan.licenses` with the estimate.
         A batch whose `host_memory.concurrent` is 1 takes the sum of its
         estimates. `plan` is null when it can't be built; the verdict stands.
 

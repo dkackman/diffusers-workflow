@@ -45,6 +45,7 @@ from .cost_scaling import (
 from .elision import elide_definition
 from . import references
 from .plan_downloads import _composing_steps, _sub_workflow_paths, downloads_required
+from .plan_licenses import plan_licenses
 from .plan_pricing import (
     with_first_at_shape,
     _add_children,
@@ -84,6 +85,7 @@ DOCUMENTATION_KEYS = (
     "cost_drivers",
     "description",
     "host_ram_gb",
+    "license",
     "shape",
     "summary",
     "traits",
@@ -227,6 +229,8 @@ def build_plan(
             if (lines := candidate.preference_lines() + nested.preference_lines())
             else {}
         ),
+        # The terms the catalog declares for what the run loads (#2020)
+        **({"licenses": found} if (found := plan_licenses(definition, nested)) else {}),
         "list_entries": entries,
         "cached_steps": cache_hits,
         "downloads_required": downloads_required(

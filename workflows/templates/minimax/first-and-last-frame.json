@@ -1,6 +1,7 @@
 {
     "id": "MiniMaxH3FL2VA",
     "description": "Conditioning on both ends of the clip at once. The 'fl2va' workflow is given an 'image' and a 'last_image', pinning the first and final frames so the model interpolates the motion between two fixed states rather than inventing an ending. Pointing both at the same picture is what makes a clip that returns to where it started, the building block for a seamless loop. Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
+    "license": "Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
     "summary": "H3 video with audio between two supplied stills pinned as first and last frames; the same still at both ends loops.",
     "cost": [
         {

@@ -1,6 +1,7 @@
 {
     "id": "MiniMaxH3",
     "description": "The baseline for the MiniMax H3 family: a joint video-and-audio modular pipeline fitted onto a single consumer GPU. Shows the pieces every other H3 example builds on - a ModularPipeline whose components are loaded and quantized individually (SDNQ per component, with the numerically sensitive projections excluded), a mixed offload strategy that group offloads the transformer by blocks and the text encoder by leaves while small components stay resident, a step-distillation LoRA to cut inference steps (lightx2v's 4-step FL2VA v1.2, trained at 1344x768 on shift 6/3 and run here at 960x544 on the same shift - 5 'num_inference_steps' for its 4 model passes; the 544p 4-step v0.1 file renders noise, and the 544p 8-step file at shift 12/3 and 9 steps is the slower alternative), and a result that muxes the pipeline's video and audio outputs into one file. Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
+    "license": "Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
     "summary": "The MiniMax H3 baseline: text to video with audio, fitted onto a single consumer GPU.",
     "cost": [
         {
