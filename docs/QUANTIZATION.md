@@ -238,6 +238,16 @@ A component the map does not name loads unquantized. A transformers-based compon
 class. The MiniMax-H3 templates quantize `transformer` (or `transformer_ref`),
 `text_encoder` and `vae` this way with `sdnq.SDNQConfig`.
 
+A modular pipeline also takes a top-level component block, the way a standard one
+does: a `transformer` block with its own `from_pretrained_arguments` (a different
+checkpoint, or a backend `load_components` doesn't offer, such as bitsandbytes 4-bit)
+is loaded first and registered on the pipeline through `update_components` before
+`load_components()` runs. `load_components()` then skips that component instead of
+loading the stock one, and leaves it out of an explicit `names` list too. The block's
+name has to be one of the pipeline's components: one it has no spec for fails the run,
+naming it. The step's `components.<name>` settings still apply to the declared
+component, since it is this step's own load.
+
 ## Custom Quantization
 
 Any backend that provides a config class works through `config_type` with a dotted module path:
