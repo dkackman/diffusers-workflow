@@ -1,0 +1,58 @@
+{
+    "id": "ProbeTiledEditArmD",
+    "summary": "#2013 probe arm D: arm A's 1 MP edit upscaled by spandrel and resized to native size (task-only).",
+    "description": "Stage P (#2029) of #2013, the free route the tiles have to beat (as in #1047): arm A's output (an output: reference) through the spandrel `upscale` task, then resize_rescale to the source's native width x height. The 2x model is the one #1047 used.",
+    "variables": {
+        "image": null,
+        "width": 1536,
+        "height": 2720,
+        "upscale_model": "ai-forever/Real-ESRGAN",
+        "upscale_filename": "RealESRGAN_x2.pth",
+        "device": "cuda"
+    },
+    "variable_constraints": {
+        "image": {
+            "required": true,
+            "min_length": 1,
+            "reason": "arm A's output for the same input, as an output: reference (output:ProbeTiledEditArmA/<run>/final/<file>.png); a placeholder would upscale the wrong picture"
+        }
+    },
+    "steps": [
+        {
+            "name": "upscale",
+            "task": {
+                "command": "upscale",
+                "arguments": {
+                    "image": {
+                        "location": "variable:image"
+                    },
+                    "model_name": "variable:upscale_model",
+                    "filename": "variable:upscale_filename",
+                    "device": "variable:device",
+                    "tile_size": 512,
+                    "tile_overlap": 32
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "native",
+            "task": {
+                "command": "resize_rescale",
+                "arguments": {
+                    "image": "previous_result:upscale",
+                    "width": "variable:width",
+                    "height": "variable:height"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "embed_metadata": true,
+                "subfolder": "final"
+            }
+        }
+    ]
+}
