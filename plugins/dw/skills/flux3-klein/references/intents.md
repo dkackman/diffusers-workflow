@@ -17,4 +17,4 @@ The record behind each row stays in the dw repo, in
 | Keep two people on their sides of frame from the two-shot to each single, by writing each one's side and facing in every card | `templates/flux3/text-to-image` | `cinematography/references/continuity.md` § Sides and eyelines (FLUX 3 Klein) | confirmed |
 | Match eyelines across the singles: each looks toward the partner's named off-screen side | `templates/flux3/text-to-image` | `cinematography/references/continuity.md` § Sides and eyelines (FLUX 3 Klein) | confirmed |
 | a still whose point is legible text | `templates/flux3/typography` | `SKILL.md` § Words in the picture | confirmed |
-| A faster Klein step with no visible loss, from a W8A8 int8 transformer (TorchAO, compiled) on a 24 GB Ampere card | `models/flux3-klein` | `SKILL.md` § Run and judge | confirmed |
+| A faster Klein step with no visible loss, from a W8A8 int8 transformer (TorchAO, compiled) on a 24 GB Ampere card (#2015 verdict: no visible loss, but not seed-for-seed with bf16) | `models/flux3-klein` | `SKILL.md` § W8A8 int8 transformer | confirmed |
