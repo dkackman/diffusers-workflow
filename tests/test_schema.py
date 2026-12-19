@@ -515,9 +515,8 @@ class TestSections:
 
     def test_variables_lists_the_license_key(self, schema):
         answer = schema_section(schema, "variables")
-        assert answer["schema"]["properties"]["license"] == (
-            schema["properties"]["license"]
-        )
+        listed = answer["schema"]["properties"]["license"]
+        assert listed == schema["properties"]["license"]
 
     def test_a_section_is_a_fraction_of_the_whole(self, schema):
         import json
