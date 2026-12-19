@@ -260,6 +260,24 @@ def test_a_pipeline_that_is_not_h3_is_refused(flag_on):
     assert any("arguments.keyframes" in e for e in messages(definition))
 
 
+def test_the_ref2va_step_check_has_one_owner():
+    """The guides and keyframes rules ask h3_rules.is_ref2va, never a copy."""
+    from dw import guides
+    from dw.pipeline_processors import h3_rules
+
+    assert guides.is_ref2va is h3_rules.is_ref2va
+    assert h3_keyframes.is_ref2va is h3_rules.is_ref2va
+    assert not hasattr(guides, "_is_ref2va")
+    assert not hasattr(h3_keyframes, "_is_ref2va")
+    ref2va = {"from_pretrained_arguments": {"workflow": "ref2va"}}
+    t2va = {"from_pretrained_arguments": {"workflow": "t2va"}}
+    assert h3_rules.is_ref2va(ref2va, {})
+    assert h3_rules.is_ref2va(t2va, {"references": ["asset:a.png"]})
+    assert not h3_rules.is_ref2va(t2va, {})
+    # Arguments that are not a dict (an unresolved reference) are not ref2va
+    assert not h3_rules.is_ref2va(t2va, "variable:args")
+
+
 def test_validate_workflow_runs_the_check(flag_off, tmp_path):
     from dw.validation import workflow_errors
     from dw.workflow import Workflow

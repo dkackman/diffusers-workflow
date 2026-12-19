@@ -25,14 +25,13 @@ from numbers import Real
 
 from .. import references
 from ..adapter_compatibility import (
-    FROM_PRETRAINED_KEY,
     REFERENCE_WORKFLOWS,
-    WORKFLOW_KEY,
 )
 from ..references import render_path
 from .h3_rules import (
     HYBRID_WINDOWS_INPUT,
     REFINE_WINDOWS_INPUT,
+    is_ref2va,
     not_h3,
 )
 
@@ -174,14 +173,6 @@ def keyframe_refusal(arguments, ref2va, num_frames=None):
     return None
 
 
-def _is_ref2va(pipeline, arguments):
-    from_pretrained = pipeline.get(FROM_PRETRAINED_KEY)
-    workflow = (
-        from_pretrained.get(WORKFLOW_KEY) if isinstance(from_pretrained, dict) else None
-    )
-    return workflow in REFERENCE_WORKFLOWS or arguments.get("references") is not None
-
-
 def keyframe_errors(workflow_definition, source_indices=None):
     """Every `keyframes` / `keyframe_until` refused before the run, as
     [{path, message}]: the flag off, a step off MiniMax-H3 or off ref2va, with
@@ -211,7 +202,7 @@ def keyframe_errors(workflow_definition, source_indices=None):
         if problem:
             error((named,), problem)
             continue
-        if keyframes is not None and not _is_ref2va(pipeline, arguments):
+        if keyframes is not None and not is_ref2va(pipeline, arguments):
             error(
                 (KEYFRAMES_INPUT,),
                 f"{KEYFRAMES_INPUT} runs on ref2va only (pass references), not t2va or fl2va",

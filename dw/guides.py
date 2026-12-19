@@ -52,7 +52,6 @@ from .adapter_compatibility import (
     FROM_PRETRAINED_KEY,
     H3_WORKFLOWS,
     KEYFRAME_WORKFLOWS,
-    REFERENCE_WORKFLOWS,
     WORKFLOW_KEY,
 )
 from .for_each import render_path
@@ -112,6 +111,7 @@ from .pipeline_processors.h3_rules import (
     guide_end_problem,
     guide_frame_problem,
     guide_noise_problem,
+    is_ref2va,
     not_h3,
     ref2va_guide_problem,
     ref2va_guides_count_problem,
@@ -164,33 +164,20 @@ def _clip_frames(video, base_dir, probe, with_audio=False):
     return None, None
 
 
-def _is_ref2va(pipeline, arguments):
-    """Whether this step runs ref2va: it loads the ref2va workflow, or passes
-    `references` (a call with references routes to ref2va)."""
-    from_pretrained = pipeline.get(FROM_PRETRAINED_KEY)
-    workflow = (
-        from_pretrained.get(WORKFLOW_KEY) if isinstance(from_pretrained, dict) else None
-    )
-    passes_references = (
-        isinstance(arguments, dict) and arguments.get("references") is not None
-    )
-    return workflow in REFERENCE_WORKFLOWS or passes_references
-
-
 def _takes_guides_problem(pipeline, arguments, argument=GUIDES_INPUT):
     """Why this step cannot take `argument`, or None: it is not MiniMax-H3
-    (`h3_rules.not_h3`), or it runs ref2va (`_is_ref2va`). The step rule for
+    (`h3_rules.not_h3`), or it runs ref2va (`is_ref2va`). The step rule for
     a guide chain, a `latent_anchor` argument, a chain's `anchor:
     "segment_1"`, guide noise, selflift and windows - every H3 t2va/fl2va-only
     input. `guides` itself is ref2va's too, narrowly (#1411), so
     `_step_problems` does not ask this rule: it asks `not_h3` and
-    `_is_ref2va` itself, then `h3_rules.ref2va_guide_problem`. A pipeline or workflow
+    `is_ref2va` itself, then `h3_rules.ref2va_guide_problem`. A pipeline or workflow
     that is not literal is left to the run."""
     # Named as taken by t2va/fl2va only: ref2va refuses it below
     h3_problem = not_h3(pipeline, argument, taken_by=KEYFRAME_WORKFLOWS)
     if h3_problem:
         return h3_problem
-    if _is_ref2va(pipeline, arguments):
+    if is_ref2va(pipeline, arguments):
         return f"{argument} cannot be combined with ref2va / references - use t2va or fl2va"
     return None
 
@@ -263,7 +250,7 @@ def _step_problems(pipeline, arguments, base_dir, probe):
     problem = not_h3(pipeline, GUIDES_INPUT, taken_by=H3_WORKFLOWS)
     if problem:
         return [(None, problem)]
-    ref2va = _is_ref2va(pipeline, arguments)
+    ref2va = is_ref2va(pipeline, arguments)
     if isinstance(guides, str) and references.is_ref(references.UNRESOLVED, guides):
         # The whole list from an earlier step (repair-segment's cut): its
         # entries are the run-time check's
