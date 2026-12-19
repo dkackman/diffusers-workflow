@@ -506,6 +506,49 @@ class H3Arguments:
         lead_in = lead_in_count(value, self.pipeline, arguments, self.configuration)
         return arguments, lead_in
 
+    def _with_keyframes(self, arguments):
+        """`keyframes` with each image loaded, for the keyframe pack block
+        (h3_keyframe_steps.py, #2033). EXPERIMENTAL.
+
+        Raises:
+            ValueError: If the flag is off, the call is not ref2va, it also
+                windows, a keyframe or `keyframe_until` is refused
+                (`h3_keyframes.keyframe_refusal`), or the pipeline has no
+                keyframe block
+        """
+        from .h3_keyframes import (
+            KEYFRAME_UNTIL_INPUT,
+            KEYFRAMES_INPUT,
+            keyframe_refusal,
+        )
+
+        keyframes = arguments.get(KEYFRAMES_INPUT)
+        if keyframes is None and arguments.get(KEYFRAME_UNTIL_INPUT) is None:
+            return arguments
+        refusal = keyframe_refusal(
+            arguments,
+            ref2va=arguments.get("references") is not None,
+            num_frames=arguments.get("num_frames"),
+        )
+        if refusal:
+            raise ValueError(refusal)
+        if keyframes is None:
+            return arguments
+        from ..argument_media import fetch_image
+        from .h3_keyframe_steps import takes_keyframes
+
+        if not takes_keyframes(self.pipeline):
+            raise ValueError(
+                f"{KEYFRAMES_INPUT}: this pipeline has no keyframe step - "
+                f"MiniMax-H3 ref2va takes them"
+            )
+        arguments = dict(arguments)
+        arguments[KEYFRAMES_INPUT] = [
+            {"image": fetch_image(keyframe["image"]), "frame": keyframe["frame"]}
+            for keyframe in keyframes
+        ]
+        return arguments
+
     def _check_selflift(self, arguments):
         """Refuse an `experimental_selflift` this call cannot run, before the
         call (h3_selflift.py, #1195).

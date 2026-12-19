@@ -756,6 +756,11 @@ def _assemble_loaded(
         from .h3_windows import insert_refine_windows
 
         insert_refine_windows(component)
+        # ...and the experimental keyframe pins on ref2va, inert without
+        # `keyframes` (h3_keyframe_steps.py, #2033)
+        from .h3_keyframe_steps import insert_keyframe_pack
+
+        insert_keyframe_pack(component)
         # ...and, behind the long-form spikes' scratch flag
         if refine_windows_enabled():
             # ...the latent keystone's restore (h3_guides, Task 9)

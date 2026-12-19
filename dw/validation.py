@@ -47,6 +47,7 @@ from .pipeline_processors.h3_keystone_attention import (
     keystone_attention_errors,
     keystone_attention_notes,
 )
+from .pipeline_processors.h3_keyframes import keyframe_errors
 from .pipeline_processors.h3_tst import tst_errors
 from .guides import (
     anchor_errors,
@@ -481,6 +482,12 @@ ERROR_CHECKS = [
     Check(
         "experimental_tst",
         lambda c: tst_errors(c.expanded, c.source_indices),
+    ),
+    # The experimental keyframe pins on ref2va (#2033): the flag off, not
+    # ref2va, with windows, past four, a frame outside the render, a bad until
+    Check(
+        "keyframes",
+        lambda c: keyframe_errors(c.expanded, c.source_indices),
     ),
     # The experimental keystone attention re-split (#1391): the flag off, not
     # H3 fl2va with image and guides, a bad balance or block list, or with TST,
