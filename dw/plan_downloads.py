@@ -152,18 +152,6 @@ def downloads_required(expanded, base_dir, workflow_dir, cache_dir, lookup_sizes
         if entry is not None:
             required.append(entry)
     for url in urls:
-        # A Hub file URL is the file of a repo: planned as one, so a cached
-        # file is not listed and an uncached one carries its repo and size
-        # (#2045). The loader resolves the same URL through the hub cache.
-        parsed = _hub_file_url(url)
-        if parsed is not None and _is_repo_id(parsed[0]):
-            repo, filename, revision = parsed
-            if repo in listed_whole or (repo, filename, revision) in keys:
-                continue
-            entry = _file_entry(repo, filename, revision, cache_dir, lookup_sizes)
-            if entry is not None:
-                required.append(entry)
-            continue
         required.append(
             {
                 "repo": None,
@@ -177,24 +165,21 @@ def downloads_required(expanded, base_dir, workflow_dir, cache_dir, lookup_sizes
 
 
 def _hub_file_url(url):
-    """`(repo, filename, revision)` for a `https://huggingface.co/<owner>/<repo>/
-    (blob|resolve)/<revision>/<file>` URL, else None. `main` is no revision
-    (the same convention a task's file entry uses); a revision holding a slash
-    (`refs/pr/N`) is not told apart from a folder, so it stays a bare URL."""
-    from urllib.parse import unquote, urlparse
-
+    """`(repo, filename)` the loader reads a `from_single_file` URL as, else
+    None. The split is diffusers' own (`_extract_repo_id_and_weights_name`,
+    imported here as `_load_bytes` imports its selection), never a second
+    parser: it is what `from_single_file` runs on the string."""
     try:
-        parsed = urlparse(url)
-    except ValueError:
+        from diffusers.loaders.single_file_utils import (
+            _extract_repo_id_and_weights_name,
+        )
+
+        repo, filename = _extract_repo_id_and_weights_name(url)
+    except Exception:
         return None
-    if parsed.scheme != "https" or parsed.netloc != "huggingface.co":
-        return None
-    parts = [unquote(p) for p in parsed.path.split("/") if p]
-    if len(parts) < 5 or parts[2] not in ("blob", "resolve"):
-        return None
-    repo = f"{parts[0]}/{parts[1]}"
-    revision = None if parts[3] == "main" else parts[3]
-    return repo, "/".join(parts[4:]), revision
+    if isinstance(repo, str) and isinstance(filename, str) and filename:
+        return repo, filename
+    return None
 
 
 def _whole_entry(name, present, variant, skip, revision, cache_dir, lookup_sizes):
@@ -414,8 +399,23 @@ def _collect_sources(
                 elif whole is not None:
                     whole.add(name)
             single = source.get(SINGLE_FILE_KEY)
-            if isinstance(single, str) and _is_url(single) and single not in urls:
-                urls.append(single)
+            if isinstance(single, str) and _is_url(single):
+                # A Hub file URL is one file of its repo, at the step's own
+                # `revision` (what the loader passes), so a cached file is
+                # no download and an uncached one carries its repo (#2045)
+                hub = _hub_file_url(single) if files is not None else None
+                if hub is not None:
+                    revision = source.get(REVISION_KEY)
+                    key = (
+                        *hub,
+                        revision
+                        if isinstance(revision, str) and revision != "main"
+                        else None,
+                    )
+                    if key not in files:
+                        files.append(key)
+                elif single not in urls:
+                    urls.append(single)
         _collect_component_overrides(
             tree.get(LOAD_COMPONENTS_KEY), names, whole, folders
         )
