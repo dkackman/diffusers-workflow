@@ -69,6 +69,16 @@ Every counted output is kept as an asset in the `default` workspace, `asset:klei
 
 The build session's read (not the verdict): B0 against T1, all three seeds, plus a face crop on seed 42. Same composition, subject, light and palette on every seed. I saw no loss in the face, rope or net detail. The drift is small and local: on seed 7, T1 has a pier post where B0 has a rope coil, and the net's folds differ slightly.
 
+## Picture verdict (Don, 2026-12-19)
+
+Don's Q2 verdict, from the [#2015 verdict comment](https://github.com/dkackman/diffusers-workflow/issues/2015) (latest comment), judged on the 15 kept outputs against B0 plus a 1:1 face crop on seed 42: **T1 passes "no visible loss".**
+
+- No quantization artifacts in any int8 arm (S, T0, T1): no banding, blotching, colour shift or mushy texture. T1 keeps skin pores, stubble, hair strands and oilskin texture as well as B0/B1.
+- The int8 arms are different, not worse: same scene, subject and quality, with small composition shifts. Seeds 42 and 7 are near-identical; seed 1234 shifts most (the fisherman kneels upright instead of sitting cross-legged; the pier is reframed). That accounts for the low PSNR (about 19 dB, SSIM about 0.78 on seed 1234, against 23-30 dB elsewhere); it is not degradation. T0 and T1 are practically identical.
+- **Caveat:** W8A8 does not reproduce a bf16 image seed-for-seed. Fine for new work; it matters when re-rendering a bf16 keeper.
+
+The gate is cleared: T1 is 16% faster per denoise than compiled bf16 with 5.2 GB less VRAM at equal quality. R is not needed. Whether T1 becomes a Klein recipe or default is a separate decision; `docs/QUANTIZATION.md` and `docs/RECIPES_24GB.md` are unchanged.
+
 ## Rotation arm (R)
 
 R runs only if an int8 arm passes the time gate but fails the picture gate. T1 passed the time gate. On the read above it doesn't fail the picture gate, so R was skipped and `bench/klein_w8a8_rotation_probe.py` wasn't written. If Don judges T1 visibly worse than B0, R becomes the follow-up. It is about 10-15 GPU-min, and past 30 it comes back to him as `spend`.

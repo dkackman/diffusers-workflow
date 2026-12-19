@@ -4790,6 +4790,11 @@ export interface components {
             fingerprint: string;
             /** @description The host RAM this run is projected to hold at its peak, from this machine's own history (#869); absent when there is no figure. */
             host_memory?: components["schemas"]["PlanHostMemory"];
+            /**
+             * Licenses
+             * @description The terms the models this run loads are licensed under, as the catalog declares them in each workflow's `license`: the root's, then every composed or preference-resolved child's, each distinct string once. Quote them with the estimate. Absent when none is declared.
+             */
+            licenses?: string[];
             /** List Entries */
             list_entries: {
                 [key: string]: number;

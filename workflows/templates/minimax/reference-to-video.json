@@ -1,6 +1,7 @@
 {
     "id": "MiniMaxH3Ref2VA",
-    "description": "Conditioning on identity rather than on frames. The 'ref2va' workflow takes a 'references' list of typed reference objects - here an image that fixes a subject's appearance and an audio clip that fixes their voice - which the prompt then addresses by name, so the model is told what to preserve instead of where to start. Also shows 'residency: on_demand' on the VAEs: components called only a handful of times rest in system memory and are moved to the device around each call, leaving room for the transformer.",
+    "description": "Conditioning on identity rather than on frames. The 'ref2va' workflow takes a 'references' list of typed reference objects - here an image that fixes a subject's appearance and an audio clip that fixes their voice - which the prompt then addresses by name, so the model is told what to preserve instead of where to start. Also shows 'residency: on_demand' on the VAEs: components called only a handful of times rest in system memory and are moved to the device around each call, leaving room for the transformer. Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
+    "license": "Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
     "summary": "H3 video with audio conditioned on identity: an image fixes the subject's look, an audio clip their voice.",
     "cost": [
         {

@@ -279,6 +279,7 @@ class TestFingerprintKeys:
             "cost_drivers",
             "description",
             "host_ram_gb",
+            "license",
             "shape",
             "summary",
             "traits",
