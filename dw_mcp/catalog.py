@@ -60,7 +60,7 @@ SUMMARY_FIELDS = ("summary", "shape")
 # The unfiltered reply must stay under 32 KB as delivered while the catalog
 # grows (#2009: 35.6 KB at ~158 entries), so each summary is cut shorter
 # here than in a `shape` listing, which keeps the full text.
-SUMMARY_VIEW_LIMIT = 60
+SUMMARY_VIEW_LIMIT = 48
 
 
 def _short(text):
