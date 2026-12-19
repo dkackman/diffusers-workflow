@@ -1,0 +1,91 @@
+{
+    "id": "BenchOutpaintKleinVerbatim",
+    "summary": "#2012 outpaint probe: padded canvas through the Klein edit (instruction verbatim), composited over the canvas.",
+    "description": "Stage #2024 of #2012, the K-*-v arms: outpaint-klein-upsample.json without the upsample step, the instruction fed to Klein as its prompt as written. Same canvas, mask, 1 MP resize_area reference, 16-step edit (raw kept, intermediate) and feather-8 composite_masked (final). bench/outpaint_score.py scores both.",
+    "variables": {
+        "instruction": "Seamlessly outpaint the blurred edges into a continuation of the scene; no border, frame, margin or split screen.",
+        "canvas": "asset:uploads/probe-2012/dog-mirror-blur.png",
+        "mask": "asset:uploads/probe-2012/dog-mask.png",
+        "seed": 2012
+    },
+    "seed": "variable:seed",
+    "steps": [
+        {
+            "name": "reference",
+            "task": {
+                "command": "resize_area",
+                "arguments": {
+                    "image": {"location": "variable:canvas"},
+                    "megapixels": 1.048576
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "edit",
+            "pipeline": {
+                "configuration": {
+                    "component_type": "ModularPipeline",
+                    "remove_blocks": ["prompt_upsampler"],
+                    "load_components": {
+                        "names": [
+                            "text_encoder",
+                            "tokenizer",
+                            "transformer",
+                            "vae"
+                        ],
+                        "dtype": "torch.bfloat16"
+                    },
+                    "components": {
+                        "transformer": {
+                            "device": "cuda"
+                        },
+                        "text_encoder": {
+                            "device": "cuda"
+                        },
+                        "vae": {
+                            "device": "cuda",
+                            "enable_tiling": true
+                        }
+                    }
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "black-forest-labs/flux-3-image-klein"
+                },
+                "arguments": {
+                    "prompt": "variable:instruction",
+                    "image": [
+                        "previous_result:reference"
+                    ],
+                    "num_inference_steps": 16,
+                    "output": "images"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "embed_metadata": true,
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "composite",
+            "task": {
+                "command": "composite_masked",
+                "arguments": {
+                    "image": {"location": "variable:canvas"},
+                    "generated": "previous_result:edit",
+                    "mask": {"media_type": "image", "location": "variable:mask"},
+                    "feather": 8
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "embed_metadata": true,
+                "subfolder": "final"
+            }
+        }
+    ]
+}
