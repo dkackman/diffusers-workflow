@@ -14,6 +14,7 @@ its manifest records, and refuses to overwrite a definition it did not write.
 """
 
 import getpass
+import logging
 import os
 import plistlib
 import subprocess
@@ -424,6 +425,12 @@ _CREATE_NEW_PROCESS_GROUP = 0x00000200
 _CREATE_BREAKAWAY_FROM_JOB = 0x01000000
 RELAUNCH_WAIT_SECONDS = 60.0
 RELAUNCH_POLL_SECONDS = 1.0
+RELAUNCH_ATTEMPTS = 3
+RELAUNCH_CONFIRM_SECONDS = 10.0
+RELAUNCH_LOG = "relaunch.log"
+# What the relauncher did, for a Windows machine nobody is watching; main()
+# sends it to <install root>/relaunch.log
+_relaunch_log = logging.getLogger("dw.relaunch")
 
 
 def _process_alive(pid: int) -> bool:
@@ -461,26 +468,61 @@ def relaunch_task(
     sleep: Callable[[float], None] = time.sleep,
     wait: float = RELAUNCH_WAIT_SECONDS,
     poll: float = RELAUNCH_POLL_SECONDS,
+    attempts: int = RELAUNCH_ATTEMPTS,
+    confirm: float = RELAUNCH_CONFIRM_SECONDS,
 ) -> bool:
     """Start the dw-serve task again once server `pid` has exited and the task
-    no longer reads Running, or once `wait` seconds have passed; True when
-    `schtasks /Run` succeeded. An unreadable task state counts as stopped."""
+    no longer reads Running, or once `wait` seconds have passed.
 
-    def task_running() -> bool:
+    Each `schtasks /Run` is confirmed by the task reading Running within
+    `confirm` seconds; one that is not (dropped while the old instance still
+    counted as running) is tried again, `attempts` times in all. True when the
+    task was seen running, or `/Run` succeeded and the state cannot be read."""
+
+    def task_state() -> bool | None:
         try:
             return _task_running(runner, _UNIT_NAME)
         except SetupError:
-            return False
+            return None
 
     waited = 0.0
-    while waited < wait and (alive(pid) or task_running()):
+    while waited < wait and (alive(pid) or task_state()):
         sleep(poll)
         waited += poll
-    try:
-        result = runner(["schtasks", "/Run", "/TN", _UNIT_NAME])
-    except SetupError:
-        return False
-    return result.returncode == 0
+    if waited >= wait:
+        _relaunch_log.warning(f"pid {pid} or its task still running after {wait}s")
+    for attempt in range(1, attempts + 1):
+        try:
+            result = runner(["schtasks", "/Run", "/TN", _UNIT_NAME])
+        except SetupError as e:
+            _relaunch_log.error(f"cannot run schtasks: {e}")
+            return False
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout or "").strip()
+            _relaunch_log.warning(
+                f"schtasks /Run failed (attempt {attempt}, exit "
+                f"{result.returncode}): {detail}"
+            )
+            sleep(poll)
+            continue
+        seen = 0.0
+        while True:
+            state = task_state()
+            if state is None:
+                _relaunch_log.info("task started; its state cannot be read")
+                return True
+            if state:
+                _relaunch_log.info(f"task running (attempt {attempt})")
+                return True
+            if seen >= confirm:
+                break
+            sleep(poll)
+            seen += poll
+        _relaunch_log.warning(f"task not running {confirm}s after attempt {attempt}")
+    _relaunch_log.error(
+        f"gave up after {attempts} attempts; run `schtasks /Run /TN {_UNIT_NAME}`"
+    )
+    return False
 
 
 def spawn_task_relaunch(pid: int, popen: Callable = subprocess.Popen) -> bool:
@@ -518,6 +560,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m dw.setup_service")
     parser.add_argument("--relaunch-after", type=int, required=True, metavar="PID")
     args = parser.parse_args(argv)
+    try:
+        root = install_root()
+        root.mkdir(parents=True, exist_ok=True)
+        handler = logging.FileHandler(root / RELAUNCH_LOG, encoding="utf-8")
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        _relaunch_log.addHandler(handler)
+        _relaunch_log.setLevel(logging.INFO)
+    except (OSError, SetupError):
+        pass  # no log is no reason not to relaunch
+    _relaunch_log.info(f"relaunching dw-serve after pid {args.relaunch_after}")
     return 0 if relaunch_task(args.relaunch_after) else 1
 
 

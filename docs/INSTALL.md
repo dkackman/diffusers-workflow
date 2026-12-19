@@ -440,7 +440,9 @@ of `main`'s commit.
 - **Windows restarts.** Task Scheduler's restart-on-failure setting is not
   relied on: it is reported to cover only an action that fails to launch, not an
   exit code. After **Update dw** the exiting server starts a small relauncher
-  that runs `schtasks /Run /TN dw-serve` once the old server is gone. A crashed
+  that runs `schtasks /Run /TN dw-serve` once the old server is gone, checks the
+  task came up (3 tries), and writes what it did to `relaunch.log` in the install
+  root. A crashed
   server waits for the next logon (or that command). Unverified on a Windows
   machine (#2049).
 - **A console window on Windows.** The task runs `dw-serve.exe` in your logon

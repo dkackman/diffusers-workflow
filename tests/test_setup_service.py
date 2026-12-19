@@ -364,13 +364,15 @@ class TaskStateRunner:
 
 def test_the_relaunch_waits_for_the_old_server_and_its_task_then_runs_it():
     alive = iter([True, True, False, False, False])
-    runner = TaskStateRunner(["Running", "Ready"])
+    runner = TaskStateRunner(["Running", "Ready", "Running"])
     slept = []
     assert setup_service.relaunch_task(
         1234, runner=runner, alive=lambda pid: next(alive), sleep=slept.append
     )
-    assert runner.calls[-1] == ["schtasks", "/Run", "/TN", "dw-serve"]
-    assert [c for c in runner.calls if c[0] == "schtasks"] == [runner.calls[-1]]
+    assert [c for c in runner.calls if c[0] == "schtasks"] == [
+        ["schtasks", "/Run", "/TN", "dw-serve"]
+    ]
+    assert runner.calls[-1][0] == "powershell"  # the /Run confirmed
     # two polls while the process lived, one while the task still ran
     assert len(slept) == 3
 
@@ -382,7 +384,7 @@ def test_the_relaunch_runs_the_task_once_its_wait_is_up():
         1234, runner=runner, alive=lambda pid: True, sleep=slept.append, wait=5, poll=1
     )
     assert len(slept) == 5
-    assert runner.calls[-1] == ["schtasks", "/Run", "/TN", "dw-serve"]
+    assert ["schtasks", "/Run", "/TN", "dw-serve"] in runner.calls
 
 
 def test_the_relaunch_reports_a_failed_run():
@@ -390,6 +392,29 @@ def test_the_relaunch_reports_a_failed_run():
     assert not setup_service.relaunch_task(
         1, runner=runner, alive=lambda pid: False, sleep=lambda s: None
     )
+    assert [c for c in runner.calls if c[0] == "schtasks"] == [
+        ["schtasks", "/Run", "/TN", "dw-serve"]
+    ] * setup_service.RELAUNCH_ATTEMPTS
+
+
+def test_a_run_the_task_does_not_take_is_tried_again():
+    # stopped when the wait ends, still stopped after the first /Run
+    # (confirm=2: three reads), running after the second
+    runner = TaskStateRunner(["Ready", "Ready", "Ready", "Ready", "Running"])
+    assert setup_service.relaunch_task(
+        1, runner=runner, alive=lambda pid: False, sleep=lambda s: None, confirm=2
+    )
+    assert [c for c in runner.calls if c[0] == "schtasks"] == [
+        ["schtasks", "/Run", "/TN", "dw-serve"]
+    ] * 2
+
+
+def test_a_run_that_never_takes_gives_up(caplog):
+    runner = TaskStateRunner(["Ready"])
+    assert not setup_service.relaunch_task(
+        1, runner=runner, alive=lambda pid: False, sleep=lambda s: None, confirm=2
+    )
+    assert "schtasks /Run /TN dw-serve" in caplog.text
 
 
 def test_the_relaunch_reads_an_unreadable_task_state_as_stopped():
@@ -446,6 +471,26 @@ def test_the_relaunch_entry_point_runs_the_relaunch(monkeypatch):
     )
     assert setup_service.main(["--relaunch-after", "77"]) == 0
     assert seen == [77]
+
+
+def test_the_relauncher_leaves_a_log_in_the_install_root(home, monkeypatch):
+    runner = TaskStateRunner(["Ready", "Running"])
+    real = setup_service.relaunch_task
+    monkeypatch.setattr(
+        setup_service,
+        "relaunch_task",
+        lambda pid: real(
+            pid, runner=runner, alive=lambda p: False, sleep=lambda s: None
+        ),
+    )
+    try:
+        assert setup_service.main(["--relaunch-after", "77"]) == 0
+    finally:
+        for h in list(setup_service._relaunch_log.handlers):
+            setup_service._relaunch_log.removeHandler(h)
+            h.close()
+    log = (home / "root" / setup_service.RELAUNCH_LOG).read_text(encoding="utf-8")
+    assert "after pid 77" in log and "task running (attempt 1)" in log
 
 
 def test_a_live_and_a_finished_process_are_told_apart():
