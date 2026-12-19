@@ -13,6 +13,7 @@ from dw.pipeline_processors.components import (
     enable_cache_on_transformer,
     get_block_configs,
     load_component,
+    refuse_unknown_declared,
     remove_pipeline_blocks,
 )
 from dw.pipeline_processors.pipeline import (
@@ -322,6 +323,83 @@ class TestDeclaredComponents:
         assert pipeline.declared_components == ("transformer",)
         assert isinstance(loaded.registered["transformer"], DeclaredTransformer)
         assert "transformer" not in loaded.constructor_arguments
+
+
+class _FakeSpec:
+    def __init__(self, name):
+        self.name = name
+
+
+class FakeBlocks:
+    """A default block graph, read without weights"""
+
+    @property
+    def expected_components(self):
+        return [_FakeSpec("transformer"), _FakeSpec("vae")]
+
+
+class BlockedModular(SpeccedModular):
+    """A modular pipeline type whose default blocks name its components"""
+
+    default_blocks_name = "FakeBlocks"
+
+
+class RecordingBlock:
+    """A declared block that records whether its weights were loaded"""
+
+    loads = 0
+
+    @classmethod
+    def from_pretrained(cls, model_name, **kwargs):
+        cls.loads += 1
+        return cls()
+
+
+class TestUnknownDeclaredBeforeLoad:
+    """A declared name the modular type has no spec for is refused before its
+    block's weights load (#2030 bounce)"""
+
+    def test_it_is_refused_before_the_block_loads(self):
+        RecordingBlock.loads = 0
+        definition = {
+            "configuration": {
+                "component_type": BlockedModular,
+                "preserve_device_placement": True,
+            },
+            "from_pretrained_arguments": {"model_name": "some/repo"},
+            "arguments": {},
+            "bogus_encoder": {
+                "configuration": {
+                    "component_type": RecordingBlock,
+                    "preserve_device_placement": True,
+                },
+                "from_pretrained_arguments": {"model_name": "other/repo"},
+            },
+        }
+        pipeline = Pipeline(definition, 0, "cpu")
+
+        with pytest.raises(ValueError, match="no component named bogus_encoder"):
+            pipeline.populate_from_pretrained_arguments("cpu", {})
+        assert RecordingBlock.loads == 0
+
+    def test_a_known_name_passes(self):
+        refuse_unknown_declared(BlockedModular, ["transformer"])
+
+    def test_the_real_h3_image_type_is_read_without_weights(self):
+        import diffusers
+
+        pipeline_type = getattr(diffusers, "MiniMaxH3ImageModularPipeline", None)
+        if pipeline_type is None:
+            pytest.skip("this diffusers has no MiniMaxH3ImageModularPipeline")
+        refuse_unknown_declared(pipeline_type, ["transformer"])
+        with pytest.raises(ValueError, match="no component named bogus_encoder"):
+            refuse_unknown_declared(pipeline_type, ["bogus_encoder"])
+
+    def test_a_type_without_readable_blocks_is_left_to_the_built_check(self):
+        refuse_unknown_declared(SpeccedModular, ["bogus_encoder"])
+
+    def test_a_standard_pipeline_is_not_checked(self):
+        refuse_unknown_declared(StandardLike, ["bogus_encoder"])
 
 
 class TestComponentSharingNames:

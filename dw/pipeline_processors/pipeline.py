@@ -24,6 +24,7 @@ from .components import (
     get_component,
     load_and_configure_scheduler,
     load_component,
+    refuse_unknown_declared,
     captured_mag_calibration,
     drops_step_list_mag_cache,
     stateful_cache_context,
@@ -298,10 +299,16 @@ class Pipeline(H3Arguments):
         # Load optional components (controlnet, vae, unet, etc.), including any
         # component-shaped key outside the known names. Their names are kept so
         # load_component can register them on a modular pipeline, which ignores
-        # a component handed to its from_pretrained
+        # a component handed to its from_pretrained. A name the modular type has
+        # no spec for is refused before any block's weights load
+        names = declared_component_names(self.pipeline_definition)
+        refuse_unknown_declared(
+            self.configuration.get("component_type"),
+            [n for n in names if self.pipeline_definition.get(n) is not None],
+        )
         self.declared_components = tuple(
             component_name
-            for component_name in declared_component_names(self.pipeline_definition)
+            for component_name in names
             if self.load_optional_component(
                 component_name, from_pretrained_arguments, device
             )

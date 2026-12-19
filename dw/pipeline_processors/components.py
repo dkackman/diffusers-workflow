@@ -530,18 +530,64 @@ def load_component(
         raise
 
 
+def _refuse_unknown(type_name, declared, specs):
+    unknown = sorted(name for name in declared if name not in specs)
+    if unknown:
+        raise ValueError(
+            f"{type_name} has no component named "
+            f"{', '.join(unknown)} - its components are "
+            f"{', '.join(sorted(specs)) or 'none'}"
+        )
+
+
 def _check_declared_components(component, declared):
     """Refuse a declared component the modular pipeline has no spec for - its
     update_components would only warn and drop it, and the run would go on
     with the stock component, or none."""
     specs = getattr(component, "_component_specs", None) or {}
-    unknown = sorted(name for name in declared if name not in specs)
-    if unknown:
-        raise ValueError(
-            f"{type(component).__name__} has no component named "
-            f"{', '.join(unknown)} - its components are "
-            f"{', '.join(sorted(specs)) or 'none'}"
-        )
+    _refuse_unknown(type(component).__name__, declared, specs)
+
+
+def _default_component_names(component_type):
+    """The component names a modular pipeline type's default blocks expect,
+    read from the block graph without weights; None when it cannot be read.
+
+    These are the names its instance's specs start from: the repository's
+    modular_model_index only updates the specs of names already there.
+    """
+    blocks_name = getattr(component_type, "default_blocks_name", None)
+    if not isinstance(blocks_name, str):
+        return None
+    try:
+        import importlib
+
+        module = importlib.import_module(component_type.__module__)
+        blocks_class = getattr(module, blocks_name, None)
+        if blocks_class is None:
+            import diffusers
+
+            blocks_class = getattr(diffusers, blocks_name, None)
+        if not isinstance(blocks_class, type):
+            return None
+        return {spec.name for spec in blocks_class().expected_components}
+    except Exception as error:
+        logger.debug(f"Could not read {blocks_name}'s components: {error}")
+        return None
+
+
+def refuse_unknown_declared(component_type, declared_names):
+    """Refuse a declared component a modular pipeline type has no spec for,
+    before its block is loaded - a misnamed block would otherwise pay for its
+    whole load before the check after the pipeline is built refuses it.
+
+    A standard pipeline, or a modular type whose blocks cannot be read, passes
+    here; the check on the built pipeline (_check_declared_components) stays.
+    """
+    if not declared_names or not has_method(component_type, "update_components"):
+        return
+    specs = _default_component_names(component_type)
+    if specs is not None:
+        _refuse_unknown(component_type.__name__, declared_names, specs)
 
 
 def _register_after_load(configuration, component, reused_components, declared):
