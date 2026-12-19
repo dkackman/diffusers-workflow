@@ -451,6 +451,26 @@ def test_an_update_restart_exits_with_75(serve, monkeypatch):
     assert code == 75
 
 
+def test_an_update_restart_hands_off_to_the_relauncher(serve, monkeypatch):
+    """#2049: the exiting server starts its own Windows relaunch"""
+    from dw.server import self_update
+
+    handed = []
+    monkeypatch.setattr(self_update, "hand_off_restart", handed.append)
+    assert _run_with_uvicorn_interrupted(serve, monkeypatch, 75) == 75
+    assert len(handed) == 1
+
+
+def test_ctrl_c_hands_off_no_restart(serve, monkeypatch):
+    from dw.server import self_update
+
+    handed = []
+    monkeypatch.setattr(self_update, "hand_off_restart", handed.append)
+    with pytest.raises(KeyboardInterrupt):
+        _run_with_uvicorn_interrupted(serve, monkeypatch, None)
+    assert handed == []
+
+
 def test_ctrl_c_without_a_restart_request_still_interrupts(serve, monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         _run_with_uvicorn_interrupted(serve, monkeypatch, None)

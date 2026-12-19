@@ -9,7 +9,10 @@ for another), diffusers moves to main as the Update from GitHub button does,
 place whether or not it succeeds), and the server then exits with
 RESTART_EXIT_CODE through its normal graceful shutdown so the workers stop as
 they do on Ctrl-C. launchd KeepAlive and systemd Restart=always restart on any
-exit; Windows Task Scheduler restarts only on a non-zero one, hence 75.
+exit. Windows Task Scheduler is not relied on to restart on an exit code
+(#2049): `hand_off_restart` starts a detached relauncher that runs
+`schtasks /Run` once this process is gone. The code stays 75 (non-zero) so a
+RestartOnFailure that does fire still applies.
 
 An unmanaged server (a checkout, a container) is only shown INSTALL_COMMANDS'
 one-liner: it has nobody to restart it, and pip into a developer's venv is not
@@ -17,6 +20,7 @@ this button's business.
 """
 
 import logging
+import os
 import signal
 import sys
 import tempfile
@@ -209,6 +213,23 @@ _restart = {"code": None}
 def restart_requested():
     """The exit code a requested restart asked for, or None."""
     return _restart["code"]
+
+
+def hand_off_restart(managed, platform=None, spawn=None):
+    """On Windows, start the relauncher that runs the dw-serve task again once
+    this managed server has exited; True when it started. launchd and systemd
+    restart the server themselves, and an unmanaged one has nobody to."""
+    if not managed or (platform or sys.platform) != "win32":
+        return False
+    if spawn is None:
+        from ..setup_service import spawn_task_relaunch as spawn
+    if spawn(os.getpid()):
+        return True
+    logger.warning(
+        "dw update: could not start the relauncher; the server stays stopped "
+        "until the next logon or `schtasks /Run /TN dw-serve`"
+    )
+    return False
 
 
 def request_restart(code=RESTART_EXIT_CODE):
