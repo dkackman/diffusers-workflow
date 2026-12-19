@@ -82,6 +82,8 @@ A new `records/*.md` owes its row in a family's `plugins/dw/skills/<family>/refe
 
 `matting_probe.py ben3 --model <ben3.onnx> --revision <sha> --out <dir> <inputs>` runs BEN3's ONNX graph through `onnxruntime-gpu` outside dw (run with `python -I` in its own venv; the `ben3` package is never installed or imported), keeps the mask with the highest ranking logit, and prints one `RECORD {json}` line per input with seconds, card peak VRAM and alpha coverage. `coverage` measures any alpha or mask files the same way, `matte` writes a clip's per-frame mattes as an mp4, `sheet` lays 1:1 crops of each arm's alpha over the source on a checkerboard and on mid-grey, and `flicker` scores each arm's matte clip with `temporal_flicker.py`'s static-region flicker (with `--reference NAME`, also as a ratio to that arm's and as mean |Δ| from its matte). The dw arms are ordinary jobs in workspace `bench-matting`; the record is `records/matting.md` (#2011, #2026).
 
+`scripts/probes/aitoolkit_lora/keydiff.py check <family> <repo::file>` runs a LoRA's safetensors header (a Hub range read) through the family's diffusers converter and sorts every converted key against the transformer's modules - matched, unmatched (peft drops it), `.diff`/`.diff_b`, leftover; `rewrite-ltx` makes an ai-toolkit-layout LTX-2.5 file from a diffusers one. The arms are `scripts/probes/aitoolkit_lora/arm-*.json` (Klein, LTX-2.5, H3 fl2va, each with and without one probe LoRA) and the record is `records/aitoolkit-lora-load.md` (#2040, #2042).
+
 ## Measures
 
 `python bench/driver.py measure <record>` re-measures a record's succeeded runs; `report` prints them as a table. Each run's `measures`:

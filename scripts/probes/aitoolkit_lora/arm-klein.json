@@ -1,0 +1,86 @@
+{
+    "id": "Probe2042Klein",
+    "description": "FLUX 3 Image Klein text to image, 1024x1024, 16 steps. #2042 arm: the template with one more `loras` entry, the probe LoRA. Pass probe_lora_model_name=null for the no-LoRA arm on the same seed.",
+    "cost_drivers": [
+        "width",
+        "height"
+    ],
+    "variables": {
+        "prompt": "create a 360 hdr equirectangular panorama of a quiet mountain lake at dawn, pine forest on the far shore, mist over the water, soft warm light",
+        "width": 1024,
+        "height": 1024,
+        "seed": 7,
+        "probe_lora_model_name": "DenRakEiw/Flux_3_klein_360_Degree",
+        "probe_lora_weight_name": "360_f3.safetensors",
+        "probe_lora_scale": 1.0
+    },
+    "variable_constraints": {
+        "width": {
+            "modulus": 16,
+            "remainder": 0,
+            "reason": "FLUX 3 Image Klein's pipeline refuses a width not divisible by 16 (the VAE's 8x compression times the 2x2 latent packing), and only after the weights have loaded, so it is checked here first"
+        },
+        "height": {
+            "modulus": 16,
+            "remainder": 0,
+            "reason": "FLUX 3 Image Klein's pipeline refuses a height not divisible by 16 (the VAE's 8x compression times the 2x2 latent packing), and only after the weights have loaded, so it is checked here first"
+        }
+    },
+    "seed": "variable:seed",
+    "steps": [
+        {
+            "name": "text_to_image",
+            "pipeline": {
+                "configuration": {
+                    "component_type": "ModularPipeline",
+                    "remove_blocks": [
+                        "prompt_upsampler"
+                    ],
+                    "load_components": {
+                        "names": [
+                            "text_encoder",
+                            "tokenizer",
+                            "transformer",
+                            "vae"
+                        ],
+                        "dtype": "torch.bfloat16"
+                    },
+                    "components": {
+                        "transformer": {
+                            "device": "cuda"
+                        },
+                        "text_encoder": {
+                            "device": "cuda"
+                        },
+                        "vae": {
+                            "device": "cuda"
+                        }
+                    }
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "black-forest-labs/flux-3-image-klein"
+                },
+                "arguments": {
+                    "prompt": "variable:prompt",
+                    "width": "variable:width",
+                    "height": "variable:height",
+                    "num_inference_steps": 16,
+                    "output": "images"
+                },
+                "loras": [
+                    {
+                        "model_name": "variable:probe_lora_model_name",
+                        "weight_name": "variable:probe_lora_weight_name",
+                        "adapter_name": "probe",
+                        "scale": "variable:probe_lora_scale"
+                    }
+                ]
+            },
+            "result": {
+                "content_type": "image/jpeg",
+                "embed_metadata": true,
+                "subfolder": "final"
+            }
+        }
+    ]
+}
