@@ -29,6 +29,8 @@ config:
       datasets:
         - folder_path: "/home/harnest-agent/p2044/dataset"
           caption_ext: "txt"
+          # 0: forked DataLoader workers fail with "Cannot re-initialize CUDA in forked subprocess" (Python 3.14, torch 2.13)
+          num_workers: 0
           caption_dropout_rate: 0.05
           shuffle_tokens: false
           cache_latents_to_disk: true
