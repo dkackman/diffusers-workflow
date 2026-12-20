@@ -194,6 +194,12 @@ describe('holdKind', () => {
     expect(holdKind('queued behind 2 running job(s) on every card')).toBe(
       'cards_busy',
     )
+    expect(
+      holdKind('waiting for cuda:0 (pinned): running job abc, 3 min in'),
+    ).toBe('card_busy')
+    expect(holdKind('waiting for cuda:1 (pinned): running job abc')).toBe(
+      'card_busy',
+    )
     expect(holdKind('something else')).toBe('other')
     expect(holdKind(null)).toBeNull()
   })

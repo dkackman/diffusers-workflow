@@ -3228,6 +3228,11 @@ export interface components {
              */
             request?: string;
             /**
+             * Requested Device
+             * @description The card the request pinned the job to ('cuda:0'): it starts only there. Null when unpinned; `device` is the card it ran on.
+             */
+            requested_device?: string | null;
+            /**
              * Rerun Of
              * @description The job this one reran; absent for a job submitted fresh.
              */
@@ -3260,7 +3265,7 @@ export interface components {
             traceback: string | null;
             /**
              * Waiting For
-             * @description Why dispatch is holding this queued job - 'waiting for host RAM: needs ~N GB, ~M GB free' (a card is free), or 'queued behind N running job(s) on every card (...)' when every card is busy; only while queued. Each hold also emits one queue_wait event (reason host_ram or gpu_busy).
+             * @description Why dispatch is holding this queued job - 'waiting for host RAM: needs ~N GB, ~M GB free' (a card is free), or 'queued behind N running job(s) on every card (...)' when every card is busy, or 'waiting for cuda:0 (pinned): running job <id>, N min in' for a job pinned to a busy card; only while queued. Each hold also emits one queue_wait event (reason host_ram, gpu_busy or card_busy).
              */
             waiting_for?: string;
             /** Warnings */
@@ -3428,6 +3433,11 @@ export interface components {
              */
             base_dir?: string | null;
             /**
+             * Device
+             * @description Pin the job to one card ('cuda:0'): it waits for that card even while another is free. A card this server has no worker on is a 400 naming its cards (GET /api/health lists them)
+             */
+            device?: string | null;
+            /**
              * Item
              * @description The item key of `request` this job serves; both or neither
              */
@@ -3522,6 +3532,11 @@ export interface components {
              */
             request?: string;
             /**
+             * Requested Device
+             * @description The card the request pinned the job to ('cuda:0'): it starts only there. Null when unpinned; `device` is the card it ran on.
+             */
+            requested_device?: string | null;
+            /**
              * Rerun Of
              * @description The job this one reran; absent for a job submitted fresh.
              */
@@ -3550,7 +3565,7 @@ export interface components {
             status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
             /**
              * Waiting For
-             * @description Why dispatch is holding this queued job - 'waiting for host RAM: needs ~N GB, ~M GB free' (a card is free), or 'queued behind N running job(s) on every card (...)' when every card is busy; only while queued. Each hold also emits one queue_wait event (reason host_ram or gpu_busy).
+             * @description Why dispatch is holding this queued job - 'waiting for host RAM: needs ~N GB, ~M GB free' (a card is free), or 'queued behind N running job(s) on every card (...)' when every card is busy, or 'waiting for cuda:0 (pinned): running job <id>, N min in' for a job pinned to a busy card; only while queued. Each hold also emits one queue_wait event (reason host_ram, gpu_busy or card_busy).
              */
             waiting_for?: string;
             /**

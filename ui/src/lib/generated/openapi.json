@@ -2184,6 +2184,18 @@
             "title": "Request",
             "type": "string"
           },
+          "requested_device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The card the request pinned the job to ('cuda:0'): it starts only there. Null when unpinned; `device` is the card it ran on.",
+            "title": "Requested Device"
+          },
           "rerun_of": {
             "description": "The job this one reran; absent for a job submitted fresh.",
             "title": "Rerun Of",
@@ -2266,7 +2278,7 @@
             "title": "Traceback"
           },
           "waiting_for": {
-            "description": "Why dispatch is holding this queued job - 'waiting for host RAM: needs ~N GB, ~M GB free' (a card is free), or 'queued behind N running job(s) on every card (...)' when every card is busy; only while queued. Each hold also emits one queue_wait event (reason host_ram or gpu_busy).",
+            "description": "Why dispatch is holding this queued job - 'waiting for host RAM: needs ~N GB, ~M GB free' (a card is free), or 'queued behind N running job(s) on every card (...)' when every card is busy, or 'waiting for cuda:0 (pinned): running job <id>, N min in' for a job pinned to a busy card; only while queued. Each hold also emits one queue_wait event (reason host_ram, gpu_busy or card_busy).",
             "title": "Waiting For",
             "type": "string"
           },
@@ -2701,6 +2713,18 @@
             "description": "Directory relative paths in an inline workflow resolve against",
             "title": "Base Dir"
           },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pin the job to one card ('cuda:0'): it waits for that card even while another is free. A card this server has no worker on is a 400 naming its cards (GET /api/health lists them)",
+            "title": "Device"
+          },
           "item": {
             "anyOf": [
               {
@@ -2876,6 +2900,18 @@
             "title": "Request",
             "type": "string"
           },
+          "requested_device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The card the request pinned the job to ('cuda:0'): it starts only there. Null when unpinned; `device` is the card it ran on.",
+            "title": "Requested Device"
+          },
           "rerun_of": {
             "description": "The job this one reran; absent for a job submitted fresh.",
             "title": "Rerun Of",
@@ -2936,7 +2972,7 @@
             "type": "string"
           },
           "waiting_for": {
-            "description": "Why dispatch is holding this queued job - 'waiting for host RAM: needs ~N GB, ~M GB free' (a card is free), or 'queued behind N running job(s) on every card (...)' when every card is busy; only while queued. Each hold also emits one queue_wait event (reason host_ram or gpu_busy).",
+            "description": "Why dispatch is holding this queued job - 'waiting for host RAM: needs ~N GB, ~M GB free' (a card is free), or 'queued behind N running job(s) on every card (...)' when every card is busy, or 'waiting for cuda:0 (pinned): running job <id>, N min in' for a job pinned to a busy card; only while queued. Each hold also emits one queue_wait event (reason host_ram, gpu_busy or card_busy).",
             "title": "Waiting For",
             "type": "string"
           },
