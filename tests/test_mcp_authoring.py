@@ -292,3 +292,12 @@ def test_validate_without_arguments_sends_no_arguments_key():
     authoring.validate_workflow(client, name="templates/shot")
 
     assert seen["body"] == {"workflow_path": "templates/shot"}
+
+
+def test_validate_sends_the_card_it_is_pinned_to():
+    """#2062: `device` prices the plan for the card run_workflow pins."""
+    client, seen = body_recording_client()
+
+    authoring.validate_workflow(client, name="templates/shot", device="cuda:1")
+
+    assert seen["body"] == {"workflow_path": "templates/shot", "device": "cuda:1"}

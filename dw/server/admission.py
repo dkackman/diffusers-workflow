@@ -805,14 +805,24 @@ def _probe_command_for(candidate, request, workspace, workflow_dir):
 
 
 def validation_plan(
-    state, candidate, vram_need, request, workspace, source, catalog_name, sizes
+    state,
+    candidate,
+    vram_need,
+    request,
+    workspace,
+    source,
+    catalog_name,
+    sizes,
+    device=None,
 ):
     """The plan a valid /api/validate answer carries: what the run will
     execute for these arguments, fingerprinted so an acknowledgement can
     be bound to it (#85). Best effort - None when it cannot be built,
     since the verdict is the schema's and the planner may not change it.
     `vram_need` is admission's (`Admission.vram_need`), the need dispatch
-    routes the job by.
+    routes the job by. `device` is the card the run is pinned to, already
+    normalized (`Submission.pin_for`): the plan is priced, probed and
+    bucketed for that card rather than the one routing would pick (#2062).
     """
     source_root = source.root if source else workspace.workflows
     definition = candidate.workflow_definition
@@ -820,12 +830,14 @@ def validation_plan(
         from .. import get_device, get_device_type
 
         command = _probe_command_for(candidate, request, workspace, source_root)
-        # The card this run would be dispatched to now: its step cache is
-        # the one probed, and its history the one the estimate quotes (#462)
+        # The card this run would be dispatched to now - the pinned one when
+        # `device` pins it (#2062): its step cache is the one probed, and
+        # its history the one the estimate quotes (#462)
         manager = state.job_manager
         card = manager.route(
             manager.identity_of(command["source"], command["file_spec"], definition),
             vram_need,
+            device=device,
         )
 
         def observed_for_child(path, child_definition, arguments=None):
@@ -972,15 +984,26 @@ def validation_plan(
         return None
 
 
-def bound_plan_for(state, workspace, workflow_path, arguments, source, catalog_name):
+def bound_plan_for(
+    state, workspace, workflow_path, arguments, source, catalog_name, device=None
+):
     """The `plan_for` a bound acknowledgement is checked against: the plan
     /api/validate builds for the same run, without the hub size lookup, so
-    a 409 quotes the observed estimate validate would (#1038)."""
+    a 409 quotes the observed estimate validate would (#1038) - for the
+    card `device` pins the run to, as validate quotes it (#2062)."""
     request = SimpleNamespace(workflow_path=workflow_path, arguments=arguments)
 
     def plan_for(candidate, vram_need=None):
         return validation_plan(
-            state, candidate, vram_need, request, workspace, source, catalog_name, False
+            state,
+            candidate,
+            vram_need,
+            request,
+            workspace,
+            source,
+            catalog_name,
+            False,
+            device=device,
         )
 
     return plan_for
@@ -1015,6 +1038,15 @@ def admit_request(state, request, workspace_name, *, sizes, default_tier=None):
             status_code=400,
             detail="Provide exactly one of workflow or workflow_path",
         )
+    # The card a `device` pins the run to, priced for (#2062): a card this
+    # server has no worker on is the 400 a submit answers with. The
+    # prefetch's request has no `device`
+    pin = None
+    if getattr(request, "device", None) is not None:
+        try:
+            pin = state.job_manager.pin_for(request.device)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
     try:
         workspace = workspace_for(state, request.workspace or workspace_name)
         # Built from the file so relative paths inside it resolve against
@@ -1056,6 +1088,7 @@ def admit_request(state, request, workspace_name, *, sizes, default_tier=None):
                 source,
                 catalog_name,
                 sizes,
+                device=pin,
             ),
         )
     except (HTTPException, ValidatorFailure):
