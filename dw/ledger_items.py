@@ -39,6 +39,37 @@ MAX_REVIEW_HOURS = 24  # and its longest
 # here - but held to name characters so a later stage can.
 _WORKFLOW_NAME_PATTERN = r"^[\w][\w.:-]*(/[\w][\w.:-]*)*\Z"
 
+# What an item may carry on a write. `status`, `ready`, `attempts`,
+# `result`, `accepted_missing`, `spent_minutes`, `review_set_at`, `review`,
+# `revised_because` and the server's stamps `changed_at` and
+# `accepted_basis` are derived or server-set and ignored, so a plan read
+# with GET can be written back.
+ITEM_FIELDS = frozenset(
+    (
+        "key",
+        "title",
+        "depends_on",
+        "estimate_minutes",
+        "workflow",
+        "arguments",
+        "dropped",
+        "accepted",
+        "notes",
+        "status",
+        "ready",
+        "attempts",
+        "result",
+        "accepted_missing",
+        "spent_minutes",
+        "review_until",
+        "review_set_at",
+        "review",
+        "changed_at",
+        "accepted_basis",
+        "revised_because",
+    )
+)
+
 
 def _text(value, what, max_length, *, one_line=False, allow_empty=False):
     if not isinstance(value, str):
@@ -59,6 +90,40 @@ def _key(value, what):
         return validate_ledger_key(value, what)
     except InvalidInputError as e:
         raise LedgerError(str(e)) from e
+
+
+def _new_items(raw):
+    """An add's `item`, one object or a list of them, as `[(key, item)]` in
+    the order sent: each a known-field item that is not `dropped`, and no key
+    twice (422 `duplicate_item`). Whether a key is already stored is the
+    caller's to check."""
+    if not isinstance(raw, list):
+        raw = [raw]
+    if not raw:
+        raise LedgerError("item must be an object or a non-empty list of them")
+    added, seen = [], set()
+    for one in raw:
+        if not isinstance(one, dict):
+            raise LedgerError("item must be an object or a list of objects")
+        key = _key(one.get("key"), "Item key")
+        unknown = set(one) - ITEM_FIELDS
+        if unknown:
+            raise LedgerError(f"item {key!r}: unknown fields {sorted(unknown)}")
+        if one.get("dropped") not in (None, False):
+            raise LedgerError(
+                f"item {key!r}: an add cannot send dropped - drop an item "
+                "with a whole-plan write that leaves it out",
+                status=422,
+            )
+        if key in seen:
+            raise LedgerError(
+                f"item {key!r} appears twice in the list - nothing was added",
+                status=422,
+                code="duplicate_item",
+            )
+        seen.add(key)
+        added.append((key, one))
+    return added
 
 
 def _estimate(value, key):

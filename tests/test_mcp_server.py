@@ -1972,6 +1972,37 @@ async def test_set_request_schema_has_item_and_optional_plan_fields():
     )
 
 
+@pytest.mark.asyncio
+async def test_set_request_item_takes_a_list_and_sends_it_through():
+    """#2084: `item` may be a list of new items, appended at one revision."""
+    sent = []
+
+    def handler(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"id": "cats", "revision": 2})
+
+    server = server_over(handler)
+    new = [{"key": "x", "title": "x"}, {"key": "y", "title": "y"}]
+    await server.call_tool(
+        "set_request",
+        {"request": "cats", "item": new, "revision": 1, "why": "add two"},
+    )
+    assert sent == [{"item": new, "revision": 1, "why": "add two", "by": "agent"}]
+    tools = await tools_of(server)
+    item = tools["set_request"].input_schema["properties"]["item"]
+    assert "array" in item["type"] and "object" in item["type"]
+    assert "list" in tools["set_request"].description
+
+
+@pytest.mark.asyncio
+async def test_get_request_names_spent_and_remaining_as_wall_minutes():
+    """#2084: the totals are on the read, and they are wall time, not GPU."""
+    tools = await tools_of(server_over(ok({})))
+    doc = " ".join(tools["get_request"].description.split())
+    for words in ("spent_minutes", "remaining_minutes", "wall minutes"):
+        assert words in doc, words
+
+
 def test_the_instructions_say_requests_exist_and_where_the_keeper_goes():
     """An agent that never reads the workspaces guide still has to learn
     that a multi-job ask gets a request, and that its keeper is the item's

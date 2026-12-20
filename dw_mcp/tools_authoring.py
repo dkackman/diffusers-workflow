@@ -24,9 +24,14 @@ PROPOSE_CLOSE = {
 }
 
 
+# `set_request`'s `item`: one new item or a list of them, as one short schema
+ITEM = {"type": ["object", "array", "null"], "items": {"type": "object"}}
+
+
 def _bare(schema):
-    """Drop the `{}` sentinel default from the parameter's schema."""
+    """Drop the sentinel default (and the title) from the parameter's schema."""
     schema.pop("default", None)
+    schema.pop("title", None)
 
 
 class WorkspaceTools:
@@ -94,9 +99,9 @@ class WorkspaceTools:
     def get_request(
         self, request: str | None = None, workspace: str | None = None
     ) -> dict:
-        """Read a request's plan: items with derived status
-        (revised: plan changed since its take), revision, history. No
-        request lists them."""
+        """Read a request's plan: items with derived status, revision,
+        history, spent_minutes and remaining_minutes per item and total
+        (wall minutes, not GPU time). No request lists them."""
         return ledger.get_request(self.client, request, workspace)
 
     def delete_request(
@@ -121,15 +126,20 @@ class WorkspaceTools:
         propose_close: Annotated[
             object, WithJsonSchema(PROPOSE_CLOSE), Field(json_schema_extra=_bare)
         ] = {},
-        item: dict | None = None,
+        item: Annotated[
+            dict | list[dict] | None,
+            WithJsonSchema(ITEM),
+            Field(json_schema_extra=_bare),
+        ] = None,
     ) -> dict:
         """Write a request's whole plan at revision read (0
         creates; prompt: the ask): title, goal, items: ordered {key, title,
         workflow, arguments, accepted: {job} the keeper, ...}; omitted ones
-        drop, purge deletes. Or `item`: append one new item, the rest kept.
+        drop, purge deletes. Or `item`: append one new item, the rest kept (or a
+        list).
         Act on `notes`; never write them.
-        state `open` reopens; only the user closes: propose_close (null
-        withdraws), see close_proposal.outcome. why: one line, at most 200
+        state `open` reopens; only the user closes: propose_close, see
+        close_proposal.outcome. why: one line, at most 200
         characters.
         get_guide("workspaces", section="Requests")."""
         return ledger.set_request(

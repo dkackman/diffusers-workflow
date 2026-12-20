@@ -262,3 +262,87 @@ class TestRoute:
             client.put(f"{URL}/cats", json=plan())
             r = client.put(f"{URL}/cats", json=body)
             assert r.status_code == 422, r.text
+
+
+# --- a list of new items (#2084) -----------------------------------------------
+
+
+def test_a_list_appends_every_item_at_one_revision_in_order(planned):
+    view = write(planned, add(1, [item("x"), item("y", ["x"]), item("z", ["a"])]))
+    assert view["revision"] == 2
+    assert [i["key"] for i in view["items"]] == ["a", "b", "x", "y", "z"]
+    after = stored(planned)
+    assert [i["key"] for i in after["items"]] == ["a", "b", "x", "y", "z"]
+    entry = after["history"][-1]
+    assert entry["revision"] == 2
+    assert entry["changed"] == {"x": ["added"], "y": ["added"], "z": ["added"]}
+    assert len(after["history"]) == 2
+
+
+def test_a_key_twice_in_the_list_is_refused_and_nothing_is_written(planned):
+    before = stored(planned)
+    e = refused(planned, add(1, [item("x"), item("x")]), code="duplicate_item")
+    assert e.status == 422
+    assert "'x'" in str(e)
+    assert stored(planned) == before
+
+
+def test_a_stored_key_in_the_list_is_refused_and_nothing_is_written(planned):
+    before = stored(planned)
+    e = refused(planned, add(1, [item("x"), item("b")]), code="item_exists")
+    assert e.status == 422
+    assert "'b'" in str(e)
+    assert stored(planned) == before
+
+
+def test_a_bad_item_in_the_list_writes_nothing(planned):
+    before = stored(planned)
+    refused(planned, add(1, [item("x"), item("y", ["nope"])]))
+    assert stored(planned) == before
+
+
+@pytest.mark.parametrize("value", [[], ["x"], [item("x"), 3]])
+def test_an_empty_list_or_a_non_object_is_refused(planned, value):
+    before = stored(planned)
+    e = refused(planned, add(1, value))
+    assert e.status == 400
+    assert stored(planned) == before
+
+
+def test_a_one_item_list_is_the_same_as_one_object(tmp_path):
+    one, listed = tmp_path / "one", tmp_path / "listed"
+    for root, new in ((one, item("sfx")), (listed, [item("sfx")])):
+        root.mkdir()
+        write(root, plan())
+        write(root, add(1, new))
+
+    def strip(r):
+        return [{k: v for k, v in i.items() if k != "changed_at"} for i in r["items"]]
+
+    assert strip(stored(one)) == strip(stored(listed))
+
+
+def test_request_write_takes_a_list_of_items():
+    body = RequestWrite(item=[{"key": "x"}, {"key": "y"}], revision=1, why="w")
+    assert body.model_dump(exclude={"by"}, exclude_unset=True)["item"] == [
+        {"key": "x"},
+        {"key": "y"},
+    ]
+
+
+class TestRouteList:
+    def test_put_with_a_list_appends_them_all(self, server):
+        with server() as client:
+            assert client.put(f"{URL}/cats", json=plan()).status_code == 200
+            r = client.put(f"{URL}/cats", json=add(1, [item("x"), item("y")]))
+            assert r.status_code == 200, r.text
+            assert r.json()["revision"] == 2
+            assert [i["key"] for i in r.json()["items"]] == ["a", "b", "x", "y"]
+
+    def test_put_with_a_repeated_key_is_duplicate_item(self, server):
+        with server() as client:
+            client.put(f"{URL}/cats", json=plan())
+            r = client.put(f"{URL}/cats", json=add(1, [item("x"), item("x")]))
+            assert r.status_code == 422
+            assert "duplicate_item" in r.text
+            assert client.get(f"{URL}/cats").json()["revision"] == 1
