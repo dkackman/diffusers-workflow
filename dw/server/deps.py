@@ -453,7 +453,9 @@ def _number(value):
     return int(value) if float(value).is_integer() else round(value, 1)
 
 
-def inherited_observed(state, ws, definition, arguments=None, *, card=None):
+def inherited_observed(
+    state, ws, definition, arguments=None, *, card=None, exclude=None
+):
     """An inline workflow's `observed` block, priced by pipeline identity
     (#797): this box's runs of the catalog template that loads the same
     pipeline (`component_type` + `model_name` + `workflow`, the key
@@ -477,6 +479,8 @@ def inherited_observed(state, ws, definition, arguments=None, *, card=None):
     best = None
     withheld = None
     for name, template, writable in _catalog_listing(state, ws):
+        if name == exclude:
+            continue  # a saved workflow is not its own template (#2060)
         if not isinstance(template, dict) or template_identity(template) != identity:
             continue
         # The template's drivers (num_frames, a shot list) take the inline
