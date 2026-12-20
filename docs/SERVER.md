@@ -697,9 +697,10 @@ layout, the reserved names and how each client picks one are in
 Each worker runs one job at a time, so with one device (the default) one job
 runs at a time; submissions queue in order, and the waiting part of the
 queue can be reordered. With several `--devices` the dispatcher walks the
-queue in order and gives each job the first free card, in `--devices` order,
-that fits it. A job that fits no free card keeps its place while a smaller
-one behind it takes the card (backfill).
+queue in order and gives each job a free card that fits it: the card it is
+pinned to, else a rerun's or a warm card, else the first in `--devices` order
+(*Affinity* below). A job that fits no free card, or whose pinned card is
+busy, keeps its place while a job behind it takes a free card (backfill).
 
 What a job needs, in order:
 
