@@ -170,6 +170,15 @@ class Admission:
         )
 
 
+def _derived_from_pipeline(block):
+    """An inherited block for a saved workflow, marked so the plan quotes it as
+    `derived` (its pipeline step's history, not its own runs; #2060). A
+    withheld block carries no figure and is left as it is."""
+    if block and block.get("cold_minutes") is not None:
+        return {**block, "from_pipeline": True}
+    return block
+
+
 def admit(
     *,
     workflow_path,
@@ -880,13 +889,27 @@ def validation_plan(
             # caller's arguments rather than the defaults
             observed=(
                 (
-                    lambda arguments: observed_for_name(
-                        state,
-                        catalog_name,
-                        definition,
-                        arguments,
-                        workspace=workspace.name if source.writable else None,
-                        card=card.ordinal(),
+                    lambda arguments: (
+                        observed_for_name(
+                            state,
+                            catalog_name,
+                            definition,
+                            arguments,
+                            workspace=workspace.name if source.writable else None,
+                            card=card.ordinal(),
+                        )
+                        # A saved name with no runs of its own is priced by its
+                        # pipeline step's history, as derived (#2060)
+                        or _derived_from_pipeline(
+                            inherited_observed(
+                                state,
+                                workspace,
+                                definition,
+                                arguments,
+                                card=card.ordinal(),
+                                exclude=catalog_name,
+                            )
+                        )
                     )
                 )
                 if catalog_name
