@@ -408,6 +408,7 @@ class FakeLoop:
         self.steps = [None]
         self.workflow_id = "wf"
         self.run_context = RecordingContext()
+        self.file_named = frozenset()
 
 
 class FakeStepResult:

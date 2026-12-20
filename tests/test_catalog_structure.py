@@ -346,8 +346,13 @@ QUOTED = re.compile(r"'([a-z_][a-z0-9_]*)'")
 # sub-workflow's argument, a step argument, a chain field or a result field.
 # One line per entry saying what the name actually is.
 LEGITIMATE_MENTIONS = {
-    # pair_audio's fit value 'video', not a variable
-    "workflows/templates/assemble-and-score.json": {"video"},
+    # pair_audio's fit value 'video', not a variable; and the per-entry
+    # 'start_frame' and 'num_frames' of a shot, which the cut step reads (#2070)
+    "workflows/templates/assemble-and-score.json": {
+        "num_frames",
+        "start_frame",
+        "video",
+    },
     # the name of the sub-workflow step that makes the clip
     "workflows/templates/best-of-n-to-video.json": {"video"},
     # attribute_voices' argument, fed the transcript rather than passed; and

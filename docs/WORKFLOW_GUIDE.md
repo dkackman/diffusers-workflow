@@ -733,7 +733,11 @@ A field an entry may leave out is read with the object form
 name, not `item:singer`). An entry that carries `singer` gets its value; one
 that does not gets the default, spliced in whole. An object with no `default`
 is the plain required read. The object must have exactly those keys, and it
-means something only inside a `for_each` step. `music-video` uses it so a shot
+means something only inside a `for_each` step. A bare `item:` as the default
+(`{"item": "video", "default": "item:"}`) falls back to the whole entry, so an
+entry may be the value itself or an object carrying the field; the object's
+fields are still reported and checked (`assemble-and-score`'s `shots` is a clip
+reference or `{"video", "start_frame", "num_frames", "name"}`). `music-video` uses it so a shot
 can condition on its own picture (`singer`) and the rest fall back to
 `singer_reference`; the audio slice stays in the template. If every entry
 supplies the field and the default's step is read nowhere else, that step is
