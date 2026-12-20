@@ -208,6 +208,25 @@ def resolve_moments(at, reference, shortest):
     return resolved
 
 
+def _place_boxes(sources, crop, crop_mode):
+    """Each source's size and display/measure box: the shared crop on every
+    one, one box per name, or none."""
+    boxes = (
+        [crop] * len(sources)
+        if crop_mode == "shared"
+        else list(crop)
+        if crop_mode == "each"
+        else [None] * len(sources)
+    )
+    for source, box in zip(sources, boxes):
+        source["width"], source["height"] = _size(source)
+        source["box"] = (
+            None
+            if box is None
+            else crop_box(box, source["width"], source["height"], source["name"])
+        )
+
+
 def compare(
     sources, at, crop, baseline_row, crop_mode, max_dimension, texture_bands=False
 ):
@@ -222,19 +241,7 @@ def compare(
     `texture` list (one entry per output) and the same numbers on each
     metrics cell, under a `texture_bands` header naming the px ranges."""
     check_kinds(sources)
-    for source in sources:
-        source["width"], source["height"] = _size(source)
-        source["box"] = None
-    if crop_mode == "shared":
-        for source in sources:
-            source["box"] = crop_box(
-                crop, source["width"], source["height"], source["name"]
-            )
-    elif crop_mode == "each":
-        for source, box in zip(sources, crop):
-            source["box"] = crop_box(
-                box, source["width"], source["height"], source["name"]
-            )
+    _place_boxes(sources, crop, crop_mode)
 
     videos = [source for source in sources if source["kind"] == "video"]
     notes = []
@@ -571,7 +578,9 @@ def _still_grid(cells, sources, baseline_row):
         row, column = divmod(index, columns)
         tile = Image.new("RGB", (width, height + band), (0, 0, 0))
         tile.paste((32, 32, 32), (0, band, width, height + band))
-        tile.paste(cell, ((width - cell.width) // 2, band + (height - cell.height) // 2))
+        tile.paste(
+            cell, ((width - cell.width) // 2, band + (height - cell.height) // 2)
+        )
         head = f"r{row + 1}c{column + 1}  #{index + 1}"
         if index == baseline_row:
             head += "  (baseline)"

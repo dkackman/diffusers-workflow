@@ -143,7 +143,9 @@ deliverable (the animatic), `intermediate` for scratch. Boards you keep as
 assets are the deliverable of the drawing pass; set `"role": "intermediate"`
 on a board that is only a step toward a hero. Read a project's shot list with
 `get_prompt("<project>/shots")` (`list_prompts` finds the project). Judge boards
-with `get_output_image` and the animatic with `get_output_frames`.
+with `get_output_image` and the animatic with `get_output_frames`. Judge a set
+of boards with one `compare_outputs`: up to 16 stills tile in one near-square
+grid, each tile named with its position.
 
 ## Not in scope
 
