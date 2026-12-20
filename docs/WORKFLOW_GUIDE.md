@@ -2135,7 +2135,8 @@ the argument. `templates/minimax/image-to-video` declares one, null by default: 
 for the locked-frame lip-sync shot below. Since the track is fitted, not sliced, cut the
 one line from a longer take first: run `templates/audio-trim-fade` with `start_seconds`,
 `duration_seconds` and `fade_out_ms: 0`, then pass its file as
-`hold_audio: "output:<job>/<file>"`. Validation refuses `hold_audio` on a step that is
+`hold_audio: "output:templates/audio-trim-fade/<run id>/final/<file>"` (the run
+directory, not the job id). Validation refuses `hold_audio` on a step that is
 not H3, on a modular pipeline loaded with a workflow other than `t2va`, `fl2va` or
 `ref2va`, on a path whose extension is neither audio (`.wav`, `.mp3`, `.flac`, `.ogg`)
 nor a video whose soundtrack it takes, on a video with no audio stream, and on any
@@ -2160,6 +2161,11 @@ measured:
   5.17 s song): frame 0 kept the picture's pixels and the mouth followed the song as in an
   audio-referenced Ref2VA shot, at about a fifth of the denoise time of Ref2VA
   `[keyframe completion + audio reuse]`, which keeps only the framing.
+- **A line shorter than the shot is not a still mouth after it** (`image-to-video`, a 2 s
+  spoken line held in 124 frames, one seed, the prompt saying only that he speaks): the
+  soundtrack was the line then digital silence, and the mouth followed the line, rested
+  about 1.5 s, then opened again from about 4 s with no sound under it. Size the line to
+  the shot, or shorten `num_frames`, when the mouth must stay closed after it.
 
 Hold is also for picture that must fit audio exactly, such as motion cut to music.
 `refine_strength` uses hold differently, to keep the base pass's own jointly generated
