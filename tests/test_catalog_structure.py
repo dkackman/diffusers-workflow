@@ -462,6 +462,45 @@ def test_no_stale_entry_in_the_allowlist():
         )
 
 
+IMAGE_TO_VIDEO = "workflows/templates/minimax/image-to-video.json"
+
+
+def test_image_to_video_holds_an_optional_soundtrack():
+    """#2063 stage 1 (#2076): the locked-frame lip-sync shot is the catalog
+    template with `hold_audio` set, not a hand-edited copy. Null by default,
+    so the default run is unchanged (a null argument is dropped), and routed
+    to the fl2va step, the only one that holds."""
+    definition = load(IMAGE_TO_VIDEO)
+    assert "hold_audio" in definition["variables"]
+    assert definition["variables"]["hold_audio"] is None
+    assert "'hold_audio'" in definition["description"]
+    (step,) = [
+        step
+        for step in definition["steps"]
+        if step.get("pipeline", {}).get("from_pretrained_arguments", {}).get("workflow")
+        == "fl2va"
+    ]
+    assert step["pipeline"]["arguments"]["hold_audio"] == "variable:hold_audio"
+
+
+@pytest.mark.parametrize(
+    "value, refused",
+    [(None, False), ("asset:line.wav", False), ("asset:board.png", True)],
+)
+def test_image_to_video_validates_its_hold_audio_variable(value, refused):
+    """The variable reaches the hold_audio validator through substitution:
+    the default and an audio file pass, an image is refused by name."""
+    from dw.workflow import Workflow
+
+    definition = load(IMAGE_TO_VIDEO)
+    definition["variables"]["hold_audio"] = value
+    errors = Workflow(
+        definition, REPO_ROOT, os.path.join(REPO_ROOT, IMAGE_TO_VIDEO)
+    ).validation_errors()
+    held = [error for error in errors if "hold_audio" in str(error)]
+    assert bool(held) == refused, errors
+
+
 # Spec targets, as chars / 4. The listing is the first thing an agent reads;
 # these are the ceilings that keep it readable rather than skimmed.
 # was 5_500, then 6_000 with the informative MiniMax/LTX-2 summaries;

@@ -124,7 +124,7 @@ the hosted API accept 4. Output audio is 32 kHz stereo.
 
 | Example | What it introduces |
 | ------- | ------------------ |
-| [image-to-video.json](image-to-video.json) | A supplied image pins the first frame (the `fl2va` workflow given only an `image`) |
+| [image-to-video.json](image-to-video.json) | A supplied image pins the first frame (the `fl2va` workflow given only an `image`). Set `hold_audio` to a voice or song and the clip is generated to it: lip sync locked to the track, frame 0 kept as the image; the track is fitted to `num_frames`/24 s, so cut one line from a longer take first (`templates/audio-trim-fade`) |
 | [first-and-last-frame.json](first-and-last-frame.json) | Pinning both ends - `image` and `last_image` - so the model interpolates between two fixed states |
 | [last-frame-only.json](last-frame-only.json) | Pinning the end alone - the model invents the approach to a picture you already have |
 
