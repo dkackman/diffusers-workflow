@@ -231,6 +231,11 @@ class JobSummary(ApiModel):
         description="The card the job ran on, as ordinal then name - "
         "'cuda:1 NVIDIA GeForce RTX 3090'. Null until it starts, and for older rows.",
     )
+    requested_device: str | None = Field(
+        default=None,
+        description="The card the request pinned the job to ('cuda:0'): it starts "
+        "only there. Null when unpinned; `device` is the card it ran on.",
+    )
     acknowledged: Literal["none", "boolean", "bound"] = Field(
         description="Which form of cost acknowledgement queued the job: none (the "
         "web UI and any caller that sent nothing), a bare boolean, or one bound to "
@@ -241,8 +246,10 @@ class JobSummary(ApiModel):
     waiting_for: str = sometimes(
         "Why dispatch is holding this queued job - 'waiting for host RAM: "
         "needs ~N GB, ~M GB free' (a card is free), or 'queued behind N running "
-        "job(s) on every card (...)' when every card is busy; only while queued. "
-        "Each hold also emits one queue_wait event (reason host_ram or gpu_busy)."
+        "job(s) on every card (...)' when every card is busy, or 'waiting for "
+        "cuda:0 (pinned): running job <id>, N min in' for a job pinned to a busy "
+        "card; only while queued. Each hold also emits one queue_wait event "
+        "(reason host_ram, gpu_busy or card_busy)."
     )
     note: str = sometimes("The note it was submitted with; also its run's note.")
     rerun_of: str = sometimes(
