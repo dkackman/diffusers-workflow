@@ -536,6 +536,13 @@ def _observed_block(
     try:
         args = arguments or {}
         block = observed(args)
+        if isinstance(block, dict) and not isinstance(
+            block.get("cold_minutes"), (int, float)
+        ):
+            # Only warm runs (the weights were resident): nothing `_observed`
+            # may quote, and not a bucket either, so the neighbouring
+            # history is scaled as if it had never run (#2059)
+            block = None
         if definition is not None:
             if not isinstance(block, dict):
                 block = _scaled_observed(

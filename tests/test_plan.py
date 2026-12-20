@@ -4166,6 +4166,17 @@ class TestMovedDriversPriceFromTheObservedDefault:
         assert "scaled from the observed 4.1 min" in quoted["scaled"]
         assert "curated" not in quoted["scaled"]
 
+    def test_a_warm_only_bucket_is_no_bucket(self, plan):
+        """#2059: a shape whose only runs were warm has a block with no
+        `cold_minutes`; the plan scales the default history rather than
+        answering unknown."""
+        warm_only = {"device": None, "runs": 2, "warm_minutes": 4.7, "warm_runs": 2}
+        history = self.history(default=observed(minutes=4.1, runs=54), own=warm_only)
+        quoted = self.quote(plan, self.MOVED, history)
+        assert quoted["minutes"] is not None
+        assert quoted["basis"] == "derived"
+        assert quoted["scaled"].startswith("scaled from the observed 4.1 min")
+
     def test_no_default_history_stays_curated(self, plan):
         quoted = self.quote(plan, self.MOVED, self.history())
         assert quoted["scaled"].startswith("scaled from the curated 7.9 min")
