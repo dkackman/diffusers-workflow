@@ -170,15 +170,6 @@ class Admission:
         )
 
 
-def _derived_from_pipeline(block):
-    """An inherited block for a saved workflow, marked so the plan quotes it as
-    `derived` (its pipeline step's history, not its own runs; #2060). A
-    withheld block carries no figure and is left as it is."""
-    if block and block.get("cold_minutes") is not None:
-        return {**block, "from_pipeline": True}
-    return block
-
-
 def admit(
     *,
     workflow_path,
@@ -900,7 +891,7 @@ def validation_plan(
                         )
                         # A saved name with no runs of its own is priced by its
                         # pipeline step's history, as derived (#2060)
-                        or _derived_from_pipeline(
+                        or (
                             inherited_observed(
                                 state,
                                 workspace,
@@ -909,6 +900,8 @@ def validation_plan(
                                 card=card.ordinal(),
                                 exclude=catalog_name,
                             )
+                            if source.writable
+                            else None
                         )
                     )
                 )
@@ -926,13 +919,29 @@ def validation_plan(
             # estimate adds when the cost row declares `first_at_shape`
             seen_shapes=(
                 (
-                    lambda keys: seen_shapes_for_name(
-                        state,
-                        catalog_name,
-                        definition,
-                        keys,
-                        workspace=workspace.name if source.writable else None,
-                        card=card.ordinal(),
+                    lambda keys: (
+                        seen_shapes_for_name(
+                            state,
+                            catalog_name,
+                            definition,
+                            keys,
+                            workspace=workspace.name if source.writable else None,
+                            card=card.ordinal(),
+                        )
+                        # own history first; else the pipeline template's (#2060)
+                        or (
+                            inherited_seen_shapes(
+                                state,
+                                workspace,
+                                definition,
+                                request.arguments,
+                                keys,
+                                card=card.ordinal(),
+                                exclude=catalog_name,
+                            )
+                            if source.writable
+                            else None
+                        )
                     )
                 )
                 if catalog_name

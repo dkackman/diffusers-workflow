@@ -549,6 +549,9 @@ def inherited_observed(
         **block,
         "inherited_from": name,
         "differs": inherited_differences(definition, template, arguments),
+        # A named (saved) workflow with no runs of its own, priced from its
+        # pipeline's template: the plan quotes it `derived` (#2060)
+        **({"from_pipeline": True} if exclude else {}),
     }
 
 
@@ -632,7 +635,9 @@ def seen_shapes_for_name(state, name, definition, keys, *, workspace=None, card=
     )
 
 
-def inherited_seen_shapes(state, ws, definition, arguments, keys, *, card=None):
+def inherited_seen_shapes(
+    state, ws, definition, arguments, keys, *, card=None, exclude=None
+):
     """An inline workflow's seen shapes (#1615): its `inherited_from`
     template's (`inherited_observed`), each row's shape read at the
     template's own variables. An empty set when nothing is inherited - an
@@ -640,7 +645,10 @@ def inherited_seen_shapes(state, ws, definition, arguments, keys, *, card=None):
     costs = getattr(state, "observed_costs", None)
     if not costs:
         return None
-    block = inherited_observed(state, ws, definition, arguments, card=card) or {}
+    block = (
+        inherited_observed(state, ws, definition, arguments, card=card, exclude=exclude)
+        or {}
+    )
     name = block.get("inherited_from")
     if not name:
         return set()

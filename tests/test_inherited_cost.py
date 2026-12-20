@@ -958,15 +958,66 @@ class TestSavedNameWithoutHistory:
 
     def test_the_plan_quotes_it_as_derived(self):
         from dw.plan_pricing import _observed
-        from dw.server.admission import _derived_from_pipeline
+        from dw.server import deps
 
-        block = inherited(
-            definition("saved"),
-            [("templates/t", definition("template"))],
-            {"templates/t": [run(8 * MINUTE, {"num_frames": 124})]},
-        )
-        estimate = _observed(_derived_from_pipeline(block), "cpu")
+        with patch.object(
+            deps,
+            "_catalog_listing",
+            return_value=[
+                ("templates/t", definition("template"), False),
+                ("notes/saved", definition("saved"), True),
+            ],
+        ):
+            block = deps.inherited_observed(
+                state_with({"templates/t": [run(8 * MINUTE, {"num_frames": 124})]}),
+                None,
+                definition("saved"),
+                {},
+                exclude="notes/saved",
+            )
+        estimate = _observed(block, "cpu")
 
         assert estimate["basis"] == "derived"
         assert estimate["inherited_from"] == "templates/t"
         assert estimate["minutes"] == 8.0
+
+    def test_an_inline_copy_stays_inherited_not_derived(self):
+        from dw.plan_pricing import _observed
+
+        block = inherited(
+            definition("inline"),
+            [("templates/t", definition("template"))],
+            {"templates/t": [run(8 * MINUTE, {"num_frames": 124})]},
+        )
+        assert _observed(block, "cpu")["basis"] == "inherited"
+
+    def test_seen_shapes_come_from_the_templates_rows(self):
+        from dw.server import deps
+
+        asked = []
+
+        def fake(state, name, template, keys, **kw):
+            asked.append(name)
+            return {("shape",)}
+
+        with (
+            patch.object(
+                deps,
+                "_catalog_listing",
+                return_value=[
+                    ("templates/t", definition("template"), False),
+                    ("notes/saved", definition("saved"), True),
+                ],
+            ),
+            patch.object(deps, "seen_shapes_for_name", fake),
+        ):
+            got = deps.inherited_seen_shapes(
+                state_with({"templates/t": [run(8 * MINUTE, {"num_frames": 124})]}),
+                None,
+                definition("saved"),
+                {},
+                [],
+                exclude="notes/saved",
+            )
+        assert got == {("shape",)}
+        assert asked == ["templates/t"]
