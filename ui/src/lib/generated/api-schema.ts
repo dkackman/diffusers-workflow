@@ -2357,7 +2357,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "image" | "video" | "audio" | "text" | "lut";
+            kind: "image" | "video" | "audio" | "text" | "lut" | "font";
             /** Mtime */
             mtime: number;
             /** Name */
@@ -5648,7 +5648,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "image" | "video" | "audio" | "text" | "lut";
+            kind: "image" | "video" | "audio" | "text" | "lut" | "font";
             /** Mtime */
             mtime: number;
             /** Name */

@@ -98,5 +98,7 @@ odd shots, then bridges*.
   taken off it; quote them with A.
 - A forced re-render counts as an attempt against the dependent shot's
   three-attempt budget.
+- A title or chapter card is `text_card` at the cut's width and height, then
+  `stills_to_video`; it joins like any other clip.
 - These are separate shots, so `concat_videos` is the assembly, not a splice:
   "never splice a re-rolled segment into a chain" still holds for chains.

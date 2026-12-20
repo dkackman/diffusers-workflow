@@ -36,4 +36,6 @@ export const UPLOAD_EXTENSIONS: readonly string[] = [
   '.flac',
   '.ogg',
   '.cube',
+  '.ttf',
+  '.otf',
 ]
