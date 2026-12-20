@@ -1,6 +1,6 @@
 {
   "id": "H2hViggleDeflect",
-  "description": "Feature #2017 stage C (#2034), head-to-head arm 1: bench/workflows/probe-viggle-swap-pinned.json pointed at #1194's deflect cut (asset:bench/t16/deflect-cut.mp4, 960x544, 124 frames). ref1/ref2 are deflect frames 12 and 96 repainted with the t26 stranger portrait by templates/flux3/multi-reference (bench/workflows/paint-deflect-keyframe.json; asset:bench/2017/deflect/ref1.png, ref2.png), pinned at those frames. The prompt is a hand-written H3 Ref2VA six-section prompt (subject_definitions, summary, retention_analysis, detailed_description, overall_soundscape, non_diegetic_music). Arm 2 is templates/minimax/replace-performer with the inputs of bench/records/performer-replacement.md. Record: bench/records/viggle-remake.md.",
+  "description": "Feature #2017 stage C (#2034), head-to-head arm 1: bench/workflows/probe-viggle-swap-pinned.json pointed at #1194's deflect cut, stretched to 832x480 (asset:bench/2017/deflect/source-832x480.mp4, fit_to_model; 124 frames) because the cut's own 960x544 OOMs at denoise step 1 on a 24 GB card (job ce3fb6e7ab65); hold_audio reads the original cut (audio_source), since fit_to_model drops the track. ref1/ref2 are deflect frames 12 and 96 repainted with the t26 stranger portrait by templates/flux3/multi-reference (bench/workflows/paint-deflect-keyframe.json; asset:bench/2017/deflect/ref1.png, ref2.png), pinned at those frames. The prompt is a hand-written H3 Ref2VA six-section prompt (subject_definitions, summary, retention_analysis, detailed_description, overall_soundscape, non_diegetic_music). Arm 2 is templates/minimax/replace-performer with the inputs of bench/records/performer-replacement.md. Record: bench/records/viggle-remake.md.",
   "summary": "#2034 head-to-head arm 1: Viggle swap pinned on the deflect cut, Klein-painted frames 12 and 96",
   "seed": "variable:seed",
   "cost_drivers": [
@@ -36,14 +36,15 @@
   },
   "variables": {
     "prompt": "subject_definitions:\n<Video 1> is the source video for the editing task: one continuous 5.2 s static medium close-up from a 1990s multi-camera sitcom in which a shaved-head man in a grey flannel shirt, seated at the end of an olive-green couch in front of a brick wall, reads an open magazine, answers a line without looking up and turns a page.\n<Picture 1> and <Picture 2> are two frames of the target video, both from [Shot 1].\n<Subject 1> is the man in <Picture 1> and <Picture 2>: early 60s, short greying dark hair, round wire-rimmed glasses, a full grey-and-dark beard, wearing a mustard corduroy jacket over a dark green crew-neck t-shirt. He replaces the shaved-head man in the grey flannel shirt in <Video 1>.\n\nsummary:\n[video editing + character replacement] The target video is an edited version of <Video 1> in which the shaved-head man becomes <Subject 1>, looking exactly as he does in <Picture 1> and <Picture 2>, reading the same magazine and speaking the same line. The olive-green couch, the brick wall, the magazine and the warm studio light are unchanged. The single static shot, the framing, the motion, the timing and the lip movement of <Video 1> are kept.\n\nretention_analysis:\n<Video 1> (source video editing): fully_preserved - the single static shot with no cut, the framing, the couch, the brick wall, the studio lighting, the magazine, the page turn, and the timing of every head and mouth movement are copied frame for frame.\n<Picture 1> (appears in [Shot 1]): reference - a frame of the target video. <Subject 1>'s face, glasses, beard, hair, mustard corduroy jacket and green t-shirt, and the couch and brick wall behind him, are taken from <Picture 1>.\n<Picture 2> (appears in [Shot 1]): reference - a frame of the target video, later in the shot. <Subject 1>'s face, glasses, beard, jacket and t-shirt are taken from <Picture 2>. The man in both pictures is the same <Subject 1>.\n<Subject 1> (appears in [Shot 1]): fully_preserved - the face, round wire-rimmed glasses, grey-and-dark beard, greying hair, mustard corduroy jacket and dark green t-shirt stay identical in every frame, with the head and jaw animated to speak exactly as the man in <Video 1> does.\n\ndetailed_description:\nThe target video is in the style of a 1990s multi-camera sitcom, shot on studio video with warm, even, shadowless lighting.\n[Shot 1] At 00:00.000 a static medium close-up frames <Subject 1> from the chest up, seated at the end of an olive-green couch in front of a brick wall, holding an open magazine just below the frame line and reading it, his glasses low on his nose, matching <Picture 1>. He does not look up. <Subject 1> (S1), a flat, low, unhurried male baritone voice, completely unbothered, speaks his line, his mouth moving exactly as the man's does in <Video 1>. At about 00:04.000 he is still reading, matching <Picture 2>, and on the last word he turns a page. A live studio audience laughs as the line lands. The camera holds a static close-up throughout.\nIn every frame, from the first to the last, the man is this same <Subject 1> exactly as in <Picture 1> and <Picture 2>: no shaved head, no grey flannel shirt, no bare beardless face at any moment. Only this one man changes, and everything else stays as in <Video 1>.\n\noverall_soundscape:\nThe source soundtrack continues throughout: his voice speaking the line, a bright, close television-studio room tone, a soft page turn, and a rolling wave of live studio-audience laughter at the end.\n\nnon_diegetic_music:\nN/A",
-    "source": "asset:bench/t16/deflect-cut.mp4",
+    "source": "asset:bench/2017/deflect/source-832x480.mp4",
+    "audio_source": "asset:bench/t16/deflect-cut.mp4",
     "ref1": "asset:bench/2017/deflect/ref1.png",
     "ref2": "asset:bench/2017/deflect/ref2.png",
     "lora_subfolder": "lora/swap",
     "lora_scale": 1.0,
     "num_frames": 124,
-    "width": 960,
-    "height": 544,
+    "width": 832,
+    "height": 480,
     "num_inference_steps": 7,
     "video_shift": 12.0,
     "audio_shift": 3.0,
@@ -217,7 +218,7 @@
             }
           ],
           "source_video": "variable:source",
-          "hold_audio": "variable:source",
+          "hold_audio": "variable:audio_source",
           "refine_strength": 1.0,
           "refine_sigmas": [
             1.0,

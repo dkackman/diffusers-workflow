@@ -228,3 +228,135 @@ was, and the edit has no turbines left.
 **Outcome: pass.** Both ranks pass both demos at 22.6-22.8 GB reserved on a 24 GB card. Stage B goes ahead.
 r128 costs no visible quality on either demo and halves the download (1.24 GB against 2.49 GB). The 124-frame
 confounder (`<Picture 2>`'s timestamp falls past the render) didn't cause a miss.
+
+# Stage C (#2034): pinned demos and the head-to-head
+
+Written by the lead (claude-opus-5-5 / anthropic) on 2026-12-19. Every job ran on lem in workspace `bench`.
+Workflows are in `bench/workflows/`, and the server copies carry the same names under `bench/`.
+Wall time is the job's `finished_at - started_at`.
+Peak VRAM is the `gpu_memory_reserved_mb` from the memory event after denoise. Host is `host_memory_committed_mb` at peak.
+
+The `compare_outputs` SSIM/PSNR figures change with `max_dimension`, and **every one here was taken at
+`max_dimension` 96** against the source. A rerun at another size won't reproduce them.
+
+## Settings
+
+The two keyframes are pinned at frames 12 and 96, with `keyframe_until` 0.9 and seed 0. Swap and edit runs use
+`probe-viggle-swap-pinned` and `probe-viggle-edit-pinned` respectively.
+- Klein multi-reference, seed 0, painted the frames. Job `95426f4b814f` painted frame 12 and job `3ab885bdf7d2`
+  painted frame 96, kept as `asset:bench/2017/deflect/ref1.png` and `ref2.png`. The workflow is `paint-deflect-keyframe`.
+- The demo frames come from the demos' own reference pictures, as in stage A.
+- **Pin 2 sits at 96, not at 184/190 as in the demos' `sample.py` timestamps.** The render is 124 frames, so a
+  later pin would fall past the end. Stage A found this same confounder.
+
+Stage B departs from `sample.py` in two places, and both apply to every run here:
+1. **The `>` rule.** A keyframe stays pinned while the timestep is strictly greater than
+   `keyframe_until`, so `t == keyframe_until` already counts as released.
+2. **Per-keyframe noise generators** are seeded `keyframe_encode_seed + i` for keyframe `i`. `sample.py`
+   draws all keyframes' noise from one generator, so a same-seed comparison against it isn't bit-exact.
+
+## Pinned demo runs
+
+| Run | Job | Card | Wall | Peak VRAM | Host | Encode / denoise (per pass) / decode | SSIM f0 | SSIM 4-frame | PSNR 4-frame |
+|---|---|---|---|---|---|---|---|---|---|
+| swap r256 | `710b68af797b` | cuda:0 | 17.2 min | 22744 MB | 23619 MB | 139.6 s / 864 s (143 s) / 20.4 s | 0.709 | 0.632 | 13.58 |
+| swap r128 | `14f41cab966f` | cuda:0 | 16.7 min | 22724 MB | 23696 MB | 140.3 / 836.2 (140.4) / 16.8 | 0.713 | 0.641 | 14.30 |
+| edit r256 | `17a4dbe2e044` | cuda:1 | 21.5 min | 22724 MB | 23238 MB | 136.8 / 1120.4 (~186) / 19.5 | 0.749 | 0.727 | 21.46 |
+| edit r128 | `4eab2420bb34` | cuda:1 | 21.2 min | 22584 MB | 23445 MB | 139.7 / 1108.2 (184.1) / 16.7 | 0.739 | 0.725 | 21.41 |
+
+The 4-frame columns use frames 0, 41, 82 and 123.
+- **cuda:1 runs about 25% slower per pass than cuda:0** (~184 s against ~142 s). The swap/edit wall-time gap is the
+  card, not the task.
+- Stage A's unpinned runs took 21.6/21.2 min (swap) and 16.8/16.6 min (edit). Pinning costs nothing measurable once
+  you allow for the card.
+- **Face drift and lip sync don't apply here.** Neither demo has a face or a speaker to score.
+
+What the frames show:
+- **Swap:** the mascot follows the source performer's motion. At frame 96 the shot is framed tighter than the
+  source, possibly because the pin pulls framing from ref2.
+- **Edit:** the turbines are gone in both ranks and the camera move is kept.
+- r128 still costs no visible quality, as in stage A.
+
+## Head-to-head on the deflect fixture
+
+The fixture is `bench/records/performer-replacement.md`: the deflect cut (124 frames), with the replacement
+identity `asset:bench/t26-stranger.jpg`. The fixture's own run scored a masked SFace of 0.747.
+- **Arm 1, `bench/h2h-viggle-deflect`:** Viggle swap at r256, pinned 12/96 with the painted frames, `keyframe_until`
+  0.9, and the source soundtrack held (`hold_audio`).
+- **Arm 2, `templates/minimax/replace-performer`,** at its defaults.
+- **Seeds:** 0, and 1194, the fixture's own seed.
+- **Prompt:** arm 1 uses a hand-written prompt in **H3's six-section format**, stored as the
+  `prompt` variable of `bench/workflows/h2h-viggle-deflect.json`. Arm 2 writes its own.
+
+The scores come from job `5b1af60e98da` (`bench/h2h-measure`, 42 s).
+- Face drift is `analyze_face_drift` against the portrait: threshold 0.363, 16 frames, SFace.
+- Lip sync is `measure_lip_sync` against the original cut's soundtrack.
+- The source cut itself scores lip sync 0.556 (lag -0.042 s), which is the ceiling to read the arms against.
+
+| Arm | Seed | Job | Card | Size | Wall | Peak VRAM | Host | Face median (min) | Lip sync | SSIM f0 | SSIM 4-frame | PSNR 4-frame |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| replace-performer | 0 | `ab780ffe41a5` | cuda:0 | 960x544 | 4.0 min | 13416 MB | 23163 MB | 0.709 (0.594) | 0.408 | 0.624 | 0.627 | 14.01 |
+| replace-performer | 1194 | `5f324cf5b05e` | cuda:1 | 960x544 | 4.4 min | 13416 MB | 22723 MB | 0.759 (0.700) | 0.379 | 0.638 | 0.634 | 14.53 |
+| Viggle swap | 0 | `7264aaf52e52` | cuda:0 | 832x480 | 17.3 min | 22884 MB | 23762 MB | 0.580 (0.530) | 0.433 | 0.617 | 0.617 | 16.04 |
+| Viggle swap | 1194 | `234d36e2f91b` | cuda:1 | 832x480 | 21.2 min | 22864 MB | 23401 MB | 0.597 (0.539) | 0.519 | 0.625 | 0.617 | 15.95 |
+
+**Structure and motion.** Each arm is compared with its own size of source: the 960x544 cut for replace-performer,
+the 832x480 fit for Viggle. A 4-frame structural SSIM against the source is the proxy for pose.
+- Both arms keep the source's pose and blocking. The SSIM spread (0.617-0.634) is within what the face and
+  costume change alone account for.
+- Viggle's higher PSNR mostly reflects its smaller frame and a background closer to the source.
+
+**Reading the scores:**
+- **Identity:** replace-performer holds the stranger's identity better on both seeds (0.709/0.759 against
+  0.580/0.597 median).
+  - Its seed 1194 run reproduces the fixture's 0.747 within noise.
+  - Viggle clears the 0.363 drift threshold on every sampled frame but sits well below.
+- **Lip sync:** Viggle is level or better (0.433/0.519 against 0.408/0.379). Its seed 1194 run comes near the
+  source's 0.556.
+  - Two seeds per arm can't separate a real gap from seed noise.
+  - Both arms speak to the same held soundtrack.
+- **Cost:** Viggle takes 4-5x the wall time and 22.9 GB against 13.4 GB of VRAM. It also doesn't fit the cut's
+  native 960x544 on a 24 GB card (see *Deviations*).
+
+## Deviations from plan v6
+
+- **The two arms ran at different sizes.** Viggle at 960x544 OOM'd at denoise step 1 (`ce3fb6e7ab65`, ~6.4 min),
+  and its seed-1194 twin `00cf5b96e6f9` was cancelled (~0.2 min).
+  - Arm 1 then ran on the cut stretched to 832x480 by `fit_to_model` (job `bf0adeecb1e8`, kept as
+    `asset:bench/2017/deflect/source-832x480.mp4`), with `hold_audio` reading the original cut.
+  - Arm 2 stayed at the fixture's 960x544.
+- **Wall time isn't matched literally.** The plan asked for matched wall time, but replace-performer's whole
+  pipeline takes ~4 min against Viggle's ~17-21. Both arms ran their default step counts at two seeds each.
+  Giving replace-performer 4x the time would mean several seeds and a pick, which the plan doesn't define as a
+  matched arm.
+- **Pose is measured as structural SSIM/PSNR at four frames,** not keypoints. dw has no video pose task;
+  `openpose` is an image processor only.
+- **One demo run OOM'd.** Pinned swap r256 `230973278497` OOM'd at denoise step 1 on cuda:0 (~5.5 min) and was
+  rerun as `710b68af797b`. The rerun fit at 22.7 GB, so this is fragmentation on a card the previous job had used,
+  not a size limit. The other runs fit, but with under 1 GB free.
+- **GPU spend went over: about 135 min against the ~70 planned and ~110 approved.** It breaks down as:
+  - pinned demos ~76 min;
+  - Viggle head-to-head ~38 min;
+  - replace-performer ~8 min;
+  - the two OOMs and the cancel ~12 min;
+  - the paints, the fit and the scoring ~2 min.
+  
+  The overrun is the demos' 17-21 min passes (stage A's numbers, which the plan's 70 under-counted) plus the
+  OOM retries.
+
+## Recommendation
+
+**No templates for the swap path.** Don't add `minimax/remake-swap`, don't take #1415's slot and don't point
+`replace-performer-cuts` at Viggle. The reasons, from this fixture:
+- it loses identity by 0.11-0.18 SFace;
+- it costs 4-5x the time and 1.7x the VRAM;
+- it can't run the fixture's native size on 24 GB.
+
+Its lip-sync edge is two seeds wide.
+
+**`minimax/remake-edit` is the open question.** The edit demo works pinned at both ranks, and dw has no other path
+for an edit like "remove the turbines, keep the camera move". If it's wanted, ship it at r128 (half the download,
+no visible loss), with a note that it fills a 24 GB card.
+
+Whether either arm *looks* better is Don's `taste` call. The four head-to-head files are listed in
+`bench/workflows/h2h-measure.json`.
