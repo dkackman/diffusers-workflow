@@ -536,8 +536,10 @@ def _observed_block(
     try:
         args = arguments or {}
         block = observed(args)
-        if isinstance(block, dict) and not isinstance(
-            block.get("cold_minutes"), (int, float)
+        if (
+            isinstance(block, dict)
+            and "warm_minutes" in block
+            and not isinstance(block.get("cold_minutes"), (int, float))
         ):
             # Only warm runs (the weights were resident): nothing `_observed`
             # may quote, and not a bucket either, so the neighbouring
