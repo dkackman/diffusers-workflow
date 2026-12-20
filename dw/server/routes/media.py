@@ -718,6 +718,7 @@ def _encoded_tile(tile, image):
 class CompareRequest(BaseModel):
     names: list[str] = Field(
         description="2 to 8 outputs (or `asset:` references), one row each; "
+        "up to 16 when all are stills, tiled in a near-square grid; "
         "1 is enough with `texture_bands`"
     )
     at: Optional[list[Union[float, str]]] = Field(
@@ -792,7 +793,9 @@ def gallery_compare(
     cell. A single `crop` is the region shown and measured; one box per
     name is shown only, and the metrics stay on the full frame. Outputs
     of different sizes get no metrics, and say why. Stills join a video
-    comparison as the same image in every column. `max_total_bytes`
+    comparison as the same image in every column; a set of stills only
+    takes up to 16 and tiles `ceil(sqrt(n))` across, each `rows` entry
+    giving its tile's `position` (#2080). `max_total_bytes`
     shrinks the whole grid, and `downscaled_to` says to what.
     `texture_bands` (#1152) adds each output's band energy per moment,
     the baseline's included, and its ratio to the baseline's."""
@@ -824,8 +827,8 @@ def gallery_compare(
     downscaled_to = None
     if body.max_total_bytes is not None:
         # Each cell kept at least FRAME_MIN_DIMENSION on its longest side
-        # however far the budget shrinks the grid
-        cells = max(len(sources), len(answer["columns"]))
+        # however far the budget shrinks the grid: cells, not rows (#2080)
+        cells = media_compare.cells_across(answer)
         longest = max(grid.size)
         (grid,), downscaled_to = fit_tiles_within_budget(
             [grid], longest, body.max_total_bytes, floor=FRAME_MIN_DIMENSION * cells
