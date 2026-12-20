@@ -396,7 +396,11 @@ it. The palette and grain values are one grade's entry from
 - `cut` is the scored, ungraded cut, kept in `intermediate`: try a second
   grade on it (`output:` it into the `graded-clip` recipe in
   `cinematography/references/grades.md`) without cutting again.
-- `total_frames` is the shots' summed frame count. `score_start_frame`
+- `total_frames` is the sum of the frames each `shots` entry keeps (an
+  entry's `num_frames`, else its clip's length from `start_frame`).
+  Retiming an entry re-runs only its trim and the joins, never a
+  generation; give entries a `name` so a reorder keeps each trim cached.
+  `score_start_frame`
   places the score under the cut: `audio.md`, *Placing the score on a
   beat*, says how to pick it.
 - Any other `assemble-and-score` variable goes in `cut`'s `arguments`
