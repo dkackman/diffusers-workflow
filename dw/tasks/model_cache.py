@@ -28,6 +28,48 @@ def cached_model(key, factory):
     return _cache[key]
 
 
+def announced_model(key, factory, *, command, label, repo, revision=None):
+    """`cached_model`, with the load named on the run's events.
+
+    A consumer over MCP sees the event stream and nothing else, so which
+    weights a task ran is only known if it says so (#2051). A cold load
+    emits a `loading` phase naming the model, repo and revision, plus a
+    `log` event carrying them as fields, and watches the hub download
+    (`dw.download_watch`) so arriving bytes read as progress. A cache hit
+    says so in a `log` event with the same fields.
+
+    Args:
+        key: The `cached_model` key
+        factory: The zero-argument load
+        command: The task command, carried as a field
+        label: The model's human name (e.g. "BEN3")
+        repo: The hub repo the weights come from
+        revision: The pinned commit, or None for the repo's default branch
+
+    Returns:
+        (model, whether it was loaded now)
+    """
+    from .. import download_watch
+    from ..events import emit_log, emit_phase
+
+    source = f"{repo} @ {revision}" if revision else repo
+    short = f"{repo} @ {revision[:12]}" if revision else repo
+    fields = dict(command=command, model=label, repo_id=repo, revision=revision)
+    loaded = []
+
+    def load():
+        loaded.append(True)
+        emit_phase("loading", detail=f"{label} ({short})")
+        emit_log(f"{command}: loading {label} from {source}", cached=False, **fields)
+        with download_watch.watch(repo):
+            return factory()
+
+    model = cached_model(key, load)
+    if not loaded:
+        emit_log(f"{command}: {label} already loaded ({source})", cached=True, **fields)
+    return model, bool(loaded)
+
+
 def clear_model_cache():
     """Release every cached task model.
 
