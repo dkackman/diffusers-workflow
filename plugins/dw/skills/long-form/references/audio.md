@@ -93,7 +93,12 @@ audio_duration}`. Each section is trimmed, faded and crossfaded into the next
 ## A bed under cut scenes
 
 - **`templates/assemble-and-score`** cuts the shots and lays one score under
-  them. It mixes each shot's own sound beneath the score. Even the shots by
+  them. A `shots` entry is a clip reference (kept whole) or
+  `{"video": "asset:shot_1.mp4", "start_frame": 12, "num_frames": 48,
+  "name": "b"}`: `start_frame` defaults to 0, `num_frames` to the clip's end,
+  and a span past the clip is refused naming the entry. Set `total_frames` to
+  the sum of the frames each entry keeps; nothing derives it, and
+  `timeline_export` `sources` does not follow the trims. It mixes each shot's own sound beneath the score. Even the shots by
   loudness with `match_levels: lufs`; deliver at -16 LUFS with the
   template's `target_lufs: -16`, which its `balanced` step's
   `normalize_audio` applies. Room tone under the whole cut is the
