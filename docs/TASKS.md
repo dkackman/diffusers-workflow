@@ -4149,6 +4149,8 @@ Speak a line of text with a local text-to-speech model. A validate's `downloads_
 | SpeechT5 | `microsoft/speecht5_tts` | The voice of a reference clip, given as `speaker_embedding` |
 | Audio8-TTS | `Edge0/Audio8-TTS-Realistic-0.6b` | A cloned voice from `reference_audio` + `reference_text`, or its default voice; 44.1 kHz mono, many languages from one checkpoint |
 
+**A second voice.** `templates/generate-speech` defaults to MMS, which has one voice and refuses a `voice_preset`. For two scratch speakers - a dialogue read to time an animatic, say - run it with `model_name: "suno/bark-small"` and a different `voice_preset` per speaker (`v2/en_speaker_0` through `v2/en_speaker_9`); its `voice_preset` variable defaults to null, which leaves the default run unchanged. A specific person's voice is the `voice-clone` template's job.
+
 The result is a waveform carrying the rate its model generated at, so it composes with [`slice_audio`](#slice_audio), [`fade_audio`](#fade_audio) and [`pair_audio`](#pair_audio) directly ([`concat_videos`](#concat_videos) and `dissolve_videos` join videos — pair the track onto a video first).
 
 ```json

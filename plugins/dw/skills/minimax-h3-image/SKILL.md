@@ -173,6 +173,8 @@ keep that, and mark any scratch step `intermediate`, so
 `list_gallery(subfolder="final")` lists only deliverables. Look at the still
 with `get_output_image` against the request: the faces of every reference,
 and the text if any was asked for. Give the user the gallery `url`.
+Judge a set of boards with one `compare_outputs`: up to 16 stills tile in one
+near-square grid, each tile named with its position.
 
 ## What goes wrong
 
