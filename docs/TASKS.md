@@ -4338,6 +4338,21 @@ It transcribes the take with [`transcribe_audio`](#speech-transcription) word ti
 
 The step's `result.content_type` must be `"application/json"`; read the answer with MCP's `get_output_text`.
 
+The step's manifest entry also carries `check`, a compact per-line summary, so `get_job` and `wait_for_job` show the findings with no `get_output_text` call (`dw/tasks/script_summary.py`; the JSON file is unchanged and still the full answer):
+
+```json
+"check": {
+    "lines_total": 2, "lines_heard": 1, "lines_unheard": 1, "lines_flagged": 1,
+    "findings": 1, "findings_by_rule": {"line_mismatch": 1},
+    "lines": [
+        {"line": 0, "shot": "a", "start": 0.4, "end": 1.9, "score": 1.0, "finding": null},
+        {"line": 1, "shot": "b", "start": null, "end": null, "score": 0.0, "finding": "line_mismatch"}
+    ]
+}
+```
+
+`line` is the line's index (the file's `at.line`); `start`/`end` are seconds, null when the line wasn't matched; `score` is its `similarity`; `finding` is the rule of the line's first finding in the file's time order, null when it has none. The counts: `lines_heard`/`lines_unheard` split the lines by whether any word was matched, `lines_flagged` counts lines with a finding, and `findings_by_rule` counts every finding, the ones on no line included. Past 40 lines the `lines` rows are left out and `lines_truncated: true` is set; the counts still cover every line, and the file has the rows. A step of several argument sets carries the last one's summary.
+
 | Argument | Required | Description |
 | -------- | -------- | ----------- |
 | `audio` | Yes | The take, an [audio input](#slice_audio) |

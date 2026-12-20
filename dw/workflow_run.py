@@ -743,6 +743,9 @@ def record_step(workflow, loop, index, step_data, outcome, sub_manifest, timing=
         details["reused"] = True
     if selected is not None:
         details["selected"] = selected
+    # A check task's per-line summary (dw/tasks/script_summary.py, #2082)
+    if getattr(result, "check", None) is not None:
+        details["check"] = result.check
     # A reused step ran nothing, so it has nothing to time
     if timing is not None and not reused:
         details["timing"] = timing

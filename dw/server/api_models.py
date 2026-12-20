@@ -391,6 +391,41 @@ class ShotRecord(ApiModel):
     )
 
 
+class CheckLine(ApiModel):
+    """One expected line in a `check` summary (dw/tasks/script_summary.py)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    line: int = Field(description="The line's index, as the findings' `at.line`.")
+    shot: str | None = Field(description="The shot the line was placed in.")
+    start: float | None = Field(description="Seconds; null when nothing was heard.")
+    end: float | None = Field(description="Seconds; null when nothing was heard.")
+    score: float | None = Field(
+        description="The line's similarity; null when it was never transcribed."
+    )
+    finding: str | None = Field(
+        description="The rule of the line's first finding; null when none."
+    )
+
+
+class CheckSummary(ApiModel):
+    """A check_script step's per-line summary; the full answer is its JSON
+    file (`get_output_text`). Open, like the entry."""
+
+    model_config = ConfigDict(extra="allow")
+
+    lines_total: int
+    lines_heard: int
+    lines_unheard: int
+    lines_flagged: int = Field(description="Lines with at least one finding.")
+    findings: int
+    findings_by_rule: dict[str, int]
+    lines: list[CheckLine] = sometimes(
+        "One row per line, in order. Absent past 40 lines (`lines_truncated`)."
+    )
+    lines_truncated: bool = sometimes("More than 40 lines: only the counts.")
+
+
 class ManifestEntry(ApiModel):
     """One step's saved files. Open even in strict mode: the worker adds
     per-step detail (`selected`, ...) beyond the keys typed here."""
@@ -420,6 +455,10 @@ class ManifestEntry(ApiModel):
     timing: StepTiming = sometimes(
         "Where the step's time went. Only on a pipeline step that ran: a "
         "reused step, a task or a composed step has none."
+    )
+    check: CheckSummary = sometimes(
+        "Only on a check_script step: its per-line summary, so reading the "
+        "findings takes no get_output_text call."
     )
 
 
