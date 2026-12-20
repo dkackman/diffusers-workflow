@@ -867,7 +867,10 @@ by the source, and `validate_workflow` names the entries to add or drop.
    Pass the plan back as `acknowledged_cost={"fingerprint": plan.fingerprint,
    "minutes": plan.estimate.minutes, "downloads": [...]}`: the server refuses
    with 409 if the run's shape changed since the quote, and the refusal carries
-   the new plan. `true` is for a plan that was null.
+   the new plan. The fingerprint is the same rule on every template: it covers
+   the work (the prompt text, the media named, sizes, steps) and never the seed,
+   so a batch that varies only seeds shares one quote; a new prompt or image needs
+   a fresh validate. `true` is for a plan that was null.
 
    A review hold on a request item (`review_until`) defers the run the user
    approved; it does not replace the approval. Quote the total and get the
