@@ -14,7 +14,7 @@ from `cinematography`; the shot list's fields from `script-to-video`.
 
 ## Before anything
 
-This skill is written for dw `0.26.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.26.0-alpha.2`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: Klein needs a CUDA card (`flux3-klein`'s rules apply:
    16 steps, no guidance, sides in multiples of 16, gated license). Board
@@ -137,7 +137,8 @@ judge pacing and order before video. `references/animatic.md` has the recipe:
 `templates/generate-speech` for the voice, `templates/minimax/music` for the
 bed, then `templates/animatic` with the boards, one duration per board and
 the soundtrack. Change a duration and re-run: it costs seconds, not GPU
-hours.
+hours. When the boards carry dialogue, its *Timing lines to boards* section
+lets the measured lines set the holds and places each line on its board.
 
 ## Run and judge
 
@@ -157,8 +158,10 @@ grid, each tile named with its position.
   skills, `script-to-video` and `series-episodes`.
 - Layout by box from a short request (`flux3-klein`'s `layout-boxes` is by
   hand).
-- Sound timed to the picture: the animatic holds boards, it does not align
-  them to audio.
+- Sound timed to the picture beyond the animatic. The template holds boards
+  and does not move audio, but dialogue lines can be timed to boards with
+  `references/animatic.md`'s *Timing lines to boards* recipe: measure the
+  lines, derive the holds, and place the lines with `mix_audio` `offsets`.
 
 ## Sources
 

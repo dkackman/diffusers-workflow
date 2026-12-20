@@ -2351,6 +2351,65 @@ class TestStoryboardFinalReview:
         assert "storyboard" in plugin["description"]
 
 
+class TestAnimaticTimedLines:
+    """#2083: the animatic recipe times dialogue lines to boards - measured
+    lines set the holds, one `mix_audio` with `offsets` places them."""
+
+    def _recipe(self):
+        with open(
+            os.path.join(STORY_DIR, "references", "animatic.md"), encoding="utf-8"
+        ) as handle:
+            return handle.read()
+
+    def _section(self):
+        text = self._recipe()
+        start = text.index("## 5. Timing lines to boards")
+        return text[start : text.index("\n## 6.", start)]
+
+    def test_the_worked_example_validates(self, tmp_path):
+        from dw.workflow import workflow_from_file
+
+        blocks = _fenced_json(self._section())
+        assert len(blocks) == 1
+        path = tmp_path / "voice.json"
+        path.write_text(json.dumps(blocks[0]), encoding="utf-8")
+        workflow_from_file(str(path), str(tmp_path)).validate()
+
+    def test_the_example_s_numbers_are_its_own_arithmetic(self):
+        block = _fenced_json(self._section())[0]
+        mix = next(s for s in block["steps"] if s["name"] == "mix")
+        args = mix["task"]["arguments"]
+        assert len(args["offsets"]) == len(args["audios"]) == len(args["gains"])
+        assert args["offsets"] == [0, 0.3, 3.47, 6.3, 11.3]
+        assert "[6.0, 5.0, 4.5]" in self._section()
+        fades = [s for s in block["steps"] if s["task"]["command"] == "fade_audio"]
+        assert len(fades) == 4
+
+    def test_the_recipe_names_each_part(self):
+        text = " ".join(self._section().split())
+        for part in (
+            "`templates/generate-speech`",
+            "`voice_preset`",
+            "`get_gallery_metadata",
+            "`mix_audio` with `offsets`",
+            "`fade_audio`",
+            "click guard",
+            "bed",
+            "`templates/animatic`",
+            "shot records",
+            "envelope",
+        ):
+            assert part in text, part
+
+    def test_neither_doc_says_the_animatic_cannot_be_timed_to_audio(self):
+        recipe = " ".join(self._recipe().split())
+        body = " ".join(skill_body(STORY_SKILL).split())
+        assert "does not time boards to audio" not in recipe
+        assert "it does not align them to audio" not in body
+        assert "*Timing lines to boards*" in body
+        assert "`references/animatic.md`'s *Timing lines to boards*" in body
+
+
 class TestSitcomAssembly:
     """Final review of #1141: the master's dialogue is the score with the
     shots' own sound muted, and master spans are cut with trim_video."""
