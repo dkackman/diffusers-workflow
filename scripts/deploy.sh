@@ -216,6 +216,12 @@ fi
 
 # 4. restart - systemd unit when installed, screen otherwise
 if systemctl --user cat dw-serve >/dev/null 2>&1; then
+  # The installed unit is a copy made at install time, so a cap changed in the
+  # repo's unit never reaches it (#2061). A drop-in carries the wait cap.
+  dropin_dir="$HOME/.config/systemd/user/dw-serve.service.d"
+  mkdir -p "$dropin_dir"
+  printf '[Service]\nEnvironment=DW_MCP_MAX_WAIT_SECONDS=%s\n' "$DW_MCP_MAX_WAIT_SECONDS" > "$dropin_dir/wait-cap.conf"
+  systemctl --user daemon-reload
   say "restarting via systemd user unit dw-serve"
   systemctl --user restart dw-serve
   LOG_HINT="journalctl --user -u dw-serve -n 200"
