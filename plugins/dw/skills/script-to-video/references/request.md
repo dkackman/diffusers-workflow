@@ -57,8 +57,13 @@ Pass `request="<request>/<key>"` on every `run_workflow` for that item,
 with its `note` as before. A rerun (`rerun_job`) keeps the link by itself.
 `get_request("<request>")` then shows each item's `status`, its
 `attempts` (job, status, note, minutes), its `result` and the request's
-`spent_minutes` and `remaining_minutes`. Quote what is left from
-`remaining_minutes` when the user asks.
+`spent_minutes` and `remaining_minutes`, on each item and in total. Read
+the total from there, never by summing jobs yourself: they are wall-clock
+minutes, not GPU time. Quote what is left from `remaining_minutes` when the
+user asks.
+
+A long text goes in once: `save_prompt` it and pass `prompt:<name>` to both
+`validate_workflow` and `run_workflow`, never the text inline.
 
 Link a check to its own `check-NN` item, never to the shot it checks, and an
 export to `export`, never to `cut`. Every succeeded job linked to an item is
@@ -185,8 +190,10 @@ it alone.
 ## Changing the plan
 
 A shot added, split or cut changes the shot document first, then the
-request: `set_request` with the new item list and a `why` (a shot only added
-can go alone: `item={...}` with `revision` and `why`, the rest kept). An item with jobs
+request: `set_request` with the new item list and a `why` (shots only added
+can go alone: `item={...}`, or `item=[{...}, {...}]` to append many in one
+call at one revision, with `revision` and `why`, the rest kept; a key that
+exists or repeats refuses the whole call, naming it, and nothing is written). An item with jobs
 that is left out is kept as `dropped`; one with none is removed. Only the
 user closes a request: once the cut is delivered, propose it with
 `set_request(propose_close={"state": "done", "reason": ...})`, or

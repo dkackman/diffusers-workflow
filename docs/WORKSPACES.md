@@ -397,10 +397,13 @@ Read it with `get_request(request=None)` (MCP) or `GET
   item reads back with derived fields (below). A field not listed is refused on
   write, apart from the derived ones and `notes`, which are ignored - so a plan
   can be written back as it was read.
-- **Adding one item.** A write may send `item` (one new item) in place of
-  `items`, with only `revision` and `why`: it is appended last and every
-  stored item is kept as stored. A key already stored, live or dropped, is 422
-  `item_exists`; a missing request 404 `unknown_request` (never created); a
+- **Adding items.** A write may send `item` (one new item, or a list of
+  them) in place of `items`, with only `revision` and `why`: they are appended
+  last, in the order sent, at one revision with one history entry, and every
+  stored item is kept as stored. It is all or nothing: a key already stored,
+  live or dropped, is 422 `item_exists` and a key twice in the list 422
+  `duplicate_item`, each naming the key, and nothing is written; a missing
+  request 404 `unknown_request` (never created); a
   closed one 422 `request_closed`; any other field, or both or neither of
   `item`/`items`, 422. Edits, restores and drops stay whole-plan writes.
 - **`purge`** on a write lists keys of stored items the plan leaves out
@@ -556,7 +559,8 @@ takes) and `kind` is `image`, `video`, `audio` or `text`. It is null for a
 job that wrote nothing the gallery shows, or whose run directory is gone.
 `spent_minutes` sums the attempts' minutes, per item and per request, and
 the request's `remaining_minutes` sums the estimates of items neither done
-nor dropped (a revised item counts). A list row carries the counts by status (`revised` appears when any), `ready` (how many
+nor dropped (a revised item counts). Both are wall-clock minutes, not GPU
+time: a job's minutes run from its start to its end. A list row carries the counts by status (`revised` appears when any), `ready` (how many
 items are), and `cover`: up to three `output`s of the latest results,
 newest first. To keep a take, read `get_request`, then write the plan back
 with `set_request` and that item's `accepted: {"job": "<id>"}`.

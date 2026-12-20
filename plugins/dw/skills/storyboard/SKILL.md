@@ -33,7 +33,8 @@ list is saved, before the first draw (`script-to-video/references/request.md`
 has the rules). One or two boards need none.
 
 1. `save_prompt` each board's text as `<project>/board-NN` (`NN` the shot's
-   `id`).
+   `id`), and pass `prompt:<project>/board-NN` to both `validate_workflow`
+   and `run_workflow`, never the text inline.
 2. `set_request(request="<project>", title=..., goal=..., prompt=<the
    user's ask, verbatim>, revision=0, why="boards for <scene>", items=[...])`,
    one item per board, in order: `{"key": "board-NN", "title": ...,
@@ -43,11 +44,14 @@ has the rules). One or two boards need none.
 3. Draw each board with `run_workflow(..., request="<project>/board-NN",
    note=...)`.
 4. `get_request("<project>")` shows each board's `status`, `result` and
-   attempts, and the request's `spent_minutes`. To keep a board, write the
+   attempts, and the request's `spent_minutes` and `remaining_minutes`: read
+   the total there (wall-clock minutes, not GPU time). To keep a board, write the
    plan back with `set_request` at the `revision` it read, every item as
    read, and that board's `accepted: {"job": "<job id>"}`: not `set_note`.
-   A new board alone is `set_request(request=..., revision=..., why=...,
-   item={...})`; changing an existing board stays a whole-plan write.
+   New boards alone are `set_request(request=..., revision=..., why=...,
+   item={...})`, or `item=[{...}, ...]` to append many in one call; a key
+   that exists or repeats refuses the whole call. Changing an existing board
+   stays a whole-plan write.
 5. Before redrawing or judging any board, `get_request` and read its `notes`
    (the user's, from the request page, job page or gallery), and `get_job`
    each earlier attempt for the `rejected:` lines in its `note`. When you

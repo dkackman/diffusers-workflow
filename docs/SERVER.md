@@ -1502,8 +1502,10 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   /api/workspaces/{name}/requests/{id}?revision=N` — the requests ledger
   ([WORKSPACES.md](WORKSPACES.md#requests) has the rules). Reads derive from
   the jobs linked through `POST /api/jobs` `request`/`item`. A `PUT` body
-  carries `items` (the whole plan) or `item` (one new item appended, with only
-  `revision` and `why`; 422 `item_exists` for a key already stored).
+  carries `items` (the whole plan) or `item` (one new item, or a list of them,
+  appended at one revision, with only `revision` and `why`; all or nothing:
+  422 `item_exists` for a key already stored, 422 `duplicate_item` for a key
+  twice in the list).
   `GET` and `PUT` of one request take `reasons=true` (the web page sends it):
   a failed or cancelled attempt then carries `reason`, the first line of the
   job's error. Without it no attempt does, so the agent's reads are unchanged.
