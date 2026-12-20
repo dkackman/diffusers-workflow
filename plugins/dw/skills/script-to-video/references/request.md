@@ -57,7 +57,7 @@ Pass `request="<request>/<key>"` on every `run_workflow` for that item,
 with its `note` as before. A rerun (`rerun_job`) keeps the link by itself.
 `get_request("<request>")` then shows each item's `status`, its
 `attempts` (job, status, note, minutes), its `result` and the request's
-`spent_minutes` and `remaining_minutes`, on each item and in total. Read
+`spent_minutes` (also on each item) and `remaining_minutes` (request only). Read
 the total from there, never by summing jobs yourself: they are wall-clock
 minutes, not GPU time. Quote what is left from `remaining_minutes` when the
 user asks.

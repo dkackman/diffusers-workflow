@@ -100,8 +100,8 @@ class WorkspaceTools:
         self, request: str | None = None, workspace: str | None = None
     ) -> dict:
         """Read a request's plan: items with derived status, revision,
-        history, spent_minutes and remaining_minutes per item and total
-        (wall minutes, not GPU time). No request lists them."""
+        history, spent_minutes (per item and total), remaining_minutes
+        (total); wall minutes, not GPU time. No request lists them."""
         return ledger.get_request(self.client, request, workspace)
 
     def delete_request(
