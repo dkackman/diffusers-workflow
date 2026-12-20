@@ -554,7 +554,7 @@ not itself sharpened:
 | `get_first_frame` | Extract first video frame | |
 | `get_last_frame` | Extract last video frame | |
 | `get_frame` | Extract frame at index | `frame_index` |
-| `stills_to_video` | Hold storyboard stills for a duration each, as one silent clip | `images`, `durations`, `fps` - see [stills_to_video](#stills_to_video) |
+| `stills_to_video` | Hold storyboard stills for a duration each, as one silent clip | `images`, `durations`, `fps`, `width`, `height` - see [stills_to_video](#stills_to_video) |
 | `window_video` | One overlapping, fixed-length window of a long video, with its audio | `index`, `num_frames`, `overlap`, `fps` - see [window_video](#window_video) |
 | `join_windows` | Blend processed windows back into one video the source's length, with the source's audio | `videos`, `source`, `num_frames`, `overlap`, `curve`, `fps` - see [join_windows](#join_windows) |
 | `fit_to_model` | Fit a video into a model's working size and exact frame count; returns `{video, fit}`, and in letterbox mode a `mask` of the bars | `width`, `height`, `num_frames`, `mode` (`letterbox`, `stretch`, `crop`), `downscale`, `align`, `fill` (`black`, `edge`, `blur`) - see [fit_to_model and restore_to_source](#fit_to_model-and-restore_to_source) |
@@ -591,18 +591,27 @@ storyboard. The result joins and scores like any shot.
 
 | Argument | Required | Description |
 | -------- | -------- | ----------- |
-| `images` | Yes | The stills in order - images, arrays, or `{"media_type": "image", "location": "asset:x.png"}`. All the same size |
+| `images` | Yes | The stills in order - images, arrays, or `{"media_type": "image", "location": "asset:x.png"}`. All the same size, unless `width` and `height` are given |
 | `durations` | Yes | Seconds per still: one number for all, or one per still |
 | `fps` | No | Frame rate, default 24, at most 120 |
+| `width`, `height` | No | The clip's size: both or neither, each even. Every still is resized to it (Lanczos), so stills of mixed sizes are accepted. Omitted: the stills' own size |
 
 Each still gets `max(1, round(duration * fps))` frames. The clip carries a
 silent 48 kHz mono track of its own length (`assemble-and-score` refuses a video
 with no track), and its `shots` record where each still starts.
 
-Refused: stills of different sizes (naming both); a non-positive duration; an
+A given size resizes, never crops or stretches: a still whose aspect differs
+from `width`/`height` by more than 1% is refused, naming its size and the
+target. Keyframe-size boards (2688x1536 from MiniMax H3) held at 1344x768 take
+a quarter of the memory of their own size.
+
+Refused: stills of different sizes with no `width`/`height` (naming both); one
+of `width`/`height` without the other; an odd or non-positive size; a still
+whose aspect is more than 1% off the given size; a non-positive duration; an
 `fps` out of range; a duration count that does not match a literal image list;
 a total over 600 seconds or 36000 frames; and, before allocating, a clip over
-the 4 GiB in-memory frame budget (frames x width x height x 3 uint8 bytes),
+the 4 GiB in-memory frame budget (frames x width x height x 3 uint8 bytes, at
+the given size when there is one),
 naming the highest `fps` that fits, smaller images, or a split joined with
 `concat_videos`. All are caught by `validate_workflow` when the values are
 literal; the budget needs every still to be a file (`asset:`, `output:`, a

@@ -758,7 +758,9 @@ def test_image_to_video_validates_its_hold_audio_variable(value, refused):
 # than its summary.
 # Then to 16_825 (measured 16_803, 2026-12-19) for #2050 stage B (#2052):
 # `matte-video`, one new entry, unpriced, BEN3's grey matte of a clip.
-COMPACT_BUDGET = 16_825
+# Then to 16_850 (measured 16_829, 2026-12-20) for #2065 stage 1 (#2079):
+# `animatic` gained the `width` and `height` variables, no new entry.
+COMPACT_BUDGET = 16_850
 # The shape=sequence listing to 1_650 (measured 1_642) for
 # `minimax/replace-performer` (#1374), the catalog's only sequence that recasts
 # a take.
