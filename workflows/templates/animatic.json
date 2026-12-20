@@ -1,6 +1,6 @@
 {
     "id": "animatic",
-    "description": "Holds storyboard stills for a duration each and lays a soundtrack under them. The result is one clip. It is a cheap check on pacing and order before any video model is paid for: it loads no model, and the work is CPU encoding. 'boards' is a list of images - asset: references uploaded with upload_asset or promoted with keep_output, or the stills of an earlier run - all the same size; a still that resolves to several images contributes each of them in order. 'durations' is a list of seconds, one duration per board, in the boards' order; a whole number is fine (2 means 2.0). Each board gets max(1, round(duration * fps)) frames, and the clip is at most 600 seconds and 36000 frames. 'soundtrack' is one audio asset, such as the text-to-speech scratch track or a music bed, and the output's audio is that track trimmed or padded with silence to the clip's length (pair_audio with its fit set to the picture, which warns either way), so a track longer than the boards is cut off and a shorter one leaves the tail silent. A track meant to line up with the boards must be cut to the same durations beforehand; the template does not time boards to the audio. The clip's shot records mark where each board starts.",
+    "description": "Holds storyboard stills for a duration each and lays a soundtrack under them. The result is one clip. It is a cheap check on pacing and order before any video model is paid for: it loads no model, and the work is CPU encoding. 'boards' is a list of images - asset: references uploaded with upload_asset or promoted with keep_output, or the stills of an earlier run - all the same size unless 'width' and 'height' are given; a still that resolves to several images contributes each of them in order. 'durations' is a list of seconds, one duration per board, in the boards' order; a whole number is fine (2 means 2.0). Each board gets max(1, round(duration * fps)) frames, and the clip is at most 600 seconds and 36000 frames. 'soundtrack' is one audio asset, such as the text-to-speech scratch track or a music bed, and the output's audio is that track trimmed or padded with silence to the clip's length (pair_audio with its fit set to the picture, which warns either way), so a track longer than the boards is cut off and a shorter one leaves the tail silent. A track meant to line up with the boards must be cut to the same durations beforehand; the template does not time boards to the audio. The clip's shot records mark where each board starts. 'width' and 'height' (both or neither, each even; null keeps the boards' own size) resize every board to that size with Lanczos, boards of different sizes included, and the memory budget is judged at that size - boards drawn at keyframe size, such as H3's 2688x1536, make a 1344x768 animatic. A board whose aspect differs from that size by more than 1% is refused, never cropped or stretched.",
     "cost_drivers": [
         "boards"
     ],
@@ -16,6 +16,8 @@
             2.0
         ],
         "fps": 24.0,
+        "width": null,
+        "height": null,
         "soundtrack": "asset:soundtrack.wav"
     },
     "steps": [
@@ -26,7 +28,9 @@
                 "arguments": {
                     "images": "variable:boards",
                     "durations": "variable:durations",
-                    "fps": "variable:fps"
+                    "fps": "variable:fps",
+                    "width": "variable:width",
+                    "height": "variable:height"
                 }
             }
         },

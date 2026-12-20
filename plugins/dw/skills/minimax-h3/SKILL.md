@@ -14,18 +14,18 @@ This skill is written for dw `0.26.0-alpha.1`; `get_server_info`'s `plugin` says
 1. `get_server_info`: the device (H3 is CUDA) and the workspace.
 2. `list_workflows` with `shape` "shot", "sequence" and "audio": the family's templates by name,
    `summary`, `traits`, `cost`; it outranks names here.
-3. `get_workflow` on the one chosen: variables and defaults.
+3. `get_workflow` on it: variables and defaults.
 
 ## Which shape is the request
 
 - **One clip, up to 14.4 seconds, from text**: `templates/minimax/video-with-audio` (960x544, fast), or `templates/minimax/video-with-audio-768p` to render. From an idea: `templates/minimax/enhance-prompt` writes it first.
 - **Pinned to a picture**: first frame `templates/minimax/image-to-video`; first and last `templates/minimax/first-and-last-frame`; last only `templates/minimax/last-frame-only`; an idea plus a picture `templates/minimax/enhance-prompt-with-image`. Draw it with the `minimax-h3-image` skill (CUDA, ~70 GB RAM), else `flux3-klein`.
-- **A locked frame that lip-syncs to a song**: FL2VA with the song held by `hold_audio` keeps the first frame's pixels and the mouth follows it (`templates/minimax/image-to-video`'s `hold_audio`; trim a long take first). Fallback: Ref2VA `[keyframe completion + audio reuse]`, `<Picture 1>` the first frame, `<Audio 1>` the song held: framing, not pixels, ~4.7x the denoise; a last frame costs 45% more and does not land.
+- **A locked frame that lip-syncs to a song**: FL2VA with the song held by `hold_audio` keeps the first frame's pixels and the mouth follows it (`image-to-video`'s `hold_audio`; trim a long take first). Fallback: Ref2VA `[keyframe completion + audio reuse]`, `<Picture 1>` the first frame, `<Audio 1>` the song held: framing, not pixels, ~4.7x the denoise; a last frame costs 45% more and does not land. Held voice, no room: `templates/room-bed`.
 - **Same framing, same voice, new world each cut**: fl2va first, each board an edit of board 1 (`storyboard` skill, "Boards for a match cut").
 - **Pinned to a clip** (hold earlier footage): a `guides` argument on `t2va`/`fl2va` - up to 4 clips, 3 on a guide chain, each at a `frame` that is a multiple of 17; the VRAM ceiling charges each guide's frames on the canvas. A guide holds look as well as motion: a full-length one copies the take; a style prompt does not restyle it. `"audio": true` on a guide holds its soundtrack too. Rules and example: `get_guide("workflows", section="H3: holding a clip with `guides`")`.
 - **Fix one region of a take** (rest and audio stay): `templates/minimax/regional-edit`; first `references/regional-edit.md`.
 - **Reframe a take** to portrait: `fit_to_model` `mode: "crop"`, or re-render at a 32-multiple size.
-- **Replace a performer**: `replace-performer-cuts`, pick its `cuts`, `replace-performer`; the prompt gives each cut's pose and framing. A cut's `prompt`/`seed` beats the workflow `seed`/`prompt`; re-roll one cut by `rerun_job` with only its `seed` new. Limits: 1-32 cuts; `render_frames` on 17n+5 in 124-345, ≥ `num_frames`; references ≤ 9 images, 12 files. `references/regional-edit.md`.
+- **Replace a performer**: `replace-performer-cuts`, pick its `cuts`, `replace-performer`; the prompt gives each cut's pose and framing. A cut's `prompt`/`seed` beat the workflow `seed`; re-roll one cut by `rerun_job` with only its `seed` new. Limits: 1-32 cuts; `render_frames` on 17n+5 in 124-345, ≥ `num_frames`; references ≤ 9 images, 12 files. `references/regional-edit.md`.
 - **Soft small face**: `templates/minimax/face-repair`.
 - **New setting, same action**: the clip as sole video reference, a CHANGE/PRESERVE prompt; `bench/records/env-swap-ref2va.md`.
 - **Sound for a silent clip**: `templates/minimax/add-sound`; `listen_scale` 0.5 is fastest that keeps lip sync. Never re-voice an on-screen speaker.
@@ -36,7 +36,7 @@ This skill is written for dw `0.26.0-alpha.1`; `get_server_info`'s `plugin` says
 - **Dialogue into a song**, not a concat: `slice_audio`, `join_into_song`, `pair_audio`, in that reference's last section.
 - **Unrelated shots, no cut**: `templates/minimax/shots-batch`, one H3 step per entry; `keep_output` each, then `templates/assemble-and-score`.
 - **Music alone**: `templates/minimax/music` (`minimax-music3` skill): `audio_duration` is a ceiling.
-- **Replace a shot's sound**: `templates/video-to-sound-effects` (MMAudio, 7-25 dB hot: `match_levels` first), then `pair_audio`.
+- **Replace a shot's sound**: `templates/video-to-sound-effects` (MMAudio, 7-25 dB hot: `rms_dbfs` first), then `pair_audio`.
 
 From a result, not a template: `references/intents.md`.
 

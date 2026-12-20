@@ -1,5 +1,7 @@
 """stills_to_video: storyboard stills held for a duration into a silent clip (#1144)."""
 
+import os
+
 import numpy
 import pytest
 from PIL import Image
@@ -225,18 +227,18 @@ def _boards(monkeypatch, tmp_path, count, size=(1344, 768)):
     return [f"asset:board-{index}.jpg" for index in range(count)]
 
 
-def _animatic_errors(tmp_path, arguments):
-    import os
+_TEMPLATE = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "workflows",
+    "templates",
+    "animatic.json",
+)
 
+
+def _animatic_errors(tmp_path, arguments):
     from dw.workflow import workflow_from_file
 
-    template = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-        "workflows",
-        "templates",
-        "animatic.json",
-    )
-    workflow = workflow_from_file(template, str(tmp_path / "out"))
+    workflow = workflow_from_file(_TEMPLATE, str(tmp_path / "out"))
     return [e for e in workflow.validation_errors(arguments) if "GiB" in e["message"]]
 
 
@@ -403,3 +405,177 @@ class TestSilentByDesign:
             predicted_peak_dbfs=None,
         )
         assert calls == []
+
+
+class TestResize:
+    """An optional width/height resizes every board before it is held (#2065)."""
+
+    def test_boards_are_resized_to_the_stated_size(self):
+        video = stills_to_video(
+            [still(2688, 1536), still(2688, 1536)],
+            [1, 1],
+            fps=2,
+            width=1344,
+            height=768,
+        )
+        assert video.frames.shape == (4, 768, 1344, 3)
+
+    def test_resize_keeps_the_whole_board(self):
+        # A board with a coloured right edge keeps that edge: a resize, not a crop
+        board = still(2688, 1536, (255, 0, 0))
+        board.paste((0, 0, 255), (2688 - 64, 0, 2688, 1536))
+        video = stills_to_video([board], 1, fps=1, width=1344, height=768)
+        assert tuple(video.frames[0, 384, 1343]) == (0, 0, 255)
+        assert tuple(video.frames[0, 384, 0]) == (255, 0, 0)
+
+    def test_mixed_sizes_of_one_aspect_accepted_with_a_size(self):
+        video = stills_to_video(
+            [still(1344, 768), still(2688, 1536)], [1, 1], fps=2, width=1344, height=768
+        )
+        assert video.frames.shape == (4, 768, 1344, 3)
+        assert [s["num_frames"] for s in video.shots] == [2, 2]
+
+    def test_mixed_sizes_still_refused_without_a_size(self):
+        with pytest.raises(ValueError, match=r"one size.*1344x768.*2688x1536"):
+            stills_to_video([still(1344, 768), still(2688, 1536)], [1, 1], fps=2)
+
+    def test_a_board_of_another_aspect_is_refused_naming_both_sizes(self):
+        with pytest.raises(ValueError) as error:
+            stills_to_video([still(1024, 1024)], 1, fps=2, width=1344, height=768)
+        message = str(error.value)
+        assert "1024x1024" in message and "1344x768" in message
+
+    def test_rounding_within_one_percent_is_accepted(self):
+        video = stills_to_video([still(1920, 1088)], 1, fps=1, width=1920, height=1080)
+        assert video.frames.shape == (1, 1080, 1920, 3)
+
+    def test_an_odd_size_is_refused(self):
+        with pytest.raises(ValueError, match="even 'width'"):
+            stills_to_video([still(64, 64)], 1, fps=1, width=63, height=64)
+
+    @pytest.mark.parametrize("size", [{"width": 64}, {"height": 64}])
+    def test_one_of_two_is_refused(self, size):
+        with pytest.raises(ValueError, match="'width' and 'height' together"):
+            stills_to_video([still(64, 64)], 1, fps=1, **size)
+
+    def test_a_non_positive_size_is_refused(self):
+        with pytest.raises(ValueError, match="width"):
+            stills_to_video([still(64, 64)], 1, fps=1, width=0, height=0)
+
+    def test_the_budget_is_judged_at_the_stated_size(self, monkeypatch):
+        monkeypatch.setattr("dw.task_problems.MAX_STILLS_BYTES", 4 * 16 * 16 * 3)
+        video = stills_to_video([still(64, 64)], [1], fps=4, width=16, height=16)
+        assert video.frames.shape == (4, 16, 16, 3)
+        with pytest.raises(ValueError, match="32x32"):
+            stills_to_video([still(64, 64)], [1], fps=4, width=32, height=32)
+
+    def test_handler_passes_a_size(self):
+        from dw.tasks.task import _COMMAND_REGISTRY
+
+        video = _COMMAND_REGISTRY["stills_to_video"](
+            None,
+            {
+                "images": [still(64, 32)],
+                "durations": 1,
+                "fps": 2,
+                "width": "32",
+                "height": 16,
+            },
+            {},
+        )
+        assert video.frames.shape == (2, 16, 32, 3)
+
+
+class TestResizeAtValidate:
+    def _errors(self, **arguments):
+        from dw.task_problems import stills_to_video_errors
+
+        return stills_to_video_errors(arguments)
+
+    @pytest.mark.parametrize("size", [{"width": 64}, {"height": 64}])
+    def test_one_of_two_found(self, size):
+        errors = self._errors(durations=1, **size)
+        assert len(errors) == 1 and "together" in errors[0][1]
+
+    def test_odd_found(self):
+        assert [a for a, _ in self._errors(durations=1, width=1343, height=768)] == [
+            "width"
+        ]
+
+    def test_a_reference_counts_as_given(self):
+        assert not self._errors(durations=1, width="variable:w", height="variable:h")
+
+    def test_both_null_pass(self):
+        assert not self._errors(durations=1, width=None, height=None)
+
+    def test_template_refuses_width_without_height(self, monkeypatch, tmp_path):
+        from dw.workflow import workflow_from_file
+
+        boards = _boards(monkeypatch, tmp_path, 2)
+        workflow = workflow_from_file(_TEMPLATE, str(tmp_path / "out"))
+        errors = workflow.validation_errors(
+            {"boards": boards, "durations": [1, 1], "width": 1344}
+        )
+        assert any("together" in e["message"] for e in errors)
+
+    def test_template_refuses_an_odd_width(self, monkeypatch, tmp_path):
+        from dw.workflow import workflow_from_file
+
+        boards = _boards(monkeypatch, tmp_path, 2)
+        workflow = workflow_from_file(_TEMPLATE, str(tmp_path / "out"))
+        errors = workflow.validation_errors(
+            {"boards": boards, "durations": [1, 1], "width": 1343, "height": 768}
+        )
+        assert any("even 'width'" in e["message"] for e in errors)
+
+    def test_keyframe_boards_fit_at_the_stated_size(self, monkeypatch, tmp_path):
+        # 2688x1536 over 30 s at 24 fps: 8.9 GiB at their own size, 2.2 GiB
+        # at 1344x768
+        boards = _boards(monkeypatch, tmp_path, 2, size=(2688, 1536))
+        arguments = {"boards": boards, "durations": [15, 15], "fps": 24}
+        own = _animatic_errors(tmp_path, arguments)
+        assert len(own) == 1 and "2688x1536" in own[0]["message"]
+        assert "'fps'" in own[0]["message"]
+        assert (
+            _animatic_errors(tmp_path, {**arguments, "width": 1344, "height": 768})
+            == []
+        )
+
+    def test_too_long_at_the_stated_size_is_refused(self, monkeypatch, tmp_path):
+        boards = _boards(monkeypatch, tmp_path, 2, size=(2688, 1536))
+        errors = _animatic_errors(
+            tmp_path,
+            {
+                "boards": boards,
+                "durations": [35, 35],
+                "fps": 24,
+                "width": 1344,
+                "height": 768,
+            },
+        )
+        assert len(errors) == 1
+        message = errors[0]["message"]
+        assert "1344x768" in message and "'fps' to" in message
+
+    def test_a_board_of_another_aspect_is_refused(self, monkeypatch, tmp_path):
+        from dw.workflow import workflow_from_file
+
+        boards = _boards(monkeypatch, tmp_path, 1, size=(1024, 1024))
+        workflow = workflow_from_file(_TEMPLATE, str(tmp_path / "out"))
+        errors = workflow.validation_errors(
+            {"boards": boards, "durations": [1], "width": 1344, "height": 768}
+        )
+        messages = [e["message"] for e in errors if "aspect" in e["message"]]
+        assert len(messages) == 1
+        assert "1024x1024" in messages[0] and "1344x768" in messages[0]
+
+    def test_the_template_keeps_its_shape(self):
+        import json
+
+        with open(_TEMPLATE) as handle:
+            template = json.load(handle)
+        stills = template["steps"][0]
+        assert stills["name"] == "stills"
+        assert stills["task"]["arguments"]["images"] == "variable:boards"
+        assert template["variables"]["width"] is None
+        assert template["variables"]["height"] is None

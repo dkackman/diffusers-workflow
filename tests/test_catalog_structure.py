@@ -150,6 +150,11 @@ EXPECTED_SHAPES = {
     ),
     "workflows/templates/assemble-and-score.json": ("sequence", ["needs-input-media"]),
     "workflows/templates/image-processors.json": ("utility", []),
+    # #2077: keep a shot's voice, lay a generated room bed under it
+    "workflows/templates/room-bed.json": (
+        "shot",
+        ["has-audio", "needs-input-media"],
+    ),
 }
 
 # Templates that genuinely are utilities - processing with no generation.
@@ -758,7 +763,12 @@ def test_image_to_video_validates_its_hold_audio_variable(value, refused):
 # than its summary.
 # Then to 16_825 (measured 16_803, 2026-12-19) for #2050 stage B (#2052):
 # `matte-video`, one new entry, unpriced, BEN3's grey matte of a clip.
-COMPACT_BUDGET = 16_825
+# Then to 16_935 (measured 16_912, 2026-12-20) for #2064 stage 1 (#2077):
+# `room-bed`, one new entry, unpriced, whose six variable names cost more
+# than its summary.
+# Re-measured at 16_916 (2026-12-20) after `animatic` gained the `width` and
+# `height` variables (#2065 stage 1, #2079), so the budget stands.
+COMPACT_BUDGET = 16_935
 # The shape=sequence listing to 1_650 (measured 1_642) for
 # `minimax/replace-performer` (#1374), the catalog's only sequence that recasts
 # a take.
@@ -1408,3 +1418,57 @@ def test_a_cost_that_includes_steps_names_composing_steps(path):
             assert set(steps) <= composing, f"{path}: {steps} not composing steps"
             child_file = os.path.join(REPO_ROOT, "workflows", f"{child}.json")
             assert os.path.isfile(child_file), (path, child)
+
+
+# #2077: MMAudio's output runs hot, and the advice used to be "match_levels
+# before mixing" - but match_levels is a join's option (concat_videos,
+# assemble-and-score), with nothing to match a lone track against. The
+# level for a standalone track is loop_audio's rms_dbfs (or the room-bed
+# template). The release notes and dated audits keep the old words as record.
+_HOT_ADVICE_SKIP = {
+    os.path.join("docs", "RELEASING.md"),
+}
+
+
+def _hot_advice_sources():
+    roots = [
+        "workflows",
+        os.path.join("dw", "workflows"),
+        os.path.join("plugins", "dw"),
+    ]
+    for root in roots:
+        for dirpath, _dirs, files in os.walk(os.path.join(REPO_ROOT, root)):
+            for name in files:
+                if name.endswith((".json", ".md")):
+                    yield os.path.join(dirpath, name)
+    for name in os.listdir(os.path.join(REPO_ROOT, "docs")):
+        if name.endswith(".md") and os.path.join("docs", name) not in _HOT_ADVICE_SKIP:
+            yield os.path.join(REPO_ROOT, "docs", name)
+    for name in os.listdir(os.path.join(REPO_ROOT, "dw", "tasks")):
+        if name.endswith(".py"):
+            yield os.path.join(REPO_ROOT, "dw", "tasks", name)
+
+
+def test_no_text_advises_match_levels_on_a_hot_effect():
+    """#2077: wherever a doc or description warns that a generated effect runs
+    hot, the remedy it names in that sentence is not match_levels."""
+    offenders = []
+    for path in _hot_advice_sources():
+        # Python sources split a sentence across string literals: join them
+        text = open(path, encoding="utf-8").read()
+        text = re.sub(r'"\s*\n\s*"', "", text)
+        text = re.sub(r"\s+", " ", text)
+        for match in re.finditer(r"dB hot[^.]*\.", text):
+            if "match_levels" in match.group(0):
+                offenders.append(
+                    f"{os.path.relpath(path, REPO_ROOT)}: {match.group(0)}"
+                )
+    assert not offenders, "\n".join(offenders)
+
+
+def test_the_sound_effect_templates_name_the_level_that_works():
+    """#2077: the hot-output warning points at rms_dbfs and room-bed."""
+    for name in ("text-to-sound-effect.json", "video-to-sound-effects.json"):
+        path = os.path.join(REPO_ROOT, "workflows", "templates", name)
+        description = json.load(open(path, encoding="utf-8"))["description"]
+        assert "rms_dbfs" in description and "room-bed" in description, name

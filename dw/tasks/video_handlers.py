@@ -166,7 +166,8 @@ def _handle_loop_frames(task, arguments, previous_pipelines):
 @register_command(
     "stills_to_video",
     implementation="dw.tasks.video_utils.stills_to_video",
-    domains={"fps": POSITIVE},
+    domains={"fps": POSITIVE, "width": POSITIVE, "height": POSITIVE},
+    whole_numbers=("width", "height"),
     static_check=stills_to_video_errors,
     media_arguments=("images",),
 )

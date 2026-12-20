@@ -9,8 +9,11 @@ the cut's pace and order for the price of a few seconds of CPU.
 Boards at one size, kept with `keep_output(name, asset_name="boards/<scene>-NN")`
 with no extension: the engine appends the kept file's own, and Klein writes
 JPEG, so each is an `asset:boards/<scene>-NN.jpg`. A name ending in another
-extension is refused. A mixed-size set is refused by the task, naming both
-sizes.
+extension is refused. Without a size, a mixed-size set is refused by the
+task, naming both sizes. Give the template `width` and `height` (both, even)
+and every board is resized to it, so boards may stay at keyframe size: H3's
+2688x1536 boards make a 1344x768 animatic. A board whose aspect is more than
+1% off the size is refused, naming both; it is never cropped or stretched.
 
 ## 2. A scratch voice
 
@@ -61,15 +64,18 @@ validate_workflow(name="templates/animatic", arguments={
   "boards": ["asset:boards/s1-01.jpg", "asset:boards/s1-02.jpg", ...],
   "durations": [2.0, 1.5, 3.0],
   "soundtrack": "asset:audio/s1-scratch.wav",
-  "fps": 24})
+  "fps": 24,
+  "width": 1344, "height": 768})
 ```
 
 `durations` is a list with one duration per board, in seconds, as long as
 `boards`; repeat the number to hold every board alike. Each board gets
 `max(1, round(duration * fps))` frames, at most 600 seconds and 36000 frames
 in total. The limit that bites first is memory: all the frames held at once
-must fit in 4 GiB (frames x width x height x 3 bytes). At 1344x768 and 24
-fps that is about 57 s. `validate_workflow` refuses an animatic of asset
+must fit in 4 GiB (frames x width x height x 3 bytes), at the animatic's
+size: `width`/`height` when given, else the boards' own. At 1344x768 and 24
+fps that is about 57 s; 2688x1536 boards at their own size hold about 14 s, so
+give keyframe-size boards a `width` and `height`. `validate_workflow` refuses an animatic of asset
 boards past it, naming the `fps` that fits. A board holds still, so a long
 animatic lowers `fps`: 4 fps holds 5 minutes at 1344x768. The
 output's audio is the soundtrack trimmed or padded to the

@@ -209,6 +209,64 @@ def stills_to_video_problems(durations, fps, count=None):
     return problems
 
 
+def stills_size_problems(width, height):
+    """[(argument, message)] for stills_to_video's optional target size:
+    `width` and `height` both or neither, and each even (H.264 needs a frame
+    of even sides). A reference counts as given; its value is the run's to
+    check. Whole and positive are the registered domain's."""
+    given = {
+        name: value is not None
+        for name, value in (("width", width), ("height", height))
+    }
+    if given["width"] != given["height"]:
+        missing = "height" if given["width"] else "width"
+        other = "width" if given["width"] else "height"
+        return [
+            (
+                missing,
+                f"stills_to_video needs 'width' and 'height' together, got "
+                f"'{other}' without '{missing}' - give both to resize the "
+                "stills, or neither to keep their own size",
+            )
+        ]
+    problems = []
+    for name, value in (("width", width), ("height", height)):
+        number = as_number(value)
+        if number is not None and number.is_integer() and int(number) % 2:
+            problems.append(
+                (
+                    name,
+                    f"stills_to_video needs an even '{name}' (H.264 frames have "
+                    f"even sides), got {value!r}",
+                )
+            )
+    return problems
+
+
+# How far a still's aspect may sit from the target size's before
+# stills_to_video refuses it rather than resize it: 1% covers multiple-of-32
+# rounding (1920x1088 against 1920x1080 is 0.7%), and anything further would
+# be a silent stretch of the board's framing (#2065, Q3)
+STILLS_ASPECT_TOLERANCE = 0.01
+
+
+def stills_aspect_problem(index, size, target):
+    """The refusal for still `index` (1-based) of `size` (width, height) whose
+    aspect differs from `target`'s by more than STILLS_ASPECT_TOLERANCE, or
+    None when a resize to `target` keeps its framing."""
+    (width, height), (target_width, target_height) = size, target
+    ratio = (width / height) / (target_width / target_height)
+    if abs(ratio - 1) <= STILLS_ASPECT_TOLERANCE:
+        return None
+    return (
+        f"stills_to_video: image {index} is {width}x{height}, whose aspect "
+        f"differs from the target {target_width}x{target_height} by more than "
+        f"{STILLS_ASPECT_TOLERANCE:.0%} - a resize would stretch the board, so "
+        "crop it to the target's aspect first, or give a 'width' and 'height' "
+        "of its own aspect"
+    )
+
+
 def stills_to_video_errors(arguments):
     """The stills_to_video rules a literal workflow can break before it runs"""
     images = arguments.get("images")
@@ -217,7 +275,7 @@ def stills_to_video_errors(arguments):
         count = len(images)
     return stills_to_video_problems(
         arguments.get("durations"), arguments.get("fps", 24), count
-    )
+    ) + stills_size_problems(arguments.get("width"), arguments.get("height"))
 
 
 # analyze_face_drift's two settings: a cosine similarity is -1..1, and the
