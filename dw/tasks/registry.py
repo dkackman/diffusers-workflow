@@ -126,9 +126,15 @@ def _checked_cost(command_name, cost, consumes_device):
     return {key: float(cost[key]) for key in COST_KEYS}
 
 
-def _command_rules(cost, domains, choices, static_check, required_weights):
+def _command_rules(
+    cost, domains, choices, static_check, required_weights, media_alternatives=None
+):
     """The value rules a command registers with, each only when given."""
     rules = {}
+    if media_alternatives:
+        rules["media_alternatives"] = {
+            argument: dict(kinds) for argument, kinds in media_alternatives.items()
+        }
     if domains:
         rules["domains"] = dict(domains)
     if choices:
@@ -161,6 +167,7 @@ def register_command(
     required_weights=None,
     result_content_type=None,
     cost=None,
+    media_alternatives=None,
 ):
     """
     Decorator to register a command handler function.
@@ -247,6 +254,11 @@ def register_command(
             Only a command that runs no model may declare one - a model's
             time is the catalog's to measure, so `consumes_device=True` with
             a cost is refused here. Read as `RegistryTable("cost")`
+        media_alternatives: {argument: {kind: command}} - a media kind
+            ("image" or "video") the argument refuses at validation, and the
+            command that takes that kind instead, named in the refusal
+            (`dw/media_alternatives.py`, #2052): `matte_video`'s
+            {"video": {"image": "remove_background"}}
 
     Returns:
         Decorator function
@@ -254,7 +266,7 @@ def register_command(
 
     cost = _checked_cost(command_name, cost, consumes_device)
     rules = _command_rules(
-        cost, domains, choices, static_check, required_weights
+        cost, domains, choices, static_check, required_weights, media_alternatives
     ) | _named_arguments(
         media_arguments=media_arguments,
         still_arguments=still_arguments,
@@ -295,13 +307,18 @@ def register_command(
     return decorator
 
 
-def register_processor_rules(processor, choices=None, static_check=None):
+def register_processor_rules(
+    processor, choices=None, static_check=None, media_alternatives=None
+):
     """Declare the value rules of an image processor - a name
     `process_image` dispatches (dw/tasks/image_utils.py) rather than a
     registered command - so validate refuses a literal outside its choices
-    and get_task reports them, the way a registered command's are (#2051).
+    and get_task reports them, the way a registered command's are (#2051),
+    and a media kind it refuses for the command that takes it (#2052).
     What it fetches stays with `register_weights_fallback`."""
-    _COMMAND_RULES[processor] = _command_rules(None, None, choices, static_check, None)
+    _COMMAND_RULES[processor] = _command_rules(
+        None, None, choices, static_check, None, media_alternatives
+    )
 
 
 def register_weights_fallback(resolver):

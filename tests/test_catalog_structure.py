@@ -163,6 +163,7 @@ UTILITIES = {
     "workflows/templates/split-takes.json",
     "workflows/templates/face-drift-check.json",
     "workflows/templates/image-processors.json",
+    "workflows/templates/matte-video.json",
     "workflows/templates/minimax/music-video-cuts.json",
     "workflows/templates/minimax/replace-performer-cuts.json",
     "workflows/templates/mute-region.json",
@@ -711,7 +712,9 @@ def test_no_stale_entry_in_the_allowlist():
 # Then to 16_750 (measured 16_726, 2026-12-15) for #1966 stage 2 (#1973):
 # `mute-region`, one new entry, unpriced, whose seven variable names cost more
 # than its summary.
-COMPACT_BUDGET = 16_750
+# Then to 16_825 (measured 16_803, 2026-12-19) for #2050 stage B (#2052):
+# `matte-video`, one new entry, unpriced, BEN3's grey matte of a clip.
+COMPACT_BUDGET = 16_825
 # The shape=sequence listing to 1_650 (measured 1_642) for
 # `minimax/replace-performer` (#1374), the catalog's only sequence that recasts
 # a take.

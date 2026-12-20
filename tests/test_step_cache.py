@@ -960,6 +960,7 @@ TEMPLATE_PIPELINE_KEYS = {
     "segment-and-inpaint.json": {
         "inpaint": "8ece64de576884be947f5af07c5713b92d3a1e641035434ef805629f12ae8c77"
     },
+    "matte-video.json": {},
     "segment-and-remove.json": {},
     "segment.json": {},
     "step-caching.json": {

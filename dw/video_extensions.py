@@ -30,6 +30,7 @@ fully static shape is checked; tasks take a video per frame and are left alone.
 from . import references
 from .argument_media import is_media_reference
 from .locations import TASK_STILL_ARGUMENTS
+from .media_alternatives import media_alternative_errors
 from .for_each import cross_entry_key, render_path
 from .security import ALLOWED_IMAGE_EXTENSIONS, ALLOWED_VIDEO_EXTENSIONS
 
@@ -290,12 +291,18 @@ def video_into_image_errors(workflow_definition, source_indices=None):
 def media_extension_errors(workflow_definition, source_indices=None, written=None):
     """The three checks of this module as the one list `validation_errors`
     reports under `video_extensions`: a still in a video argument, a video
-    step fed to an image argument, then a video in an image argument."""
-    return (
+    step fed to an image argument, then a video in an image argument - each
+    after a task argument given the kind its command sends to another
+    command (dw/media_alternatives.py, #2052), whose refusal names that
+    command and so replaces the generic one at the same path."""
+    named = media_alternative_errors(workflow_definition, source_indices, written)
+    paths = {entry["path"] for entry in named}
+    generic = (
         video_extension_errors(workflow_definition, source_indices, written)
         + video_into_image_errors(workflow_definition, source_indices)
         + image_extension_errors(workflow_definition, source_indices, written)
     )
+    return named + [entry for entry in generic if entry["path"] not in paths]
 
 
 __all__ = [

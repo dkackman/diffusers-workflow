@@ -170,7 +170,7 @@ Each takes an `image`. The detector's own parameters go beside it in `arguments`
 
 | Command | Description | Extra Arguments |
 | ------- | ----------- | --------------- |
-| `remove_background` | Cut the subject out: an RGBA image at the source size whose alpha is the matte. `model_name` is `"ben3"` (default; PramaLLC BEN3 on onnxruntime: MIT code with a DINOv3-licensed encoder whose licence bars military, weapons, nuclear and trade-controlled use, see [ATTRIBUTIONS.md](ATTRIBUTIONS.md); not gated, no remote code) or `"rmbg-2.0"` (BRIA RMBG-2.0, CC BY-NC 4.0, gated, runs the repo's remote code). Any other value, and any other argument, is refused at validate | `model_name` |
+| `remove_background` | Cut the subject out: an RGBA image at the source size whose alpha is the matte. `model_name` is `"ben3"` (default; PramaLLC BEN3 on onnxruntime: MIT code with a DINOv3-licensed encoder whose licence bars military, weapons, nuclear and trade-controlled use, see [ATTRIBUTIONS.md](ATTRIBUTIONS.md); not gated, no remote code) or `"rmbg-2.0"` (BRIA RMBG-2.0, CC BY-NC 4.0, gated, runs the repo's remote code). Any other value, and any other argument, is refused at validate. A still only: a video is refused at validate, naming [`matte_video`](#matte_video) | `model_name` |
 | `resize_center_crop` | Crop to a centered square, then stretch to width x height - distorts a non-square target | `width`, `height` |
 | `resize_resample` | Scale the short side to `resolution` (default 1024), each side rounded to a multiple of 64 | `resolution` |
 | `resize_area` | Scale down to at most `megapixels` (default 1.0) at the same aspect ratio, sides rounded down to `alignment` (default 16); a smaller image is left as it is | `megapixels`, `alignment` |
@@ -3189,7 +3189,10 @@ removal and the image processors - takes a video where it takes an image: an `Au
 a generation, `concat_videos` or `dissolve_videos` step, or a frame array from
 `video_frames`. The command runs over the frames one at a time and returns one
 video artifact, its soundtrack carried through untouched, so a generated clip
-can be upscaled without losing what was generated alongside it:
+can be upscaled without losing what was generated alongside it. The one
+exception is `remove_background`, which is refused a video at validate (and at
+run time when validate could not tell): its clip form is
+[`matte_video`](#matte_video):
 
 ```json
 {
@@ -3529,6 +3532,42 @@ No person in any cut is a run-time error ("no person found"). A cut with nobody,
 - **`threshold`:** defaults to `0.5`, SAM 3's own detection-score default. It is not the same scale as Grounding-DINO's `0.3`, so don't carry a tuned value across backends.
 - **Weights:** `facebook/sam3` is gated on Hugging Face (accept the licence, then `hf auth login`) and is under the SAM License, not Apache; see [ATTRIBUTIONS.md](ATTRIBUTIONS.md). A validate's `downloads_required` lists only `facebook/sam3` on this path.
 - **transformers >= 5.21** is required. dw's floor is 5.21, so a current install has it; an older venv is refused with a message naming the installed version.
+
+### matte_video
+
+A clip's subject matte, from BEN3 (the weights `remove_background` uses by
+default), one frame at a time: a grey (`L`) `video/mp4` at the source's size,
+frame count and fps, white where the subject is and black elsewhere, with no
+soundtrack. It is the same shape as
+[`ltx2/alpha-matte`](../workflows/templates/ltx2/alpha-matte.json)'s matte
+and `track_people`'s masks, so it feeds what those feed. A file source is
+decoded a frame at a time, so a long clip never holds every frame's cutout.
+
+```json
+{
+    "name": "matte",
+    "task": {
+        "command": "matte_video",
+        "arguments": { "video": "variable:video" }
+    },
+    "result": { "content_type": "video/mp4" }
+}
+```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `video` | Yes | The clip: an `asset:` or `output:` file, or `previous_result:` of a step that made one. A still is refused at validate, naming `remove_background` |
+
+- **BEN3 only:** there is no `model_name`. The weights are BEN3's one
+  `ben3.onnx` file (~0.43 GB, not gated) from `PramaLLC/BEN3` at the revision
+  `remove_background` pins; a validate's `downloads_required` lists it when it
+  is not cached. It runs on onnxruntime's CUDA provider on a CUDA server and
+  on the CPU elsewhere, with one warning per run on the CPU; see
+  `remove_background` for the licence.
+- **Unpriced:** the template's catalog entry carries an `unpriced_reason`,
+  as a task that runs a model has no declared cost.
+
+**Example:** [matte-video.json](../workflows/templates/matte-video.json)
 
 ## Object Removal
 
@@ -4542,6 +4581,7 @@ Canny edge detection followed by ControlNet generation:
 - [upscale-spandrel.json](../workflows/templates/upscale-spandrel.json) — Spandrel 4x upscale of an existing image
 - [restore-faces.json](../workflows/templates/restore-faces.json) — Generate portrait + GFPGAN face restoration
 - [segment.json](../workflows/templates/segment.json) — Text-prompted object segmentation
+- [matte-video.json](../workflows/templates/matte-video.json) — BEN3's grey subject matte of a clip, frame by frame
 - [segment-and-inpaint.json](../workflows/templates/segment-and-inpaint.json) — Segment + inpaint
 - [image-to-text.json](../workflows/templates/image-to-text.json) — image captioning with the SmolVLM default
 - [describe-and-regenerate.json](../workflows/templates/describe-and-regenerate.json) — Describe, expand, then regenerate

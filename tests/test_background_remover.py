@@ -179,7 +179,9 @@ class TestBen3Inference:
         assert alpha.max() == 255
 
     def test_the_cutout_is_rgba_at_the_source_size(self, monkeypatch):
-        monkeypatch.setattr(background_remover, "_ben3_session", lambda d: _session())
+        monkeypatch.setattr(
+            background_remover, "ben3_session", lambda d, command=None: _session()
+        )
         out = remove_background(Image.new("RGB", (40, 30)), "ben3", device="cpu")
         assert out.mode == "RGBA"
         assert out.size == (40, 30)
@@ -202,7 +204,9 @@ class TestDevices:
     def _run(self, device_type, providers, monkeypatch, times=1):
         monkeypatch.setattr("dw.get_device_type", lambda d=None: device_type)
         session = _session(providers=providers)
-        monkeypatch.setattr(background_remover, "_ben3_session", lambda d: session)
+        monkeypatch.setattr(
+            background_remover, "ben3_session", lambda d, command=None: session
+        )
         events = []
         context = RunContext(on_event=lambda event: events.append(event))
         token = activate_context(context)
@@ -234,7 +238,7 @@ class TestDevices:
             "announced_model",
             lambda key, loader, **source: keys.append(key) or (_session(), False),
         )
-        background_remover._ben3_session("cuda:1")
+        background_remover.ben3_session("cuda:1")
         assert keys == [("background_remover", "PramaLLC/BEN3", "cuda:1")]
 
 

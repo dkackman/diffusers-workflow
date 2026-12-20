@@ -106,7 +106,7 @@ def ben3_providers(device):
     return [("CUDAExecutionProvider", {"device_id": index}), "CPUExecutionProvider"]
 
 
-def _ben3_session(device):
+def ben3_session(device, command=COMMAND):
     """The cached onnxruntime session for BEN3 on `device`, its load named
     on the run's events."""
 
@@ -114,10 +114,11 @@ def _ben3_session(device):
         try:
             import onnxruntime
         except ImportError as error:
+            fallback = f", or use model_name='{RMBG_2}'" if command == COMMAND else ""
             raise RuntimeError(
-                f"{COMMAND} with model_name='{BEN3}' needs onnxruntime, which "
+                f"{command} with BEN3 needs onnxruntime, which "
                 f"this platform's install does not carry - `pip install "
-                f"onnxruntime` adds it, or use model_name='{RMBG_2}'"
+                f"onnxruntime` adds it{fallback}"
             ) from error
         from huggingface_hub import hf_hub_download
 
@@ -147,22 +148,23 @@ def _announced(key, load, model_name):
     return model
 
 
-def cpu_warning(session, device):
-    """Why a BEN3 cutout runs on the CPU, or None when it runs on CUDA: the
-    device is not a CUDA one, or onnxruntime could not start CUDA on it."""
+def cpu_warning(session, device, command=COMMAND):
+    """Why a BEN3 cutout (or `command`'s matte) runs on the CPU, or None when
+    it runs on CUDA: the device is not a CUDA one, or onnxruntime could not
+    start CUDA on it."""
     from .. import get_device_type
 
     device_type = get_device_type(device)
     active = list(session.get_providers())
     if device_type != "cuda":
         return (
-            f"{COMMAND}: BEN3 runs on CUDA or the CPU, and this device is "
-            f"{device_type}; the cutout ran on the CPU"
+            f"{command}: BEN3 runs on CUDA or the CPU, and this device is "
+            f"{device_type}; it ran on the CPU"
         )
     if not active or active[0] != "CUDAExecutionProvider":
         return (
-            f"{COMMAND}: BEN3 could not start onnxruntime's CUDA provider on "
-            f"{device} (providers {active}); the cutout ran on the CPU"
+            f"{command}: BEN3 could not start onnxruntime's CUDA provider on "
+            f"{device} (providers {active}); it ran on the CPU"
         )
     return None
 
@@ -185,24 +187,24 @@ def _once_per_run(kind, emit, message, **data):
     emit(message, **data)
 
 
-def _report_provider(session, device):
-    """Name the onnxruntime provider BEN3 ran on, and warn when it is the
-    CPU - once a run each."""
+def report_provider(session, device, command=COMMAND):
+    """Name the onnxruntime provider BEN3 ran on for `command`, and warn when
+    it is the CPU - once a run each, per command."""
     from ..events import emit_log, emit_warning
 
     active = list(session.get_providers())
     provider = active[0] if active else "none"
     _once_per_run(
-        "provider",
+        (command, "provider"),
         emit_log,
-        f"{COMMAND}: BEN3 ran on onnxruntime {provider} ({device})",
-        command=COMMAND,
+        f"{command}: BEN3 ran on onnxruntime {provider} ({device})",
+        command=command,
         model="BEN3",
         provider=provider,
     )
-    warning = cpu_warning(session, device)
+    warning = cpu_warning(session, device, command)
     if warning is not None:
-        _once_per_run("cpu", emit_warning, warning)
+        _once_per_run((command, "cpu"), emit_warning, warning)
 
 
 def pick_mask(masks, scores):
@@ -225,8 +227,8 @@ def ben3_alpha(session, image):
 
 
 def _ben3_cutout(image, device):
-    session = _ben3_session(device)
-    _report_provider(session, device)
+    session = ben3_session(device)
+    report_provider(session, device)
     cutout = image.convert("RGB")
     cutout.putalpha(ben3_alpha(session, image))
     return cutout

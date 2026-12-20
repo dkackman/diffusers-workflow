@@ -88,6 +88,9 @@ TASK_MEDIA_ARGUMENTS = RegistryTable("media_arguments")
 # (`register_command(still_arguments=...)`): a video file named for one is
 # refused at validate (dw/video_extensions.py, #1893)
 TASK_STILL_ARGUMENTS = RegistryTable("still_arguments")
+# {argument: {kind: command}}: the media kind a task argument refuses at
+# validation, and the command that takes it (dw/media_alternatives.py, #2052)
+TASK_MEDIA_ALTERNATIVES = RegistryTable("media_alternatives")
 
 # Task arguments that name a file inside the command's model repo by a name
 # other than `weight_name` - the spandrel and RIFE commands' `filename`
