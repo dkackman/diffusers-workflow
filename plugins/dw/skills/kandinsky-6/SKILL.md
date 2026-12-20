@@ -78,7 +78,7 @@ read the `workflows` guide's authoring section first.
 - The soundtrack is mono at 44.1 kHz, duplicated to stereo in the mp4.
   `sample_audio` false gives a silent clip and skips the audio decode.
 - To replace a shot's own sound with generated effects, run `video-to-sound-effects`
-  on the clip (MMAudio runs 7-25 dB hot: `match_levels` before mixing), then `pair_audio`.
+  on the clip (MMAudio runs 7-25 dB hot: level it with `loop_audio`'s `rms_dbfs` before mixing), then `pair_audio`.
 
 ## Prompts
 

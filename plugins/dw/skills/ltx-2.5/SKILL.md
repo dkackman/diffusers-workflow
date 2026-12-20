@@ -99,7 +99,7 @@ Starting from a result rather than a template: `references/intents.md`.
 - Audio is generated in the first pass and nothing refines it, so carry the
   audio latents (two-stage) or pair the track back (`pair_audio`, as the
   `-clip` upscales do) on a frames-only step.
-- To swap a shot's sound, `video-to-sound-effects`, then `match_levels`.
+- To swap a shot's sound, `video-to-sound-effects`; to keep its voice and add a room, `templates/room-bed`.
 
 ## Prompts
 
