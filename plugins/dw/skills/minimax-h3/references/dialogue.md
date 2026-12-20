@@ -121,9 +121,9 @@ sample, not a two-seed probe like the rows here. Check it with
 
 ## Measured on lem: timing, order, a held voice, one take (#2067)
 
-Six findings from making a short film (mostly H3 at 1344x768, 12 steps, int8,
-no LoRA; the voice-booth take below ran at 960x544, int4; only those two
-settings were checked per job; lines checked with `templates/check-script`).
+Six findings from making a short film (H3 at 1344x768, 12 steps, int8,
+no LoRA, except the two voice-booth takes below, at 960x544 int4; lines
+checked with `templates/check-script`).
 Each is a few runs, not a two-seed probe; job ids are the evidence.
 
 - **"At N seconds into the target video" is not a clock.** Asked 1.5 s, the
@@ -146,8 +146,8 @@ Each is a few runs, not a two-seed probe; job ids are the evidence.
 - **fl2va with `hold_audio` lip-syncs to held speech**, not only to song
   (cccd0d55b81c).
 - **One 345-frame take works as a voice booth:** five `<d>` blocks, all
-  exact, one voice (8d850b7b02f0; measured at 960x544, int4, 12 steps, not
-  at 1344x768 int8). Five is about the limit, and two
+  exact, one voice (8d850b7b02f0 and e29dab9f488b; both measured at 960x544, int4,
+  12 steps, not at 1344x768 int8). Five is about the limit, and two
   adjacent blocks can run together with no pause (e29dab9f488b).
 - **The off-screen voiceover recipe above holds with the listener
   mid-mouthful,** and silent shots stay silent: "She does not speak" over
