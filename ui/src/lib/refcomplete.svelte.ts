@@ -166,9 +166,11 @@ export function referenceCompletions(
   }
   const outputQuery = referenceName(text, OUTPUT)
   if (outputQuery !== null) {
-    return outputChoices(outputQuery, kind === 'lut' ? undefined : kind).map(
-      (item) => ({ ...item, value: reference(OUTPUT, item.value) }),
-    )
+    const outputKind = kind === 'lut' || kind === 'font' ? undefined : kind
+    return outputChoices(outputQuery, outputKind).map((item) => ({
+      ...item,
+      value: reference(OUTPUT, item.value),
+    }))
   }
   const promptQuery = referenceName(text, PROMPT)
   if (promptQuery !== null) {
