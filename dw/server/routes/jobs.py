@@ -51,10 +51,10 @@ from ..admission import (
     admitted_note,
     admit_for,
     admit_request,
-    bound_plan_for,
     check_bound_acknowledgement,
     value_paths,
 )
+from ..admission_plan import bound_plan_for
 from ..catalog import catalog_name_for, resolve_workflow_reference
 from ..deps import (
     check_ledger_filter,

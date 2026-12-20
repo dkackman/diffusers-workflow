@@ -457,12 +457,12 @@ class TestPinnedValidate:
     def test_the_observed_bucket_and_cache_probe_ask_about_the_pinned_card(
         self, pool, tmp_path, monkeypatch
     ):
-        from dw.server import admission
+        from dw.server import admission_plan
 
         client, manager = make_client(pool, tmp_path, 24, 24)
         asked = []
         monkeypatch.setattr(
-            admission,
+            admission_plan,
             "inherited_observed",
             lambda *args, card=None, **kwargs: asked.append(card) or None,
         )

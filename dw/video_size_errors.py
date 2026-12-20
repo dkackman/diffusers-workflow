@@ -35,6 +35,7 @@ from .task_domains import as_number, frame_size_error
 from .task_problems import (
     stills_aspect_problem,
     stills_memory_problem,
+    stills_mixed_size_problem,
     stills_size_problems,
     stills_to_video_problems,
 )
@@ -139,10 +140,11 @@ def _stated_size(arguments):
 
 def stills_memory_errors(workflow_definition, source_indices=None, base_dir=None):
     """Every `stills_to_video` step whose frames would pass the in-memory
-    budget, or whose still the run would refuse for its aspect, as
+    budget, whose still the run would refuse for its aspect, or whose stills
+    differ in size with no `width`/`height` to resize them, as
     [{path, message}] - the refusals the run makes before it allocates
-    (`stills_memory_problem`, `stills_aspect_problem`), moved to validate
-    (#1199, #2065).
+    (`stills_memory_problem`, `stills_aspect_problem`,
+    `stills_mixed_size_problem`), moved to validate (#1199, #2065).
 
     Knowable when `durations` and `fps` are literal numbers after
     substitution and every still is a file (`asset:`, `output:`, a path, or a
@@ -183,6 +185,12 @@ def stills_memory_errors(workflow_definition, source_indices=None, base_dir=None
                 if problem:
                     errors.append({"path": path, "message": f"{problem}{where}"})
                     break
+        elif arguments.get("width") is None and arguments.get("height") is None:
+            sizes = [_image_size(image_path) for image_path in paths]
+            problem = None not in sizes and stills_mixed_size_problem(sizes)
+            if problem:
+                errors.append({"path": path, "message": f"{problem}{where}"})
+                continue
         size = target or _image_size(paths[0])
         if size is None:
             continue

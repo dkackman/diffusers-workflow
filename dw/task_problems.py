@@ -267,6 +267,21 @@ def stills_aspect_problem(index, size, target):
     )
 
 
+def stills_mixed_size_problem(sizes):
+    """The refusal for stills of more than one (width, height) in `sizes` when
+    no target size is given, or None when they share one."""
+    first = sizes[0]
+    other = next((size for size in sizes if size != first), None)
+    if other is None:
+        return None
+    return (
+        f"stills_to_video: 'images' must all be one size: got "
+        f"{first[0]}x{first[1]} and {other[0]}x{other[1]} - give a "
+        "'width' and 'height' to resize them to one, or resize them to "
+        "match first"
+    )
+
+
 def stills_to_video_errors(arguments):
     """The stills_to_video rules a literal workflow can break before it runs"""
     images = arguments.get("images")

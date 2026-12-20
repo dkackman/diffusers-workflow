@@ -614,7 +614,8 @@ the 4 GiB in-memory frame budget (frames x width x height x 3 uint8 bytes, at
 the given size when there is one),
 naming the highest `fps` that fits, smaller images, or a split joined with
 `concat_videos`. All are caught by `validate_workflow` when the values are
-literal; the budget needs every still to be a file (`asset:`, `output:`, a
+literal; the budget, the aspect check and the mixed-size check need every
+still to be a file (`asset:`, `output:`, a
 path) whose header gives its size, so stills from an earlier step are
 checked when the run starts.
 

@@ -429,6 +429,6 @@ class TestServerWiring:
     def test_admission_passes_the_callable(self):
         import inspect
 
-        from dw.server import admission
+        from dw.server import admission_plan
 
-        assert "seen_shapes=" in inspect.getsource(admission.validation_plan)
+        assert "seen_shapes=" in inspect.getsource(admission_plan.validation_plan)

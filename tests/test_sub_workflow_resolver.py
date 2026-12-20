@@ -198,15 +198,15 @@ def child_lookup(catalog, monkeypatch):
     with the observed figure stubbed to the catalog name it was asked for."""
     from types import SimpleNamespace
 
-    from dw.server import admission
+    from dw.server import admission_plan
 
     root, file_spec = catalog
     seen = {}
     monkeypatch.setattr(
-        admission, "build_plan", lambda *a, **kw: seen.update(kw) or {"plan": True}
+        admission_plan, "build_plan", lambda *a, **kw: seen.update(kw) or {"plan": True}
     )
     monkeypatch.setattr(
-        admission,
+        admission_plan,
         "observed_for_name",
         lambda state, name, *a, **kw: ("observed", name),
     )
@@ -220,7 +220,7 @@ def child_lookup(catalog, monkeypatch):
     # The card the run would be routed to: one card, nothing warm
     card = SimpleNamespace(ordinal=lambda: "cuda:0", label=lambda: "cuda:0")
     manager = SimpleNamespace(identity_of=lambda *a: None, route=lambda *a, **kw: card)
-    admission.validation_plan(
+    admission_plan.validation_plan(
         SimpleNamespace(job_manager=manager),
         candidate,
         None,

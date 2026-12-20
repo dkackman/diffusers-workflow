@@ -107,3 +107,33 @@ def test_a_preset_on_the_default_model_is_refused_with_the_task_message():
             "cpu",
             None,
         )
+
+
+class _BarkPipe:
+    """A Bark pipeline as the task sees it: a processor with a preset table."""
+
+    processor = SimpleNamespace(
+        speaker_embeddings={
+            "repo_or_path": "suno/bark-small",
+            "v2/en_speaker_0": {},
+            "v2/en_speaker_1": {},
+        }
+    )
+    model = SimpleNamespace(config=SimpleNamespace(model_type="bark"))
+
+
+def test_an_unknown_bark_preset_is_refused_naming_the_presets():
+    with pytest.raises(ValueError, match="no voice_preset 'v2/en_speaker_99'") as err:
+        _with_voice_controls(
+            _BarkPipe(), "suno/bark-small", "v2/en_speaker_99", None, {}, "cpu", None
+        )
+
+    assert "v2/en_speaker_0, v2/en_speaker_1" in str(err.value)
+
+
+def test_a_known_bark_preset_passes():
+    forward = _with_voice_controls(
+        _BarkPipe(), "suno/bark-small", "v2/en_speaker_1", None, {}, "cpu", None
+    )
+
+    assert forward == {}

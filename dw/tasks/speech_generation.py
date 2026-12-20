@@ -376,6 +376,21 @@ def _transformers_pipe(model_name, device, dtype):
     )
 
 
+def _check_known_preset(pipe, model_name, voice_preset):
+    """Refuse a preset the processor has no entry for, in words a caller can
+    act on, instead of the raw missing-.npz error Bark raises mid-job."""
+    table = getattr(getattr(pipe, "processor", None), "speaker_embeddings", None)
+    if not isinstance(table, dict):
+        return
+    known = sorted(k for k in table if k != "repo_or_path")
+    if not known or voice_preset in known:
+        return
+    raise ValueError(
+        f"{model_name} has no voice_preset {voice_preset!r}. Presets it has: "
+        + ", ".join(known)
+    )
+
+
 def _with_voice_controls(
     pipe, model_name, voice_preset, speaker_embedding, forward_params, device, dtype
 ):
@@ -388,6 +403,8 @@ def _with_voice_controls(
             f"{model_name} takes no 'voice_preset' - it has one voice. Drop the "
             "preset, or use a model with speaker presets such as suno/bark-small"
         )
+    if voice_preset:
+        _check_known_preset(pipe, model_name, voice_preset)
     if not speaker_embedding:
         return forward_params
     model_type = getattr(getattr(pipe.model, "config", None), "model_type", None)

@@ -569,6 +569,48 @@ class TestResizeAtValidate:
         assert len(messages) == 1
         assert "1024x1024" in messages[0] and "1344x768" in messages[0]
 
+    def _mixed(self, monkeypatch, tmp_path):
+        asset_dir = tmp_path / "assets"
+        asset_dir.mkdir()
+        still(1344, 768).save(asset_dir / "small.jpg")
+        still(2688, 1536).save(asset_dir / "large.jpg")
+        monkeypatch.setenv("DW_ASSET_DIR", str(asset_dir))
+        return ["asset:small.jpg", "asset:large.jpg"]
+
+    def _validate(self, tmp_path, arguments):
+        from dw.workflow import workflow_from_file
+
+        workflow = workflow_from_file(_TEMPLATE, str(tmp_path / "out"))
+        return workflow.validation_errors(arguments)
+
+    def test_mixed_sizes_refused_at_validate_without_a_size(
+        self, monkeypatch, tmp_path
+    ):
+        boards = self._mixed(monkeypatch, tmp_path)
+        errors = self._validate(tmp_path, {"boards": boards, "durations": [1, 1]})
+        messages = [e["message"] for e in errors if "one size" in e["message"]]
+        assert len(messages) == 1
+        assert "1344x768" in messages[0] and "2688x1536" in messages[0]
+        assert "'width'" in messages[0]
+
+    def test_mixed_sizes_validate_with_a_size(self, monkeypatch, tmp_path):
+        boards = self._mixed(monkeypatch, tmp_path)
+        errors = self._validate(
+            tmp_path,
+            {"boards": boards, "durations": [1, 1], "width": 1344, "height": 768},
+        )
+        assert errors == []
+
+    def test_width_and_height_each_carry_a_description(self):
+        from dw.introspection import _parse_docstring_args
+        from dw.tasks.video_utils import stills_to_video
+
+        documented, _ = _parse_docstring_args(stills_to_video.__doc__)
+        for name, other in (("width", "height"), ("height", "width")):
+            text = documented[name]["description"]
+            assert f"`{other}`" in text and "resized" in text
+        assert "width" not in documented["fps"]["description"]
+
     def test_the_template_keeps_its_shape(self):
         import json
 
