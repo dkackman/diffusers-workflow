@@ -2127,11 +2127,16 @@ the video's duration (`num_frames / 24` s) at its own sample rate, not a VAE rou
 
 `run_workflow`'s `arguments` can set only a declared variable, so unless the template
 has one, add `"hold_audio": "variable:hold_audio"` and a `hold_audio` variable, or edit
-the argument. Validation refuses `hold_audio` on a step that is not H3, on a modular
-pipeline loaded with a workflow other than `t2va`, `fl2va` or `ref2va`, on a path whose
-extension is not `.wav`, `.mp3`, `.flac` or `.ogg`, and on any `{"media_type": ...}`
-dict; a run refuses a pipeline with no hold blocks or a value that is not audio. Without
-`hold_audio` the output is unchanged.
+the argument. `templates/minimax/image-to-video` declares one, null by default: set it
+for the locked-frame lip-sync shot below. Since the track is fitted, not sliced, cut the
+one line from a longer take first: run `templates/audio-trim-fade` with `start_seconds`,
+`duration_seconds` and `fade_out_ms: 0`, then pass its file as
+`hold_audio: "output:<job>/<file>"`. Validation refuses `hold_audio` on a step that is
+not H3, on a modular pipeline loaded with a workflow other than `t2va`, `fl2va` or
+`ref2va`, on a path whose extension is neither audio (`.wav`, `.mp3`, `.flac`, `.ogg`)
+nor a video whose soundtrack it takes, on a video with no audio stream, and on any
+`{"media_type": ...}` dict; a run refuses a pipeline with no hold blocks or a value that
+is not audio. Without `hold_audio` the output is unchanged.
 
 Hold plus the reference is the `music-video` default: the template passes each shot's slice
 as a `MiniMaxH3AudioReference` and its `hold_audio` variable defaults to

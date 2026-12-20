@@ -132,7 +132,8 @@
               "video",
               "audio",
               "text",
-              "lut"
+              "lut",
+              "font"
             ],
             "title": "Kind",
             "type": "string"
@@ -7458,7 +7459,8 @@
               "video",
               "audio",
               "text",
-              "lut"
+              "lut",
+              "font"
             ],
             "title": "Kind",
             "type": "string"

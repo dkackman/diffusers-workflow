@@ -280,7 +280,7 @@ class LoraList(ApiModel):
 
 
 # An asset library entry may also be a .cube colour lookup table
-AssetKind = Literal["image", "video", "audio", "text", "lut"]
+AssetKind = Literal["image", "video", "audio", "text", "lut", "font"]
 
 
 # Assets have no packaged (builtin) library
