@@ -1452,6 +1452,16 @@ low as the last band between two reruns with nothing changed (the H3 guides
 section), so compare reruns of the baseline first. Look at the grid before
 trusting a number.
 
+A set of stills only (boards, keyframes, seeds of one prompt) takes up to 16
+names and is tiled in a near-square grid of `ceil(sqrt(n))` columns, filled
+across in input order: 10 stills are 4 across and 3 down. Each tile is labelled
+with its position (`r2c1 #5`) and its name, each `rows` entry carries its
+`position`, and the text summary lists where every name sits, so a verdict can
+name a tile. `at` is ignored for stills (with a note). The metrics are the same,
+each name against the baseline. With any video in the set the layout stays a row
+per output and a column per moment, and the cap stays 8. Over the byte budget
+every tile shrinks together and `downscaled_to` says to what.
+
 #### Texture bands
 
 `compare_outputs(names, texture_bands=true)` adds, per output,

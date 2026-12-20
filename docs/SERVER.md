@@ -1450,7 +1450,7 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   `probes`; `probe` names one and answers with its full body. Findings are
   places to look, not verdicts (`dw/assessment_rules.py`; MCP
   `assess_output`)
-- `POST /api/gallery/compare` — two to eight outputs side by side, and how far each is
+- `POST /api/gallery/compare` — two to eight outputs (sixteen when all are stills) side by side, and how far each is
   from a baseline; read-only, queues nothing. Body: `names` (2-8 gallery names or
   `asset:` references, one row each), `at` (1-8 moments, seconds or `"frame:N"`;
   default 4 evenly spaced frames of the shortest video), `crop` (`[x, y, w, h]`: the
@@ -1460,11 +1460,14 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   below) and `max_total_bytes`. Moments resolve to one frame index against the baseline (the
   first video if the baseline is a still) and every output is read at that frame
   number; a frame past an output's end is a blank cell. A still among videos repeats
-  in every column; all stills give one column and `at` is ignored with a note. A crop
+  in every column; all stills give one column and `at` is ignored with a note, tiled
+  in a near-square grid of `ceil(sqrt(n))` columns in input order (up to 16 names;
+  with any video the cap is 8 and the 400 says why), each `rows` entry carrying its
+  tile's `position` (`{row, column}`, from 1) and each tile labelled `rXcY #N` and its name. A crop
   must lie wholly inside every output's frame (400 otherwise). Reply: `image` (the
   grid as base64 PNG: `data`, `mime_type`, `width`, `height`; a row per output under a
   label band, each cell stamped `frame N`), `downscaled_to` (over `max_total_bytes` the
-  whole grid shrinks, never below 64 px per cell; null when nothing shrank),
+  whole grid shrinks, never below 64 px per cell along its longer side of cells; null when nothing shrank),
   `baseline`, `region` (`full frame`, `crop [...]`, or `full frame (per-output crops
   are display only)`), `fps_differs` (videos with different frame rates, so one
   frame number is not one second), `columns` (`{moment, frame}`), `rows` (name, kind,
