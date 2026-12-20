@@ -1,5 +1,6 @@
 """The per-user service: definitions, install/uninstall through a fake runner."""
 
+import os
 import plistlib
 import subprocess
 import sys
@@ -337,3 +338,163 @@ def test_an_absent_task_is_not_asked_for_its_state():
     status = setup_service.service_status(runner, "win32")
     assert not status["installed"] and not status["running"]
     assert not any(c[0] == "powershell" for c in runner.calls)
+
+
+# --- the Windows relaunch after an update (#2049): Task Scheduler's
+# RestartOnFailure is not trusted to restart a task whose process exited 75
+
+
+class TaskStateRunner:
+    """Answers Get-ScheduledTask's State from `states`, one per poll (the
+    last repeats), and records every call."""
+
+    def __init__(self, states, run_rc=0):
+        self.calls = []
+        self.states = list(states)
+        self.run_rc = run_rc
+
+    def __call__(self, args):
+        self.calls.append(list(args))
+        if args[0] == "powershell":
+            state = self.states.pop(0) if len(self.states) > 1 else self.states[0]
+            return subprocess.CompletedProcess(args, 0, f"{state}\n", "")
+        rc = self.run_rc if args[:2] == ["schtasks", "/Run"] else 0
+        return subprocess.CompletedProcess(args, rc, "", "")
+
+
+def test_the_relaunch_waits_for_the_old_server_and_its_task_then_runs_it():
+    alive = iter([True, True, False, False, False])
+    runner = TaskStateRunner(["Running", "Ready", "Running"])
+    slept = []
+    assert setup_service.relaunch_task(
+        1234, runner=runner, alive=lambda pid: next(alive), sleep=slept.append
+    )
+    assert [c for c in runner.calls if c[0] == "schtasks"] == [
+        ["schtasks", "/Run", "/TN", "dw-serve"]
+    ]
+    assert runner.calls[-1][0] == "powershell"  # the /Run confirmed
+    # two polls while the process lived, one while the task still ran
+    assert len(slept) == 3
+
+
+def test_the_relaunch_runs_the_task_once_its_wait_is_up():
+    runner = TaskStateRunner(["Running"])
+    slept = []
+    setup_service.relaunch_task(
+        1234, runner=runner, alive=lambda pid: True, sleep=slept.append, wait=5, poll=1
+    )
+    assert len(slept) == 5
+    assert ["schtasks", "/Run", "/TN", "dw-serve"] in runner.calls
+
+
+def test_the_relaunch_reports_a_failed_run():
+    runner = TaskStateRunner(["Ready"], run_rc=1)
+    assert not setup_service.relaunch_task(
+        1, runner=runner, alive=lambda pid: False, sleep=lambda s: None
+    )
+    assert [c for c in runner.calls if c[0] == "schtasks"] == [
+        ["schtasks", "/Run", "/TN", "dw-serve"]
+    ] * setup_service.RELAUNCH_ATTEMPTS
+
+
+def test_a_run_the_task_does_not_take_is_tried_again():
+    # stopped when the wait ends, still stopped after the first /Run
+    # (confirm=2: three reads), running after the second
+    runner = TaskStateRunner(["Ready", "Ready", "Ready", "Ready", "Running"])
+    assert setup_service.relaunch_task(
+        1, runner=runner, alive=lambda pid: False, sleep=lambda s: None, confirm=2
+    )
+    assert [c for c in runner.calls if c[0] == "schtasks"] == [
+        ["schtasks", "/Run", "/TN", "dw-serve"]
+    ] * 2
+
+
+def test_a_run_that_never_takes_gives_up(caplog):
+    runner = TaskStateRunner(["Ready"])
+    assert not setup_service.relaunch_task(
+        1, runner=runner, alive=lambda pid: False, sleep=lambda s: None, confirm=2
+    )
+    assert "schtasks /Run /TN dw-serve" in caplog.text
+
+
+def test_the_relaunch_reads_an_unreadable_task_state_as_stopped():
+    def runner(args):
+        if args[0] == "powershell":
+            raise SetupError("could not run powershell")
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    slept = []
+    assert setup_service.relaunch_task(
+        1, runner=runner, alive=lambda pid: False, sleep=slept.append
+    )
+    assert slept == []
+
+
+def test_the_relauncher_is_detached_and_breaks_away_from_the_tasks_job():
+    calls = []
+
+    def popen(args, **kwargs):
+        calls.append((args, kwargs))
+        if len(calls) == 1:
+            raise PermissionError("breakaway not allowed")  # the job forbids it
+
+    assert setup_service.spawn_task_relaunch(4321, popen=popen)
+    (first, first_kw), (second, second_kw) = calls
+    assert (
+        first
+        == second
+        == [
+            sys.executable,
+            "-m",
+            "dw.setup_service",
+            "--relaunch-after",
+            "4321",
+        ]
+    )
+    detached = 0x00000008 | 0x00000200
+    assert first_kw["creationflags"] == detached | 0x01000000
+    assert second_kw["creationflags"] == detached
+    assert first_kw["stdout"] == subprocess.DEVNULL
+
+
+def test_a_relauncher_that_cannot_start_is_reported():
+    def popen(args, **kwargs):
+        raise OSError("no")
+
+    assert not setup_service.spawn_task_relaunch(1, popen=popen)
+
+
+def test_the_relaunch_entry_point_runs_the_relaunch(monkeypatch):
+    seen = []
+    monkeypatch.setattr(
+        setup_service, "relaunch_task", lambda pid: seen.append(pid) or True
+    )
+    assert setup_service.main(["--relaunch-after", "77"]) == 0
+    assert seen == [77]
+
+
+def test_the_relauncher_leaves_a_log_in_the_install_root(home, monkeypatch):
+    runner = TaskStateRunner(["Ready", "Running"])
+    real = setup_service.relaunch_task
+    monkeypatch.setattr(
+        setup_service,
+        "relaunch_task",
+        lambda pid: real(
+            pid, runner=runner, alive=lambda p: False, sleep=lambda s: None
+        ),
+    )
+    try:
+        assert setup_service.main(["--relaunch-after", "77"]) == 0
+    finally:
+        for h in list(setup_service._relaunch_log.handlers):
+            setup_service._relaunch_log.removeHandler(h)
+            h.close()
+    log = (home / "root" / setup_service.RELAUNCH_LOG).read_text(encoding="utf-8")
+    assert "after pid 77" in log and "task running (attempt 1)" in log
+
+
+def test_a_live_and_a_finished_process_are_told_apart():
+    assert setup_service._process_alive(os.getpid())
+    done = subprocess.Popen([sys.executable, "-c", "pass"])
+    done.wait()
+    assert not setup_service._process_alive(done.pid)

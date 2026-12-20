@@ -379,7 +379,7 @@ def test_the_powershell_twin_follows_the_driver(driver_cuda, expected, tmp_path)
     assert f"archive/{SHA}.zip" in result.stdout
 
 
-def _pwsh_dry_run(tmp_path, helper):
+def _pwsh_dry_run(tmp_path, helper, args=("--no-open",), scriptblock=False):
     bin_dir = _fakes(tmp_path, None, "Linux", None)
     env = {
         "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -389,8 +389,23 @@ def _pwsh_dry_run(tmp_path, helper):
         "DW_BOOTSTRAP_DRY_RUN": "1",
         "DW_BOOTSTRAP_DIFFUSERS_SHA": SHA,
     }
+    script = str(SCRIPTS / "bootstrap.ps1")
+    if scriptblock:
+        # the documented one-liner's form: `& ([scriptblock]::Create((irm ...))) ...`
+        # unquoted, as typed: a quoted '-TorchIndex' is a value, not a name
+        assert all(re.fullmatch(r"[-\w]+", a) for a in args)
+        quoted = " ".join(args)
+        path = script.replace("'", "''")
+        command = [
+            PWSH,
+            "-NoProfile",
+            "-Command",
+            f"& ([scriptblock]::Create((Get-Content -Raw -LiteralPath '{path}'))) {quoted}",
+        ]
+    else:
+        command = [PWSH, "-NoProfile", "-File", script, *args]
     result = subprocess.run(
-        [PWSH, "-NoProfile", "-File", str(SCRIPTS / "bootstrap.ps1"), "--no-open"],
+        command,
         env=env,
         capture_output=True,
         text=True,
@@ -414,8 +429,62 @@ def test_the_powershell_upgrade_ends_setups_task_before_pip(tmp_path):
 
 
 @pytest.mark.skipif(PWSH is None, reason="pwsh not available")
+@pytest.mark.parametrize(
+    "args", [["-TorchIndex", "cpu", "--yes", "--no-service"], ["--yes", "--no-service"]]
+)
+def test_the_powershell_setup_flags_reach_dw_setup(args, tmp_path):
+    bin_dir = _fakes(tmp_path, None, "Linux", None)
+    env = {
+        "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(tmp_path / "home"),
+        "DW_INSTALL_ROOT": str(tmp_path / "root"),
+        "DW_BOOTSTRAP_DRY_RUN": "1",
+        "DW_BOOTSTRAP_DIFFUSERS_SHA": SHA,
+    }
+    result = subprocess.run(
+        [PWSH, "-NoProfile", "-File", str(SCRIPTS / "bootstrap.ps1"), *args],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "==--" not in result.stdout
+    assert "--index-url --" not in result.stdout
+    exec_line = next(x for x in result.stdout.splitlines() if "+ exec" in x)
+    assert "setup --yes --no-service" in exec_line
+
+
+@pytest.mark.skipif(PWSH is None, reason="pwsh not available")
 def test_the_powershell_install_ends_no_task_setup_did_not_record(tmp_path):
     assert "schtasks" not in _pwsh_dry_run(tmp_path, tmp_path / "no-helper")
+
+
+@pytest.mark.skipif(PWSH is None, reason="pwsh not available")
+@pytest.mark.parametrize(
+    "args, index",
+    [
+        (["-TorchIndex", "cpu", "--yes", "--no-service"], "whl/cpu"),
+        (["--yes", "--no-service"], None),
+    ],
+    ids=["after-torch-index", "flags-only"],
+)
+def test_the_scriptblock_one_liner_passes_setup_flags_to_dw_setup(
+    tmp_path, args, index
+):
+    """#2048, in the documented `& ([scriptblock]::Create(...))` form: that is
+    where the flags bound to -TorchIndex or -Version (`-File` bound them right)"""
+    out = _pwsh_dry_run(tmp_path, tmp_path / "no-helper", args, scriptblock=True)
+    lines = out.splitlines()
+    assert any(
+        line.startswith("+ exec ") and line.endswith(" setup --yes --no-service")
+        for line in lines
+    ), out
+    assert "==--" not in out
+    torch_line = next(line for line in lines if " torch torchvision " in line)
+    assert "--no-service" not in torch_line and "--yes" not in torch_line
+    if index:
+        assert index in torch_line
 
 
 def _ps1_code():

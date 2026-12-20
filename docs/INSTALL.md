@@ -188,7 +188,7 @@ terminal each takes its default. Under `curl | bash` the script hands setup
 | --- | --- |
 | Service, macOS | the launchd agent `~/Library/LaunchAgents/com.github.dkackman.dw-serve.plist`, started at login and kept alive. Logs: `~/Library/Logs/diffusers-workflow/dw-serve.log` and `dw-serve.err.log` |
 | Service, Linux | the systemd user unit `~/.config/systemd/user/dw-serve.service` (`Restart=always`), enabled and started. Logs: `journalctl --user -u dw-serve`. Setup then asks whether to enable lingering (below) |
-| Service, Windows | the scheduled task `dw-serve`, started at your logon, restarted on failure up to 3 times a minute apart |
+| Service, Windows | the scheduled task `dw-serve`, started at your logon; after **Update dw** a relauncher starts it again (see *Known limits*) |
 | Claude Desktop | `mcpServers.dw` = `{"command": "<root>/venv/bin/dw-mcp", "args": []}`, merged into `claude_desktop_config.json` |
 | Claude Desktop plugin | nothing: setup prints the steps (below) |
 | Cursor | `mcpServers.dw` = `{"type": "stdio", "command": "<root>/venv/bin/dw-mcp", "args": []}`, merged into `~/.cursor/mcp.json` |
@@ -437,8 +437,17 @@ of `main`'s commit.
   ([WORKSPACES.md](WORKSPACES.md#an-installed-copy)).
 - **`${HOME}` on Windows.** The plugin names the shim through `${HOME}`, which
   is verified in Claude Code on macOS and unverified on Windows.
-- **Windows restarts.** The scheduled task restarts a failed server 3 times per
-  login; after that it waits for the next logon (or `schtasks /Run /TN dw-serve`).
+- **Windows restarts.** Task Scheduler's restart-on-failure setting is not
+  relied on: it is reported to cover only an action that fails to launch, not an
+  exit code. After **Update dw** the exiting server starts a small relauncher
+  that runs `schtasks /Run /TN dw-serve` once the old server is gone, checks the
+  task came up (3 tries), and writes what it did to `relaunch.log` in the install
+  root. A crashed
+  server waits for the next logon (or that command). Unverified on a Windows
+  machine (#2049).
+- **A console window on Windows.** The task runs `dw-serve.exe` in your logon
+  session, which probably opens a console window; closing it stops the server.
+  Unverified on a Windows machine.
 - **No token on loopback.** The service binds `127.0.0.1` with no token, as
   `dw-serve` does by default. On a machine shared by several user accounts, the
   other local accounts can reach it.

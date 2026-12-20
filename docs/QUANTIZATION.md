@@ -84,7 +84,7 @@ quant types get their fused-kernel speedups only under compilation; uncompiled t
 a memory win and often a speed loss. Compiled is no guarantee: int8 weight-only on an
 RTX 3090 measured over a minute per denoising step for Flux dev, compiled, against two
 seconds for bf16 ([RECIPES_24GB.md](RECIPES_24GB.md#flux-dev-12b)). Measure on the card
-before recording a TorchAO recipe as fast. (W8A8, `Int8DynamicActivationInt8WeightConfig`, is a different case on the same card: [bench/records/klein-int8.md](../bench/records/klein-int8.md).) Add a `compile` block to the quantized
+before recording a TorchAO recipe as fast. (W8A8, `Int8DynamicActivationInt8WeightConfig`, is a different case on the same card: `bench/records/klein-int8.md`.) Add a `compile` block to the quantized
 component ([ACCELERATION.md](ACCELERATION.md#torchcompile)):
 
 ```json

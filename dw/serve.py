@@ -423,7 +423,7 @@ def run(config):
         # would otherwise hold this line back until shutdown
         flush=True,
     )
-    from .server.self_update import restart_requested
+    from .server.self_update import hand_off_restart, restart_requested
 
     try:
         uvicorn.run(
@@ -440,8 +440,12 @@ def run(config):
         # run. An update asked for that stop; Ctrl-C did not.
         if restart_requested() is None:
             raise
-    # The update's exit code, so the service manager restarts the server
-    return restart_requested()
+    # The update's exit code, so the service manager restarts the server; on
+    # Windows a relauncher does that instead (#2049)
+    code = restart_requested()
+    if code is not None:
+        hand_off_restart(config.managed)
+    return code
 
 
 def main():

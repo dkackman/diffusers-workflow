@@ -49,7 +49,7 @@ of `dw setup` rewrites the service and restarts it.
 | | macOS | Linux | Windows |
 | --- | --- | --- | --- |
 | Definition | launchd agent `~/Library/LaunchAgents/com.github.dkackman.dw-serve.plist` | systemd user unit `~/.config/systemd/user/dw-serve.service` | scheduled task `dw-serve`, at logon |
-| Restarts | always (`KeepAlive`) | always (`Restart=always`, after 5 s) | on a non-zero exit, 3 times a minute apart, per login |
+| Restarts | always (`KeepAlive`) | always (`Restart=always`, after 5 s) | after **Update dw**, by a relauncher (`schtasks /Run`); a crash waits for the next logon (#2049) |
 | Logs | `~/Library/Logs/diffusers-workflow/dw-serve.log`, `dw-serve.err.log` | `journalctl --user -u dw-serve` | none kept; run `dw-serve` by hand to see an error |
 | Restart | `launchctl kickstart -k gui/$(id -u)/com.github.dkackman.dw-serve` | `systemctl --user restart dw-serve` | `schtasks /End /TN dw-serve`, then `schtasks /Run /TN dw-serve` |
 | Stop | `launchctl bootout gui/$(id -u)/com.github.dkackman.dw-serve` | `systemctl --user stop dw-serve` | `schtasks /End /TN dw-serve` |
