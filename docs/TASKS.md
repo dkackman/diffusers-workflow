@@ -936,21 +936,25 @@ Keep one span of a video's frames, and its audio over the same span:
 | -------- | -------- | ----------- |
 | `video` | Yes | The clip. A path, `asset:` or `output:` reference is read with its audio; an earlier step's video is used as is. A URL is fetched as frames only |
 | `start_frame` | Yes | The first frame kept, from `0` |
-| `num_frames` | Yes | How many frames are kept: `1` or more |
+| `num_frames` | No | How many frames are kept: `1` or more. Omitted, every frame from `start_frame` to the clip's end is kept, and the audio is cut to the same span |
 | `fps` | No | The clip's frame rate. Defaults to the rate the clip carries; needed only to cut its audio, which is refused without one |
-| `pad_to` | No | A frame count at least `num_frames`: the last kept frame is held until the clip is this long, and its audio runs on in silence to the same end (a cut's `render_frames` from [`detect_cuts`](#detect_cuts)). The last shot covers the held frames. Omitted, the span is kept as is |
+| `pad_to` | No | A frame count at least `num_frames`: the last kept frame is held until the clip is this long, and its audio runs on in silence to the same end (a cut's `render_frames` from [`detect_cuts`](#detect_cuts)). The last shot covers the held frames. Omitted, the span is kept as is. Needs `num_frames`: a `pad_to` without one is refused |
 
-Frames `[start_frame, start_frame + num_frames)` are kept. The audio is cut to
-the same span, each end `frames_to_samples` of a frame index rounded on its
+Frames `[start_frame, start_frame + num_frames)` are kept; with no `num_frames`,
+frames `[start_frame, end)`, exactly as if `num_frames` were the clip's frame
+count minus `start_frame` (so `start_frame: 0` alone keeps the whole clip). The
+audio is cut to the same span, each end `frames_to_samples` of a frame index rounded on its
 own, so consecutive trims tile the track exactly. A clip with audio comes back
 as an audio+video pair; a bare frame list as one silent clip at `fps`, so a
 step saves it as one video rather than one per frame. Carried shots are clipped
 to the span and re-based to `0`, their sample side cleared; a clip with none
 comes back as one shot named after its file (else `video 1`). A span past the clip's end is refused, naming the clip's frame count (it is
 never shortened; only `pad_to` lengthens a span, and only from inside the
-clip), as are a `num_frames` of `0` or less, a negative `start_frame`, and a
-`pad_to` below `num_frames` or not a whole number; `validate_workflow` catches
-these on literal values.
+clip), as are a `start_frame` at or past the clip's end when `num_frames` is
+omitted (also naming the frame count), a `num_frames` of `0` or less, a
+negative `start_frame`, a `pad_to` below `num_frames` or not a whole number,
+and a `pad_to` with no `num_frames`; `validate_workflow` catches these on
+literal values, all but the clip-length ones.
 
 ### detect_cuts
 
