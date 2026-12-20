@@ -3409,6 +3409,35 @@ def test_a_cube_lut_uploads_and_its_reference_resolves(asset_server, tmp_path):
         assert handle.read() == cube
 
 
+@pytest.mark.parametrize("extension", [".ttf", ".otf"])
+def test_a_font_uploads_and_its_reference_resolves(asset_server, tmp_path, extension):
+    """A .ttf/.otf is the font text_card draws with, taken through an asset:
+    reference (#2054); parsed only when a step reads it, as a .cube is."""
+    from dw.assets import resolve_asset_reference
+
+    with asset_server(success_script) as client:
+        response = client.post(
+            "/api/uploads",
+            params={"filename": f"title{extension}", "asset_name": "fonts/title"},
+            content=b"not-really-a-font",
+        )
+        assert response.status_code == 201
+        reference = response.json()["reference"]
+    assert reference == f"asset:uploads/fonts/title{extension}"
+    resolved = resolve_asset_reference(reference, asset_dir=str(tmp_path / "assets"))
+    with open(resolved, "rb") as handle:
+        assert handle.read() == b"not-really-a-font"
+
+
+@pytest.mark.parametrize("filename", ["title.woff", "title.woff2", "title.fon"])
+def test_a_font_format_text_card_cannot_read_is_refused(asset_server, filename):
+    with asset_server(success_script) as client:
+        response = client.post(
+            "/api/uploads", params={"filename": filename}, content=b"font-bytes"
+        )
+    assert response.status_code == 400
+
+
 def test_an_upload_can_be_given_a_readable_name(asset_server, tmp_path):
     """A recurring cast stored as 'uploads/084eaecc....wav' cannot be told
     apart in the workflows that carry it - asset_name is what makes the

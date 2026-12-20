@@ -1186,3 +1186,15 @@ class TestLutAssetsAreListed:
         entries = [e for e in listed if e["name"].endswith("identity.cube")]
         assert [e["kind"] for e in entries] == ["lut"]
         assert entries[0]["reference"].startswith("asset:uploads/qa-lut/")
+
+    def test_an_uploaded_font_is_listed_with_kind_font(self, server):
+        # #2054: text_card's font is a library asset too
+        with server() as client:
+            uploaded = client.post(
+                "/api/uploads?filename=x.ttf&asset_name=qa-font/title.ttf",
+                content=b"not-really-a-font",
+            )
+            assert uploaded.status_code == 201
+            listed = client.get("/api/assets").json()["assets"]
+        entries = [e for e in listed if e["name"].endswith("title.ttf")]
+        assert [e["kind"] for e in entries] == ["font"]
