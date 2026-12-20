@@ -16,6 +16,7 @@ import logging
 
 from .audio_regions import gain_audio_errors
 from .bed_length import length_of_name, loop_audio_errors
+from .mix_offsets import mix_audio_errors
 from .registry import register_command
 from ..task_domains import (
     FINITE,
@@ -221,7 +222,8 @@ def _handle_find_loop_bed(task, arguments, previous_pipelines):
     "mix_audio",
     cost={"fixed_seconds": 1, "per_input_second": 0.05},
     implementation="dw.tasks.audio_utils.mix_audio",
-    domains={"gains": NON_NEGATIVE, "sample_rate": POSITIVE},
+    domains={"gains": NON_NEGATIVE, "offsets": NON_NEGATIVE, "sample_rate": POSITIVE},
+    static_check=mix_audio_errors,
 )
 def _handle_mix_audio(task, arguments, previous_pipelines):
     """Layer audio tracks on top of one another, rather than end to end"""
