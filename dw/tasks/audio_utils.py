@@ -36,6 +36,7 @@ from .audio_regions import apply_gain, merge_spans, ramped_edges, read_regions
 from .bed_length import bed_samples, measure_length_of
 from .bed_level import level_bed
 from .joins import crossfade_concat
+from .mix_offsets import offset_starts, track_count_problems, warn_offset_past_end
 from ..security import (
     validate_file_extension,
     ALLOWED_AUDIO_EXTENSIONS,
@@ -629,16 +630,17 @@ def _warn_on_joined_short(audios, waveforms, joined, sample_rate):
 GAIN_LOOKS_LIKE_DB_ABOVE = 3.0
 
 
-def mix_audio(audios, gains=None, sample_rate=None):
+def mix_audio(audios, gains=None, sample_rate=None, offsets=None):
     """Task command: layer audio tracks on top of one another.
 
     crossfade_audio puts tracks one after another; this puts them on top of
     each other. It is what a score laid under a film's own sound needs: the
     music runs unbroken while the world underneath it is replaced at every cut.
 
-    Tracks of different lengths are padded with silence to the longest, so a
+    Each track starts at its offset (0 unless `offsets` says otherwise) and the
+    mix runs to the latest track end, padding every gap with silence, so a
     score shorter than the picture leaves the tail dry rather than cutting the
-    picture down to fit.
+    picture down to fit, and a line placed into a shot starts where it is put.
 
     Summing can push peaks past full scale. This returns the plain weighted sum
     and does not rescale it, since quietening a mix is a decision about how it
@@ -658,18 +660,22 @@ def mix_audio(audios, gains=None, sample_rate=None):
             pitch, not just its rate - which warns separately (#180); use
             resample_audio ahead of this step if conversion is what is
             wanted at a pinned rate
+        offsets: One start time in seconds per track, in the same order, each
+            0 or more - where the track begins in the mix. Defaults to 0 on
+            every track. Warns when a track placed after 0 ends past the
+            longest track that starts at 0 (#2055)
 
     Returns:
         An AudioTrack holding the mixed waveform and its rate
     """
     if not isinstance(audios, list) or not audios:
         raise ValueError("mix_audio needs a non-empty list of audio tracks")
-    if gains is not None and len(gains) != len(audios):
-        raise ValueError(
-            f"mix_audio needs one gain per track - got {len(gains)} for "
-            f"{len(audios)} tracks"
-        )
-    check_arguments("mix_audio", gains=gains, sample_rate=sample_rate)
+    problems = track_count_problems(
+        {"audios": audios, "gains": gains, "offsets": offsets}
+    )
+    if problems:
+        raise ValueError(problems[0][1])
+    check_arguments("mix_audio", gains=gains, sample_rate=sample_rate, offsets=offsets)
     if gains is not None:
         # #306: a modest boost (a stock template's world_gain: 1.8 among them)
         # is a legitimate multiplier a caller chose on purpose, not a typo -
@@ -705,21 +711,35 @@ def mix_audio(audios, gains=None, sample_rate=None):
 
     waveforms = matched_channels(*waveforms)
     channels = waveforms[0].shape[0]
-    length = max(waveform.shape[1] for waveform in waveforms)
+    lengths = [waveform.shape[1] for waveform in waveforms]
+    starts, placed = offset_starts(offsets, len(waveforms), sample_rate)
+    length = max(start + n for start, n in zip(starts, lengths))
 
     mixed = numpy.zeros((channels, length), dtype=numpy.float32)
     applied = []
     for index, waveform in enumerate(waveforms):
         gain = 1.0 if gains is None else float(gains[index])
         applied.append(gain)
-        mixed[:, : waveform.shape[1]] += waveform * gain
-    seconds = [round(waveform.shape[1] / sample_rate, 2) for waveform in waveforms]
+        mixed[:, starts[index] : starts[index] + lengths[index]] += waveform * gain
+    seconds = [round(n / sample_rate, 2) for n in lengths]
+    warn_offset_past_end(lengths, starts, placed, sample_rate)
+    if placed is None:
+        message = (
+            f"mix_audio: {len(waveforms)} tracks, gains {applied}, track seconds "
+            f"{seconds} - shorter tracks are padded with silence to {length / sample_rate:.2f} s"
+        )
+    else:
+        message = (
+            f"mix_audio: {len(waveforms)} tracks, gains {applied}, offsets {placed}, "
+            f"track seconds {seconds} - tracks start at their offsets and are "
+            f"padded with silence to {length / sample_rate:.2f} s"
+        )
     emit_log(
-        f"mix_audio: {len(waveforms)} tracks, gains {applied}, track seconds "
-        f"{seconds} - shorter tracks are padded with silence to {length / sample_rate:.2f} s",
+        message,
         command="mix_audio",
         gains=applied,
         seconds=seconds,
+        **({} if placed is None else {"offsets": placed}),
     )
     return as_track(mixed, sample_rate, "mix_audio")
 

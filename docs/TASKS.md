@@ -1963,9 +1963,35 @@ another), such as a score under a film's own sound:
 | `audios` | Yes | The tracks to layer, each an [audio input](#slice_audio) |
 | `gains` | No | One plain multiplier per track, in the same order - not decibels. Defaults to unity on every track |
 | `sample_rate` | With a raw waveform | Sample rate of the waveforms. Required unless every track brings its own; given here it wins |
+| `offsets` | No | One start time in seconds per track, in the same order, each 0 or more - where the track begins in the mix. Defaults to 0 on every track |
 
-Tracks of different lengths are padded with silence to the longest. The sum is
-not rescaled; follow with `normalize_audio` if it peaks past full scale.
+Each track starts at its offset, and the mix runs to the latest track end
+(`max(offset + length)`); the time before a placed track and after the
+shorter ones is silence. With every offset 0 that is the longest track's
+length. The sum is not rescaled; follow with `normalize_audio` if it peaks
+past full scale.
+
+`gains` and `offsets` each need one entry per track. A literal list of the
+wrong length against a literal `audios` list is refused by `validate_workflow`
+(so is one from a `variable:` with a value); against `audios` from `gather:`
+or a step's list result it can only be counted when the step runs, which
+refuses it with the same sentence.
+
+An offset is counted at the mix's rate after any resample, as
+`int(round(offset * sample_rate))`, so `frame / fps` written in seconds lands
+on the same sample `slice_audio`'s frame form would. A placed track that ends
+more than a few ms past the longest track starting at 0 (the shot's audio or a
+bed) warns `mix_offset_past_end`, naming the track, its offset and how far
+past it runs: paired with picture that long, `pair_audio` trims its tail. An
+offset typed in milliseconds (2200 for 2.2 s) shows up the same way. A placed
+line starts abruptly; precede it with `fade_audio` (`fade_in_ms: 30`) to keep
+the edge from clicking. To place a line 2.2 s into a 3 s shot:
+
+```json
+{ "name": "placed", "task": { "command": "mix_audio",
+    "arguments": { "audios": ["previous_result:shot_audio", "previous_result:line_faded"],
+                   "offsets": [0, 2.2] } } }
+```
 
 **Example:** [dissolve-between-shots.json](../workflows/templates/dissolve-between-shots.json) — a
 generated score mixed under the shots' own audio.
