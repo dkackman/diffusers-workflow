@@ -11,7 +11,7 @@
         "seed": null
     },
     "id": "img2txt2img",
-    "description": "Describes an input image with a VLM, expands the caption with an LLM, then regenerates it with FLUX.1 dev by default. The regeneration runs the text-to-image workflow named in 'image_workflow' (a preference: default waits on #1626), handed 'num_images_per_prompt', 'num_inference_steps', 'width' and 'height'. Both text steps are the 'text_generation' task - with an image it runs the vision model named in 'vision_model', without one the language model in 'language_model' - and 'release_models' drops each before the next model loads. Every model is one transformers ships, so nothing needs --trust-workflows.",
+    "description": "Describes an image with a VLM, expands the caption with an LLM, then regenerates it with FLUX.1 dev by default. The regeneration runs the text-to-image workflow named in 'image_workflow' (a preference: default waits on #1626), handed 'num_images_per_prompt', 'num_inference_steps', 'width' and 'height'. Both text steps are the 'text_generation' task - with an image it runs the vision model named in 'vision_model', without one the language model in 'language_model' - and 'release_models' drops each before the next model loads. Every model is one transformers ships, so nothing needs --trust-workflows.",
     "seed": "variable:seed",
     "steps": [
         {

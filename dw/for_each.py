@@ -288,25 +288,25 @@ def _optional_item(value):
     return None
 
 
-def _item_fields(value):
+def _item_fields(value, in_default=False):
     """Every entry field a JSON value reads ('' for the whole entry), with
-    whether the read is optional (it carries a default). The for_each key
-    itself is skipped."""
+    whether the read is optional (it carries a default) and whether it sits
+    inside an optional read's default. The for_each key itself is skipped."""
     if isinstance(value, str):
         if references.is_ref(references.ITEM, value):
-            yield references.ref_name(references.ITEM, value), False
+            yield references.ref_name(references.ITEM, value), False, in_default
     elif isinstance(value, list):
         for item in value:
-            yield from _item_fields(item)
+            yield from _item_fields(item, in_default)
     elif isinstance(value, dict):
         optional = _optional_item(value)
         if optional is not None:
-            yield optional[0], optional[1]
-            yield from _item_fields(optional[2])
+            yield optional[0], optional[1], in_default
+            yield from _item_fields(optional[2], True)
             return
         for key, item in value.items():
             if key != FOR_EACH_KEY:
-                yield from _item_fields(item)
+                yield from _item_fields(item, in_default)
 
 
 def _copy_leaf(value):
@@ -398,7 +398,9 @@ def list_fields(definition):
     Returns {<variable>: {"fields": [...] or None, "steps": [...]}} -
     fields sorted with 'name' first, or None when a step splices the
     whole entry with a bare 'item:' (the entries are values, not
-    objects). A literal for_each list is not an argument and is skipped.
+    objects). A bare 'item:' that is only the default of an optional
+    read ({"item": "video", "default": "item:"}) leaves the fields
+    standing: an entry is then a value or an object. A literal for_each list is not an argument and is skipped.
     Reads the raw definition, no substitution, so the catalog and the
     validator derive the same answer from the file as written.
     """
@@ -415,7 +417,12 @@ def list_fields(definition):
         variable = references.ref_name(references.VARIABLE, target)
         entry = found.setdefault(variable, {"fields": set(), "steps": []})
         entry["steps"].append(step.get("name"))
-        for field, _ in _item_fields(step):
+        for field, _, in_default in _item_fields(step):
+            if field == "" and in_default:
+                # {"item": "video", "default": "item:"}: an entry may be
+                # the value itself or an object carrying the field, so the
+                # object's fields still stand (#2070)
+                continue
             if field == "":
                 entry["fields"] = None
             elif entry["fields"] is not None:
