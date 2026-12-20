@@ -4591,3 +4591,31 @@ class TestFolderSelectionMatchesDiffusersSelection:
             H3_VAE, "", H3_VAE_REV, "int8", "vae", str(tmp_path), True, {}
         )
         assert [(e.get("filename"), e["gb"]) for e in entries] == [(None, None)]
+
+
+class TestFingerprintCoversWorkNotSeed:
+    """#2058: one rule on every template - the fingerprint covers the work
+    (the prompt text and the media named included), never the seed."""
+
+    @pytest.mark.parametrize(
+        "template",
+        [
+            "workflows/templates/minimax/image-to-video.json",
+            "workflows/templates/text-to-sound-effect.json",
+        ],
+    )
+    def test_prompt_changes_it_and_seed_does_not(self, template, tmp_path):
+        from dw.workflow import workflow_from_definition
+
+        path = Path(__file__).resolve().parent.parent / template
+        workflow = workflow_from_definition(json.loads(path.read_text()), str(tmp_path))
+
+        def fingerprint(arguments):
+            return build_plan(workflow, arguments, device="cuda", lookup_sizes=False)[
+                "fingerprint"
+            ]
+
+        base = fingerprint({})
+        assert fingerprint({"seed": 7}) == base
+        assert fingerprint({"seed": 8}) == fingerprint({"seed": 7})
+        assert fingerprint({"prompt": "a different prompt"}) != base
