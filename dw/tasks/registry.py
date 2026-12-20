@@ -127,10 +127,18 @@ def _checked_cost(command_name, cost, consumes_device):
 
 
 def _command_rules(
-    cost, domains, choices, static_check, required_weights, media_alternatives=None
+    cost,
+    domains,
+    choices,
+    static_check,
+    required_weights,
+    media_alternatives=None,
+    result_kind=None,
 ):
     """The value rules a command registers with, each only when given."""
     rules = {}
+    if result_kind:
+        rules["result_kind"] = result_kind
     if media_alternatives:
         rules["media_alternatives"] = {
             argument: dict(kinds) for argument, kinds in media_alternatives.items()
@@ -146,6 +154,32 @@ def _command_rules(
     if cost is not None:
         rules["cost"] = cost
     return rules
+
+
+_RESULT_KINDS = ("image", "video")
+
+
+def _checked_result_kind(command_name, result_kind, result_content_type):
+    """The media kind a command hands on: the one it declares, else "video"
+    for a `video/...` `result_content_type` - refused when it is neither
+    kind or contradicts that content type."""
+    implied = None
+    if isinstance(result_content_type, str):
+        implied = result_content_type.split("/", 1)[0]
+        implied = implied if implied in _RESULT_KINDS else None
+    if result_kind is None:
+        return implied
+    if result_kind not in _RESULT_KINDS:
+        raise ValueError(
+            f"{command_name}: result_kind must be one of {_RESULT_KINDS}, "
+            f"not {result_kind!r}"
+        )
+    if implied is not None and implied != result_kind:
+        raise ValueError(
+            f"{command_name}: result_kind {result_kind!r} contradicts "
+            f"result_content_type {result_content_type!r}"
+        )
+    return result_kind
 
 
 def register_command(
@@ -168,6 +202,7 @@ def register_command(
     result_content_type=None,
     cost=None,
     media_alternatives=None,
+    result_kind=None,
 ):
     """
     Decorator to register a command handler function.
@@ -259,14 +294,27 @@ def register_command(
             command that takes that kind instead, named in the refusal
             (`dw/media_alternatives.py`, #2052): `matte_video`'s
             {"video": {"image": "remove_background"}}
+        result_kind: "image" or "video" - the media kind the command hands on
+            to a `previous_result:` reference when its step declares no
+            `result.content_type`, so validate can refuse it where a
+            `media_alternatives` argument does not take that kind (#2052):
+            `video_frames`' frames are a clip. A `result_content_type` of
+            `video/...` declares "video" itself. Read as `TASK_RESULT_KINDS`
 
     Returns:
         Decorator function
     """
 
     cost = _checked_cost(command_name, cost, consumes_device)
+    result_kind = _checked_result_kind(command_name, result_kind, result_content_type)
     rules = _command_rules(
-        cost, domains, choices, static_check, required_weights, media_alternatives
+        cost,
+        domains,
+        choices,
+        static_check,
+        required_weights,
+        media_alternatives,
+        result_kind,
     ) | _named_arguments(
         media_arguments=media_arguments,
         still_arguments=still_arguments,

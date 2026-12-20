@@ -5,7 +5,7 @@ from .image_ops import per_frame
 from .qr_code import get_qrcode_image
 from .image_utils import process_image
 from .video_utils import process_video
-from ..media_types import AudioVideo
+from ..media_types import AudioVideo, FittedVideo
 from ..locations import TASK_MEDIA_ALTERNATIVES
 from .gather import gather_images, gather_inputs, gather_videos
 from .format_messages import (
@@ -174,10 +174,12 @@ def _handle_image_processing(task, arguments, previous_pipelines):
     image = arguments.pop("image")
     # A kind validate could not see (a reference resolved at run time):
     # the command that takes a clip, not a frame-by-frame run that fails
-    # at save (#2052). A list of stills stays per_frame's, a batch of images
+    # at save (#2052). A FittedVideo (video_frames' frames) carries a rate,
+    # so it is a clip too. A list of stills stays per_frame's, as does a
+    # bare frame array: a batch of images
     alternatives = TASK_MEDIA_ALTERNATIVES.get(task.command) or {}
     alternative = alternatives.get("image", {}).get("video")
-    if alternative and isinstance(image, AudioVideo):
+    if alternative and isinstance(image, (AudioVideo, FittedVideo)):
         raise ValueError(
             f"{task.command} takes a still image and was given a video - "
             f"use {alternative} for a clip"

@@ -22,6 +22,7 @@ from dw.introspection import describe_task
 from dw.locations import (
     TASK_MEDIA_ALTERNATIVES,
     TASK_MEDIA_ARGUMENTS,
+    TASK_RESULT_KINDS,
     TASK_STILL_ARGUMENTS,
 )
 from dw.task_domains import (
@@ -39,6 +40,7 @@ TABLES = [
     (TASK_WHOLE_NUMBER_ARGUMENTS, "whole_numbers"),
     (TASK_STATIC_CHECKS, "static_check"),
     (TASK_MEDIA_ALTERNATIVES, "media_alternatives"),
+    (TASK_RESULT_KINDS, "result_kind"),
 ]
 
 

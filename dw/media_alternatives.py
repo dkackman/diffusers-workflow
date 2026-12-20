@@ -11,7 +11,9 @@ argument whose kind is knowable before the run:
 - a literal path, `asset:` or `output:` name, by its extension;
 - an explicit `{"media_type": ..., "location": ...}` reference, by its type;
 - `previous_result:<step>` of an earlier step, by that step's declared
-  `result.content_type`.
+  `result.content_type`, else by the kind its task command hands on
+  (`TASK_RESULT_KINDS`: `video_frames`' frames are a clip, so they are not a
+  still for `remove_background` either).
 
 Its refusal replaces the generic one `dw/video_extensions.py` gives the same
 argument (`media_extension_errors` drops that one), since this one names
@@ -21,7 +23,7 @@ the command that fits.
 from . import references
 from .argument_media import is_media_reference
 from .for_each import cross_entry_key, render_path
-from .locations import TASK_MEDIA_ALTERNATIVES
+from .locations import TASK_MEDIA_ALTERNATIVES, TASK_RESULT_KINDS
 from .security import ALLOWED_IMAGE_EXTENSIONS, ALLOWED_VIDEO_EXTENSIONS
 
 _ARTICLE = {"image": "a still image", "video": "a video"}
@@ -86,6 +88,22 @@ def result_kind(step):
     return kind if kind in _ARTICLE else None
 
 
+def handed_on_kind(step):
+    """ "image" or "video" as an earlier step hands its result on: its
+    declared `result.content_type` (`result_kind`), else the kind its task
+    command declares (`TASK_RESULT_KINDS`), else None.
+
+    `video_into_image_errors` reads the declaration alone: a pipeline's
+    image-like argument may take a frame array on purpose (LTX-2's keyframe
+    conditions), which only a task's `media_alternatives` refuses."""
+    kind = result_kind(step)
+    if kind is not None:
+        return kind
+    task = step.get("task") if isinstance(step, dict) else None
+    command = task.get("command") if isinstance(task, dict) else None
+    return TASK_RESULT_KINDS.get(command) if isinstance(command, str) else None
+
+
 def _message(command, argument, value, kind, alternative, variable=None):
     fed = (
         f"'{value}' was passed to variable '{variable}', which feeds "
@@ -132,7 +150,7 @@ def media_alternative_errors(workflow_definition, source_indices=None, written=N
                 if variable is not None:
                     entry["variable"] = variable
                 errors.append(entry)
-        kind = result_kind(step)
+        kind = handed_on_kind(step)
         if kind is not None and isinstance(step.get("name"), str):
             step_kinds[step["name"]] = kind
     return errors
@@ -140,6 +158,7 @@ def media_alternative_errors(workflow_definition, source_indices=None, written=N
 
 __all__ = [
     "extension_kind",
+    "handed_on_kind",
     "knowable_extension",
     "media_alternative_errors",
     "result_kind",

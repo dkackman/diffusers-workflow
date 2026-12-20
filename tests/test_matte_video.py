@@ -231,6 +231,69 @@ class TestTheRefusals:
         (error,) = _at(errors, "steps[1].task.arguments.video")
         assert "remove_background" in error["message"]
 
+    def test_video_frames_into_remove_background_names_matte_video(self):
+        # The tester's C-F1693 arm 3: video_frames' step declares no result,
+        # so its kind is the one its command hands on (a clip)
+        errors = _errors(
+            [
+                {
+                    "name": "frames",
+                    "task": {
+                        "command": "video_frames",
+                        "arguments": {"video": "asset:clip.mp4"},
+                    },
+                },
+                _step(
+                    "cut",
+                    "remove_background",
+                    {"image": "previous_result:frames"},
+                    "image/png",
+                ),
+            ]
+        )
+        (error,) = _at(errors, "steps[1].task.arguments.image")
+        assert "matte_video" in error["message"]
+
+    def test_an_undeclared_video_mp4_command_hands_on_a_video(self):
+        # matte_video's own result_content_type is video/mp4: its step hands
+        # on a clip with no result block, so remove_background refuses it
+        errors = _errors(
+            [
+                {
+                    "name": "m",
+                    "task": {
+                        "command": "matte_video",
+                        "arguments": {"video": "asset:clip.mp4"},
+                    },
+                },
+                _step(
+                    "cut",
+                    "remove_background",
+                    {"image": "previous_result:m"},
+                    "image/png",
+                ),
+            ]
+        )
+        (error,) = _at(errors, "steps[1].task.arguments.image")
+        assert "matte_video" in error["message"]
+
+    def test_video_frames_into_matte_video_is_not_refused(self):
+        errors = _errors(
+            [
+                {
+                    "name": "frames",
+                    "task": {
+                        "command": "video_frames",
+                        "arguments": {"video": "asset:clip.mp4"},
+                    },
+                },
+                _step(
+                    "m", "matte_video", {"video": "previous_result:frames"}, "video/mp4"
+                ),
+            ]
+        )
+        assert not [e for e in errors if "remove_background" in e["message"]]
+
     def test_the_right_kinds_are_not_refused(self):
         errors = _errors(
             [
@@ -258,6 +321,59 @@ def test_the_run_refuses_a_clip_given_to_remove_background():
 
     with pytest.raises(ValueError, match="matte_video"):
         _handle_image_processing(FakeTask(), {"image": _clip(frames=2)}, {})
+
+
+def test_the_run_refuses_video_frames_given_to_remove_background():
+    from dw.media_types import FittedVideo
+    from dw.tasks.task import _handle_image_processing
+
+    class FakeTask:
+        command = "remove_background"
+
+        def device_for(self, arguments):
+            return "cpu"
+
+    frames = FittedVideo(np.zeros((2, 8, 8, 3), np.uint8), fps=24, dtype=np.uint8)
+    with pytest.raises(ValueError, match="matte_video"):
+        _handle_image_processing(FakeTask(), {"image": frames}, {})
+
+
+class TestTheHandedOnKind:
+    """`register_command(result_kind=...)` declares the media kind a
+    command's step hands on when it declares no result; a `video/...`
+    `result_content_type` implies "video" (`TASK_RESULT_KINDS`)."""
+
+    def test_video_frames_and_video_mp4_commands_hand_on_a_video(self):
+        from dw.locations import TASK_RESULT_KINDS
+
+        assert TASK_RESULT_KINDS["video_frames"] == "video"
+        assert TASK_RESULT_KINDS["matte_video"] == "video"
+        assert "export_timeline" not in TASK_RESULT_KINDS
+
+    def test_a_declared_result_wins_over_the_command(self):
+        step = {
+            "name": "f",
+            "task": {"command": "video_frames", "arguments": {}},
+            "result": {"content_type": "image/png"},
+        }
+        assert media_alternatives.handed_on_kind(step) == "image"
+        del step["result"]
+        assert media_alternatives.handed_on_kind(step) == "video"
+
+    def test_the_generic_image_check_reads_the_declaration_alone(self):
+        # A pipeline's image-like argument may take frames on purpose
+        source = inspect.getsource(video_extensions.video_into_image_errors)
+        assert "handed_on_kind" not in source
+
+    @pytest.mark.parametrize(
+        "kind, content_type",
+        [("sound", None), ("image", "video/mp4")],
+    )
+    def test_a_bad_declaration_is_refused_at_registration(self, kind, content_type):
+        from dw.tasks.registry import _checked_result_kind
+
+        with pytest.raises(ValueError, match="result_kind"):
+            _checked_result_kind("x", kind, content_type)
 
 
 class TestOneMediaKindOwner:

@@ -3190,9 +3190,9 @@ a generation, `concat_videos` or `dissolve_videos` step, or a frame array from
 `video_frames`. The command runs over the frames one at a time and returns one
 video artifact, its soundtrack carried through untouched, so a generated clip
 can be upscaled without losing what was generated alongside it. The one
-exception is `remove_background`, which is refused a video at validate (and at
-run time when validate could not tell): its clip form is
-[`matte_video`](#matte_video):
+exception is `remove_background`, which is refused a video at validate,
+`video_frames`' frames included (and at run time when validate could not
+tell): its clip form is [`matte_video`](#matte_video):
 
 ```json
 {
@@ -3564,8 +3564,9 @@ decoded a frame at a time, so a long clip never holds every frame's cutout.
   is not cached. It runs on onnxruntime's CUDA provider on a CUDA server and
   on the CPU elsewhere, with one warning per run on the CPU; see
   `remove_background` for the licence.
-- **Unpriced:** the template's catalog entry carries an `unpriced_reason`,
-  as a task that runs a model has no declared cost.
+- **Unpriced:** a validate of the template answers with
+  `plan.estimate.unpriced_reason`, as a task that runs a model has no
+  declared cost.
 
 **Example:** [matte-video.json](../workflows/templates/matte-video.json)
 

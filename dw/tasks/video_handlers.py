@@ -136,7 +136,11 @@ def _handle_join_into_song(task, arguments, previous_pipelines):
     return join_into_song(**arguments)
 
 
-@register_command("video_frames", implementation="dw.tasks.video_utils.frames_as_array")
+@register_command(
+    "video_frames",
+    implementation="dw.tasks.video_utils.frames_as_array",
+    result_kind="video",
+)
 def _handle_video_frames(task, arguments, previous_pipelines):
     """The frames of a generated video, as one array a later step can condition on"""
     logger.debug("Extracting video frames")
