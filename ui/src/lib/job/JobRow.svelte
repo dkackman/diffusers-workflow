@@ -203,7 +203,9 @@
             ? 'host RAM'
             : hold === 'cards_busy'
               ? 'cards busy'
-              : 'held'}
+              : hold === 'card_busy'
+                ? 'card busy'
+                : 'held'}
         </span>
       {/if}
     {:else}

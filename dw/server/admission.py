@@ -570,6 +570,12 @@ class JobRequest(WorkflowRequest):
         default=None,
         description="The item key of `request` this job serves; both or neither",
     )
+    device: Optional[str] = Field(
+        default=None,
+        description="Pin the job to one card ('cuda:0'): it waits for that card "
+        "even while another is free. A card this server has no worker on is a "
+        "400 naming its cards (GET /api/health lists them)",
+    )
 
     @model_validator(mode="after")
     def _ledger_link(self):

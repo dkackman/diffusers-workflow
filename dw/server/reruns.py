@@ -128,7 +128,9 @@ class Reruns:
 
         The rerun prefers the card the original ran on: its step cache is
         there, which is what makes a same-seed rerun finish at once. When
-        that card is busy, the rerun takes any free card it fits.
+        that card is busy, the rerun takes any free card it fits - unless
+        the original was pinned to a card: then the rerun is pinned to it
+        too, and waits for it (#2062).
         """
         prepared = self.rerun_spec(
             job_id, new_seed=new_seed and arguments is None, overrides=overrides
@@ -165,6 +167,9 @@ class Reruns:
             repos_named=repos_named,
             preferences=preferences,
             preferred_device=self._original_device(job_id),
+            # The original's pin, which outranks its card above (#2062); the
+            # route refused a rerun whose pinned card is gone (_admit_rerun)
+            device=self.pin_for(spec.get("device")),
             note=spec.get("note"),
             rerun_of=job_id,
             overrides=overrides,

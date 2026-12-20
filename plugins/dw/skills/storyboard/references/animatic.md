@@ -37,6 +37,21 @@ as long as the animatic: `animatic` trims a longer track and pads a shorter
 one with silence, either way with a warning. To lay voice and bed together,
 mix them first with `mix_audio` into one asset.
 
+To place a scratch voice line on its board rather than at 0, give `mix_audio`
+an `offsets` list in seconds, one per track: the bed at 0 and each line at the
+sum of the `durations` before its board (a line on the third board of
+`[2.0, 1.5, 3.0]` starts at 3.5). Run each line through `fade_audio`
+(`fade_in_ms: 30`, `fade_out_ms: 30`) first so its edges don't click. A line
+that runs past the bed's end warns `mix_offset_past_end`: make the bed longer
+or move the line earlier.
+
+```
+{"name": "scratch", "task": {"command": "mix_audio", "arguments": {
+  "audios": ["asset:audio/s1-bed.wav", "previous_result:line_3_faded"],
+  "gains": [0.6, 1.0],
+  "offsets": [0, 3.5]}}}
+```
+
 ## 4. The animatic
 
 Run `templates/animatic`:

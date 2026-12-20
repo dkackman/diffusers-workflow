@@ -182,7 +182,9 @@ def submit_job(
             history_workspace=(workspace.name if source and source.writable else None),
         )
         # Refuses what admission refused, and a job too big for every card
-        manager.check_fits(admission)
+        # - or for the card `device` pins it to, an unknown one a 400 (#2062)
+        pin = manager.pin_for(request.device)
+        manager.check_fits(admission, device=pin)
         if form == ACK_BOUND:
             check_bound_acknowledgement(
                 admission.plan, request.acknowledged_cost, workspace
@@ -232,6 +234,7 @@ def submit_job(
             note=note,
             request=request.request,
             item=request.item,
+            device=pin,
         )
         return manager.describe(job)
     except HTTPException:
@@ -488,8 +491,9 @@ def _admit_rerun(state, spec, arguments, *, with_plan):
         ),
         catalog_name=spec.get("catalog_name"),
     )
-    # Refuses what admission refused, and a job too big for every card
-    manager.check_fits(admission)
+    # Refuses what admission refused, and a job too big for every card -
+    # or for the original's pinned card, a card gone since a 400 (#2062)
+    manager.check_fits(admission, device=manager.pin_for(spec.get("device")))
     return workspace, admission
 
 

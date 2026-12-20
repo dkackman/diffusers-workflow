@@ -2,9 +2,11 @@
 
 `Dispatcher` is a mixin of `JobManager` (`dw/server/jobs.py`) - its methods
 read the manager's queue and dispatch tables (`_pending`, `_needs`,
-`_host_needs`, `_preferred`) and are called holding the manager's `_lock`.
-Queue order, except that a job too big for every free card keeps its place
-while a smaller one behind it takes the card (backfill), and a job that fits
+`_host_needs`, `_preferred`, `_pinned`) and are called holding the
+manager's `_lock`. Queue order, except that a job too big for every free
+card keeps its place while a smaller one behind it takes the card
+(backfill), a job pinned to a card (`_pinned`, #2062) waits for that card
+while the ones behind it take any other (backfill again), and a job that fits
 a free card is also held while the host's RAM can't hold it beside the
 running jobs (#869; the figure is `dw/server/host_ram_need.py`'s, the
 comparison `pool.host_ram_wait`). What a dispatch does to the other workers
@@ -71,6 +73,24 @@ def _gpu_busy_message(running, ahead, now=None):
         "no start estimate - the queue runs in order and a task-only "
         "job holds a card like any other"
     )
+
+
+def _card_busy_message(device, job_id, started, now=None):
+    """The `waiting_for` text of a job pinned to `device` while another job
+    (`job_id`, started at `started`) runs there (#2062). Minutes are
+    measured at `now`, as `_gpu_busy_message`'s are."""
+    now = time.time() if now is None else now
+    text = f"waiting for {device} (pinned): running job {job_id}"
+    if started is None:
+        return text
+    return f"{text}, {max(0, int((now - started) // 60))} min in"
+
+
+def _hold_render(job, render):
+    """Point a held job's `waiting_for` at `render`, so the minutes are
+    worked out when it is read, not once per pass: nothing wakes the
+    dispatcher while a job runs (#1618)."""
+    job.wait_render = render
 
 
 class _HostReading:
@@ -220,8 +240,9 @@ class Dispatcher:
         None. A job too big for every free card keeps its place, and the
         scan goes on past it: a smaller job behind it takes the card
         meanwhile (backfill). A job the host's RAM can't hold beside the
-        running ones keeps its place the same way (`_host_ram_wait`).
-        Called holding _lock."""
+        running ones keeps its place the same way (`_host_ram_wait`), as
+        does a job pinned to a busy card (`_pinned`): the pin is hard, and
+        outranks the rerun and warm-worker affinity. Called holding _lock."""
         if self._dispatch_holds:
             return None
         free = [slot for slot in self.slots if slot.current_job_id is None]
@@ -236,7 +257,12 @@ class Dispatcher:
                 self._forget_dispatch(job, job_id)
                 continue
             need = self._needs.get(job_id)
-            fitting = [slot for slot in free if slot.fits(need)]
+            pinned = self._pinned_slot(job_id)
+            if pinned is not None and pinned.current_job_id is not None:
+                self._hold_for_card(job, pinned)
+                continue
+            candidates = free if pinned is None else [pinned]
+            fitting = [slot for slot in candidates if slot.fits(need)]
             if not fitting:
                 # Waiting for a card, not for host RAM
                 self._set_wait(job, None, None)
@@ -263,6 +289,23 @@ class Dispatcher:
         job.wait_kind = kind
         job.waiting_for = message  # the setter drops any wait_render
 
+    def _pinned_slot(self, job_id):
+        """The slot `job_id` is pinned to, or None for an unpinned job."""
+        device = self._pinned.get(job_id)
+        return pool.slot_for(self.slots, device) if device else None
+
+    def _hold_for_card(self, job, slot):
+        """Hold `job`, pinned to `slot`, while another job runs there:
+        the `card_busy` wait, naming the card and what runs on it (#2062)."""
+        render = functools.partial(
+            _card_busy_message,
+            slot.ordinal(),
+            slot.current_job_id,
+            getattr(slot, "started_at", None),
+        )
+        self._set_wait(job, "card_busy", render())
+        _hold_render(job, render)
+
     def _hint_gpu_busy(self):
         """Tell every queued job that every card is busy: how many jobs run,
         on which cards and for how long, and how many are ahead of it. Called
@@ -282,11 +325,14 @@ class Dispatcher:
             job = self.jobs.get(job_id)
             if job is None or job.status != QUEUED:
                 continue
-            render = functools.partial(_gpu_busy_message, running, ahead)
-            self._set_wait(job, "gpu_busy", render())
-            # The minutes are worked out when waiting_for is read, not once
-            # per pass: nothing wakes the dispatcher while a job runs (#1618)
-            job.wait_render = render
+            pinned = self._pinned_slot(job_id)
+            if pinned is not None and pinned.current_job_id is not None:
+                # A pinned job says which card it waits for (#2062)
+                self._hold_for_card(job, pinned)
+            else:
+                render = functools.partial(_gpu_busy_message, running, ahead)
+                self._set_wait(job, "gpu_busy", render())
+                _hold_render(job, render)
             ahead += 1
 
     def _forget_dispatch(self, job, job_id=None):
@@ -296,6 +342,7 @@ class Dispatcher:
         self._needs.pop(job_id, None)
         self._host_needs.pop(job_id, None)
         self._preferred.pop(job_id, None)
+        self._pinned.pop(job_id, None)
         if job is not None:
             job.waiting_for = None
             job.wait_kind = None

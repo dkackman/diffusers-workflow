@@ -65,6 +65,16 @@ class Submission:
         the cards this server has (pool.slot_for)."""
         return pool.slot_for(self.slots, device)
 
+    def pin_for(self, device):
+        """The card ('cuda:1') a request's `device` pins its job to, in
+        the form `slot.ordinal()` gives, or None when it names none.
+        Raises ValueError - a 400 at the route - naming the server's
+        cards for a card it has no worker on, or a string that is no
+        device (pool.slot_for)."""
+        if device is None or not str(device).strip():
+            return None
+        return self.slot_for(str(device).strip()).ordinal()
+
     def route(self, identity=None, need=None):
         """The slot a job with `identity` and VRAM `need` (admission's
         `vram_need`) would be dispatched to now: a free card it fits when
@@ -96,10 +106,11 @@ class Submission:
         (pool.unfit_message)."""
         return pool.unfit_message(self.slots, need)
 
-    def check_fits(self, admission):
+    def check_fits(self, admission, device=None):
         """Raise ValueError - a 400 at the route - for a request that is
-        not admissible, or too big for every card here (pool.check_fits)."""
-        pool.check_fits(self.slots, admission)
+        not admissible, or too big for every card here, or for the card
+        `device` pins it to (pool.check_fits)."""
+        pool.check_fits(self.slots, admission, device=device)
 
     # ------------------------------------------------------------- submission
 
@@ -133,6 +144,7 @@ class Submission:
         repos_named=None,
         preferences=None,
         preferred_device=None,
+        device=None,
         note=None,
         rerun_of=None,
         overrides=None,
@@ -189,6 +201,10 @@ class Submission:
 
         `preferred_device` is the card ('cuda:1') the job goes to when that
         card is free and fits it - a rerun's original card (`rerun`).
+        `device` is the card the job is pinned to (`pin_for`, #2062): it
+        starts only there, waiting for it even while another card is free,
+        and the pin outranks `preferred_device` and a warm worker. Kept in
+        the spec, so a rerun copies it.
 
         `note` is the run's note, already cleaned (`admitted_note`): kept on
         the job and written into the run directory when the run opens.
@@ -232,6 +248,7 @@ class Submission:
         spec["warnings"] = list(warnings or [])
         # Each recorded only when given
         optional = dict(asset_dir=asset_dir, note=note, rerun_of=rerun_of)
+        optional["device"] = device
         optional["overrides"] = overrides
         optional["preferences"] = preferences
         if request and item:  # admission checked it; a rerun's, `rerun` warns on
@@ -246,11 +263,16 @@ class Submission:
         self._record_open(job)
         with self._lock:
             self.jobs[job.id] = job
-            self._needs[job.id] = pool.dispatch_need(self.slots, vram_need)
+            # A pinned job's need is read against its card alone: a soft
+            # figure that card misses must not strand it there
+            cards = [self.slot_for(device)] if device else self.slots
+            self._needs[job.id] = pool.dispatch_need(cards, vram_need)
             if host_ram_need:
                 self._host_needs[job.id] = host_ram_need[0]
             if preferred_device:
                 self._preferred[job.id] = preferred_device
+            if device:
+                self._pinned[job.id] = device
         job.add_event({"event": "job_status", "status": QUEUED})
         with self._wake:
             self._pending.append(job.id)
