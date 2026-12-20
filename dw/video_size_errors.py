@@ -32,7 +32,12 @@ from .media import probe_metadata
 from .probe_paths import resolve_probe_path
 from .references import iter_steps
 from .task_domains import as_number, frame_size_error
-from .task_problems import stills_memory_problem, stills_to_video_problems
+from .task_problems import (
+    stills_aspect_problem,
+    stills_memory_problem,
+    stills_size_problems,
+    stills_to_video_problems,
+)
 
 _CHECKED_COMMANDS = ("dissolve_videos", "concat_videos")
 
@@ -119,17 +124,34 @@ def _stills_seconds(durations, count):
     return None if any(n is None for n in numbers) else numbers
 
 
+def _stated_size(arguments):
+    """The literal (width, height) a stills_to_video step resizes to, or None
+    when it gives none, gives one the size rules refuse, or names a
+    reference."""
+    width, height = arguments.get("width"), arguments.get("height")
+    if width is None or stills_size_problems(width, height):
+        return None
+    size = (as_number(width), as_number(height))
+    if None in size or not all(n > 0 and n.is_integer() for n in size):
+        return None
+    return int(size[0]), int(size[1])
+
+
 def stills_memory_errors(workflow_definition, source_indices=None, base_dir=None):
     """Every `stills_to_video` step whose frames would pass the in-memory
-    budget, as [{path, message}] - the refusal the run makes before it
-    allocates (`stills_memory_problem`), moved to validate (#1199).
+    budget, or whose still the run would refuse for its aspect, as
+    [{path, message}] - the refusals the run makes before it allocates
+    (`stills_memory_problem`, `stills_aspect_problem`), moved to validate
+    (#1199, #2065).
 
     Knowable when `durations` and `fps` are literal numbers after
     substitution and every still is a file (`asset:`, `output:`, a path, or a
-    `{"location": ...}` dict) whose header gives its size; the stills are
-    one size or the run refuses them, so the first one's is the clip's. A
-    still from an earlier step, a reference left unresolved, or a duration
-    rule `stills_to_video_problems` already refuses is left alone.
+    `{"location": ...}` dict) whose header gives its size. The clip's size is
+    the literal `width`x`height` when the step gives one - every still's
+    aspect is then checked against it - else the first still's, since
+    without one the stills are one size or the run refuses them. A still
+    from an earlier step, a reference left unresolved, or a duration rule
+    `stills_to_video_problems` already refuses is left alone.
     """
     errors = []
     for _, _, task, source, where in iter_steps(
@@ -152,19 +174,21 @@ def stills_memory_errors(workflow_definition, source_indices=None, base_dir=None
         paths = [resolve_probe_path(i, base_dir, "an image argument") for i in images]
         if seconds is None or None in paths:
             continue
-        size = _image_size(paths[0])
+        path = render_path(("steps", source, "task", "arguments", "images"))
+        target = _stated_size(arguments)
+        if target is not None:
+            for index, image_path in enumerate(paths, start=1):
+                size = _image_size(image_path)
+                problem = size and stills_aspect_problem(index, size, target)
+                if problem:
+                    errors.append({"path": path, "message": f"{problem}{where}"})
+                    break
+        size = target or _image_size(paths[0])
         if size is None:
             continue
         message = stills_memory_problem(seconds, rate, *size)
         if message is not None:
-            errors.append(
-                {
-                    "path": render_path(
-                        ("steps", source, "task", "arguments", "images")
-                    ),
-                    "message": f"{message}{where}",
-                }
-            )
+            errors.append({"path": path, "message": f"{message}{where}"})
     return errors
 
 
