@@ -78,7 +78,7 @@ dependencies = [
     # Sol-Attn sparse attention for MiniMax H3's generated-video rows (#931);
     # compiled CUDA/HIP kernels on Linux and Windows, an eager-only wheel elsewhere
     # pre-1.0 kernel API; bump deliberately after a GPU smoke
-    "comfy-kitchen>=0.2.38,<0.3",
+    "comfy-kitchen>=0.2.41,<0.3",
     # remove_background's BEN3 (dw/tasks/background_remover.py, #2051): its
     # ONNX export runs on onnxruntime - the CUDA build where dw runs on NVIDIA,
     # the CPU build on macOS (BEN3 has no MPS provider). Imported lazily in the
