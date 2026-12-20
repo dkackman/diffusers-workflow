@@ -111,6 +111,21 @@ After the shots exist, `templates/face-drift-check` measures whether the
 character's face held. A scene longer than one clip takes its shape (cuts, a
 chain or a bridge) from the `long-form` skill before its boards are drawn.
 
+## 3b. Boards for a match cut
+
+Same framing, same person, a new world each cut. Cast and seed hold the
+person, not the framing; for that, edit board 1 instead of redrawing. Draw
+board 1, then one edit per later board with
+`templates/minimax-h3-image/multi-reference` (CUDA, host-RAM check as above;
+else `flux3-klein`) at the video size, `images` = `[board 1, cast face]`, and a
+prompt of the form: "Keep the framing of <Picture 1> exactly ... She is the
+woman from <Picture 2> ... Replace everything else in <Picture 1> with
+<the new world>." Head size and position then match board 1; six worlds
+(western, space, musical, medieval, underwater, blizzard) each landed on the
+first seed. To change one thing only (add a hat), a single-reference edit of
+board 1 ("change only the hat") keeps the rest. Check the boards side by side
+before any video. Each board then becomes a shot's first frame (section 3).
+
 ## 4. Animatic
 
 Boards, a scratch voice and a music bed cut into one timed clip, cheaply, to
