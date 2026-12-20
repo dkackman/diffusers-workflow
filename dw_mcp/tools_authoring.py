@@ -163,15 +163,14 @@ class AuthoringTools:
         workflow_path: str | None = None,
         workspace: str | None = None,
         arguments: dict | None = None,
+        device: str | None = None,
     ) -> dict:
         """Check a workflow against the schema and real pipeline
         signatures. Free: run before run_workflow.
-        Give exactly one of `workflow` or `name` (a stored workflow as
-        `list_workflows` reports it); `run_workflow`'s `inline_workflow`
-        and `workflow_path` work too. `workflow` may
-        be a JSON-encoded string. Errors come with
-        JSON paths (VRAM ceiling: a list's largest member only). `workspace` pins this one call to another workspace
-        without switching the session.
+        Give exactly one of `workflow` (may be a JSON string) or `name`
+        (as `list_workflows` reports it); `inline_workflow`/`workflow_path`
+        work too. Errors come with JSON paths (VRAM ceiling: a list's
+        largest member only). `workspace`: this call only, no session switch.
 
         A valid answer carries `plan`: what will execute for these
         arguments - `estimate.minutes` and its `basis` (`observed`,
@@ -183,20 +182,22 @@ class AuthoringTools:
         A batch whose `host_memory.concurrent` is 1 takes the sum of its
         estimates. `plan` is null when it can't be built; the verdict stands.
 
-        Pass the `arguments` you will pass to `run_workflow` and they
-        are checked too: an undeclared name, a value that won't coerce,
+        Pass the `arguments` for `run_workflow` and they are checked
+        too: an undeclared name, a value that won't coerce,
         and an `asset:`/`prompt:`/`output:` reference naming nothing this
         workspace can reach, each at `arguments.<name>`.
         `checked_arguments` says whether your values or only the stored
-        defaults were checked. Pass every `required` variable. A value outside a bound the workflow
-        declares, or the pipeline publishes, is an error here rather than a
-        failed run; one the workflow rounds up comes back as a warning naming
-        what it becomes.
+        defaults were checked. Pass every `required` variable. A value
+        outside a bound the workflow declares or the pipeline publishes is
+        an error here; one the workflow rounds up is a warning naming what
+        it becomes.
 
         Also checked: an unwritable `result.subfolder` or `file_base_name`,
-        after `for_each` expansion; and each sub-workflow step - an
-        unreachable `workflow.path`, the composed workflow, a cycle, and
-        (a warning) an argument passed down it declares no variable for."""
+        after `for_each` expansion; each sub-workflow step - an unreachable
+        `workflow.path`, the composed workflow, a cycle, and (a warning) an
+        argument passed down that it declares no variable for.
+
+        `device`: price for the card `run_workflow` pins."""
         return authoring.validate_workflow(
             self.client,
             workflow=workflow,
@@ -205,6 +206,7 @@ class AuthoringTools:
             workflow_path=workflow_path,
             workspace=workspace,
             arguments=arguments,
+            device=device,
         )
 
     def save_workflow(

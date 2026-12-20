@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from dw.server import pool as pool_module
 from dw.server.app import create_app
 from dw.server.jobs import JobManager
-from tests.test_server import admitted_for, success_script, valid_workflow
+from tests.test_server import admitted_for, no_hub, success_script, valid_workflow  # noqa: F401
 from tests import test_worker_pool
 from tests.test_worker_pool import (
     Gate,
@@ -398,3 +398,141 @@ class TestRequestedDevice:
                 )
         finally:
             fresh.shutdown()
+
+
+def priced_for(client, **extra):
+    """POST /api/validate for an inline workflow: (status, priced_for or
+    the response body)."""
+    response = client.post(
+        "/api/validate?sizes=false",
+        json={"workflow": valid_workflow("priced"), **extra},
+    )
+    if response.status_code != 200:
+        return response.status_code, response.text
+    answer = response.json()
+    assert answer["valid"], answer
+    return 200, answer["plan"]["estimate"]["priced_for"]
+
+
+@pytest.mark.usefixtures("no_hub")
+class TestPinnedValidate:
+    """Stage 2 of #2062: validate prices for the card a run is pinned to."""
+
+    def test_route_answers_the_pinned_card_though_another_is_free(self, pool):
+        gate_a = Gate()
+        manager = pool(
+            answering(card(gate_a, "cuda:0", 24)), card(success_script, "cuda:1", 24)
+        )
+        for slot in manager.slots:
+            slot.manager.ensure_worker()
+        manager.slots[0].last_identity = ("inline", "other")
+        manager.slots[1].last_identity = ("inline", "warm")
+        # Unpinned, the warm card wins; pinned, the pin does
+        assert manager.route(("inline", "warm")) is manager.slots[1]
+        assert manager.route(("inline", "warm"), device="cuda:0") is manager.slots[0]
+        # ... and busy is no reason to leave it: the job would wait for it
+        holder = submit_plain(manager, "holder")
+        gate_a.wait_started()
+        wait_for(holder, {"running"})
+        assert manager.route(None, device="cuda:0") is manager.slots[0]
+        gate_a.release.set()
+        finish(manager, holder)
+
+    def test_route_refuses_an_unknown_card(self, pool):
+        manager = pool(card(success_script, "cuda:0", 24))
+        with pytest.raises(ValueError, match="its cards are cuda:0"):
+            manager.route(None, device="cuda:3")
+
+    def test_validate_prices_for_the_pinned_card(self, pool, tmp_path):
+        client, manager = make_client(pool, tmp_path, 24, 24)
+        with client:
+            manager.slots[0].last_identity = ("inline", "other")
+            manager.slots[1].last_identity = ("inline", "other")
+            assert priced_for(client) == (200, "cuda:0 GPU 0")
+            assert priced_for(client, device="cuda:1") == (200, "cuda:1 GPU 1")
+            assert priced_for(client, device="cuda:0") == (200, "cuda:0 GPU 0")
+            # Normalized as a submit's pin is
+            assert priced_for(client, device="cuda") == (200, "cuda:0 GPU 0")
+
+    def test_the_observed_bucket_and_cache_probe_ask_about_the_pinned_card(
+        self, pool, tmp_path, monkeypatch
+    ):
+        from dw.server import admission
+
+        client, manager = make_client(pool, tmp_path, 24, 24)
+        asked = []
+        monkeypatch.setattr(
+            admission,
+            "inherited_observed",
+            lambda *args, card=None, **kwargs: asked.append(card) or None,
+        )
+        probed = []
+        monkeypatch.setattr(
+            manager,
+            "probe_cache",
+            lambda command, slot=None: probed.append(slot) or None,
+        )
+        with client:
+            assert priced_for(client, device="cuda:1")[0] == 200
+        assert asked and set(asked) == {"cuda:1"}
+        assert all(slot is manager.slots[1] for slot in probed)
+
+    @pytest.mark.parametrize("device", ["cuda:7", "banana"])
+    def test_an_unknown_card_is_a_400_naming_the_cards(self, pool, tmp_path, device):
+        client, _ = make_client(pool, tmp_path, 24, 24)
+        with client:
+            status, body = priced_for(client, device=device)
+        assert status == 400
+        assert "cuda:0, cuda:1" in body
+
+    def test_without_a_pin_validate_routes_as_before(self, pool, tmp_path):
+        client, manager = make_client(pool, tmp_path, 24, 24)
+        with client:
+            for slot in manager.slots:
+                slot.manager.ensure_worker()
+            manager.slots[0].last_identity = ("inline", "other")
+            manager.slots[1].last_identity = ("inline", "priced")
+            # The card that last ran this workflow, as #462 routes it
+            assert priced_for(client) == (200, "cuda:1 GPU 1")
+            assert priced_for(client, device=" ") == (200, "cuda:1 GPU 1")
+
+    def test_a_bound_acknowledgement_is_checked_against_the_pinned_plan(
+        self, pool, tmp_path
+    ):
+        # The plan a submit checks a bound acknowledgement against, and
+        # quotes in its 409, is priced for the pinned card as validate's is
+        client, manager = make_client(pool, tmp_path, 24, 24)
+
+        def submit(fingerprint, downloads):
+            return client.post(
+                "/api/jobs",
+                json={
+                    "workflow": valid_workflow("priced"),
+                    "device": "cuda:1",
+                    "acknowledged_cost": {
+                        "fingerprint": fingerprint,
+                        "minutes": None,
+                        "downloads": downloads,
+                    },
+                },
+            )
+
+        with client:
+            plan = client.post(
+                "/api/validate?sizes=false",
+                json={"workflow": valid_workflow("priced"), "device": "cuda:1"},
+            ).json()["plan"]
+            assert plan["estimate"]["priced_for"] == "cuda:1 GPU 1"
+            downloads = [d["repo"] for d in plan["downloads_required"]]
+
+            stale = submit("sha256:stale", downloads)
+            assert stale.status_code == 409
+            assert stale.json()["detail"]["plan"]["estimate"]["priced_for"] == (
+                "cuda:1 GPU 1"
+            )
+
+            response = submit(plan["fingerprint"], downloads)
+            assert response.status_code == 201, response.text
+            job = manager.jobs[response.json()["id"]]
+            wait_for(job, {"succeeded"})
+            assert job.device == "cuda:1 GPU 1"

@@ -75,11 +75,16 @@ class Submission:
             return None
         return self.slot_for(str(device).strip()).ordinal()
 
-    def route(self, identity=None, need=None):
+    def route(self, identity=None, need=None, device=None):
         """The slot a job with `identity` and VRAM `need` (admission's
         `vram_need`) would be dispatched to now: a free card it fits when
         there is one, else the card it would wait for. What a cache probe
-        and a plan's estimate ask about."""
+        and a plan's estimate ask about. `device` - a card `pin_for`
+        normalized - is the one a pinned job runs on, so it is the answer
+        whatever else is free (#2062); an unknown card raises ValueError
+        naming the cards (pool.slot_for)."""
+        if device is not None:
+            return self.slot_for(device)
         need = pool.dispatch_need(self.slots, need)
         with self._lock:
             fitting = [slot for slot in self.slots if slot.fits(need)] or self.slots

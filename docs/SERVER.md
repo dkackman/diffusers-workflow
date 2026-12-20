@@ -958,7 +958,9 @@ The editor's forms come from these; they are just as usable from scripts:
   `/api/jobs`, above) as an alternative to inline `workflow` - exactly one
   of the two, or a 400. Every schema violation is returned in `errors`
   (`[{path, message}]`, sorted by path, capped at 25), and joined one per
-  line in `error`. It also takes the `arguments` a caller is about to run
+  line in `error`. An optional `device` (`"cuda:1"`) prices `plan` for that
+  card, as `POST /api/jobs` pins it (`priced_for`, observed cost, cache probe);
+  an unknown card is a 400 naming the server's cards. It also takes the `arguments` a caller is about to run
   with, and checks them the way the run would: a name the workflow does not
   declare, a value that will not coerce to the declared type, and an
   `asset:`, `prompt:` or `output:` reference that names nothing this
