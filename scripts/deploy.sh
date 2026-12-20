@@ -40,7 +40,7 @@
 # Environment overrides, all optional:
 #   DW_DIR (checkout, default ~/diffusers-workflow), DW_TOKEN (default xyz),
 #   DW_PORT (8765), DW_WORKSPACE (~/diffusers-workspace), DW_HOST (0.0.0.0),
-#   DW_MCP_MAX_WAIT_SECONDS (1800, the per-call wait_for_job cap),
+#   DW_MCP_MAX_WAIT_SECONDS (600, the per-call wait_for_job cap),
 #   DW_NODE_BIN (the directory holding npm, when it is not on a
 #   non-interactive PATH and not in one of the places find_npm looks),
 #   DW_LAUNCHD_LABEL (com.local.dw, the system launchd daemon that may
@@ -53,8 +53,9 @@ DW_PORT="${DW_PORT:-8765}"
 DW_HOST="${DW_HOST:-0.0.0.0}"
 DW_WORKSPACE="${DW_WORKSPACE:-$HOME/diffusers-workspace}"
 # One MCP wait_for_job call may block this long (dw_mcp/diagnose.py; the code
-# default is 55). #377: one call covers a long render.
-DW_MCP_MAX_WAIT_SECONDS="${DW_MCP_MAX_WAIT_SECONDS:-1800}"
+# default is 55). #377: one call covers a long render. #2061: 600 is what the
+# MCP transport survived; a 1500 s wait dropped the connection.
+DW_MCP_MAX_WAIT_SECONDS="${DW_MCP_MAX_WAIT_SECONDS:-600}"
 LOG="$HOME/dw-serve.log"
 DW_LAUNCHD_LABEL="${DW_LAUNCHD_LABEL:-com.local.dw}"
 SCREEN_SESSION="dw-serve"
