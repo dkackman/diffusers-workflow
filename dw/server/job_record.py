@@ -89,6 +89,9 @@ RERUN_SPEC_KEYS = (
     # what each 'preference:' step resolved to: a rerun replays it, so it
     # runs the same target unless it asks for another tier (#1626)
     "preferences",
+    # the card the job was pinned to (request `device`, #2062): a rerun
+    # waits for the same card, and one whose card is gone is refused
+    "device",
 )
 
 RERUN_SEED_UNKNOWN = "rerun_seed_unknown"
@@ -221,7 +224,7 @@ class Job:
         # RAM: ..." - or None; a live state, never a warning (#869)
         self.wait_render = None
         self._waiting_for = None
-        # "host_ram" | "gpu_busy" | None: which wait waiting_for describes
+        # "host_ram" | "gpu_busy" | "card_busy" | None: which wait waiting_for describes
         self.wait_kind = None
         self.events = []
         # The running summary a poll reads - see _note_progress. Kept as the
@@ -433,6 +436,9 @@ class Job:
             # named the way the gallery will name it
             "run_version": self.run_version,
             "device": self.device,
+            # The card the request pinned the job to, None when unpinned;
+            # `device` stays the card it ran on (#2062)
+            "requested_device": self.spec.get("device"),
             "acknowledged": self.acknowledged,
             # A cancel asked of a running job that has not stopped yet: a
             # model load or a task has no checkpoint, so the job stays

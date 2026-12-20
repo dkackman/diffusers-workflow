@@ -146,13 +146,16 @@ export function nextStepTimes(
 }
 
 /** Why a queued job has not started, told by the server's own prefix:
- * `waiting for host RAM` (a free card the host cannot back yet) or
- * `queued behind` (every card is running a job). No kind is exposed. */
+ * `waiting for host RAM` (a free card the host cannot back yet),
+ * `queued behind` (every card is running a job) or `waiting for <card>
+ * (pinned)` (the card the job is pinned to is running another, #2062).
+ * No kind is exposed. */
 export function holdKind(
   waitingFor: string | null | undefined,
-): 'host_ram' | 'cards_busy' | 'other' | null {
+): 'host_ram' | 'cards_busy' | 'card_busy' | 'other' | null {
   if (!waitingFor) return null
   if (waitingFor.startsWith('waiting for host RAM')) return 'host_ram'
+  if (/^waiting for \S+ \(pinned\)/.test(waitingFor)) return 'card_busy'
   if (waitingFor.startsWith('queued behind')) return 'cards_busy'
   return 'other'
 }

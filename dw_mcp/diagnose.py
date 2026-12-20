@@ -117,6 +117,7 @@ def run_workflow(
     note=None,
     request=None,
     report=None,
+    device=None,
 ):
     """Queue a workflow. `workflow_path` (or `name` - the same thing
     `validate_workflow` calls it) is either a catalog name from
@@ -147,6 +148,9 @@ def run_workflow(
     item (both keys meet the ledger's key rule). The server refuses a link
     it cannot admit with a 422 naming the code.
 
+    `device` pins the job to one card ('cuda:0'): the server queues it for
+    that card alone and refuses a card it has none on (#2062).
+
     `report` is the wait's progress heartbeat (see wait_for_job)."""
     ledger_link = _ledger_link(request)
     path, inline = workflow_source(name, workflow_path, workflow, inline_workflow)
@@ -164,6 +168,8 @@ def run_workflow(
         payload["note"] = note
     if ledger_link:
         payload.update(ledger_link)
+    if device:
+        payload["device"] = device
     if path is not None:
         payload["workflow_path"] = path
     else:
