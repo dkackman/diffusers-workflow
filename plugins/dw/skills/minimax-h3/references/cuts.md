@@ -21,6 +21,11 @@ audio reference, not a repeated description. Duck a score burying
 voice-over rather than raising the world track - a `gain_audio` step per
 shot, negative `gain_db`.
 
+A line's "at N seconds into the target video" timestamp is not a clock: asked
+1.5 s it landed at 1.98 to 3.38, asked 2.0 it landed at 0.52 (`dialogue.md`,
+*Measured on lem*). Plan coverage (shoot longer than the beat) and trim in the
+cut; don't rely on the timestamp to place a line.
+
 ## A hidden cut: the turn-away reset
 
 Beside the hard cut there is a hidden one, for a narrated walk past about
