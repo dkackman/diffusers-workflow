@@ -2193,7 +2193,7 @@ class TestDownloadsRequired:
     @pytest.mark.parametrize(
         "arguments, cutout_repo",
         [
-            ({}, "briaai/RMBG-2.0"),
+            ({}, "PramaLLC/BEN3"),
             ({"model_name": "rmbg-2.0"}, "briaai/RMBG-2.0"),
             # a single-file entry is listed after the whole repos
             ({"model_name": "ben3"}, "PramaLLC/BEN3"),
@@ -2379,7 +2379,13 @@ class TestDownloadsRequired:
         )
         spec = definition()
         spec["steps"].append(
-            {"name": "cutout", "task": {"command": "remove_background"}}
+            {
+                "name": "cutout",
+                "task": {
+                    "command": "remove_background",
+                    "arguments": {"model_name": "rmbg-2.0"},
+                },
+            }
         )
         assert plan(spec)["downloads_required"] == []
 

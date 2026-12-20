@@ -221,13 +221,13 @@ Model code that dw vendors runs no code from its repo, trusted or not:
   `config.json` read as JSON. The modules take local paths and never fetch.
 
 **The one exemption: `remove_background` with `model_name: "rmbg-2.0"`**
-(`dw/tasks/background_remover.py`), the task's default. It loads
+(`dw/tasks/background_remover.py`), opt-in: a workflow has to name it. It loads
 `briaai/RMBG-2.0` with `trust_remote_code=True`, which runs BiRefNet's code
 from the Hub repo, and none of the gates in `dw/trust.py` see it. The revision
 is not pinned. No workflow can choose the repo: `model_name` is one of two
 fixed choices, each mapped to a repo in code, and any other value, any other
 argument (`trust_remote_code` among them) is refused at validate.
-`model_name: "ben3"` runs no remote code: it loads one ONNX file,
+`model_name: "ben3"`, the default, runs no remote code: it loads one ONNX file,
 `PramaLLC/BEN3` `ben3.onnx`, pinned to a 40-hex revision, into onnxruntime,
 which executes the graph without Python from the repo.
 [#2050](https://github.com/dkackman/diffusers-workflow/issues/2050) added it as

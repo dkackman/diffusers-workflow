@@ -10,6 +10,10 @@ maps here to one fixed repo, so no caller value reaches `from_pretrained`,
 - "rmbg-2.0": briaai/RMBG-2.0 through transformers, which runs the repo's
   own modelling code (`trust_remote_code=True`); gated on the Hub.
 
+Every run names the weights it used on its events (`announced_model`), and
+a BEN3 run names the onnxruntime provider it ran on: over MCP the events are
+the only record of which model made a cutout.
+
 Import-light by design: torch, torchvision, transformers and onnxruntime are
 imported inside the loaders, so the plan's weight lookup and `dw.serve`
 never load an inference runtime (tests/test_background_remover.py).
@@ -21,16 +25,16 @@ import numpy as np
 from PIL import Image
 
 from ..task_domains import choice_errors
-from .model_cache import cached_model
+from .model_cache import announced_model
 from .weights import file_entries, repo_entries
 
 COMMAND = "remove_background"
 
 BEN3 = "ben3"
 RMBG_2 = "rmbg-2.0"
-# The default stays RMBG-2.0 until Don rules on the DINOv3 licence BEN3's
-# encoder carries (#2050, the plan's licence-read fallback)
-DEFAULT_MODEL = RMBG_2
+# BEN3 is the default: Don accepted the DINOv3 field-of-use terms its encoder
+# carries over RMBG-2.0's non-commercial, gated, remote-code ones (#2050)
+DEFAULT_MODEL = BEN3
 MODEL_CHOICES = (BEN3, RMBG_2)
 
 BEN3_REPO = "PramaLLC/BEN3"
@@ -70,10 +74,11 @@ def remove_background(image, model_name=DEFAULT_MODEL, device=None):
 
     Args:
         image: The image to process
-        model_name: Which matting model cuts the subject out - 'ben3' (BEN3,
-            MIT code with a DINOv3-licensed encoder, see
-            docs/ATTRIBUTIONS.md; ONNX, not gated) or 'rmbg-2.0' (RMBG-2.0,
-            CC BY-NC 4.0, gated, runs remote code)
+        model_name: Which matting model cuts the subject out - 'ben3', the
+            default (BEN3, MIT code with a DINOv3-licensed encoder whose
+            licence bars military, weapons, nuclear and trade-controlled use,
+            see docs/ATTRIBUTIONS.md; ONNX, not gated) or 'rmbg-2.0'
+            (RMBG-2.0, CC BY-NC 4.0, gated, runs remote code)
         device: Device override for this task (e.g. cpu, cuda:1) - BEN3 runs
             on CUDA through onnxruntime, and on the CPU everywhere else
     """
@@ -102,7 +107,8 @@ def ben3_providers(device):
 
 
 def _ben3_session(device):
-    """The cached onnxruntime session for BEN3 on `device`."""
+    """The cached onnxruntime session for BEN3 on `device`, its load named
+    on the run's events."""
 
     def load():
         try:
@@ -120,7 +126,25 @@ def _ben3_session(device):
         )
         return onnxruntime.InferenceSession(path, providers=ben3_providers(device))
 
-    return cached_model(("background_remover", BEN3_REPO, str(device)), load)
+    return _announced(("background_remover", BEN3_REPO, str(device)), load, BEN3)
+
+
+# Each choice's name on the run's events, and where its weights come from
+_SOURCES = {
+    BEN3: dict(label="BEN3", repo=BEN3_REPO, revision=BEN3_REVISION),
+    RMBG_2: dict(label="RMBG-2.0", repo=RMBG_REPO, revision=None),
+}
+
+
+def _announced(key, load, model_name):
+    """The cached model for `model_name`, named on the run's events; a cold
+    load's `loading` phase hands back to the task's own afterwards."""
+    from ..events import emit_phase
+
+    model, loaded = announced_model(key, load, command=COMMAND, **_SOURCES[model_name])
+    if loaded:
+        emit_phase("task", detail=COMMAND)
+    return model
 
 
 def cpu_warning(session, device):
@@ -143,20 +167,42 @@ def cpu_warning(session, device):
     return None
 
 
-# The runs already told their cutout ran on the CPU: one warning a run, not
-# one a frame of a clip (per_frame calls this once for each)
-_WARNED_RUNS = weakref.WeakSet()
+# What each run has already been told - which provider BEN3 ran on, that it
+# ran on the CPU: once a run, not once a frame of a clip (per_frame calls the
+# task once for each)
+_TOLD_RUNS = weakref.WeakKeyDictionary()
 
 
-def _warn_once_per_run(message):
-    from ..events import current_context, emit_warning
+def _once_per_run(kind, emit, message, **data):
+    from ..events import current_context
 
     context = current_context()
     if context is not None:
-        if context in _WARNED_RUNS:
+        told = _TOLD_RUNS.setdefault(context, set())
+        if kind in told:
             return
-        _WARNED_RUNS.add(context)
-    emit_warning(message)
+        told.add(kind)
+    emit(message, **data)
+
+
+def _report_provider(session, device):
+    """Name the onnxruntime provider BEN3 ran on, and warn when it is the
+    CPU - once a run each."""
+    from ..events import emit_log, emit_warning
+
+    active = list(session.get_providers())
+    provider = active[0] if active else "none"
+    _once_per_run(
+        "provider",
+        emit_log,
+        f"{COMMAND}: BEN3 ran on onnxruntime {provider} ({device})",
+        command=COMMAND,
+        model="BEN3",
+        provider=provider,
+    )
+    warning = cpu_warning(session, device)
+    if warning is not None:
+        _once_per_run("cpu", emit_warning, warning)
 
 
 def pick_mask(masks, scores):
@@ -180,9 +226,7 @@ def ben3_alpha(session, image):
 
 def _ben3_cutout(image, device):
     session = _ben3_session(device)
-    warning = cpu_warning(session, device)
-    if warning is not None:
-        _warn_once_per_run(warning)
+    _report_provider(session, device)
     cutout = image.convert("RGB")
     cutout.putalpha(ben3_alpha(session, image))
     return cutout
@@ -202,7 +246,9 @@ def _rmbg_cutout(image, device):
         model.eval()
         return model
 
-    model = cached_model(("background_remover", RMBG_REPO, str(device)), load_model)
+    model = _announced(
+        ("background_remover", RMBG_REPO, str(device)), load_model, RMBG_2
+    )
 
     transform_image = transforms.Compose(
         [

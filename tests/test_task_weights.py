@@ -122,13 +122,13 @@ BEN3_ENTRY = {
 
 class TestRemoveBackground:
     """#2051: each `model_name` choice names its own fixed weights; the
-    default (and anything not a literal choice) is RMBG-2.0's repo."""
+    default (and anything not a literal choice) is BEN3's pinned file."""
 
     @pytest.mark.parametrize("command", ["remove_background", "Remove_Background"])
     @pytest.mark.parametrize(
         "arguments, expected",
         [
-            ({}, [{"repo": "briaai/RMBG-2.0"}]),
+            ({}, [BEN3_ENTRY]),
             ({"model_name": "rmbg-2.0"}, [{"repo": "briaai/RMBG-2.0"}]),
             ({"model_name": "ben3"}, [BEN3_ENTRY]),
         ],
@@ -689,10 +689,8 @@ class TestTheHookPathStaysAcyclic:
         from dw.tasks import image_utils, registry
 
         assert image_utils.processor_weights_hook in registry._WEIGHTS_FALLBACKS
-        assert required_weights_hook("Remove_Background")({}) == [
-            {"repo": "briaai/RMBG-2.0"}
-        ]
-        assert required_weights_hook("Remove_Background")({"model_name": "ben3"}) == [
-            BEN3_ENTRY
-        ]
+        assert required_weights_hook("Remove_Background")({}) == [BEN3_ENTRY]
+        assert required_weights_hook("Remove_Background")(
+            {"model_name": "rmbg-2.0"}
+        ) == [{"repo": "briaai/RMBG-2.0"}]
         assert image_utils.processor_weights_hook("not_a_processor") is None
