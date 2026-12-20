@@ -32,6 +32,8 @@ ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".avi", ".mkv", ".mov", ".webm"}
 ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".flac", ".ogg"}
 # A 3D colour lookup table apply_lut reads (dw/tasks/lut.py)
 ALLOWED_LUT_EXTENSIONS = {".cube"}
+# A font file text_card draws with (dw/tasks/text_card.py), parsed by FreeType
+ALLOWED_FONT_EXTENSIONS = {".ttf", ".otf"}
 # The most pixels an image a caller names is decoded at. A PNG header can claim
 # any size, and Pillow only warns below twice its own MAX_IMAGE_PIXELS, so this
 # is checked after Image.open and before anything decodes. An 8K frame is 33M.

@@ -110,6 +110,7 @@ LOCAL_ONLY_TASK_ARGUMENTS = {
     "apply_lut": ("lut",),
     "paste_face_track": ("track",),
     "restore_to_source": ("fit",),
+    "text_card": ("font",),
 }
 
 # The tasks whose arguments name a filesystem pattern rather than one file

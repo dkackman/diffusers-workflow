@@ -82,6 +82,9 @@ references. `look` is the series palette.
 - `validate_workflow` it first. It is free, and it refuses a bad palette
   entry by name. The run is CPU-only, with no GPU and no downloads.
 
+A title or chapter card is `text_card` at the cut's width and height, then
+`stills_to_video`.
+
 Pass the graded files, in order, as `assemble-and-score`'s `shots`: the
 `final` files of the look run, read off its manifest with `get_job`, as
 `output:` references. Or `keep_output` them if they must outlive the run.

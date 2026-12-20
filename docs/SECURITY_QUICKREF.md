@@ -46,6 +46,12 @@ Containment is checked before existence, so a refusal never discloses whether
 the file is there. Redirects are re-checked hop by hop (at most 5). A scheme
 other than http(s) is always refused; the rest yields to `--trust-workflows`.
 
+Some task arguments are read only from a server file, so a URL there is
+refused (`LOCAL_ONLY_TASK_ARGUMENTS`): `apply_lut`'s `lut` (`.cube`,
+`ALLOWED_LUT_EXTENSIONS`), `text_card`'s `font` (`.ttf`/`.otf`,
+`ALLOWED_FONT_EXTENSIONS`), `paste_face_track`'s `track`, `restore_to_source`'s
+`fit`.
+
 ## Common Patterns
 
 ```python

@@ -47,6 +47,8 @@ ALLOWED_UPLOAD_EXTENSIONS = frozenset(
         ".flac",
         ".ogg",
         ".cube",
+        ".ttf",
+        ".otf",
     }
 )
 

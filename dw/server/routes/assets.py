@@ -36,6 +36,7 @@ from ...runs import record_kept_shots, recorded_shots
 from ...security import (
     ALLOWED_AUDIO_EXTENSIONS,
     ALLOWED_IMAGE_EXTENSIONS,
+    ALLOWED_FONT_EXTENSIONS,
     ALLOWED_LUT_EXTENSIONS,
     ALLOWED_VIDEO_EXTENSIONS,
     SecurityError,
@@ -133,15 +134,19 @@ UPLOADS_SUBDIR = "uploads"
 # H3 audio reference is built from a .wav), so refusing it here would
 # leave one input kind with no way onto the machine. A .cube is a 3D colour
 # lookup table apply_lut reads (#603) - the one non-media kind, parsed
-# strictly when a step reads it, never at upload
+# strictly when a step reads it, never at upload. A .ttf/.otf is a font
+# text_card draws with (#2054), the other non-media kind
 ALLOWED_UPLOAD_EXTENSIONS = (
     ALLOWED_IMAGE_EXTENSIONS
     | ALLOWED_VIDEO_EXTENSIONS
     | ALLOWED_AUDIO_EXTENSIONS
     | ALLOWED_LUT_EXTENSIONS
+    | ALLOWED_FONT_EXTENSIONS
 )
-# The library holds LUTs too, so the listing shows them (#757)
-LUT_KINDS = {ext: "lut" for ext in ALLOWED_LUT_EXTENSIONS}
+# The library holds LUTs and fonts too, so the listing shows them (#757)
+NON_MEDIA_KINDS = {ext: "lut" for ext in ALLOWED_LUT_EXTENSIONS} | {
+    ext: "font" for ext in ALLOWED_FONT_EXTENSIONS
+}
 MAX_UPLOAD_BYTES = 200 * 1024 * 1024  # 200MB - covers a short video clip
 
 
@@ -288,7 +293,9 @@ def _media_names(root, found):
     """The names of the media files under `root`, each recorded in `found`
     as (root, name) -> (folder, kind, stat, path)."""
     try:
-        files = list(iter_gallery_files(root, group_runs=False, extra_kinds=LUT_KINDS))
+        files = list(
+            iter_gallery_files(root, group_runs=False, extra_kinds=NON_MEDIA_KINDS)
+        )
     except OSError:
         return []
     names = []

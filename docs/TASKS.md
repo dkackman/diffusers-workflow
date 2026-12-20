@@ -4442,6 +4442,75 @@ The arguments are the ones the step ran with, except that a file is named the wa
 
 **Example:** [embed-metadata.json](../workflows/templates/embed-metadata.json) — Generate with Flux and embed parameters in PNG.
 
+## Text cards
+
+`text_card` draws text on a plain frame: a title card, a chapter card, an end card or a cut to black. It returns one RGB image of exactly `width` x `height`.
+
+```json
+{
+    "task": {
+        "command": "text_card",
+        "arguments": {
+            "text": "Chapter One\nThe Harbour",
+            "width": 1280,
+            "height": 720
+        }
+    },
+    "result": { "content_type": "image/png" }
+}
+```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `text` | No | The text to draw; a newline breaks a line. Empty or whitespace-only text gives a plain `background` frame (default: empty) |
+| `width` | No | Frame width in pixels (default: 1280) |
+| `height` | No | Frame height in pixels (default: 720) |
+| `font_size` | No | Point size. Omitted, the text is fitted to the frame inside the margins. A size whose text block overflows fails, naming the block size and the space available |
+| `font` | No | A `.ttf` or `.otf` file: an `asset:` reference to a font uploaded with `upload_asset`, or a path inside the workflow's readable roots. A bare name such as `"Arial"` is refused at validate (no system font lookup), and so is a URL. Omitted, Pillow's built-in default face is used |
+| `color` | No | Text colour, a Pillow colour string: a name or `#hex` (default: `white`) |
+| `background` | No | Frame colour, same format (default: `black`) |
+| `align` | No | `left`, `center` or `right` (default: `center`) |
+| `line_spacing` | No | Line height as a multiple of the font size (default: 1.2) |
+| `margin` | No | Space kept clear on each side, as a fraction of that side (default: 0.1) |
+
+`color` and `background` are checked at validate. Uploaded fonts show in the asset listing with kind `font`.
+
+**A title clip.** Chain the card into `stills_to_video` to hold it for a few seconds. Give `width` and `height` the cut's size, since `concat_videos` needs every video the same size:
+
+```json
+[
+    {
+        "name": "title_card",
+        "task": {
+            "command": "text_card",
+            "arguments": {
+                "text": "The Long Way Home",
+                "width": 1280,
+                "height": 720,
+                "font": "asset:uploads/fonts/title.ttf"
+            }
+        },
+        "result": { "content_type": "image/png" }
+    },
+    {
+        "name": "title_clip",
+        "task": {
+            "command": "stills_to_video",
+            "arguments": {
+                "images": ["previous_result:title_card"],
+                "durations": [3],
+                "fps": 24
+            }
+        },
+        "result": { "content_type": "video/mp4", "save": true }
+    }
+]
+```
+
+The clip carries `stills_to_video`'s silent track, so joining it with clips that carry sound needs nothing extra: `concat_videos` fits the silence to the neighbours' channels.
+
+Keep the card's result as PNG, not JPEG: JPEG blurs the edges of text. A glyph the font lacks draws as a box, so pick a font that covers the script.
+
 ## QR Code Generation
 
 ```json
