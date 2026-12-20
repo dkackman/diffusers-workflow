@@ -295,6 +295,15 @@ def register_command(
     return decorator
 
 
+def register_processor_rules(processor, choices=None, static_check=None):
+    """Declare the value rules of an image processor - a name
+    `process_image` dispatches (dw/tasks/image_utils.py) rather than a
+    registered command - so validate refuses a literal outside its choices
+    and get_task reports them, the way a registered command's are (#2051).
+    What it fetches stays with `register_weights_fallback`."""
+    _COMMAND_RULES[processor] = _command_rules(None, None, choices, static_check, None)
+
+
 def register_weights_fallback(resolver):
     """Add a `resolver(command) -> hook | None` consulted by
     `required_weights_hook` for a command no registration declares - the
@@ -317,10 +326,9 @@ def required_weights_hook(command):
     importlib.import_module(_REGISTERING_MODULE)
     if command in _COMMAND_RULES:
         path = _COMMAND_RULES[command].get("required_weights")
-        if path is None:
-            return None
-        module_path, _, name = path.rpartition(".")
-        return getattr(importlib.import_module(module_path), name)
+        if path is not None:
+            module_path, _, name = path.rpartition(".")
+            return getattr(importlib.import_module(module_path), name)
     for resolver in _WEIGHTS_FALLBACKS:
         hook = resolver(command)
         if hook is not None:

@@ -1,37 +1,202 @@
+"""remove_background: cut a subject out of its background into an RGBA image.
+
+Two models, chosen by `model_name` from a fixed list (#2051). Each choice
+maps here to one fixed repo, so no caller value reaches `from_pretrained`,
+`hf_hub_download` or `trust_remote_code`:
+
+- "ben3": PramaLLC/BEN3's ONNX export, read at a pinned commit and run on
+  onnxruntime - no remote code. Its inference reproduces
+  bench/matting_probe.py's `ben3_matte`, the path the matting bench scored.
+- "rmbg-2.0": briaai/RMBG-2.0 through transformers, which runs the repo's
+  own modelling code (`trust_remote_code=True`); gated on the Hub.
+
+Import-light by design: torch, torchvision, transformers and onnxruntime are
+imported inside the loaders, so the plan's weight lookup and `dw.serve`
+never load an inference runtime (tests/test_background_remover.py).
+"""
+
+import weakref
+
+import numpy as np
 from PIL import Image
-import torch
-from torchvision import transforms
 
+from ..task_domains import choice_errors
 from .model_cache import cached_model
-from .weights import repo_entries
+from .weights import file_entries, repo_entries
 
-_MODEL_NAME = "briaai/RMBG-2.0"
+COMMAND = "remove_background"
+
+BEN3 = "ben3"
+RMBG_2 = "rmbg-2.0"
+# The default stays RMBG-2.0 until Don rules on the DINOv3 licence BEN3's
+# encoder carries (#2050, the plan's licence-read fallback)
+DEFAULT_MODEL = RMBG_2
+MODEL_CHOICES = (BEN3, RMBG_2)
+
+BEN3_REPO = "PramaLLC/BEN3"
+BEN3_FILE = "ben3.onnx"
+BEN3_REVISION = "65375e59851e9ce58ca5033bfa44f4ff75aa00d5"
+RMBG_REPO = "briaai/RMBG-2.0"
+
+# BEN3's ONNX graph: a square input in [0, 1], no normalisation
+BEN3_SIZE = 1024
+BEN3_INPUT = "images"
+BEN3_OUTPUTS = ["masks", "scores"]
+
+
+def model_choice(arguments):
+    """The `model_name` a step runs: its own when given as a literal, else
+    the default (an unset value, or one a later step supplies)."""
+    value = (arguments or {}).get("model_name", DEFAULT_MODEL)
+    return value if value in MODEL_CHOICES else DEFAULT_MODEL
 
 
 def required_weights(arguments):
-    """The one fixed repo remove_background loads, for the plan
-    (dw/tasks/weights.py) - it takes no model argument."""
-    return repo_entries(_MODEL_NAME)
+    """The weights the chosen model loads, for the plan (dw/tasks/weights.py)."""
+    if model_choice(arguments) == BEN3:
+        return file_entries(BEN3_REPO, BEN3_FILE, revision=BEN3_REVISION)
+    return repo_entries(RMBG_REPO)
 
 
-def remove_background(image: Image, device) -> Image:
-    # Model settings
+def remove_background_errors(arguments):
+    """[(argument, message)] for a `model_name` outside the fixed choices -
+    the validate-time refusal, worded as the run's own."""
+    return choice_errors(COMMAND, arguments)
+
+
+def remove_background(image, model_name=DEFAULT_MODEL, device=None):
+    """Cut the subject out of an image, returning an RGBA PNG-ready image at
+    the source size whose alpha is the subject's matte.
+
+    Args:
+        image: The image to process
+        model_name: Which matting model cuts the subject out - 'ben3' (BEN3,
+            MIT code with a DINOv3-licensed encoder, see
+            docs/ATTRIBUTIONS.md; ONNX, not gated) or 'rmbg-2.0' (RMBG-2.0,
+            CC BY-NC 4.0, gated, runs remote code)
+        device: Device override for this task (e.g. cpu, cuda:1) - BEN3 runs
+            on CUDA through onnxruntime, and on the CPU everywhere else
+    """
+    if model_name not in MODEL_CHOICES:
+        raise ValueError(
+            f"{COMMAND} needs 'model_name' as one of {list(MODEL_CHOICES)}, "
+            f"got {model_name!r}"
+        )
+    if model_name == BEN3:
+        return _ben3_cutout(image, device)
+    return _rmbg_cutout(image, device)
+
+
+def ben3_providers(device):
+    """The onnxruntime providers for `device`: CUDA on its card index, then
+    the CPU, for a CUDA device; the CPU alone for anything else."""
+    from .. import get_device_type
+
+    if get_device_type(device) != "cuda":
+        return ["CPUExecutionProvider"]
+    index = 0
+    text = str(device) if device is not None else ""
+    if ":" in text:
+        index = int(text.rpartition(":")[2])
+    return [("CUDAExecutionProvider", {"device_id": index}), "CPUExecutionProvider"]
+
+
+def _ben3_session(device):
+    """The cached onnxruntime session for BEN3 on `device`."""
+
+    def load():
+        import onnxruntime
+        from huggingface_hub import hf_hub_download
+
+        path = hf_hub_download(
+            repo_id=BEN3_REPO, filename=BEN3_FILE, revision=BEN3_REVISION
+        )
+        return onnxruntime.InferenceSession(path, providers=ben3_providers(device))
+
+    return cached_model(("background_remover", BEN3_REPO, str(device)), load)
+
+
+def cpu_warning(session, device):
+    """Why a BEN3 cutout runs on the CPU, or None when it runs on CUDA: the
+    device is not a CUDA one, or onnxruntime could not start CUDA on it."""
+    from .. import get_device_type
+
+    device_type = get_device_type(device)
+    active = list(session.get_providers())
+    if device_type != "cuda":
+        return (
+            f"{COMMAND}: BEN3 runs on CUDA or the CPU, and this device is "
+            f"{device_type}; the cutout ran on the CPU"
+        )
+    if not active or active[0] != "CUDAExecutionProvider":
+        return (
+            f"{COMMAND}: BEN3 could not start onnxruntime's CUDA provider on "
+            f"{device} (providers {active}); the cutout ran on the CPU"
+        )
+    return None
+
+
+# The runs already told their cutout ran on the CPU: one warning a run, not
+# one a frame of a clip (per_frame calls this once for each)
+_WARNED_RUNS = weakref.WeakSet()
+
+
+def _warn_once_per_run(message):
+    from ..events import current_context, emit_warning
+
+    context = current_context()
+    if context is not None:
+        if context in _WARNED_RUNS:
+            return
+        _WARNED_RUNS.add(context)
+    emit_warning(message)
+
+
+def pick_mask(masks, scores):
+    """Each batch item's mask at its highest score: masks (B, K, H, W) and
+    scores (B, K) give (B, H, W)."""
+    best = np.argmax(scores, axis=1)
+    return masks[np.arange(masks.shape[0]), best]
+
+
+def ben3_alpha(session, image):
+    """BEN3's matte for a PIL image, as an 8-bit L image at its size."""
+    rgb = image.convert("RGB")
+    w, h = rgb.size
+    x = np.asarray(rgb.resize((BEN3_SIZE, BEN3_SIZE), Image.BILINEAR), np.float32)
+    x = (x / 255.0).transpose(2, 0, 1)[None]
+    masks, scores = session.run(BEN3_OUTPUTS, {BEN3_INPUT: x})
+    mask = np.clip(pick_mask(np.asarray(masks), np.asarray(scores))[0], 0.0, 1.0)
+    alpha = Image.fromarray((mask * 255).round().astype(np.uint8))
+    return alpha.resize((w, h), Image.BILINEAR)
+
+
+def _ben3_cutout(image, device):
+    session = _ben3_session(device)
+    warning = cpu_warning(session, device)
+    if warning is not None:
+        _warn_once_per_run(warning)
+    cutout = image.convert("RGB")
+    cutout.putalpha(ben3_alpha(session, image))
+    return cutout
+
+
+def _rmbg_cutout(image, device):
+    import torch
+    from torchvision import transforms
+
     def load_model():
-        # Imported here, not at module top: the plan's `required_weights`
-        # lookup imports this module on every validate of a remove_background
-        # step, and transformers is a second-plus import the server need not pay
         from transformers import AutoModelForImageSegmentation
 
         model = AutoModelForImageSegmentation.from_pretrained(
-            _MODEL_NAME, trust_remote_code=True
+            RMBG_REPO, trust_remote_code=True
         )
         model.to(device)
         model.eval()
         return model
 
-    model = cached_model(("background_remover", _MODEL_NAME, str(device)), load_model)
+    model = cached_model(("background_remover", RMBG_REPO, str(device)), load_model)
 
-    # Data settings
     transform_image = transforms.Compose(
         [
             transforms.Resize((1024, 1024)),
@@ -43,12 +208,10 @@ def remove_background(image: Image, device) -> Image:
     working_copy = image.copy()
     input_images = transform_image(working_copy).unsqueeze(0).to(device)
 
-    # Prediction
     with torch.no_grad():
         preds = model(input_images)[-1].sigmoid().cpu()
     pred = preds[0].squeeze()
     pred_pil = transforms.ToPILImage()(pred)
     mask = pred_pil.resize(working_copy.size)
     working_copy.putalpha(mask)
-
     return working_copy
