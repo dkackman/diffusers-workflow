@@ -22,6 +22,7 @@ from .events import emit_log, emit_phase, emit_warning
 from .media_types import (
     AudioTrack,
     AudioVideo,
+    Checked,
     JsonRecord,
     Selected,
     fit_codec_padding,
@@ -188,6 +189,9 @@ class Result:
         # add_result - the winning position/score, replayable in the
         # manifest and step_end alongside the unwrapped value (#119)
         self.selected = None
+        # A Checked answer's summary, the manifest's `check` (#2082); a
+        # step of several argument sets keeps the last, as `selected` does
+        self.check = None
         # Whether the file currently being written already drew a headroom
         # warning from the waveform it was handed, so the written-level
         # check does not say the same thing twice (#161)
@@ -223,6 +227,9 @@ class Result:
         """
         if isinstance(result, Selected):
             self.selected = {"position": result.position, "score": result.score}
+            result = result.value
+        if isinstance(result, Checked):
+            self.check = result.check
             result = result.value
 
         if isinstance(result, list):

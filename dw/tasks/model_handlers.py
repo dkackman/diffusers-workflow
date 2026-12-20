@@ -57,9 +57,13 @@ def _handle_attribute_voices(task, arguments, previous_pipelines):
 )
 def _handle_check_script(task, arguments, previous_pipelines):
     """Check that a take speaks its script, line by line"""
+    from ..media_types import Checked
     from .script_check import check_script
+    from .script_summary import line_summary
 
-    return check_script(device=task.device_for(arguments), **arguments)
+    # The answer is the step's file; its summary is the manifest's `check`
+    answer = check_script(device=task.device_for(arguments), **arguments)
+    return Checked(answer, line_summary(answer))
 
 
 @register_command(
