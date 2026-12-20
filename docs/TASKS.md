@@ -170,7 +170,7 @@ Each takes an `image`. The detector's own parameters go beside it in `arguments`
 
 | Command | Description | Extra Arguments |
 | ------- | ----------- | --------------- |
-| `remove_background` | Remove image background | |
+| `remove_background` | Cut the subject out: an RGBA image at the source size whose alpha is the matte. `model_name` is `"rmbg-2.0"` (default; BRIA RMBG-2.0, CC BY-NC 4.0, gated, runs the repo's remote code) or `"ben3"` (PramaLLC BEN3 on onnxruntime: MIT code with a DINOv3-licensed encoder, see [ATTRIBUTIONS.md](ATTRIBUTIONS.md); not gated, no remote code). Any other value, and any other argument, is refused at validate | `model_name` |
 | `resize_center_crop` | Crop to a centered square, then stretch to width x height - distorts a non-square target | `width`, `height` |
 | `resize_resample` | Scale the short side to `resolution` (default 1024), each side rounded to a multiple of 64 | `resolution` |
 | `resize_area` | Scale down to at most `megapixels` (default 1.0) at the same aspect ratio, sides rounded down to `alignment` (default 16); a smaller image is left as it is | `megapixels`, `alignment` |
@@ -184,7 +184,7 @@ Each takes an `image`. The detector's own parameters go beside it in `arguments`
 | `add_watermark` | Add visible text watermark | `text`, `position`, `opacity`, `font_size`, `color`, `margin` |
 | `get_image_size` | Return `{width, height}` dict | |
 
-A validate's `downloads_required` lists `briaai/RMBG-2.0` for `remove_background` when it is not cached.
+A validate's `downloads_required` lists, for `remove_background`, the weights of the chosen `model_name` when they are not cached: `briaai/RMBG-2.0` (gated) for `"rmbg-2.0"`, the default, and the single file `ben3.onnx` (~0.43 GB, not gated) from `PramaLLC/BEN3` at a pinned revision for `"ben3"`. BEN3 runs on onnxruntime's CUDA provider on a CUDA server and on the CPU elsewhere (one warning per run says so).
 
 ### EXIF Stripping
 

@@ -33,7 +33,8 @@ apply to anything generated with them.
 |---|---|---|
 | [hkchengrex/MMAudio](https://huggingface.co/hkchengrex/MMAudio) (`weights/mmaudio_large_44k_v2.pth` and its `ext_weights/`) | `generate_sound_effects`: [dw/vendored/mmaudio_model.py](../dw/vendored/mmaudio_model.py) | [CC-BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): non-commercial use only |
 | [hkchengrex/MMAudio](https://huggingface.co/hkchengrex/MMAudio) `ext_weights/synchformer_state_dict.pth` | `generate_sound_effects`, MMAudio's sync features, [dw/vendored/mmaudio_sync_model.py](../dw/vendored/mmaudio_sync_model.py) | [CC-BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): non-commercial use only |
-| [briaai/RMBG-2.0](https://huggingface.co/briaai/RMBG-2.0) | `remove_background`: [dw/tasks/background_remover.py](../dw/tasks/background_remover.py) | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): non-commercial use only. The weights are gated: you accept the terms on Hugging Face yourself. |
+| [briaai/RMBG-2.0](https://huggingface.co/briaai/RMBG-2.0) | `remove_background`: [dw/tasks/background_remover.py](../dw/tasks/background_remover.py) | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): non-commercial use only. The weights are gated: you accept the terms on Hugging Face yourself. Used when `model_name` is `"rmbg-2.0"` (the default). |
+| [PramaLLC/BEN3](https://huggingface.co/PramaLLC/BEN3/tree/65375e59851e9ce58ca5033bfa44f4ff75aa00d5) `ben3.onnx` at `65375e59` | `remove_background` with `model_name: "ben3"`: [dw/tasks/background_remover.py](../dw/tasks/background_remover.py) | MIT, "subject to applicable third-party licensing terms": its encoder is built on Meta's DINOv3, so the [DINOv3 License](https://ai.meta.com/resources/models-and-libraries/dinov3-license/) applies too (see below). Not gated; dw downloads the file and does not redistribute it. |
 | [kandinskylab/Kandinsky-6.0-Lite-distill-5s-Diffusers](https://huggingface.co/kandinskylab/Kandinsky-6.0-Lite-distill-5s-Diffusers/tree/4c487e8b4aeeb9059e5a77905aa2ddb59ec28f81) `audio_vae/` and `vocoder/` | `generate_sound_effects`, MMAudio's decoder, [dw/tasks/mmaudio_decoder.py](../dw/tasks/mmaudio_decoder.py) | The MMAudio VAE tensors: [CC-BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), non-commercial use only, as MMAudio's weights (K6's model card states MIT; dw follows the stricter MMAudio terms). The BigVGAN vocoder: MIT. |
 | [facebook/sam3](https://huggingface.co/facebook/sam3) | `track_people`, backend `sam3` (opt-in) | [SAM License](https://github.com/facebookresearch/sam3/blob/main/LICENSE) (facebookresearch/sam3, 2025-11-19): not for ITAR-covered purposes, military, nuclear, espionage or weapons applications. The weights are gated: you accept the licence and download them from Hugging Face yourself, and dw does not redistribute them. |
 | [apple/DFN5B-CLIP-ViT-H-14-384](https://huggingface.co/apple/DFN5B-CLIP-ViT-H-14-384) | `generate_sound_effects`, MMAudio's CLIP conditioning, [dw/vendored/mmaudio_clip.py](../dw/vendored/mmaudio_clip.py) | [Apple Machine Learning Research Model License](https://huggingface.co/apple/DFN5B-CLIP-ViT-H-14-384/blob/main/LICENSE): research purposes only. Apple Machine Learning Research Model is licensed under the Apple Machine Learning Research Model License Agreement. dw maps the weights into transformers' layout in memory at load time and never writes or ships converted tensors. |
@@ -44,6 +45,18 @@ apply to anything generated with them.
 [MiniMaxAI/MiniMax-Music3](https://huggingface.co/MiniMaxAI/MiniMax-Music3) (the `minimax/music*` templates) is not in this table: its licence, read at commit `1b525ccb`, is MIT-style and has no territory clause.
 
 [ACE-Music/acestep-v15-xl-turbo-diffusers](https://huggingface.co/ACE-Music/acestep-v15-xl-turbo-diffusers) (the `ace-step/*` templates), read at commit `200ba991`, is MIT licensed and is not in the table either.
+
+**BEN3 and the DINOv3 License** (read 2026-12-19, [#2050](https://github.com/dkackman/diffusers-workflow/issues/2050)).
+BEN3's model card says MIT "subject to applicable third-party licensing
+terms", and its encoder is built on Meta's DINOv3, whose licence grants a
+worldwide, royalty-free licence with no commercial restriction, but with
+conditions: no use by anyone subject to trade controls and no ITAR, military,
+nuclear, espionage or weapons end use (§1(b)(v), a field-of-use limit like
+SAM's above); a redistribution must carry the agreement and display "Built with
+DINOv3" (§1(b)(i)); a publication using it acknowledges DINOv3; reverse
+engineering is prohibited; and Meta may terminate it. Because of the
+field-of-use limit, `remove_background` keeps `rmbg-2.0` as its default and
+offers BEN3 only when a workflow names it, until Don rules on the swap.
 
 ## Ideas reimplemented here
 

@@ -2190,14 +2190,26 @@ class TestDownloadsRequired:
             }
         assert [d["repo"] for d in plan(spec)["downloads_required"]] == expected
 
-    def test_task_steps_list_the_repos_their_commands_declare(self, plan):
+    @pytest.mark.parametrize(
+        "arguments, cutout_repo",
+        [
+            ({}, "briaai/RMBG-2.0"),
+            ({"model_name": "rmbg-2.0"}, "briaai/RMBG-2.0"),
+            # a single-file entry is listed after the whole repos
+            ({"model_name": "ben3"}, "PramaLLC/BEN3"),
+        ],
+    )
+    def test_task_steps_list_the_repos_their_commands_declare(
+        self, plan, arguments, cutout_repo
+    ):
         """#975: an image processor (remove_background) and a registered
-        command (segment) both name their weights, after the pipeline's."""
+        command (segment) both name their weights, after the pipeline's;
+        #2051: the cutout's weights follow its `model_name`."""
         spec = definition()
         spec["steps"] += [
             {
                 "name": "cutout",
-                "task": {"command": "remove_background", "arguments": {}},
+                "task": {"command": "remove_background", "arguments": arguments},
                 "result": {"content_type": "image/png"},
             },
             {
@@ -2206,12 +2218,37 @@ class TestDownloadsRequired:
                 "result": {"content_type": "image/png"},
             },
         ]
-        assert [d["repo"] for d in plan(spec)["downloads_required"]] == [
-            "org/still-model",
-            "briaai/RMBG-2.0",
-            "IDEA-Research/grounding-dino-base",
-            "facebook/sam2-hiera-large",
+        repos = [d["repo"] for d in plan(spec)["downloads_required"]]
+        assert sorted(repos) == sorted(
+            [
+                "org/still-model",
+                cutout_repo,
+                "IDEA-Research/grounding-dino-base",
+                "facebook/sam2-hiera-large",
+            ]
+        )
+        assert repos[0] == "org/still-model"
+
+    def test_ben3_is_one_pinned_file_not_its_repo(self, plan):
+        """#2051: BEN3 is listed as its single ONNX file at the pinned
+        revision, not the whole PramaLLC/BEN3 repo."""
+        spec = definition()
+        spec["steps"].append(
+            {
+                "name": "cutout",
+                "task": {
+                    "command": "remove_background",
+                    "arguments": {"model_name": "ben3"},
+                },
+            }
+        )
+        (entry,) = [
+            d for d in plan(spec)["downloads_required"] if d["repo"] == "PramaLLC/BEN3"
         ]
+        assert (entry["filename"], entry["revision"]) == (
+            "ben3.onnx",
+            "65375e59851e9ce58ca5033bfa44f4ff75aa00d5",
+        )
 
     def test_a_task_override_replaces_the_default_repo(self, plan):
         spec = definition()

@@ -7,14 +7,14 @@ the reasons.
 
 ```python
 from dw.security import (
-    validate_path,           # no .., ~/, /dev/, /proc/, /sys/; confined only with a base_dir
+    validate_path,  # no .., ~/, /dev/, /proc/, /sys/; confined only with a base_dir
     validate_workflow_path,  # validate_path + must exist + .json
-    validate_output_path,    # validate_path, may not exist yet
-    validate_url,            # http/https, a host, no backslash
+    validate_output_path,  # validate_path, may not exist yet
+    validate_url,  # http/https, a host, no backslash
     validate_variable_name,  # ^[a-zA-Z_][a-zA-Z0-9_-]*$, max 100
-    validate_string_input,   # length, no null or control characters
-    sanitize_command_args,   # no ` $ | & ; > < newline CR
-    SecurityError,           # base of the three below
+    validate_string_input,  # length, no null or control characters
+    sanitize_command_args,  # no ` $ | & ; > < newline CR
+    SecurityError,  # base of the three below
     PathTraversalError,
     InvalidInputError,
     UntrustedWorkflowError,
@@ -36,8 +36,8 @@ where the server reads. Use `dw/locations.py`, never
 from dw.locations import (
     validate_media_path,  # confined to the workflow dir / asset libraries / output root
     validate_media_glob,  # the same, on the pattern's fixed prefix
-    contained_matches,    # each match re-checked on its real path
-    validate_media_url,   # no loopback / link-local / private / non-global host
+    contained_matches,  # each match re-checked on its real path
+    validate_media_url,  # no loopback / link-local / private / non-global host
     validate_model_name,  # a Hub repo id, or a contained path
 )
 ```
@@ -55,10 +55,10 @@ workflow_path = validate_workflow_path("workflow.json", workflow_dir)
 output_path = validate_output_path(user_path, base_output_dir)
 
 # User input
-var_name = validate_variable_name("prompt")    # OK
+var_name = validate_variable_name("prompt")  # OK
 var_name = validate_variable_name("bad;name")  # raises InvalidInputError
 value = validate_string_input(user_input, max_length=1000)
-url = validate_url(user_url)                   # http/https only
+url = validate_url(user_url)  # http/https only
 
 # Subprocess - shell=False, a fixed argument list
 import subprocess

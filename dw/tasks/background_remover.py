@@ -105,7 +105,14 @@ def _ben3_session(device):
     """The cached onnxruntime session for BEN3 on `device`."""
 
     def load():
-        import onnxruntime
+        try:
+            import onnxruntime
+        except ImportError as error:
+            raise RuntimeError(
+                f"{COMMAND} with model_name='{BEN3}' needs onnxruntime, which "
+                f"this platform's install does not carry - `pip install "
+                f"onnxruntime` adds it, or use model_name='{RMBG_2}'"
+            ) from error
         from huggingface_hub import hf_hub_download
 
         path = hf_hub_download(

@@ -79,6 +79,12 @@ dependencies = [
     # compiled CUDA/HIP kernels on Linux and Windows, an eager-only wheel elsewhere
     # pre-1.0 kernel API; bump deliberately after a GPU smoke
     "comfy-kitchen>=0.2.38,<0.3",
+    # remove_background's BEN3 (dw/tasks/background_remover.py, #2051): its
+    # ONNX export runs on onnxruntime - the CUDA build where dw runs on NVIDIA,
+    # the CPU build on macOS (BEN3 has no MPS provider). Imported lazily in the
+    # loader only, so the server and the plan never load it
+    "onnxruntime-gpu>=1.22; (sys_platform == 'linux' or sys_platform == 'win32') and (platform_machine == 'x86_64' or platform_machine == 'AMD64')",
+    "onnxruntime>=1.22; sys_platform == 'darwin'",
     # Upscaling and face restoration tasks
     "spandrel>=0.4.2",
     "facexlib>=0.3.0",

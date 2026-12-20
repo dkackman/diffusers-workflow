@@ -113,12 +113,28 @@ class TestTrackPeople:
         ]
 
 
-class TestRemoveBackground:
-    def test_is_the_one_fixed_repo(self):
-        assert declared("remove_background") == ["briaai/RMBG-2.0"]
+BEN3_ENTRY = {
+    "repo": "PramaLLC/BEN3",
+    "filename": "ben3.onnx",
+    "revision": "65375e59851e9ce58ca5033bfa44f4ff75aa00d5",
+}
 
-    def test_the_command_name_is_not_case_sensitive(self):
-        assert declared("Remove_Background") == ["briaai/RMBG-2.0"]
+
+class TestRemoveBackground:
+    """#2051: each `model_name` choice names its own fixed weights; the
+    default (and anything not a literal choice) is RMBG-2.0's repo."""
+
+    @pytest.mark.parametrize("command", ["remove_background", "Remove_Background"])
+    @pytest.mark.parametrize(
+        "arguments, expected",
+        [
+            ({}, [{"repo": "briaai/RMBG-2.0"}]),
+            ({"model_name": "rmbg-2.0"}, [{"repo": "briaai/RMBG-2.0"}]),
+            ({"model_name": "ben3"}, [BEN3_ENTRY]),
+        ],
+    )
+    def test_each_model_names_its_fixed_weights(self, command, arguments, expected):
+        assert required_weights_hook(command)(arguments) == expected
 
 
 class TestDiffusionUpscale:
@@ -675,5 +691,8 @@ class TestTheHookPathStaysAcyclic:
         assert image_utils.processor_weights_hook in registry._WEIGHTS_FALLBACKS
         assert required_weights_hook("Remove_Background")({}) == [
             {"repo": "briaai/RMBG-2.0"}
+        ]
+        assert required_weights_hook("Remove_Background")({"model_name": "ben3"}) == [
+            BEN3_ENTRY
         ]
         assert image_utils.processor_weights_hook("not_a_processor") is None

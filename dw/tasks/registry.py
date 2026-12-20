@@ -320,7 +320,9 @@ def required_weights_hook(command):
     it fetches nothing the plan lists - a registered command's declared hook,
     else the first answer from a resolver `register_weights_fallback` holds
     (an image processor's: `process_image`'s names are commands of their
-    own, dispatched by `dw/tasks/image_utils.py` rather than registered)."""
+    own, dispatched by `dw/tasks/image_utils.py` rather than registered; one
+    with `register_processor_rules` but no weights path falls through to
+    them)."""
     if not isinstance(command, str):
         return None
     importlib.import_module(_REGISTERING_MODULE)
