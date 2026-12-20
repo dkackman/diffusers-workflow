@@ -4228,7 +4228,7 @@ Video-only is the weaker mode; give a `prompt` naming the on-screen sound source
 
 Every refusal fires before anything loads: neither `video` nor `prompt`; a `duration` under 0.64 s, over 20 s or longer than the clip; an unknown argument; and `trust_remote_code`, `custom_pipeline` or `custom_generate` (the trust gate).
 
-The output runs 7-25 dB hot. Bring it down (`normalize_audio`, or `match_levels` on a join) before mixing it with dialogue or music.
+The output runs 7-25 dB hot. Level it with `loop_audio`'s `rms_dbfs` before mixing it with dialogue or music, or lay it under a finished shot with `templates/room-bed`, which loops, levels and mixes it in one run.
 
 **Licences.** The MMAudio weights (network, Synchformer and the VAE tensors) are CC-BY-NC 4.0: non-commercial use only. The DFN5B CLIP encoder is under the Apple Machine Learning Research Model License Agreement: research purposes only. See [ATTRIBUTIONS.md](ATTRIBUTIONS.md).
 

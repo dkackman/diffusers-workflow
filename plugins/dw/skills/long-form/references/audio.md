@@ -168,6 +168,14 @@ it). `shot_dead_air` reads the film against an absolute -65 dBFS floor per
 `bed_dbfs` to about -45.
 
 With `limit: true` or `target_lufs` set, the bed rises with the whole mix.
+
+**One shot, no cut.** A single finished shot whose voice has no room under
+it (a held voice, or an H3 soundscape rendered near-silent) doesn't need
+`assemble-and-score`: run `templates/room-bed` on it. It generates the bed
+from a soundscape `prompt`, loops it to the clip with `loop_audio`, levels it
+to `bed_dbfs` (-40 by default: -50 for a quiet interior, -30 for weather or a
+street), mixes it under the clip's own audio at unity and muxes it back, so
+the voice is untouched and the video is re-encoded once.
 That is by design: it is part of the mix those steps act on.
 
 ## Voice across chain seams
