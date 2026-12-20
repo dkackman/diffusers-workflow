@@ -21,7 +21,8 @@ IMAGE_REFERENCE = "diffusers.modular_pipelines.minimax_h3.MiniMaxH3ImageReferenc
 
 
 def _mode(path):
-    return path.stem.removeprefix("probe-viggle-")
+    # stage C's pinned probes (#2034) run the same mode grid as stage A's
+    return path.stem.removeprefix("probe-viggle-").removesuffix("-pinned")
 
 
 def _load(path):
@@ -34,7 +35,7 @@ def _step(definition):
 
 
 def test_both_modes_have_a_probe():
-    assert sorted(_mode(p) for p in PROBES) == ["edit", "swap"]
+    assert sorted({_mode(p) for p in PROBES}) == ["edit", "swap"]
 
 
 @pytest.mark.parametrize("path", PROBES, ids=lambda p: p.stem)
@@ -45,6 +46,8 @@ def test_the_probe_validates_on_the_24gb_card(path, monkeypatch):
 
     monkeypatch.setattr(dw.validation, "get_device_type", lambda: "cuda")
     monkeypatch.setattr(dw.validation, "device_capacity_gb", lambda: 23.6)
+    # the pinned probes' keyframes are experimental, as lem's server runs them
+    monkeypatch.setenv("DW_EXPERIMENTAL_REMAKE_KEYFRAMES", "1")
     assert Workflow(_load(path), None, str(path)).validation_errors({}) == []
 
 
