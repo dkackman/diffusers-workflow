@@ -931,3 +931,42 @@ def test_sentence_shaped_differs_entries_are_their_own_sentences():
         }
     )[0]
     assert "its resume_from, reference count differ from that template" in short
+
+
+class TestSavedNameWithoutHistory:
+    """#2060: a saved copy of a template is priced by the template's runs."""
+
+    def test_a_saved_name_is_never_its_own_template(self):
+        from dw.server import deps
+
+        saved = definition("saved")
+        with patch.object(
+            deps,
+            "_catalog_listing",
+            return_value=[("notes/saved", saved, True)],
+        ):
+            assert (
+                deps.inherited_observed(
+                    state_with({"notes/saved": [run(8 * MINUTE, {"num_frames": 124})]}),
+                    None,
+                    saved,
+                    {},
+                    exclude="notes/saved",
+                )
+                is None
+            )
+
+    def test_the_plan_quotes_it_as_derived(self):
+        from dw.plan_pricing import _observed
+        from dw.server.admission import _derived_from_pipeline
+
+        block = inherited(
+            definition("saved"),
+            [("templates/t", definition("template"))],
+            {"templates/t": [run(8 * MINUTE, {"num_frames": 124})]},
+        )
+        estimate = _observed(_derived_from_pipeline(block), "cpu")
+
+        assert estimate["basis"] == "derived"
+        assert estimate["inherited_from"] == "templates/t"
+        assert estimate["minutes"] == 8.0
