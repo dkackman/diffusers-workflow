@@ -27,9 +27,14 @@ from .security import ALLOWED_IMAGE_EXTENSIONS, ALLOWED_VIDEO_EXTENSIONS
 _ARTICLE = {"image": "a still image", "video": "a video"}
 
 
-def _extension_kind(value):
-    """ "image" or "video" for a string naming such a file, else None - also
-    None for a URL and a reference whose value is not known yet."""
+def knowable_extension(value):
+    """The lower-cased extension (".png") a string names, when it is knowable
+    before the run, else None: None for a non-string, a URL (`fetch_video`
+    never gates a URL's extension), a reference not yet resolved to a file,
+    and a string with no extension. The one gate every validate-time
+    media-kind check reads (`dw/video_extensions.py` too)."""
+    if not isinstance(value, str):
+        return None
     if value.startswith(("http://", "https://")):
         return None
     if references.is_ref(references.UNRESOLVED, value) or references.is_ref(
@@ -39,7 +44,13 @@ def _extension_kind(value):
     parts = value.rsplit(".", 1)
     if len(parts) != 2 or not parts[1] or "/" in parts[1]:
         return None
-    ext = f".{parts[1].lower()}"
+    return f".{parts[1].lower()}"
+
+
+def extension_kind(value):
+    """ "image" or "video" for a string naming such a file, else None - also
+    None whenever `knowable_extension` is."""
+    ext = knowable_extension(value)
     if ext in ALLOWED_VIDEO_EXTENSIONS:
         return "video"
     if ext in ALLOWED_IMAGE_EXTENSIONS:
@@ -60,11 +71,14 @@ def _value_kind(value, step_kinds, step_name):
         if cross_entry_key(name, step_name) is not None:
             return None
         return step_kinds.get(name)
-    return _extension_kind(value)
+    return extension_kind(value)
 
 
-def _result_kind(step):
-    result = step.get("result")
+def result_kind(step):
+    """ "image" or "video" as a step's declared `result.content_type` says,
+    else None - the one reader of that declaration for validate-time
+    media-kind checks (`video_into_image_errors` too)."""
+    result = step.get("result") if isinstance(step, dict) else None
     content_type = result.get("content_type") if isinstance(result, dict) else None
     if not isinstance(content_type, str):
         return None
@@ -118,10 +132,15 @@ def media_alternative_errors(workflow_definition, source_indices=None, written=N
                 if variable is not None:
                     entry["variable"] = variable
                 errors.append(entry)
-        kind = _result_kind(step)
+        kind = result_kind(step)
         if kind is not None and isinstance(step.get("name"), str):
             step_kinds[step["name"]] = kind
     return errors
 
 
-__all__ = ["media_alternative_errors"]
+__all__ = [
+    "extension_kind",
+    "knowable_extension",
+    "media_alternative_errors",
+    "result_kind",
+]

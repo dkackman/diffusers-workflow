@@ -2,11 +2,14 @@
 a faked onnxruntime session, and the validate refusals that send a video to
 matte_video and a still to remove_background."""
 
+import inspect
+
 import numpy as np
 import pytest
 from PIL import Image
 
 from dw.arguments import _LAZY_FRAME_COMMANDS
+from dw import media_alternatives, video_extensions
 from dw.introspection import describe_task
 from dw.locations import TASK_MEDIA_ALTERNATIVES
 from dw.media_types import AudioVideo
@@ -255,3 +258,50 @@ def test_the_run_refuses_a_clip_given_to_remove_background():
 
     with pytest.raises(ValueError, match="matte_video"):
         _handle_image_processing(FakeTask(), {"image": _clip(frames=2)}, {})
+
+
+class TestOneMediaKindOwner:
+    """`dw/media_alternatives.py` owns "the media kind a string's extension
+    tells us before the run" (`knowable_extension`, `extension_kind`) and "the
+    media kind an earlier step's result declares" (`result_kind`);
+    `dw/video_extensions.py` asks it rather than keeping its own copy, so the
+    named refusal and the generic one it replaces read the same gate."""
+
+    def test_video_extensions_keeps_no_copy_of_either_rule(self):
+        source = inspect.getsource(video_extensions)
+        assert ".rsplit(" not in source
+        assert "ALLOWED_VIDEO_EXTENSIONS," not in source
+        assert '.get("content_type")' not in source
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "asset:clip.mp4",
+            "asset:still.PNG",
+            "clip.txt",
+            "https://example.com/a.mp4",
+            "previous_result:a",
+            "noextension",
+            "dir.d/file",
+        ],
+    )
+    def test_both_checks_agree_with_the_one_gate(self, value):
+        kind = media_alternatives.extension_kind(value)
+        still_in_video = video_extensions._extension_problem(value)
+        video_in_image = video_extensions._video_in_image_problem(value)
+        assert (video_in_image is not None) == (kind == "video")
+        if media_alternatives.knowable_extension(value) is None:
+            assert still_in_video is None
+        else:
+            assert (still_in_video is None) == (kind == "video")
+
+    def test_a_steps_declared_kind_has_one_reader(self):
+        assert (
+            media_alternatives.result_kind({"result": {"content_type": "video/mp4"}})
+            == "video"
+        )
+        assert (
+            media_alternatives.result_kind({"result": {"content_type": "image/png"}})
+            == "image"
+        )
+        assert media_alternatives.result_kind({"result": {}}) is None

@@ -30,9 +30,13 @@ fully static shape is checked; tasks take a video per frame and are left alone.
 from . import references
 from .argument_media import is_media_reference
 from .locations import TASK_STILL_ARGUMENTS
-from .media_alternatives import media_alternative_errors
+from .media_alternatives import (
+    extension_kind,
+    knowable_extension,
+    media_alternative_errors,
+    result_kind,
+)
 from .for_each import cross_entry_key, render_path
-from .security import ALLOWED_IMAGE_EXTENSIONS, ALLOWED_VIDEO_EXTENSIONS
 
 
 def _is_video_key(key):
@@ -41,24 +45,15 @@ def _is_video_key(key):
 
 def _extension_problem(value):
     """Why this string's extension is not one `fetch_video` will accept, or
-    None - including None for anything whose extension is not yet knowable."""
-    if not isinstance(value, str):
+    None - including None for anything whose extension is not yet knowable
+    (`knowable_extension`: a URL, an unresolved reference)."""
+    ext = knowable_extension(value)
+    if ext is None:
         return None
-    if value.startswith(("http://", "https://")):
+    kind = extension_kind(value)
+    if kind == "video":
         return None
-    # Left to the run-time check: not yet resolved to anything an extension
-    # can be read off, at the point validation walks the expanded definition
-    if references.is_ref(references.UNRESOLVED, value):
-        return None
-    if references.is_ref((references.CONSTANT, references.PROMPT), value):
-        return None
-    ext = value.rsplit(".", 1)
-    if len(ext) != 2 or not ext[1] or "/" in ext[1]:
-        return None
-    ext = f".{ext[1].lower()}"
-    if ext in ALLOWED_VIDEO_EXTENSIONS:
-        return None
-    if ext in ALLOWED_IMAGE_EXTENSIONS:
+    if kind == "image":
         return (
             f"'{value}' is a still image, and a video argument loads video "
             f"files - pass it as "
@@ -108,8 +103,7 @@ def _video_values(value, path):
 
 def _video_fed_message(value, variable):
     """The refusal for a file a variable hands to a video argument."""
-    ext = f".{value.rsplit('.', 1)[-1].lower()}"
-    what = "a still image" if ext in ALLOWED_IMAGE_EXTENSIONS else "not a video file"
+    what = "a still image" if extension_kind(value) == "image" else "not a video file"
     return (
         f"'{value}' was passed to variable '{variable}', which feeds a video "
         f"argument, and it is {what} - pass a video to '{variable}'"
@@ -175,16 +169,7 @@ def _is_image_key(key, stills=()):
 def _video_in_image_problem(value):
     """Why this string cannot go to an image argument because it names a
     video file, or None - also None whenever its extension is not knowable."""
-    if not isinstance(value, str) or value.startswith(("http://", "https://")):
-        return None
-    if references.is_ref(references.UNRESOLVED, value) or references.is_ref(
-        (references.CONSTANT, references.PROMPT), value
-    ):
-        return None
-    parts = value.rsplit(".", 1)
-    if len(parts) != 2 or not parts[1] or "/" in parts[1]:
-        return None
-    if f".{parts[1].lower()}" not in ALLOWED_VIDEO_EXTENSIONS:
+    if extension_kind(value) != "video":
         return None
     return (
         f"'{value}' is a video, and an image argument loads still images - "
@@ -277,13 +262,7 @@ def video_into_image_errors(workflow_definition, source_indices=None):
                         ),
                     }
                 )
-        result = step.get("result")
-        content_type = result.get("content_type") if isinstance(result, dict) else None
-        if (
-            isinstance(content_type, str)
-            and content_type.startswith("video/")
-            and isinstance(step.get("name"), str)
-        ):
+        if result_kind(step) == "video" and isinstance(step.get("name"), str):
             video_steps.add(step["name"])
     return errors
 

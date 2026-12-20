@@ -19,7 +19,11 @@ import dw.task_domains as task_domains
 import dw.task_problems as task_problems
 import dw.tasks.task  # noqa: F401 - registers every command, as validation does
 from dw.introspection import describe_task
-from dw.locations import TASK_MEDIA_ARGUMENTS, TASK_STILL_ARGUMENTS
+from dw.locations import (
+    TASK_MEDIA_ALTERNATIVES,
+    TASK_MEDIA_ARGUMENTS,
+    TASK_STILL_ARGUMENTS,
+)
 from dw.task_domains import (
     TASK_ARGUMENT_CHOICES,
     TASK_ARGUMENT_DOMAINS,
@@ -34,6 +38,7 @@ TABLES = [
     (TASK_MEDIA_ARGUMENTS, "media_arguments"),
     (TASK_WHOLE_NUMBER_ARGUMENTS, "whole_numbers"),
     (TASK_STATIC_CHECKS, "static_check"),
+    (TASK_MEDIA_ALTERNATIVES, "media_alternatives"),
 ]
 
 

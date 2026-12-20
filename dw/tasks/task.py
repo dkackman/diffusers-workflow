@@ -6,6 +6,7 @@ from .qr_code import get_qrcode_image
 from .image_utils import process_image
 from .video_utils import process_video
 from ..media_types import AudioVideo
+from ..locations import TASK_MEDIA_ALTERNATIVES
 from .gather import gather_images, gather_inputs, gather_videos
 from .format_messages import (
     format_chat_message,
@@ -17,7 +18,6 @@ from .format_messages import (
 # handler (`beats`) without a cycle through this one; re-exported here under
 # the names the rest of dw and the tests read
 from .registry import _COMMAND_INFO, _COMMAND_REGISTRY, register_command  # noqa: F401
-from .registry import RegistryTable
 from ..task_domains import FINITE, coerce_arguments
 from ..trust import require_trusted_task_arguments
 from . import beats  # noqa: F401 - registers analyze_beats
@@ -175,7 +175,7 @@ def _handle_image_processing(task, arguments, previous_pipelines):
     # A kind validate could not see (a reference resolved at run time):
     # the command that takes a clip, not a frame-by-frame run that fails
     # at save (#2052). A list of stills stays per_frame's, a batch of images
-    alternatives = RegistryTable("media_alternatives").get(task.command) or {}
+    alternatives = TASK_MEDIA_ALTERNATIVES.get(task.command) or {}
     alternative = alternatives.get("image", {}).get("video")
     if alternative and isinstance(image, AudioVideo):
         raise ValueError(
