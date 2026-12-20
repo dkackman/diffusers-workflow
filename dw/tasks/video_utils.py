@@ -45,6 +45,7 @@ from ..task_problems import (  # noqa: F401
     stills_frame_counts,
     stills_aspect_problem,
     stills_memory_problem,
+    stills_mixed_size_problem,
     stills_size_problems,
     stills_to_video_problems,
 )
@@ -286,16 +287,10 @@ def _stills_target(stills, width, height):
             if problem:
                 raise ValueError(problem)
         return width, height
-    first = stills[0].size
-    other = next((still.size for still in stills if still.size != first), None)
-    if other is not None:
-        raise ValueError(
-            f"stills_to_video: 'images' must all be one size: got "
-            f"{first[0]}x{first[1]} and {other[0]}x{other[1]} - give a "
-            "'width' and 'height' to resize them to one, or resize them to "
-            "match first"
-        )
-    return first
+    problem = stills_mixed_size_problem([still.size for still in stills])
+    if problem:
+        raise ValueError(problem)
+    return stills[0].size
 
 
 def stills_to_video(images, durations, fps=24, width=None, height=None):
@@ -318,12 +313,15 @@ def stills_to_video(images, durations, fps=24, width=None, height=None):
             frames, so a duration shorter than a frame still shows
         fps: Frame rate of the clip, up to 120. The clip is at most 600
             seconds long in total
-        width, height: The clip's frame size, both or neither, each even.
-            Given, every still is resized to it with Lanczos (stills of
-            different sizes are then fine), and a still whose aspect differs
-            from it by more than 1% is refused rather than stretched or
-            cropped; the in-memory budget is judged at this size. Left out,
-            the clip is the stills' own size
+        width: The clip's frame width, given with `height` or not at all,
+            even. Given, every still is resized to `width`x`height` with
+            Lanczos (stills of different sizes are then fine), and a still
+            whose aspect differs from it by more than 1% is refused rather
+            than stretched or cropped; the in-memory budget is judged at this
+            size. Left out, the clip is the stills' own size
+        height: The clip's frame height, given with `width` or not at all,
+            even. Given, every still is resized to `width`x`height` with
+            Lanczos; see `width`
 
     Returns:
         An AudioVideo of uint8 (frames, height, width, 3) frames at `fps`,
