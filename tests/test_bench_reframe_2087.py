@@ -116,3 +116,14 @@ def test_the_canvas_keeps_the_picture_and_masks_the_bars(size, box):
     assert (mask == 255).sum() == mask.size - (y1 - y0) * (x1 - x0)
     # the bars hold the picture's blurred mirror, none of the plate's grey
     assert canvas[mask == 255].min() >= 180
+
+
+def test_the_record_holds_the_wide_prompts_the_descriptions_point_to():
+    record = (ROOT / "bench" / "records" / "reframe-2087.md").read_text(
+        encoding="utf-8"
+    )
+    assert "**A:** The same shot in a wide frame:" in record
+    assert "**B:** Extend <Video 1> into a wide frame." in record
+    # C's wide prompt is B's plus the suffix its portrait default carries
+    b, c = (_load(arm)["variables"]["prompt"] for arm in "bc")
+    assert c.removeprefix(b).strip() in record
