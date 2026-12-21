@@ -579,6 +579,11 @@ def _add_marketplace(runner: Runner, target: str, notes: list[str]) -> str:
         return target
     fallback = ["claude", "plugin", "marketplace", "add", MARKETPLACE_SOURCE]
     if runner(fallback).returncode != 0:
+        if shutil.which("git") is None:
+            raise SetupError(
+                "Claude Code adds the dw marketplace by cloning it, which needs "
+                "git, and git was not found: install git, then run dw setup again"
+            )
         raise _failure(cmd, result)
     notes.append(
         f"{target} could not be added, so the marketplace follows the default "

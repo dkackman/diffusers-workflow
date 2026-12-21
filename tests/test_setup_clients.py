@@ -679,3 +679,15 @@ def test_a_dw_mcp_under_a_path_with_spaces_is_a_duplicate():
         "other": "/Users/A B/bin/not-dw-mcp serve",
     }
     assert setup_clients.code_duplicates(servers) == ["dwx", "dwy"]
+
+
+def test_a_marketplace_failure_without_git_says_to_install_git(
+    tmp_path, monkeypatch, manifest
+):
+    _fake_python(tmp_path, monkeypatch)
+    monkeypatch.setattr(setup_clients.shutil, "which", lambda name: None)
+    runner = FakeRunner(fail=("claude plugin marketplace add",))
+    with pytest.raises(
+        setup_clients.SetupError, match="install git, then run dw setup"
+    ):
+        setup_clients.register_code(manifest, runner, "0.24.0")
