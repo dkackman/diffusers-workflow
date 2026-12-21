@@ -474,6 +474,144 @@
         "title": "ChangeCounts",
         "type": "object"
       },
+      "CheckLine": {
+        "additionalProperties": true,
+        "description": "One expected line in a `check` summary (dw/tasks/script_summary.py).",
+        "properties": {
+          "end": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds; null when nothing was heard.",
+            "title": "End"
+          },
+          "finding": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rule of the line's first finding; null when none.",
+            "title": "Finding"
+          },
+          "line": {
+            "description": "The line's index, as the findings' `at.line`.",
+            "title": "Line",
+            "type": "integer"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The line's similarity; null when it was never transcribed.",
+            "title": "Score"
+          },
+          "shot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The shot the line was placed in.",
+            "title": "Shot"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seconds; null when nothing was heard.",
+            "title": "Start"
+          }
+        },
+        "required": [
+          "line",
+          "shot",
+          "start",
+          "end",
+          "score",
+          "finding"
+        ],
+        "title": "CheckLine",
+        "type": "object"
+      },
+      "CheckSummary": {
+        "additionalProperties": true,
+        "description": "A check_script step's per-line summary; the full answer is its JSON\nfile (`get_output_text`). Open, like the entry.",
+        "properties": {
+          "findings": {
+            "title": "Findings",
+            "type": "integer"
+          },
+          "findings_by_rule": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Findings By Rule",
+            "type": "object"
+          },
+          "lines": {
+            "description": "One row per line, in order. Absent past 40 lines (`lines_truncated`).",
+            "items": {
+              "$ref": "#/components/schemas/CheckLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "lines_flagged": {
+            "description": "Lines with at least one finding.",
+            "title": "Lines Flagged",
+            "type": "integer"
+          },
+          "lines_heard": {
+            "title": "Lines Heard",
+            "type": "integer"
+          },
+          "lines_total": {
+            "title": "Lines Total",
+            "type": "integer"
+          },
+          "lines_truncated": {
+            "description": "More than 40 lines: only the counts.",
+            "title": "Lines Truncated",
+            "type": "boolean"
+          },
+          "lines_unheard": {
+            "title": "Lines Unheard",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lines_total",
+          "lines_heard",
+          "lines_unheard",
+          "lines_flagged",
+          "findings",
+          "findings_by_rule"
+        ],
+        "title": "CheckSummary",
+        "type": "object"
+      },
       "ClassList": {
         "additionalProperties": false,
         "properties": {
@@ -628,7 +766,7 @@
             "title": "Max Total Bytes"
           },
           "names": {
-            "description": "2 to 8 outputs (or `asset:` references), one row each; 1 is enough with `texture_bands`",
+            "description": "2 to 8 outputs (or `asset:` references), one row each; up to 16 when all are stills, tiled in a near-square grid; 1 is enough with `texture_bands`",
             "items": {
               "type": "string"
             },
@@ -4488,6 +4626,10 @@
         "additionalProperties": true,
         "description": "One step's saved files. Open even in strict mode: the worker adds\nper-step detail (`selected`, ...) beyond the keys typed here.",
         "properties": {
+          "check": {
+            "$ref": "#/components/schemas/CheckSummary",
+            "description": "Only on a check_script step: its per-line summary, so reading the findings takes no get_output_text call."
+          },
           "files": {
             "items": {
               "type": "string"
@@ -6650,7 +6792,7 @@
       },
       "RequestWrite": {
         "additionalProperties": false,
-        "description": "One request's whole plan (`items`, with `title` and `goal`), or one\nnew item added to it (`item`, with only `revision` and `why`).",
+        "description": "One request's whole plan (`items`, with `title` and `goal`), or new\nitems added to it (`item`, one or a list, with only `revision` and `why`).",
         "properties": {
           "by": {
             "default": "user",
@@ -6700,10 +6842,17 @@
                 "type": "object"
               },
               {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
                 "type": "null"
               }
             ],
-            "description": "Instead of items: one new item, appended last, every stored item kept as stored. Sent with revision and why only; a key already stored, live or dropped, is 422 `item_exists`; a missing request is 404 `unknown_request` (never created)",
+            "description": "Instead of items: one new item, or a list of them, appended last in order at one revision, every stored item kept as stored. Sent with revision and why only; all or nothing: a key already stored, live or dropped, is 422 `item_exists`, a key twice in the list 422 `duplicate_item`; a missing request is 404 `unknown_request` (never created)",
             "title": "Item"
           },
           "items": {
@@ -9731,7 +9880,7 @@
     },
     "/api/gallery/compare": {
       "post": {
-        "description": "Two to eight outputs side by side at the same moments, and how far\neach is from a baseline (#871): one grid, a row per output and a\ncolumn per moment, plus PSNR, SSIM and mean absolute difference per\nnon-baseline output at source resolution. Moments resolve to one\nframe index against the baseline (or the first video) and every\noutput is read at that frame; one past an output's end is a blank\ncell. A single `crop` is the region shown and measured; one box per\nname is shown only, and the metrics stay on the full frame. Outputs\nof different sizes get no metrics, and say why. Stills join a video\ncomparison as the same image in every column. `max_total_bytes`\nshrinks the whole grid, and `downscaled_to` says to what.\n`texture_bands` (#1152) adds each output's band energy per moment,\nthe baseline's included, and its ratio to the baseline's.",
+        "description": "Two to eight outputs side by side at the same moments, and how far\neach is from a baseline (#871): one grid, a row per output and a\ncolumn per moment, plus PSNR, SSIM and mean absolute difference per\nnon-baseline output at source resolution. Moments resolve to one\nframe index against the baseline (or the first video) and every\noutput is read at that frame; one past an output's end is a blank\ncell. A single `crop` is the region shown and measured; one box per\nname is shown only, and the metrics stay on the full frame. Outputs\nof different sizes get no metrics, and say why. Stills join a video\ncomparison as the same image in every column; a set of stills only\ntakes up to 16 and tiles `ceil(sqrt(n))` across, each `rows` entry\ngiving its tile's `position` (#2080). `max_total_bytes`\nshrinks the whole grid, and `downscaled_to` says to what.\n`texture_bands` (#1152) adds each output's band energy per moment,\nthe baseline's included, and its ratio to the baseline's.",
         "operationId": "gallery_compare_api_gallery_compare_post",
         "parameters": [
           {

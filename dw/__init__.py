@@ -514,12 +514,24 @@ def device_capacity_gb(device=None):
     return None
 
 
+def _torch_import_hint(platform=None):
+    if (platform or sys.platform) == "win32":
+        return (
+            "On Windows this usually means the Microsoft Visual C++ "
+            "Redistributable is missing: install "
+            "https://aka.ms/vs/17/release/vc_redist.x64.exe and run again.\n"
+            "Otherwise, run dw from the venv where torch is installed."
+        )
+    return (
+        "Please ensure you're using the virtual environment where torch is installed.\n"
+        "Activate the venv: source venv/bin/activate"
+    )
+
+
 def startup(log_level=None):
     if not _TORCH_AVAILABLE:
         raise ImportError(
-            f"PyTorch is not available. {_TORCH_IMPORT_ERROR}\n"
-            "Please ensure you're using the virtual environment where torch is installed.\n"
-            "Activate the venv: source venv/bin/activate"
+            f"PyTorch is not available. {_TORCH_IMPORT_ERROR}\n" + _torch_import_hint()
         )
 
     # The default torch device is deliberately left alone. Diffusers loads weights into

@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 import webbrowser
@@ -87,6 +88,21 @@ def server_answering(port: int) -> bool:
         return True
     except (OSError, urllib.error.URLError, ValueError):
         return False
+
+
+# How long setup waits for a service it just started to answer: a CPU-only
+# server can take most of a minute to import torch and come up (#2090)
+SERVICE_WAIT_SECONDS = 60
+
+
+def _wait_for_server(port: int) -> bool:
+    deadline = time.monotonic() + SERVICE_WAIT_SECONDS
+    while True:
+        if server_answering(port):
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(2)
 
 
 def server_busy(port: int) -> bool | None:
@@ -404,6 +420,18 @@ def _service(args, manifest: Manifest, runner, platform: str, failures) -> None:
             failures,
             lambda: setup_service.install_service(manifest, runner, platform),
         )
+        if "service" not in failures and not _wait_for_server(args.port):
+            print(
+                f"service: started, but nothing answers at {_url(args.port)} "
+                f"after {SERVICE_WAIT_SECONDS} s; the server may have exited. "
+                "Run `dw-serve` by hand to see why"
+                + (
+                    " (on Windows, torch needs the Microsoft Visual C++ "
+                    "Redistributable: https://aka.ms/vs/17/release/vc_redist.x64.exe)"
+                    if platform == "win32"
+                    else ""
+                )
+            )
         if platform == "linux" and "service" not in failures:
             _linger(args, manifest, runner)
 
