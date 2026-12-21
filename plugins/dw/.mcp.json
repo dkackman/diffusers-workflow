@@ -1,7 +1,7 @@
 {
     "mcpServers": {
         "dw": {
-            "command": "${HOME}/.local/share/diffusers-workflow/bin/dw-mcp",
+            "command": "${CLAUDE_PLUGIN_ROOT}/bin/dw-mcp",
             "args": []
         }
     }

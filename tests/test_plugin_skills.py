@@ -84,9 +84,18 @@ def test_the_plugin_declares_the_dw_server_at_the_stable_shim_path():
     with open(os.path.join(PLUGIN_DIR, ".mcp.json"), encoding="utf-8") as f:
         servers = json.load(f)["mcpServers"]
     assert set(servers) == {"dw"}
-    assert servers["dw"]["command"] == (
-        "${HOME}/.local/share/diffusers-workflow/bin/dw-mcp"
-    )
+    # Not ${HOME}: Windows does not set it, and Claude Code then refuses the
+    # server ("Missing environment variables: HOME")
+    assert servers["dw"]["command"] == "${CLAUDE_PLUGIN_ROOT}/bin/dw-mcp"
+    posix = os.path.join(PLUGIN_DIR, "bin", "dw-mcp")
+    assert os.access(posix, os.X_OK)
+    with open(posix, encoding="utf-8") as f:
+        assert '"$HOME/.local/share/diffusers-workflow/bin/dw-mcp" "$@"' in f.read()
+    with open(posix + ".cmd", encoding="utf-8") as f:
+        assert (
+            '"%USERPROFILE%\\.local\\share\\diffusers-workflow\\bin\\dw-mcp.exe" %*'
+            in f.read()
+        )
 
 
 def test_the_marketplace_names_both_plugins():
