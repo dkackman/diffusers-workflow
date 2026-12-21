@@ -43,6 +43,7 @@ BENCH_RECORDS = sorted(glob.glob(os.path.join(REPO_ROOT, "bench", "records", "*.
 # LTX-2.5 result, or is the bench's own infrastructure.
 EXEMPT = {
     "cast-lora-klein.md": "an engine-question probe: does a trained Klein character LoRA beat reference-only identity; its verdict feeds #2040's plan v2, which owns any skill change (#2044)",
+    "reference-size-ref2va.md": "a ref2va reference-size probe with no template change; its gate (none passed) settles #2089's S2 and S3 (stage S1, #2100)",
     "reframe-2087.md": "a LoRA load check with no template yet: it picks S3's configuration, and #2087's later stages own any skill change (S2, #2096)",
     "aitoolkit-lora-load.md": "an engine-question probe across Klein, LTX-2.5 and H3: does an ai-toolkit-saved LoRA load; its verdict settles #2040 stage 2, which owns any skill change (#2042)",
     "h3-gguf.md": "an engine-question probe: GGUF ref2va fails its first forward, so no intent changes; Don closed the probe on it (#2014 Q5 (a), #2031)",
