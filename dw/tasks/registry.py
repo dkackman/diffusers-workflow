@@ -182,6 +182,33 @@ def _checked_result_kind(command_name, result_kind, result_content_type):
     return result_kind
 
 
+def _command_info(
+    implementation,
+    provided,
+    returns,
+    result_content_type,
+    assessment,
+    summary,
+    parameter_descriptions,
+):
+    """The `get_task` record of a registered command."""
+    info = {
+        "kind": "command",
+        "implementation": implementation,
+        "provided": tuple(provided),
+        "returns": returns,
+    }
+    if result_content_type:
+        info["result_content_type"] = result_content_type
+    if assessment:
+        info["assessment"] = True
+    if summary:
+        info["summary"] = summary
+    if parameter_descriptions:
+        info["parameter_descriptions"] = dict(parameter_descriptions)
+    return info
+
+
 def register_command(
     command_name: str,
     implementation=None,
@@ -215,39 +242,24 @@ def register_command(
         provided: Parameter names the dispatch supplies itself
         consumes_device: True for a handler that calls task.device_for(arguments)
             itself, to pick the accelerator a model-backed task runs on. False
-            (the default) is for a task that runs no model and forwards
-            arguments straight to its implementation - device is introspected
-            as a universal, always-safe-to-pass argument (dw/introspection.py),
-            so a non-consuming handler must drop it itself rather than let it
-            reach the implementation as an unexpected keyword argument (#185).
-            Some commands (e.g. gather_inputs) receive a non-dict argument
-            value, which never carries a device to drop
+            (the default) is for a task that runs no model: device is a
+            universal argument (dw/introspection.py), so the handler drops it
+            rather than pass it on to the implementation (#185)
         returns: "artifact" (the default - an image/video/audio/frames object
-            `Result.save` knows how to write) or "scalar" for a command whose
-            return value is a bare number with no file to save (`judge`). A
-            `result` block on a "scalar" command is refused in
-            `validation_errors` (dw/scalar_result_validation.py, #212) rather
-            than reaching `save_artifact` at run time, where a float has
-            nothing left identifying which command produced it
-            - or "json" for a command answering a JSON-safe dict (the
-            assessment probes, `attribute_voices`): its `result` may only be
-            `application/json`, since any other content type would explode
-            the dict key by key into files
+            `Result.save` knows how to write), "scalar" for a bare number with
+            no file to save (`judge`; a `result` block on it is refused in
+            `validation_errors`, dw/scalar_result_validation.py, #212), or
+            "json" for a JSON-safe dict (the assessment probes,
+            `attribute_voices`): its `result` may only be `application/json`
         summary: Overrides the command's `get_task` summary, which otherwise
-            reads the implementation function's docstring. For a command
-            whose handler dispatches its implementation per video frame
-            (`image_ops.per_frame`), that docstring describes the single-frame
-            function rather than the command a caller invokes - same reason
-            `_VIDEO_PROCESSOR_INFO` overrides `get_first_frame`/
-            `get_last_frame` (#366, #383)
+            reads the implementation's docstring - for a command that runs
+            its implementation per video frame (`image_ops.per_frame`), whose
+            docstring describes the single frame (#366, #383)
         parameter_descriptions: Overrides one or more of the implementation's
-            per-parameter `get_task` descriptions by name, for the same
-            single-frame-vs-command reason as `summary`
+            per-parameter `get_task` descriptions by name, for the same reason
         assessment: True for an assessment probe (`dw/tasks/assess.py`) - a
-            command that measures a finished cut and says where to look,
-            listed in `list_tasks`' `assessment`. Declared, not inferred from
-            `returns="json"`: `attribute_voices` answers JSON too and is an
-            analysis of a song, not a check of a cut (#485)
+            command that measures a finished cut, listed in `list_tasks`'
+            `assessment`. Declared, not inferred from `returns="json"` (#485)
         domains: {argument: domain} - the numeric domain of each argument
             whose range is not a judgement call (`dw/task_domains.py`'s
             POSITIVE, NON_NEGATIVE, ...), refused at validation and read by
@@ -333,20 +345,15 @@ def register_command(
                 return _func(task, arguments, previous_pipelines)
 
         _COMMAND_REGISTRY[command_name] = handler
-        info = {
-            "kind": "command",
-            "implementation": implementation,
-            "provided": tuple(provided),
-            "returns": returns,
-        }
-        if result_content_type:
-            info["result_content_type"] = result_content_type
-        if assessment:
-            info["assessment"] = True
-        if summary:
-            info["summary"] = summary
-        if parameter_descriptions:
-            info["parameter_descriptions"] = dict(parameter_descriptions)
+        info = _command_info(
+            implementation,
+            provided,
+            returns,
+            result_content_type,
+            assessment,
+            summary,
+            parameter_descriptions,
+        )
         _COMMAND_INFO[command_name] = info
         _COMMAND_RULES[command_name] = rules
         logger.debug(f"Registered command handler: {command_name}")

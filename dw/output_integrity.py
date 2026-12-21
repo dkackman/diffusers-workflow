@@ -60,21 +60,28 @@ def _component_for(key, component):
     return _COMPONENT_NAMES.get(str(key), component if component else str(key))
 
 
-def _first_non_finite(value, component):
-    """(component, array) of the first non-finite array in `value`, or None."""
+def _is_array(value):
     torch = _torch()
-    if torch is not None and isinstance(value, torch.Tensor):
-        if not (value.is_floating_point() or value.is_complex()) or value.numel() == 0:
-            return None
-        if bool(torch.isfinite(value).all()):
-            return None
-        return component, value
+    return isinstance(value, numpy.ndarray) or (
+        torch is not None and isinstance(value, torch.Tensor)
+    )
+
+
+def _all_finite(value):
+    """True when the array has no NaN/Inf, or is not a float/complex one."""
     if isinstance(value, numpy.ndarray):
         if value.dtype.kind not in "fc" or value.size == 0:
-            return None
-        if bool(numpy.isfinite(value).all()):
-            return None
-        return component, value
+            return True
+        return bool(numpy.isfinite(value).all())
+    if not (value.is_floating_point() or value.is_complex()) or value.numel() == 0:
+        return True
+    return bool(_torch().isfinite(value).all())
+
+
+def _first_non_finite(value, component):
+    """(component, array) of the first non-finite array in `value`, or None."""
+    if _is_array(value):
+        return None if _all_finite(value) else (component, value)
     if isinstance(value, (str, bytes, int, float, bool)) or value is None:
         return None
 

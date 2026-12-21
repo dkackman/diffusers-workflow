@@ -217,6 +217,70 @@ def _paint_grey(fitted, box):
     fitted[:, rows, columns] = inside
 
 
+def _letterboxed(frames, width, height, num_frames, align, fill):
+    """The letterboxed frames, content box and source box: the scaled (and
+    `align`-snapped) picture centred on the canvas, the bars painted `fill`."""
+    total, source_height, source_width = frames.shape[:3]
+    source_box = {"x": 0, "y": 0, "w": source_width, "h": source_height}
+    scale = min(width / source_width, height / source_height)
+    inner_w = min(width, max(1, round(source_width * scale)))
+    inner_h = min(height, max(1, round(source_height * scale)))
+    if align > 1:
+        inner_w = _snap(inner_w, align, width)
+        inner_h = _snap(inner_h, align, height)
+        source_box = fill_crop(source_width, source_height, inner_w, inner_h)
+        x = _centred(width, inner_w) // align * align
+        y = _centred(height, inner_h) // align * align
+    else:
+        x, y = _centred(width, inner_w), _centred(height, inner_h)
+    content_box = {"x": x, "y": y, "w": inner_w, "h": inner_h}
+    fitted = numpy.zeros((num_frames, height, width, 3), dtype=numpy.float32)
+    fitted[:, y : y + inner_h, x : x + inner_w] = resize_frames(
+        cut_box(frames, source_box), inner_w, inner_h
+    )
+    if fill == "edge":
+        _paint_edge(fitted, content_box)
+    elif fill == "blur":
+        _paint_blur(fitted, cut_box(frames, source_box), content_box)
+    elif fill == "grey":
+        _paint_grey(fitted, content_box)
+    return fitted, content_box, source_box
+
+
+def _checked_fit_arguments(
+    command, width, height, num_frames, mode, downscale, align, fill
+):
+    """The whole-number arguments, checked; (model width, model height,
+    num_frames, downscale, align) with the size already divided by downscale."""
+    width = whole_number(width, "width", command, required=True)
+    height = whole_number(height, "height", command, required=True)
+    num_frames = whole_number(num_frames, "num_frames", command, required=True)
+    downscale = whole_number(downscale, "downscale", command, required=True)
+    align = whole_number(align, "align", command, required=True)
+    check_arguments(
+        command,
+        width=width,
+        height=height,
+        num_frames=num_frames,
+        downscale=downscale,
+        align=align,
+    )
+    for problem in (
+        fit_mode_problem(mode),
+        fit_downscale_problem(width, height, downscale),
+    ):
+        if problem is not None:
+            raise ValueError(problem)
+    width, height = width // downscale, height // downscale
+    for problem in (
+        fit_align_problem(mode, width, height, align),
+        fit_fill_problem(mode, fill),
+    ):
+        if problem is not None:
+            raise ValueError(problem)
+    return width, height, num_frames, downscale, align
+
+
 def fit_to_model(
     video,
     width,
@@ -280,32 +344,9 @@ def fit_to_model(
         image, white (255) outside content_box and black (0) inside it}
     """
     command = "fit_to_model"
-    width = whole_number(width, "width", command, required=True)
-    height = whole_number(height, "height", command, required=True)
-    num_frames = whole_number(num_frames, "num_frames", command, required=True)
-    downscale = whole_number(downscale, "downscale", command, required=True)
-    align = whole_number(align, "align", command, required=True)
-    check_arguments(
-        command,
-        width=width,
-        height=height,
-        num_frames=num_frames,
-        downscale=downscale,
-        align=align,
+    width, height, num_frames, downscale, align = _checked_fit_arguments(
+        command, width, height, num_frames, mode, downscale, align, fill
     )
-    for problem in (
-        fit_mode_problem(mode),
-        fit_downscale_problem(width, height, downscale),
-    ):
-        if problem is not None:
-            raise ValueError(problem)
-    width, height = width // downscale, height // downscale
-    for problem in (
-        fit_align_problem(mode, width, height, align),
-        fit_fill_problem(mode, fill),
-    ):
-        if problem is not None:
-            raise ValueError(problem)
 
     if isinstance(video, str):
         video = load_audio_video(video)
@@ -325,28 +366,9 @@ def fit_to_model(
         source_box = fill_crop(source_width, source_height, width, height)
         fitted = resize_frames(cut_box(frames, source_box), width, height)
     else:
-        scale = min(width / source_width, height / source_height)
-        inner_w = min(width, max(1, round(source_width * scale)))
-        inner_h = min(height, max(1, round(source_height * scale)))
-        if align > 1:
-            inner_w = _snap(inner_w, align, width)
-            inner_h = _snap(inner_h, align, height)
-            source_box = fill_crop(source_width, source_height, inner_w, inner_h)
-            x = _centred(width, inner_w) // align * align
-            y = _centred(height, inner_h) // align * align
-        else:
-            x, y = _centred(width, inner_w), _centred(height, inner_h)
-        content_box = {"x": x, "y": y, "w": inner_w, "h": inner_h}
-        fitted = numpy.zeros((num_frames, height, width, 3), dtype=numpy.float32)
-        fitted[:, y : y + inner_h, x : x + inner_w] = resize_frames(
-            cut_box(frames, source_box), inner_w, inner_h
+        fitted, content_box, source_box = _letterboxed(
+            frames, width, height, num_frames, align, fill
         )
-        if fill == "edge":
-            _paint_edge(fitted, content_box)
-        elif fill == "blur":
-            _paint_blur(fitted, cut_box(frames, source_box), content_box)
-        elif fill == "grey":
-            _paint_grey(fitted, content_box)
 
     record = JsonRecord(
         {

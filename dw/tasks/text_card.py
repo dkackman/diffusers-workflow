@@ -23,7 +23,7 @@ import logging
 import os
 
 from .registry import register_command
-from ..references import BUILTIN, CONSTANT, DEFERRED, PROMPT, UNRESOLVED, is_ref
+from ..references import DEFERRED, NAMES_NO_FILE, is_ref
 from ..task_domains import POSITIVE, UNIT, choice_errors
 
 logger = logging.getLogger("dw")
@@ -32,9 +32,6 @@ COMMAND = "text_card"
 TEXT_CARD_ALIGNS = ("left", "center", "right")
 # The widest margin that leaves any room: a margin is kept on both sides
 MAX_MARGIN = 0.5
-# The references whose text is not yet a file name: a font named by one is
-# judged at the run
-NAMES_NO_FILE = UNRESOLVED + (PROMPT, CONSTANT, BUILTIN)
 
 
 def _security():

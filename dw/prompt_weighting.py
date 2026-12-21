@@ -47,6 +47,18 @@ _re_attention = re.compile(
 _re_break = re.compile(r"\s*\bBREAK\b\s*", re.S)
 
 
+def _merge_equal_weights(res):
+    """`res` with each run of identical weights merged into one pair."""
+    i = 0
+    while i + 1 < len(res):
+        if res[i][1] == res[i + 1][1]:
+            res[i][0] += res[i + 1][0]
+            res.pop(i + 1)
+        else:
+            i += 1
+    return res
+
+
 def parse_prompt_attention(text):
     """Parse a prompt string with attention weights.
 
@@ -100,16 +112,7 @@ def parse_prompt_attention(text):
     if len(res) == 0:
         res = [["", 1.0]]
 
-    # merge runs of identical weights
-    i = 0
-    while i + 1 < len(res):
-        if res[i][1] == res[i + 1][1]:
-            res[i][0] += res[i + 1][0]
-            res.pop(i + 1)
-        else:
-            i += 1
-
-    return res
+    return _merge_equal_weights(res)
 
 
 # ---------------------------------------------------------------------------

@@ -14,7 +14,7 @@ Nothing here knows a model or a licence: it relays the strings the catalog
 declares, as the estimate relays a `cost` block.
 """
 
-from .plan_downloads import _sub_workflow_paths
+from .plan_children import sub_workflow_paths
 
 
 def plan_licenses(definition, nested):
@@ -34,7 +34,7 @@ def _collect(definition, nested, found):
         expanded = nested.workflow.expanded_definition(nested.arguments)
     except Exception:  # noqa: BLE001 - validation reports an unexpandable workflow
         return
-    for path, step_arguments in _sub_workflow_paths(expanded):
+    for path, step_arguments in sub_workflow_paths(expanded):
         # None when the child cannot be opened or is past the nesting bound,
         # which the plan's other readers already report
         opened = nested._child(path, step_arguments)
