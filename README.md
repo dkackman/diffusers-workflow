@@ -70,7 +70,7 @@ curl -LsSf https://github.com/dkackman/diffusers-workflow/releases/latest/downlo
 ```
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1 | iex"
+irm https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1 -OutFile "$env:TEMP\dw-bootstrap.ps1"; powershell -ExecutionPolicy ByPass -File "$env:TEMP\dw-bootstrap.ps1"
 ```
 
 Re-running the same line upgrades dw. Where everything goes, every `dw setup`

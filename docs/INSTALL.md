@@ -16,7 +16,7 @@ curl -LsSf https://github.com/dkackman/diffusers-workflow/releases/latest/downlo
 Windows (PowerShell):
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1 | iex"
+irm https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1 -OutFile "$env:TEMP\dw-bootstrap.ps1"; powershell -ExecutionPolicy ByPass -File "$env:TEMP\dw-bootstrap.ps1"
 ```
 
 You need a GPU driver (an NVIDIA driver 580 or newer gets the CUDA 13 torch
@@ -42,12 +42,14 @@ Anything the script does not recognise goes to `dw setup`
 curl -LsSf https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.sh | bash -s -- --yes --no-desktop
 ```
 
-On Windows, `irm | iex` takes no arguments, so run the downloaded text as a
-script block:
+On Windows, put them after the script's path:
 
 ```powershell
-& ([scriptblock]::Create((irm https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1))) -TorchIndex cpu --yes
+irm https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1 -OutFile "$env:TEMP\dw-bootstrap.ps1"; powershell -ExecutionPolicy ByPass -File "$env:TEMP\dw-bootstrap.ps1" -TorchIndex cpu --yes
 ```
+
+(The script is saved and then run, not piped to `iex`: Microsoft Defender can
+flag `irm ... | iex` as `Trojan:Win32/Commando.B!ml` and break the install.)
 
 The script's own options:
 
@@ -220,9 +222,10 @@ build keeps it under
 whichever of those holds a config, else whichever directory exists. There is no
 Claude Desktop on Linux.
 
-The shim is the stable path the plugin's tool server launches (the plugin
-names it as `${HOME}/.local/share/diffusers-workflow/bin/dw-mcp`, the same on
-every OS). It is a symlink to the venv's `dw-mcp`; on Windows it is a copy,
+The shim is the stable path the plugin's tool server launches: the plugin's own
+`bin/dw-mcp` (`dw-mcp.cmd` on Windows) runs
+`.local/share/diffusers-workflow/bin/dw-mcp` under your home directory, the same
+on every OS. It is a symlink to the venv's `dw-mcp`; on Windows it is a copy,
 `dw-mcp.exe`, which each `dw setup` refreshes when the venv's copy has
 changed. A running Claude holds that file open: setup then says to close
 Claude Code and Claude Desktop and run it again.
@@ -439,8 +442,6 @@ of `main`'s commit.
   `workflows/`, `prompts/` and `loras/` and the server offers them beside your
   workspace's own; saving an edited one makes your own copy in the workspace
   ([WORKSPACES.md](WORKSPACES.md#an-installed-copy)).
-- **`${HOME}` on Windows.** The plugin names the shim through `${HOME}`, which
-  is verified in Claude Code on macOS and unverified on Windows.
 - **Windows restarts.** Task Scheduler's restart-on-failure setting is not
   relied on: it is reported to cover only an action that fails to launch, not an
   exit code. After **Update dw** the exiting server starts a small relauncher

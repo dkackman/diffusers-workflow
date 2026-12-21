@@ -12,7 +12,7 @@ from dw.setup_state import beside_python
 class Fakes:
     def __init__(self):
         self.server_answering = False
-        self.wait_answers = True
+        self.wait_outcome = "answering"
         self.claude_cli = "/usr/bin/claude"
         self.platform = "darwin"
         self.interactive = False
@@ -104,7 +104,7 @@ def fakes(tmp_path, monkeypatch, capsys):
 
     patches = {
         (setup_cli, "server_answering"): lambda port: f.server_answering,
-        (setup_cli, "_wait_for_server"): lambda port: f.wait_answers,
+        (setup_cli, "_wait_for_server"): lambda port, running: f.wait_outcome,
         (setup_cli, "_platform"): lambda: f.platform,
         (setup_cli, "_interactive"): lambda: f.interactive,
         (setup_cli, "_input"): ask,
@@ -726,15 +726,47 @@ def test_unparseable_codex_config_fails_setup_untouched(fakes, tmp_path, monkeyp
     assert cfg.read_text() == "model = = 'x'\n"
 
 
-def test_setup_says_when_the_started_service_does_not_answer(fakes):
-    fakes.wait_answers = False
+def test_setup_says_when_the_started_service_exited(fakes):
+    fakes.platform = "win32"
+    fakes.wait_outcome = "stopped"
     fakes.run(["setup", "--yes", "--no-open"])
-    assert "nothing answers" in fakes.out
+    assert "exited before it answered" in fakes.out
+    assert "vc_redist.x64.exe" in fakes.out
 
 
-def test_setup_is_quiet_when_the_started_service_answers(fakes):
+def test_a_slow_start_is_not_reported_as_a_dead_server(fakes):
+    fakes.platform = "win32"
+    fakes.wait_outcome = "starting"
     fakes.run(["setup", "--yes", "--no-open"])
+    assert "still starting" in fakes.out
+    assert "vc_redist" not in fakes.out
+
+
+def test_setup_says_when_the_started_service_answers(fakes):
+    fakes.run(["setup", "--yes", "--no-open"])
+    assert "the server answers at" in fakes.out
     assert "nothing answers" not in fakes.out
+
+
+@pytest.mark.parametrize(
+    "answers,running,expected",
+    [
+        ([False, False, True], [True, True], "answering"),
+        # one stopped reading while the service manager launches it is not an exit
+        ([False, False, True], [False, True], "answering"),
+        ([False] * 3, [False] * 3, "stopped"),
+        ([False] * 99, [True] * 99, "starting"),
+    ],
+)
+def test_wait_for_server(monkeypatch, answers, running, expected):
+    clock = [0.0]
+    answers, running = iter(answers), iter(running)
+    monkeypatch.setattr(setup_cli, "server_answering", lambda port: next(answers))
+    monkeypatch.setattr(setup_cli.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(
+        setup_cli.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s)
+    )
+    assert setup_cli._wait_for_server(8765, lambda: next(running)) == expected
 
 
 def test_torch_import_hint_names_the_redistributable_on_windows():

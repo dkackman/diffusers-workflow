@@ -48,8 +48,11 @@ LATEST_CACHE_SECONDS = 600
 BOOTSTRAP_SH_URL = "https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.sh"
 BOOTSTRAP_PS1_URL = "https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1"
 INSTALL_COMMAND_POSIX = f"curl -LsSf {BOOTSTRAP_SH_URL} | bash"
+# Saved and then run, never `irm | iex`: Defender flags that command line
+# (Trojan:Win32/Commando.B!ml) and the install then fails
 INSTALL_COMMAND_WINDOWS = (
-    f'powershell -ExecutionPolicy ByPass -c "irm {BOOTSTRAP_PS1_URL} | iex"'
+    f'irm {BOOTSTRAP_PS1_URL} -OutFile "$env:TEMP\\dw-bootstrap.ps1"; '
+    'powershell -ExecutionPolicy ByPass -File "$env:TEMP\\dw-bootstrap.ps1"'
 )
 
 

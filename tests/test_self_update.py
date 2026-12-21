@@ -188,8 +188,15 @@ class TestInstallCommand:
         assert self_update.install_command("darwin").endswith("bootstrap.sh | bash")
         assert self_update.install_command("linux").startswith("curl -LsSf ")
         windows = self_update.install_command("win32")
-        assert windows.startswith("powershell -ExecutionPolicy ByPass")
-        assert "bootstrap.ps1" in windows
+        assert "bootstrap.ps1 -OutFile" in windows
+        assert "iex" not in windows
+
+    def test_the_docs_repeat_the_one_liners(self):
+        root = Path(__file__).resolve().parent.parent
+        for doc in ("README.md", "docs/INSTALL.md"):
+            text = (root / doc).read_text(encoding="utf-8")
+            assert self_update.INSTALL_COMMAND_POSIX in text
+            assert self_update.INSTALL_COMMAND_WINDOWS in text
 
 
 class TestLatestVersion:
