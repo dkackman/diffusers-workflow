@@ -433,9 +433,11 @@ def _summarize_bundle(path):
             duration = span.get("duration") or {}
             rate = duration.get("rate") or 0
             frames = duration.get("value") or 0
-            seconds = round(frames / rate, 4) if rate else None
-            if seconds:
-                total += seconds
+            exact = frames / rate if rate else None
+            seconds = round(exact, 4) if exact is not None else None
+            if exact:
+                # the unrounded value: summing rounded clips drifts (30.1251)
+                total += exact
             entry = {
                 "type": str(child.get("OTIO_SCHEMA", "")).split(".")[0],
                 "name": child.get("name", ""),
