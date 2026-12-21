@@ -103,7 +103,9 @@ Timing for S3:
 
 Measured 2026-12-21 by claude-opus-5-6 via anthropic. The H3 jobs ran on lem's cuda:0 (RTX 3090 24 GB) and the Klein outpaints on cuda:1, in workspace `probe-2087`, under request `reframe-2087-s3`. The workflows are `bench/workflows/reframe-2087-{a,b,c}.json` and the scorer is `bench/reframe_score.py`.
 
-**Agent's reading: neither B nor C clears the gate cleanly on both clips at both seeds. The verdict is Don's look.**
+**Verdict (Don, 2026-12-21): gate not passed.** Every arm shows visible seams at the joins. The whole-plate load check at 384 (`0b201fa37ef1`) was the best of the set, but it has seams too. What follows from it is under "Ruling" at the end.
+
+**Agent's reading, before the verdict: neither B nor C clears the gate cleanly on both clips at both seeds.**
 - A (no ReFrame LoRA) fails on all four: a hard cut at every box edge.
 - B and C both remove the inset. The bars become the same scene, with no bars left, no added people and no fill flicker.
 - What is left is at the seams. In portrait, B and C both break the shoulder line and step the desk edge at both seeds. In wide, the telephone that crosses the left seam is stretched in B 2088 and C 2088, and torn in C 2087. B wide 2087 is the cleanest of the 12.
@@ -202,7 +204,7 @@ A's bars are black, so its grey share only shows how much of its fill happens to
 | C | wide | 2087 | **fail** | pass | pass | pass | the left fill slides; by the last frame the phone is torn and doubled at the seam |
 | C | wide | 2088 | defects | pass | pass | pass | the phone is stretched with three prongs from frame 0, small steps at both seams |
 
-"Defects" means the bars do continue the scene, but the join shows. Whether that clears point 1 is Don's call. Point 3 had no number set: the worst frame of B or C is 6.5 of 255, and the pasted final carries the source's own pixels there.
+"Defects" means the bars do continue the scene, but the join shows. Don ruled that it does not pass. Point 3 had no number set: the worst frame of B or C is 6.5 of 255, and the pasted final carries the source's own pixels there.
 
 ## Side-by-sides
 
@@ -231,3 +233,12 @@ Source, A, B and C, 124 frames, with the source's audio, in workspace `probe-208
 1. **The edit takes `mask_image`, not `mask_video`,** as in S2.
 2. **`<Video 1>` is the 22-frame window,** for the reason under "Load check".
 3. **Six Klein runs instead of two,** and an extended instruction for the portrait one.
+
+## Ruling (Don, 2026-12-21, on #2087)
+
+**Gate not passed**, for the visible seams at the joins in every arm.
+
+- No reframe template, LoRA catalog entry or skill text. The rest of the approved GPU time is not spent.
+- `fit_to_model`'s `fill: grey`, the bench workflows, the scorer and this record stay.
+- Video object removal is not filed, since the plan tied it to a pass.
+- **Revisit on new information**, such as a newer ReFrame LoRA or a better way to blend the join. Start from the whole plate at `canvas_short_edge` 384, not the 22-frame window, and leave out arm C.
