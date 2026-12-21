@@ -12,6 +12,7 @@ from dw.setup_state import beside_python
 class Fakes:
     def __init__(self):
         self.server_answering = False
+        self.wait_answers = True
         self.claude_cli = "/usr/bin/claude"
         self.platform = "darwin"
         self.interactive = False
@@ -103,6 +104,7 @@ def fakes(tmp_path, monkeypatch, capsys):
 
     patches = {
         (setup_cli, "server_answering"): lambda port: f.server_answering,
+        (setup_cli, "_wait_for_server"): lambda port: f.wait_answers,
         (setup_cli, "_platform"): lambda: f.platform,
         (setup_cli, "_interactive"): lambda: f.interactive,
         (setup_cli, "_input"): ask,
@@ -722,3 +724,21 @@ def test_unparseable_codex_config_fails_setup_untouched(fakes, tmp_path, monkeyp
     assert fakes.run(_QUIET) == 1
     assert "add this entry by hand" in fakes.out
     assert cfg.read_text() == "model = = 'x'\n"
+
+
+def test_setup_says_when_the_started_service_does_not_answer(fakes):
+    fakes.wait_answers = False
+    fakes.run(["setup", "--yes", "--no-open"])
+    assert "nothing answers" in fakes.out
+
+
+def test_setup_is_quiet_when_the_started_service_answers(fakes):
+    fakes.run(["setup", "--yes", "--no-open"])
+    assert "nothing answers" not in fakes.out
+
+
+def test_torch_import_hint_names_the_redistributable_on_windows():
+    import dw
+
+    assert "vc_redist.x64.exe" in dw._torch_import_hint("win32")
+    assert "source venv/bin/activate" in dw._torch_import_hint("linux")

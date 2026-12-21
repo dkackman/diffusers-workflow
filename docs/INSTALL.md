@@ -20,7 +20,9 @@ powershell -ExecutionPolicy ByPass -c "irm https://github.com/dkackman/diffusers
 ```
 
 You need a GPU driver (an NVIDIA driver 580 or newer gets the CUDA 13 torch
-build; Apple Silicon needs nothing extra) and disk: torch and the venv take
+build; Apple Silicon needs nothing extra; on Windows, the
+[Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe),
+without which torch cannot load and `dw-serve` exits at start) and disk: torch and the venv take
 several GB, and most models are tens of GB each. You do not need git, Python or
 Node to install dw: the script brings uv, and uv brings Python. Claude Code's
 plugin step (`claude plugin marketplace add`) clones from GitHub, so it needs

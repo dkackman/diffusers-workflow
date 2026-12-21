@@ -54,7 +54,7 @@ agent starts, not a limit. The full list is in [workflows/](workflows/) and the
 **What you need first.** A GPU driver (an NVIDIA driver **580 or newer** gets the
 CUDA 13 torch build; an older one gets PyPI's CUDA 12 build, and no working driver
 gets CPU-only torch, which runs everything slowly; Apple Silicon needs nothing
-extra), and disk: torch and the venv take several GB, the first run downloads
+extra; on Windows, the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), without which torch cannot load and `dw-serve` exits at start), and disk: torch and the venv take several GB, the first run downloads
 SD 1.5, a few GB more, and most other models are tens of GB each. To drive it,
 [Claude Code](https://code.claude.com/docs/en/setup) or Claude Desktop. The
 installer brings its own Python; you need no git, Python or Node for dw itself. Claude Code's plugin step
