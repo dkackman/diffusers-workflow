@@ -557,7 +557,7 @@ not itself sharpened:
 | `stills_to_video` | Hold storyboard stills for a duration each, as one silent clip | `images`, `durations`, `fps`, `width`, `height` - see [stills_to_video](#stills_to_video) |
 | `window_video` | One overlapping, fixed-length window of a long video, with its audio | `index`, `num_frames`, `overlap`, `fps` - see [window_video](#window_video) |
 | `join_windows` | Blend processed windows back into one video the source's length, with the source's audio | `videos`, `source`, `num_frames`, `overlap`, `curve`, `fps` - see [join_windows](#join_windows) |
-| `fit_to_model` | Fit a video into a model's working size and exact frame count; returns `{video, fit}`, and in letterbox mode a `mask` of the bars | `width`, `height`, `num_frames`, `mode` (`letterbox`, `stretch`, `crop`), `downscale`, `align`, `fill` (`black`, `edge`, `blur`) - see [fit_to_model and restore_to_source](#fit_to_model-and-restore_to_source) |
+| `fit_to_model` | Fit a video into a model's working size and exact frame count; returns `{video, fit}`, and in letterbox mode a `mask` of the bars | `width`, `height`, `num_frames`, `mode` (`letterbox`, `stretch`, `crop`), `downscale`, `align`, `fill` (`black`, `edge`, `blur`, `grey`) - see [fit_to_model and restore_to_source](#fit_to_model-and-restore_to_source) |
 | `restore_to_source` | Put a model's output back at its source's size and length, from the `fit` record | `fit`, `fps` (omitted: the input's rate; `"source"`: the source's; or a number) - see [fit_to_model and restore_to_source](#fit_to_model-and-restore_to_source) |
 | `paste_into_box` | Put a source clip back inside a box of a generated clip, feathered at the box's edges, keeping the generated clip's audio and fps | `generated`, `source`, `content_box` (a box or the `fit` record), `feather` (px, default 16) - see [paste_into_box](#paste_into_box) |
 
@@ -1385,6 +1385,9 @@ masked edit that refines them rather than generating them from nothing:
   picture's own edge, and the far end of a bar is a soft wash of it.
 - `blur` - the picture is scaled to fill the whole canvas, centre-cropped and
   heavily blurred, under the box.
+- `grey` - the bars are flat mid-grey, exactly RGB (128, 128, 128) once
+  written: the "empty, fill me" plate a LoRA trained on mid-grey padding
+  (ReFrame, #2087) expects. It is a named value; there is no colour argument.
 
 Only pixels outside the box change: the box, `mask` and `align` are the same
 for every `fill`. A `fill` other than `black` with `mode` `stretch` or `crop`,

@@ -28,7 +28,9 @@ puts the source back inside the box afterwards. `fill` says what the bars
 start as - black, the picture's edges extended and blurred more with distance
 (`edge`), or the picture scaled to fill the canvas and heavily blurred
 (`blur`) - so a masked edit refining them starts from something like the
-scene rather than from black. Only the pixels outside the box change.
+scene rather than from black - or flat RGB 128 (`grey`), the plate a LoRA
+trained to read mid-grey as "empty" expects. Only the pixels outside the box
+change.
 
 Neither task touches a soundtrack. The fitted video has none (its length is
 the model's), and the restored one has none either - a template pairs the
@@ -200,6 +202,21 @@ def _paint_blur(fitted, frames, box):
     fitted[:, rows, columns] = inside
 
 
+# The grey fill's level: exactly 128/255, so every rounding uint8 conversion
+# (the video writer, a pipeline's preprocessing) reads it back as 128 - the
+# flat RGB (128, 128, 128) a ReFrame-style LoRA takes as "empty" (#2087)
+GREY_FILL = 128.0 / 255.0
+
+
+def _paint_grey(fitted, box):
+    """Paint the bars of `fitted` flat GREY_FILL, keeping the box as it is."""
+    rows = slice(box["y"], box["y"] + box["h"])
+    columns = slice(box["x"], box["x"] + box["w"])
+    inside = fitted[:, rows, columns].copy()
+    fitted[:] = GREY_FILL
+    fitted[:, rows, columns] = inside
+
+
 def fit_to_model(
     video,
     width,
@@ -245,8 +262,10 @@ def fit_to_model(
         fill: Letterbox only - what the bars start as: "black" (the
             default), "edge" (the picture's outermost rows and columns
             extended across the bars, blurred more the further they run from
-            the box) or "blur" (the picture scaled to fill the canvas,
-            centre-cropped and heavily blurred). The box, `mask` and `align`
+            the box), "blur" (the picture scaled to fill the canvas,
+            centre-cropped and heavily blurred) or "grey" (flat mid-grey,
+            exactly RGB 128 once written - the "empty, fill me" plate a
+            ReFrame-style LoRA was trained on). The box, `mask` and `align`
             are the same for every fill; only pixels outside the box change
 
     Returns:
@@ -326,6 +345,8 @@ def fit_to_model(
             _paint_edge(fitted, content_box)
         elif fill == "blur":
             _paint_blur(fitted, cut_box(frames, source_box), content_box)
+        elif fill == "grey":
+            _paint_grey(fitted, content_box)
 
     record = JsonRecord(
         {
