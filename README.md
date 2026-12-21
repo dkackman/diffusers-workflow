@@ -57,7 +57,8 @@ gets CPU-only torch, which runs everything slowly; Apple Silicon needs nothing
 extra), and disk: torch and the venv take several GB, the first run downloads
 SD 1.5, a few GB more, and most other models are tens of GB each. To drive it,
 [Claude Code](https://code.claude.com/docs/en/setup) or Claude Desktop. The
-installer brings its own Python; you need no git, Python or Node.
+installer brings its own Python; you need no git, Python or Node for dw itself. Claude Code's plugin step
+clones from GitHub, so it needs git; without it `dw setup` says so.
 
 **1. Install.** Paste one line. It installs uv, Python, dw with the right torch
 build for your machine and diffusers from GitHub, then runs `dw setup`, which
