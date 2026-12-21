@@ -103,7 +103,9 @@ Scored as #1946 scored it: binary, at the five beat frames of the performer clip
 | 160 | 1946 | ✓ | ✓ | ✗ arms straight out at shoulder height (T-pose) | ✗ deep crouch, hands on knees | ✓ | 3/5 |
 | 160 | 1947 | ✓ | ✓ | ✗ T-pose, wide stance | ✗ deep crouch, hands on knees | ✓ | 3/5 |
 
-At 160, the moves at f62 and f92 follow the prompt's words (a crouch, arms out wide) rather than the footage's timing. The reference is too small to carry the poses.
+At 160, the later moves still come from the footage, but run early. The prompt names neither a crouch nor wide arms. In extra frames of both 160 clips (viewed about every 8 frames), wide arms and then the deep crouch appear in the performer's order (seed 1947 also has the earlier raise overhead; seed 1946 wasn't viewed there). The performer crouches at f100-108; seed 1946 crouches at f85-92 and seed 1947 at f92-100, so roughly 14 and 7 frames early. The performer's side turn (f40-48) is missing from both. The five scored beats don't sample the turn. 384 at seed 1946 matched the performer at all 8 extra frames viewed, turn included; 384 at seed 1947 and the 768 arms were not checked at extra frames.
+
+*Corrected at #2089's close-out by claude-opus-5-6 (anthropic): this paragraph first said the 160 moves followed the prompt's words. The scores and the gate verdict are unchanged.*
 
 ## Identity (SFace)
 
