@@ -1,5 +1,5 @@
 # One-line installer for Windows (macOS and Linux: bootstrap.sh):
-#   & ([scriptblock]::Create((irm <url>/bootstrap.ps1))) [-TorchIndex URL|pypi|cpu] [-Version X] [dw setup flags...]
+#   irm <url>/bootstrap.ps1 -OutFile b.ps1; powershell -ExecutionPolicy ByPass -File b.ps1 [-TorchIndex URL|pypi|cpu] [-Version X] [dw setup flags...]
 #
 # Same steps as bootstrap.sh: uv, a Python 3.12 venv at <root>\venv, the torch build
 # that fits this machine, diffusers-workflow[server,mcp], diffusers main, install.json,

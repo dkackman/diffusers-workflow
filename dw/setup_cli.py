@@ -90,19 +90,55 @@ def server_answering(port: int) -> bool:
         return False
 
 
-# How long setup waits for a service it just started to answer: a CPU-only
-# server can take most of a minute to import torch and come up (#2090)
-SERVICE_WAIT_SECONDS = 60
+# How long setup waits for a service it just started to answer. A first start
+# imports torch from a cold disk: over 60 s on a CPU-only Windows VM (#2090)
+SERVICE_WAIT_SECONDS = 180
+SERVICE_POLL_SECONDS = 2
+# Polls in a row the service must read as stopped before it counts as dead, so
+# a service manager that is still launching it is not taken for one
+SERVICE_STOPPED_POLLS = 3
 
 
-def _wait_for_server(port: int) -> bool:
+def _wait_for_server(port: int, service_running) -> str:
+    """Wait for the service just started: "answering", "stopped" (it exited, so
+    waiting longer is pointless) or "starting" (alive but silent at the limit)."""
     deadline = time.monotonic() + SERVICE_WAIT_SECONDS
+    stopped = 0
     while True:
         if server_answering(port):
-            return True
+            return "answering"
+        stopped = 0 if service_running() else stopped + 1
+        if stopped >= SERVICE_STOPPED_POLLS:
+            return "stopped"
         if time.monotonic() >= deadline:
-            return False
-        time.sleep(2)
+            return "starting"
+        time.sleep(SERVICE_POLL_SECONDS)
+
+
+def _report_start(port: int, runner, platform: str) -> None:
+    """Wait for the service setup just started and say how that went."""
+    print("service: waiting for the server to answer (a first start can take minutes)")
+    outcome = _wait_for_server(
+        port, lambda: setup_service.service_status(runner, platform)["running"]
+    )
+    if outcome == "answering":
+        print(f"service: the server answers at {_url(port)}")
+    elif outcome == "starting":
+        print(
+            f"service: still starting; nothing answers at {_url(port)} after "
+            f"{SERVICE_WAIT_SECONDS} s. Check again with `dw setup --status`"
+        )
+    else:
+        hint = (
+            " On Windows, torch needs the Microsoft Visual C++ Redistributable: "
+            "https://aka.ms/vs/17/release/vc_redist.x64.exe"
+            if platform == "win32"
+            else ""
+        )
+        print(
+            f"service: the server exited before it answered at {_url(port)}. Run "
+            f"{beside_python('dw-serve', platform)} by hand to see why.{hint}"
+        )
 
 
 def server_busy(port: int) -> bool | None:
@@ -420,18 +456,8 @@ def _service(args, manifest: Manifest, runner, platform: str, failures) -> None:
             failures,
             lambda: setup_service.install_service(manifest, runner, platform),
         )
-        if "service" not in failures and not _wait_for_server(args.port):
-            print(
-                f"service: started, but nothing answers at {_url(args.port)} "
-                f"after {SERVICE_WAIT_SECONDS} s; the server may have exited. "
-                "Run `dw-serve` by hand to see why"
-                + (
-                    " (on Windows, torch needs the Microsoft Visual C++ "
-                    "Redistributable: https://aka.ms/vs/17/release/vc_redist.x64.exe)"
-                    if platform == "win32"
-                    else ""
-                )
-            )
+        if "service" not in failures:
+            _report_start(args.port, runner, platform)
         if platform == "linux" and "service" not in failures:
             _linger(args, manifest, runner)
 

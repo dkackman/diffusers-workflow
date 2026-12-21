@@ -1,0 +1,3 @@
+#!/bin/sh
+# Starts the dw-mcp that `dw setup` installed (Windows: dw-mcp.cmd beside this file).
+exec "$HOME/.local/share/diffusers-workflow/bin/dw-mcp" "$@"
