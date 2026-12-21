@@ -128,6 +128,99 @@ class Submission:
         if (workflow_path is None) == (workflow is None):
             raise ValueError("Provide exactly one of workflow_path or workflow")
 
+    def _job_spec(
+        self,
+        admitted,
+        *,
+        workflow_path,
+        workflow,
+        arguments,
+        base_dir,
+        workflow_dir,
+        output_dir,
+        asset_dir,
+        workspace,
+        catalog_name,
+        acknowledged,
+        acknowledged_cost,
+        warnings,
+        device,
+        preferences,
+        note,
+        rerun_of,
+        overrides,
+        request,
+        item,
+    ):
+        """The job's recorded spec: the admitted snapshot plus the request."""
+
+        confinement = workflow_dir or self.workflow_dir
+        job_output_dir = (
+            validate_output_path(output_dir, None) if output_dir else self.output_dir
+        )
+        os.makedirs(job_output_dir, exist_ok=True)
+
+        spec = _request_spec(workflow_path, workflow, base_dir, admitted)
+        # The snapshot admission checked: what the worker builds and runs
+        spec["definition"] = admitted.workflow_definition
+        spec["file_spec"] = admitted.file_spec
+        spec["workflow_name"] = admitted.name
+        spec["arguments"] = arguments
+        spec["workflow_dir"] = confinement
+
+        # Which workspace this job runs in, and the roots that follow from
+        # it - recorded on the job so history, the worker command and a
+        # rerun all agree without re-deriving them
+        spec["workspace"] = workspace
+        spec["catalog_name"] = catalog_name
+        # The acknowledgement form travels with the job so history can say
+        # whether this run was consented to at its actual size (#85)
+        spec["acknowledged"] = acknowledged
+        if acknowledged_cost is not None:
+            spec["acknowledged_cost"] = acknowledged_cost
+        spec["output_dir"] = job_output_dir
+        spec["warnings"] = list(warnings or [])
+        # Each recorded only when given
+        optional = dict(asset_dir=asset_dir, note=note, rerun_of=rerun_of)
+        optional["device"] = device
+        optional["overrides"] = overrides
+        optional["preferences"] = preferences
+        if request and item:  # admission checked it; a rerun's, `rerun` warns on
+            optional.update(request=request, item=item)
+        spec.update({key: value for key, value in optional.items() if value})
+        return spec
+
+    def _enqueue_record(
+        self,
+        spec,
+        *,
+        vram_need,
+        host_ram_need,
+        repos_named,
+        preferred_device,
+        device,
+    ):
+        """Open the job's row and register its needs; the job, not yet queued."""
+        job = Job(spec)
+        job.host_ram_need = host_ram_need
+        job.repos_named = list(repos_named or [])
+        job.server_instance = self.instance
+        # Its row before anyone can see it: no outcome is written first (#1220)
+        self._record_open(job)
+        with self._lock:
+            self.jobs[job.id] = job
+            # A pinned job's need is read against its card alone: a soft
+            # figure that card misses must not strand it there
+            cards = [self.slot_for(device)] if device else self.slots
+            self._needs[job.id] = pool.dispatch_need(cards, vram_need)
+            if host_ram_need:
+                self._host_needs[job.id] = host_ram_need[0]
+            if preferred_device:
+                self._preferred[job.id] = preferred_device
+            if device:
+                self._pinned[job.id] = device
+        return job
+
     def submit(
         self,
         *,
@@ -223,61 +316,36 @@ class Submission:
         `definition()`; the snapshot is not persisted.
         """
         self._check_submission(workflow_path, workflow)
-        arguments = arguments or {}
-
-        confinement = workflow_dir or self.workflow_dir
-        job_output_dir = (
-            validate_output_path(output_dir, None) if output_dir else self.output_dir
+        spec = self._job_spec(
+            admitted,
+            workflow_path=workflow_path,
+            workflow=workflow,
+            arguments=arguments or {},
+            base_dir=base_dir,
+            workflow_dir=workflow_dir,
+            output_dir=output_dir,
+            asset_dir=asset_dir,
+            workspace=workspace,
+            catalog_name=catalog_name,
+            acknowledged=acknowledged,
+            acknowledged_cost=acknowledged_cost,
+            warnings=warnings,
+            device=device,
+            preferences=preferences,
+            note=note,
+            rerun_of=rerun_of,
+            overrides=overrides,
+            request=request,
+            item=item,
         )
-        os.makedirs(job_output_dir, exist_ok=True)
-
-        spec = _request_spec(workflow_path, workflow, base_dir, admitted)
-        # The snapshot admission checked: what the worker builds and runs
-        spec["definition"] = admitted.workflow_definition
-        spec["file_spec"] = admitted.file_spec
-        spec["workflow_name"] = admitted.name
-        spec["arguments"] = arguments
-        spec["workflow_dir"] = confinement
-
-        # Which workspace this job runs in, and the roots that follow from
-        # it - recorded on the job so history, the worker command and a
-        # rerun all agree without re-deriving them
-        spec["workspace"] = workspace
-        spec["catalog_name"] = catalog_name
-        # The acknowledgement form travels with the job so history can say
-        # whether this run was consented to at its actual size (#85)
-        spec["acknowledged"] = acknowledged
-        if acknowledged_cost is not None:
-            spec["acknowledged_cost"] = acknowledged_cost
-        spec["output_dir"] = job_output_dir
-        spec["warnings"] = list(warnings or [])
-        # Each recorded only when given
-        optional = dict(asset_dir=asset_dir, note=note, rerun_of=rerun_of)
-        optional["device"] = device
-        optional["overrides"] = overrides
-        optional["preferences"] = preferences
-        if request and item:  # admission checked it; a rerun's, `rerun` warns on
-            optional.update(request=request, item=item)
-        spec.update({key: value for key, value in optional.items() if value})
-
-        job = Job(spec)
-        job.host_ram_need = host_ram_need
-        job.repos_named = list(repos_named or [])
-        job.server_instance = self.instance
-        # Its row before anyone can see it: no outcome is written first (#1220)
-        self._record_open(job)
-        with self._lock:
-            self.jobs[job.id] = job
-            # A pinned job's need is read against its card alone: a soft
-            # figure that card misses must not strand it there
-            cards = [self.slot_for(device)] if device else self.slots
-            self._needs[job.id] = pool.dispatch_need(cards, vram_need)
-            if host_ram_need:
-                self._host_needs[job.id] = host_ram_need[0]
-            if preferred_device:
-                self._preferred[job.id] = preferred_device
-            if device:
-                self._pinned[job.id] = device
+        job = self._enqueue_record(
+            spec,
+            vram_need=vram_need,
+            host_ram_need=host_ram_need,
+            repos_named=repos_named,
+            preferred_device=preferred_device,
+            device=device,
+        )
         job.add_event({"event": "job_status", "status": QUEUED})
         with self._wake:
             self._pending.append(job.id)

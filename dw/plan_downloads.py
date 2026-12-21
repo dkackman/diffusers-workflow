@@ -50,6 +50,7 @@ from .hub_cache import (
 from .component_load import SPEC_FIELDS, folder_source, per_component
 from .quantized_cache import _cached_file, _hub_cache_dir
 from . import references
+from .plan_children import sub_workflow_paths
 from .realize import read_sub_workflow
 from .security import validate_url
 
@@ -303,7 +304,7 @@ def _walk(expanded, base_dir, workflow_dir):
     found = (names, variants, urls, files, partials, whole, skips, folders, revisions)
     _collect_sources(expanded, *found)
     _collect_task_weights(expanded, names, files, urls, whole)
-    for path, _arguments in _sub_workflow_paths(expanded):
+    for path, _arguments in sub_workflow_paths(expanded):
         raw = read_sub_workflow(path, base_dir, workflow_dir)
         if raw is None:
             continue
@@ -1087,26 +1088,3 @@ def _probe_gate_blocked(name, siblings):
     except Exception as e:
         logger.debug(f"Gate probe inconclusive for {name}: {e}")
         return None
-
-
-def _sub_workflow_paths(expanded):
-    """`_composing_steps` without the step names."""
-    for _name, path, arguments in _composing_steps(expanded):
-        yield path, arguments
-
-
-def _composing_steps(expanded):
-    """Every composing step with a local (non-builtin) sub-workflow, as
-    (step name, path, arguments) - `expanded` has already substituted and
-    expanded `for_each`, so each occurrence carries the concrete arguments
-    that step actually passes the child (#341)."""
-    for step in expanded.get("steps") or []:
-        reference = step.get("workflow") if isinstance(step, dict) else None
-        path = reference.get("path") if isinstance(reference, dict) else None
-        if isinstance(path, str) and not references.is_ref(references.BUILTIN, path):
-            arguments = reference.get("arguments")
-            yield (
-                step.get("name"),
-                path,
-                arguments if isinstance(arguments, dict) else {},
-            )
