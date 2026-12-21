@@ -1,7 +1,7 @@
 {
   "id": "Reframe2087Load",
   "summary": "S2 of #2087: the ReFrame H3 LoRA loaded on a Ref2VA letterbox reframe, alone or stacked with turbo.",
-  "description": "Bench for #2096 (S2 of #2087): checks that the ReFrame H3 video-inpainting LoRA (VoidEclipseAI/MiniMax-H3-ReFrame-VideoInpainting-LoRA, ReFrameVideo-H3-LoRA-v1.safetensors) loads on dw's H3 Ref2VA transformer and runs the reframe recipe. fit letterboxes source_video onto width x height with black bars and returns the bar mask; edit is a masked Ref2VA edit of that plate with the plate itself as <Video 1>, refine_strength 1.0, hold_audio on the source; paste puts the source pixels back inside the box. Arm alone/plain: turbo_model_name null, num_inference_steps 30. Arm turbo-stacked: turbo_model_name lightx2v/Minimax-h3-Turbo, num_inference_steps 9. Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
+  "description": "Bench for #2096 (S2 of #2087): checks that the ReFrame H3 video-inpainting LoRA (VoidEclipseAI/MiniMax-H3-ReFrame-VideoInpainting-LoRA, ReFrameVideo-H3-LoRA-v1.safetensors) loads on dw's H3 Ref2VA transformer and runs the reframe recipe. fit letterboxes source_video onto width x height with black bars and returns the bar mask; edit is a masked Ref2VA edit of that plate with a 22-frame window of the plate (trim_video, window_start/window_frames) as <Video 1> (the whole 124-frame plate as a reference ran out of memory on a 24 GB card, job a1f55512a12f), refine_strength 1.0, hold_audio on the source; paste puts the source pixels back inside the box. Arm alone/plain: turbo_model_name null, num_inference_steps 30. Arm turbo-stacked: turbo_model_name lightx2v/Minimax-h3-Turbo, num_inference_steps 9. Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
   "license": "Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
   "variables": {
     "source_video": "asset:qa-cast/ep3-shot1-incident.mp4",
@@ -14,6 +14,8 @@
     "num_frames": 124,
     "width": 544,
     "height": 960,
+    "window_start": 51,
+    "window_frames": 22,
     "num_inference_steps": 30,
     "video_shift": 12.0,
     "audio_shift": 3.0,
@@ -56,6 +58,22 @@
           "mode": "letterbox",
           "align": "variable:align",
           "fill": "variable:fill"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "intermediate"
+      }
+    },
+    {
+      "name": "window",
+      "task": {
+        "command": "trim_video",
+        "arguments": {
+          "video": "previous_result:fit.video",
+          "start_frame": "variable:window_start",
+          "num_frames": "variable:window_frames"
         }
       },
       "result": {
@@ -194,11 +212,12 @@
           "references": [
             {
               "reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3VideoReference",
-              "from_previous_result": "fit.video"
+              "from_previous_result": "window",
+              "audio": null
             }
           ],
           "source_video": "previous_result:fit.video",
-          "mask_video": "previous_result:fit.mask",
+          "mask_image": "previous_result:fit.mask",
           "mask_grow": "variable:mask_grow",
           "hold_audio": "variable:source_video",
           "refine_strength": "variable:refine_strength",
