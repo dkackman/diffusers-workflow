@@ -16,7 +16,7 @@ curl -LsSf https://github.com/dkackman/diffusers-workflow/releases/latest/downlo
 Windows (PowerShell):
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1 | iex"
+irm https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1 -OutFile "$env:TEMP\dw-bootstrap.ps1"; powershell -ExecutionPolicy ByPass -File "$env:TEMP\dw-bootstrap.ps1"
 ```
 
 You need a GPU driver (an NVIDIA driver 580 or newer gets the CUDA 13 torch
@@ -42,12 +42,14 @@ Anything the script does not recognise goes to `dw setup`
 curl -LsSf https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.sh | bash -s -- --yes --no-desktop
 ```
 
-On Windows, `irm | iex` takes no arguments, so run the downloaded text as a
-script block:
+On Windows, put them after the script's path:
 
 ```powershell
-& ([scriptblock]::Create((irm https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1))) -TorchIndex cpu --yes
+irm https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1 -OutFile "$env:TEMP\dw-bootstrap.ps1"; powershell -ExecutionPolicy ByPass -File "$env:TEMP\dw-bootstrap.ps1" -TorchIndex cpu --yes
 ```
+
+(The script is saved and then run, not piped to `iex`: Microsoft Defender can
+flag `irm ... | iex` as `Trojan:Win32/Commando.B!ml` and break the install.)
 
 The script's own options:
 
