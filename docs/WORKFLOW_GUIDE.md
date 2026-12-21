@@ -385,7 +385,7 @@ A reference is always the *whole* value: `"variable:base_prompt"` resolves,
 and fails. Nothing is interpolated around a reference. When several steps share
 a block of text (a character's description repeated in every shot), write it
 once as a variable and assemble each step's prompt with a
-[`compose_text`](TASKS.md#compose_text) task, whose parts are whole references
+[`compose_text`](TASKS.md#composing-text) task, whose parts are whole references
 joined in order; the shot then reads `"prompt": "previous_result:shot_1_prompt"`.
 
 After an inline run worth keeping, `get_job_workflow(job_id)` returns the
@@ -3854,7 +3854,7 @@ To name an *earlier step of the same run*, use `previous_result:` instead — th
 the value in memory rather than through the filesystem.
 
 A generated file worth reusing repeatedly is better *kept* than referenced by the run
-that made it: `POST /api/assets/keep` (the gallery's **Keep as asset**, or MCP's
+that made it: `POST /api/assets/keep` (the gallery's **Save as asset**, or MCP's
 `keep_output`) copies it into the workspace's asset library under a name you choose, and
 from then on it is an `asset:` reference like any other — stable whatever happens to the
 run directory it came from.

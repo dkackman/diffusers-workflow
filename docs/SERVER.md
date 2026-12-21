@@ -365,7 +365,7 @@ them instead.
   keeps its own rows: the Progress list, the flow view and its chips still
   read the live stream alone (`ui/src/lib/job/EventLog.svelte`).
 
-  ![A finished job: a warning about a level jump at a cut, then the workflow as a data-flow graph from the edit and soundtrack through mixing and normalizing to the film](img/ui-job.png)
+  ![A finished job: a note about a level jump at a cut, its result, then the workflow as a data-flow graph from the edit and soundtrack through mixing and normalizing to the film](img/ui-job.png)
 
 - **Requests** - the workspace's requests ledger
   ([WORKSPACES.md](WORKSPACES.md#requests)): what was asked of an agent, as
@@ -523,7 +523,7 @@ them instead.
   by workflow, with a text filter and **Final** / **Intermediate** /
   **Starred** chips (it opens on finals). A file's detail panel shows its
   settings, the job that made it, what it was made from, its run and file
-  notes, a star (`S`), **Keep as asset** (promotes it into the asset library
+  notes, a star (`S`), **Save as asset** (promotes it into the asset library
   under a stable name, so a later workflow carries `asset:<name>` rather than
   a run id that pruning would break), and **open as workflow**, which loads
   an `embed_metadata` image's or video's embedded definition into the editor with its
@@ -542,13 +542,13 @@ them instead.
   and file; a refusal shows beneath the list it leaves in place. On a still
   the button is disabled and its title says why.
 
-  ![A gallery file's detail panel: the poster, its run and settings, a note, Keep as asset and open as workflow](img/ui-gallery-detail.jpg)
+  ![A gallery file in the viewer: the poster, Save as asset and Use as input, and the workflow, job and note beside it](img/ui-gallery-detail.jpg)
 
 - **Compare** - two to four outputs side by side, with the arguments that
   differ between their runs called out, each run's time, and every video on
   one transport so a difference in motion is seen at the same frame.
 
-  ![Compare: four takes of a musical's poster side by side, with each run's seed and time](img/ui-compare.jpg)
+  ![Compare: four takes of a musical's poster side by side, with each run's time](img/ui-compare.jpg)
 
 - **Assets** - the input side of the gallery: the asset library as folder
   groups of a contact-sheet grid with a detail panel, notes, upload (button
@@ -1269,6 +1269,11 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
 
 ## Files and models
 
+- `GET /outputs/{name}` - one generated file of the workspace, or one asset
+  when `name` is an `asset:` reference; `GET /inputs/{name}` - one file from
+  the asset search path. Both take `?workspace=` and are what the UI and the
+  `url` fields point at. They are outside the token gate
+  ([Security](SECURITY.md)).
 - `GET /api/workflows` — the stored workflow names, plus a `details` entry
   per workflow: `description`, `kinds` (the output content types' top-level
   halves), `steps`, `variables` (a count) and `variable_names`, and
