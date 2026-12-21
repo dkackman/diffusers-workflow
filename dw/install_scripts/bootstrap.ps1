@@ -8,13 +8,19 @@
 # DW_INSTALL_ROOT       install root (default %LOCALAPPDATA%\diffusers-workflow)
 # DW_BOOTSTRAP_WHEEL    install this wheel instead of the PyPI release
 # DW_BOOTSTRAP_DRY_RUN  print each command (prefixed "+ ") instead of running it
-[CmdletBinding(PositionalBinding = $false)]
-param(
-    [string]$TorchIndex = "",
-    [string]$Version = "",
-    [Parameter(ValueFromRemainingArguments = $true)]
-    [string[]]$SetupArgs = @()
-)
+# No param() block: any declared parameter lets Windows PowerShell 5.1 bind a leading
+# `--yes` to it (even with PositionalBinding off), so -TorchIndex and -Version are
+# parsed out of $args by hand and everything else goes to `dw setup`.
+$TorchIndex = ""
+$Version = ""
+$SetupArgs = @()
+$rest = @($args)
+for ($i = 0; $i -lt $rest.Count; $i++) {
+    $a = [string]$rest[$i]
+    if ($a -ieq "-TorchIndex" -and ($i + 1) -lt $rest.Count) { $TorchIndex = [string]$rest[++$i] }
+    elseif ($a -ieq "-Version" -and ($i + 1) -lt $rest.Count) { $Version = [string]$rest[++$i] }
+    else { $SetupArgs += $a }
+}
 $ErrorActionPreference = "Stop"
 
 $base = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $HOME "AppData\Local" }
