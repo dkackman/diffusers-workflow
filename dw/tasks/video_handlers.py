@@ -268,7 +268,9 @@ def _handle_window_video(task, arguments, previous_pipelines):
             "extends the picture's outermost rows and columns across the bars, "
             "blurred more the further they run from the box; blur scales the "
             "picture to fill the canvas, centre-crops and heavily blurs it "
-            "under the box. Only pixels outside the box change - the box, "
+            "under the box; grey paints them flat RGB 128, the empty plate a "
+            "LoRA trained to fill mid-grey (such as ReFrame) expects. Only "
+            "pixels outside the box change - the box, "
             "mask and align are the same for every fill."
         ),
     },
