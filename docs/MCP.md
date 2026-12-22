@@ -511,6 +511,20 @@ is the full contract. Every `workspace` argument pins that one call to a
 workspace without moving the session's pin (see
 [Authoring, assets and workspaces](#authoring-assets-and-workspaces)).
 
+At a glance, by goal (the sections below group the same tools by area):
+
+| To | Tools |
+| --- | --- |
+| Find a workflow | `list_workflows`, `get_workflow`, `list_guides`, `get_guide`, `get_preferences` |
+| Look up what a step takes | `get_schema`, `list_pipelines`, `get_pipeline_signature`, `list_classes`, `get_class`, `list_tasks`, `get_task` |
+| Check, price and save one | `validate_workflow`, `save_workflow`, `delete_workflow` |
+| Run it and follow it | `run_workflow`, `wait_for_job`, `get_job`, `get_job_events`, `list_jobs`, `cancel_job`, `rerun_job`, `move_job`, `get_job_workflow`, `export_job` |
+| See, hear and measure results | `list_gallery`, `get_gallery_metadata`, `get_output_image`, `get_output_frames`, `get_output_audio`, `get_output_text`, `compare_outputs`, `assess_output`, `download_output`, `delete_output` |
+| Keep and reuse media | `keep_output`, `upload_asset`, `list_assets`, `delete_asset` |
+| Write prompts and pick LoRAs | `list_prompts`, `get_prompt`, `get_prompt_schema`, `save_prompt`, `delete_prompt`, `list_enhancers`, `enhance_prompt`, `list_loras`, `save_lora`, `recommend_loras` |
+| Organize the work | `list_workspaces`, `use_workspace`, `create_workspace`, `copy_to_workspace`, `delete_workspace`, `get_request`, `set_request`, `delete_request`, `set_note` |
+| Look after the machine | `get_health`, `get_server_info`, `get_memory`, `clear_memory`, `list_models`, `download_model`, `list_downloads`, `cancel_download`, `delete_model`, `get_diffusers_state`, `update_diffusers` |
+
 ### Catalog (read-only)
 
 The server's instructions send a client to `list_workflows` first: its
@@ -531,7 +545,7 @@ carries `rerun_of`.
 | `list_guides()` | The documentation the engine serves: each guide's name, what it covers, and its section headings. Match a request's shape against a heading |
 | `get_guide(name, section=None)` | One section of a guide, matched loosely (a `###` subsection resolves too, and a heading's trailing parenthesised suffix is ignored). Without `section` the answer is the guide's index: its opening, its first section, and `sections`/`withheld` naming the rest. A whole guide can cost more than the tool surface does to connect |
 | `list_workflows(shape=None, traits=None, configures=None, include_models=False)` | Stored workflows. With no filter each entry is cut to `summary` and `shape` (`view: "summary"`, with a `note`). Filtered, each entry carries `summary`, `shape`, `traits`, `cost`, `observed_minutes`/`observed_runs` (this box's own finished runs), output kinds, `variable_names`, and when set `lists` (per list variable: entry fields, steps over it, default length; `cost[].per_entry` prices one entry), `constraints` and `configures`. `shape` is one of `image`, `image-set`, `image-edit`, `shot`, `sequence`, `audio`, `text`, `utility`; `traits` is comma-separated and all must match (`has-audio`, `chained`, `image-conditioned`, `identity-referenced`, `needs-input-media`, `composes-workflows`); an unknown value is a 400 listing the vocabulary. Templates only by default; `configures=<template>` lists the checkpoint configs tuned for one, `include_models=true` lists them all. `libraries` names the roots searched (`origin`, `root`, `writable`), `shadowed` the names a nearer root hides |
-| `get_workflow(name, variables_only=False)` | One stored workflow's full JSON. `variables_only=true` returns just its variables and defaults, long strings cut to 200 characters and named in `truncated` (`shots[0].prompt` for one inside a list). A variable whose constraint says `required: true` has no default (null): give it in `arguments`, or validate and run refuse it by name |
+| `get_workflow(name, variables_only=False, workspace=None)` | One stored workflow's full JSON. `variables_only=true` returns just its variables and defaults, long strings cut to 200 characters and named in `truncated` (`shots[0].prompt` for one inside a list). A variable whose constraint says `required: true` has no default (null): give it in `arguments`, or validate and run refuse it by name |
 | `get_schema(section=None)` | The workflow JSON schema (~8.6k tokens whole). `section` is one of `steps`, `pipelines`, `tasks`, `result`, `variables`, `configuration` and answers `{section, sections, elsewhere, schema}`; `elsewhere` says which section holds each `$ref` the fragment still has. An unknown section is a 404 naming the valid ones |
 | `list_pipelines()` | Every diffusers pipeline class this installation provides |
 | `get_pipeline_signature(name)` | A pipeline's real call arguments; for a modular pipeline class (`MiniMaxH3ModularPipeline`), its block graph's inputs |

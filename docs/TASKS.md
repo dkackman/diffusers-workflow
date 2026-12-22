@@ -17,6 +17,27 @@ Every task's schema lists a `"device"` argument (`cpu`, `cuda:1`, ...) that pins
 where a helper model runs, for example off the accelerator a loaded pipeline is
 using. A task that runs no model ignores it.
 
+Every command, by what it is for:
+
+| For | Commands |
+| --- | --- |
+| Image finishing | `grade`, `sharpen`, `film_grain`, `apply_lut`, `text_card`, `ingredients_grid`, `qr_code` |
+| Upscaling and repair | `upscale`, `diffusion_upscale`, `restore_faces`, `upscale_h3_latents`, `encode_h3_latents`, `decode_h3_latents` |
+| Masks, mattes and removal | `segment`, `track_people`, `matte_video`, `remove_object`, `composite_masked` |
+| Cutting and joining video | `concat_videos`, `dissolve_videos`, `trim_video`, `detect_cuts`, `replace_cuts`, `stills_to_video`, `video_frames`, `loop_frames`, `frame_grid`, `export_timeline` |
+| Reframing and repairing video | `fit_to_model`, `restore_to_source`, `stabilize_video`, `interpolate_frames`, `crop_face_track`, `paste_face_track`, `paste_into_box`, `window_video`, `join_windows`, `chain_repair_cut`, `chain_repair_splice` |
+| Sound editing and mixing | `pair_audio`, `slice_audio`, `mix_audio`, `gain_audio`, `fade_audio`, `crossfade_audio`, `normalize_audio`, `compress_audio`, `filter_audio`, `resample_audio`, `loop_audio`, `find_loop_bed`, `join_into_song`, `separate_stems` |
+| Speech and sound effects | `generate_speech`, `transcribe_audio`, `generate_sound_effects`, `attribute_voices`, `split_takes`, `retime_narration`, `narration_lines` |
+| Planning cuts to music | `analyze_audio`, `analyze_beats`, `analyze_phrases`, `plan_cuts` |
+| Checking a result | `analyze_shots`, `analyze_seams`, `analyze_sync_drift`, `analyze_held_frames`, `analyze_face_drift`, `measure_sync`, `measure_lip_sync`, `check_script`, `check_narration`, `judge` |
+| Text and captions | `text_generation`, `image_to_text`, `compose_text`, `extract_sections` |
+| Gathering, choosing and plumbing | `gather_images`, `gather_videos`, `gather_inputs`, `select`, `format_chat_message`, `get_dict_value`, `batch_decode_post_process` |
+
+A step can also name an image processor as its command: `remove_background`, the
+crops and resizes, watermarking, EXIF stripping, and the ControlNet preprocessors
+(canny, depth, pose, line art and more). They are under
+[Image Processing](#image-processing).
+
 `GET /api/tasks/{command}` on the [server](SERVER.md) (and `get_task` over MCP)
 returns each command's arguments, read from its implementation's real
 signature. The web editor builds task forms from it, and validation flags an

@@ -52,7 +52,7 @@ module, and that module's docstring holds the detail.
 - The HTTP server is `dw/server/` (see `dw/server/CLAUDE.md`), the web UI is `ui/` (see
   `ui/CLAUDE.md`), and the stdio MCP server is `dw_mcp/` (see `dw_mcp/CLAUDE.md`).
 
-The guides in `docs/`, by topic:
+`workflows/README.md` is the short list of runnable workflows by goal. The guides in `docs/`, by topic:
 - `WORKFLOW_GUIDE.md` - writing workflow JSON. It owns the reference conventions
   (`variable:`, `previous_result:`, `constant:`, `asset:`, `output:`, `prompt:`, `item:`,
   `gather:`): its *Authoring a workflow from an agent* section, *References* first, and

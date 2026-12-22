@@ -128,7 +128,7 @@ overrides the folder. Browser uploads land in `assets/uploads/` and come back
 as `asset:uploads/<name>`, served for preview under `/inputs/` (the UI's own
 bundles own `/assets/`).
 
-A generated file becomes an input the same way: **Keep as asset** in the
+A generated file becomes an input the same way: **Save as asset** in the
 gallery (`POST /api/assets/keep`, `keep_output` over MCP) links or copies it
 out of `outputs/` into `assets/` under a name you choose, so a later workflow
 carries `asset:<name>` rather than a run id that pruning would break. The copy
