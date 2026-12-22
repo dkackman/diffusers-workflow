@@ -529,6 +529,8 @@ class JobHistory:
             " device, note, run_dir,"
             " CASE WHEN json_valid(spec) THEN json_extract(spec, '$.output_dir') END"
             " AS output_dir,"
+            " CASE WHEN json_valid(spec) THEN json_extract(spec, '$.device') END"
+            " AS requested_device,"
             " rerun_of, request, item, error, server_instance"
             " FROM jobs"
         )
@@ -556,6 +558,7 @@ class JobHistory:
                 "acknowledged": row["acknowledged"] or ACK_NONE,
                 "run_version": row["run_version"],
                 "device": row["device"],
+                "requested_device": row["requested_device"],
                 "historical": True,
                 # Only when set: JobSummary.note is absent, never null
                 **({"note": row["note"]} if row["note"] else {}),
@@ -933,6 +936,7 @@ class JobHistory:
             "run_dir": row["run_dir"],
             "run_version": row["run_version"],
             "device": row["device"],
+            "requested_device": (spec or {}).get("device"),
             "acknowledged": row["acknowledged"] or ACK_NONE,
             "acknowledged_cost": (spec or {}).get("acknowledged_cost"),
             "host_memory_job_peak_committed_mb": row[

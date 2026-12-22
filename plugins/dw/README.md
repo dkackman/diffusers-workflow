@@ -3,13 +3,13 @@
 Skills that teach an agent to compose a model family's workflows on a
 [diffusers-workflow](https://github.com/dkackman/diffusers-workflow) server, and
 the `dw` MCP server that gives it the tools. A skill's first move is
-`get_server_info`. Six skills cover one model family each; the last five are
-cross-cutting shapes that orchestrate them.
+`get_server_info`. Six skills cover one model family each; the last six are
+cross-cutting: the shapes that orchestrate them, and choosing a model.
 
 `dw setup` installs the plugin in Claude Code
 ([docs/INSTALL.md](../../docs/INSTALL.md)). The plugin's `dw` server
-(`.mcp.json`) launches `${HOME}/.local/share/diffusers-workflow/bin/dw-mcp`, a
-shim `dw setup` writes to the `dw-mcp` beside the `dw` that ran it, whether or
+(`.mcp.json`) runs the plugin's `bin/dw-mcp` (`dw-mcp.cmd` on Windows), which
+starts `~/.local/share/diffusers-workflow/bin/dw-mcp`, a shim `dw setup` writes to the `dw-mcp` beside the `dw` that ran it, whether or
 not Claude Code is installed (Claude Code and Cowork both start it); on a
 machine where setup never ran, that server fails to start, and a `dw` registration you added by hand
 (see [docs/MCP.md](../../docs/MCP.md#clients)) is what serves the tools. What

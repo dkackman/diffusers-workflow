@@ -157,7 +157,7 @@ to `0.0.0.0` needs this, or the container answers only on the box itself.
 `--mcp --devices cuda:0,cuda:1` for one worker per card. The entrypoint adds
 `--host 0.0.0.0`, `--port 8765` and the examples catalog unless you give
 them. `HF_TOKEN` is passed through for gated models.
-`DW_MCP_MAX_WAIT_SECONDS` (written as 1800 by `init-env.sh`, the systemd
+`DW_MCP_MAX_WAIT_SECONDS` (written as 600 by `init-env.sh`, the systemd
 unit's value) caps how long an MCP `wait_for_job` may block (55 s when unset).
 
 Build arguments (`docker compose build --build-arg ...`): `TORCH_INDEX`

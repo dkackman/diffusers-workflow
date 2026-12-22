@@ -9,7 +9,10 @@ for another), diffusers moves to main as the Update from GitHub button does,
 place whether or not it succeeds), and the server then exits with
 RESTART_EXIT_CODE through its normal graceful shutdown so the workers stop as
 they do on Ctrl-C. launchd KeepAlive and systemd Restart=always restart on any
-exit; Windows Task Scheduler restarts only on a non-zero one, hence 75.
+exit. Windows Task Scheduler is not relied on to restart on an exit code
+(#2049): `hand_off_restart` starts a detached relauncher that runs
+`schtasks /Run` once this process is gone. The code stays 75 (non-zero) so a
+RestartOnFailure that does fire still applies.
 
 An unmanaged server (a checkout, a container) is only shown INSTALL_COMMANDS'
 one-liner: it has nobody to restart it, and pip into a developer's venv is not
@@ -17,6 +20,7 @@ this button's business.
 """
 
 import logging
+import os
 import signal
 import sys
 import tempfile
@@ -44,8 +48,11 @@ LATEST_CACHE_SECONDS = 600
 BOOTSTRAP_SH_URL = "https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.sh"
 BOOTSTRAP_PS1_URL = "https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1"
 INSTALL_COMMAND_POSIX = f"curl -LsSf {BOOTSTRAP_SH_URL} | bash"
+# Saved and then run, never `irm | iex`: Defender flags that command line
+# (Trojan:Win32/Commando.B!ml) and the install then fails
 INSTALL_COMMAND_WINDOWS = (
-    f'powershell -ExecutionPolicy ByPass -c "irm {BOOTSTRAP_PS1_URL} | iex"'
+    f'irm {BOOTSTRAP_PS1_URL} -OutFile "$env:TEMP\\dw-bootstrap.ps1"; '
+    'powershell -ExecutionPolicy ByPass -File "$env:TEMP\\dw-bootstrap.ps1"'
 )
 
 
@@ -209,6 +216,23 @@ _restart = {"code": None}
 def restart_requested():
     """The exit code a requested restart asked for, or None."""
     return _restart["code"]
+
+
+def hand_off_restart(managed, platform=None, spawn=None):
+    """On Windows, start the relauncher that runs the dw-serve task again once
+    this managed server has exited; True when it started. launchd and systemd
+    restart the server themselves, and an unmanaged one has nobody to."""
+    if not managed or (platform or sys.platform) != "win32":
+        return False
+    if spawn is None:
+        from ..setup_service import spawn_task_relaunch as spawn
+    if spawn(os.getpid()):
+        return True
+    logger.warning(
+        "dw update: could not start the relauncher; the server stays stopped "
+        "until the next logon or `schtasks /Run /TN dw-serve`"
+    )
+    return False
 
 
 def request_restart(code=RESTART_EXIT_CODE):

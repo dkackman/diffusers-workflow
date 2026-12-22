@@ -220,12 +220,31 @@ def unfit_message(slots, need):
     )
 
 
-def check_fits(slots, admission):
+def pinned_unfit_message(slot, need):
+    """Why the card a job is pinned to (`slot`) can never run a job
+    needing `need`, or None when it can - unfit_message for one card."""
+    if not need or not need[1] or need[0] is None:
+        return None
+    ceiling = slot.ceiling_gb()
+    if ceiling is None or need[0] <= ceiling:
+        return None
+    return (
+        f"This job needs {need[0]:.1f} GB of VRAM, more than the card it is "
+        f"pinned to has: {card_name(slot)} ({slot.ordinal()}, {ceiling:g} GB usable)"
+    )
+
+
+def check_fits(slots, admission, device=None):
     """Raise ValueError - a 400 at the route - for a request that is
-    not admissible, or that needs more VRAM than the largest card here.
-    An inadmissible request's message gains the card sentence when that
-    applies too, so the caller learns both at once."""
-    unfit = unfit_message(slots, getattr(admission, "vram_need", None))
+    not admissible, or that needs more VRAM than the largest card here
+    (the pinned card's, when `device` pins one). An inadmissible
+    request's message gains the card sentence when that applies too, so
+    the caller learns both at once."""
+    need = getattr(admission, "vram_need", None)
+    if device is not None:
+        unfit = pinned_unfit_message(slot_for(slots, device), need)
+    else:
+        unfit = unfit_message(slots, need)
     if not admission.ok:
         message = admission.message()
         raise ValueError(f"{message}; {unfit}" if unfit else message)

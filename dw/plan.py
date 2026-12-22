@@ -44,7 +44,9 @@ from .cost_scaling import (
 )
 from .elision import elide_definition
 from . import references
-from .plan_downloads import _composing_steps, _sub_workflow_paths, downloads_required
+from .plan_children import composing_steps, only_composes_children, sub_workflow_paths
+from .plan_downloads import downloads_required
+from .plan_licenses import plan_licenses
 from .plan_pricing import (
     with_first_at_shape,
     _add_children,
@@ -84,6 +86,7 @@ DOCUMENTATION_KEYS = (
     "cost_drivers",
     "description",
     "host_ram_gb",
+    "license",
     "shape",
     "summary",
     "traits",
@@ -227,6 +230,8 @@ def build_plan(
             if (lines := candidate.preference_lines() + nested.preference_lines())
             else {}
         ),
+        # The terms the catalog declares for what the run loads (#2020)
+        **({"licenses": found} if (found := plan_licenses(definition, nested)) else {}),
         "list_entries": entries,
         "cached_steps": cache_hits,
         "downloads_required": downloads_required(
@@ -311,7 +316,7 @@ class _Nested:
         """Each composed child's preference lines, nested ones included,
         each named by the child path it was resolved in."""
         lines = []
-        for path, step_arguments in _sub_workflow_paths(
+        for path, step_arguments in sub_workflow_paths(
             self.workflow.expanded_definition(self.arguments)
         ):
             opened = self._child(path, step_arguments)
@@ -532,6 +537,15 @@ def _observed_block(
     try:
         args = arguments or {}
         block = observed(args)
+        if (
+            isinstance(block, dict)
+            and "warm_minutes" in block
+            and not isinstance(block.get("cold_minutes"), (int, float))
+        ):
+            # Only warm runs (the weights were resident): nothing `_observed`
+            # may quote, and not a bucket either, so the neighbouring
+            # history is scaled as if it had never run (#2059)
+            block = None
         if definition is not None:
             if not isinstance(block, dict):
                 block = _scaled_observed(
@@ -995,7 +1009,7 @@ def estimate(
     # of it (#242). `unpriced` names each contributor that landed here, so a
     # caller can tell a trivial utility step from an unpriced 12-shot loop
     # apart rather than just seeing `partial: true` (#252)
-    partial = own["minutes"] is None and not _only_composes_children(definition)
+    partial = own["minutes"] is None and not only_composes_children(definition)
     unpriced = [definition.get("id", "workflow")] if partial else []
     totals = _ChildTotals(own["minutes"], partial, unpriced)
     included = _IncludedSteps(
@@ -1003,7 +1017,7 @@ def estimate(
     )
     _add_children(
         totals,
-        _composing_steps(expanded),
+        composing_steps(expanded),
         included,
         own["minutes"],
         device,
@@ -1045,46 +1059,3 @@ def _unpriced_reason(definition):
         "workflow with no cost block and no run history of its own, and a "
         "command with no declared task rate to price it from"
     )
-
-
-# Task commands that only cut or join text in memory: no model, no media, no
-# loop over one, so a parent whose own steps are these plus child workflows
-# has no uncosted work of its own (#1222: narration-long's `split`).
-TEXT_GLUE_TASKS = frozenset({"split_takes"})
-
-
-def _is_text_glue(step):
-    """Whether `step` is a TEXT_GLUE_TASKS task run once (no for_each)."""
-    task = step.get("task") if isinstance(step, dict) else None
-    return (
-        isinstance(task, dict)
-        and task.get("command") in TEXT_GLUE_TASKS
-        and not step.get("for_each")
-    )
-
-
-def _only_composes_children(definition):
-    """Whether every step the workflow *declares* is a `workflow` step -
-    i.e. the parent does no work of its own beyond assembling children.
-
-    Distinguishes an uncosted parent that is pure composition (#268: its
-    children's figures are the whole story) from one with real uncosted work
-    of its own, such as a `for_each` task step with no `cost` block (#242:
-    a priced child there still leaves a genuine gap). Reads the *written*
-    definition rather than `expanded`: a step that saves nothing and that
-    nothing reads is elided from the run (#122), and an elided own step is
-    still work the author declared - it must not be mistaken for pure
-    composition just because it would not execute.
-    """
-    steps = definition.get("steps") or []
-    if not steps:
-        return False
-    for step in steps:
-        if _is_text_glue(step):
-            continue
-        reference = step.get("workflow") if isinstance(step, dict) else None
-        if not isinstance(reference, dict) or not isinstance(
-            reference.get("path"), str
-        ):
-            return False
-    return True

@@ -119,6 +119,40 @@ in the repo, so treat the wording above as the recipe and the run as one
 sample, not a two-seed probe like the rows here. Check it with
 `words_similarity_min` as for any line.
 
+## Measured on lem: timing, order, a held voice, one take (#2067)
+
+Six findings from making a short film (H3 at 1344x768, 12 steps, int8,
+no LoRA, except the two voice-booth takes below, at 960x544 int4; lines
+checked with `templates/check-script`).
+Each is a few runs, not a two-seed probe; job ids are the evidence.
+
+- **"At N seconds into the target video" is not a clock.** Asked 1.5 s, the
+  line came at 3.38, 1.98 and 2.62 (jobs 15485e3eb825, 81f4786e8f63,
+  6a0ebe1eea6c); asked 0.5 and 6.5, it came at 1.68 and 8.42 (0ea3d9576686);
+  asked 2.0, it came at 0.52 (6dbc19ced4ff). Order is kept, times are not.
+  Don't plan a cut on a stated timestamp: plan coverage and trim in the cut
+  (`cuts.md`).
+- **Prose order around `<d>` blocks is not kept when H3 places the lines
+  itself.** "Her mouth closes, then her eyes slide away" came out eyes-away
+  first. With the voice held (a track supplied) the order was kept
+  (71aa8c211197).
+- **Ref2VA with a spoken voice clip can replay the clip's words**
+  (c24cdf838e25). Asked for one line with the audio marked timbre-only, the
+  output had that line plus the clip's next words, overlapping it. This
+  contradicts the Bark result under *Probed and not a rule* (#1059): a
+  spoken clip isn't safe as a timbre reference, so check the transcript.
+  The same run re-staged the board (a wider shot), so it can't serve a match
+  cut.
+- **fl2va with `hold_audio` lip-syncs to held speech**, not only to song
+  (cccd0d55b81c).
+- **One 345-frame take works as a voice booth:** five `<d>` blocks, all
+  exact, one voice (8d850b7b02f0 and e29dab9f488b; both measured at 960x544, int4,
+  12 steps, not at 1344x768 int8). Five is about the limit, and two
+  adjacent blocks can run together with no pause (e29dab9f488b).
+- **The off-screen voiceover recipe above holds with the listener
+  mid-mouthful,** and silent shots stay silent: "She does not speak" over
+  five shots gave no babble.
+
 ## Text on screen
 
 Text quoted verbatim in the prompt, as the built-in enhancer writes it,
@@ -156,7 +190,8 @@ rule and none is worth prompt words yet:
     (WanGP's claim) is not needed: one person in frame, Ref2VA with the
     track held, sung and spoken, moved the mouth at the same instants with
     the words in `<d>` or not (`2026-10-h3-wangp-probes.md`, #985).
-  - a timbre-only audio reference didn't replay its source words: with
+  - a timbre-only audio reference didn't replay its source words (true of
+    Bark clips; a spoken clip did replay, see *Measured on lem*): with
     `templates/minimax/voice-timbre-reference` as shipped, two Bark source
     clips and two seeds each, `check-script` heard only the new `<d>` line
     and no source word (`2026-10-h3-aiskills-probes.md` row P2, #1059).

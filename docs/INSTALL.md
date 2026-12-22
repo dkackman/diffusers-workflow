@@ -16,13 +16,17 @@ curl -LsSf https://github.com/dkackman/diffusers-workflow/releases/latest/downlo
 Windows (PowerShell):
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1 | iex"
+irm https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1 -OutFile "$env:TEMP\dw-bootstrap.ps1"; powershell -ExecutionPolicy ByPass -File "$env:TEMP\dw-bootstrap.ps1"
 ```
 
 You need a GPU driver (an NVIDIA driver 580 or newer gets the CUDA 13 torch
-build; Apple Silicon needs nothing extra) and disk: torch and the venv take
+build; Apple Silicon needs nothing extra; on Windows, the
+[Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe),
+without which torch cannot load and `dw-serve` exits at start) and disk: torch and the venv take
 several GB, and most models are tens of GB each. You do not need git, Python or
-Node: the script brings uv, and uv brings Python. Claude Code and Claude Desktop
+Node to install dw: the script brings uv, and uv brings Python. Claude Code's
+plugin step (`claude plugin marketplace add`) clones from GitHub, so it needs
+git; without it `dw setup` says to install git and run it again. Claude Code and Claude Desktop
 are optional; setup connects whichever it finds.
 
 The script ends by running `dw setup`, which asks a question or two on the
@@ -38,12 +42,14 @@ Anything the script does not recognise goes to `dw setup`
 curl -LsSf https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.sh | bash -s -- --yes --no-desktop
 ```
 
-On Windows, `irm | iex` takes no arguments, so run the downloaded text as a
-script block:
+On Windows, put them after the script's path:
 
 ```powershell
-& ([scriptblock]::Create((irm https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1))) -TorchIndex cpu --yes
+irm https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1 -OutFile "$env:TEMP\dw-bootstrap.ps1"; powershell -ExecutionPolicy ByPass -File "$env:TEMP\dw-bootstrap.ps1" -TorchIndex cpu --yes
 ```
+
+(The script is saved and then run, not piped to `iex`: Microsoft Defender can
+flag `irm ... | iex` as `Trojan:Win32/Commando.B!ml` and break the install.)
 
 The script's own options:
 
@@ -188,7 +194,7 @@ terminal each takes its default. Under `curl | bash` the script hands setup
 | --- | --- |
 | Service, macOS | the launchd agent `~/Library/LaunchAgents/com.github.dkackman.dw-serve.plist`, started at login and kept alive. Logs: `~/Library/Logs/diffusers-workflow/dw-serve.log` and `dw-serve.err.log` |
 | Service, Linux | the systemd user unit `~/.config/systemd/user/dw-serve.service` (`Restart=always`), enabled and started. Logs: `journalctl --user -u dw-serve`. Setup then asks whether to enable lingering (below) |
-| Service, Windows | the scheduled task `dw-serve`, started at your logon, restarted on failure up to 3 times a minute apart |
+| Service, Windows | the scheduled task `dw-serve`, started at your logon; after **Update dw** a relauncher starts it again (see *Known limits*) |
 | Claude Desktop | `mcpServers.dw` = `{"command": "<root>/venv/bin/dw-mcp", "args": []}`, merged into `claude_desktop_config.json` |
 | Claude Desktop plugin | nothing: setup prints the steps (below) |
 | Cursor | `mcpServers.dw` = `{"type": "stdio", "command": "<root>/venv/bin/dw-mcp", "args": []}`, merged into `~/.cursor/mcp.json` |
@@ -216,9 +222,10 @@ build keeps it under
 whichever of those holds a config, else whichever directory exists. There is no
 Claude Desktop on Linux.
 
-The shim is the stable path the plugin's tool server launches (the plugin
-names it as `${HOME}/.local/share/diffusers-workflow/bin/dw-mcp`, the same on
-every OS). It is a symlink to the venv's `dw-mcp`; on Windows it is a copy,
+The shim is the stable path the plugin's tool server launches: the plugin's own
+`bin/dw-mcp` (`dw-mcp.cmd` on Windows) runs
+`.local/share/diffusers-workflow/bin/dw-mcp` under your home directory, the same
+on every OS. It is a symlink to the venv's `dw-mcp`; on Windows it is a copy,
 `dw-mcp.exe`, which each `dw setup` refreshes when the venv's copy has
 changed. A running Claude holds that file open: setup then says to close
 Claude Code and Claude Desktop and run it again.
@@ -435,10 +442,17 @@ of `main`'s commit.
   `workflows/`, `prompts/` and `loras/` and the server offers them beside your
   workspace's own; saving an edited one makes your own copy in the workspace
   ([WORKSPACES.md](WORKSPACES.md#an-installed-copy)).
-- **`${HOME}` on Windows.** The plugin names the shim through `${HOME}`, which
-  is verified in Claude Code on macOS and unverified on Windows.
-- **Windows restarts.** The scheduled task restarts a failed server 3 times per
-  login; after that it waits for the next logon (or `schtasks /Run /TN dw-serve`).
+- **Windows restarts.** Task Scheduler's restart-on-failure setting is not
+  relied on: it is reported to cover only an action that fails to launch, not an
+  exit code. After **Update dw** the exiting server starts a small relauncher
+  that runs `schtasks /Run /TN dw-serve` once the old server is gone, checks the
+  task came up (3 tries), and writes what it did to `relaunch.log` in the install
+  root. A crashed
+  server waits for the next logon (or that command). Unverified on a Windows
+  machine (#2049).
+- **A console window on Windows.** The task runs `dw-serve.exe` in your logon
+  session, which probably opens a console window; closing it stops the server.
+  Unverified on a Windows machine.
 - **No token on loopback.** The service binds `127.0.0.1` with no token, as
   `dw-serve` does by default. On a machine shared by several user accounts, the
   other local accounts can reach it.

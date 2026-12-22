@@ -39,7 +39,7 @@ def test_stamping_the_repo_copy_sets_its_default_version(name, tmp_path):
         assert re.search(r'^  VERSION="1\.2\.3-rc1"$', stamped, re.M)
         assert 'VERSION=""' not in stamped
     else:
-        assert re.search(r'^    \[string\]\$Version = "1\.2\.3-rc1",$', stamped, re.M)
+        assert re.search(r'^\$Version = "1\.2\.3-rc1"$', stamped, re.M)
         assert '$Version = ""' not in stamped
     # Only that one line moved
     before = (SCRIPTS / name).read_text().split("\n")

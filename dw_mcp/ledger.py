@@ -58,7 +58,8 @@ def set_request(
     item=None,
 ):
     """Write a request's whole plan (`items`, with `title` and `goal`), or
-    add one new item to it (`item`, every stored item kept), as the agent.
+    add new items to it (`item`, one or a list, every stored item kept), as
+    the agent.
     Only what is given is sent, so the server refuses a mix of the two. The
     user's notes are never sent: the server keeps what is there.
     `propose_close` left as `...` sends nothing (the stored proposal is

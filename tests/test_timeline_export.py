@@ -354,6 +354,16 @@ def test_summarize_bundle_reads_the_real_written_bundle(tmp_path, facts):
     assert video_track["seconds"] == 3.0
 
 
+def test_track_seconds_is_not_the_sum_of_rounded_clips(tmp_path, facts):
+    video = a_file(tmp_path, "joined.mp4", facts, 723)
+    out = tmp_path / "cut.otioz"
+    spans = [(0, 124), (124, 124), (248, 124), (372, 141), (513, 97), (610, 113)]
+    te.export_timeline(video, shots=shots(*spans), name="cut").save(str(out))
+    track = te.summarize_bundle(str(out))["tracks"][0]
+    assert [c["frames"] for c in track["items"]] == [124, 124, 124, 141, 97, 113]
+    assert track["seconds"] == round(723 / track["items"][0]["rate"], 4)
+
+
 def test_summarize_bundle_refuses_a_non_bundle(tmp_path):
     bad = tmp_path / "x.otioz"
     bad.write_bytes(b"not a zip")

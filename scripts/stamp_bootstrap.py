@@ -20,7 +20,7 @@ from pathlib import Path
 # stamped form; keyed by the script's suffix
 PLACEHOLDERS = {
     ".sh": ('  VERSION=""', '  VERSION="{version}"'),
-    ".ps1": ('    [string]$Version = "",', '    [string]$Version = "{version}",'),
+    ".ps1": ('$Version = ""', '$Version = "{version}"'),
 }
 VERSION_PATTERN = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$")
 

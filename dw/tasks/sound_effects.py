@@ -265,13 +265,9 @@ def _download(repo, filename, revision):
 
 
 def _cached(key, source, factory):
-    """One model through `cached_model`, announced on the run's events.
-
-    A cold load is this task's long silence (about 10 GB on first use), so it
-    says what it fetches, as a pipeline step's load does: a `loading` phase
-    naming the model, repo and revision, a `log` event carrying them as
-    fields, and the hub download watched (`dw.download_watch`) so arriving
-    bytes read as progress. A cache hit says so in a `log` event.
+    """One model through `announced_model` (dw/tasks/model_cache.py): a cold
+    load is this task's long silence (about 10 GB on first use), so it says
+    what it fetches.
 
     Args:
         key: The `cached_model` key
@@ -281,33 +277,12 @@ def _cached(key, source, factory):
     Returns:
         (model, whether it was loaded now)
     """
-    from .. import download_watch
-    from ..events import emit_log, emit_phase
-    from .model_cache import cached_model
+    from .model_cache import announced_model
 
     label, repo, revision = source
-    fields = dict(command=COMMAND, model=label, repo_id=repo, revision=revision)
-    loaded = []
-
-    def load():
-        loaded.append(True)
-        emit_phase("loading", detail=f"{label} ({repo} @ {revision[:12]})")
-        emit_log(
-            f"{COMMAND}: loading {label} from {repo} @ {revision}",
-            cached=False,
-            **fields,
-        )
-        with download_watch.watch(repo):
-            return factory()
-
-    model = cached_model(key, load)
-    if not loaded:
-        emit_log(
-            f"{COMMAND}: {label} already loaded ({repo} @ {revision})",
-            cached=True,
-            **fields,
-        )
-    return model, bool(loaded)
+    return announced_model(
+        key, factory, command=COMMAND, label=label, repo=repo, revision=revision
+    )
 
 
 def _load_models(device, dtype):

@@ -173,17 +173,42 @@ FULL_ENTRY = {
 
 def test_an_unfiltered_listing_is_summarised():
     """The whole catalog in full detail is ~6.8k tokens for a question
-    that is really 'which shape do I want' (#101)."""
+    that is really 'which shape do I want' (#101). The server builds the
+    summary entries (#2009); the MCP side tags and annotates the reply."""
+    server_entry = {"summary": "a cut sequence", "shape": "sequence"}
     client, _seen = recording_client(
-        {"workflows": ["a"], "details": {"a": dict(FULL_ENTRY)}}
+        {"workflows": ["a"], "details": {"a": dict(server_entry)}}
     )
 
     answer = catalog.list_workflows(client)
 
-    assert answer["details"]["a"] == {"summary": "a cut sequence", "shape": "sequence"}
+    assert answer["details"]["a"] == server_entry
     assert answer["view"] == "summary"
     assert "shape" in answer["note"]
     assert answer["workflows"] == ["a"]
+
+
+def test_an_unfiltered_listing_passes_the_servers_entries_through_unchanged():
+    """The server owns which fields a summary entry holds (#2009): a field
+    it adds or renames reaches the caller, not dropped by a client copy."""
+    server_details = {
+        "a": {"summary": "a cut…", "shape": "sequence", "added_later": 1},
+        "b": {"summary": "an image", "shape": "image"},
+    }
+    client, _seen = recording_client(
+        {"workflows": ["a", "b"], "details": server_details}
+    )
+
+    answer = catalog.list_workflows(client)
+
+    assert answer["details"] == server_details
+
+
+def test_an_unfiltered_listing_asks_the_server_for_the_summary_view():
+    """The server owns the cut (#2009); the MCP side only asks for it."""
+    client, seen = recording_client({"workflows": [], "details": {}})
+    catalog.list_workflows(client)
+    assert seen["params"] == {"view": "summary"}
 
 
 def test_a_listing_asked_for_by_shape_comes_back_whole():
@@ -197,13 +222,13 @@ def test_a_listing_asked_for_by_shape_comes_back_whole():
     assert "note" not in answer
 
 
-def test_list_workflows_always_asks_for_the_compact_view():
+def test_list_workflows_asks_for_the_summary_view_unfiltered():
     client, seen = recording_client({"workflows": [], "details": {}})
 
     catalog.list_workflows(client)
 
     assert seen["path"] == "/api/workflows"
-    assert seen["params"] == {"view": "compact"}
+    assert seen["params"] == {"view": "summary"}
 
 
 def test_list_workflows_passes_its_filters_through():

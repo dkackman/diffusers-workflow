@@ -61,10 +61,14 @@ class CatalogTools:
             include_models=include_models,
         )
 
-    def get_workflow(self, name: str, variables_only: bool = False) -> dict:
+    def get_workflow(
+        self,
+        name: str,
+        variables_only: bool = False,
+        workspace: str | None = None,
+    ) -> dict:
         """Get one stored workflow's full JSON definition, by a name from
-        `list_workflows`. Read one before editing it, and to learn the
-        idioms this installation actually uses. Pass
+        `list_workflows`. Read one before editing it. Pass
         `variables_only=true` when the question is only what a variable
         defaults to - it answers with the variables and their values and
         nothing else, which is a fraction of the definition; long defaults
@@ -76,13 +80,14 @@ class CatalogTools:
         `warm_runs` (model already resident), the `drivers` the figure is
         for, `since`, and `unclassified_runs` when a run's event tail was
         trimmed too far to tell which it was. Step-cache-only runs are
-        excluded. A variable the workflow bounds is
-        reported under `constraints` beside its default - the range and the
-        step it has to land on - so a frame count is read rather than
-        guessed at. A variable whose constraint says `required: true` has
+        excluded. A bounded variable is reported under `constraints` beside
+        its default: the range and the step it has to land on. A variable whose constraint says `required: true` has
         no default (its stored value is null): give it in `arguments`, or
-        validate and run refuse it by name."""
-        return catalog.get_workflow(self.client, name, variables_only=variables_only)
+        validate and run refuse it by name. `workspace` reads another
+        workspace's workflow, unswitched."""
+        return catalog.get_workflow(
+            self.client, name, variables_only=variables_only, workspace=workspace
+        )
 
     def get_schema(self, section: str | None = None) -> dict:
         """Get the JSON schema every workflow definition must satisfy - the

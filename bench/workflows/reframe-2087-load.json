@@ -1,0 +1,259 @@
+{
+  "id": "Reframe2087Load",
+  "summary": "S2 of #2087: the ReFrame H3 LoRA loaded on a Ref2VA letterbox reframe, alone or stacked with turbo.",
+  "description": "Bench for #2096 (S2 of #2087): checks that the ReFrame H3 video-inpainting LoRA (VoidEclipseAI/MiniMax-H3-ReFrame-VideoInpainting-LoRA, ReFrameVideo-H3-LoRA-v1.safetensors) loads on dw's H3 Ref2VA transformer and runs the reframe recipe. fit letterboxes source_video onto width x height with black bars and returns the bar mask; edit is a masked Ref2VA edit of that plate with a 22-frame window of the plate (trim_video, window_start/window_frames) as <Video 1> (the whole 124-frame plate as a reference ran out of memory on a 24 GB card, job a1f55512a12f), refine_strength 1.0, hold_audio on the source; paste puts the source pixels back inside the box. Arm alone/plain: turbo_model_name null, num_inference_steps 30. Arm turbo-stacked: turbo_model_name lightx2v/Minimax-h3-Turbo, num_inference_steps 9. Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
+  "license": "Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
+  "variables": {
+    "source_video": "asset:qa-cast/ep3-shot1-incident.mp4",
+    "prompt": "Extend <Video 1> into a tall portrait frame. The picture of <Video 1> stays exactly as it is in the middle of the frame; the black bars above and below it are replaced by the continuation of the same scene: above, more of the room's wall and ceiling under the same light; below, the floor and the lower part of what stands in the shot, in the same style, colour and lighting, with the same camera motion. No black bars, borders or frames remain.",
+    "fill": "black",
+    "align": 32,
+    "feather": 16,
+    "refine_strength": 1.0,
+    "mask_grow": 1,
+    "num_frames": 124,
+    "width": 544,
+    "height": 960,
+    "window_start": 51,
+    "window_frames": 22,
+    "num_inference_steps": 30,
+    "video_shift": 12.0,
+    "audio_shift": 3.0,
+    "weights_dtype": "{int4}",
+    "turbo_model_name": null,
+    "turbo_weight_name": "minimax_h3_ref2v_turbo_8step_v1.0_768p_bf16.safetensors",
+    "turbo_scale": 1.0,
+    "reframe_model_name": "VoidEclipseAI/MiniMax-H3-ReFrame-VideoInpainting-LoRA",
+    "reframe_weight_name": "ReFrameVideo-H3-LoRA-v1.safetensors",
+    "reframe_scale": 1.0,
+    "seed": 2087,
+    "attention_backend": "sparse",
+    "sparse_tau": 0.5,
+    "sparse_topk": 0.15,
+    "cache": null
+  },
+  "variable_constraints": {
+    "width": {
+      "modulus": 32,
+      "remainder": 0,
+      "reason": "MiniMax-H3's pipeline refuses a `width` or `height` that is not a multiple of 32, and only after the weights have loaded; refused here instead, with no 'snap', since rounding would be a silent change to the size asked for"
+    },
+    "height": {
+      "modulus": 32,
+      "remainder": 0,
+      "reason": "MiniMax-H3's pipeline refuses a `width` or `height` that is not a multiple of 32, and only after the weights have loaded; refused here instead, with no 'snap', since rounding would be a silent change to the size asked for"
+    }
+  },
+  "seed": "variable:seed",
+  "steps": [
+    {
+      "name": "fit",
+      "task": {
+        "command": "fit_to_model",
+        "arguments": {
+          "video": "variable:source_video",
+          "width": "variable:width",
+          "height": "variable:height",
+          "num_frames": "variable:num_frames",
+          "mode": "letterbox",
+          "align": "variable:align",
+          "fill": "variable:fill"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "intermediate"
+      }
+    },
+    {
+      "name": "window",
+      "task": {
+        "command": "trim_video",
+        "arguments": {
+          "video": "previous_result:fit.video",
+          "start_frame": "variable:window_start",
+          "num_frames": "variable:window_frames"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "intermediate"
+      }
+    },
+    {
+      "name": "edit",
+      "pipeline": {
+        "configuration": {
+          "component_type": "ModularPipeline",
+          "pre_load_modules": [
+            "sdnq"
+          ],
+          "load_components": {
+            "dtype": "torch.bfloat16",
+            "quantization_config": {
+              "transformer_ref": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "variable:weights_dtype",
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "use_quantized_matmul": true,
+                  "dequantize_fp32": false,
+                  "modules_to_not_convert": [
+                    "proj_in",
+                    "audio_proj_in",
+                    "context_embedder",
+                    "time_embedder",
+                    "time_proj",
+                    "token_refiner",
+                    "norm_out",
+                    "proj_out",
+                    "audio_proj_out"
+                  ]
+                }
+              },
+              "text_encoder": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "variable:weights_dtype",
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "dequantize_fp32": false,
+                  "modules_to_not_convert": [
+                    ".model.visual",
+                    "lm_head"
+                  ]
+                }
+              },
+              "vae": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "{int8}",
+                  "quant_conv": true,
+                  "use_quantized_matmul_conv": true,
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "dequantize_fp32": false
+                }
+              }
+            }
+          },
+          "components": {
+            "transformer_ref": {
+              "attention_backend": "variable:attention_backend",
+              "sparse_tau": "variable:sparse_tau",
+              "sparse_topk": "variable:sparse_topk",
+              "group_offload": {
+                "offload_type": "block_level",
+                "num_blocks_per_group": 1,
+                "use_stream": true,
+                "record_stream": true,
+                "low_cpu_mem_usage": true
+              }
+            },
+            "text_encoder": {
+              "remove_modules": [
+                "lm_head"
+              ]
+            },
+            "text_encoder.model": {
+              "truncate_layers": {
+                "language_model.layers": 51
+              },
+              "group_offload": {
+                "offload_type": "leaf_level"
+              }
+            },
+            "vae": {
+              "device": "cuda",
+              "residency": "on_demand"
+            },
+            "audio_vae": {
+              "device": "cuda",
+              "residency": "on_demand"
+            }
+          },
+          "cache": "variable:cache"
+        },
+        "from_pretrained_arguments": {
+          "model_name": "MiniMaxAI/MiniMax-H3",
+          "workflow": "ref2va"
+        },
+        "loras": [
+          {
+            "model_name": "variable:turbo_model_name",
+            "weight_name": "variable:turbo_weight_name",
+            "adapter_name": "turbo",
+            "scale": "variable:turbo_scale"
+          },
+          {
+            "model_name": "variable:reframe_model_name",
+            "weight_name": "variable:reframe_weight_name",
+            "adapter_name": "reframe",
+            "scale": "variable:reframe_scale"
+          }
+        ],
+        "scheduler": {
+          "shift": "variable:video_shift"
+        },
+        "audio_scheduler": {
+          "shift": "variable:audio_shift"
+        },
+        "arguments": {
+          "prompt": "variable:prompt",
+          "references": [
+            {
+              "reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3VideoReference",
+              "from_previous_result": "window",
+              "audio": null
+            }
+          ],
+          "source_video": "previous_result:fit.video",
+          "mask_image": "previous_result:fit.mask",
+          "mask_grow": "variable:mask_grow",
+          "hold_audio": "variable:source_video",
+          "refine_strength": "variable:refine_strength",
+          "num_frames": "variable:num_frames",
+          "width": "variable:width",
+          "height": "variable:height",
+          "num_inference_steps": "variable:num_inference_steps",
+          "output": [
+            "videos",
+            "audio",
+            "sampling_rate"
+          ]
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "intermediate"
+      }
+    },
+    {
+      "name": "paste",
+      "task": {
+        "command": "paste_into_box",
+        "arguments": {
+          "generated": "previous_result:edit",
+          "source": "variable:source_video",
+          "content_box": "previous_result:fit.fit",
+          "feather": "variable:feather"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "final"
+      }
+    }
+  ]
+}

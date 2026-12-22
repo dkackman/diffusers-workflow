@@ -359,3 +359,122 @@ class TestPadToValidation:
         assert (
             task_argument_errors(self.workflow({**arguments, "pad_to": pad_to})) == []
         )
+
+
+class TestToTheEnd:
+    """No num_frames keeps [start_frame, end), the audio cut to match (#2069)."""
+
+    def test_keeps_from_start_to_the_end(self):
+        source = clip(48)
+        result = trim_video(source, 24)
+        assert [f.getpixel((0, 0))[0] for f in result.frames] == list(range(24, 48))
+        first = frames_to_samples(24, 24, 48000)
+        assert numpy.array_equal(result.audio, source.audio[:, first:])
+        assert result.audio.shape[1] == frames_to_samples(24, 24, 48000)
+
+    @pytest.mark.parametrize("rate", [48000, 44100])
+    def test_is_the_explicit_span_to_the_end(self, rate):
+        source = clip(50, sample_rate=rate)
+        bare, explicit = trim_video(source, 13), trim_video(source, 13, 37)
+        assert len(bare.frames) == len(explicit.frames) == 37
+        assert numpy.array_equal(bare.audio, explicit.audio)
+        assert bare.shots == explicit.shots
+
+    def test_start_zero_is_the_whole_clip(self):
+        source = clip(30, sample_rate=44100)
+        result = trim_video(source, 0)
+        assert len(result.frames) == 30
+        assert result.audio.shape == source.audio.shape
+        assert numpy.array_equal(result.audio, source.audio)
+        assert result.shots == [shot_record("video 1", 0, 30, 0, source.audio.shape[1])]
+
+    def test_carried_shots_run_to_the_end(self):
+        shots = [shot_record("a", 0, 10), shot_record("b", 10, 14)]
+        result = trim_video(clip(24, shots=shots), 6)
+        assert [
+            (s["name"], s["start_frame"], s["num_frames"]) for s in result.shots
+        ] == [("a", 0, 4), ("b", 4, 14)]
+
+    def test_last_frame_alone(self):
+        assert len(trim_video(clip(24), 23).frames) == 1
+
+    @pytest.mark.parametrize("start", [24, 25, 100])
+    def test_start_at_or_past_the_end_is_refused(self, start):
+        with pytest.raises(ValueError, match="only 24 frames") as raised:
+            trim_video(clip(24), start)
+        assert span_problem(start, None, 24) in str(raised.value)
+
+    def test_span_rule_to_the_end(self):
+        assert span_problem(23, None, 24) is None
+        assert "24 frames" in span_problem(24, None, 24)
+
+    def test_pad_to_without_num_frames_is_refused(self):
+        with pytest.raises(ValueError, match="pad_to needs num_frames"):
+            trim_video(clip(24), 0, pad_to=30)
+
+    def test_explicit_none_is_the_same_as_omitted(self):
+        source = clip(20)
+        assert len(trim_video(source, 5, None).frames) == 15
+
+    def test_registered_handler_takes_no_num_frames(self):
+        result = _COMMAND_REGISTRY["trim_video"](
+            {}, {"video": clip(24), "start_frame": 4}, {}
+        )
+        assert len(result.frames) == 20
+
+    def test_a_file_is_read_and_trimmed_to_its_end(self, tmp_path):
+        """The real path: a file with sound read through load_audio_video."""
+        from dw.tasks.video_utils import load_audio_video
+
+        path = _write_clip(tmp_path / "take.mp4", num_frames=36, sample_rate=16000)
+        source = load_audio_video(path)
+        total = len(source.frames)
+        result = trim_video(path, 12)
+        assert len(result.frames) == total - 12
+        first = frames_to_samples(12, source.fps, source.sample_rate)
+        last = frames_to_samples(total, source.fps, source.sample_rate)
+        assert result.audio.shape[1] == min(last, source.audio.shape[-1]) - first
+        assert result.shots[0]["name"] == "take.mp4"
+        whole = trim_video(path, 0)
+        assert len(whole.frames) == total
+
+
+class TestToTheEndValidation:
+    @staticmethod
+    def workflow(arguments):
+        return {
+            "id": "x",
+            "steps": [
+                {
+                    "name": "s",
+                    "task": {"command": "trim_video", "arguments": arguments},
+                    "result": {"content_type": "video/mp4"},
+                }
+            ],
+        }
+
+    def test_no_num_frames_has_no_signature_or_domain_error(self):
+        from dw.introspection import task_signature_errors
+        from dw.task_domains import task_argument_errors
+
+        definition = self.workflow({"video": "v.mp4", "start_frame": 24})
+        assert task_signature_errors(definition) == []
+        assert task_argument_errors(definition) == []
+
+    def test_a_null_num_frames_passes(self):
+        from dw.task_domains import task_argument_errors
+
+        arguments = {"video": "v.mp4", "start_frame": 0, "num_frames": None}
+        assert task_argument_errors(self.workflow(arguments)) == []
+
+    @pytest.mark.parametrize("pad_to", [124, "variable:p"])
+    @pytest.mark.parametrize("num_frames", ["absent", None])
+    def test_pad_to_without_num_frames_is_an_error_at_pad_to(self, pad_to, num_frames):
+        from dw.task_domains import task_argument_errors
+
+        arguments = {"video": "v.mp4", "start_frame": 0, "pad_to": pad_to}
+        if num_frames != "absent":
+            arguments["num_frames"] = num_frames
+        errors = task_argument_errors(self.workflow(arguments))
+        assert [e["path"] for e in errors] == ["steps[0].task.arguments.pad_to"]
+        assert "pad_to needs num_frames" in errors[0]["message"]

@@ -3409,6 +3409,35 @@ def test_a_cube_lut_uploads_and_its_reference_resolves(asset_server, tmp_path):
         assert handle.read() == cube
 
 
+@pytest.mark.parametrize("extension", [".ttf", ".otf"])
+def test_a_font_uploads_and_its_reference_resolves(asset_server, tmp_path, extension):
+    """A .ttf/.otf is the font text_card draws with, taken through an asset:
+    reference (#2054); parsed only when a step reads it, as a .cube is."""
+    from dw.assets import resolve_asset_reference
+
+    with asset_server(success_script) as client:
+        response = client.post(
+            "/api/uploads",
+            params={"filename": f"title{extension}", "asset_name": "fonts/title"},
+            content=b"not-really-a-font",
+        )
+        assert response.status_code == 201
+        reference = response.json()["reference"]
+    assert reference == f"asset:uploads/fonts/title{extension}"
+    resolved = resolve_asset_reference(reference, asset_dir=str(tmp_path / "assets"))
+    with open(resolved, "rb") as handle:
+        assert handle.read() == b"not-really-a-font"
+
+
+@pytest.mark.parametrize("filename", ["title.woff", "title.woff2", "title.fon"])
+def test_a_font_format_text_card_cannot_read_is_refused(asset_server, filename):
+    with asset_server(success_script) as client:
+        response = client.post(
+            "/api/uploads", params={"filename": filename}, content=b"font-bytes"
+        )
+    assert response.status_code == 400
+
+
 def test_an_upload_can_be_given_a_readable_name(asset_server, tmp_path):
     """A recurring cast stored as 'uploads/084eaecc....wav' cannot be told
     apart in the workflows that carry it - asset_name is what makes the
@@ -6464,12 +6493,12 @@ class TestValidatePlan:
         assert "plan" not in result
 
     def test_a_planner_failure_is_a_null_plan_not_a_verdict(self, server, monkeypatch):
-        from dw.server import admission
+        from dw.server import admission_plan
 
         def boom(*a, **k):
             raise RuntimeError("planner broke")
 
-        monkeypatch.setattr(admission, "build_plan", boom)
+        monkeypatch.setattr(admission_plan, "build_plan", boom)
         with server(success_script) as client:
             result = client.post(
                 "/api/validate", json={"workflow": valid_workflow("v")}
@@ -6478,7 +6507,7 @@ class TestValidatePlan:
         assert result["plan"] is None
 
     def test_sizes_reaches_the_planner(self, server, monkeypatch):
-        from dw.server import admission
+        from dw.server import admission_plan
 
         seen = []
 
@@ -6486,7 +6515,7 @@ class TestValidatePlan:
             seen.append(kwargs["lookup_sizes"])
             return dict(EMPTY_PLAN)
 
-        monkeypatch.setattr(admission, "build_plan", spy)
+        monkeypatch.setattr(admission_plan, "build_plan", spy)
         with server(success_script) as client:
             client.post("/api/validate", json={"workflow": valid_workflow("v")})
             client.post(
@@ -6890,7 +6919,7 @@ class TestBoundAcknowledgement:
     def test_an_unplannable_run_is_refused_not_passed(
         self, server, no_hub, monkeypatch
     ):
-        from dw.server import admission
+        from dw.server import admission_plan
 
         with server(success_script) as client:
             plan = plan_for(client, list_workflow())
@@ -6898,7 +6927,7 @@ class TestBoundAcknowledgement:
             def boom(*a, **k):
                 raise RuntimeError("no plan")
 
-            monkeypatch.setattr(admission, "build_plan", boom)
+            monkeypatch.setattr(admission_plan, "build_plan", boom)
             response = client.post(
                 "/api/jobs",
                 json={"workflow": list_workflow(), "acknowledged_cost": bound(plan)},
@@ -6955,12 +6984,12 @@ class TestBoundAcknowledgement:
         assert detail["acknowledge"] == bound(validated["plan"])
 
     def test_true_and_absent_queue_without_planning(self, server, no_hub, monkeypatch):
-        from dw.server import admission
+        from dw.server import admission_plan
 
         def boom(*a, **k):
             raise AssertionError("the boolean path must not plan")
 
-        monkeypatch.setattr(admission, "build_plan", boom)
+        monkeypatch.setattr(admission_plan, "build_plan", boom)
         with server(success_script) as client:
             plain = client.post("/api/jobs", json={"workflow": valid_workflow("p")})
             flagged = client.post(

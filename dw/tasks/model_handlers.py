@@ -57,9 +57,13 @@ def _handle_attribute_voices(task, arguments, previous_pipelines):
 )
 def _handle_check_script(task, arguments, previous_pipelines):
     """Check that a take speaks its script, line by line"""
+    from ..media_types import Checked
     from .script_check import check_script
+    from .script_summary import line_summary
 
-    return check_script(device=task.device_for(arguments), **arguments)
+    # The answer is the step's file; its summary is the manifest's `check`
+    answer = check_script(device=task.device_for(arguments), **arguments)
+    return Checked(answer, line_summary(answer))
 
 
 @register_command(
@@ -498,7 +502,8 @@ def _handle_speech_generation(task, arguments, previous_pipelines):
         "Apple Machine Learning Research Model License (research only) - "
         "Apple Machine Learning Research Model is licensed under the Apple "
         "Machine Learning Research Model License Agreement. Its output runs "
-        "7-25 dB hot: route it through match_levels before mixing. A result "
+        "7-25 dB hot: level it with loop_audio's rms_dbfs before mixing, or "
+        "lay it under a finished shot with templates/room-bed. A result "
         "that measures noise-like (spectral flatness >= 0.3 and centroid >= "
         "8 kHz, usually hiss) gets a warning naming both values; the run "
         "still succeeds. Events name each model's repo and pinned revision "

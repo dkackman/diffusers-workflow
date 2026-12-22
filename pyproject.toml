@@ -8,7 +8,7 @@ name = "diffusers-workflow"
 # runtime (static in TOML because importing dw at build time would drag
 # torch into the build environment). Release tags must match it - see
 # docs/RELEASING.md
-version = "0.25.0"
+version = "0.26.0-alpha.2"
 description = "Declarative workflow engine and web UI for Hugging Face Diffusers"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -62,7 +62,7 @@ dependencies = [
     # Quantization backends (config_objects.py loads them dynamically)
     "torchao>=0.18.0",
     "optimum-quanto>=0.2.7",
-    "sdnq>=0.2.8,<0.3",
+    "sdnq>=0.2.8",
     "gguf>=0.19.0",
     "bitsandbytes>=0.50.2; sys_platform == 'linux'",
     # ControlNet preprocessors (brings opencv-headless, scikit-image,
@@ -78,7 +78,13 @@ dependencies = [
     # Sol-Attn sparse attention for MiniMax H3's generated-video rows (#931);
     # compiled CUDA/HIP kernels on Linux and Windows, an eager-only wheel elsewhere
     # pre-1.0 kernel API; bump deliberately after a GPU smoke
-    "comfy-kitchen>=0.2.38,<0.3",
+    "comfy-kitchen>=0.2.41,<0.3",
+    # remove_background's BEN3 (dw/tasks/background_remover.py, #2051): its
+    # ONNX export runs on onnxruntime - the CUDA build where dw runs on NVIDIA,
+    # the CPU build on macOS (BEN3 has no MPS provider). Imported lazily in the
+    # loader only, so the server and the plan never load it
+    "onnxruntime-gpu>=1.22; (sys_platform == 'linux' or sys_platform == 'win32') and (platform_machine == 'x86_64' or platform_machine == 'AMD64')",
+    "onnxruntime>=1.22; sys_platform == 'darwin'",
     # Upscaling and face restoration tasks
     "spandrel>=0.4.2",
     "facexlib>=0.3.0",

@@ -1,0 +1,23 @@
+{
+  "id": "MatteVideo",
+  "description": "Mattes a clip with BEN3, one frame at a time: a grey video (white subject, black background) at the clip's size, frame count and fps. 'video' is the clip: an 'asset:' ref or an 'output:' ref to a finished run's file. The matte is the same shape as ltx2/alpha-matte's and track_people's masks, so it feeds the same composites; BEN3 runs on onnxruntime (CUDA where present, else the CPU) and downloads its one ONNX file on first use. For one still, use remove_background (templates/image-processors) instead.",
+  "summary": "Matte a clip with BEN3 frame by frame: a grey subject matte at the clip's size, frame count and fps.",
+  "variables": {
+    "video": "asset:clip.mp4"
+  },
+  "steps": [
+    {
+      "name": "matte",
+      "task": {
+        "command": "matte_video",
+        "arguments": {
+          "video": "variable:video"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "subfolder": "final"
+      }
+    }
+  ]
+}

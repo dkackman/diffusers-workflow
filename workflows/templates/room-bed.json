@@ -1,0 +1,81 @@
+{
+  "id": "RoomBed",
+  "description": "Keep the voice, make the room: lays a generated world bed under one finished shot whose soundtrack has a voice but no room (a held voice, hold_audio) or a room too quiet to hear (an H3 soundscape rendered near-silent). 'clip' is the shot: an 'output:' ref to a finished run's file or an 'asset:' ref, with an audio track. 'prompt' is the soundscape line ('rain on a tin roof, distant traffic'); MMAudio makes 'bed_seconds' of it from text (4-12 s is its trained window), loop_audio loops or trims it to the clip's length and levels it to 'bed_dbfs' dBFS RMS, and it is mixed under the clip's own audio at unity. The level guide: -50 for a quiet interior room, -40 for an audible world (the default), -30 for weather or a street. A bed too hot to reach its level with the peak held at -1 dBFS is capped with a bed_level_capped warning. The voice is untouched: the clip's own audio is not regained, normalized or moved. The new track is muxed back onto the same clip (pair_audio, fit to the video), so the video is re-encoded once - one generation of encode loss, the cost of not re-rendering. A clip with no audio is refused (loop_audio's length_of names the missing track): a voiceless shot wants the video-to-sound-effects template, or pair_audio with a text-to-sound-effect track. If the bed carries babble or speech-like sound, widen 'negative_prompt' or try another 'seed'.",
+  "summary": "Keep a shot's voice, lay a generated, leveled room bed under it.",
+  "variables": {
+    "clip": "asset:clip.mp4",
+    "prompt": "rain on a tin roof, distant traffic",
+    "negative_prompt": "music, speech",
+    "bed_seconds": 10.0,
+    "bed_dbfs": -40,
+    "seed": null
+  },
+  "seed": "variable:seed",
+  "steps": [
+    {
+      "name": "bed_raw",
+      "task": {
+        "command": "generate_sound_effects",
+        "arguments": {
+          "prompt": "variable:prompt",
+          "negative_prompt": "variable:negative_prompt",
+          "duration": "variable:bed_seconds"
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "bed",
+      "task": {
+        "command": "loop_audio",
+        "arguments": {
+          "audio": "previous_result:bed_raw",
+          "length_of": "variable:clip",
+          "rms_dbfs": "variable:bed_dbfs"
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "mixed",
+      "task": {
+        "command": "mix_audio",
+        "arguments": {
+          "audios": [
+            "variable:clip",
+            "previous_result:bed"
+          ],
+          "gains": [
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "final",
+      "task": {
+        "command": "pair_audio",
+        "arguments": {
+          "video": "variable:clip",
+          "audio": "previous_result:mixed",
+          "fit": "video"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "subfolder": "final"
+      }
+    }
+  ]
+}

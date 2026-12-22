@@ -4,6 +4,11 @@ row per output, a column per moment) and, per non-baseline output, PSNR,
 SSIM and mean absolute difference against the baseline at source
 resolution.
 
+A set of stills only (#2080) takes up to 16 names and is laid out as a
+near-square grid instead: `ceil(sqrt(n))` columns in input order, each
+tile labelled with its row/column position and its name. Any video in the
+set keeps the 8-name cap and the row-per-output layout.
+
 Metrics always compare the same pixels: one shared crop is the region they
 cover, and anything else - no crop, or one crop per output, which only
 changes what each row *shows* - leaves them on the full frame. Outputs
@@ -27,6 +32,7 @@ from . import texture_bands as bands
 from .media_frames import compose_grid, evenly_spaced_indices, moment_index, parse_crop
 
 MAX_COMPARE_NAMES = 8
+MAX_COMPARE_STILLS = 16
 MAX_COMPARE_MOMENTS = 8
 DEFAULT_MOMENT_COUNT = 4
 
@@ -92,7 +98,7 @@ def check_request(names, at, crop, baseline, texture_bands=False):
     each other), the crop must be one shared box, and that box must hold
     the fine band (#1152)."""
     fewest = 1 if texture_bands else 2
-    if not isinstance(names, list) or not fewest <= len(names) <= MAX_COMPARE_NAMES:
+    if not isinstance(names, list) or not fewest <= len(names) <= MAX_COMPARE_STILLS:
         count = len(names) if isinstance(names, list) else 0
         if count == 1:
             raise ValueError(
@@ -101,7 +107,8 @@ def check_request(names, at, crop, baseline, texture_bands=False):
             )
         raise ValueError(
             f"`names` holds {count} outputs; compare takes {fewest} to "
-            f"{MAX_COMPARE_NAMES}"
+            f"{MAX_COMPARE_STILLS} when every one is a still image, "
+            f"{fewest} to {MAX_COMPARE_NAMES} when any is a video"
         )
     if at is not None and not 1 <= len(at) <= MAX_COMPARE_MOMENTS:
         raise ValueError(
@@ -137,6 +144,40 @@ def check_request(names, at, crop, baseline, texture_bands=False):
     return row, "shared"
 
 
+def check_kinds(sources):
+    """Refuse a set holding a video past MAX_COMPARE_NAMES, once the sources
+    are resolved and their kinds known: a video set is a row per output,
+    and only a set of stills tiles past 8 (#2080)."""
+    videos = [source["name"] for source in sources if source["kind"] == "video"]
+    if videos and len(sources) > MAX_COMPARE_NAMES:
+        raise ValueError(
+            f"`names` holds {len(sources)} outputs and {videos[0]} is a video; "
+            f"compare takes at most {MAX_COMPARE_NAMES} when any output is a "
+            "video, since each one is a row with a column per moment (up to "
+            f"{MAX_COMPARE_STILLS} only when every output is a still image)"
+        )
+
+
+def still_layout(count):
+    """(columns, rows) of the near-square grid `count` stills tile into:
+    `ceil(sqrt(count))` columns, filled in input order."""
+    columns = math.ceil(math.sqrt(count))
+    return columns, math.ceil(count / columns)
+
+
+def cells_across(answer):
+    """The most cells the grid lays along either side - what the budget's
+    floor multiplies: a still's tile position, else a row per output and
+    a column per moment."""
+    positions = [row["position"] for row in answer["rows"] if "position" in row]
+    if positions:
+        return max(
+            max(position["row"] for position in positions),
+            max(position["column"] for position in positions),
+        )
+    return max(len(answer["rows"]), len(answer["columns"]))
+
+
 def crop_box(crop, width, height, name):
     """`[x, y, w, h]` as Pillow's (left, upper, right, lower), refused unless
     it lies wholly inside this output's `width` x `height` frame - a box
@@ -167,6 +208,25 @@ def resolve_moments(at, reference, shortest):
     return resolved
 
 
+def _place_boxes(sources, crop, crop_mode):
+    """Each source's size and display/measure box: the shared crop on every
+    one, one box per name, or none."""
+    boxes = (
+        [crop] * len(sources)
+        if crop_mode == "shared"
+        else list(crop)
+        if crop_mode == "each"
+        else [None] * len(sources)
+    )
+    for source, box in zip(sources, boxes):
+        source["width"], source["height"] = _size(source)
+        source["box"] = (
+            None
+            if box is None
+            else crop_box(box, source["width"], source["height"], source["name"])
+        )
+
+
 def compare(
     sources, at, crop, baseline_row, crop_mode, max_dimension, texture_bands=False
 ):
@@ -180,19 +240,8 @@ def compare(
     and, off the baseline, each band's ratio to the baseline's: a
     `texture` list (one entry per output) and the same numbers on each
     metrics cell, under a `texture_bands` header naming the px ranges."""
-    for source in sources:
-        source["width"], source["height"] = _size(source)
-        source["box"] = None
-    if crop_mode == "shared":
-        for source in sources:
-            source["box"] = crop_box(
-                crop, source["width"], source["height"], source["name"]
-            )
-    elif crop_mode == "each":
-        for source, box in zip(sources, crop):
-            source["box"] = crop_box(
-                box, source["width"], source["height"], source["name"]
-            )
+    check_kinds(sources)
+    _place_boxes(sources, crop, crop_mode)
 
     videos = [source for source in sources if source["kind"] == "video"]
     notes = []
@@ -274,7 +323,10 @@ def compare(
         del source_frames
 
     fps_values = {round(video["shape"]["fps"] or 0.0, 3) for video in videos}
-    grid = _grid(rows, sources, baseline_row, frames, bool(videos))
+    if videos:
+        grid = _grid(rows, sources, baseline_row, frames, True)
+    else:
+        grid = _still_grid([row[0] for row in rows], sources, baseline_row)
     answer = {
         "grid": grid,
         "baseline": baseline["name"],
@@ -288,6 +340,11 @@ def compare(
         "metrics": metrics,
         "notes": notes,
     }
+    if not videos:
+        columns_across, _ = still_layout(len(sources))
+        for index, summary in enumerate(answer["rows"]):
+            row, column = divmod(index, columns_across)
+            summary["position"] = {"row": row + 1, "column": column + 1}
     if texture_bands:
         answer["texture_bands"] = {
             band: f"{shortest}-{longest} px"
@@ -503,6 +560,46 @@ def _grid(rows, sources, baseline_row, frames, stamped):
             (0, top + band),
         )
     return grid
+
+
+def _still_grid(cells, sources, baseline_row):
+    """Stills as a near-square grid (#2080): each tile its image letterboxed
+    to the largest one's size, under a band naming its position (rNcM), its
+    place in the input and its name, filled across then down."""
+    width = max(cell.width for cell in cells)
+    height = max(cell.height for cell in cells)
+    font_size = max(10, min(width // 16, 20))
+    font = _font(font_size)
+    line = font_size + 4
+    band = 2 * line + 4
+    columns, _ = still_layout(len(cells))
+    tiles = []
+    for index, (cell, source) in enumerate(zip(cells, sources)):
+        row, column = divmod(index, columns)
+        tile = Image.new("RGB", (width, height + band), (0, 0, 0))
+        tile.paste((32, 32, 32), (0, band, width, height + band))
+        tile.paste(
+            cell, ((width - cell.width) // 2, band + (height - cell.height) // 2)
+        )
+        head = f"r{row + 1}c{column + 1}  #{index + 1}"
+        if index == baseline_row:
+            head += "  (baseline)"
+        draw = ImageDraw.Draw(tile)
+        draw.text((4, 2), head, font=font, fill="white")
+        name = _fitted_text(short_name(source["name"]), font, width - 8)
+        draw.text((4, 2 + line), name, font=font, fill="white")
+        tiles.append(tile)
+    return compose_grid(tiles, columns)
+
+
+def _fitted_text(text, font, width):
+    """`text` cut from the left until it fits `width` px: a file's name is
+    at its end, so that is the part kept."""
+    if font.getlength(text) <= width:
+        return text
+    while len(text) > 1 and font.getlength("..." + text) > width:
+        text = text[1:]
+    return "..." + text
 
 
 def _stamp(tile, text, font):

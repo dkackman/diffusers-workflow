@@ -51,6 +51,123 @@ A PyPI install gets released `diffusers`, which may lag the newest pipelines; in
 
 GitHub generates notes from commits at tag time. The sections below are the hand-written notes: the newest is drafted at release prep and pasted into the GitHub release body once the tag has published (`gh release edit v<version> --notes-file ...`). Items a branch's author wants the next note to name go in a new section at the top.
 
+### 0.26.0
+
+<!-- Drafted from v0.25.0..develop at release prep (2026-12-21). Paste into the GitHub release body once the tag has published: gh release edit v0.26.0 --notes-file ... -->
+
+This release adds pieces for finishing a cut, and makes the Windows install
+work from a clean machine. `matte_video` mattes a clip, `text_card` draws a
+title card, `mix_audio` places each track at its own start time, and
+`assemble-and-score` takes in and out points per shot (#2052, #2071, #2057,
+#2070). On a server with several cards a job can be pinned to one, and is
+priced for it (#2072, #2073). `remove_background` runs a new default model,
+BEN3 (#2051). An output holding NaN or Inf is refused instead of being saved
+(#2035, #2036). On Windows, setup says when the Visual C++ Redistributable is
+missing and waits out a slow first start, and the plugin's server starts
+(#2090).
+
+**Before you upgrade**
+
+- **Windows: Update dw from 0.25.0 may leave the server stopped.** The update
+  is run by the 0.25.0 server, which has no relauncher. If the server does not
+  come back, run `schtasks /Run /TN dw-serve` once. From 0.26.0 the server
+  relaunches itself after an update and logs to `relaunch.log`; that has not
+  been verified on a Windows machine (#2049).
+- **Update the server before a client on another machine.** A 0.26.0 MCP client
+  asks for a listing view that a 0.25.0 server refuses, so `list_workflows`
+  with no filter fails with a 400 (#2009).
+
+**Breaking and behaviour changes**
+
+- **`remove_background` uses BEN3 by default**, not RMBG-2.0. Edges will
+  differ. The first use downloads about 410 MB. BEN3 runs on CUDA or on the
+  CPU, so on Apple silicon it runs on the CPU. Its code is MIT and its encoder
+  carries the DINOv3 licence, which bars some fields of use
+  (`docs/ATTRIBUTIONS.md`). `model_name: "rmbg-2.0"` restores the
+  old model, which is CC BY-NC (#2051, #2025).
+- **`remove_background` refuses a clip** and names `matte_video`, which takes
+  one (#2052).
+- **An output with NaN or Inf in it is refused** before it is saved, on the
+  default image path too. They used to be saved
+  (#2035, #2036).
+- **`validate` refuses more:** `from_single_file` on a class with no
+  single-file loader (#2046), stills of mixed sizes given to `stills_to_video`
+  (#2079), and an unknown Bark `voice_preset`, naming the presets the model has
+  (#2085). A declared component the modular pipeline has no place for is
+  refused before its weights load (#2030).
+- **`scripts/deploy.sh` caps a wait at 600 s**, down from 1800: the longest
+  wait the transport was seen to survive (#2061).
+- **New dependency: onnxruntime** (`onnxruntime-gpu` on x86-64 Linux and
+  Windows, `onnxruntime` on macOS). Other platforms install it by hand to use
+  BEN3 (#2051).
+- **sdnq is no longer capped below 0.3.** A fresh install gets 0.3.1. One
+  MiniMax-H3 int8 shot on a 3090 at one seed came out identical on 0.2.8 and
+  0.3.1, with the same first-step time (15.7 and 15.8 s) and no autotune
+  (#2003, #2093).
+
+**Several cards, pricing and the plan**
+
+- `run_workflow` and `validate_workflow` take `device`, one of the server's
+  cards. The job waits for that card, a rerun keeps the pin, and the estimate
+  is for that card (#2072, #2073). On a server with cards of different sizes,
+  validate can pass a job pinned to a card too small for it; the submit then
+  refuses it.
+- A saved workflow with no runs of its own is priced from its pipeline's
+  history and marked derived (#2060). A shape that has only run warm no longer
+  reads as unknown (#2059).
+- `plan.licenses` lists the model terms a run falls under. The MiniMax H3,
+  H3-Image and Pika templates declare theirs (#2038, #2039).
+- A Hub file named by a `from_single_file` URL is planned as one file of its
+  repository, so a cached one is no longer listed as a download (#2045).
+
+**Tasks and templates**
+
+- `matte_video` and `templates/matte-video`: a grey matte of a clip (#2052).
+- `text_card`: a title card as an image, with an optional font asset (#2071).
+- `templates/room-bed` keeps a shot's voice and lays a leveled bed under it
+  (#2077).
+- `mix_audio` takes `offsets`, one start time per track (#2057).
+- `assemble-and-score` takes in and out points per shot (#2070), and
+  `trim_video` runs to the clip's end when `num_frames` is omitted (#2069).
+- `stills_to_video` takes `width` and `height` (#2079). `fit_to_model` can fill
+  with neutral grey (#2095).
+- `minimax/image-to-video` exposes `hold_audio` (#2076) and `generate-speech`
+  exposes `voice_preset` (#2081).
+
+**LoRAs and components**
+
+- A LoRA whose keys carry no component prefix loads by being re-keyed (#2032).
+  The LoRA search says which formats a model family can load (#2043).
+- A step can declare a component of a modular pipeline, such as a 4-bit
+  transformer, and the stock one is not loaded beside it (#2030).
+- Tensors passed to an on-demand component follow its weights to the device
+  (#2027).
+
+**Agents and MCP**
+
+- `compare_outputs` tiles up to 16 stills in a grid (#2080).
+- A `check_script` step's per-line summary is on its manifest entry, so reading
+  the findings takes no second call (#2082).
+- `set_request` adds one item or a list at one revision (#2084), and
+  `get_workflow` takes `workspace` (#2047).
+- The unfiltered `list_workflows` reply is shorter, to stay under 32 KB as the
+  catalog grows (#2009).
+- The storyboard skill times dialogue lines to boards (#2083), and the H3 skill
+  carries the measured dialogue findings (#2067).
+
+**Setup and docs**
+
+- The Windows install command now saves `bootstrap.ps1` and runs it with
+  `-File`. Defender flagged the piped form on a clean Windows 11 machine
+  (#2104). Flags after the script reach `dw setup` (#2048).
+- Setup waits up to 180 s for a first start and stops early if the server has
+  exited (#2090). It says that Claude Code's plugin step needs git (#2091).
+- The plugin's server starts on Windows, where `HOME` is not set.
+- The README opens with an example and a table by modality.
+  `workflows/README.md` lists the main workflows by goal, and `docs/MCP.md` and
+  `docs/TASKS.md` open with a table of every tool and command. The screenshots
+  are retaken (#2105).
+
 ### 0.25.0
 
 <!-- Drafted from v0.24.0..develop at release prep (2026-12-17). Paste into the GitHub release body once the tag has published: gh release edit v0.25.0 --notes-file ... -->

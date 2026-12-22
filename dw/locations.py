@@ -88,6 +88,14 @@ TASK_MEDIA_ARGUMENTS = RegistryTable("media_arguments")
 # (`register_command(still_arguments=...)`): a video file named for one is
 # refused at validate (dw/video_extensions.py, #1893)
 TASK_STILL_ARGUMENTS = RegistryTable("still_arguments")
+# {argument: {kind: command}}: the media kind a task argument refuses at
+# validation, and the command that takes it (dw/media_alternatives.py, #2052)
+TASK_MEDIA_ALTERNATIVES = RegistryTable("media_alternatives")
+# {command: "image" | "video"}: the media kind a command hands on to a
+# `previous_result:` of a step that declares no `result.content_type`
+# (`register_command(result_kind=...)`, or a `video/...`
+# `result_content_type`), read by dw/media_alternatives.py (#2052)
+TASK_RESULT_KINDS = RegistryTable("result_kind")
 
 # Task arguments that name a file inside the command's model repo by a name
 # other than `weight_name` - the spandrel and RIFE commands' `filename`
@@ -102,6 +110,7 @@ LOCAL_ONLY_TASK_ARGUMENTS = {
     "apply_lut": ("lut",),
     "paste_face_track": ("track",),
     "restore_to_source": ("fit",),
+    "text_card": ("font",),
 }
 
 # The tasks whose arguments name a filesystem pattern rather than one file

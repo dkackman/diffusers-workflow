@@ -1,0 +1,159 @@
+{
+  "id": "H2hMeasure",
+  "summary": "#2034 h2h scores: face drift and lip sync, both arms, both seeds",
+  "description": "Feature #2017 stage C (#2034). Scores the head-to-head outputs the way bench/records/performer-replacement.md scored the fixture: analyze_face_drift against asset:bench/t26-stranger.jpg (threshold 0.363, 16 frames per shot, as templates/face-drift-check), plus measure_lip_sync against the original deflect cut's soundtrack. rp_* are templates/minimax/replace-performer outputs, vg_* bench/h2h-viggle-deflect outputs (output: references). Record: bench/records/viggle-remake.md.",
+  "variables": {
+    "portrait": "asset:bench/t26-stranger.jpg",
+    "audio": "asset:bench/t16/deflect-cut.mp4",
+    "source": "asset:bench/t16/deflect-cut.mp4",
+    "rp_s0": "output:templates/minimax/replace-performer/20261219-232640-d0a02410/final/MiniMaxH3ReplacePerformer-replaced.4-0.0.mp4",
+    "rp_s1194": "output:templates/minimax/replace-performer/20261219-232945-f5d87f9a/final/MiniMaxH3ReplacePerformer-replaced.4-0.0.mp4",
+    "vg_s0": "output:bench/h2h-viggle-deflect/20261219-234746-2746facb/final/viggle-swap-0.0.mp4",
+    "vg_s1194": "output:bench/h2h-viggle-deflect/20261219-235522-039f64ac/final/viggle-swap-0.0.mp4"
+  },
+  "steps": [
+    {
+      "name": "lips_source",
+      "task": {
+        "command": "measure_lip_sync",
+        "arguments": {
+          "video": "variable:source",
+          "audio": "variable:audio"
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "lips_source"
+      }
+    },
+    {
+      "name": "face_rp_s0",
+      "task": {
+        "command": "analyze_face_drift",
+        "arguments": {
+          "video": "variable:rp_s0",
+          "reference": "variable:portrait",
+          "threshold": 0.363,
+          "samples_per_shot": 16
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "face_rp_s0"
+      }
+    },
+    {
+      "name": "lips_rp_s0",
+      "task": {
+        "command": "measure_lip_sync",
+        "arguments": {
+          "video": "variable:rp_s0",
+          "audio": "variable:audio"
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "lips_rp_s0"
+      }
+    },
+    {
+      "name": "face_rp_s1194",
+      "task": {
+        "command": "analyze_face_drift",
+        "arguments": {
+          "video": "variable:rp_s1194",
+          "reference": "variable:portrait",
+          "threshold": 0.363,
+          "samples_per_shot": 16
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "face_rp_s1194"
+      }
+    },
+    {
+      "name": "lips_rp_s1194",
+      "task": {
+        "command": "measure_lip_sync",
+        "arguments": {
+          "video": "variable:rp_s1194",
+          "audio": "variable:audio"
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "lips_rp_s1194"
+      }
+    },
+    {
+      "name": "face_vg_s0",
+      "task": {
+        "command": "analyze_face_drift",
+        "arguments": {
+          "video": "variable:vg_s0",
+          "reference": "variable:portrait",
+          "threshold": 0.363,
+          "samples_per_shot": 16
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "face_vg_s0"
+      }
+    },
+    {
+      "name": "lips_vg_s0",
+      "task": {
+        "command": "measure_lip_sync",
+        "arguments": {
+          "video": "variable:vg_s0",
+          "audio": "variable:audio"
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "lips_vg_s0"
+      }
+    },
+    {
+      "name": "face_vg_s1194",
+      "task": {
+        "command": "analyze_face_drift",
+        "arguments": {
+          "video": "variable:vg_s1194",
+          "reference": "variable:portrait",
+          "threshold": 0.363,
+          "samples_per_shot": 16
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "face_vg_s1194"
+      }
+    },
+    {
+      "name": "lips_vg_s1194",
+      "task": {
+        "command": "measure_lip_sync",
+        "arguments": {
+          "video": "variable:vg_s1194",
+          "audio": "variable:audio"
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "lips_vg_s1194"
+      }
+    }
+  ]
+}

@@ -953,6 +953,7 @@ TEMPLATE_PIPELINE_KEYS = {
     "recenter-crop.json": {},
     "relevel-clip.json": {},
     "mute-region.json": {},
+    "room-bed.json": {},
     "remove-object.json": {},
     "restore-faces.json": {
         "generate": "8655c1f1635a7f9a1d3ce02a9cbf6f0f9e8b27130052d6e2758fcb7838270c14"
@@ -960,6 +961,7 @@ TEMPLATE_PIPELINE_KEYS = {
     "segment-and-inpaint.json": {
         "inpaint": "8ece64de576884be947f5af07c5713b92d3a1e641035434ef805629f12ae8c77"
     },
+    "matte-video.json": {},
     "segment-and-remove.json": {},
     "segment.json": {},
     "step-caching.json": {

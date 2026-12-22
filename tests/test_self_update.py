@@ -2,6 +2,7 @@
 latest-release lookup and the restart exit. Nothing here runs pip, reaches the
 network or stops the test process."""
 
+import os
 import subprocess
 import sys
 import threading
@@ -187,8 +188,15 @@ class TestInstallCommand:
         assert self_update.install_command("darwin").endswith("bootstrap.sh | bash")
         assert self_update.install_command("linux").startswith("curl -LsSf ")
         windows = self_update.install_command("win32")
-        assert windows.startswith("powershell -ExecutionPolicy ByPass")
-        assert "bootstrap.ps1" in windows
+        assert "bootstrap.ps1 -OutFile" in windows
+        assert "iex" not in windows
+
+    def test_the_docs_repeat_the_one_liners(self):
+        root = Path(__file__).resolve().parent.parent
+        for doc in ("README.md", "docs/INSTALL.md"):
+            text = (root / doc).read_text(encoding="utf-8")
+            assert self_update.INSTALL_COMMAND_POSIX in text
+            assert self_update.INSTALL_COMMAND_WINDOWS in text
 
 
 class TestLatestVersion:
@@ -368,3 +376,30 @@ class TestDwUpdater:
         self_update.request_restart()
         assert raised == [self_update.signal.SIGINT]
         assert self_update.restart_requested() == 75
+
+
+class TestHandOffRestart:
+    """#2049: on Windows the exiting server starts the task again itself"""
+
+    def test_a_managed_windows_server_starts_the_relauncher_for_itself(self):
+        spawned = []
+        assert self_update.hand_off_restart(
+            True, platform="win32", spawn=lambda pid: spawned.append(pid) or True
+        )
+        assert spawned == [os.getpid()]
+
+    @pytest.mark.parametrize(
+        "managed, platform", [(True, "linux"), (True, "darwin"), (False, "win32")]
+    )
+    def test_elsewhere_the_service_manager_restarts_it(self, managed, platform):
+        spawned = []
+        assert not self_update.hand_off_restart(
+            managed, platform=platform, spawn=spawned.append
+        )
+        assert spawned == []
+
+    def test_a_relauncher_that_cannot_start_is_logged(self, caplog):
+        assert not self_update.hand_off_restart(
+            True, platform="win32", spawn=lambda pid: False
+        )
+        assert "schtasks /Run /TN dw-serve" in caplog.text

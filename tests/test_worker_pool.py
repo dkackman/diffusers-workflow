@@ -1161,7 +1161,7 @@ class TestPricedFor:
         monkeypatch.setattr(
             manager,
             "route",
-            lambda identity, n: asked.append(n) or route(identity, None),
+            lambda identity, n, device=None: asked.append(n) or route(identity, None),
         )
 
         answer = client.post(

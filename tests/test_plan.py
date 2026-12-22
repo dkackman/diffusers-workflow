@@ -279,6 +279,7 @@ class TestFingerprintKeys:
             "cost_drivers",
             "description",
             "host_ram_gb",
+            "license",
             "shape",
             "summary",
             "traits",
@@ -2066,6 +2067,72 @@ class TestDownloadsRequired:
             }
         ]
 
+    def test_a_hub_single_file_url_is_a_file_of_its_repo(self, plan):
+        spec = definition()
+        spec["steps"][0]["pipeline"]["from_pretrained_arguments"] = {
+            "from_single_file": "https://huggingface.co/acme/gguf/blob/main/m-Q4.gguf"
+        }
+        assert plan(spec)["downloads_required"] == [
+            {
+                "repo": "acme/gguf",
+                "filename": "m-Q4.gguf",
+                "revision": None,
+                "gb": None,
+                "gated": None,
+                "access_blocked": None,
+            }
+        ]
+
+    def test_a_cached_hub_single_file_url_is_not_listed(self, plan, monkeypatch):
+        from dw import plan_downloads
+
+        monkeypatch.setattr(
+            plan_downloads, "_cached_file", lambda *a, **k: "/cache/m-Q4.gguf"
+        )
+        spec = definition()
+        spec["steps"][0]["pipeline"]["from_pretrained_arguments"] = {
+            "from_single_file": "https://huggingface.co/acme/gguf/blob/main/m-Q4.gguf"
+        }
+        assert plan(spec)["downloads_required"] == []
+
+    def test_the_step_revision_is_the_files_revision(self, plan):
+        spec = definition()
+        spec["steps"][0]["pipeline"]["from_pretrained_arguments"] = {
+            "from_single_file": "https://huggingface.co/acme/gguf/blob/main/m-Q4.gguf",
+            "revision": "abc123",
+        }
+        (entry,) = plan(spec)["downloads_required"]
+        assert (entry["repo"], entry["filename"], entry["revision"]) == (
+            "acme/gguf",
+            "m-Q4.gguf",
+            "abc123",
+        )
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://huggingface.co/acme/gguf/blob/main/m-Q4.gguf",
+            "https://huggingface.co/acme/gguf/resolve/main/m-Q4.gguf",
+            "https://huggingface.co/acme/gguf/sub/m-Q4.gguf",
+        ],
+    )
+    def test_the_split_is_diffusers_own(self, url):
+        from diffusers.loaders.single_file_utils import (
+            _extract_repo_id_and_weights_name,
+        )
+
+        from dw.plan_downloads import _hub_file_url
+
+        assert _hub_file_url(url) == _extract_repo_id_and_weights_name(url)
+
+    def test_a_url_on_another_host_stays_a_url_entry(self, plan):
+        spec = definition()
+        spec["steps"][0]["pipeline"]["from_pretrained_arguments"] = {
+            "from_single_file": "https://example.com/a/b/m.safetensors"
+        }
+        (entry,) = plan(spec)["downloads_required"]
+        assert entry["repo"] is None and entry["url"].startswith("https://example.com")
+
     def test_a_single_file_local_path_is_not_listed(self, plan):
         spec = definition()
         spec["steps"][0]["pipeline"]["from_pretrained_arguments"] = {
@@ -2123,14 +2190,26 @@ class TestDownloadsRequired:
             }
         assert [d["repo"] for d in plan(spec)["downloads_required"]] == expected
 
-    def test_task_steps_list_the_repos_their_commands_declare(self, plan):
+    @pytest.mark.parametrize(
+        "arguments, cutout_repo",
+        [
+            ({}, "PramaLLC/BEN3"),
+            ({"model_name": "rmbg-2.0"}, "briaai/RMBG-2.0"),
+            # a single-file entry is listed after the whole repos
+            ({"model_name": "ben3"}, "PramaLLC/BEN3"),
+        ],
+    )
+    def test_task_steps_list_the_repos_their_commands_declare(
+        self, plan, arguments, cutout_repo
+    ):
         """#975: an image processor (remove_background) and a registered
-        command (segment) both name their weights, after the pipeline's."""
+        command (segment) both name their weights, after the pipeline's;
+        #2051: the cutout's weights follow its `model_name`."""
         spec = definition()
         spec["steps"] += [
             {
                 "name": "cutout",
-                "task": {"command": "remove_background", "arguments": {}},
+                "task": {"command": "remove_background", "arguments": arguments},
                 "result": {"content_type": "image/png"},
             },
             {
@@ -2139,12 +2218,37 @@ class TestDownloadsRequired:
                 "result": {"content_type": "image/png"},
             },
         ]
-        assert [d["repo"] for d in plan(spec)["downloads_required"]] == [
-            "org/still-model",
-            "briaai/RMBG-2.0",
-            "IDEA-Research/grounding-dino-base",
-            "facebook/sam2-hiera-large",
+        repos = [d["repo"] for d in plan(spec)["downloads_required"]]
+        assert sorted(repos) == sorted(
+            [
+                "org/still-model",
+                cutout_repo,
+                "IDEA-Research/grounding-dino-base",
+                "facebook/sam2-hiera-large",
+            ]
+        )
+        assert repos[0] == "org/still-model"
+
+    def test_ben3_is_one_pinned_file_not_its_repo(self, plan):
+        """#2051: BEN3 is listed as its single ONNX file at the pinned
+        revision, not the whole PramaLLC/BEN3 repo."""
+        spec = definition()
+        spec["steps"].append(
+            {
+                "name": "cutout",
+                "task": {
+                    "command": "remove_background",
+                    "arguments": {"model_name": "ben3"},
+                },
+            }
+        )
+        (entry,) = [
+            d for d in plan(spec)["downloads_required"] if d["repo"] == "PramaLLC/BEN3"
         ]
+        assert (entry["filename"], entry["revision"]) == (
+            "ben3.onnx",
+            "65375e59851e9ce58ca5033bfa44f4ff75aa00d5",
+        )
 
     def test_a_task_override_replaces_the_default_repo(self, plan):
         spec = definition()
@@ -2275,7 +2379,13 @@ class TestDownloadsRequired:
         )
         spec = definition()
         spec["steps"].append(
-            {"name": "cutout", "task": {"command": "remove_background"}}
+            {
+                "name": "cutout",
+                "task": {
+                    "command": "remove_background",
+                    "arguments": {"model_name": "rmbg-2.0"},
+                },
+            }
         )
         assert plan(spec)["downloads_required"] == []
 
@@ -4056,6 +4166,17 @@ class TestMovedDriversPriceFromTheObservedDefault:
         assert "scaled from the observed 4.1 min" in quoted["scaled"]
         assert "curated" not in quoted["scaled"]
 
+    def test_a_warm_only_bucket_is_no_bucket(self, plan):
+        """#2059: a shape whose only runs were warm has a block with no
+        `cold_minutes`; the plan scales the default history rather than
+        answering unknown."""
+        warm_only = {"device": None, "runs": 2, "warm_minutes": 4.7, "warm_runs": 2}
+        history = self.history(default=observed(minutes=4.1, runs=54), own=warm_only)
+        quoted = self.quote(plan, self.MOVED, history)
+        assert quoted["minutes"] is not None
+        assert quoted["basis"] == "derived"
+        assert quoted["scaled"].startswith("scaled from the observed 4.1 min")
+
     def test_no_default_history_stays_curated(self, plan):
         quoted = self.quote(plan, self.MOVED, self.history())
         assert quoted["scaled"].startswith("scaled from the curated 7.9 min")
@@ -4481,3 +4602,31 @@ class TestFolderSelectionMatchesDiffusersSelection:
             H3_VAE, "", H3_VAE_REV, "int8", "vae", str(tmp_path), True, {}
         )
         assert [(e.get("filename"), e["gb"]) for e in entries] == [(None, None)]
+
+
+class TestFingerprintCoversWorkNotSeed:
+    """#2058: one rule on every template - the fingerprint covers the work
+    (the prompt text and the media named included), never the seed."""
+
+    @pytest.mark.parametrize(
+        "template",
+        [
+            "workflows/templates/minimax/image-to-video.json",
+            "workflows/templates/text-to-sound-effect.json",
+        ],
+    )
+    def test_prompt_changes_it_and_seed_does_not(self, template, tmp_path):
+        from dw.workflow import workflow_from_definition
+
+        path = Path(__file__).resolve().parent.parent / template
+        workflow = workflow_from_definition(json.loads(path.read_text()), str(tmp_path))
+
+        def fingerprint(arguments):
+            return build_plan(workflow, arguments, device="cuda", lookup_sizes=False)[
+                "fingerprint"
+            ]
+
+        base = fingerprint({})
+        assert fingerprint({"seed": 7}) == base
+        assert fingerprint({"seed": 8}) == fingerprint({"seed": 7})
+        assert fingerprint({"prompt": "a different prompt"}) != base

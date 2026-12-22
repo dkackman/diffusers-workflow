@@ -1,6 +1,7 @@
 """Keep a span of a video's frames, and its audio over the same span (#627).
 
-`trim_video` keeps frames `[start_frame, start_frame + num_frames)`. The clip's
+`trim_video` keeps frames `[start_frame, start_frame + num_frames)`, or with
+no `num_frames` every frame from `start_frame` to the clip's end (#2069). The clip's
 soundtrack, if it has one, is cut to the same span at the track's own rate:
 each end is `frames_to_samples` of a frame index, rounded on its own (the
 cumulative rule `slice_audio` and `window_video` follow), so consecutive trims
@@ -9,7 +10,8 @@ tile the track with no sample lost or repeated.
 `pad_to` lengthens the kept span to a render length (#1194): the last kept
 frame is held up to `pad_to` frames and the track runs on in silence to the
 same end, so a cut `detect_cuts` laid out can be handed to a model whose frame
-grid it falls short of, and trimmed back to its own length after.
+grid it falls short of, and trimmed back to its own length after. It needs a
+`num_frames`: the length it pads from is the caller's, not the clip's.
 
 `replace_cuts` is the way back: each re-rendered cut's frames go over the
 take's own frames at the cut's `start_frame`, and everything else - the cuts
@@ -47,7 +49,7 @@ COMMAND = "trim_video"
 REPLACE = "replace_cuts"
 
 
-def trim_video(video, start_frame, num_frames, fps=None, pad_to=None):
+def trim_video(video, start_frame, num_frames=None, fps=None, pad_to=None):
     """Task command: keep one span of a video's frames and its audio.
 
     Args:
@@ -56,12 +58,15 @@ def trim_video(video, start_frame, num_frames, fps=None, pad_to=None):
             read with its audio
         start_frame: The first frame kept, from 0
         num_frames: How many frames are kept. The span must lie inside the
-            clip: asking past its end is refused rather than shortened
+            clip: asking past its end is refused rather than shortened.
+            Omitted, every frame from start_frame to the clip's end is kept
+            (a start_frame at or past the end is refused)
         fps: Frame rate of the clip. Defaults to the rate the clip carries;
             needed only to cut its audio, which is refused without one
         pad_to: A frame count at least num_frames: the last kept frame is
             held until the clip is this long, and its track padded with
-            silence to the same end. Omitted, the span is kept as it is
+            silence to the same end. Omitted, the span is kept as it is.
+            Refused without num_frames
 
     Returns:
         The kept frames as one AudioVideo - the clip's track cut to the same
@@ -76,15 +81,17 @@ def trim_video(video, start_frame, num_frames, fps=None, pad_to=None):
     num_frames = whole_number(num_frames, "num_frames", COMMAND)
     pad_to = whole_number(pad_to, "pad_to", COMMAND)
     fps = real_number(fps, "fps", COMMAND)
-    whole = [("start_frame", start_frame), ("num_frames", num_frames)]
-    if pad_to is not None:
-        whole.append(("pad_to", pad_to))
+    whole = [("start_frame", start_frame)]
+    for name, value in (("num_frames", num_frames), ("pad_to", pad_to)):
+        if value is not None:
+            whole.append((name, value))
     for name, value in whole:
         if not isinstance(value, numbers.Integral) or isinstance(value, bool):
             raise ValueError(
                 f"{COMMAND} needs '{name}' as a whole number, got {value!r}"
             )
-    start_frame, num_frames = int(start_frame), int(num_frames)
+    start_frame = int(start_frame)
+    num_frames = None if num_frames is None else int(num_frames)
     pad_to = None if pad_to is None else int(pad_to)
     check_arguments(
         COMMAND, start_frame=start_frame, num_frames=num_frames, fps=fps, pad_to=pad_to
@@ -102,10 +109,12 @@ def trim_video(video, start_frame, num_frames, fps=None, pad_to=None):
 
     frames = frames_as_pil_list(video)
     total = len(frames)
-    end = start_frame + num_frames
     problem = span_problem(start_frame, num_frames, total)
     if problem:
         raise ValueError(f"{COMMAND}: {problem}")
+    if num_frames is None:
+        num_frames = total - start_frame
+    end = start_frame + num_frames
     kept = frames[start_frame:end]
     logger.info(f"Trimmed to frames {start_frame}..{end - 1} of {total}")
     held = (pad_to or num_frames) - num_frames
@@ -147,9 +156,18 @@ def trim_video(video, start_frame, num_frames, fps=None, pad_to=None):
 def span_problem(start_frame, num_frames, total):
     """Why frames [start_frame, start_frame + num_frames) are not all in a
     clip of `total` frames, or None. The one owner of the span rule: a span
-    past the clip's end is refused, never shortened. `trim_video` raises it,
-    and the static check of a regional edit whose source is a trim of a file
-    that resolves now (dw/hold_audio.py) asks it before anything runs."""
+    past the clip's end is refused, never shortened. A `num_frames` of None
+    is the span to the clip's end, which needs start_frame inside the clip.
+    `trim_video` raises it, and the static check of a regional edit whose
+    source is a trim of a file that resolves now (dw/hold_audio.py) asks it
+    before anything runs."""
+    if num_frames is None:
+        if start_frame < total:
+            return None
+        return (
+            f"start_frame {start_frame} is at or past the clip's end - the "
+            f"clip has only {total} frames, so a span to its end keeps none"
+        )
     end = start_frame + num_frames
     if end <= total:
         return None
@@ -160,8 +178,18 @@ def span_problem(start_frame, num_frames, total):
 
 
 def pad_to_problem(num_frames, pad_to):
-    """Why a pad_to cannot lengthen a num_frames span, or None."""
-    if pad_to is None or num_frames is None or pad_to >= num_frames:
+    """Why a pad_to cannot lengthen a num_frames span, or None. A pad_to
+    with no num_frames is refused: it pads a span the caller sized, and a
+    span to the clip's end has no length before the clip is read."""
+    if pad_to is None:
+        return None
+    if num_frames is None:
+        return (
+            f"{COMMAND}: pad_to needs num_frames - it lengthens a span of a "
+            "given length, and with no num_frames the span runs to the "
+            "clip's end. Give num_frames, or leave pad_to out"
+        )
+    if pad_to >= num_frames:
         return None
     return (
         f"{COMMAND}: pad_to {pad_to} is shorter than num_frames {num_frames} - "
@@ -174,8 +202,11 @@ def _literal_whole(value):
 
 
 def trim_video_errors(arguments):
-    """[(argument, message)] for a literal pad_to below a literal num_frames."""
+    """[(argument, message)] for a literal pad_to below a literal num_frames,
+    and any pad_to with no num_frames."""
     num_frames, pad_to = arguments.get("num_frames"), arguments.get("pad_to")
+    if pad_to is not None and num_frames is None:
+        return [("pad_to", pad_to_problem(None, pad_to))]
     if not (_literal_whole(num_frames) and _literal_whole(pad_to)):
         return []
     if pad_to < 1 or num_frames < 1:

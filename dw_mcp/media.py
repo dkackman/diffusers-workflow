@@ -344,8 +344,9 @@ def compare_outputs(
     texture_bands=False,
     workspace=None,
 ):
-    """Two to eight outputs side by side at the same moments, with PSNR,
-    SSIM and mean absolute difference against a baseline (#871). The
+    """Two to eight outputs side by side at the same moments (up to 16
+    stills, tiled; #2080), with PSNR, SSIM and mean absolute difference
+    against a baseline (#871). The
     server builds the grid and measures at source resolution; the grid is
     held to MAX_RETURNED_BYTES, shrunk whole when over it.
     `texture_bands` (#1152) is sent only when true, so a call without it
@@ -378,8 +379,15 @@ def compare_summary(result):
             for column in result["columns"]
         ),
     ]
+    tiles = _tile_lines(result)
+    lines.extend(tiles)
     for entry in result["metrics"]:
-        line = f"- row {entry['row'] + 1} {entry['name']}:"
+        where = (
+            _tile_label(result["rows"][entry["row"]], entry["row"])
+            if tiles
+            else f"row {entry['row'] + 1}"
+        )
+        line = f"- {where} {entry['name']}:"
         if entry["ssim"] is None:
             # No SSIM is no *pairwise* metrics: texture bands, when asked
             # for, still measured this output and are printed below
@@ -406,6 +414,26 @@ def compare_summary(result):
         lines.append(f"downscaled_to: {result['downscaled_to']} (to fit the budget)")
     lines.extend(f"note: {note}" for note in result["notes"])
     return "\n".join(lines)
+
+
+def _tile_label(row, index):
+    position = row["position"]
+    return f"tile #{index + 1} r{position['row']}c{position['column']}"
+
+
+def _tile_lines(result):
+    """A stills grid's layout (#2080): its shape, then where each name's
+    tile sits, in input order. Empty for a row-per-output comparison."""
+    rows = result["rows"]
+    if not rows or "position" not in rows[0]:
+        return []
+    across = max(row["position"]["column"] for row in rows)
+    down = max(row["position"]["row"] for row in rows)
+    lines = [f"grid: {across} columns x {down} rows, filled across in input order"]
+    for index, row in enumerate(rows):
+        tag = "  (baseline)" if row["name"] == result["baseline"] else ""
+        lines.append(f"- {_tile_label(row, index)}: {row['name']}{tag}")
+    return lines
 
 
 TEXTURE_CHANNELS = (("luma", "Y"), ("chroma_rg", "R-G"), ("chroma_bg", "B-G"))

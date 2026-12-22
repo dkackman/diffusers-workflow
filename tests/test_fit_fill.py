@@ -31,7 +31,7 @@ def frames_of(result):
 
 
 class TestFill:
-    @pytest.mark.parametrize("fill", ["edge", "blur"])
+    @pytest.mark.parametrize("fill", ["edge", "blur", "grey"])
     @pytest.mark.parametrize("align", [1, 32])
     @pytest.mark.parametrize("source", SOURCES)
     @pytest.mark.parametrize("canvas", CANVASES)
@@ -95,7 +95,15 @@ class TestFill:
         # The source's channels sit in 0.1-0.9, so no pixel is black
         assert (frames.max(axis=-1) > 0.05).all()
 
-    @pytest.mark.parametrize("fill", ["edge", "blur"])
+    @pytest.mark.parametrize("source", SOURCES)
+    @pytest.mark.parametrize("canvas", CANVASES)
+    def test_grey_bars_are_flat_128(self, source, canvas):
+        result = fitted(source, canvas, align=32, fill="grey")
+        bars = numpy.asarray(result["mask"]) == 255
+        values = frames_of(result)[:, bars]
+        assert (values == numpy.float32(128 / 255)).all()
+
+    @pytest.mark.parametrize("fill", ["edge", "blur", "grey"])
     @pytest.mark.parametrize("mode", ["crop", "stretch"])
     def test_crop_and_stretch_refuse_a_fill(self, fill, mode):
         with pytest.raises(ValueError, match="'fill'"):
@@ -140,7 +148,7 @@ class TestFillValidate:
         assert _validate_fit(mode="letterbox", fill=fill) == []
         assert _validate_fit(fill=fill) == []
 
-    @pytest.mark.parametrize("fill", ["edge", "blur"])
+    @pytest.mark.parametrize("fill", ["edge", "blur", "grey"])
     @pytest.mark.parametrize("mode", ["crop", "stretch"])
     def test_crop_and_stretch_with_a_fill_are_refused(self, fill, mode):
         errors = _validate_fit(mode=mode, fill=fill)
@@ -159,7 +167,13 @@ class TestFillValidate:
     def test_an_unknown_fill_is_refused_once(self):
         errors = _validate_fit(fill="mirror")
         assert [name for name, _ in errors] == ["fill"]
-        assert "['black', 'edge', 'blur']" in errors[0][1]
+        assert "['black', 'edge', 'blur', 'grey']" in errors[0][1]
+
+    @pytest.mark.parametrize("fill", ["gray", "teal", "Grey"])
+    def test_only_the_named_grey_is_taken(self, fill):
+        errors = _validate_fit(fill=fill)
+        assert [name for name, _ in errors] == ["fill"]
+        assert "['black', 'edge', 'blur', 'grey']" in errors[0][1]
 
     def test_a_deferred_fill_or_mode_is_not_checked(self):
         assert _validate_fit(mode="crop", fill="variable:fill") == []
@@ -168,6 +182,42 @@ class TestFillValidate:
     def test_a_fill_and_an_align_off_letterbox_are_both_named(self):
         names = [name for name, _ in _validate_fit(mode="crop", fill="edge", align=32)]
         assert sorted(names) == ["align", "fill"]
+
+
+class TestGreyRoundTrip:
+    """#2087 S1: the grey bars come back as exactly RGB 128 once the fitted
+    video goes through the video writer and is decoded again."""
+
+    def test_the_bars_read_back_as_128(self, tmp_path):
+        import av
+
+        from dw.writers import encode_video, frames_for_encoding
+
+        # A landscape clip letterboxed to portrait, 32-aligned: wide bars
+        # above and below the box
+        result = fit_to_model(clip(320, 176), 192, 352, COUNT, align=32, fill="grey")
+        box = result["fit"]["content_box"]
+        path = tmp_path / "plate.mp4"
+        encode_video(
+            frames_for_encoding(numpy.asarray(result["video"])),
+            fps=24,
+            output_path=str(path),
+        )
+        with av.open(str(path)) as container:
+            decoded = numpy.stack(
+                [
+                    frame.to_ndarray(format="rgb24")
+                    for frame in container.decode(video=0)
+                ]
+            )
+        assert decoded.shape == (COUNT, 352, 192, 3)
+        # Away from the box's edge, where 4:2:0 chroma and the codec's blocks
+        # mix the picture in, every bar pixel is exactly 128
+        margin = 16
+        top = decoded[:, : box["y"] - margin]
+        bottom = decoded[:, box["y"] + box["h"] + margin :]
+        assert top.size and bottom.size
+        assert (top == 128).all() and (bottom == 128).all()
 
 
 def _write_take(path, frames, size=(96, 54)):

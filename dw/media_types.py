@@ -204,6 +204,20 @@ class Selected:
         return f"Selected(value={self.value!r}, position={self.position}, score={self.score!r})"
 
 
+class Checked:
+    """A task's answer plus the compact summary the job's manifest carries
+    for it as `check` (dw/tasks/script_summary.py, #2082). `Result.add_result`
+    unwraps it like `Selected`: the value is what is saved and handed on, the
+    summary rides on the Result for `record_step`."""
+
+    def __init__(self, value, check):
+        self.value = value
+        self.check = check
+
+    def __repr__(self):
+        return f"Checked(value={self.value!r}, check={self.check!r})"
+
+
 class JsonRecord(dict):
     """A JSON-safe dict a step hands on as data, and saves as a .json file.
 

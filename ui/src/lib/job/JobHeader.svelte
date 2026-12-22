@@ -177,6 +177,8 @@
       return "a card is free, but the host can't hold this job beside the running ones yet - it starts when one finishes"
     if (kind === 'cards_busy')
       return 'every card is running a job - this one starts when a card frees up'
+    if (kind === 'card_busy')
+      return 'this job is pinned to one card, which is running another job - it starts when that card frees up'
     return "why this job hasn't started"
   }
 </script>

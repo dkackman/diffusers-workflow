@@ -49,7 +49,7 @@ of `dw setup` rewrites the service and restarts it.
 | | macOS | Linux | Windows |
 | --- | --- | --- | --- |
 | Definition | launchd agent `~/Library/LaunchAgents/com.github.dkackman.dw-serve.plist` | systemd user unit `~/.config/systemd/user/dw-serve.service` | scheduled task `dw-serve`, at logon |
-| Restarts | always (`KeepAlive`) | always (`Restart=always`, after 5 s) | on a non-zero exit, 3 times a minute apart, per login |
+| Restarts | always (`KeepAlive`) | always (`Restart=always`, after 5 s) | after **Update dw**, by a relauncher (`schtasks /Run`); a crash waits for the next logon (#2049) |
 | Logs | `~/Library/Logs/diffusers-workflow/dw-serve.log`, `dw-serve.err.log` | `journalctl --user -u dw-serve` | none kept; run `dw-serve` by hand to see an error |
 | Restart | `launchctl kickstart -k gui/$(id -u)/com.github.dkackman.dw-serve` | `systemctl --user restart dw-serve` | `schtasks /End /TN dw-serve`, then `schtasks /Run /TN dw-serve` |
 | Stop | `launchctl bootout gui/$(id -u)/com.github.dkackman.dw-serve` | `systemctl --user stop dw-serve` | `schtasks /End /TN dw-serve` |
@@ -365,7 +365,7 @@ them instead.
   keeps its own rows: the Progress list, the flow view and its chips still
   read the live stream alone (`ui/src/lib/job/EventLog.svelte`).
 
-  ![A finished job: a warning about a level jump at a cut, then the workflow as a data-flow graph from the edit and soundtrack through mixing and normalizing to the film](img/ui-job.png)
+  ![A finished job: a note about a level jump at a cut, its result, then the workflow as a data-flow graph from the edit and soundtrack through mixing and normalizing to the film](img/ui-job.png)
 
 - **Requests** - the workspace's requests ledger
   ([WORKSPACES.md](WORKSPACES.md#requests)): what was asked of an agent, as
@@ -523,7 +523,7 @@ them instead.
   by workflow, with a text filter and **Final** / **Intermediate** /
   **Starred** chips (it opens on finals). A file's detail panel shows its
   settings, the job that made it, what it was made from, its run and file
-  notes, a star (`S`), **Keep as asset** (promotes it into the asset library
+  notes, a star (`S`), **Save as asset** (promotes it into the asset library
   under a stable name, so a later workflow carries `asset:<name>` rather than
   a run id that pruning would break), and **open as workflow**, which loads
   an `embed_metadata` image's or video's embedded definition into the editor with its
@@ -542,13 +542,13 @@ them instead.
   and file; a refusal shows beneath the list it leaves in place. On a still
   the button is disabled and its title says why.
 
-  ![A gallery file's detail panel: the poster, its run and settings, a note, Keep as asset and open as workflow](img/ui-gallery-detail.jpg)
+  ![A gallery file in the viewer: the poster, Save as asset and Use as input, and the workflow, job and note beside it](img/ui-gallery-detail.jpg)
 
 - **Compare** - two to four outputs side by side, with the arguments that
   differ between their runs called out, each run's time, and every video on
   one transport so a difference in motion is seen at the same frame.
 
-  ![Compare: four takes of a musical's poster side by side, with each run's seed and time](img/ui-compare.jpg)
+  ![Compare: four takes of a musical's poster side by side, with each run's time](img/ui-compare.jpg)
 
 - **Assets** - the input side of the gallery: the asset library as folder
   groups of a contact-sheet grid with a detail panel, notes, upload (button
@@ -678,9 +678,9 @@ layout, the reserved names and how each client picks one are in
 
 | Route | What it does |
 | --- | --- |
-| `POST /api/jobs` | Queue a run: `{"workflow_path": ...}` or an inline `{"workflow": {...}, "base_dir": ...}`, plus `arguments` for variable overrides. `workflow_path` accepts a stored workflow name as listed by `/api/workflows` (with or without `.json`, nested names included), or a relative/absolute path that still resolves under `--workflow-dir` - confined the same way the `/api/workflows` CRUD routes are; a path that names a real file outside that directory is rejected with 400, not opened. Answers with argument warnings from signature checking. Takes an optional `acknowledged_cost`: `true` is recorded as `acknowledged: boolean`; the object `{fingerprint, minutes, downloads}` from a validate answer's `plan` is `bound` - the server re-plans the run for the arguments given and answers **409** when the fingerprint differs or a repo in `downloads_required` (pipeline `model_name`s and the repos task steps fetch) is not in `downloads` (a download that has since vanished is not a refusal); the body is `{"detail": {message, reason: "fingerprint" \| "downloads" \| "unplannable", acknowledged, plan, acknowledge}}` with the current plan, so the caller re-quotes from it, and `acknowledge` - the `{fingerprint, minutes, downloads}` to resend - whenever there is a plan. A `null` in `downloads` (a URL with no repo) is ignored. The validate `plan` sent unedited is bound too: when `downloads` is absent, its `downloads_required` repos (and `estimate.minutes`) are what was acknowledged; an explicit `downloads`, even `[]`, wins. `minutes` is recorded, never compared. Nothing is required: the web UI and every caller that sends nothing are `acknowledged: none`, and every job answer and history row carries `acknowledged` (and `acknowledged_cost` when bound). A bound record carries `unpriced_reason` when the server's re-plan at queue time had `minutes: null` and said why (a task-only workflow, #948): the reason is the server's, never the caller's - one sent in the body is ignored. A rerun without its own bound acknowledgement keeps the original's record; one with it takes the reason from the rerun's re-plan. A record from before this field simply has none. `POST /api/jobs/{id}/rerun` takes the same field and checks against the stored spec; a fresh seed does not change a fingerprint. Takes optional `request` and `item` (both or neither, each matching `^[a-z0-9][a-z0-9-]{0,63}$`) linking the job to an item of that workspace's requests ledger; a link the ledger cannot admit is refused **422** with `detail: {code, message}`, `code` one of `unknown_request` (no such request, or no workspace root), `request_closed` (done or abandoned), `unknown_item`, `item_dropped`. The job summary and detail carry `request` and `item` when set (absent otherwise). A rerun inherits the link; when it no longer admits, the rerun still queues and keeps the link, with a `rerun_ledger_link_<code>` warning. |
+| `POST /api/jobs` | Queue a run: `{"workflow_path": ...}` or an inline `{"workflow": {...}, "base_dir": ...}`, plus `arguments` for variable overrides. `workflow_path` accepts a stored workflow name as listed by `/api/workflows` (with or without `.json`, nested names included), or a relative/absolute path that still resolves under `--workflow-dir` - confined the same way the `/api/workflows` CRUD routes are; a path that names a real file outside that directory is rejected with 400, not opened. Answers with argument warnings from signature checking. Takes an optional `acknowledged_cost`: `true` is recorded as `acknowledged: boolean`; the object `{fingerprint, minutes, downloads}` from a validate answer's `plan` is `bound` - the server re-plans the run for the arguments given and answers **409** when the fingerprint differs or a repo in `downloads_required` (pipeline `model_name`s and the repos task steps fetch) is not in `downloads` (a download that has since vanished is not a refusal); the body is `{"detail": {message, reason: "fingerprint" \| "downloads" \| "unplannable", acknowledged, plan, acknowledge}}` with the current plan, so the caller re-quotes from it, and `acknowledge` - the `{fingerprint, minutes, downloads}` to resend - whenever there is a plan. A `null` in `downloads` (a URL with no repo) is ignored. The validate `plan` sent unedited is bound too: when `downloads` is absent, its `downloads_required` repos (and `estimate.minutes`) are what was acknowledged; an explicit `downloads`, even `[]`, wins. `minutes` is recorded, never compared. Nothing is required: the web UI and every caller that sends nothing are `acknowledged: none`, and every job answer and history row carries `acknowledged` (and `acknowledged_cost` when bound). A bound record carries `unpriced_reason` when the server's re-plan at queue time had `minutes: null` and said why (a task-only workflow, #948): the reason is the server's, never the caller's - one sent in the body is ignored. A rerun without its own bound acknowledgement keeps the original's record; one with it takes the reason from the rerun's re-plan. A record from before this field simply has none. `POST /api/jobs/{id}/rerun` takes the same field and checks against the stored spec; a fresh seed does not change a fingerprint. Takes an optional `device` (`"cuda:0"`): pin the job to one card (*Affinity*); 400 for an unknown card, naming the server's cards. Job summary and detail carry `requested_device` (null when unpinned). Takes optional `request` and `item` (both or neither, each matching `^[a-z0-9][a-z0-9-]{0,63}$`) linking the job to an item of that workspace's requests ledger; a link the ledger cannot admit is refused **422** with `detail: {code, message}`, `code` one of `unknown_request` (no such request, or no workspace root), `request_closed` (done or abandoned), `unknown_item`, `item_dropped`. The job summary and detail carry `request` and `item` when set (absent otherwise). A rerun inherits the link; when it no longer admits, the rerun still queues and keeps the link, with a `rerun_ledger_link_<code>` warning. |
 | `GET /api/jobs?workspace=&status=&request=&item=&limit=&prompts=` | Queue + history summaries, oldest first, with `total` beside them. `request` keeps the jobs linked to that request, and `item` (with `request`) those linked to that item. `status` narrows to one state or a comma-separated set (`queued`, `running`, `succeeded`, `failed`, `cancelled`; anything else is a 400); `limit` keeps the newest N, and `total` still reports how many matched, so a bounded answer cannot be mistaken for a complete one. Each summary carries `device`, the card the job ran on (`"cuda:1 NVIDIA GeForce RTX 3090"`; null while queued and for older jobs), and `rerun_of`, present on a job started by rerun: the id of the job it reran; absent for a fresh submit. A failed or cancelled job with an error carries `reason`, the error's first line clipped to 160 characters with a trailing `…` (the full error stays on the detail); a restart tombstone also carries `restart_batch`, its dead server's `server_instance` - the key a restart batch groups by. Both are absent, never null, otherwise. No parameters means every job; the web UI asks for every queued and running job and the newest finished ones with `limit`. `prompts=true` adds `prompts`: job id -> the `prompt` argument each listed job was submitted with (queued, running and historical alike; read the same way as the gallery's), absent unless asked |
-| `GET /api/jobs/{id}` | Full detail: spec, events, manifest, error. A manifest entry for a step served from the step cache carries `reused: true`. Every entry carries `subfolder` - the in-run subfolder the step's `result.subfolder` chose, `''` for none. A `for_each` step appears in the manifest as its members (`shot@wide_open`, `shot@closeup`), because the manifest records what ran; the run's `workflow.json` keeps the `for_each` form, because it records what was asked. Carries `output_kinds`: each manifest file mapped to its media kind (`image`, `video`, `audio`, `text`, or null), and each file-carrying run event (`step_end`) carries the same map for its own files. The entry of a pipeline step that ran carries `timing` (see [Step timing](WORKSPACES.md#step-timing)). Carries `rerun_of` - present on a job started by rerun: the id of the job it reran; absent for a fresh submit. Carries `host_memory_job_peak_committed_mb`, the job's peak committed host memory (anonymous + shared + device-mapped pages, the figure the host-RAM gate projects from), null until a reading lands. |
+| `GET /api/jobs/{id}` | Full detail: spec, events, manifest, error. A manifest entry for a step served from the step cache carries `reused: true`. Every entry carries `subfolder` - the in-run subfolder the step's `result.subfolder` chose, `''` for none. A `for_each` step appears in the manifest as its members (`shot@wide_open`, `shot@closeup`), because the manifest records what ran; the run's `workflow.json` keeps the `for_each` form, because it records what was asked. Carries `output_kinds`: each manifest file mapped to its media kind (`image`, `video`, `audio`, `text`, or null), and each file-carrying run event (`step_end`) carries the same map for its own files. The entry of a pipeline step that ran carries `timing` (see [Step timing](WORKSPACES.md#step-timing)). The entry of a `check_script` step carries `check`, its per-line summary (`{lines_total, lines_heard, lines_unheard, lines_flagged, findings, findings_by_rule, lines: [{line, shot, start, end, score, finding}]}`, with `lines` left out and `lines_truncated: true` past 40 lines; see [Script check](TASKS.md#script-check)). Carries `rerun_of` - present on a job started by rerun: the id of the job it reran; absent for a fresh submit. Carries `host_memory_job_peak_committed_mb`, the job's peak committed host memory (anonymous + shared + device-mapped pages, the figure the host-RAM gate projects from), null until a reading lands. |
 | `DELETE /api/jobs/{id}/run` | Delete the run directory a finished job wrote, whole, from the output root the job ran against (no workspace selector applies): `{job_id, run_dir, deleted, run_swept}`. 404 for an unknown job or one with no run directory, 409 for one still queued or running |
 | `GET /api/jobs/{id}/workflow` | The workflow the job ran: `{id, definition, realized, seed_variable}`. `seed_variable` names the variable a `new_seed` rerun would draw into (null when the workflow has none), read from the workflow as written rather than the realized copy, whose seed is pinned. `realized: true` is the copy the run itself wrote (`workflow.json` in its run directory), with arguments, seed, prompts and `output:latest` pinned; `false` falls back to the submitted definition, which is what a job from before run tracking has. 404 means neither is readable - the job itself still is. The equivalent MCP tool is `get_job_workflow` (see [MCP.md](MCP.md#diagnose)) |
 | `POST /api/jobs/{id}/export?workspace=&overwrite=` | Gather one finished job into `<workspace>/exports/<job id>/`: `workflow.json`, `manifest.json`, `job.json`, `README.md`, `assets/`, `inputs/`, `outputs/`. 201 with the file list, total bytes, anything it could not find, a `zip_url`, and the three JSON files inline. 404 unknown job, 409 for a job still running or an existing export without `overwrite` |
@@ -697,9 +697,10 @@ layout, the reserved names and how each client picks one are in
 Each worker runs one job at a time, so with one device (the default) one job
 runs at a time; submissions queue in order, and the waiting part of the
 queue can be reordered. With several `--devices` the dispatcher walks the
-queue in order and gives each job the first free card, in `--devices` order,
-that fits it. A job that fits no free card keeps its place while a smaller
-one behind it takes the card (backfill).
+queue in order and gives each job a free card that fits it: the card it is
+pinned to, else a rerun's or a warm card, else the first in `--devices` order
+(*Affinity* below). A job that fits no free card, or whose pinned card is
+busy, keeps its place while a job behind it takes a free card (backfill).
 
 What a job needs, in order:
 
@@ -763,10 +764,19 @@ Validate states the hold's arithmetic before a job is queued:
 at once with the margin, and a warning says when that is fewer than the cards
 (*Host memory* under the plan fields).
 
-**Affinity.** Among the free cards a job fits, dispatch prefers a rerun's
-original card, else the card whose worker last ran the same workflow (the
+**Affinity.** Among the free cards a job fits, dispatch prefers, in order, the
+card the job is pinned to, a rerun's original card, else the card whose worker last ran the same workflow (the
 same file, or an inline definition's `id`), whose pipelines and step cache
-are warm. A busy preferred card is not waited for. When a worker's workflow
+are warm. A busy preferred card is not waited for. A pin is the exception: `device` on
+`POST /api/jobs` (`"cuda:0"`) names the one card the job may run on, over warm
+identity and rerun affinity (pin > rerun card > warm card > cold card). A
+pinned job waits for its card even while another is free, holding a
+`card_busy` wait (`waiting for cuda:0 (pinned): running job <id>, N min in`);
+jobs behind it may take the other free cards. A card the server lacks, or a
+string that is no device, is a 400 naming the server's cards, and no job is
+created. The job's VRAM fit is checked against the pinned card's ceiling. A
+rerun copies the pin; one whose card is gone is refused with the same message.
+When a worker's workflow
 changes, its step cache and any model the next workflow does not load are
 freed ([WORKER_GUIDE.md](WORKER_GUIDE.md)). A validation's cache probe and
 its `plan.estimate` ask about the card the job would go to now, named in
@@ -849,7 +859,7 @@ Every event in the stream carries a `seq` and an `event` name:
 | `memory` | device memory after a run | `info` |
 | `run_start` | the run directory is chosen, before the first step | `run_id`, `identity`, `run_dir` |
 | `workflow_start` | the run begins | `workflow`, `total_steps`, `steps`, `seed` |
-| `step_start` / `step_end` | each step | `step`, `index`, `total_steps`; `files`, `subfolder` and, for a pipeline step that ran, `timing` at the end. A step served from the step cache adds `reused: true` to `step_end`, and its `files` are the earlier run's files rather than newly written ones |
+| `step_start` / `step_end` | each step | `step`, `index`, `total_steps`; `files`, `subfolder` and, for a pipeline step that ran, `timing` at the end; a `check_script` step's `step_end` also carries `check`. A step served from the step cache adds `reused: true` to `step_end`, and its `files` are the earlier run's files rather than newly written ones |
 | `iteration_start` | each argument combination in a step | `step`, `iteration`, `total_iterations` |
 | `pipeline_step` | each denoise step | `step`, `total_steps`. Emitted for a pipeline that takes a `callback_on_step_end`, and for a `ModularPipeline` (H3, LTX-2, Qwen-Image), which takes none - there the denoise block's own progress bar is what reports |
 | `phase` | the step changes what it is doing | `phase`, `detail` |
@@ -857,7 +867,7 @@ Every event in the stream carries a `seq` and an `event` name:
 | `warning` | a step finds something wrong with what it is about to write | `message`, plus a `kind` and the figures behind it (`level_spread`: `spread_db`, `measure`, `command`; `fps_mismatch`: `declared_fps`, `source_fps`; `audio_no_headroom`: `file`, `peak_dbfs` - a deliverable at or above -0.5 dBFS, which an mp3 or AAC encode decodes over full scale; `step_elided`: `step`, `overridden_by` when a supplied argument is what made it unreferenced; `cache_stats_unavailable`: `cache_type` - the installed diffusers moved the private hook state dw reads, so the step's cache counts are null; the run is unaffected). Also appended to the job's `warnings`, prefixed with the step it fired in - the event keeps the moment, `warnings` keeps it where a caller polling the finished job will look, since a warning about the artifact outlives the run that noticed it |
 | `cache_stats` | a pipeline call that set a `cache` finishes its denoise, once per call | `step`, `segment` (only on a chain segment, e.g. `segment 1/3`), and the fields of `timing.cache`: `type`, `threshold`, `forwards`, `computed`, `skipped`, `hit_rate`. Counts are null for a cache diffusers keeps no per-forward decision for. For watching live (`get_job_events(kinds=["cache_stats"])`); the manifest entry's `timing.cache` is the record |
 | `workflow_end` | the run finishes | `manifest` |
-| `queue_wait` | a queued job is held for host RAM (below) | `reason: "host_ram"` or `"gpu_busy"`, `message` |
+| `queue_wait` | a queued job is held for host RAM (below) | `reason: "host_ram"`, `"gpu_busy"` or `"card_busy"` (a pinned job's card is running another job), `message` |
 | `cancel_pending` | a cancel arrives during a phase that cannot be interrupted | `phase` |
 
 A `warning` with `kind: "phase_stall"` is emitted when a phase has gone 30 s
@@ -949,7 +959,9 @@ The editor's forms come from these; they are just as usable from scripts:
   `/api/jobs`, above) as an alternative to inline `workflow` - exactly one
   of the two, or a 400. Every schema violation is returned in `errors`
   (`[{path, message}]`, sorted by path, capped at 25), and joined one per
-  line in `error`. It also takes the `arguments` a caller is about to run
+  line in `error`. An optional `device` (`"cuda:1"`) prices `plan` for that
+  card, as `POST /api/jobs` pins it (`priced_for`, observed cost, cache probe);
+  an unknown card is a 400 naming the server's cards. It also takes the `arguments` a caller is about to run
   with, and checks them the way the run would: a name the workflow does not
   declare, a value that will not coerce to the declared type, and an
   `asset:`, `prompt:` or `output:` reference that names nothing this
@@ -1000,10 +1012,11 @@ invalid answer carries no `plan` key.
 | `downloads_required` | What the run must fetch first (*Downloads* below); `[]` when nothing |
 | `estimate` | The run's minutes and what they rest on (*Estimate* below) |
 | `host_memory` | `{projected_mb, basis, runs}` (plus `inherited_from` when `basis` is `inherited`, and `concurrent` on a multi-card host), the run's projected host-RAM peak (*Host memory* below); absent when there is no figure |
+| `licenses` | The terms the models the run loads are licensed under, as the catalog declares them in each workflow's top-level `license`: the root's, then every composed or preference-resolved child's, each distinct string once. Quote them with the estimate. Absent when none is declared |
 
 **Fingerprint.** Taken over the realized, expanded definition after elision,
 with each `prompt:` inlined, the seed and every key that cannot change the
-output (cost, `cost_drivers`, `vram_estimate`, descriptions, a result's role,
+output (cost, `cost_drivers`, `vram_estimate`, descriptions, `license`, a result's role,
 subfolder and file name) removed, and `output:…/latest/…` left unpinned. The
 same work hashes the same; a longer list or an edited stored prompt does not.
 
@@ -1256,6 +1269,11 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
 
 ## Files and models
 
+- `GET /outputs/{name}` - one generated file of the workspace, or one asset
+  when `name` is an `asset:` reference; `GET /inputs/{name}` - one file from
+  the asset search path. Both take `?workspace=` and are what the UI and the
+  `url` fields point at. They are outside the token gate
+  ([Security](SECURITY.md)).
 - `GET /api/workflows` — the stored workflow names, plus a `details` entry
   per workflow: `description`, `kinds` (the output content types' top-level
   halves), `steps`, `variables` (a count) and `variable_names`, and
@@ -1440,7 +1458,7 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   `probes`; `probe` names one and answers with its full body. Findings are
   places to look, not verdicts (`dw/assessment_rules.py`; MCP
   `assess_output`)
-- `POST /api/gallery/compare` — two to eight outputs side by side, and how far each is
+- `POST /api/gallery/compare` — two to eight outputs (sixteen when all are stills) side by side, and how far each is
   from a baseline; read-only, queues nothing. Body: `names` (2-8 gallery names or
   `asset:` references, one row each), `at` (1-8 moments, seconds or `"frame:N"`;
   default 4 evenly spaced frames of the shortest video), `crop` (`[x, y, w, h]`: the
@@ -1450,11 +1468,14 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   below) and `max_total_bytes`. Moments resolve to one frame index against the baseline (the
   first video if the baseline is a still) and every output is read at that frame
   number; a frame past an output's end is a blank cell. A still among videos repeats
-  in every column; all stills give one column and `at` is ignored with a note. A crop
+  in every column; all stills give one column and `at` is ignored with a note, tiled
+  in a near-square grid of `ceil(sqrt(n))` columns in input order (up to 16 names;
+  with any video the cap is 8 and the 400 says why), each `rows` entry carrying its
+  tile's `position` (`{row, column}`, from 1) and each tile labelled `rXcY #N` and its name. A crop
   must lie wholly inside every output's frame (400 otherwise). Reply: `image` (the
   grid as base64 PNG: `data`, `mime_type`, `width`, `height`; a row per output under a
   label band, each cell stamped `frame N`), `downscaled_to` (over `max_total_bytes` the
-  whole grid shrinks, never below 64 px per cell; null when nothing shrank),
+  whole grid shrinks, never below 64 px per cell along its longer side of cells; null when nothing shrank),
   `baseline`, `region` (`full frame`, `crop [...]`, or `full frame (per-output crops
   are display only)`), `fps_differs` (videos with different frame rates, so one
   frame number is not one second), `columns` (`{moment, frame}`), `rows` (name, kind,
@@ -1487,8 +1508,10 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   /api/workspaces/{name}/requests/{id}?revision=N` — the requests ledger
   ([WORKSPACES.md](WORKSPACES.md#requests) has the rules). Reads derive from
   the jobs linked through `POST /api/jobs` `request`/`item`. A `PUT` body
-  carries `items` (the whole plan) or `item` (one new item appended, with only
-  `revision` and `why`; 422 `item_exists` for a key already stored).
+  carries `items` (the whole plan) or `item` (one new item, or a list of them,
+  appended at one revision, with only `revision` and `why`; all or nothing:
+  422 `item_exists` for a key already stored, 422 `duplicate_item` for a key
+  twice in the list).
   `GET` and `PUT` of one request take `reasons=true` (the web page sends it):
   a failed or cancelled attempt then carries `reason`, the first line of the
   job's error. Without it no attempt does, so the agent's reads are unchanged.

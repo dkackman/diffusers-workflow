@@ -1,0 +1,49 @@
+{
+  "id": "PaintDeflectKeyframe",
+  "description": "Painted frame for #2017 stage C's head-to-head (#2034): pulls one frame of the deflect cut (get_frame) and has FLUX 3 Klein (templates/flux3/multi-reference) put the man from the stranger portrait in the performer's place, keeping the frame's pose, framing, light and background. Run at frame_index 12 and 96 - the pinned Viggle probe's two keyframes - and keep each as asset:bench/2017/deflect/ref1.png and ref2.png. Record: bench/records/viggle-remake.md.",
+  "summary": "#2034: one deflect frame repainted with the stranger portrait by Klein",
+  "seed": "variable:seed",
+  "variables": {
+    "source": "asset:bench/t16/deflect-cut.mp4",
+    "portrait": "asset:bench/t26-stranger.jpg",
+    "frame_index": 12,
+    "instruction": "Replace the person in the first image with the man from the second image. Keep the first image exactly as it is otherwise: the same pose, head angle, mouth shape, framing, camera, lighting and background. The man keeps his own face, beard, round glasses, mustard corduroy jacket and green t-shirt from the second image.",
+    "seed": 0
+  },
+  "steps": [
+    {
+      "name": "frame",
+      "task": {
+        "command": "get_frame",
+        "arguments": {
+          "video": "variable:source",
+          "frame_index": "variable:frame_index"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "subfolder": "intermediate"
+      }
+    },
+    {
+      "name": "paint",
+      "workflow": {
+        "path": "templates/flux3/multi-reference",
+        "arguments": {
+          "images": [
+            "previous_result:frame",
+            {
+              "location": "variable:portrait"
+            }
+          ],
+          "instruction": "variable:instruction",
+          "seed": "variable:seed"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "subfolder": "final"
+      }
+    }
+  ]
+}

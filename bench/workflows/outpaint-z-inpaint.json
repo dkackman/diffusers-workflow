@@ -1,0 +1,61 @@
+{
+    "id": "BenchOutpaintZInpaint",
+    "summary": "#2012 outpaint probe, Z-base arm: Z-Image Turbo inpaint over a flat canvas's border, composited over it.",
+    "description": "Stage #2024 of #2012, the Z-base arm: models/z-image-inpaint.json's steps inline (ZImageInpaintPipeline, Tongyi-MAI/Z-Image-Turbo, offload model, strength 1.0, 9 steps, guidance 0), over the flat canvas from bench/outpaint_pad.py with its border mask (white on the pad). Inline rather than composed by catalog name so the raw inpaint is kept (intermediate) for the scorer's centre drift. The prompt is a caption of the scene, since Z-Image paints what the prompt names. The composite is composite_masked at feather 8 (final), as in every arm.",
+    "cost_drivers": ["num_inference_steps"],
+    "variables": {
+        "prompt": "a golden retriever sitting on a sandy beach by the sea under a grey cloudy sky",
+        "canvas": "asset:uploads/probe-2012/dog-flat.png",
+        "mask": "asset:uploads/probe-2012/dog-mask.png",
+        "num_inference_steps": 9,
+        "seed": 2012
+    },
+    "seed": "variable:seed",
+    "steps": [
+        {
+            "name": "inpaint",
+            "pipeline": {
+                "configuration": {
+                    "component_type": "ZImageInpaintPipeline",
+                    "offload": "model"
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "Tongyi-MAI/Z-Image-Turbo",
+                    "torch_dtype": "torch.bfloat16",
+                    "low_cpu_mem_usage": true
+                },
+                "arguments": {
+                    "image": {"location": "variable:canvas"},
+                    "mask_image": {"location": "variable:mask"},
+                    "prompt": "variable:prompt",
+                    "strength": 1.0,
+                    "num_inference_steps": "variable:num_inference_steps",
+                    "num_images_per_prompt": 1,
+                    "guidance_scale": 0.0
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "embed_metadata": true,
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "composite",
+            "task": {
+                "command": "composite_masked",
+                "arguments": {
+                    "image": {"location": "variable:canvas"},
+                    "generated": "previous_result:inpaint",
+                    "mask": {"media_type": "image", "location": "variable:mask"},
+                    "feather": 8
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "embed_metadata": true,
+                "subfolder": "final"
+            }
+        }
+    ]
+}

@@ -1,0 +1,206 @@
+[
+  {
+    "name": "astronaut--K-mb-u",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-upsample.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/astronaut-mirror-blur.png",
+      "mask": "asset:uploads/probe-2012/astronaut-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "astronaut--K-mb-v",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-verbatim.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/astronaut-mirror-blur.png",
+      "mask": "asset:uploads/probe-2012/astronaut-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "astronaut--K-flat-u",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-upsample.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/astronaut-flat.png",
+      "mask": "asset:uploads/probe-2012/astronaut-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "astronaut--K-flat-v",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-verbatim.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/astronaut-flat.png",
+      "mask": "asset:uploads/probe-2012/astronaut-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "astronaut--Z-base",
+    "scene": "s1-static",
+    "workflow": "outpaint-z-inpaint.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/astronaut-flat.png",
+      "mask": "asset:uploads/probe-2012/astronaut-mask.png",
+      "prompt": "a toy astronaut on a grey lunar surface strewn with rocks, a black sky above"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "cat--K-mb-u",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-upsample.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/cat-mirror-blur.png",
+      "mask": "asset:uploads/probe-2012/cat-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "cat--K-mb-v",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-verbatim.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/cat-mirror-blur.png",
+      "mask": "asset:uploads/probe-2012/cat-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "cat--K-flat-u",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-upsample.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/cat-flat.png",
+      "mask": "asset:uploads/probe-2012/cat-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "cat--K-flat-v",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-verbatim.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/cat-flat.png",
+      "mask": "asset:uploads/probe-2012/cat-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "cat--Z-base",
+    "scene": "s1-static",
+    "workflow": "outpaint-z-inpaint.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/cat-flat.png",
+      "mask": "asset:uploads/probe-2012/cat-mask.png",
+      "prompt": "a black and white cat resting on a bamboo rail in front of a plain green wall"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "dog--K-mb-u",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-upsample.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/dog-mirror-blur.png",
+      "mask": "asset:uploads/probe-2012/dog-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "dog--K-mb-v",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-verbatim.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/dog-mirror-blur.png",
+      "mask": "asset:uploads/probe-2012/dog-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "dog--K-flat-u",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-upsample.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/dog-flat.png",
+      "mask": "asset:uploads/probe-2012/dog-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "dog--K-flat-v",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-verbatim.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/dog-flat.png",
+      "mask": "asset:uploads/probe-2012/dog-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "dog--Z-base",
+    "scene": "s1-static",
+    "workflow": "outpaint-z-inpaint.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/dog-flat.png",
+      "mask": "asset:uploads/probe-2012/dog-mask.png",
+      "prompt": "a golden retriever sitting on a sandy beach by the sea under a grey cloudy sky"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "mug--K-mb-u",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-upsample.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/mug-mirror-blur.png",
+      "mask": "asset:uploads/probe-2012/mug-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "mug--K-mb-v",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-verbatim.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/mug-mirror-blur.png",
+      "mask": "asset:uploads/probe-2012/mug-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "mug--K-flat-u",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-upsample.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/mug-flat.png",
+      "mask": "asset:uploads/probe-2012/mug-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "mug--K-flat-v",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-verbatim.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/mug-flat.png",
+      "mask": "asset:uploads/probe-2012/mug-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "mug--Z-base",
+    "scene": "s1-static",
+    "workflow": "outpaint-z-inpaint.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2012/mug-flat.png",
+      "mask": "asset:uploads/probe-2012/mug-mask.png",
+      "prompt": "a white mug of coffee on a sunlit wooden sill beside a window with a curtain"
+    },
+    "seed": 2012
+  }
+]

@@ -377,6 +377,33 @@ def remove_pipeline_blocks(configuration, component):
     return list(names)
 
 
+def _components_after_load(
+    component_type, from_pretrained_arguments, reused_components, declared_names
+):
+    """The components a pipeline is given after it is built, rather than in
+    from_pretrained: (reused, declared), each by name.
+
+    A standard pipeline takes a component as a constructor argument, so both
+    come back empty and the reused ones go into from_pretrained_arguments, where
+    the declared ones already are. A modular one cannot: it is built from the
+    component specs in its own index, ignores a component handed to its
+    from_pretrained ("Unexpected input"), and is given the objects afterwards -
+    which is also what keeps load_components() from pulling a second copy of
+    the weights, as it skips the components already registered. So the declared
+    ones are taken back out of from_pretrained_arguments for it.
+    """
+    reused_components = reused_components or {}
+    if not has_method(component_type, "update_components"):
+        from_pretrained_arguments.update(reused_components)
+        return {}, {}
+    declared = {
+        name: from_pretrained_arguments.pop(name)
+        for name in declared_names
+        if name in from_pretrained_arguments
+    }
+    return reused_components, declared
+
+
 def load_component(
     component_name,
     configuration,
@@ -384,6 +411,7 @@ def load_component(
     device,
     reused_components=None,
     defer_placement=False,
+    declared_components=(),
 ):
     """Load and configure a pipeline or component.
 
@@ -395,6 +423,8 @@ def load_component(
         reused_components: Components an earlier step shared into this one, by name
         defer_placement: Load the component without placing it - the caller calls
             place_component once it has finished altering the weights
+        declared_components: Names of the components this step's own definition
+            loaded into from_pretrained_arguments (a declared transformer block)
     """
     component_type = configuration["component_type"]
     component = None
@@ -403,14 +433,12 @@ def load_component(
     # be able to have diffusers fetch and run code on its behalf
     require_trusted_from_pretrained_arguments(from_pretrained_arguments, component_name)
 
-    # A standard pipeline takes a component as a constructor argument. A modular one
-    # cannot: it is built from the component specs in its own index and given the
-    # objects afterwards, which is also what keeps load_components() from pulling a
-    # second copy of the weights - it skips the components already registered
-    reused_components = reused_components or {}
-    takes_components_after_load = has_method(component_type, "update_components")
-    if reused_components and not takes_components_after_load:
-        from_pretrained_arguments.update(reused_components)
+    reused_components, declared = _components_after_load(
+        component_type,
+        from_pretrained_arguments,
+        reused_components,
+        declared_components,
+    )
 
     # A modular pipeline can hand its components to a ComponentsManager, which then
     # owns their device placement
@@ -474,7 +502,8 @@ def load_component(
                 component_type,
                 configuration,
                 component,
-                reused_components if takes_components_after_load else {},
+                reused_components,
+                declared,
             )
 
         if defer_placement:
@@ -501,34 +530,196 @@ def load_component(
         raise
 
 
+def _refuse_unknown(type_name, declared, specs):
+    unknown = sorted(name for name in declared if name not in specs)
+    if unknown:
+        raise ValueError(
+            f"{type_name} has no component named "
+            f"{', '.join(unknown)} - its components are "
+            f"{', '.join(sorted(specs)) or 'none'}"
+        )
+
+
+def _check_declared_components(component, declared):
+    """Refuse a declared component the modular pipeline has no spec for - its
+    update_components would only warn and drop it, and the run would go on
+    with the stock component, or none."""
+    specs = getattr(component, "_component_specs", None) or {}
+    _refuse_unknown(type(component).__name__, declared, specs)
+
+
+_CONFIG_ARGUMENTS = ("cache_dir", "revision", "token", "local_files_only")
+
+
+def _blocks_class(component_type, blocks_name):
+    """The blocks class a name resolves to, beside the pipeline type or in
+    diffusers - None when there is none or it declares no blocks."""
+    import importlib
+
+    import diffusers
+
+    module = importlib.import_module(component_type.__module__)
+    blocks_class = getattr(module, blocks_name, None) or getattr(
+        diffusers, blocks_name, None
+    )
+    if not isinstance(blocks_class, type):
+        return None
+    if not getattr(blocks_class, "block_classes", True):
+        return None
+    return blocks_class
+
+
+def _repo_modular_type(component_type, from_pretrained_arguments):
+    """The concrete modular type and blocks name to read the components from.
+
+    A type naming default blocks of its own is read as it is, with no Hub
+    call. A generic ModularPipeline names none: its concrete type and blocks
+    come from the repository's modular_model_index.json, read the way
+    ModularPipeline.from_pretrained reads them (config files only, no
+    weights). None when they cannot be known without loading: no repo named,
+    remote code, a repo of its own blocks (modular_config.json), or no
+    modular index.
+    """
+    if isinstance(getattr(component_type, "default_blocks_name", None), str):
+        return component_type, None
+    model_name = from_pretrained_arguments.get("model_name")
+    if (
+        not isinstance(model_name, str)
+        or from_pretrained_arguments.get("trust_remote_code")
+        or not has_method(component_type, "load_config")
+    ):
+        return None
+    from diffusers.modular_pipelines.modular_pipeline import ModularPipelineBlocks
+    from diffusers.pipelines.pipeline_loading_utils import _get_pipeline_class
+
+    config_arguments = {
+        key: from_pretrained_arguments[key]
+        for key in _CONFIG_ARGUMENTS
+        if key in from_pretrained_arguments
+    }
+    try:
+        ModularPipelineBlocks.load_config(model_name, **config_arguments)
+        return None  # the repo carries its own blocks
+    except EnvironmentError:
+        pass
+    config = component_type.load_config(model_name, **config_arguments)
+    concrete = _get_pipeline_class(component_type, config=config)
+    return concrete, config.get("_blocks_class_name")
+
+
+def _default_component_names(component_type, from_pretrained_arguments=None):
+    """The component names a modular pipeline's default blocks expect, read
+    from the block graph without weights; None when it cannot be read.
+
+    A generic ModularPipeline (what the catalog's H3 templates declare) names
+    no blocks of its own: its concrete type and blocks come from the repo's
+    modular_model_index.json, as in ModularPipeline.from_pretrained. These are
+    the names the instance's specs start from: the index only updates the
+    specs of names already there.
+    """
+    try:
+        resolved = _repo_modular_type(component_type, from_pretrained_arguments or {})
+        if resolved is None:
+            return None
+        concrete, blocks_name = resolved
+        blocks_class = None
+        if isinstance(blocks_name, str):
+            blocks_class = _blocks_class(concrete, blocks_name)
+        default_name = getattr(concrete, "default_blocks_name", None)
+        if blocks_class is None and isinstance(default_name, str):
+            blocks_class = _blocks_class(concrete, default_name)
+        if blocks_class is None:
+            return None
+        blocks = blocks_class()
+        workflow = (from_pretrained_arguments or {}).get("workflow")
+        if workflow is not None:
+            blocks = blocks.get_workflow(workflow)
+        return concrete.__name__, {spec.name for spec in blocks.expected_components}
+    except Exception as error:
+        logger.debug(f"Could not read {component_type}'s components: {error}")
+        return None
+
+
+def refuse_unknown_declared(
+    component_type, declared_names, from_pretrained_arguments=None
+):
+    """Refuse a declared component a modular pipeline has no spec for, before
+    its block is loaded - a misnamed block would otherwise pay for its whole
+    load before the check after the pipeline is built refuses it.
+
+    A standard pipeline, or a modular one whose blocks cannot be read, passes
+    here; the check on the built pipeline (_check_declared_components) stays.
+    """
+    if not declared_names or not has_method(component_type, "update_components"):
+        return
+    read = _default_component_names(component_type, from_pretrained_arguments)
+    if read is not None:
+        type_name, specs = read
+        _refuse_unknown(type_name, declared_names, specs)
+
+
+def _register_after_load(configuration, component, reused_components, declared):
+    """Register the block configs, the components reused from an earlier step
+    and the ones this step's definition declared, in one update_components call.
+
+    Before anything is pulled, so the weights an earlier step already loaded and
+    quantized, and the declared component this step loaded its own way, are the
+    ones this step runs on rather than the stock ones load_components() would
+    otherwise load next to them.
+    """
+    update_arguments = get_block_configs(configuration, component)
+    if reused_components:
+        logger.info(f"Reusing {', '.join(reused_components)} from an earlier step")
+        update_arguments.update(reused_components)
+    if declared:
+        _check_declared_components(component, declared)
+        logger.info(f"Registering declared {', '.join(declared)}")
+        update_arguments.update(declared)
+    if update_arguments:
+        component.update_components(**update_arguments)
+
+
+def _without_declared(load_components_arguments, declared):
+    """load_components() reloads a name it is asked for by name, registered or
+    not - so a declared component is taken out of an explicit `names` list."""
+    names = load_components_arguments.get("names")
+    if declared and names is not None:
+        if isinstance(names, str):
+            names = [names]
+        load_components_arguments["names"] = [n for n in names if n not in declared]
+    return load_components_arguments
+
+
 def _assemble_loaded(
-    component_name, component_type, configuration, component, reused_components
+    component_name,
+    component_type,
+    configuration,
+    component,
+    reused_components,
+    declared=None,
 ):
     """Finish a freshly loaded component in place, before placement: register
-    the block configs and the components reused from an earlier step, pull a
-    modular pipeline's weights, drop the blocks the workflow declares gone and
-    put the MiniMax-H3 blocks in.
+    the block configs and the components reused from an earlier step or
+    declared by this one, pull a modular pipeline's weights, drop the blocks the
+    workflow declares gone and put the MiniMax-H3 blocks in.
 
     Args:
         reused_components: The shared components a modular pipeline registers
             after load (`update_components`); empty for a pipeline that took
             them in its constructor
+        declared: The components the step's definition declared and loaded,
+            for a modular pipeline to register the same way; empty otherwise
     """
-    # Register the shared components before anything is pulled, so the
-    # weights an earlier step already loaded and quantized are the ones
-    # this step runs on rather than a second copy of them. The block
-    # configs go in the same call - update_components takes both
-    update_arguments = get_block_configs(configuration, component)
-    if reused_components:
-        logger.info(f"Reusing {', '.join(reused_components)} from an earlier step")
-        update_arguments.update(reused_components)
-    if update_arguments:
-        component.update_components(**update_arguments)
+    declared = declared or {}
+    _register_after_load(configuration, component, reused_components, declared)
 
     # Modular pipelines load only their config in from_pretrained - the component
     # weights are pulled separately by load_components()
     load_components_arguments = get_load_components_arguments(configuration)
     if load_components_arguments is not None:
+        load_components_arguments = _without_declared(
+            load_components_arguments, declared
+        )
         if not has_method(component, "load_components"):
             raise ValueError(
                 f"load_components is only supported on modular pipelines, "
@@ -565,6 +756,11 @@ def _assemble_loaded(
         from .h3_windows import insert_refine_windows
 
         insert_refine_windows(component)
+        # ...and the experimental keyframe pins on ref2va, inert without
+        # `keyframes` (h3_keyframe_steps.py, #2033)
+        from .h3_keyframe_steps import insert_keyframe_pack
+
+        insert_keyframe_pack(component)
         # ...and, behind the long-form spikes' scratch flag
         if refine_windows_enabled():
             # ...the latent keystone's restore (h3_guides, Task 9)

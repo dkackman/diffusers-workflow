@@ -1,6 +1,7 @@
 {
     "id": "MiniMaxH3Ref2VAVideo",
-    "description": "Reference types are composable, and each one contributes a different attribute. Here an image reference supplies the subject and a video reference supplies the shot - its framing, lighting and camera movement - so the two are recombined into a clip that copies neither wholesale. The prompt's retention analysis is what assigns those roles; the reference list only declares what is available.",
+    "description": "Reference types are composable, and each one contributes a different attribute. Here an image reference supplies the subject and a video reference supplies the shot - its framing, lighting and camera movement - so the two are recombined into a clip that copies neither wholesale. The prompt's retention analysis is what assigns those roles; the reference list only declares what is available. Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
+    "license": "Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
     "summary": "H3 video: an image reference supplies the subject, a video reference the framing and camera.",
     "seed": "variable:seed",
     "cost": [

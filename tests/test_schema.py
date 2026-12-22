@@ -504,6 +504,20 @@ class TestSections:
         owned = {name for part in SCHEMA_SECTIONS.values() for name in part["defs"]}
         assert set(schema["$defs"]) - owned == set()
 
+    def test_every_top_level_property_belongs_to_a_section(self, schema):
+        """A top-level key no section lists is missing from every sectioned
+        answer: `license` was, so an agent reading the section that holds
+        every other metadata key never learned it existed (#2039 bounce)."""
+        owned = {
+            name for part in SCHEMA_SECTIONS.values() for name in part["properties"]
+        }
+        assert set(schema["properties"]) - owned == set()
+
+    def test_variables_lists_the_license_key(self, schema):
+        answer = schema_section(schema, "variables")
+        listed = answer["schema"]["properties"]["license"]
+        assert listed == schema["properties"]["license"]
+
     def test_a_section_is_a_fraction_of_the_whole(self, schema):
         import json
 

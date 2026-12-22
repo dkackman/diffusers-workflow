@@ -284,7 +284,8 @@ def test_a_still_joins_a_video_comparison_in_every_column(server, outputs):
 
 
 def test_all_stills_make_one_column_and_ignore_at(server, outputs):
-    """With no video there is no moment to name."""
+    """With no video there is no moment to name; two stills tile side by
+    side, one tile each (#2080)."""
     write_noise_png(outputs / "a.png", seed=1)
     write_noise_png(outputs / "b.png", seed=2)
 
@@ -294,6 +295,117 @@ def test_all_stills_make_one_column_and_ignore_at(server, outputs):
         assert len(body["columns"]) == 1
         assert body["columns"][0]["frame"] is None
         assert any("`at` ignored" in note for note in body["notes"])
+        assert [row["position"] for row in body["rows"]] == [
+            {"row": 1, "column": 1},
+            {"row": 1, "column": 2},
+        ]
+        assert body["image"]["width"] > body["image"]["height"]
+
+
+def write_stills(outputs, count, width=32, height=16):
+    names = [f"s{index:02d}.png" for index in range(count)]
+    for index, name in enumerate(names):
+        write_noise_png(outputs / name, width=width, height=height, seed=index)
+    return names
+
+
+@pytest.mark.parametrize(
+    "count, across, down", [(2, 2, 1), (5, 3, 2), (9, 3, 3), (10, 4, 3), (16, 4, 4)]
+)
+def test_stills_tile_near_square_in_input_order(server, outputs, count, across, down):
+    """n stills are one image of ceil(sqrt(n)) columns, filled across in
+    input order, each name's tile position in `rows` and in the text, and
+    a metrics entry per non-baseline name (#2080)."""
+    from dw_mcp import media
+
+    names = write_stills(outputs, count)
+
+    with server(success_script) as client:
+        response = post(client, names=names)
+
+        assert response.status_code == 200
+        body = response.json()
+        assert [row["name"] for row in body["rows"]] == names
+        assert [
+            (row["position"]["row"], row["position"]["column"]) for row in body["rows"]
+        ] == [(index // across + 1, index % across + 1) for index in range(count)]
+        assert max(row["position"]["row"] for row in body["rows"]) == down
+        image = decode(body["image"])
+        # One 32 px wide tile per column, `down` equal rows of tiles
+        assert image.width == 32 * across
+        assert image.height % down == 0 and image.height // down > 16
+        assert [entry["name"] for entry in body["metrics"]] == names[1:]
+        assert all(entry["ssim"] is not None for entry in body["metrics"])
+
+        text = media.compare_summary(body)
+        assert f"grid: {across} columns x {down} rows" in text
+        assert "- tile #1 r1c1: s00.png  (baseline)" in text
+        last = count - 1
+        where = f"r{last // across + 1}c{last % across + 1}"
+        assert f"- tile #{count} {where}: {names[-1]}" in text
+        assert f"- tile #{count} {where} {names[-1]}:  psnr_db mean" in text
+
+
+def test_17_stills_are_refused_naming_16(server, outputs):
+    """16 is the stills cap (#2080)."""
+    names = write_stills(outputs, 17)
+
+    with server(success_script) as client:
+        response = post(client, names=names)
+
+        assert response.status_code == 400
+        assert "2 to 16 when every one is a still" in response.json()["detail"]
+
+
+def test_9_names_with_a_video_are_refused_naming_8_and_why(server, outputs):
+    """Any video keeps the row-per-output layout and its cap of 8 (#2080)."""
+    names = write_stills(outputs, 8)
+    write_ramp_mp4(outputs / "v.mp4")
+
+    with server(success_script) as client:
+        response = post(client, names=names + ["v.mp4"])
+
+        assert response.status_code == 400
+        detail = response.json()["detail"]
+        assert "v.mp4 is a video" in detail
+        assert "at most 8 when any output is a video" in detail
+        assert "a column per moment" in detail
+
+
+def test_8_names_with_a_video_keep_rows_and_moment_columns(server, outputs):
+    """A video in the set: a row per output, a column per `at`, no tiles."""
+    names = write_stills(outputs, 7)
+    write_ramp_mp4(outputs / "v.mp4")
+
+    with server(success_script) as client:
+        body = post(client, names=["v.mp4"] + names, at=["frame:0", "frame:8"]).json()
+
+        assert [column["frame"] for column in body["columns"]] == [0, 8]
+        assert len(body["rows"]) == 8
+        assert all("position" not in row for row in body["rows"])
+        assert all(len(entry["cells"]) == 2 for entry in body["metrics"])
+
+
+def test_16_stills_fit_the_inline_budget_and_say_they_shrank(server, outputs):
+    """The budget shrinks every tile together; the floor counts the 4
+    cells across, not the 16 names, so the grid does fit (#2080)."""
+    from dw_mcp.media import MAX_RETURNED_BYTES
+
+    names = write_stills(outputs, 16, width=512, height=512)
+
+    with server(success_script) as client:
+        body = post(
+            client, names=names, max_dimension=384, max_total_bytes=MAX_RETURNED_BYTES
+        ).json()
+
+        assert len(body["image"]["data"]) <= MAX_RETURNED_BYTES
+        assert body["downscaled_to"] is not None
+        assert body["downscaled_to"] >= 64 * 4
+        assert not any("over `max_total_bytes`" in note for note in body["notes"])
+        assert decode(body["image"]).size == (
+            body["image"]["width"],
+            body["image"]["height"],
+        )
 
 
 def test_the_baseline_can_be_the_second_name(server, outputs):

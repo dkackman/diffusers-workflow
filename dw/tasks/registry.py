@@ -126,9 +126,23 @@ def _checked_cost(command_name, cost, consumes_device):
     return {key: float(cost[key]) for key in COST_KEYS}
 
 
-def _command_rules(cost, domains, choices, static_check, required_weights):
+def _command_rules(
+    cost,
+    domains,
+    choices,
+    static_check,
+    required_weights,
+    media_alternatives=None,
+    result_kind=None,
+):
     """The value rules a command registers with, each only when given."""
     rules = {}
+    if result_kind:
+        rules["result_kind"] = result_kind
+    if media_alternatives:
+        rules["media_alternatives"] = {
+            argument: dict(kinds) for argument, kinds in media_alternatives.items()
+        }
     if domains:
         rules["domains"] = dict(domains)
     if choices:
@@ -140,6 +154,59 @@ def _command_rules(cost, domains, choices, static_check, required_weights):
     if cost is not None:
         rules["cost"] = cost
     return rules
+
+
+_RESULT_KINDS = ("image", "video")
+
+
+def _checked_result_kind(command_name, result_kind, result_content_type):
+    """The media kind a command hands on: the one it declares, else "video"
+    for a `video/...` `result_content_type` - refused when it is neither
+    kind or contradicts that content type."""
+    implied = None
+    if isinstance(result_content_type, str):
+        implied = result_content_type.split("/", 1)[0]
+        implied = implied if implied in _RESULT_KINDS else None
+    if result_kind is None:
+        return implied
+    if result_kind not in _RESULT_KINDS:
+        raise ValueError(
+            f"{command_name}: result_kind must be one of {_RESULT_KINDS}, "
+            f"not {result_kind!r}"
+        )
+    if implied is not None and implied != result_kind:
+        raise ValueError(
+            f"{command_name}: result_kind {result_kind!r} contradicts "
+            f"result_content_type {result_content_type!r}"
+        )
+    return result_kind
+
+
+def _command_info(
+    implementation,
+    provided,
+    returns,
+    result_content_type,
+    assessment,
+    summary,
+    parameter_descriptions,
+):
+    """The `get_task` record of a registered command."""
+    info = {
+        "kind": "command",
+        "implementation": implementation,
+        "provided": tuple(provided),
+        "returns": returns,
+    }
+    if result_content_type:
+        info["result_content_type"] = result_content_type
+    if assessment:
+        info["assessment"] = True
+    if summary:
+        info["summary"] = summary
+    if parameter_descriptions:
+        info["parameter_descriptions"] = dict(parameter_descriptions)
+    return info
 
 
 def register_command(
@@ -161,6 +228,8 @@ def register_command(
     required_weights=None,
     result_content_type=None,
     cost=None,
+    media_alternatives=None,
+    result_kind=None,
 ):
     """
     Decorator to register a command handler function.
@@ -173,39 +242,24 @@ def register_command(
         provided: Parameter names the dispatch supplies itself
         consumes_device: True for a handler that calls task.device_for(arguments)
             itself, to pick the accelerator a model-backed task runs on. False
-            (the default) is for a task that runs no model and forwards
-            arguments straight to its implementation - device is introspected
-            as a universal, always-safe-to-pass argument (dw/introspection.py),
-            so a non-consuming handler must drop it itself rather than let it
-            reach the implementation as an unexpected keyword argument (#185).
-            Some commands (e.g. gather_inputs) receive a non-dict argument
-            value, which never carries a device to drop
+            (the default) is for a task that runs no model: device is a
+            universal argument (dw/introspection.py), so the handler drops it
+            rather than pass it on to the implementation (#185)
         returns: "artifact" (the default - an image/video/audio/frames object
-            `Result.save` knows how to write) or "scalar" for a command whose
-            return value is a bare number with no file to save (`judge`). A
-            `result` block on a "scalar" command is refused in
-            `validation_errors` (dw/scalar_result_validation.py, #212) rather
-            than reaching `save_artifact` at run time, where a float has
-            nothing left identifying which command produced it
-            - or "json" for a command answering a JSON-safe dict (the
-            assessment probes, `attribute_voices`): its `result` may only be
-            `application/json`, since any other content type would explode
-            the dict key by key into files
+            `Result.save` knows how to write), "scalar" for a bare number with
+            no file to save (`judge`; a `result` block on it is refused in
+            `validation_errors`, dw/scalar_result_validation.py, #212), or
+            "json" for a JSON-safe dict (the assessment probes,
+            `attribute_voices`): its `result` may only be `application/json`
         summary: Overrides the command's `get_task` summary, which otherwise
-            reads the implementation function's docstring. For a command
-            whose handler dispatches its implementation per video frame
-            (`image_ops.per_frame`), that docstring describes the single-frame
-            function rather than the command a caller invokes - same reason
-            `_VIDEO_PROCESSOR_INFO` overrides `get_first_frame`/
-            `get_last_frame` (#366, #383)
+            reads the implementation's docstring - for a command that runs
+            its implementation per video frame (`image_ops.per_frame`), whose
+            docstring describes the single frame (#366, #383)
         parameter_descriptions: Overrides one or more of the implementation's
-            per-parameter `get_task` descriptions by name, for the same
-            single-frame-vs-command reason as `summary`
+            per-parameter `get_task` descriptions by name, for the same reason
         assessment: True for an assessment probe (`dw/tasks/assess.py`) - a
-            command that measures a finished cut and says where to look,
-            listed in `list_tasks`' `assessment`. Declared, not inferred from
-            `returns="json"`: `attribute_voices` answers JSON too and is an
-            analysis of a song, not a check of a cut (#485)
+            command that measures a finished cut, listed in `list_tasks`'
+            `assessment`. Declared, not inferred from `returns="json"` (#485)
         domains: {argument: domain} - the numeric domain of each argument
             whose range is not a judgement call (`dw/task_domains.py`'s
             POSITIVE, NON_NEGATIVE, ...), refused at validation and read by
@@ -247,14 +301,32 @@ def register_command(
             Only a command that runs no model may declare one - a model's
             time is the catalog's to measure, so `consumes_device=True` with
             a cost is refused here. Read as `RegistryTable("cost")`
+        media_alternatives: {argument: {kind: command}} - a media kind
+            ("image" or "video") the argument refuses at validation, and the
+            command that takes that kind instead, named in the refusal
+            (`dw/media_alternatives.py`, #2052): `matte_video`'s
+            {"video": {"image": "remove_background"}}
+        result_kind: "image" or "video" - the media kind the command hands on
+            to a `previous_result:` reference when its step declares no
+            `result.content_type`, so validate can refuse it where a
+            `media_alternatives` argument does not take that kind (#2052):
+            `video_frames`' frames are a clip. A `result_content_type` of
+            `video/...` declares "video" itself. Read as `TASK_RESULT_KINDS`
 
     Returns:
         Decorator function
     """
 
     cost = _checked_cost(command_name, cost, consumes_device)
+    result_kind = _checked_result_kind(command_name, result_kind, result_content_type)
     rules = _command_rules(
-        cost, domains, choices, static_check, required_weights
+        cost,
+        domains,
+        choices,
+        static_check,
+        required_weights,
+        media_alternatives,
+        result_kind,
     ) | _named_arguments(
         media_arguments=media_arguments,
         still_arguments=still_arguments,
@@ -273,26 +345,35 @@ def register_command(
                 return _func(task, arguments, previous_pipelines)
 
         _COMMAND_REGISTRY[command_name] = handler
-        info = {
-            "kind": "command",
-            "implementation": implementation,
-            "provided": tuple(provided),
-            "returns": returns,
-        }
-        if result_content_type:
-            info["result_content_type"] = result_content_type
-        if assessment:
-            info["assessment"] = True
-        if summary:
-            info["summary"] = summary
-        if parameter_descriptions:
-            info["parameter_descriptions"] = dict(parameter_descriptions)
+        info = _command_info(
+            implementation,
+            provided,
+            returns,
+            result_content_type,
+            assessment,
+            summary,
+            parameter_descriptions,
+        )
         _COMMAND_INFO[command_name] = info
         _COMMAND_RULES[command_name] = rules
         logger.debug(f"Registered command handler: {command_name}")
         return func
 
     return decorator
+
+
+def register_processor_rules(
+    processor, choices=None, static_check=None, media_alternatives=None
+):
+    """Declare the value rules of an image processor - a name
+    `process_image` dispatches (dw/tasks/image_utils.py) rather than a
+    registered command - so validate refuses a literal outside its choices
+    and get_task reports them, the way a registered command's are (#2051),
+    and a media kind it refuses for the command that takes it (#2052).
+    What it fetches stays with `register_weights_fallback`."""
+    _COMMAND_RULES[processor] = _command_rules(
+        None, None, choices, static_check, None, media_alternatives
+    )
 
 
 def register_weights_fallback(resolver):
@@ -311,16 +392,17 @@ def required_weights_hook(command):
     it fetches nothing the plan lists - a registered command's declared hook,
     else the first answer from a resolver `register_weights_fallback` holds
     (an image processor's: `process_image`'s names are commands of their
-    own, dispatched by `dw/tasks/image_utils.py` rather than registered)."""
+    own, dispatched by `dw/tasks/image_utils.py` rather than registered; one
+    with `register_processor_rules` but no weights path falls through to
+    them)."""
     if not isinstance(command, str):
         return None
     importlib.import_module(_REGISTERING_MODULE)
     if command in _COMMAND_RULES:
         path = _COMMAND_RULES[command].get("required_weights")
-        if path is None:
-            return None
-        module_path, _, name = path.rpartition(".")
-        return getattr(importlib.import_module(module_path), name)
+        if path is not None:
+            module_path, _, name = path.rpartition(".")
+            return getattr(importlib.import_module(module_path), name)
     for resolver in _WEIGHTS_FALLBACKS:
         hook = resolver(command)
         if hook is not None:

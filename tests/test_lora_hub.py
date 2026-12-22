@@ -11,8 +11,13 @@ import dw.lora_hub as lora_hub
 from dw.lora_hub import (
     BUSY_ERROR,
     CARD_TEXT_LIMIT,
+    MEASURED_LOADERS,
+    PEFT_INFIX,
+    READS_PEFT_DUMP,
+    REFUSES_FULL_WEIGHT,
     classify_format,
     hub_candidates,
+    load_warning,
     search_hub,
 )
 
@@ -72,7 +77,9 @@ class FakeApi:
         if repo in self.fail_header:
             raise RuntimeError("range read refused")
         return SimpleNamespace(
-            tensors=dict.fromkeys(self.headers.get(repo, ["x.lora_A.weight"]))
+            tensors=dict.fromkeys(
+                self.headers.get(repo, ["transformer.x.lora_A.weight"])
+            )
         )
 
 
@@ -94,7 +101,7 @@ class TestFormat:
         assert classify_format(["blocks.0.lora_down.weight"]) == "kohya"
 
     def test_diffusers_needs_lora_a_b(self):
-        assert classify_format(["x.lora_B.weight"]) == "diffusers"
+        assert classify_format(["transformer.x.lora_B.weight"]) == "diffusers"
 
     def test_full_weight_keys_win(self):
         assert (
@@ -330,3 +337,207 @@ class TestFailure:
         # Lock is released, can be acquired immediately
         assert lora_hub._IN_FLIGHT.acquire(blocking=False)
         lora_hub._IN_FLIGHT.release()
+
+
+H3 = "MiniMaxAI/MiniMax-H3"
+KLEIN = "black-forest-labs/flux-3-image-klein"
+LTX = "Lightricks/LTX-2.5-Diffusers"
+QWEN = "Qwen/Qwen-Image-2.1"
+# a full-weight file that also carries LoRA factors (FastH3-style)
+FACTORS_AND_DIFF = [
+    "diffusion_model.blocks.0.attn.qkv_proj.lora_A.weight",
+    "diffusion_model.blocks.0.attn.qkv_proj.lora_B.weight",
+    "diffusion_model.blocks.0.norm1.diff",
+    "diffusion_model.blocks.0.norm1.diff_b",
+]
+# lightx2v/Minimax-h3-Turbo's minimax_h3_fl2v_turbo_4step_v0.1 (catalog
+# `turbo-4step-keyframe`, proven): diffusers names in peft's own state dict
+TURBO_DUMP = [
+    "token_refiner.refiner_blocks.0.attn.to_k.lora_A.default.weight",
+    "token_refiner.refiner_blocks.0.attn.to_k.lora_B.default.weight",
+    "transformer_blocks.0.attn1.to_q.lora_A.default.weight",
+    "transformer_blocks.0.attn1.to_q.lora_B.default.weight",
+]
+# prithivMLmods' H3 LoRAs: the original checkpoint's names, same peft infix
+ORIGINAL_NAMES_DUMP = [
+    "blocks.25.attn.out_proj.lora_A.default.weight",
+    "blocks.25.attn.out_proj.lora_B.default.weight",
+]
+# ZhengmingYu/DMAD (bench/records/h3-dmad.md): no prefix, no infix, mixed factors
+DMAD = [
+    "transformer_blocks.0.attn.to_q.lora.down.weight",
+    "transformer_blocks.0.ff.net.2.lora_A.weight",
+]
+
+
+class TestFamilyFormats:
+    """The layouts stage 1 of #2040 met on H3, Klein and LTX-2.5 files."""
+
+    def test_original_checkpoint_prefix(self):
+        for key in (
+            "diffusion_model.blocks.0.attn.qkv_proj.lora_A.weight",
+            "model.diffusion_model.blocks.0.attn.to_q.lora_B.weight",
+        ):
+            assert classify_format([key]) == "original"
+
+    def test_lokr(self):
+        assert classify_format(["diffusion_model.blocks.0.attn.lokr_w1"]) == "lokr"
+
+    def test_lokr_wins_over_kohya_names(self):
+        assert classify_format(["lora_unet_blocks_0_attn.lokr_w1"]) == "lokr"
+
+    def test_lowercase_factors_with_or_without_weight(self):
+        assert classify_format(["transformer.x.lora_a.weight"]) == "lowercase"
+        assert classify_format(["diffusion_model.blocks.0.attn.lora_b"]) == "lowercase"
+
+    def test_unprefixed_diffusers_names(self):
+        keys = [
+            "transformer_blocks.0.attn.to_q.lora.down.weight",
+            "transformer_blocks.0.ff.net.2.lora_A.weight",
+        ]
+        assert classify_format(keys) == "unprefixed"
+
+    def test_a_peft_dump_over_either_naming_is_peft_dump(self):
+        assert classify_format(TURBO_DUMP) == "peft_dump"
+        assert classify_format(ORIGINAL_NAMES_DUMP) == "peft_dump"
+
+    def test_dmad_without_the_peft_infix_stays_unprefixed(self):
+        assert classify_format(DMAD) == "unprefixed"
+
+    def test_bare_peft_factors_are_bare_keys(self):
+        keys = ["blocks.0.attn.to_q.lora_A.weight", "blocks.0.attn.to_q.lora_B.weight"]
+        assert classify_format(keys) == "bare_keys"
+
+
+class TestLoadWarning:
+    def test_full_weight_with_factors_is_refused_on_h3(self):
+        assert load_warning("full_weight", FACTORS_AND_DIFF, H3) == "will_not_load"
+
+    def test_full_weight_with_factors_is_dropped_on_klein_and_ltx(self):
+        for base in (KLEIN, LTX):
+            got = load_warning("full_weight", FACTORS_AND_DIFF, base)
+            assert got == "full_weight_dropped"
+
+    def test_full_weight_without_factors_never_loads(self):
+        for base in (H3, KLEIN, LTX, QWEN):
+            got = load_warning("full_weight", ["diffusion_model.x.diff"], base)
+            assert got == "will_not_load"
+
+    def test_lokr_is_refused_only_on_a_measured_base(self):
+        keys = ["diffusion_model.x.lokr_w1"]
+        for base in (H3, KLEIN, LTX):
+            assert load_warning("lokr", keys, base) == "will_not_load"
+        # diffusers converts LoKr for Z-Image and FLUX.2: unmeasured, no claim
+        assert load_warning("lokr", keys, QWEN) is None
+
+    def test_lowercase_and_unprefixed_never_load(self):
+        for form in ("lowercase", "unprefixed"):
+            assert load_warning(form, ["x"], QWEN) == "will_not_load"
+
+    def test_a_peft_dump_loads_only_where_the_mixin_rekeys_it(self):
+        assert load_warning("peft_dump", TURBO_DUMP, H3) is None
+        for base in (KLEIN, LTX):
+            assert load_warning("peft_dump", TURBO_DUMP, base) == "will_not_load"
+        # unmeasured: no claim
+        assert load_warning("peft_dump", TURBO_DUMP, QWEN) is None
+
+    def test_loadable_forms_carry_no_warning(self):
+        for form in ("diffusers", "original", "kohya", "bare_keys"):
+            assert load_warning(form, ["x"], H3) is None
+
+    def test_unknown_is_unknown_format(self):
+        assert load_warning("unknown", ["model.weight"], H3) == "unknown_format"
+
+
+def hub_row(base, keys):
+    filt = f"base_model:adapter:{base}"
+    api = FakeApi({(filt, None): [info("a/x")]}, headers={"a/x": keys})
+    [result] = hub_candidates([base], "", [], 8, {}, api)
+    return result
+
+
+class TestFamilyAwareCandidates:
+    def test_the_same_full_weight_file_warns_by_the_searched_base(self):
+        h3 = hub_row(H3, FACTORS_AND_DIFF)
+        klein = hub_row(KLEIN, FACTORS_AND_DIFF)
+        assert h3["format"] == klein["format"] == "full_weight"
+        assert "will_not_load" in h3["warnings"]
+        assert "full_weight_dropped" in klein["warnings"]
+        assert "will_not_load" not in klein["warnings"]
+
+    def test_an_original_layout_row_has_no_load_warning(self):
+        for base in (H3, KLEIN, LTX):
+            row = hub_row(base, ["diffusion_model.blocks.0.attn.to_q.lora_A.weight"])
+            assert row["format"] == "original"
+            assert "will_not_load" not in row["warnings"]
+            assert "unknown_format" not in row["warnings"]
+
+    def test_a_lowercase_row_will_not_load(self):
+        row = hub_row(H3, ["diffusion_model.blocks.0.attn.lora_a"])
+        assert row["format"] == "lowercase"
+        assert "will_not_load" in row["warnings"]
+
+    def test_the_proven_turbo_lora_has_no_load_warning_on_h3(self):
+        for keys in (TURBO_DUMP, ORIGINAL_NAMES_DUMP):
+            row = hub_row(H3, keys)
+            assert row["format"] == "peft_dump"
+            assert "will_not_load" not in row["warnings"]
+            assert "unknown_format" not in row["warnings"]
+
+    def test_dmad_still_will_not_load_on_h3(self):
+        row = hub_row(H3, DMAD)
+        assert row["format"] == "unprefixed"
+        assert "will_not_load" in row["warnings"]
+
+    def test_multiple_weights_classify_the_first_by_name(self):
+        api = FakeApi(
+            {(F, None): [info("a/x", files=("b.safetensors", "a.safetensors"))]},
+            headers={"a/x": ["lora_unet_x.lora_down.weight"]},
+        )
+        [result] = hub_candidates([QWEN], "", [], 8, {}, api)
+        assert result["format"] == "kohya"
+        assert "as_lora" not in result
+        assert "multiple_weights" in result["warnings"]
+
+
+class TestMeasuredLoadersMatchDiffusers:
+    """MEASURED_LOADERS names real mixins, and REFUSES_FULL_WEIGHT is what each
+    one's own converter does with a full-weight key next to LoRA factors."""
+
+    def mixin(self, name):
+        import diffusers.loaders.lora_pipeline as lora_pipeline
+
+        return getattr(lora_pipeline, name)
+
+    def test_every_named_mixin_exists(self):
+        for name in set(MEASURED_LOADERS.values()):
+            assert hasattr(self.mixin(name), "lora_state_dict"), name
+
+    def test_only_the_refusing_mixins_raise_on_diff_keys(self):
+        import torch
+
+        for name in set(MEASURED_LOADERS.values()):
+            state = {k: torch.zeros(2, 2) for k in FACTORS_AND_DIFF}
+            try:
+                self.mixin(name).lora_state_dict(state)
+                raised = False
+            except ValueError:
+                raised = True
+            assert raised == (name in REFUSES_FULL_WEIGHT), name
+
+    def test_only_the_reading_mixins_rekey_a_peft_dump(self):
+        import torch
+
+        shapes = {"lora_A": (2, 6), "lora_B": (6, 2)}
+        for dump in (TURBO_DUMP, ORIGINAL_NAMES_DUMP):
+            for name in set(MEASURED_LOADERS.values()):
+                state = {
+                    k: torch.zeros(*shapes["lora_A" if "lora_A" in k else "lora_B"])
+                    for k in dump
+                }
+                out = self.mixin(name).lora_state_dict(state)
+                out = out[0] if isinstance(out, tuple) else out
+                routed = bool(out) and all(
+                    k.startswith("transformer.") and PEFT_INFIX not in k for k in out
+                )
+                assert routed == (name in READS_PEFT_DUMP), (name, dump[0])

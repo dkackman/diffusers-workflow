@@ -612,6 +612,15 @@ def describe_task(command):
         if not any(p["name"] == "device" for p in parameters):
             parameters.append(device_parameter)
         summary = _first_paragraph(inspect.getdoc(target))
+        from .task_domains import TASK_ARGUMENT_CHOICES
+
+        # A processor's fixed choices, the way a registered command's are
+        # reported below (remove_background's model_name, #2051)
+        choices = TASK_ARGUMENT_CHOICES.get(command, {})
+        for parameter in parameters:
+            accepted = choices.get(parameter["name"])
+            if accepted is not None:
+                parameter["choices"] = list(accepted)
         return {
             "name": command,
             "summary": summary,

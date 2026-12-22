@@ -9,7 +9,7 @@
     "t2va",
     "fl2va"
   ],
-  "description": "Wushu / martial-arts fight choreography; the card's Chinese move vocabulary steers the moves. The trigger must start the prompt. Lower toward 0.6-0.8 if bodies or weapons break; soft at low step counts. Stacks with motion-repair. musubi format, r32",
+  "description": "Wushu / martial-arts fight choreography; the card's Chinese move vocabulary steers the moves. The trigger must start the prompt. Lower toward 0.6-0.8 if bodies or weapons break; soft at low step counts. Stacks with motion-repair. musubi trainer, kohya `lora_unet_` keys despite 'aitoolkit' in the file name; r32",
   "use_when": "A martial-arts fight scene",
   "trigger": "wushu_action",
   "scale": {

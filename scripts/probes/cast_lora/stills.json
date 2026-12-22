@@ -1,0 +1,245 @@
+{
+    "id": "Probe2044CastStills",
+    "description": "#2044 cast stills: one invented character on FLUX 3 Image Klein, by consistent-set's technique (one base portrait, then every still an edit of that base). 18 training stills (for_each over `stills`, subfolder train) and one held-out frontal still (subfolder heldout): the SFace reference, never trained on nor used as an arm reference. Captions are hand-written, no upsampler.",
+    "variables": {
+        "stills": [
+            {
+                "name": "s01_front_smile",
+                "seed": 100,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, facing the camera with a warm closed-mouth smile, head-and-shoulders, plain light-grey backdrop, soft front light."
+            },
+            {
+                "name": "s02_three_quarter_left",
+                "seed": 101,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, head turned three-quarters to her left, neutral expression, head-and-shoulders, plain grey backdrop, soft window light."
+            },
+            {
+                "name": "s03_three_quarter_right",
+                "seed": 102,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, head turned three-quarters to her right, slight smile, head-and-shoulders, plain grey backdrop, soft window light."
+            },
+            {
+                "name": "s04_laugh",
+                "seed": 103,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, laughing openly, eyes crinkled, head-and-shoulders, outdoors in a park with blurred green trees behind, overcast daylight."
+            },
+            {
+                "name": "s05_serious_closeup",
+                "seed": 104,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, a tight close-up of her face, serious expression, looking straight into the lens, dramatic side light from the left, dark background."
+            },
+            {
+                "name": "s06_cafe",
+                "seed": 105,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, sitting at a cafe table holding a white coffee cup, medium shot, looking at the camera, warm indoor light, blurred cafe interior."
+            },
+            {
+                "name": "s07_street",
+                "seed": 106,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, standing on a city sidewalk in a navy trench coat, medium shot from the waist up, looking at the camera, late afternoon sun."
+            },
+            {
+                "name": "s08_beach",
+                "seed": 107,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, on a windy beach, hair blown by the wind, wearing a cream knit sweater, upper body, looking at the camera, bright midday light."
+            },
+            {
+                "name": "s09_office",
+                "seed": 108,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, at an office desk in a white blouse, upper body, turned slightly toward the camera, cool fluorescent light, computer monitor beside her."
+            },
+            {
+                "name": "s10_glasses",
+                "seed": 109,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, wearing thin black reading glasses, head-and-shoulders, looking at the camera over the glasses, plain beige wall behind, soft light."
+            },
+            {
+                "name": "s11_low_angle",
+                "seed": 110,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, seen from a low angle, looking down toward the camera, head-and-shoulders, blue sky behind her, bright sun."
+            },
+            {
+                "name": "s12_high_angle",
+                "seed": 111,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, seen from a slightly high angle, looking up toward the camera, head-and-shoulders, sitting on a wooden floor, soft daylight."
+            },
+            {
+                "name": "s13_garden",
+                "seed": 112,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, kneeling in a vegetable garden in a green canvas jacket, upper body, smiling at the camera, golden evening light."
+            },
+            {
+                "name": "s14_night",
+                "seed": 113,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, at night under a street lamp, head-and-shoulders, looking at the camera, warm orange lamp light on her face, dark street behind."
+            },
+            {
+                "name": "s15_profile_left",
+                "seed": 114,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, in left profile, looking off to her left, head-and-shoulders, plain white backdrop, soft studio light."
+            },
+            {
+                "name": "s16_scarf",
+                "seed": 115,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, wearing a mustard wool scarf and a dark coat, head-and-shoulders, looking at the camera, light snow falling, cold blue daylight."
+            },
+            {
+                "name": "s17_kitchen",
+                "seed": 116,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, in a home kitchen in a denim shirt, upper body, half smile, looking at the camera, morning light from a window."
+            },
+            {
+                "name": "s18_backlit",
+                "seed": 117,
+                "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, backlit by a bright window, rim light in her hair, head-and-shoulders, looking at the camera, soft fill on her face."
+            }
+        ]
+    },
+    "seed": 2044,
+    "steps": [
+        {
+            "name": "base",
+            "pipeline": {
+                "configuration": {
+                    "component_type": "ModularPipeline",
+                    "remove_blocks": [
+                        "prompt_upsampler"
+                    ],
+                    "load_components": {
+                        "names": [
+                            "text_encoder",
+                            "tokenizer",
+                            "transformer",
+                            "vae"
+                        ],
+                        "dtype": "torch.bfloat16"
+                    },
+                    "components": {
+                        "transformer": {
+                            "device": "cuda"
+                        },
+                        "text_encoder": {
+                            "device": "cuda"
+                        },
+                        "vae": {
+                            "device": "cuda"
+                        }
+                    }
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "black-forest-labs/flux-3-image-klein"
+                },
+                "arguments": {
+                    "prompt": "A photograph, head-and-shoulders studio portrait of a woman of about forty-five facing the camera directly with a calm, neutral expression. She has an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow. She wears a plain charcoal crew-neck sweater. Plain mid-grey seamless backdrop, soft even key light from the front, sharp focus on the eyes, 85mm lens.",
+                    "width": 1024,
+                    "height": 1024,
+                    "num_inference_steps": 16,
+                    "output": "images"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "base"
+            }
+        },
+        {
+            "name": "train",
+            "for_each": "variable:stills",
+            "seed": "item:seed",
+            "pipeline": {
+                "configuration": {
+                    "component_type": "ModularPipeline",
+                    "remove_blocks": [
+                        "prompt_upsampler"
+                    ],
+                    "load_components": {
+                        "names": [
+                            "text_encoder",
+                            "tokenizer",
+                            "transformer",
+                            "vae"
+                        ],
+                        "dtype": "torch.bfloat16"
+                    },
+                    "components": {
+                        "transformer": {
+                            "device": "cuda"
+                        },
+                        "text_encoder": {
+                            "device": "cuda"
+                        },
+                        "vae": {
+                            "device": "cuda"
+                        }
+                    }
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "black-forest-labs/flux-3-image-klein"
+                },
+                "arguments": {
+                    "prompt": "item:prompt",
+                    "image": [
+                        "previous_result:base"
+                    ],
+                    "width": 1024,
+                    "height": 1024,
+                    "num_inference_steps": 16,
+                    "output": "images"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "train"
+            }
+        },
+        {
+            "name": "heldout",
+            "seed": 300,
+            "pipeline": {
+                "configuration": {
+                    "component_type": "ModularPipeline",
+                    "remove_blocks": [
+                        "prompt_upsampler"
+                    ],
+                    "load_components": {
+                        "names": [
+                            "text_encoder",
+                            "tokenizer",
+                            "transformer",
+                            "vae"
+                        ],
+                        "dtype": "torch.bfloat16"
+                    },
+                    "components": {
+                        "transformer": {
+                            "device": "cuda"
+                        },
+                        "text_encoder": {
+                            "device": "cuda"
+                        },
+                        "vae": {
+                            "device": "cuda"
+                        }
+                    }
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "black-forest-labs/flux-3-image-klein"
+                },
+                "arguments": {
+                    "prompt": "A photograph of the same woman as in <ref_image_0>: about forty-five, an angular face with high cheekbones, deep-set grey-green eyes, a scatter of freckles across her nose, short tousled copper-red hair with a single grey streak at her left temple, and a thin pale scar through her right eyebrow, facing the camera directly, neutral expression, head-and-shoulders, wearing a dark green turtleneck, plain warm off-white backdrop, soft even daylight, sharp focus on the eyes.",
+                    "image": [
+                        "previous_result:base"
+                    ],
+                    "width": 1024,
+                    "height": 1024,
+                    "num_inference_steps": 16,
+                    "output": "images"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "heldout"
+            }
+        }
+    ]
+}

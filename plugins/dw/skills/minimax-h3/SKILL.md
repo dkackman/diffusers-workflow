@@ -9,33 +9,34 @@ H3 generates video and audio together. Every template fits a 24 GB card.
 
 ## Before anything
 
-This skill is written for dw `0.25.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.26.0-alpha.2`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device (H3 is CUDA) and the workspace.
 2. `list_workflows` with `shape` "shot", "sequence" and "audio": the family's templates by name,
    `summary`, `traits`, `cost`; it outranks names here.
-3. `get_workflow` on the one chosen: variables and defaults.
+3. `get_workflow` on it: variables and defaults.
 
 ## Which shape is the request
 
-- **One clip, up to 14.4 seconds, from text**: `templates/minimax/video-with-audio` (960x544, fast), or `templates/minimax/video-with-audio-768p` to render. From a one-line idea: `templates/minimax/enhance-prompt` writes it first.
-- **Pinned to a picture**: first frame `templates/minimax/image-to-video`; first and last `templates/minimax/first-and-last-frame`; last only `templates/minimax/last-frame-only`; a one-line idea plus a picture `templates/minimax/enhance-prompt-with-image`. Draw it with the `minimax-h3-image` skill (CUDA, ~70 GB RAM), else `flux3-klein`.
-- **A locked frame that lip-syncs to a song**: FL2VA with the song held by `hold_audio` keeps the first frame's pixels and the mouth follows the track (add it to `templates/minimax/image-to-video`'s fl2va step). Fallback: Ref2VA `[keyframe completion + audio reuse]`, `<Picture 1>` the first frame, `<Audio 1>` the song, also held: framing, not pixels, ~4.7x the denoise; a last frame costs 45% more and does not land.
+- **One clip, up to 14.4 seconds, from text**: `templates/minimax/video-with-audio` (960x544, fast), or `templates/minimax/video-with-audio-768p` to render. From an idea: `templates/minimax/enhance-prompt` writes it first.
+- **Pinned to a picture**: first frame `templates/minimax/image-to-video`; first and last `templates/minimax/first-and-last-frame`; last only `templates/minimax/last-frame-only`; an idea plus a picture `templates/minimax/enhance-prompt-with-image`. Draw it with the `minimax-h3-image` skill (CUDA, ~70 GB RAM), else `flux3-klein`.
+- **A locked frame that lip-syncs to a song**: FL2VA with the song held by `hold_audio` keeps the first frame's pixels and the mouth follows it (`image-to-video`'s `hold_audio`; trim a long take first). Fallback: Ref2VA `[keyframe completion + audio reuse]`, `<Picture 1>` the first frame, `<Audio 1>` the song held: framing, not pixels, ~4.7x the denoise; a last frame costs 45% more and does not land. Held voice, no room: `templates/room-bed`.
+- **Same framing, same voice, new world each cut**: fl2va first, each board an edit of board 1 (`storyboard` skill, "Boards for a match cut").
 - **Pinned to a clip** (hold earlier footage): a `guides` argument on `t2va`/`fl2va` - up to 4 clips, 3 on a guide chain, each at a `frame` that is a multiple of 17; the VRAM ceiling charges each guide's frames on the canvas. A guide holds look as well as motion: a full-length one copies the take; a style prompt does not restyle it. `"audio": true` on a guide holds its soundtrack too. Rules and example: `get_guide("workflows", section="H3: holding a clip with `guides`")`.
-- **Fix one region of a good take** (the rest and audio stay): `templates/minimax/regional-edit`; first `references/regional-edit.md`.
-- **Reframe a take** to portrait: `fit_to_model` `mode: "crop"`, or re-render at a 32-multiple portrait size.
-- **Replace a performer**: `replace-performer-cuts`, pick its `cuts`, `replace-performer`; the prompt gives each cut's pose and framing. A cut's `prompt`/`seed` beats the workflow `seed`/`prompt`; re-roll one cut by `rerun_job` with only its `seed` new. Limits: 1-32 cuts; `render_frames` on 17n+5 in 124-345, ≥ `num_frames`; references ≤ 9 images, 12 files. `references/regional-edit.md`.
-- **A good take with a soft small face**: `templates/minimax/face-repair`.
+- **Fix one region of a take** (rest and audio stay): `templates/minimax/regional-edit`; first `references/regional-edit.md`.
+- **Reframe a take** to portrait: `fit_to_model` `mode: "crop"`, or re-render at a 32-multiple size.
+- **Replace a performer**: `replace-performer-cuts`, pick its `cuts`, `replace-performer`; the prompt gives each cut's pose and framing. A cut's `prompt`/`seed` beat the workflow `seed`; re-roll one cut by `rerun_job` with only its `seed` new. Limits: 1-32 cuts; `render_frames` on 17n+5 in 124-345, ≥ `num_frames`; references ≤ 9 images, 12 files. `references/regional-edit.md`.
+- **Soft small face**: `templates/minimax/face-repair`.
 - **New setting, same action**: the clip as sole video reference, a CHANGE/PRESERVE prompt; `bench/records/env-swap-ref2va.md`.
-- **Sound for a silent clip** (picture kept): `templates/minimax/add-sound`; `listen_scale` 0.5 is fastest that keeps lip sync. Never re-voice an on-screen speaker: voice-over.
-- **A consistent subject**: `templates/minimax/reference-to-video` (image: appearance, audio clip: voice); `templates/minimax/composable-references` adds a video reference for framing and camera, at ~4x (a 22-frame window ~1.4x); `templates/minimax/generated-subject-reference` draws the subject first; `templates/minimax/voice-timbre-reference` fixes a voice from Bark.
-- **Several boards, one generation, unbroken score**: `templates/minimax/storyboard`, cuts no concat matches. One beat only; past that, cuts.
-- **Longer than one clip (14.4 s)**: read the `long-form` skill first; it picks cuts, a chain or a bridge per scene, the chain's `shot` preset and its check. H3's chains: `templates/minimax/chained-segments` (default `continuity: "guide"`, `guide_frames` 22 or 39 (default 22) holds the last frames and voice as a guide), `templates/minimax/chain-video-continuity` (the previous tail as a video reference), `templates/minimax/chain-matched-to-audio` (a track sets the length), `templates/minimax/chain-matched-and-aligned` (per-segment prompts). What a guide seam trims and carries: `references/chains.md`. A long monologue held to a narration is `long-form`'s narrated take.
+- **Sound for a silent clip**: `templates/minimax/add-sound`; `listen_scale` 0.5 is fastest that keeps lip sync. Never re-voice an on-screen speaker.
+- **Consistent subject**: `templates/minimax/reference-to-video` (image: appearance, audio clip: voice); `templates/minimax/composable-references` adds a video reference for framing and camera, at ~4x (a 22-frame window ~1.4x); `templates/minimax/generated-subject-reference` draws the subject first; `templates/minimax/voice-timbre-reference` fixes a Bark voice.
+- **Several boards, one generation, unbroken score**: `templates/minimax/storyboard`, cuts no concat matches; one beat only.
+- **Longer than one clip (14.4 s)**: read the `long-form` skill first; it picks cuts, a chain or a bridge per scene, the chain's `shot` preset and its check. H3's chains: `templates/minimax/chained-segments` (default `continuity: "guide"`, `guide_frames` 22 or 39 (default 22) holds the last frames and voice as a guide), `templates/minimax/chain-video-continuity` (the previous tail as a video reference), `templates/minimax/chain-matched-to-audio` (a track sets the length), `templates/minimax/chain-matched-and-aligned` (per-segment prompts). What a guide seam trims and carries: `references/chains.md`. A long monologue held to a narration: `long-form`'s narrated take.
 - **A piece with cuts**: fresh shots from shared portraits, then a concat. `templates/minimax/dialogue-short` (draws the cast, one shot per `shots` entry, `concat_videos` splices) and `templates/minimax/music-video` (a song, one slice and one lip-synced shot per entry, padded then trimmed to its cut - `from_file` reuses an existing cast portrait and skips drawing). Render rule: an entry's `num_frames` is `max(124, next 17n+5 ≥ lead_frames + cut_frames)`; past 345, split the span. Before composing one, read `references/cuts.md`: the `shots` list (a music video's six fields), cost per entry, scoring and one voice across cuts.
 - **Dialogue into a song**, not a concat: `slice_audio`, `join_into_song`, `pair_audio`, in that reference's last section.
-- **Unrelated shots, no cut**: `templates/minimax/shots-batch` - one H3 step per entry. `keep_output` each clip, then `templates/assemble-and-score` cuts and scores.
-- **Music alone**: `templates/minimax/music`; `minimax-music3` skill: `audio_duration` is a ceiling, not a length.
-- **Replace a shot's sound**: `templates/video-to-sound-effects` (MMAudio, 7-25 dB hot: `match_levels` first), then `pair_audio`.
+- **Unrelated shots, no cut**: `templates/minimax/shots-batch`, one H3 step per entry; `keep_output` each, then `templates/assemble-and-score`.
+- **Music alone**: `templates/minimax/music` (`minimax-music3` skill): `audio_duration` is a ceiling.
+- **Replace a shot's sound**: `templates/video-to-sound-effects` (MMAudio, 7-25 dB hot: `rms_dbfs` first), then `pair_audio`.
 
 From a result, not a template: `references/intents.md`.
 
@@ -87,7 +88,7 @@ A wanted look (clay, paper): `references/style.md`. Film-term camera or look: th
 1. `validate_workflow` first: free, catches rejected arguments.
 2. Quote `plan.estimate` (warm minutes; a first load or `downloads_required` adds). When `basis` is `unknown`, give the shape: a 124-frame turbo clip is a few minutes on 24 GB, 345 frames three times that, an image reference twice a turbo clip, a video reference ~4x again, a chain times its segments. Once approved, `run_workflow` with `acknowledged_cost` = the plan's `{fingerprint, minutes, downloads}`.
 3. `wait_for_job` with `timeout_seconds` = the estimate plus a margin, `get_job`. Silence is no hang (encode ~6 s img, ~50 s video; 1st pass 165-508 s); judge by `denoise_step` (`references/watching-a-run.md`). Each entry carries `subfolder`: `final` is the deliverable (`episode`, `music_video`, `voyage`), `intermediate` the scratch.
-4. Judge: `get_output_frames(count=12)` for a clip's shape, `seams=true` (each later shot's start frame) for a cut's joins - a character changing between shots (same portraits everywhere), a portrait's framing imposed on every shot - `at` late in a chain for drift sharpening to noise, and `get_output_audio` for a voice-over without affect. Sound only; to confirm lines, run `templates/check-script` with them as `lines` (each `<d>` block's contents, markup and all, never the prose between blocks, which H3 doesn't speak) and read its `findings` with `get_output_text`. `unscripted_speech` babble: mute `at.regions`; `shot_dead_air`: room tone; per take, `assess_output(name, probe="analyze_held_frames")` (all: that reference). Then `get_gallery_metadata` and hand over the gallery `url`.
+4. Judge: `get_output_frames(count=12)` for a clip's shape, `seams=true` (each later shot's start frame) for a cut's joins - a character changing between shots (same portraits everywhere), a portrait's framing imposed on every shot - `at` late in a chain for drift sharpening to noise, and `get_output_audio` for a voice-over without affect. Sound: to confirm lines, run `templates/check-script` with them as `lines` (each `<d>` block's contents, markup and all, never the prose between blocks, which H3 doesn't speak) and read its `findings` with `get_output_text`. `unscripted_speech` babble: mute `at.regions`; `shot_dead_air`: room tone; per take, `assess_output(name, probe="analyze_held_frames")` (all: that reference). Then `get_gallery_metadata` and hand over the gallery `url`.
 5. After a run worth keeping, `get_job_workflow` and `save_workflow` it; `export_job` bundles it: fetch `open_url` into `exports/` (never a temp dir), or with `auth_required: true` hand it to the person.
 
 ## Sources

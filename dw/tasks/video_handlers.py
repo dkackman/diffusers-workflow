@@ -136,7 +136,11 @@ def _handle_join_into_song(task, arguments, previous_pipelines):
     return join_into_song(**arguments)
 
 
-@register_command("video_frames", implementation="dw.tasks.video_utils.frames_as_array")
+@register_command(
+    "video_frames",
+    implementation="dw.tasks.video_utils.frames_as_array",
+    result_kind="video",
+)
 def _handle_video_frames(task, arguments, previous_pipelines):
     """The frames of a generated video, as one array a later step can condition on"""
     logger.debug("Extracting video frames")
@@ -162,7 +166,8 @@ def _handle_loop_frames(task, arguments, previous_pipelines):
 @register_command(
     "stills_to_video",
     implementation="dw.tasks.video_utils.stills_to_video",
-    domains={"fps": POSITIVE},
+    domains={"fps": POSITIVE, "width": POSITIVE, "height": POSITIVE},
+    whole_numbers=("width", "height"),
     static_check=stills_to_video_errors,
     media_arguments=("images",),
 )
@@ -263,7 +268,9 @@ def _handle_window_video(task, arguments, previous_pipelines):
             "extends the picture's outermost rows and columns across the bars, "
             "blurred more the further they run from the box; blur scales the "
             "picture to fill the canvas, centre-crops and heavily blurs it "
-            "under the box. Only pixels outside the box change - the box, "
+            "under the box; grey paints them flat RGB 128, the empty plate a "
+            "LoRA trained to fill mid-grey (such as ReFrame) expects. Only "
+            "pixels outside the box change - the box, "
             "mask and align are the same for every fill."
         ),
     },

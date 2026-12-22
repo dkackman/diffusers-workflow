@@ -1,0 +1,193 @@
+{
+    "id": "ProbeTiledEditCrops",
+    "summary": "#2013 probe: cut the same named regions out of several arm outputs on the server (task-only).",
+    "description": "Stage P (#2029) of #2013; not a catalog template. `crops` is a list of {name, image, cx, cy, crop}: `image` is {\"location\": <output: reference>} (arm A, arm D, or one B/C tile edit, spliced whole), and cx/cy/crop are recenter_crop's normalised centre and window (a fraction of that image's short side). Every crop is resized to `size` square, so arm A's 1 MP window comes out stretched as A-stretched would. The default is the mara-body record's 18 crops (face, four-tile seam crossing, flat wall; A, D, and the B/C tiles that hold each region); scripts/probes/tiled_edit/README.md says how to build the list for another run.",
+    "variables": {
+        "crops": [
+            {
+                "name": "A-face",
+                "image": {
+                    "location": "output:arm-a/20261219-130729-797a6d65/final/ProbeTiledEditArmA-edit.1-0.0.png"
+                },
+                "cx": 0.5,
+                "cy": 0.150735,
+                "crop": 0.25
+            },
+            {
+                "name": "D-face",
+                "image": {
+                    "location": "output:arm-d/20261219-131343-ad3e8bbe/final/ProbeTiledEditArmD-native.1-0.0.png"
+                },
+                "cx": 0.5,
+                "cy": 0.150735,
+                "crop": 0.25
+            },
+            {
+                "name": "B-face-r0c0",
+                "image": {
+                    "location": "output:arm-b/20261219-130747-e7f27663/final/ProbeTiledEditArmB-edit@r0c0.8-0.0.png"
+                },
+                "cx": 0.75,
+                "cy": 0.400391,
+                "crop": 0.375
+            },
+            {
+                "name": "C-face-r0c0",
+                "image": {
+                    "location": "output:arm-c/20261219-130759-7410bb65/final/ProbeTiledEditArmC-edit@r0c0.10-0.0.png"
+                },
+                "cx": 0.75,
+                "cy": 0.400391,
+                "crop": 0.375
+            },
+            {
+                "name": "A-seam",
+                "image": {
+                    "location": "output:arm-a/20261219-130729-797a6d65/final/ProbeTiledEditArmA-edit.1-0.0.png"
+                },
+                "cx": 0.5,
+                "cy": 0.494118,
+                "crop": 0.25
+            },
+            {
+                "name": "D-seam",
+                "image": {
+                    "location": "output:arm-d/20261219-131343-ad3e8bbe/final/ProbeTiledEditArmD-native.1-0.0.png"
+                },
+                "cx": 0.5,
+                "cy": 0.494118,
+                "crop": 0.25
+            },
+            {
+                "name": "B-seam-r1c0",
+                "image": {
+                    "location": "output:arm-b/20261219-130747-e7f27663/final/ProbeTiledEditArmB-edit@r1c0.10-0.0.png"
+                },
+                "cx": 0.75,
+                "cy": 0.78125,
+                "crop": 0.375
+            },
+            {
+                "name": "B-seam-r1c1",
+                "image": {
+                    "location": "output:arm-b/20261219-130747-e7f27663/final/ProbeTiledEditArmB-edit@r1c1.11-0.0.png"
+                },
+                "cx": 0.25,
+                "cy": 0.78125,
+                "crop": 0.375
+            },
+            {
+                "name": "B-seam-r2c0",
+                "image": {
+                    "location": "output:arm-b/20261219-130747-e7f27663/final/ProbeTiledEditArmB-edit@r2c0.12-0.0.png"
+                },
+                "cx": 0.75,
+                "cy": 0.21875,
+                "crop": 0.375
+            },
+            {
+                "name": "B-seam-r2c1",
+                "image": {
+                    "location": "output:arm-b/20261219-130747-e7f27663/final/ProbeTiledEditArmB-edit@r2c1.13-0.0.png"
+                },
+                "cx": 0.25,
+                "cy": 0.21875,
+                "crop": 0.375
+            },
+            {
+                "name": "C-seam-r1c0",
+                "image": {
+                    "location": "output:arm-c/20261219-130759-7410bb65/final/ProbeTiledEditArmC-edit@r1c0.12-0.0.png"
+                },
+                "cx": 0.75,
+                "cy": 0.78125,
+                "crop": 0.375
+            },
+            {
+                "name": "C-seam-r1c1",
+                "image": {
+                    "location": "output:arm-c/20261219-130759-7410bb65/final/ProbeTiledEditArmC-edit@r1c1.13-0.0.png"
+                },
+                "cx": 0.25,
+                "cy": 0.78125,
+                "crop": 0.375
+            },
+            {
+                "name": "C-seam-r2c0",
+                "image": {
+                    "location": "output:arm-c/20261219-130759-7410bb65/final/ProbeTiledEditArmC-edit@r2c0.14-0.0.png"
+                },
+                "cx": 0.75,
+                "cy": 0.21875,
+                "crop": 0.375
+            },
+            {
+                "name": "C-seam-r2c1",
+                "image": {
+                    "location": "output:arm-c/20261219-130759-7410bb65/final/ProbeTiledEditArmC-edit@r2c1.15-0.0.png"
+                },
+                "cx": 0.25,
+                "cy": 0.21875,
+                "crop": 0.375
+            },
+            {
+                "name": "A-flat",
+                "image": {
+                    "location": "output:arm-a/20261219-130729-797a6d65/final/ProbeTiledEditArmA-edit.1-0.0.png"
+                },
+                "cx": 0.130208,
+                "cy": 0.477941,
+                "crop": 0.25
+            },
+            {
+                "name": "D-flat",
+                "image": {
+                    "location": "output:arm-d/20261219-131343-ad3e8bbe/final/ProbeTiledEditArmD-native.1-0.0.png"
+                },
+                "cx": 0.130208,
+                "cy": 0.477941,
+                "crop": 0.25
+            },
+            {
+                "name": "B-flat-r1c0",
+                "image": {
+                    "location": "output:arm-b/20261219-130747-e7f27663/final/ProbeTiledEditArmB-edit@r1c0.10-0.0.png"
+                },
+                "cx": 0.195312,
+                "cy": 0.738281,
+                "crop": 0.375
+            },
+            {
+                "name": "C-flat-r1c0",
+                "image": {
+                    "location": "output:arm-c/20261219-130759-7410bb65/final/ProbeTiledEditArmC-edit@r1c0.12-0.0.png"
+                },
+                "cx": 0.195312,
+                "cy": 0.738281,
+                "crop": 0.375
+            }
+        ],
+        "size": 384
+    },
+    "steps": [
+        {
+            "name": "crop",
+            "for_each": "variable:crops",
+            "task": {
+                "command": "recenter_crop",
+                "arguments": {
+                    "image": "item:image",
+                    "center_x": "item:cx",
+                    "center_y": "item:cy",
+                    "crop": "item:crop",
+                    "width": "variable:size",
+                    "height": "variable:size"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "final"
+            }
+        }
+    ]
+}

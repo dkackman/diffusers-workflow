@@ -56,6 +56,7 @@ class JobTools:
         wait_seconds: int = 0,
         note: str | None = None,
         request: str | None = None,
+        device: str | None = None,
         ctx: Context | None = None,
     ) -> dict:
         """Queue a workflow for generation. This costs GPU time: a run
@@ -63,21 +64,18 @@ class JobTools:
         Tell the user what will run and get their go-ahead, then pass
         acknowledged_cost as below. Returns as soon as the job is queued;
         follow it with `wait_for_job`, then `get_job` for the manifest - or
-        fold that first wait in with `wait_seconds` above 0, which waits on
-        the job exactly as `wait_for_job(job_id,
-        timeout_seconds=wait_seconds)` would ({cap}s cap per call) and adds
-        its fields to the result (`still_running`, `waited_seconds`,
-        `timeout_*`, the slim `job`). On `still_running: true` call
+        fold that first wait in with `wait_seconds` above 0, which waits as
+        `wait_for_job` would ({cap}s cap per call) and adds its fields
+        (`still_running`, the slim `job`, ...). On `still_running: true` call
         `wait_for_job` again. Give exactly one of `workflow_path` - a
         catalog name from `list_workflows`, with or without .json, or a
         path on the server - or `inline_workflow`, a full definition
-        nothing stored covers; `validate_workflow` calls these `name` and
-        `workflow`, and both tools accept both spellings.
-        `inline_workflow`/`workflow` may also be a JSON-encoded string; a
-        parse failure is reported as invalid JSON, not a type mismatch.
-        `arguments` overrides the workflow's variables by name. `workspace` pins this
-        call to another workspace without switching the session (where its
-        `output:`/`asset:` references live).
+        nothing stored covers (`validate_workflow`'s `name` and `workflow`;
+        both tools take both spellings).
+        `inline_workflow`/`workflow` may also be a JSON-encoded string.
+        `arguments` overrides the workflow's variables by name. `workspace` runs this
+        call in another workspace (its `output:`/`asset:` references) without
+        switching the session.
 
         Bind the acknowledgement to what you quoted: pass
         {"fingerprint": plan.fingerprint, "minutes": plan.estimate.minutes,
@@ -89,7 +87,10 @@ class JobTools:
         `note`: what this run is for, shown on every file it writes
         ('testing video_shift 5 against 3'). Give each variation its own.
 
-        `request`: "<request-id>/<item-key>" links the job to a ledger item."""
+        `request`: "<request-id>/<item-key>" links the job to a ledger item.
+
+        `device`: pin to one card, e.g. `cuda:0`; the job waits for it;
+        `get_health` lists the cards."""
         return diagnose.run_workflow(
             self.client,
             workflow_path=workflow_path,
@@ -102,6 +103,7 @@ class JobTools:
             wait_seconds=wait_seconds,
             note=note,
             request=request,
+            device=device,
             report=reporter_for(ctx, "run_workflow"),
         )
 

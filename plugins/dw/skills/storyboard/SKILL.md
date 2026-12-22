@@ -14,7 +14,7 @@ from `cinematography`; the shot list's fields from `script-to-video`.
 
 ## Before anything
 
-This skill is written for dw `0.25.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.26.0-alpha.2`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: Klein needs a CUDA card (`flux3-klein`'s rules apply:
    16 steps, no guidance, sides in multiples of 16, gated license). Board
@@ -33,7 +33,8 @@ list is saved, before the first draw (`script-to-video/references/request.md`
 has the rules). One or two boards need none.
 
 1. `save_prompt` each board's text as `<project>/board-NN` (`NN` the shot's
-   `id`).
+   `id`), and pass `prompt:<project>/board-NN` to both `validate_workflow`
+   and `run_workflow`, never the text inline.
 2. `set_request(request="<project>", title=..., goal=..., prompt=<the
    user's ask, verbatim>, revision=0, why="boards for <scene>", items=[...])`,
    one item per board, in order: `{"key": "board-NN", "title": ...,
@@ -43,11 +44,14 @@ has the rules). One or two boards need none.
 3. Draw each board with `run_workflow(..., request="<project>/board-NN",
    note=...)`.
 4. `get_request("<project>")` shows each board's `status`, `result` and
-   attempts, and the request's `spent_minutes`. To keep a board, write the
+   attempts, and the request's `spent_minutes` and `remaining_minutes`: read
+   the total there (wall-clock minutes, not GPU time). To keep a board, write the
    plan back with `set_request` at the `revision` it read, every item as
    read, and that board's `accepted: {"job": "<job id>"}`: not `set_note`.
-   A new board alone is `set_request(request=..., revision=..., why=...,
-   item={...})`; changing an existing board stays a whole-plan write.
+   New boards alone are `set_request(request=..., revision=..., why=...,
+   item={...})`, or `item=[{...}, ...]` to append many in one call; a key
+   that exists or repeats refuses the whole call. Changing an existing board
+   stays a whole-plan write.
 5. Before redrawing or judging any board, `get_request` and read its `notes`
    (the user's, from the request page, job page or gallery), and `get_job`
    each earlier attempt for the `rejected:` lines in its `note`. When you
@@ -111,6 +115,21 @@ After the shots exist, `templates/face-drift-check` measures whether the
 character's face held. A scene longer than one clip takes its shape (cuts, a
 chain or a bridge) from the `long-form` skill before its boards are drawn.
 
+## 3b. Boards for a match cut
+
+Same framing, same person, a new world each cut. Cast and seed hold the
+person, not the framing; for that, edit board 1 instead of redrawing. Draw
+board 1, then one edit per later board with
+`templates/minimax-h3-image/multi-reference` (CUDA, host-RAM check as above;
+else `flux3-klein`) at the video size, `images` = `[board 1, cast face]`, and a
+prompt of the form: "Keep the framing of <Picture 1> exactly ... She is the
+woman from <Picture 2> ... Replace everything else in <Picture 1> with
+<the new world>." Head size and position then match board 1; six worlds
+(western, space, musical, medieval, underwater, blizzard) each landed on the
+first seed. To change one thing only (add a hat), a single-reference edit of
+board 1 ("change only the hat") keeps the rest. Check the boards side by side
+before any video. Each board then becomes a shot's first frame (section 3).
+
 ## 4. Animatic
 
 Boards, a scratch voice and a music bed cut into one timed clip, cheaply, to
@@ -118,7 +137,8 @@ judge pacing and order before video. `references/animatic.md` has the recipe:
 `templates/generate-speech` for the voice, `templates/minimax/music` for the
 bed, then `templates/animatic` with the boards, one duration per board and
 the soundtrack. Change a duration and re-run: it costs seconds, not GPU
-hours.
+hours. When the boards carry dialogue, its *Timing lines to boards* section
+lets the measured lines set the holds and places each line on its board.
 
 ## Run and judge
 
@@ -128,7 +148,9 @@ deliverable (the animatic), `intermediate` for scratch. Boards you keep as
 assets are the deliverable of the drawing pass; set `"role": "intermediate"`
 on a board that is only a step toward a hero. Read a project's shot list with
 `get_prompt("<project>/shots")` (`list_prompts` finds the project). Judge boards
-with `get_output_image` and the animatic with `get_output_frames`.
+with `get_output_image` and the animatic with `get_output_frames`. Judge a set
+of boards with one `compare_outputs`: up to 16 stills tile in one near-square
+grid, each tile named with its position.
 
 ## Not in scope
 
@@ -136,8 +158,10 @@ with `get_output_image` and the animatic with `get_output_frames`.
   skills, `script-to-video` and `series-episodes`.
 - Layout by box from a short request (`flux3-klein`'s `layout-boxes` is by
   hand).
-- Sound timed to the picture: the animatic holds boards, it does not align
-  them to audio.
+- Sound timed to the picture beyond the animatic. The template holds boards
+  and does not move audio, but dialogue lines can be timed to boards with
+  `references/animatic.md`'s *Timing lines to boards* recipe: measure the
+  lines, derive the holds, and place the lines with `mix_audio` `offsets`.
 
 ## Sources
 

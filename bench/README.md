@@ -80,6 +80,12 @@ A new `records/*.md` owes its row in a family's `plugins/dw/skills/<family>/refe
 
 `sbs_canvas.py compose <source> --out-dir <dir>` lays a clip out as a side-by-side canvas (the source as a 448x256 strip at the top of a 1024x896 frame, a guard band, a 1024x576 region to draw) and writes its 32 px-grid mask; `crop` cuts the drawn region out of a render and puts the source audio back, and `g1` measures how well the render kept the strip (PSNR). `sbs_flow.py g2 <canvas> <render>` correlates the strip's motion with the drawn region's (DIS flow, as `temporal_flicker.py`). The arms are `workflows/sbs-canvas-*.json` and the record is `records/side-by-side-canvas.md` (#1870, #1875).
 
+`matting_probe.py ben3 --model <ben3.onnx> --revision <sha> --out <dir> <inputs>` runs BEN3's ONNX graph through `onnxruntime-gpu` outside dw (run with `python -I` in its own venv; the `ben3` package is never installed or imported), keeps the mask with the highest ranking logit, and prints one `RECORD {json}` line per input with seconds, card peak VRAM and alpha coverage. `coverage` measures any alpha or mask files the same way, `matte` writes a clip's per-frame mattes as an mp4, `sheet` lays 1:1 crops of each arm's alpha over the source on a checkerboard and on mid-grey, and `flicker` scores each arm's matte clip with `temporal_flicker.py`'s static-region flicker (with `--reference NAME`, also as a ratio to that arm's and as mean |Δ| from its matte). The dw arms are ordinary jobs in workspace `bench-matting`; the record is `records/matting.md` (#2011, #2026).
+
+`scripts/probes/aitoolkit_lora/keydiff.py check <family> <repo::file>` runs a LoRA's safetensors header (a Hub range read) through the family's diffusers converter and sorts every converted key against the transformer's modules - matched, unmatched (peft drops it), `.diff`/`.diff_b`, leftover; `rewrite-ltx` makes an ai-toolkit-layout LTX-2.5 file from a diffusers one. The arms are `scripts/probes/aitoolkit_lora/arm-*.json` (Klein, LTX-2.5, H3 fl2va, each with and without one probe LoRA) and the record is `records/aitoolkit-lora-load.md` (#2040, #2042).
+
+`scripts/probes/cast_lora/` is the Klein cast-LoRA identity probe: `stills.json` makes the 18 training stills and the held-out still, `klein_cast_lora.yaml` is the ai-toolkit (`012d09f`) training config, `arm-a.json`/`arm-b.json`/`arm-c.json` run reference-only, LoRA-only and LoRA + reference Klein on the same 6 scenes x 2 seeds with SFace scoring and a contact sheet built in, and `score.json` rescores any image list against the held-out still. The record, with its pre-registered pays margin, is `records/cast-lora-klein.md` (#2040, #2044).
+
 ## Measures
 
 `python bench/driver.py measure <record>` re-measures a record's succeeded runs; `report` prints them as a table. Each run's `measures`:
@@ -102,3 +108,7 @@ A new `records/*.md` owes its row in a family's `plugins/dw/skills/<family>/refe
 The split says *where* a measure changes, not whether a viewer sees the change: it informs a viewing verdict and doesn't replace one (#1324: the "progressively glossy" levelled carry was missed by the measures). The concept is from [ComfyUI-Continuity](https://github.com/roadmaus/ComfyUI-Continuity) (MIT; no code adapted).
 
 **Face scores:** a face-score margin must clear the encode floor in `records/face-encode-floor.md` (0.016 on the median, 0.030 on the min, a lower bound; a first-encode H3 clip has shown 0.045 on a minimum, #1400, so 0.030 is not enough margin for H3 output), and an in-job score (frames in memory) is compared only with other in-job scores, never with a score of the saved file (#1420).
+
+## Outpaint probe (#2012)
+
+`bench/outpaint_pad.py --src-dir DIR --out PADS` writes each source's mirror-blur and flat canvases and its mask (the arms in `bench/arms/outpaint-2012.json` read them as workspace `probe-2012` assets); `bench/outpaint_score.py --pads PADS --outputs OUTS` scores the `<source>--<arm>--raw|composite` files for centre drift, seam, frame and haze, and writes `outpaint-2012.json` and a contact sheet.

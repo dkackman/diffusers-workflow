@@ -447,6 +447,7 @@ def realize_constants(arg):
 # generate_sound_effects, which samples the file at its own rates (#1133) - and
 # detect_cuts, whose cuts report the file's fps and sample spans (#1373) - and
 # track_people, which reads the file's fps and shots itself (#1375) - and
+# matte_video, which streams the file a frame at a time (#2052) - and
 # replace_cuts, whose result keeps the take's own soundtrack - see
 # _realize_lazy_frame_arguments
 _LAZY_FRAME_COMMANDS = frozenset(
@@ -465,6 +466,7 @@ _LAZY_FRAME_COMMANDS = frozenset(
         "generate_sound_effects",
         "detect_cuts",
         "track_people",
+        "matte_video",
         "replace_cuts",
     }
 )

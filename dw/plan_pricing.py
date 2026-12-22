@@ -975,7 +975,7 @@ def _observed(observed, device):
     if inherited_from:
         # History of the catalog template with this workflow's pipeline,
         # not of this workflow - an approximation (#797)
-        estimate["basis"] = INHERITED
+        estimate["basis"] = DERIVED if observed.get("from_pipeline") else INHERITED
         estimate["inherited_from"] = inherited_from
         estimate["differs"] = list(observed.get("differs") or [])
         if estimate["differs"]:

@@ -931,3 +931,93 @@ def test_sentence_shaped_differs_entries_are_their_own_sentences():
         }
     )[0]
     assert "its resume_from, reference count differ from that template" in short
+
+
+class TestSavedNameWithoutHistory:
+    """#2060: a saved copy of a template is priced by the template's runs."""
+
+    def test_a_saved_name_is_never_its_own_template(self):
+        from dw.server import deps
+
+        saved = definition("saved")
+        with patch.object(
+            deps,
+            "_catalog_listing",
+            return_value=[("notes/saved", saved, True)],
+        ):
+            assert (
+                deps.inherited_observed(
+                    state_with({"notes/saved": [run(8 * MINUTE, {"num_frames": 124})]}),
+                    None,
+                    saved,
+                    {},
+                    exclude="notes/saved",
+                )
+                is None
+            )
+
+    def test_the_plan_quotes_it_as_derived(self):
+        from dw.plan_pricing import _observed
+        from dw.server import deps
+
+        with patch.object(
+            deps,
+            "_catalog_listing",
+            return_value=[
+                ("templates/t", definition("template"), False),
+                ("notes/saved", definition("saved"), True),
+            ],
+        ):
+            block = deps.inherited_observed(
+                state_with({"templates/t": [run(8 * MINUTE, {"num_frames": 124})]}),
+                None,
+                definition("saved"),
+                {},
+                exclude="notes/saved",
+            )
+        estimate = _observed(block, "cpu")
+
+        assert estimate["basis"] == "derived"
+        assert estimate["inherited_from"] == "templates/t"
+        assert estimate["minutes"] == 8.0
+
+    def test_an_inline_copy_stays_inherited_not_derived(self):
+        from dw.plan_pricing import _observed
+
+        block = inherited(
+            definition("inline"),
+            [("templates/t", definition("template"))],
+            {"templates/t": [run(8 * MINUTE, {"num_frames": 124})]},
+        )
+        assert _observed(block, "cpu")["basis"] == "inherited"
+
+    def test_seen_shapes_come_from_the_templates_rows(self):
+        from dw.server import deps
+
+        asked = []
+
+        def fake(state, name, template, keys, **kw):
+            asked.append(name)
+            return {("shape",)}
+
+        with (
+            patch.object(
+                deps,
+                "_catalog_listing",
+                return_value=[
+                    ("templates/t", definition("template"), False),
+                    ("notes/saved", definition("saved"), True),
+                ],
+            ),
+            patch.object(deps, "seen_shapes_for_name", fake),
+        ):
+            got = deps.inherited_seen_shapes(
+                state_with({"templates/t": [run(8 * MINUTE, {"num_frames": 124})]}),
+                None,
+                definition("saved"),
+                {},
+                [],
+                exclude="notes/saved",
+            )
+        assert got == {("shape",)}
+        assert asked == ["templates/t"]

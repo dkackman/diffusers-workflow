@@ -137,7 +137,7 @@ FIT_MODES = ("letterbox", "stretch", "crop")
 # What letterbox paints outside its content box (#1066): black, the picture's
 # edges extended and blurred with distance, or the picture itself scaled to
 # fill the canvas and heavily blurred
-FIT_FILLS = ("black", "edge", "blur")
+FIT_FILLS = ("black", "edge", "blur", "grey")
 JOIN_WINDOWS_CURVES = ("cosine", "smoothstep", "linear")
 # What slice_audio does with a slice reaching past the end of its source:
 # zero-pad it to the length asked (the default) or stop at the end - as a

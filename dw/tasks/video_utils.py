@@ -33,6 +33,7 @@ from ..media_types import (  # noqa: F401
 )
 from ..shots import shot_record
 from ..task_domains import (
+    check_arguments,
     frame_size_error,
     frames_to_samples,
     real_number,
@@ -42,7 +43,10 @@ from ..task_problems import (  # noqa: F401
     MAX_STILLS_FPS,
     MAX_STILLS_SECONDS,
     stills_frame_counts,
+    stills_aspect_problem,
     stills_memory_problem,
+    stills_mixed_size_problem,
+    stills_size_problems,
     stills_to_video_problems,
 )
 
@@ -268,7 +272,28 @@ def _stills_seconds(durations, count):
     return [durations] * count
 
 
-def stills_to_video(images, durations, fps=24):
+def _stills_target(stills, width, height):
+    """The clip's (width, height): the stated size, with every still's aspect
+    checked against it, or else the stills' one shared size."""
+    width = whole_number(width, "width", "stills_to_video")
+    height = whole_number(height, "height", "stills_to_video")
+    check_arguments("stills_to_video", width=width, height=height)
+    problems = stills_size_problems(width, height)
+    if problems:
+        raise ValueError(problems[0][1])
+    if width is not None:
+        for index, still in enumerate(stills, start=1):
+            problem = stills_aspect_problem(index, still.size, (width, height))
+            if problem:
+                raise ValueError(problem)
+        return width, height
+    problem = stills_mixed_size_problem([still.size for still in stills])
+    if problem:
+        raise ValueError(problem)
+    return stills[0].size
+
+
+def stills_to_video(images, durations, fps=24, width=None, height=None):
     """Task command: storyboard stills held on screen for a duration each, as
     one silent clip - an animatic.
 
@@ -281,13 +306,22 @@ def stills_to_video(images, durations, fps=24):
         images: The stills, in order - PIL images or arrays. As a task
             argument they may also be `{"media_type": "image", "location":
             "asset:x.png"}` dicts or references, read the way
-            `ingredients_grid` reads its images. Every still must be the
-            same size
+            `ingredients_grid` reads its images. Without a `width` and
+            `height` every still must be the same size
         durations: Seconds each still is held - one number for all of them, or
             one per still. Each still gets `max(1, round(seconds * fps))`
             frames, so a duration shorter than a frame still shows
         fps: Frame rate of the clip, up to 120. The clip is at most 600
             seconds long in total
+        width: The clip's frame width, given with `height` or not at all,
+            even. Given, every still is resized to `width`x`height` with
+            Lanczos (stills of different sizes are then fine), and a still
+            whose aspect differs from it by more than 1% is refused rather
+            than stretched or cropped; the in-memory budget is judged at this
+            size. Left out, the clip is the stills' own size
+        height: The clip's frame height, given with `width` or not at all,
+            even. Given, every still is resized to `width`x`height` with
+            Lanczos; see `width`
 
     Returns:
         An AudioVideo of uint8 (frames, height, width, 3) frames at `fps`,
@@ -313,25 +347,18 @@ def stills_to_video(images, durations, fps=24):
     if problems:
         raise ValueError(problems[0][1])
     seconds = _stills_seconds(durations, len(stills))
-
-    sizes = {still.size for still in stills}
-    if len(sizes) > 1:
-        first = stills[0].size
-        other = next(still.size for still in stills if still.size != first)
-        raise ValueError(
-            f"stills_to_video: 'images' must all be one size: got "
-            f"{first[0]}x{first[1]} and {other[0]}x{other[1]} - resize them "
-            "to match first"
-        )
+    width, height = _stills_target(stills, width, height)
     counts = stills_frame_counts(seconds, fps)
-    width, height = stills[0].size
-    # The rule validate applies when the stills are files (#1199)
+    # The rule validate applies when the stills are files (#1199), at the
+    # clip's size rather than the stills' own when a size is given (#2065)
     too_big = stills_memory_problem(seconds, fps, width, height)
     if too_big:
         raise ValueError(too_big)
     frames = numpy.empty((sum(counts), height, width, 3), dtype=numpy.uint8)
     shots, start = [], 0
     for index, (still, count) in enumerate(zip(stills, counts), start=1):
+        if still.size != (width, height):
+            still = still.resize((width, height), Image.LANCZOS)
         frames[start : start + count] = numpy.asarray(still.convert("RGB"))
         shots.append(shot_record(f"still_{index}", start, count, silent_by_design=True))
         start += count

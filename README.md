@@ -4,10 +4,15 @@
 
 Your GPU, as something an agent can drive.
 
-diffusers-workflow runs [Hugging Face Diffusers](https://github.com/huggingface/diffusers)
-image, video and audio generation as jobs on your own GPU. **An agent does the work.**
-Claude Code, or [any MCP client](docs/MCP.md#clients), picks or writes the workflow, checks what it will
-cost, runs it, and looks at what came back. **You steer from the browser.** Every
+Ask for a music video. The agent has a song written, draws the singer, cuts the song
+into shots, renders each one lip-synced to its slice, and edits them back together
+under the finished track. It all runs on the graphics card under your desk.
+
+diffusers-workflow turns [Hugging Face Diffusers](https://github.com/huggingface/diffusers)
+into a studio an agent can run: images, video with sound, music, speech and the editing
+in between, each a step that can feed the next. **An agent does the work.** Claude Code,
+or [any MCP client](docs/MCP.md#clients), picks or writes the workflow, checks what it
+will cost, runs it, and looks at what came back. **You steer from the browser.** Every
 workflow, run and output the agent made is in the web UI, where you can change a
 variable, run it again, compare takes and keep the one you like.
 
@@ -17,6 +22,40 @@ variable, run it again, compare takes and keep the one you like.
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/ui-overview-dark.jpg">
   <img alt="A workspace's overview in the web UI: recent outputs from an agent-made musical trailer, its jobs, and the workflows the agent wrote" src="docs/img/ui-overview.jpg">
 </picture>
+
+### What it makes
+
+| | |
+|---|---|
+| **Images** | Text to image, edits by instruction, several references combined, layout by boxes, legible type, transparent cut-outs, inpaint and outpaint, ControlNet, IP-Adapter and LoRA. *FLUX 3 Klein, MiniMax-H3-Image, FLUX.1, FLUX.2, Krea 2, Qwen Image, Z-Image, SDXL, SD 1.5* |
+| **Video with sound** | Text, a still or keyframes to video; dialogue, multi-shot cuts and music videos; subjects and voices held from references. *MiniMax H3, Pika H3 Flex, LTX-2.5, Kandinsky 6* |
+| **Music, speech, sound** | Songs with sung lyrics, instrumentals, music and narration longer than one generation, voice cloning, sound effects from text or fitted to a clip, transcription. *MiniMax Music 3, ACE-Step 1.5, Audio8 TTS, MMS TTS, MMAudio, Whisper* |
+| **Your own footage** | Upscale, deblur, colourize, matte, stabilize, interpolate, erase a small object that stays still, repair a face, redo one region of a take, replace a performer, add a soundtrack |
+| **Longer than one clip** | Chained segments that hold the look and audio level across seams, repair of one bad segment in place, storyboards and timed animatics, cut-and-score assembly, and an OpenTimelineIO export that DaVinci Resolve opens as one clip per shot |
+| **Checking the result** | Does the take speak its script? Does the face hold? Do the lips match? Where does the sound jump at a cut? Each is a step a workflow can run |
+
+Anything else diffusers can load runs from a workflow too; the templates are where the
+agent starts, not a limit.
+
+### One brief, one workflow
+
+The steps share one format, so a piece that crosses all of these is still one file and
+one run. These ship ready to use:
+
+| You ask for | What runs | RTX 3090 |
+|---|---|---|
+| "Check that it works" | [text-to-image](workflows/templates/text-to-image.json): one SD 1.5 picture | 0.2 min |
+| "A song about this, with vocals" | [music](workflows/templates/minimax/music.json): lyrics and a style caption to a finished track | 3.6 min |
+| "A sitcom scene with these two characters" | [dialogue-short](workflows/templates/minimax/dialogue-short.json): two portraits, then every shot drawn from them, then the edit | 21 min |
+| "A music video" | [music-video](workflows/templates/minimax/music-video.json): singer, song, lip-synced shots, final cut | 35 min |
+| "Try a few stills and animate the best" | [best-of-n-to-video](workflows/templates/best-of-n-to-video.json): cheap drafts, a vision model to judge them, video for the winner only | |
+| "Read this essay in my voice" | [narration-long](workflows/templates/narration-long.json): split into takes, spoken in a cloned voice, joined | |
+| "Cut these shots to this score" | [assemble-and-score](workflows/templates/assemble-and-score.json): trims, joins, levels and mixes; re-run it for every edit | 0.2 min |
+
+Times are the catalog's figures at each workflow's defaults, model downloads not
+included; the agent asks the server for an estimate on your machine before it spends anything.
+**[The main workflows, by what you want to make](workflows/README.md)** is the short
+list, and the [dw plugin](plugins/dw/README.md) teaches the agent when to use which.
 
 ### Coming from ComfyUI?
 
@@ -36,28 +75,16 @@ It is not a ComfyUI replacement for hand-wiring a graph node by node. It is for
 describing what you want and letting an agent compose, price, run and judge it, then
 taking over in the browser where that is quicker.
 
-### What it makes
-
-| | Ready-made templates |
-|---|---|
-| **Images** | FLUX 3 Klein (text, edits, multi-reference, layout boxes), MiniMax-H3-Image (text, multi-reference edits at up to ~16 MP), FLUX.1 / FLUX.2 / Krea, Qwen Image (and edit), Z-Image, SDXL and SD 1.5; ControlNet, IP-Adapter, LoRA, inpaint and outpaint |
-| **Video with sound** | MiniMax H3 (dialogue, multi-shot cuts, music videos, reference subjects and voices), LTX-2.5 (image-to-video, keyframes, 2x upscale, restore and colourise, alpha mattes), Kandinsky 6 |
-| **Music, speech, sound** | MiniMax Music 3 (sung lyrics or instrumental), Audio8 TTS voice cloning and MMS TTS, MMAudio sound effects from text or under a clip, Whisper transcription |
-| **Longer than one clip** | chained segments that hold the look and audio level across seams, repair of one bad segment in place, music and narration of any length, storyboards and timed animatics, cut-and-score assembly, and an OpenTimelineIO export that DaVinci Resolve opens as one clip per shot |
-
-Anything else diffusers can load runs from a workflow too; the templates are where the
-agent starts, not a limit. The full list is in [workflows/](workflows/) and the
-[dw plugin](plugins/dw/README.md).
-
 ## Getting started
 
 **What you need first.** A GPU driver (an NVIDIA driver **580 or newer** gets the
 CUDA 13 torch build; an older one gets PyPI's CUDA 12 build, and no working driver
 gets CPU-only torch, which runs everything slowly; Apple Silicon needs nothing
-extra), and disk: torch and the venv take several GB, the first run downloads
+extra; on Windows, the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe), without which torch cannot load and `dw-serve` exits at start), and disk: torch and the venv take several GB, the first run downloads
 SD 1.5, a few GB more, and most other models are tens of GB each. To drive it,
 [Claude Code](https://code.claude.com/docs/en/setup) or Claude Desktop. The
-installer brings its own Python; you need no git, Python or Node.
+installer brings its own Python; you need no git, Python or Node for dw itself. Claude Code's plugin step
+clones from GitHub, so it needs git; without it `dw setup` says so.
 
 **1. Install.** Paste one line. It installs uv, Python, dw with the right torch
 build for your machine and diffusers from GitHub, then runs `dw setup`, which
@@ -69,7 +96,7 @@ curl -LsSf https://github.com/dkackman/diffusers-workflow/releases/latest/downlo
 ```
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1 | iex"
+irm https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.ps1 -OutFile "$env:TEMP\dw-bootstrap.ps1"; powershell -ExecutionPolicy ByPass -File "$env:TEMP\dw-bootstrap.ps1"
 ```
 
 Re-running the same line upgrades dw. Where everything goes, every `dw setup`
@@ -130,6 +157,15 @@ Most of the shipped models (Flux, LTX, MiniMax, ...) are **gated**. Request acce
 the model's Hugging Face page and run `hf auth login` once (setup offers to). Without it a run fails
 partway through with a 401/403 from the Hub. `templates/text-to-image` uses a small,
 ungated model, so it makes a good smoke test.
+
+**Check the licence before you use the output.** Model weights keep their own terms.
+The MiniMax H3 family (H3, H3-Image, Pika H3 Flex) is licensed for use only outside
+the EU, the UK, South Korea and the United States, outputs included. Qwen-Image-2.1
+and the MMAudio sound effects are non-commercial. H3-Image and Qwen-Image-2.1 are
+the `best` tier of `templates/preferred/text-to-image`, so ask for `standard` if
+those terms do not suit you. The plan quotes a licence where the catalog declares
+one, and [Attributions](docs/ATTRIBUTIONS.md#model-weights-with-their-own-terms)
+lists many of the narrower terms. For any other model, read its own page.
 
 ### From a checkout (development)
 
@@ -214,7 +250,8 @@ model cache and workspace with a native install on the same box. See
 
 Describe what you want. The agent has 69 tools covering the workflow catalog, the
 real diffusers pipeline signatures, the job queue, the gallery and the model cache,
-and it stays with a long render until it finishes:
+and it stays with a long render until it finishes
+([all of them at a glance](docs/MCP.md#tool-reference)):
 
 ![Claude Code driving the dw MCP server: creating a workspace, authoring a script, and generating from it](docs/img/claude-authoring.png)
 
@@ -285,19 +322,21 @@ LoRA scale and press **Run**.
 
 **Every job is a recipe.** A job keeps the exact workflow it ran and draws it as a
 graph of how data flows between steps. Click a step to see what it produced. The
-run's warnings sit above the graph, so a problem the agent missed, such as an
-audible level jump at a cut, is in front of you with the argument that fixes it.
+run's warnings are at the top of the page, so a problem the agent missed, such as an
+audible level jump at a cut, is there with the argument that fixes it. A warning not
+about a variable you set is folded under *notes for the workflow's author*.
 **Run again** repeats the job, **New seed** gives you another take, and **Run
 again with changes…** or a preset button (`tier: standard`) queues it with only
 the variables you change - the rerun page says `changed: …`. Progress
 streams live for each denoising step, and a cancel stops the job cleanly at the
 next step.
 
-![A finished cut-and-score job: a warning about a level jump at a cut, then the workflow as a data-flow graph from the edit and soundtrack through resampling, mixing and normalizing to the final film](docs/img/ui-job.png)
+![A finished cut-and-score job: a note about a level jump at a cut, the finished film, then the workflow as a data-flow graph from the edit and soundtrack through resampling, mixing and normalizing to the final film](docs/img/ui-job.png)
 
 **The gallery** groups outputs by the workflow that made them, with final and
-intermediate files kept apart. Any image reopens as the workflow that produced it.
-*Keep as asset* adds a file to the asset library for later workflows to use.
+intermediate files kept apart. Each file links to the
+job that made it, and one saved with its recipe opens as a workflow in the editor.
+*Save as asset* adds a file to the asset library for later workflows to use.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/ui-gallery-dark.jpg">
@@ -332,7 +371,7 @@ values. That is how text-to-image chains into image-to-video, and how a generate
 image reopens as the recipe that made it. You rarely need to write one by hand. When
 you do, the [Workflow Guide](docs/WORKFLOW_GUIDE.md) is the reference, the
 [JSON Schema](dw/workflow_schema.json) is the exact structure, and
-[workflows/](workflows/) has runnable examples for each model family. There is also
+[workflows/](workflows/README.md) has runnable examples for each model family. There is also
 a command-line client, `python -m dw.run workflow.json prompt="a cat"`, which queues
 a job on a running server (see [Server & Web UI](docs/SERVER.md#the-command-line)).
 
@@ -396,7 +435,7 @@ acts on it.
 **Using it**
 
 - [Installing dw](docs/INSTALL.md) - the one-line install, `dw setup`, `dw agent`, updating and troubleshooting
-- [MCP Server](docs/MCP.md) - the agent's tool surface (Claude Code, Claude Desktop, [other MCP hosts](docs/MCP.md#clients))
+- [MCP Server](docs/MCP.md) - the agent's tools, at a glance and in detail (Claude Code, Claude Desktop, [other MCP hosts](docs/MCP.md#clients))
 - [dw plugin](plugins/dw/README.md) - the model-family and composition skills
 - [Server & Web UI](docs/SERVER.md) - the web UI, the command line, and the [HTTP API](docs/SERVER.md#the-http-api) with its OpenAPI spec
 - [Workspaces](docs/WORKSPACES.md) - where your content lives, run directories, several workspaces on one server
@@ -405,8 +444,9 @@ acts on it.
 
 **Workflows in depth**
 
+- [Main workflows](workflows/README.md) - the short list, by what you want to make
 - [Workflow Guide](docs/WORKFLOW_GUIDE.md) - JSON structure, variables, steps, data flow, references
-- [Tasks](docs/TASKS.md) - image, video and audio utility tasks, ControlNet preprocessors
+- [Tasks](docs/TASKS.md) - every utility task at a glance, then in detail: image, video, audio, checks, ControlNet preprocessors
 - [Quantization](docs/QUANTIZATION.md) - BitsAndBytes, TorchAO, GGUF, SDNQ
 - [Inference Acceleration](docs/ACCELERATION.md) - caches, `torch.compile`, attention backends, MPS
 - [Fast on 24GB](docs/RECIPES_24GB.md) - tested speed/memory settings per model family
@@ -419,4 +459,4 @@ acts on it.
 - [Security](docs/SECURITY.md) - validators and the trust gate ([quick reference](docs/SECURITY_QUICKREF.md))
 - [Dependencies](docs/DEPENDENCIES.md), [Testing](docs/TESTING.md), [Releasing](docs/RELEASING.md)
 - [Agent Loop](docs/AGENT_LOOP.md) - what the automated implementer/tester labels mean
-- [Attributions](docs/ATTRIBUTIONS.md) - code from other projects, and the projects whose ideas dw reimplemented
+- [Attributions](docs/ATTRIBUTIONS.md) - model licences, code from other projects, and the projects whose ideas dw reimplemented

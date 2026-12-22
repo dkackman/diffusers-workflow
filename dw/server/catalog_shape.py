@@ -344,16 +344,17 @@ def _derive_traits(steps, variables=None):
     return sorted(traits)
 
 
-def _truncate(text):
+def _truncate(text, limit=None):
     """One line, cut at a word boundary and elided if it runs past the limit.
 
     A declared summary goes through this too: `workflow_details` reads a file
     without validating it, so the schema's maxLength never runs on that path
     and a long declaration would otherwise reach a listing unclipped.
     """
-    if len(text) <= SUMMARY_LIMIT:
+    limit = limit or SUMMARY_LIMIT
+    if len(text) <= limit:
         return text, False
-    cut = text[: SUMMARY_LIMIT - 1]
+    cut = text[: limit - 1]
     cut = cut[: cut.rfind(" ")] if " " in cut else cut
     return cut.rstrip() + "…", True
 
@@ -486,6 +487,19 @@ def terse_constraint(rule):
     return ", ".join(parts)
 
 
+# The summary view's cut: the unfiltered agent listing must stay under
+# 32 KB as the catalog grows (#2009)
+SUMMARY_VIEW_LIMIT = 48
+
+
+def _summary_entry(detail):
+    """One entry of the summary view: its summary, cut short, and its shape."""
+    text = detail.get("summary")
+    if isinstance(text, str):
+        text = _truncate(text, SUMMARY_VIEW_LIMIT)[0]
+    return {"summary": text, "shape": detail.get("shape")}
+
+
 def _compact_entry(detail, inputs):
     """One workflow's compact listing entry: what choosing a template needs."""
     slim = {
@@ -583,10 +597,11 @@ def project_listing(
         raise ValueError(
             f"Unknown trait(s) {', '.join(unknown)}. The traits are: {', '.join(TRAITS)}."
         )
-    if view not in (None, "compact"):
-        raise ValueError("view must be 'compact' or omitted")
+    if view not in (None, "compact", "summary"):
+        raise ValueError("view must be 'compact', 'summary' or omitted")
 
-    compact = view == "compact"
+    summary = view == "summary"
+    compact = view in ("compact", "summary")
     keep_models = include_models or configures is not None or not compact
     projected = {}
     for name, detail in details.items():
@@ -599,7 +614,9 @@ def project_listing(
             continue
         if is_model and not keep_models:
             continue
-        if compact:
+        if summary:
+            projected[name] = _summary_entry(detail)
+        elif compact:
             projected[name] = _compact_entry(detail, inputs)
         else:
             # `inputs` is cached on every detail but listed only when asked

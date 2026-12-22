@@ -51,10 +51,10 @@ from ..admission import (
     admitted_note,
     admit_for,
     admit_request,
-    bound_plan_for,
     check_bound_acknowledgement,
     value_paths,
 )
+from ..admission_plan import bound_plan_for
 from ..catalog import catalog_name_for, resolve_workflow_reference
 from ..deps import (
     check_ledger_filter,
@@ -149,6 +149,9 @@ def submit_job(
         # definition stays held to this workspace's own workflows
         workflow_dir = source.root if source else workspace.workflows
         form = acknowledgement_form(request.acknowledged_cost)
+        # The card `device` pins the job to - an unknown one a 400 naming
+        # the cards - and so the card a bound plan is priced for (#2062)
+        pin = manager.pin_for(request.device)
         # Everything POST /api/validate checks, so a caller who skipped
         # the free pre-flight still gets no job id for a run that cannot
         # start - and a bound acknowledgement is checked against the plan
@@ -173,6 +176,7 @@ def submit_job(
                     request.arguments,
                     source,
                     catalog_name_for(resolved, source),
+                    device=pin,
                 )
                 if form == ACK_BOUND
                 else None
@@ -182,7 +186,8 @@ def submit_job(
             history_workspace=(workspace.name if source and source.writable else None),
         )
         # Refuses what admission refused, and a job too big for every card
-        manager.check_fits(admission)
+        # - or for the card `device` pins it to (#2062)
+        manager.check_fits(admission, device=pin)
         if form == ACK_BOUND:
             check_bound_acknowledgement(
                 admission.plan, request.acknowledged_cost, workspace
@@ -232,6 +237,7 @@ def submit_job(
             note=note,
             request=request.request,
             item=request.item,
+            device=pin,
         )
         return manager.describe(job)
     except HTTPException:
@@ -461,6 +467,8 @@ def _admit_rerun(state, spec, arguments, *, with_plan):
     to be checked against or a preview's estimate to be read from."""
     manager = state.job_manager
     workspace = workspace_for(state, spec.get("workspace"))
+    # The original's pinned card, a card gone since a 400 (#2062)
+    pin = manager.pin_for(spec.get("device"))
     admission = admit_for(
         state,
         workspace,
@@ -482,14 +490,16 @@ def _admit_rerun(state, spec, arguments, *, with_plan):
                     spec.get("workflow_path"), sources_for(state, workspace)
                 )[1],
                 spec.get("catalog_name"),
+                device=pin,
             )
             if with_plan
             else None
         ),
         catalog_name=spec.get("catalog_name"),
     )
-    # Refuses what admission refused, and a job too big for every card
-    manager.check_fits(admission)
+    # Refuses what admission refused, and a job too big for every card -
+    # or for the original's pinned card (#2062)
+    manager.check_fits(admission, device=pin)
     return workspace, admission
 
 

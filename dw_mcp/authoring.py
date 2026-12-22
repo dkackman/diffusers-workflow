@@ -17,6 +17,7 @@ def validate_workflow(
     workflow_path=None,
     workspace=None,
     arguments=None,
+    device=None,
 ):
     """Schema- and signature-check a workflow without queuing anything. This
     is free (no GPU work) and should be called before any run or save. Give
@@ -35,7 +36,10 @@ def validate_workflow(
     `plan.cached_steps` is evaluated against the pinned workspace's own
     `outputs/` - a run sitting in a different workspace, however identical
     its arguments and seed, does not count as a hit. Pin `workspace` to the
-    one an earlier run actually used if you want to see it credited."""
+    one an earlier run actually used if you want to see it credited.
+
+    `device` prices the plan for the card `run_workflow(device=)` pins the
+    run to ('cuda:1'); the server refuses a card it has none on (#2062)."""
     stored, inline = workflow_source(name, workflow_path, workflow, inline_workflow)
     if (inline is None) == (stored is None):
         raise DwApiError(
@@ -50,6 +54,8 @@ def validate_workflow(
         # document" (#364). A falsy-but-not-None check here would drop that
         # distinction before it ever reaches the server.
         payload["arguments"] = arguments
+    if device:
+        payload["device"] = device
     # The server resolves a name against its own workflow directory, so
     # validation sees the same base directory a run would
     return client.post_json("/api/validate", payload, params=params)

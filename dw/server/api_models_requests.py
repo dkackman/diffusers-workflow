@@ -357,8 +357,8 @@ CloseProposalBody = Annotated[
 
 
 class RequestWrite(BaseModel):
-    """One request's whole plan (`items`, with `title` and `goal`), or one
-    new item added to it (`item`, with only `revision` and `why`)."""
+    """One request's whole plan (`items`, with `title` and `goal`), or new
+    items added to it (`item`, one or a list, with only `revision` and `why`)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -377,12 +377,14 @@ class RequestWrite(BaseModel):
         "for the user's review; null clears it); an item's `notes` "
         "are ignored (the request-notes routes write them)",
     )
-    item: dict[str, Any] | None = Field(
+    item: dict[str, Any] | list[dict[str, Any]] | None = Field(
         default=None,
-        description="Instead of items: one new item, appended last, every stored "
-        "item kept as stored. Sent with revision and why only; a key already "
-        "stored, live or dropped, is 422 `item_exists`; a missing request is "
-        "404 `unknown_request` (never created)",
+        description="Instead of items: one new item, or a list of them, appended "
+        "last in order at one revision, every stored item kept as stored. Sent "
+        "with revision and why only; all or nothing: a key already stored, live "
+        "or dropped, is 422 `item_exists`, a key twice in the list 422 "
+        "`duplicate_item`; a missing request is 404 `unknown_request` (never "
+        "created)",
     )
     revision: int = Field(description="The revision read, or 0 to create")
     why: str = Field(description=f"One line, at most {MAX_WHY_LENGTH}")
@@ -412,14 +414,14 @@ class RequestWrite(BaseModel):
         sent = self.model_fields_set
         if ("items" in sent) == ("item" in sent):
             raise ValueError(
-                "send items (the whole plan) or item (one new item to add), "
+                "send items (the whole plan) or item (new items to add), "
                 "not both and not neither"
             )
         if "item" in sent:
             extra = sent - {"item", "revision", "why", "by"}
             if extra:
                 raise ValueError(
-                    f"a single-item add sends only item, revision and why, not "
+                    f"an add sends only item, revision and why, not "
                     f"{sorted(extra)} - change the rest with a whole-plan write"
                 )
         elif self.title is None or self.goal is None:

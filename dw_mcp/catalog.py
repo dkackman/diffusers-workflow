@@ -3,7 +3,7 @@ time. Each is a pass-through - the API's shapes are already the ones the
 web UI consumes, and reshaping them here would only add a second thing to
 keep in sync."""
 
-from dw_mcp.client import DwApiError, api_path, clip_note, project
+from dw_mcp.client import DwApiError, api_path, clip_note
 from dw_mcp.ledger import request_filter
 
 
@@ -36,7 +36,9 @@ def list_workflows(
     week are different things. `get_workflow(variables_only=true)` carries
     the whole block: the cold/warm split, the argument values the figure is
     for, and `since`."""
-    params = {"view": "compact"}
+    unfiltered = not (shape or traits or configures or include_models)
+    # The server cuts the summaries (#2009); it owns the cut rule
+    params = {"view": "summary" if unfiltered else "compact"}
     if shape:
         params["shape"] = shape
     if traits:
@@ -48,47 +50,33 @@ def list_workflows(
     if include_models:
         params["include_models"] = "true"
     answer = client.get_json("/api/workflows", params=params)
-    if not (shape or traits or configures or include_models):
-        return _summarised(answer)
-    return answer
-
-
-# What a summarised entry keeps: enough to choose a shape to ask about,
-# nothing that reading one needs
-SUMMARY_FIELDS = ("summary", "shape")
+    return _summarised(answer) if unfiltered else answer
 
 
 def _summarised(answer):
-    """The unfiltered listing, each entry cut to its summary and shape.
+    """The unfiltered listing, tagged and annotated for the agent.
 
-    The whole catalog in full compact detail is ~6.8k tokens - variables,
-    traits, cost and list fields for every workflow on the server, when
-    the question the call answers is "which of these is the shape I
-    want" (#101). Asking with a `shape` still gets the full entries, and
-    the note says so, so nothing is unreachable.
+    The server builds the summary view (#2009): it owns both the cut of
+    each summary and which fields an entry keeps, so `details` pass
+    through as it built them. Only the `view` tag and the note are added
+    here - they are MCP wording, not a copy of a server rule. Asking with
+    a `shape` still gets the full entries, and the note says so (#101).
     """
-    details = answer.get("details")
-    if not isinstance(details, dict):
+    if not isinstance(answer, dict) or not isinstance(answer.get("details"), dict):
         return answer
-    summarised = {
-        name: project(detail, SUMMARY_FIELDS)
-        for name, detail in details.items()
-        if isinstance(detail, dict)
-    }
     return {
         **answer,
-        "details": summarised,
         "view": "summary",
         "note": (
             "Summarised because no `shape` was given: each entry is its "
-            "summary and shape only. Call list_workflows(shape=...) for "
+            "summary (cut short) and shape only. Call list_workflows(shape=...) for "
             "the full entries - variables, traits, cost and list fields - "
             "of the shape you want."
         ),
     }
 
 
-def get_workflow(client, name, variables_only=False):
+def get_workflow(client, name, variables_only=False, workspace=None):
     """One workflow's full JSON definition.
 
     With variables_only=True, just its variables and what they default to -
@@ -104,12 +92,14 @@ def get_workflow(client, name, variables_only=False):
     """
     variables_path = api_path("api", "workflows", name, "variables")
     if variables_only:
-        return client.get_json(variables_path)
+        return client.get_json(variables_path, workspace=workspace)
     try:
-        observed = client.get_json(variables_path).get("observed")
+        observed = client.get_json(variables_path, workspace=workspace).get("observed")
     except DwApiError:
         observed = None
-    definition = client.get_json(api_path("api", "workflows", name))
+    definition = client.get_json(
+        api_path("api", "workflows", name), workspace=workspace
+    )
     if observed and isinstance(definition, dict):
         definition["observed"] = observed
     return definition

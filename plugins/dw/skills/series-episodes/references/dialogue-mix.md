@@ -28,3 +28,13 @@ lands mostly in `vocals`, not the rest.
 Separating an already-scored mix works too, but its rest is the score plus
 the shots' foley, not a clean score: keep the original score file to re-mix
 or replace it.
+
+## Place an off-screen line in a shot
+
+A line that starts partway into a shot (an off-screen voice, a radio, a
+narration cue) is one more `mix_audio` track with an `offsets` entry, in
+seconds from the shot's head: `"offsets": [0, 2.2]` lays it 2.2 s in, over
+the shot's own audio at 0. Fade its edges with `fade_audio` first, and keep
+it inside the shot: one that runs past the shot's end warns
+`mix_offset_past_end`, and `pair_audio` would trim its tail (`docs/TASKS.md`
+*mix_audio*).

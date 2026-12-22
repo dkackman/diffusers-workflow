@@ -57,7 +57,7 @@ DW_HOST_PORT=8765
 # dw.serve's arguments (default --mcp)
 #DW_SERVE_ARGS=--mcp --devices cuda:0,cuda:1
 # How long an MCP wait_for_job may block (the systemd unit's value)
-DW_MCP_MAX_WAIT_SECONDS=1800
+DW_MCP_MAX_WAIT_SECONDS=600
 EOF
 echo "wrote docker/.env:"
 grep -v '^#' .env | grep -v '^$'

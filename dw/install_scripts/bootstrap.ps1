@@ -1,5 +1,5 @@
 # One-line installer for Windows (macOS and Linux: bootstrap.sh):
-#   & ([scriptblock]::Create((irm <url>/bootstrap.ps1))) [-TorchIndex URL|pypi|cpu] [-Version X] [dw setup flags...]
+#   irm <url>/bootstrap.ps1 -OutFile b.ps1; powershell -ExecutionPolicy ByPass -File b.ps1 [-TorchIndex URL|pypi|cpu] [-Version X] [dw setup flags...]
 #
 # Same steps as bootstrap.sh: uv, a Python 3.12 venv at <root>\venv, the torch build
 # that fits this machine, diffusers-workflow[server,mcp], diffusers main, install.json,
@@ -8,12 +8,19 @@
 # DW_INSTALL_ROOT       install root (default %LOCALAPPDATA%\diffusers-workflow)
 # DW_BOOTSTRAP_WHEEL    install this wheel instead of the PyPI release
 # DW_BOOTSTRAP_DRY_RUN  print each command (prefixed "+ ") instead of running it
-param(
-    [string]$TorchIndex = "",
-    [string]$Version = "",
-    [Parameter(ValueFromRemainingArguments = $true)]
-    [string[]]$SetupArgs = @()
-)
+# No param() block: any declared parameter lets Windows PowerShell 5.1 bind a leading
+# `--yes` to it (even with PositionalBinding off), so -TorchIndex and -Version are
+# parsed out of $args by hand and everything else goes to `dw setup`.
+$TorchIndex = ""
+$Version = ""
+$SetupArgs = @()
+$rest = @($args)
+for ($i = 0; $i -lt $rest.Count; $i++) {
+    $a = [string]$rest[$i]
+    if ($a -ieq "-TorchIndex" -and ($i + 1) -lt $rest.Count) { $TorchIndex = [string]$rest[++$i] }
+    elseif ($a -ieq "-Version" -and ($i + 1) -lt $rest.Count) { $Version = [string]$rest[++$i] }
+    else { $SetupArgs += $a }
+}
 $ErrorActionPreference = "Stop"
 
 $base = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $HOME "AppData\Local" }

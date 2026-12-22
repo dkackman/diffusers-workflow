@@ -60,6 +60,7 @@ from .runs import (
     write_realized_workflow,
 )
 from .shots import (
+    file_named_steps,
     name_unsaved_shots,
     shot_references,
     step_shots,
@@ -160,6 +161,9 @@ class StepLoop:
     # step_definition_keys of `steps`, taken before any step loaded - what
     # the step cache folds in for a borrowed pipeline (cache_lookup)
     definition_keys: dict = field(default_factory=dict)
+    # Steps whose shot keeps the name of the file it read (dw/shots.py
+    # file_named_steps), taken before realization rewrites the references
+    file_named: frozenset = frozenset()
 
 
 def run_base_dir(workflow):
@@ -637,6 +641,7 @@ def begin_steps(workflow, prepared, previous_pipelines, run_context):
         logger.warning(f"Workflow {prepared.workflow_id} has no steps defined")
         return None
 
+    file_named = file_named_steps(steps)
     realize_args(steps, prepared.base_dir)
 
     # The key each pipeline step of THIS run loads under, computed
@@ -665,6 +670,7 @@ def begin_steps(workflow, prepared, previous_pipelines, run_context):
         run_context,
         pipelines,
         definition_keys=step_definition_keys(steps),
+        file_named=file_named,
     )
 
 
@@ -737,14 +743,19 @@ def record_step(workflow, loop, index, step_data, outcome, sub_manifest, timing=
         details["reused"] = True
     if selected is not None:
         details["selected"] = selected
+    # A check task's per-line summary (dw/tasks/script_summary.py, #2082)
+    if getattr(result, "check", None) is not None:
+        details["check"] = result.check
     # A reused step ran nothing, so it has nothing to time
     if timing is not None and not reused:
         details["timing"] = timing
     # Where each joined shot sits in the file, named by the
     # step's own input references (dw/shots.py)
     references = shot_references(step_data.get("task", {}).get("arguments", {}))
-    name_unsaved_shots(result, references)
-    shots = step_shots(getattr(result, "saved_shots", None), saved_files, references)
+    name_unsaved_shots(result, references, loop.file_named)
+    shots = step_shots(
+        getattr(result, "saved_shots", None), saved_files, references, loop.file_named
+    )
     if shots:
         details["shots"] = shots
     warn_shot_collisions(step_data, step_name, result, shots)

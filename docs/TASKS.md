@@ -17,6 +17,27 @@ Every task's schema lists a `"device"` argument (`cpu`, `cuda:1`, ...) that pins
 where a helper model runs, for example off the accelerator a loaded pipeline is
 using. A task that runs no model ignores it.
 
+Every command, by what it is for:
+
+| For | Commands |
+| --- | --- |
+| Image finishing | `grade`, `sharpen`, `film_grain`, `apply_lut`, `text_card`, `ingredients_grid`, `qr_code` |
+| Upscaling and repair | `upscale`, `diffusion_upscale`, `restore_faces`, `upscale_h3_latents`, `encode_h3_latents`, `decode_h3_latents` |
+| Masks, mattes and removal | `segment`, `track_people`, `matte_video`, `remove_object`, `composite_masked` |
+| Cutting and joining video | `concat_videos`, `dissolve_videos`, `trim_video`, `detect_cuts`, `replace_cuts`, `stills_to_video`, `video_frames`, `loop_frames`, `frame_grid`, `export_timeline` |
+| Reframing and repairing video | `fit_to_model`, `restore_to_source`, `stabilize_video`, `interpolate_frames`, `crop_face_track`, `paste_face_track`, `paste_into_box`, `window_video`, `join_windows`, `chain_repair_cut`, `chain_repair_splice` |
+| Sound editing and mixing | `pair_audio`, `slice_audio`, `mix_audio`, `gain_audio`, `fade_audio`, `crossfade_audio`, `normalize_audio`, `compress_audio`, `filter_audio`, `resample_audio`, `loop_audio`, `find_loop_bed`, `join_into_song`, `separate_stems` |
+| Speech and sound effects | `generate_speech`, `transcribe_audio`, `generate_sound_effects`, `attribute_voices`, `split_takes`, `retime_narration`, `narration_lines` |
+| Planning cuts to music | `analyze_audio`, `analyze_beats`, `analyze_phrases`, `plan_cuts` |
+| Checking a result | `analyze_shots`, `analyze_seams`, `analyze_sync_drift`, `analyze_held_frames`, `analyze_face_drift`, `measure_sync`, `measure_lip_sync`, `check_script`, `check_narration`, `judge` |
+| Text and captions | `text_generation`, `image_to_text`, `compose_text`, `extract_sections` |
+| Gathering, choosing and plumbing | `gather_images`, `gather_videos`, `gather_inputs`, `select`, `format_chat_message`, `get_dict_value`, `batch_decode_post_process` |
+
+A step can also name an image processor as its command: `remove_background`, the
+crops and resizes, watermarking, EXIF stripping, and the ControlNet preprocessors
+(canny, depth, pose, line art and more). They are under
+[Image Processing](#image-processing).
+
 `GET /api/tasks/{command}` on the [server](SERVER.md) (and `get_task` over MCP)
 returns each command's arguments, read from its implementation's real
 signature. The web editor builds task forms from it, and validation flags an
@@ -170,7 +191,7 @@ Each takes an `image`. The detector's own parameters go beside it in `arguments`
 
 | Command | Description | Extra Arguments |
 | ------- | ----------- | --------------- |
-| `remove_background` | Remove image background | |
+| `remove_background` | Cut the subject out: an RGBA image at the source size whose alpha is the matte. `model_name` is `"ben3"` (default; PramaLLC BEN3 on onnxruntime: MIT code with a DINOv3-licensed encoder whose licence bars military, weapons, nuclear and trade-controlled use, see [ATTRIBUTIONS.md](ATTRIBUTIONS.md); not gated, no remote code) or `"rmbg-2.0"` (BRIA RMBG-2.0, CC BY-NC 4.0, gated, runs the repo's remote code). Any other value, and any other argument, is refused at validate. A still only: a video is refused at validate, naming [`matte_video`](#matte_video) | `model_name` |
 | `resize_center_crop` | Crop to a centered square, then stretch to width x height - distorts a non-square target | `width`, `height` |
 | `resize_resample` | Scale the short side to `resolution` (default 1024), each side rounded to a multiple of 64 | `resolution` |
 | `resize_area` | Scale down to at most `megapixels` (default 1.0) at the same aspect ratio, sides rounded down to `alignment` (default 16); a smaller image is left as it is | `megapixels`, `alignment` |
@@ -184,7 +205,7 @@ Each takes an `image`. The detector's own parameters go beside it in `arguments`
 | `add_watermark` | Add visible text watermark | `text`, `position`, `opacity`, `font_size`, `color`, `margin` |
 | `get_image_size` | Return `{width, height}` dict | |
 
-A validate's `downloads_required` lists `briaai/RMBG-2.0` for `remove_background` when it is not cached.
+A validate's `downloads_required` lists, for `remove_background`, the weights of the chosen `model_name` when they are not cached: the single file `ben3.onnx` (~0.43 GB, not gated) from `PramaLLC/BEN3` at a pinned revision for `"ben3"`, the default, and `briaai/RMBG-2.0` (gated) for `"rmbg-2.0"`. BEN3 runs on onnxruntime's CUDA provider on a CUDA server and on the CPU elsewhere (one warning per run says so); a platform without onnxruntime (Linux on ARM) needs `pip install onnxruntime` or `model_name: "rmbg-2.0"`. A run's events name the weights it used: a `loading` phase and a `log` event with `repo_id` and `revision` on a cold load, an `already loaded` log on a cache hit, and for BEN3 a log naming the onnxruntime provider it ran on.
 
 ### EXIF Stripping
 
@@ -554,10 +575,10 @@ not itself sharpened:
 | `get_first_frame` | Extract first video frame | |
 | `get_last_frame` | Extract last video frame | |
 | `get_frame` | Extract frame at index | `frame_index` |
-| `stills_to_video` | Hold storyboard stills for a duration each, as one silent clip | `images`, `durations`, `fps` - see [stills_to_video](#stills_to_video) |
+| `stills_to_video` | Hold storyboard stills for a duration each, as one silent clip | `images`, `durations`, `fps`, `width`, `height` - see [stills_to_video](#stills_to_video) |
 | `window_video` | One overlapping, fixed-length window of a long video, with its audio | `index`, `num_frames`, `overlap`, `fps` - see [window_video](#window_video) |
 | `join_windows` | Blend processed windows back into one video the source's length, with the source's audio | `videos`, `source`, `num_frames`, `overlap`, `curve`, `fps` - see [join_windows](#join_windows) |
-| `fit_to_model` | Fit a video into a model's working size and exact frame count; returns `{video, fit}`, and in letterbox mode a `mask` of the bars | `width`, `height`, `num_frames`, `mode` (`letterbox`, `stretch`, `crop`), `downscale`, `align`, `fill` (`black`, `edge`, `blur`) - see [fit_to_model and restore_to_source](#fit_to_model-and-restore_to_source) |
+| `fit_to_model` | Fit a video into a model's working size and exact frame count; returns `{video, fit}`, and in letterbox mode a `mask` of the bars | `width`, `height`, `num_frames`, `mode` (`letterbox`, `stretch`, `crop`), `downscale`, `align`, `fill` (`black`, `edge`, `blur`, `grey`) - see [fit_to_model and restore_to_source](#fit_to_model-and-restore_to_source) |
 | `restore_to_source` | Put a model's output back at its source's size and length, from the `fit` record | `fit`, `fps` (omitted: the input's rate; `"source"`: the source's; or a number) - see [fit_to_model and restore_to_source](#fit_to_model-and-restore_to_source) |
 | `paste_into_box` | Put a source clip back inside a box of a generated clip, feathered at the box's edges, keeping the generated clip's audio and fps | `generated`, `source`, `content_box` (a box or the `fit` record), `feather` (px, default 16) - see [paste_into_box](#paste_into_box) |
 
@@ -591,21 +612,31 @@ storyboard. The result joins and scores like any shot.
 
 | Argument | Required | Description |
 | -------- | -------- | ----------- |
-| `images` | Yes | The stills in order - images, arrays, or `{"media_type": "image", "location": "asset:x.png"}`. All the same size |
+| `images` | Yes | The stills in order - images, arrays, or `{"media_type": "image", "location": "asset:x.png"}`. All the same size, unless `width` and `height` are given |
 | `durations` | Yes | Seconds per still: one number for all, or one per still |
 | `fps` | No | Frame rate, default 24, at most 120 |
+| `width`, `height` | No | The clip's size: both or neither, each even. Every still is resized to it (Lanczos), so stills of mixed sizes are accepted. Omitted: the stills' own size |
 
 Each still gets `max(1, round(duration * fps))` frames. The clip carries a
 silent 48 kHz mono track of its own length (`assemble-and-score` refuses a video
 with no track), and its `shots` record where each still starts.
 
-Refused: stills of different sizes (naming both); a non-positive duration; an
+A given size resizes, never crops or stretches: a still whose aspect differs
+from `width`/`height` by more than 1% is refused, naming its size and the
+target. Keyframe-size boards (2688x1536 from MiniMax H3) held at 1344x768 take
+a quarter of the memory of their own size.
+
+Refused: stills of different sizes with no `width`/`height` (naming both); one
+of `width`/`height` without the other; an odd or non-positive size; a still
+whose aspect is more than 1% off the given size; a non-positive duration; an
 `fps` out of range; a duration count that does not match a literal image list;
 a total over 600 seconds or 36000 frames; and, before allocating, a clip over
-the 4 GiB in-memory frame budget (frames x width x height x 3 uint8 bytes),
+the 4 GiB in-memory frame budget (frames x width x height x 3 uint8 bytes, at
+the given size when there is one),
 naming the highest `fps` that fits, smaller images, or a split joined with
 `concat_videos`. All are caught by `validate_workflow` when the values are
-literal; the budget needs every still to be a file (`asset:`, `output:`, a
+literal; the budget, the aspect check and the mixed-size check need every
+still to be a file (`asset:`, `output:`, a
 path) whose header gives its size, so stills from an earlier step are
 checked when the run starts.
 
@@ -936,21 +967,28 @@ Keep one span of a video's frames, and its audio over the same span:
 | -------- | -------- | ----------- |
 | `video` | Yes | The clip. A path, `asset:` or `output:` reference is read with its audio; an earlier step's video is used as is. A URL is fetched as frames only |
 | `start_frame` | Yes | The first frame kept, from `0` |
-| `num_frames` | Yes | How many frames are kept: `1` or more |
+| `num_frames` | No | How many frames are kept: `1` or more. Omitted, every frame from `start_frame` to the clip's end is kept, and the audio is cut to the same span |
 | `fps` | No | The clip's frame rate. Defaults to the rate the clip carries; needed only to cut its audio, which is refused without one |
-| `pad_to` | No | A frame count at least `num_frames`: the last kept frame is held until the clip is this long, and its audio runs on in silence to the same end (a cut's `render_frames` from [`detect_cuts`](#detect_cuts)). The last shot covers the held frames. Omitted, the span is kept as is |
+| `pad_to` | No | A frame count at least `num_frames`: the last kept frame is held until the clip is this long, and its audio runs on in silence to the same end (a cut's `render_frames` from [`detect_cuts`](#detect_cuts)). The last shot covers the held frames. Omitted, the span is kept as is. Needs `num_frames`: a `pad_to` without one is refused |
 
-Frames `[start_frame, start_frame + num_frames)` are kept. The audio is cut to
-the same span, each end `frames_to_samples` of a frame index rounded on its
+Frames `[start_frame, start_frame + num_frames)` are kept; with no `num_frames`,
+frames `[start_frame, end)`, exactly as if `num_frames` were the clip's frame
+count minus `start_frame` (so `start_frame: 0` alone keeps the whole clip). The
+audio is cut to the same span, each end `frames_to_samples` of a frame index rounded on its
 own, so consecutive trims tile the track exactly. A clip with audio comes back
 as an audio+video pair; a bare frame list as one silent clip at `fps`, so a
 step saves it as one video rather than one per frame. Carried shots are clipped
 to the span and re-based to `0`, their sample side cleared; a clip with none
-comes back as one shot named after its file (else `video 1`). A span past the clip's end is refused, naming the clip's frame count (it is
+comes back as one shot named after its file (else `video 1`). `templates/assemble-and-score`
+runs one per entry of its `shots` before the join (an entry is a clip or
+`{"video", "start_frame", "num_frames", "name"}`), so each shot keeps its in
+and out points and the joined shots keep their source names. A span past the clip's end is refused, naming the clip's frame count (it is
 never shortened; only `pad_to` lengthens a span, and only from inside the
-clip), as are a `num_frames` of `0` or less, a negative `start_frame`, and a
-`pad_to` below `num_frames` or not a whole number; `validate_workflow` catches
-these on literal values.
+clip), as are a `start_frame` at or past the clip's end when `num_frames` is
+omitted (also naming the frame count), a `num_frames` of `0` or less, a
+negative `start_frame`, a `pad_to` below `num_frames` or not a whole number,
+and a `pad_to` with no `num_frames`; `validate_workflow` catches these on
+literal values, all but the clip-length ones.
 
 ### detect_cuts
 
@@ -1368,6 +1406,9 @@ masked edit that refines them rather than generating them from nothing:
   picture's own edge, and the far end of a bar is a soft wash of it.
 - `blur` - the picture is scaled to fill the whole canvas, centre-cropped and
   heavily blurred, under the box.
+- `grey` - the bars are flat mid-grey, exactly RGB (128, 128, 128) once
+  written: the "empty, fill me" plate a LoRA trained on mid-grey padding
+  (ReFrame, #2087) expects. It is a named value; there is no colour argument.
 
 Only pixels outside the box change: the box, `mask` and `align` are the same
 for every `fill`. A `fill` other than `black` with `mode` `stretch` or `crop`,
@@ -1956,9 +1997,35 @@ another), such as a score under a film's own sound:
 | `audios` | Yes | The tracks to layer, each an [audio input](#slice_audio) |
 | `gains` | No | One plain multiplier per track, in the same order - not decibels. Defaults to unity on every track |
 | `sample_rate` | With a raw waveform | Sample rate of the waveforms. Required unless every track brings its own; given here it wins |
+| `offsets` | No | One start time in seconds per track, in the same order, each 0 or more - where the track begins in the mix. Defaults to 0 on every track |
 
-Tracks of different lengths are padded with silence to the longest. The sum is
-not rescaled; follow with `normalize_audio` if it peaks past full scale.
+Each track starts at its offset, and the mix runs to the latest track end
+(`max(offset + length)`); the time before a placed track and after the
+shorter ones is silence. With every offset 0 that is the longest track's
+length. The sum is not rescaled; follow with `normalize_audio` if it peaks
+past full scale.
+
+`gains` and `offsets` each need one entry per track. A literal list of the
+wrong length against a literal `audios` list is refused by `validate_workflow`
+(so is one from a `variable:` with a value); against `audios` from `gather:`
+or a step's list result it can only be counted when the step runs, which
+refuses it with the same sentence.
+
+An offset is counted at the mix's rate after any resample, as
+`int(round(offset * sample_rate))`, so `frame / fps` written in seconds lands
+on the same sample `slice_audio`'s frame form would. A placed track that ends
+more than a few ms past the longest track starting at 0 (the shot's audio or a
+bed) warns `mix_offset_past_end`, naming the track, its offset and how far
+past it runs: paired with picture that long, `pair_audio` trims its tail. An
+offset typed in milliseconds (2200 for 2.2 s) shows up the same way. A placed
+line starts abruptly; precede it with `fade_audio` (`fade_in_ms: 30`) to keep
+the edge from clicking. To place a line 2.2 s into a 3 s shot:
+
+```json
+{ "name": "placed", "task": { "command": "mix_audio",
+    "arguments": { "audios": ["previous_result:shot_audio", "previous_result:line_faded"],
+                   "offsets": [0, 2.2] } } }
+```
 
 **Example:** [dissolve-between-shots.json](../workflows/templates/dissolve-between-shots.json) — a
 generated score mixed under the shots' own audio.
@@ -3189,7 +3256,10 @@ removal and the image processors - takes a video where it takes an image: an `Au
 a generation, `concat_videos` or `dissolve_videos` step, or a frame array from
 `video_frames`. The command runs over the frames one at a time and returns one
 video artifact, its soundtrack carried through untouched, so a generated clip
-can be upscaled without losing what was generated alongside it:
+can be upscaled without losing what was generated alongside it. The one
+exception is `remove_background`, which is refused a video at validate,
+`video_frames`' frames included (and at run time when validate could not
+tell): its clip form is [`matte_video`](#matte_video):
 
 ```json
 {
@@ -3529,6 +3599,43 @@ No person in any cut is a run-time error ("no person found"). A cut with nobody,
 - **`threshold`:** defaults to `0.5`, SAM 3's own detection-score default. It is not the same scale as Grounding-DINO's `0.3`, so don't carry a tuned value across backends.
 - **Weights:** `facebook/sam3` is gated on Hugging Face (accept the licence, then `hf auth login`) and is under the SAM License, not Apache; see [ATTRIBUTIONS.md](ATTRIBUTIONS.md). A validate's `downloads_required` lists only `facebook/sam3` on this path.
 - **transformers >= 5.21** is required. dw's floor is 5.21, so a current install has it; an older venv is refused with a message naming the installed version.
+
+### matte_video
+
+A clip's subject matte, from BEN3 (the weights `remove_background` uses by
+default), one frame at a time: a grey (`L`) `video/mp4` at the source's size,
+frame count and fps, white where the subject is and black elsewhere, with no
+soundtrack. It is the same shape as
+[`ltx2/alpha-matte`](../workflows/templates/ltx2/alpha-matte.json)'s matte
+and `track_people`'s masks, so it feeds what those feed. A file source is
+decoded a frame at a time, so a long clip never holds every frame's cutout.
+
+```json
+{
+    "name": "matte",
+    "task": {
+        "command": "matte_video",
+        "arguments": { "video": "variable:video" }
+    },
+    "result": { "content_type": "video/mp4" }
+}
+```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `video` | Yes | The clip: an `asset:` or `output:` file, or `previous_result:` of a step that made one. A still is refused at validate, naming `remove_background` |
+
+- **BEN3 only:** there is no `model_name`. The weights are BEN3's one
+  `ben3.onnx` file (~0.43 GB, not gated) from `PramaLLC/BEN3` at the revision
+  `remove_background` pins; a validate's `downloads_required` lists it when it
+  is not cached. It runs on onnxruntime's CUDA provider on a CUDA server and
+  on the CPU elsewhere, with one warning per run on the CPU; see
+  `remove_background` for the licence.
+- **Unpriced:** a validate of the template answers with
+  `plan.estimate.unpriced_reason`, as a task that runs a model has no
+  declared cost.
+
+**Example:** [matte-video.json](../workflows/templates/matte-video.json)
 
 ## Object Removal
 
@@ -4067,6 +4174,8 @@ Speak a line of text with a local text-to-speech model. A validate's `downloads_
 | SpeechT5 | `microsoft/speecht5_tts` | The voice of a reference clip, given as `speaker_embedding` |
 | Audio8-TTS | `Edge0/Audio8-TTS-Realistic-0.6b` | A cloned voice from `reference_audio` + `reference_text`, or its default voice; 44.1 kHz mono, many languages from one checkpoint |
 
+**A second voice.** `templates/generate-speech` defaults to MMS, which has one voice and refuses a `voice_preset`. For two scratch speakers - a dialogue read to time an animatic, say - run it with `model_name: "suno/bark-small"` and a different `voice_preset` per speaker (`v2/en_speaker_0` through `v2/en_speaker_9`); its `voice_preset` variable defaults to null, which leaves the default run unchanged. A specific person's voice is the `voice-clone` template's job.
+
 The result is a waveform carrying the rate its model generated at, so it composes with [`slice_audio`](#slice_audio), [`fade_audio`](#fade_audio) and [`pair_audio`](#pair_audio) directly ([`concat_videos`](#concat_videos) and `dissolve_videos` join videos — pair the track onto a video first).
 
 ```json
@@ -4181,7 +4290,7 @@ Video-only is the weaker mode; give a `prompt` naming the on-screen sound source
 
 Every refusal fires before anything loads: neither `video` nor `prompt`; a `duration` under 0.64 s, over 20 s or longer than the clip; an unknown argument; and `trust_remote_code`, `custom_pipeline` or `custom_generate` (the trust gate).
 
-The output runs 7-25 dB hot. Bring it down (`normalize_audio`, or `match_levels` on a join) before mixing it with dialogue or music.
+The output runs 7-25 dB hot. Level it with `loop_audio`'s `rms_dbfs` before mixing it with dialogue or music, or lay it under a finished shot with `templates/room-bed`, which loops, levels and mixes it in one run.
 
 **Licences.** The MMAudio weights (network, Synchformer and the VAE tensors) are CC-BY-NC 4.0: non-commercial use only. The DFN5B CLIP encoder is under the Apple Machine Learning Research Model License Agreement: research purposes only. See [ATTRIBUTIONS.md](ATTRIBUTIONS.md).
 
@@ -4253,6 +4362,21 @@ It transcribes the take with [`transcribe_audio`](#speech-transcription) word ti
 ```
 
 The step's `result.content_type` must be `"application/json"`; read the answer with MCP's `get_output_text`.
+
+The step's manifest entry also carries `check`, a compact per-line summary, so `get_job` and `wait_for_job` show the findings with no `get_output_text` call (`dw/tasks/script_summary.py`; the JSON file is unchanged and still the full answer):
+
+```json
+"check": {
+    "lines_total": 2, "lines_heard": 1, "lines_unheard": 1, "lines_flagged": 1,
+    "findings": 1, "findings_by_rule": {"line_mismatch": 1},
+    "lines": [
+        {"line": 0, "shot": "a", "start": 0.4, "end": 1.9, "score": 1.0, "finding": null},
+        {"line": 1, "shot": "b", "start": null, "end": null, "score": 0.0, "finding": "line_mismatch"}
+    ]
+}
+```
+
+`line` is the line's index (the file's `at.line`); `start`/`end` are seconds, null when the line wasn't matched; `score` is its `similarity`; `finding` is the rule of the line's first finding in the file's time order, null when it has none. The counts: `lines_heard`/`lines_unheard` split the lines by whether any word was matched, `lines_flagged` counts lines with a finding, and `findings_by_rule` counts every finding, the ones on no line included. Past 40 lines the `lines` rows are left out and `lines_truncated: true` is set; the counts still cover every line, and the file has the rows. A step of several argument sets carries the last one's summary.
 
 | Argument | Required | Description |
 | -------- | -------- | ----------- |
@@ -4394,6 +4518,75 @@ The metadata (the `dw` tag's value for a video) is JSON: the step name, the whol
 The arguments are the ones the step ran with, except that a file is named the way a workflow names it, never by the server's path: an `asset:` or `output:` input reads `asset:a.mp4`, not the directory it resolved to. A path under the home directory, the workspace, an asset library or the output root that no reference resolves to keeps its file name only. The `workflow` block is the workflow as it was written, so a path written into it literally is embedded as written.
 
 **Example:** [embed-metadata.json](../workflows/templates/embed-metadata.json) — Generate with Flux and embed parameters in PNG.
+
+## Text cards
+
+`text_card` draws text on a plain frame: a title card, a chapter card, an end card or a cut to black. It returns one RGB image of exactly `width` x `height`.
+
+```json
+{
+    "task": {
+        "command": "text_card",
+        "arguments": {
+            "text": "Chapter One\nThe Harbour",
+            "width": 1280,
+            "height": 720
+        }
+    },
+    "result": { "content_type": "image/png" }
+}
+```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `text` | No | The text to draw; a newline breaks a line. Empty or whitespace-only text gives a plain `background` frame (default: empty) |
+| `width` | No | Frame width in pixels (default: 1280) |
+| `height` | No | Frame height in pixels (default: 720) |
+| `font_size` | No | Point size. Omitted, the text is fitted to the frame inside the margins. A size whose text block overflows fails, naming the block size and the space available |
+| `font` | No | A `.ttf` or `.otf` file: an `asset:` reference to a font uploaded with `upload_asset`, or a path inside the workflow's readable roots. A bare name such as `"Arial"` is refused at validate (no system font lookup), and so is a URL. Omitted, Pillow's built-in default face is used |
+| `color` | No | Text colour, a Pillow colour string: a name or `#hex` (default: `white`) |
+| `background` | No | Frame colour, same format (default: `black`) |
+| `align` | No | `left`, `center` or `right` (default: `center`) |
+| `line_spacing` | No | Line height as a multiple of the font size (default: 1.2) |
+| `margin` | No | Space kept clear on each side, as a fraction of that side (default: 0.1) |
+
+`color` and `background` are checked at validate. Uploaded fonts show in the asset listing with kind `font`.
+
+**A title clip.** Chain the card into `stills_to_video` to hold it for a few seconds. Give `width` and `height` the cut's size, since `concat_videos` needs every video the same size:
+
+```json
+[
+    {
+        "name": "title_card",
+        "task": {
+            "command": "text_card",
+            "arguments": {
+                "text": "The Long Way Home",
+                "width": 1280,
+                "height": 720,
+                "font": "asset:uploads/fonts/title.ttf"
+            }
+        },
+        "result": { "content_type": "image/png" }
+    },
+    {
+        "name": "title_clip",
+        "task": {
+            "command": "stills_to_video",
+            "arguments": {
+                "images": ["previous_result:title_card"],
+                "durations": [3],
+                "fps": 24
+            }
+        },
+        "result": { "content_type": "video/mp4", "save": true }
+    }
+]
+```
+
+The clip carries `stills_to_video`'s silent track, so joining it with clips that carry sound needs nothing extra: `concat_videos` fits the silence to the neighbours' channels.
+
+Keep the card's result as PNG, not JPEG: JPEG blurs the edges of text. A glyph the font lacks draws as a box, so pick a font that covers the script.
 
 ## QR Code Generation
 
@@ -4542,6 +4735,7 @@ Canny edge detection followed by ControlNet generation:
 - [upscale-spandrel.json](../workflows/templates/upscale-spandrel.json) — Spandrel 4x upscale of an existing image
 - [restore-faces.json](../workflows/templates/restore-faces.json) — Generate portrait + GFPGAN face restoration
 - [segment.json](../workflows/templates/segment.json) — Text-prompted object segmentation
+- [matte-video.json](../workflows/templates/matte-video.json) — BEN3's grey subject matte of a clip, frame by frame
 - [segment-and-inpaint.json](../workflows/templates/segment-and-inpaint.json) — Segment + inpaint
 - [image-to-text.json](../workflows/templates/image-to-text.json) — image captioning with the SmolVLM default
 - [describe-and-regenerate.json](../workflows/templates/describe-and-regenerate.json) — Describe, expand, then regenerate

@@ -220,6 +220,20 @@ Model code that dw vendors runs no code from its repo, trusted or not:
   vocoder are Kandinsky 6 safetensors at a pinned sha, built from
   `config.json` read as JSON. The modules take local paths and never fetch.
 
+**The one exemption: `remove_background` with `model_name: "rmbg-2.0"`**
+(`dw/tasks/background_remover.py`), opt-in: a workflow has to name it. It loads
+`briaai/RMBG-2.0` with `trust_remote_code=True`, which runs BiRefNet's code
+from the Hub repo, and none of the gates in `dw/trust.py` see it. The revision
+is not pinned. No workflow can choose the repo: `model_name` is one of two
+fixed choices, each mapped to a repo in code, and any other value, any other
+argument (`trust_remote_code` among them) is refused at validate.
+`model_name: "ben3"`, the default, runs no remote code: it loads one ONNX file,
+`PramaLLC/BEN3` `ben3.onnx`, pinned to a 40-hex revision, into onnxruntime,
+which executes the graph without Python from the repo.
+[#2050](https://github.com/dkackman/diffusers-workflow/issues/2050) added it as
+the replacement [#2011](https://github.com/dkackman/diffusers-workflow/issues/2011)
+weighed.
+
 `text_generation`'s `system_prompt` may be a Hub file (`{"from_hub": {...}}`),
 pinned to a 40-hex commit. Before every use the Hub is asked, without
 credentials (`token=False`), whether it serves the file publicly, and the
@@ -242,9 +256,11 @@ to fetch, which directory a glob expands over. Untrusted:
   The remedy for a file outside is an `asset:` reference. Validation finds a
   path by its argument's name (`image`, `*_video`, `location`, ...) or by a
   task's declaration (`@register_command(media_arguments=...)`, read through
-  `TASK_MEDIA_ARGUMENTS`). `apply_lut`'s `lut`, `paste_face_track`'s
-  `track` and `restore_to_source`'s `fit` are read only from a server file,
-  so a URL there is refused (`LOCAL_ONLY_TASK_ARGUMENTS`).
+  `TASK_MEDIA_ARGUMENTS`). `apply_lut`'s `lut` (`.cube`, `ALLOWED_LUT_EXTENSIONS`),
+  `text_card`'s `font` (`.ttf`/`.otf`, `ALLOWED_FONT_EXTENSIONS`),
+  `paste_face_track`'s `track` and `restore_to_source`'s `fit` are read only
+  from a server file, so a URL there is refused
+  (`LOCAL_ONLY_TASK_ARGUMENTS`).
 - **A URL with any other scheme than http(s)** (`file://`, `s3://`, ...) is
   refused at validation and at the loader, trusted or not.
 - **A glob** is contained on the fixed directory its pattern starts from, and

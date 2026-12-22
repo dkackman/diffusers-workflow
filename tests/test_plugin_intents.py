@@ -42,6 +42,11 @@ BENCH_RECORDS = sorted(glob.glob(os.path.join(REPO_ROOT, "bench", "records", "*.
 # A bench record no index row cites, and why. Each serves neither an H3 nor an
 # LTX-2.5 result, or is the bench's own infrastructure.
 EXEMPT = {
+    "cast-lora-klein.md": "an engine-question probe: does a trained Klein character LoRA beat reference-only identity; its verdict feeds #2040's plan v2, which owns any skill change (#2044)",
+    "reference-size-ref2va.md": "a ref2va reference-size probe with no template change; its gate (none passed) settles #2089's S2 and S3 (stage S1, #2100)",
+    "reframe-2087.md": "a LoRA load check with no template yet: it picks S3's configuration, and #2087's later stages own any skill change (S2, #2096)",
+    "aitoolkit-lora-load.md": "an engine-question probe across Klein, LTX-2.5 and H3: does an ai-toolkit-saved LoRA load; its verdict settles #2040 stage 2, which owns any skill change (#2042)",
+    "h3-gguf.md": "an engine-question probe: GGUF ref2va fails its first forward, so no intent changes; Don closed the probe on it (#2014 Q5 (a), #2031)",
     "seam-flash.md": "an engine-question measurement with no template; its verdict settles #1833's plan (stage A, #1834)",
     "h3-image.md": "MiniMax H3-Image stills: a family with no intents index",
     "h3-image-ostris-vae.md": "MiniMax H3-Image stills (no intents index): a VAE A/B Don judged no visible win, so #1782 shipped nothing",
@@ -52,6 +57,7 @@ EXEMPT = {
     "for-don.md": "a digest of Don's open checks and answers; each result is cited at its own record",
     "h3-hybrid.md": "an engine experiment with no template; its look verdict is Don's and pending (#1441)",
     "h3-audio-encode-context.md": "an engine-question probe with no template; its verdict (bar not met) settles #1516 stage A's gate (#1544)",
+    "viggle-remake.md": "a probe with no template yet: its runs gate #2017 stage A, and a later stage owns the skill pointer (#2032)",
     "temporal-flicker.md": "a CPU bench probe with no task or template yet; it gates #1747 stage B, which owns the skill pointer (#1749)",
     "encode-cadence.md": "a CPU encode probe with no template; it settles #1748 stage A's confirmed/not-confirmed line, and stage B would own any skill pointer (#1752)",
     "held-frames.md": "a corpus probe with no template; its verdict settles #1527 stage A's gate (#1551)",
@@ -66,6 +72,8 @@ EXEMPT = {
     "temporal-reference-bias.md": "an MCP probe with no template; its stop rule settles #1988's build-or-not (stage A, #1993)",
     "klein-edit-drift.md": "an MCP and CPU probe with no template change; its gate settles #1992's build-or-not (stage A, #1994)",
     "turbo-fusion.md": "a LoRA bench stopped at its load check (0 of 1089 keys loadable); it settles no intent row, only that Fusion isn't adopted (#1951)",
+    "matting.md": "a bench probe with no template; its record and Don's taste verdict settle #2011's build-or-not (stage A, #2026)",
+    "2019-taomate-refvsr.md": "an upscaler bench stopped at its load gate (4 unexpected keys); it settles no intent row, and Don's ruling settles #2019's build-or-not (stage 1, #2037)",
 }
 
 

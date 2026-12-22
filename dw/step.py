@@ -90,6 +90,9 @@ class Step:
                 self.step_definition.get("result", {}),
                 consumed_by_normalizer=self.consumed_by_normalizer,
             )
+            # What a non-finite artifact's refusal names as its source (#2018)
+            if isinstance(step_action, Task):
+                result.source = f"task '{step_action.name}'"
 
             # Collect metadata for embedding if enabled
             result_def = self.step_definition.get("result", {})

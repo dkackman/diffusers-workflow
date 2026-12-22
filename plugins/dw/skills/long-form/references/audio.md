@@ -93,7 +93,12 @@ audio_duration}`. Each section is trimmed, faded and crossfaded into the next
 ## A bed under cut scenes
 
 - **`templates/assemble-and-score`** cuts the shots and lays one score under
-  them. It mixes each shot's own sound beneath the score. Even the shots by
+  them. A `shots` entry is a clip reference (kept whole) or
+  `{"video": "asset:shot_1.mp4", "start_frame": 12, "num_frames": 48,
+  "name": "b"}`: `start_frame` defaults to 0, `num_frames` to the clip's end,
+  and a span past the clip is refused naming the entry. Set `total_frames` to
+  the sum of the frames each entry keeps; nothing derives it, and
+  `timeline_export` `sources` does not follow the trims. It mixes each shot's own sound beneath the score. Even the shots by
   loudness with `match_levels: lufs`; deliver at -16 LUFS with the
   template's `target_lufs: -16`, which its `balanced` step's
   `normalize_audio` applies. Room tone under the whole cut is the
@@ -163,6 +168,14 @@ it). `shot_dead_air` reads the film against an absolute -65 dBFS floor per
 `bed_dbfs` to about -45.
 
 With `limit: true` or `target_lufs` set, the bed rises with the whole mix.
+
+**One shot, no cut.** A single finished shot whose voice has no room under
+it (a held voice, or an H3 soundscape rendered near-silent) doesn't need
+`assemble-and-score`: run `templates/room-bed` on it. It generates the bed
+from a soundscape `prompt`, loops it to the clip with `loop_audio`, levels it
+to `bed_dbfs` (-40 by default: -50 for a quiet interior, -30 for weather or a
+street), mixes it under the clip's own audio at unity and muxes it back, so
+the voice is untouched and the video is re-encoded once.
 That is by design: it is part of the mix those steps act on.
 
 ## Voice across chain seams

@@ -50,6 +50,7 @@ from .hub_cache import (
 from .component_load import SPEC_FIELDS, folder_source, per_component
 from .quantized_cache import _cached_file, _hub_cache_dir
 from . import references
+from .plan_children import sub_workflow_paths
 from .realize import read_sub_workflow
 from .security import validate_url
 
@@ -162,6 +163,24 @@ def downloads_required(expanded, base_dir, workflow_dir, cache_dir, lookup_sizes
             }
         )
     return required
+
+
+def _hub_file_url(url):
+    """`(repo, filename)` the loader reads a `from_single_file` URL as, else
+    None. The split is diffusers' own (`_extract_repo_id_and_weights_name`,
+    imported here as `_load_bytes` imports its selection), never a second
+    parser: it is what `from_single_file` runs on the string."""
+    try:
+        from diffusers.loaders.single_file_utils import (
+            _extract_repo_id_and_weights_name,
+        )
+
+        repo, filename = _extract_repo_id_and_weights_name(url)
+    except Exception:
+        return None
+    if isinstance(repo, str) and isinstance(filename, str) and filename:
+        return repo, filename
+    return None
 
 
 def _whole_entry(name, present, variant, skip, revision, cache_dir, lookup_sizes):
@@ -285,7 +304,7 @@ def _walk(expanded, base_dir, workflow_dir):
     found = (names, variants, urls, files, partials, whole, skips, folders, revisions)
     _collect_sources(expanded, *found)
     _collect_task_weights(expanded, names, files, urls, whole)
-    for path, _arguments in _sub_workflow_paths(expanded):
+    for path, _arguments in sub_workflow_paths(expanded):
         raw = read_sub_workflow(path, base_dir, workflow_dir)
         if raw is None:
             continue
@@ -381,8 +400,23 @@ def _collect_sources(
                 elif whole is not None:
                     whole.add(name)
             single = source.get(SINGLE_FILE_KEY)
-            if isinstance(single, str) and _is_url(single) and single not in urls:
-                urls.append(single)
+            if isinstance(single, str) and _is_url(single):
+                # A Hub file URL is one file of its repo, at the step's own
+                # `revision` (what the loader passes), so a cached file is
+                # no download and an uncached one carries its repo (#2045)
+                hub = _hub_file_url(single) if files is not None else None
+                if hub is not None:
+                    revision = source.get(REVISION_KEY)
+                    key = (
+                        *hub,
+                        revision
+                        if isinstance(revision, str) and revision != "main"
+                        else None,
+                    )
+                    if key not in files:
+                        files.append(key)
+                elif single not in urls:
+                    urls.append(single)
         _collect_component_overrides(
             tree.get(LOAD_COMPONENTS_KEY), names, whole, folders
         )
@@ -1054,26 +1088,3 @@ def _probe_gate_blocked(name, siblings):
     except Exception as e:
         logger.debug(f"Gate probe inconclusive for {name}: {e}")
         return None
-
-
-def _sub_workflow_paths(expanded):
-    """`_composing_steps` without the step names."""
-    for _name, path, arguments in _composing_steps(expanded):
-        yield path, arguments
-
-
-def _composing_steps(expanded):
-    """Every composing step with a local (non-builtin) sub-workflow, as
-    (step name, path, arguments) - `expanded` has already substituted and
-    expanded `for_each`, so each occurrence carries the concrete arguments
-    that step actually passes the child (#341)."""
-    for step in expanded.get("steps") or []:
-        reference = step.get("workflow") if isinstance(step, dict) else None
-        path = reference.get("path") if isinstance(reference, dict) else None
-        if isinstance(path, str) and not references.is_ref(references.BUILTIN, path):
-            arguments = reference.get("arguments")
-            yield (
-                step.get("name"),
-                path,
-                arguments if isinstance(arguments, dict) else {},
-            )

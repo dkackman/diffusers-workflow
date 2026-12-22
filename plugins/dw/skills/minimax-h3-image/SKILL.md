@@ -14,7 +14,7 @@ short request, a layout by boxes, or a host that is too small goes to the
 
 ## Before anything
 
-This skill is written for dw `0.25.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.26.0-alpha.2`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device and the workspace. The catalog recipe is
    CUDA only. On `cpu`, stop and use the `flux3-klein` skill.
@@ -173,6 +173,8 @@ keep that, and mark any scratch step `intermediate`, so
 `list_gallery(subfolder="final")` lists only deliverables. Look at the still
 with `get_output_image` against the request: the faces of every reference,
 and the text if any was asked for. Give the user the gallery `url`.
+Judge a set of boards with one `compare_outputs`: up to 16 stills tile in one
+near-square grid, each tile named with its position.
 
 ## What goes wrong
 

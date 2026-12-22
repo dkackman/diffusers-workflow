@@ -6,7 +6,8 @@
 
 One line installs uv, a Python 3.12 venv, the torch build for your machine,
 `diffusers-workflow[server,mcp]` from PyPI and diffusers from GitHub `main`, then
-runs `dw setup`. No git, Python or Node is needed. [INSTALL.md](INSTALL.md) has the
+runs `dw setup`. No git, Python or Node is needed for dw itself; Claude Code's plugin step
+(`claude plugin marketplace add`) clones from GitHub, so it needs git. [INSTALL.md](INSTALL.md) has the
 one-liners, where everything goes and every option.
 
 The rest of this section is the checkout path, for working on dw itself.
@@ -62,9 +63,10 @@ The full list is in `pyproject.toml`. These are the ones with behaviour worth kn
 
 - **spandrel, facexlib** back the `upscale` and `restore_faces` tasks. On first use, `restore_faces` has facexlib download its face detection and parsing weights (about 110 MB) from facexlib's GitHub releases into the facexlib package directory. It is the one model download that bypasses the Hugging Face cache and dw's download manager; while the weights are missing, a validate's `plan.downloads_required` lists them as URL entries.
 - **comfy-kitchen** (`<0.3`) is Sol-Attn sparse attention for MiniMax H3's generated-video rows. Its compiled CUDA/HIP kernels ship for Linux and Windows; elsewhere it installs an eager-only build.
-- **sdnq** (`<0.3`) supplies the SDNQ quantization and its Triton matmul, which dw pins to one config on CUDA (#1910). It is capped because sdnq 0.3.0 adds a register-pressure prune that could drop the pinned config and bring back the minutes-long autotune on H3's first step. A kernel-level timing (#2003) found the pin kept on 0.3.0, but lem (0.2.8) and mini-ai (0.2.9) have not run it end to end; the cap lifts when #2003's end-to-end H3 int8 measurement is done.
+- **sdnq** supplies the SDNQ quantization and its Triton matmul, which dw pins to one config on CUDA (#1910). sdnq 0.3.0 adds a register-pressure prune, so the range was capped below 0.3 until an end-to-end H3 int8 shot on CUDA was measured (#2003). With the pin, 0.3.0's matmul has one config, Triton skips the prune for a one-config list, and the first denoise step took 21-24 s against 19 s on 0.2.8, with no "trying small configs" fallback.
 - **kernels** fetches Hub-hosted compiled kernels at run time, for example NATTEN's `na3d` for LTX-2.5's diffusion decoder.
 - **speechbrain, demucs** back `generate_speech`'s `speaker_embedding` and the `attribute_voices` task. Both are imported lazily, and their weights download only when a call uses them.
+- **onnxruntime** runs `remove_background`'s BEN3 model (`model_name="ben3"`). Linux and Windows on x86_64 install `onnxruntime-gpu`, which runs BEN3 on the CUDA card the step's device names and falls back to the CPU with a warning when CUDA cannot start. macOS installs the CPU build, since onnxruntime has no MPS provider, and every BEN3 cutout there runs on the CPU with one warning a run. Other platforms (Linux on ARM) install neither; `pip install onnxruntime` adds it there. It is imported lazily inside the BEN3 loader only, so `dw.serve` and the plan never load it.
 - **piexif** embeds generation metadata as EXIF `UserComment` when a step's `result.embed_metadata` is `true` and the content type is JPEG or WebP. PNG embedding uses Pillow's `PngInfo`; an MP4/MOV's `dw` and `comment` tags are written and read through PyAV (`av`).
 - **fastapi, uvicorn** (the `server` extra) run `dw.serve` and the web UI. **mcp** (the `mcp` extra, also in `dev`) runs `dw_mcp`.
 

@@ -11,7 +11,7 @@ import copy
 import json
 from pathlib import Path
 
-from dw import introspection, references, video_extensions
+from dw import introspection, media_alternatives, references, video_extensions
 from dw.introspection import task_signature_errors
 from dw.validation import workflow_errors
 from dw.video_extensions import image_extension_errors, video_extension_errors
@@ -122,7 +122,7 @@ class TestOneOwner:
 
     def test_both_callers_name_the_variable_through_the_one_owner(self, monkeypatch):
         written = {
-            "variables": {"audio": None, "segment": None},
+            "variables": {"audio": None, "segment": None, "clip": None},
             "steps": [
                 {
                     "name": "a",
@@ -141,11 +141,19 @@ class TestOneOwner:
                         "arguments": {"video": "variable:segment"},
                     },
                 },
+                {
+                    "name": "cut",
+                    "task": {
+                        "command": "remove_background",
+                        "arguments": {"image": "variable:clip"},
+                    },
+                },
             ],
         }
         expanded = copy.deepcopy(written)
         del expanded["steps"][0]["task"]["arguments"]["audio"]
         expanded["steps"][1]["task"]["arguments"]["video"] = STILL
+        expanded["steps"][2]["task"]["arguments"]["image"] = "asset:clip.mp4"
 
         asked = []
         real = references.fed_variable
@@ -161,14 +169,17 @@ class TestOneOwner:
             if e["path"] == "steps[0].task.arguments.audio"
         ]
         media = video_extension_errors(expanded, None, written)
+        named = media_alternatives.media_alternative_errors(expanded, None, written)
 
         assert [e["variable"] for e in null] == ["audio"], null
         assert [e["variable"] for e in media] == ["segment"], media
+        assert [e["variable"] for e in named] == ["clip"], named
         assert (0, ("task", "arguments", "audio")) in asked
         assert (1, ("task", "arguments", "video")) in asked
+        assert (2, ("task", "arguments", "image")) in asked
 
     def test_no_caller_keeps_its_own_copy(self):
-        for module in (introspection, video_extensions):
+        for module in (introspection, video_extensions, media_alternatives):
             assert not [
                 name for name in vars(module) if name.endswith("fed_variable")
             ], module.__name__

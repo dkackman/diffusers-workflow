@@ -343,6 +343,39 @@ def test_the_face_encode_floor_probe_validates(path):
     assert _errors(path) == []
 
 
+REFRAME = sorted((BENCH / "workflows").glob("reframe-2087-*.json"))
+
+
+def test_the_reframe_bench_workflows_exist():
+    # #2096 (S2 of #2087): the ReFrame LoRA load check, alone and turbo-stacked;
+    # #2097 (S3): the three arms, whose shape test_bench_reframe_2087.py pins
+    assert [p.stem for p in REFRAME] == [
+        "reframe-2087-a",
+        "reframe-2087-b",
+        "reframe-2087-c",
+        "reframe-2087-load",
+    ]
+
+
+@pytest.mark.parametrize("path", REFRAME, ids=lambda p: p.stem)
+def test_a_reframe_bench_workflow_validates(path):
+    assert _errors(path) == []
+
+
+def test_the_reframe_load_bench_workflow_stacks_turbo_before_reframe():
+    (load,) = (p for p in REFRAME if p.stem == "reframe-2087-load")
+    definition = json.loads(load.read_text(encoding="utf-8"))
+    edit = next(s for s in definition["steps"] if s["name"] == "edit")
+    assert edit["pipeline"]["from_pretrained_arguments"]["workflow"] == "ref2va"
+    assert [lora["adapter_name"] for lora in edit["pipeline"]["loras"]] == [
+        "turbo",
+        "reframe",
+    ]
+    assert definition["variables"]["reframe_weight_name"] == (
+        "ReFrameVideo-H3-LoRA-v1.safetensors"
+    )
+
+
 def test_the_face_encode_floor_record_floor_is_its_table():
     record = json.loads(
         (BENCH / "records" / "face-encode-floor.json").read_text(encoding="utf-8")

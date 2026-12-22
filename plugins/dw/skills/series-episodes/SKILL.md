@@ -18,7 +18,7 @@ and the one step (0 below) that keeps the cast fixed; everything past it is
 
 ## Before anything
 
-This skill is written for dw `0.25.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.26.0-alpha.2`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info` for the device and workspace.
 2. `list_workflows(shape="sequence")` for the H3 templates and for
@@ -138,7 +138,7 @@ composes into, not something to re-derive:
   fixed by `match_levels` or `world_gain`: duck the score or give dialogue
   its own gain, per `references/dialogue-mix.md`.
 - **sound effects**: `video-to-sound-effects` (or `text-to-sound-effect`) makes
-  effects for the `rest` bed; MMAudio runs 7-25 dB hot, so `match_levels` them first.
+  effects for the `rest` bed; MMAudio runs 7-25 dB hot, so level them first (`bed_dbfs` on assemble-and-score, or `loop_audio`'s `rms_dbfs`).
 - **normalize**: the mixed world sound and score are normalized together
   (`assemble-and-score`'s `balanced` step, -3 dBFS peak ceiling, always
   enforced), but a shared peak is not a shared loudness. Pass one series

@@ -385,7 +385,7 @@ A reference is always the *whole* value: `"variable:base_prompt"` resolves,
 and fails. Nothing is interpolated around a reference. When several steps share
 a block of text (a character's description repeated in every shot), write it
 once as a variable and assemble each step's prompt with a
-[`compose_text`](TASKS.md#compose_text) task, whose parts are whole references
+[`compose_text`](TASKS.md#composing-text) task, whose parts are whole references
 joined in order; the shot then reads `"prompt": "previous_result:shot_1_prompt"`.
 
 After an inline run worth keeping, `get_job_workflow(job_id)` returns the
@@ -582,6 +582,16 @@ All of it is reported by `validate_workflow`, before anything is queued, so
 a draft that names a file the server may not read costs nothing to find out.
 `get_server_info`'s `trust_workflows` says which posture is in force.
 
+### Declaring a licence
+
+A top-level `license` (a non-empty string) states the terms the models a
+workflow loads are licensed under, as one sentence a client quotes before a
+run. `validate_workflow`'s plan carries it as `plan.licenses`, with every
+composed or preference-resolved child's: the root's first, each distinct
+string once. It is documentation: it never changes the fingerprint or busts an
+acknowledgement. The catalog's MiniMax H3, H3-Image and Pika-H3 workflows
+declare theirs, the same sentence their `description` ends with.
+
 ### Declaring host RAM
 
 A top-level `host_ram_gb` (a number, or `variable:` set per tier by a
@@ -723,7 +733,11 @@ A field an entry may leave out is read with the object form
 name, not `item:singer`). An entry that carries `singer` gets its value; one
 that does not gets the default, spliced in whole. An object with no `default`
 is the plain required read. The object must have exactly those keys, and it
-means something only inside a `for_each` step. `music-video` uses it so a shot
+means something only inside a `for_each` step. A bare `item:` as the default
+(`{"item": "video", "default": "item:"}`) falls back to the whole entry, so an
+entry may be the value itself or an object carrying the field; the object's
+fields are still reported and checked (`assemble-and-score`'s `shots` is a clip
+reference or `{"video", "start_frame", "num_frames", "name"}`). `music-video` uses it so a shot
 can condition on its own picture (`singer`) and the rest fall back to
 `singer_reference`; the audio slice stays in the template. If every entry
 supplies the field and the default's step is read nowhere else, that step is
@@ -819,7 +833,9 @@ by the source, and `validate_workflow` names the entries to add or drop.
    costs; without it the call is refused. The figure to tell them is the
    `plan` on the validate answer: `estimate.minutes` with its `basis`, and
    every `downloads_required` entry as its own line item, since weights not on
-   this box are minutes and gigabytes the estimate does not count. `basis`
+   this box are minutes and gigabytes the estimate does not count. Quote
+   `plan.licenses` with the estimate: the terms the models the run loads are
+   licensed under, as the catalog declares them (absent when none is). `basis`
    decides how to quote it:
    - `observed` - this box's own finished runs of this shape (the cold median
      over `runs` of them, preferred over any curated figure): "about N
@@ -855,7 +871,10 @@ by the source, and `validate_workflow` names the entries to add or drop.
    Pass the plan back as `acknowledged_cost={"fingerprint": plan.fingerprint,
    "minutes": plan.estimate.minutes, "downloads": [...]}`: the server refuses
    with 409 if the run's shape changed since the quote, and the refusal carries
-   the new plan. `true` is for a plan that was null.
+   the new plan. The fingerprint is the same rule on every template: it covers
+   the work (the prompt text, the media named, sizes, steps) and never the seed,
+   so a batch that varies only seeds shares one quote; a new prompt or image needs
+   a fresh validate. `true` is for a plan that was null.
 
    A review hold on a request item (`review_until`) defers the run the user
    approved; it does not replace the approval. Quote the total and get the
@@ -1433,6 +1452,16 @@ low as the last band between two reruns with nothing changed (the H3 guides
 section), so compare reruns of the baseline first. Look at the grid before
 trusting a number.
 
+A set of stills only (boards, keyframes, seeds of one prompt) takes up to 16
+names and is tiled in a near-square grid of `ceil(sqrt(n))` columns, filled
+across in input order: 10 stills are 4 across and 3 down. Each tile is labelled
+with its position (`r2c1 #5`) and its name, each `rows` entry carries its
+`position`, and the text summary lists where every name sits, so a verdict can
+name a tile. `at` is ignored for stills (with a note). The metrics are the same,
+each name against the baseline. With any video in the set the layout stays a row
+per output and a column per moment, and the cap stays 8. Over the byte budget
+every tile shrinks together and `downscaled_to` says to what.
+
 #### Texture bands
 
 `compare_outputs(names, texture_bands=true)` adds, per output,
@@ -1471,8 +1500,8 @@ already made: each entry in `videos` is `output:` + the run's
 | `seam_click` | a longer `crossfade_ms` on the join | recut |
 | `seam_hole` | `audio_bleed_ms` on the join, so the outgoing tail rings on across the seam | recut |
 | `seam_frame_jump` | a `dissolve_videos` join, or regenerate the incoming shot from the outgoing shot's last frame. If the cut was meant, leave it alone | recut, or regenerate |
-| `shot_dead_air` | `find_loop_bed` on the cut names a quiet stretch inside one shot and its gain; cut that bed with `slice_audio`, `loop_audio` it to the gap's length, and `mix_audio` it under the line rather than leaving the drop silent. When `find_loop_bed` returns no candidates (no shot carries room tone), generate a bed with `text-to-sound-effect` and rerun `assemble-and-score` with it as `bed_audio`, `bed_dbfs: -50` and `bed_gain: 1.0` | recut |
-| `shot_bed_drop` | `find_loop_bed` on the cut with `max_bin_dbfs`, `max_mean_dbfs` and `target_bed_dbfs` raised to find the loud bed; rerun `assemble-and-score` with its pick as `bed_start_seconds`, `bed_seconds` and `bed_gain`, which cuts it with `slice_audio`, `loop_audio`s it under the cut and `mix_audio`s it in. With no candidates, a `text-to-sound-effect` bed as `bed_audio`, `bed_dbfs: -50`, `bed_gain: 1.0`. At a deliberate scene change, leave it alone | recut |
+| `shot_dead_air` | `find_loop_bed` on the cut names a quiet stretch inside one shot and its gain; cut that bed with `slice_audio`, `loop_audio` it to the gap's length, and `mix_audio` it under the line rather than leaving the drop silent. When `find_loop_bed` returns no candidates (no shot carries room tone), generate a bed with `text-to-sound-effect` and rerun `assemble-and-score` with it as `bed_audio`, `bed_dbfs: -50` and `bed_gain: 1.0`. For one finished shot (no cut), run `templates/room-bed` on it: it keeps the voice and lays a generated bed leveled to `bed_dbfs` under the whole shot | recut |
+| `shot_bed_drop` | `find_loop_bed` on the cut with `max_bin_dbfs`, `max_mean_dbfs` and `target_bed_dbfs` raised to find the loud bed; rerun `assemble-and-score` with its pick as `bed_start_seconds`, `bed_seconds` and `bed_gain`, which cuts it with `slice_audio`, `loop_audio`s it under the cut and `mix_audio`s it in. With no candidates, a `text-to-sound-effect` bed as `bed_audio`, `bed_dbfs: -50`, `bed_gain: 1.0`. For one finished shot outside a cut, `templates/room-bed` keeps the voice and lays a generated bed under it. At a deliberate scene change, leave it alone | recut |
 | `sync_drift` | regenerate the shot. Drift inside a shot is the model's, not the join's | regenerate |
 | `sync_length` | rerun the mux through `pair_audio` with `fit: "video"`, which cuts or pads the track to the picture | recut |
 | `held_frames` | look at each cluster's time with `get_output_frames`; if the stutter shows, run `interpolate_frames` with `refill: "held"` on the take, which interpolates over the held frames at the same length and keeps the soundtrack. Reroll or re-plan the shot (less fast motion) when the holds sit against a cut or the motion itself is wrong | recut, or regenerate |
@@ -1489,6 +1518,8 @@ already made: each entry in `videos` is `output:` + the run's
 ```
 
 Supported content types: `image/jpeg`, `image/png`, `image/webp`, `image/gif`, `video/mp4`, `audio/wav`, `audio/flac`, `audio/mpeg` (mp3), `audio/ogg`, `audio/opus`, `audio/aiff`, `application/json`, `text/plain` (plus the aliases `audio/x-wav`, `audio/x-flac`, `audio/mp3`, `audio/vorbis`). Any other `audio/` or `video/` type is a validation error, and so is a type a browser runs as a page (`text/html`, `image/svg+xml`, `application/xml` and the like) (`dw/content_types.py`).
+
+A step whose output holds NaN or Inf fails instead of saving it; there is no option to save anyway.
 
 A step that answers a list of images (`gather_images`) saves one file per image, whatever the content type. Under `video/mp4` or `image/gif` each of those files holds a single frame (an mp4 says so with a `still_written_as_video` warning); `stills_to_video` is the task that makes one video from stills. A run of frames (`loop_frames`, a video) is one artifact and saves as one `video/mp4` or `image/gif`.
 
@@ -2110,11 +2141,17 @@ the video's duration (`num_frames / 24` s) at its own sample rate, not a VAE rou
 
 `run_workflow`'s `arguments` can set only a declared variable, so unless the template
 has one, add `"hold_audio": "variable:hold_audio"` and a `hold_audio` variable, or edit
-the argument. Validation refuses `hold_audio` on a step that is not H3, on a modular
-pipeline loaded with a workflow other than `t2va`, `fl2va` or `ref2va`, on a path whose
-extension is not `.wav`, `.mp3`, `.flac` or `.ogg`, and on any `{"media_type": ...}`
-dict; a run refuses a pipeline with no hold blocks or a value that is not audio. Without
-`hold_audio` the output is unchanged.
+the argument. `templates/minimax/image-to-video` declares one, null by default: set it
+for the locked-frame lip-sync shot below. Since the track is fitted, not sliced, cut the
+one line from a longer take first: run `templates/audio-trim-fade` with `start_seconds`,
+`duration_seconds` and `fade_out_ms: 0`, then pass its file as
+`hold_audio: "output:templates/audio-trim-fade/<run id>/final/<file>"` (the run
+directory, not the job id). Validation refuses `hold_audio` on a step that is
+not H3, on a modular pipeline loaded with a workflow other than `t2va`, `fl2va` or
+`ref2va`, on a path whose extension is neither audio (`.wav`, `.mp3`, `.flac`, `.ogg`)
+nor a video whose soundtrack it takes, on a video with no audio stream, and on any
+`{"media_type": ...}` dict; a run refuses a pipeline with no hold blocks or a value that
+is not audio. Without `hold_audio` the output is unchanged.
 
 Hold plus the reference is the `music-video` default: the template passes each shot's slice
 as a `MiniMaxH3AudioReference` and its `hold_audio` variable defaults to
@@ -2134,6 +2171,11 @@ measured:
   5.17 s song): frame 0 kept the picture's pixels and the mouth followed the song as in an
   audio-referenced Ref2VA shot, at about a fifth of the denoise time of Ref2VA
   `[keyframe completion + audio reuse]`, which keeps only the framing.
+- **A line shorter than the shot is not a still mouth after it** (`image-to-video`, a 2 s
+  spoken line held in 124 frames, one seed, the prompt saying only that he speaks): the
+  soundtrack was the line then digital silence, and the mouth followed the line, rested
+  about 1.5 s, then opened again from about 4 s with no sound under it. Size the line to
+  the shot, or shorten `num_frames`, when the mouth must stay closed after it.
 
 Hold is also for picture that must fit audio exactly, such as motion cut to music.
 `refine_strength` uses hold differently, to keep the base pass's own jointly generated
@@ -3812,7 +3854,7 @@ To name an *earlier step of the same run*, use `previous_result:` instead — th
 the value in memory rather than through the filesystem.
 
 A generated file worth reusing repeatedly is better *kept* than referenced by the run
-that made it: `POST /api/assets/keep` (the gallery's **Keep as asset**, or MCP's
+that made it: `POST /api/assets/keep` (the gallery's **Save as asset**, or MCP's
 `keep_output`) copies it into the workspace's asset library under a name you choose, and
 from then on it is an `asset:` reference like any other — stable whatever happens to the
 run directory it came from.

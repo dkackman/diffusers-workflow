@@ -84,7 +84,7 @@ quant types get their fused-kernel speedups only under compilation; uncompiled t
 a memory win and often a speed loss. Compiled is no guarantee: int8 weight-only on an
 RTX 3090 measured over a minute per denoising step for Flux dev, compiled, against two
 seconds for bf16 ([RECIPES_24GB.md](RECIPES_24GB.md#flux-dev-12b)). Measure on the card
-before recording a TorchAO recipe as fast. Add a `compile` block to the quantized
+before recording a TorchAO recipe as fast. (W8A8, `Int8DynamicActivationInt8WeightConfig`, is a different case on the same card: `bench/records/klein-int8.md`.) Add a `compile` block to the quantized
 component ([ACCELERATION.md](ACCELERATION.md#torchcompile)):
 
 ```json
@@ -237,6 +237,22 @@ A component the map does not name loads unquantized. A transformers-based compon
 (a text encoder or language model) takes `transformers.TorchAoConfig`, not the diffusers
 class. The MiniMax-H3 templates quantize `transformer` (or `transformer_ref`),
 `text_encoder` and `vae` this way with `sdnq.SDNQConfig`.
+
+A modular pipeline also takes a top-level component block, the way a standard one
+does: a `transformer` block with its own `from_pretrained_arguments` (a different
+checkpoint, or a backend `load_components` doesn't offer, such as bitsandbytes 4-bit)
+is loaded first and registered on the pipeline through `update_components` before
+`load_components()` runs. `load_components()` then skips that component instead of
+loading the stock one, and leaves it out of an explicit `names` list too. The block's
+name has to be one of the pipeline's components: one it has no spec for fails the run,
+naming it, before any block's weights load. For a generic `ModularPipeline` the names come
+from the pipeline and blocks its repository's `modular_model_index.json` names (config
+files only); a repository with remote code or blocks of its own is checked once the
+pipeline is built instead. The step's `components.<name>` settings
+still apply to the declared component, since it is this step's own load. The block's
+`subfolder` is the repository's folder, not the component name: a modular repository's
+`modular_model_index.json` can map a name elsewhere (MiniMax-H3-Image's `transformer`
+lives in `transformer_diffusers`, its `vae` in `vae_diffusers`).
 
 ## Custom Quantization
 

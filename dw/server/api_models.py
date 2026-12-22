@@ -231,6 +231,11 @@ class JobSummary(ApiModel):
         description="The card the job ran on, as ordinal then name - "
         "'cuda:1 NVIDIA GeForce RTX 3090'. Null until it starts, and for older rows.",
     )
+    requested_device: str | None = Field(
+        default=None,
+        description="The card the request pinned the job to ('cuda:0'): it starts "
+        "only there. Null when unpinned; `device` is the card it ran on.",
+    )
     acknowledged: Literal["none", "boolean", "bound"] = Field(
         description="Which form of cost acknowledgement queued the job: none (the "
         "web UI and any caller that sent nothing), a bare boolean, or one bound to "
@@ -241,8 +246,10 @@ class JobSummary(ApiModel):
     waiting_for: str = sometimes(
         "Why dispatch is holding this queued job - 'waiting for host RAM: "
         "needs ~N GB, ~M GB free' (a card is free), or 'queued behind N running "
-        "job(s) on every card (...)' when every card is busy; only while queued. "
-        "Each hold also emits one queue_wait event (reason host_ram or gpu_busy)."
+        "job(s) on every card (...)' when every card is busy, or 'waiting for "
+        "cuda:0 (pinned): running job <id>, N min in' for a job pinned to a busy "
+        "card; only while queued. Each hold also emits one queue_wait event "
+        "(reason host_ram, gpu_busy or card_busy)."
     )
     note: str = sometimes("The note it was submitted with; also its run's note.")
     rerun_of: str = sometimes(
@@ -384,6 +391,41 @@ class ShotRecord(ApiModel):
     )
 
 
+class CheckLine(ApiModel):
+    """One expected line in a `check` summary (dw/tasks/script_summary.py)."""
+
+    model_config = ConfigDict(extra="allow")
+
+    line: int = Field(description="The line's index, as the findings' `at.line`.")
+    shot: str | None = Field(description="The shot the line was placed in.")
+    start: float | None = Field(description="Seconds; null when nothing was heard.")
+    end: float | None = Field(description="Seconds; null when nothing was heard.")
+    score: float | None = Field(
+        description="The line's similarity; null when it was never transcribed."
+    )
+    finding: str | None = Field(
+        description="The rule of the line's first finding; null when none."
+    )
+
+
+class CheckSummary(ApiModel):
+    """A check_script step's per-line summary; the full answer is its JSON
+    file (`get_output_text`). Open, like the entry."""
+
+    model_config = ConfigDict(extra="allow")
+
+    lines_total: int
+    lines_heard: int
+    lines_unheard: int
+    lines_flagged: int = Field(description="Lines with at least one finding.")
+    findings: int
+    findings_by_rule: dict[str, int]
+    lines: list[CheckLine] = sometimes(
+        "One row per line, in order. Absent past 40 lines (`lines_truncated`)."
+    )
+    lines_truncated: bool = sometimes("More than 40 lines: only the counts.")
+
+
 class ManifestEntry(ApiModel):
     """One step's saved files. Open even in strict mode: the worker adds
     per-step detail (`selected`, ...) beyond the keys typed here."""
@@ -413,6 +455,10 @@ class ManifestEntry(ApiModel):
     timing: StepTiming = sometimes(
         "Where the step's time went. Only on a pipeline step that ran: a "
         "reused step, a task or a composed step has none."
+    )
+    check: CheckSummary = sometimes(
+        "Only on a check_script step: its per-line summary, so reading the "
+        "findings takes no get_output_text call."
     )
 
 
@@ -778,6 +824,12 @@ class Plan(ApiModel):
         "'preference:<key> (tier <tier>) -> <workflow>; source: <shipped|server>', "
         "then each target it skipped and why (dw/preferences.py); absent when "
         "the workflow composes no preference."
+    )
+    licenses: list[str] = sometimes(
+        "The terms the models this run loads are licensed under, as the catalog "
+        "declares them in each workflow's `license`: the root's, then every "
+        "composed or preference-resolved child's, each distinct string once. "
+        "Quote them with the estimate. Absent when none is declared."
     )
 
 

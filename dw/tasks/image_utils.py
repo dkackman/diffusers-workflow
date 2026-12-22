@@ -12,7 +12,8 @@ from ..task_problems import (
 )
 from .borders import add_border_and_mask, add_border_and_mask_with_size
 from .model_cache import cached_model
-from .registry import register_weights_fallback
+from . import background_remover
+from .registry import register_processor_rules, register_weights_fallback
 import torch
 
 # cv2, controlnet_aux, transformers and the model-backed task modules are imported
@@ -126,9 +127,7 @@ def _dw_pose_handler(image, device, kwargs):
 
 
 def _remove_background_handler(image, device, kwargs):
-    from .background_remover import remove_background
-
-    return remove_background(image, device, **kwargs)
+    return background_remover.remove_background(image, device=device, **kwargs)
 
 
 def _depth_estimator_tensor_handler(image, device, kwargs):
@@ -603,9 +602,7 @@ def required_weights(processor, arguments):
     if processor == "segmentation":
         return repo_entries(_SEGMENTATION_MODEL)
     if processor == "remove_background":
-        from .background_remover import required_weights as background_weights
-
-        return background_weights(arguments)
+        return background_remover.required_weights(arguments)
     if processor in ("depth_estimator", "depth_estimator_tensor"):
         from .depth_estimator import required_weights as depth_weights
 
@@ -655,7 +652,17 @@ _PROCESSOR_TARGETS = {
     "resize_bucket": resize_bucket,
     "strip_exif": strip_exif,
     "add_watermark": add_watermark,
+    "remove_background": background_remover.remove_background,
 }
+
+# remove_background's model is a fixed choice: validate refuses any other
+# (#2051), and get_task lists them beside the parameter
+register_processor_rules(
+    "remove_background",
+    choices={"model_name": background_remover.MODEL_CHOICES},
+    static_check=background_remover.remove_background_errors,
+    media_alternatives={"image": {"video": "matte_video"}},
+)
 
 
 def image_processor_target(processor):

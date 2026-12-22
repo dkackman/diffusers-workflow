@@ -16,7 +16,12 @@ import os
 from array import array
 
 from .. import references
-from ..adapter_compatibility import FROM_PRETRAINED_KEY, H3_WORKFLOWS, WORKFLOW_KEY
+from ..adapter_compatibility import (
+    FROM_PRETRAINED_KEY,
+    H3_WORKFLOWS,
+    REFERENCE_WORKFLOWS,
+    WORKFLOW_KEY,
+)
 from ..variable_constraints import aligned_down
 
 MODULAR_PIPELINE = "ModularPipeline"
@@ -551,6 +556,20 @@ def not_h3(pipeline, argument=HOLD_AUDIO_INPUT, taken_by=H3_WORKFLOWS):
     if isinstance(workflow, str) and workflow not in H3_WORKFLOWS:
         return f"{holds}, and this step loads the '{workflow}' workflow"
     return None
+
+
+def is_ref2va(pipeline, arguments):
+    """Whether this step runs ref2va: it loads the ref2va workflow, or passes
+    `references` (a call with references routes to ref2va). The one owner of
+    this check - the guides and keyframes rules both ask it."""
+    from_pretrained = pipeline.get(FROM_PRETRAINED_KEY)
+    workflow = (
+        from_pretrained.get(WORKFLOW_KEY) if isinstance(from_pretrained, dict) else None
+    )
+    passes_references = (
+        isinstance(arguments, dict) and arguments.get("references") is not None
+    )
+    return workflow in REFERENCE_WORKFLOWS or passes_references
 
 
 # The call argument, and the most guides one call may carry - a VRAM guard: every

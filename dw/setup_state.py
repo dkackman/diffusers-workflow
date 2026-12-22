@@ -60,8 +60,8 @@ def install_root() -> Path:
 
 
 def shim_dir() -> Path:
-    """The directory of launcher shims. The same path on every OS, because a Claude
-    plugin's `.mcp.json` names it through `${HOME}`."""
+    """The directory of launcher shims. The same path on every OS, because the
+    Claude plugin's launchers (`plugins/dw/bin/`) name it."""
     return Path.home() / ".local" / "share" / _APP / "bin"
 
 

@@ -410,7 +410,9 @@ export interface paths {
          *     cell. A single `crop` is the region shown and measured; one box per
          *     name is shown only, and the metrics stay on the full frame. Outputs
          *     of different sizes get no metrics, and say why. Stills join a video
-         *     comparison as the same image in every column. `max_total_bytes`
+         *     comparison as the same image in every column; a set of stills only
+         *     takes up to 16 and tiles `ceil(sqrt(n))` across, each `rows` entry
+         *     giving its tile's `position` (#2080). `max_total_bytes`
          *     shrinks the whole grid, and `downscaled_to` says to what.
          *     `texture_bands` (#1152) adds each output's band energy per moment,
          *     the baseline's included, and its ratio to the baseline's.
@@ -2357,7 +2359,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "image" | "video" | "audio" | "text" | "lut";
+            kind: "image" | "video" | "audio" | "text" | "lut" | "font";
             /** Mtime */
             mtime: number;
             /** Name */
@@ -2523,6 +2525,80 @@ export interface components {
              */
             workflows: number;
         };
+        /**
+         * CheckLine
+         * @description One expected line in a `check` summary (dw/tasks/script_summary.py).
+         */
+        CheckLine: {
+            /**
+             * End
+             * @description Seconds; null when nothing was heard.
+             */
+            end: number | null;
+            /**
+             * Finding
+             * @description The rule of the line's first finding; null when none.
+             */
+            finding: string | null;
+            /**
+             * Line
+             * @description The line's index, as the findings' `at.line`.
+             */
+            line: number;
+            /**
+             * Score
+             * @description The line's similarity; null when it was never transcribed.
+             */
+            score: number | null;
+            /**
+             * Shot
+             * @description The shot the line was placed in.
+             */
+            shot: string | null;
+            /**
+             * Start
+             * @description Seconds; null when nothing was heard.
+             */
+            start: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CheckSummary
+         * @description A check_script step's per-line summary; the full answer is its JSON
+         *     file (`get_output_text`). Open, like the entry.
+         */
+        CheckSummary: {
+            /** Findings */
+            findings: number;
+            /** Findings By Rule */
+            findings_by_rule: {
+                [key: string]: number;
+            };
+            /**
+             * Lines
+             * @description One row per line, in order. Absent past 40 lines (`lines_truncated`).
+             */
+            lines?: components["schemas"]["CheckLine"][];
+            /**
+             * Lines Flagged
+             * @description Lines with at least one finding.
+             */
+            lines_flagged: number;
+            /** Lines Heard */
+            lines_heard: number;
+            /** Lines Total */
+            lines_total: number;
+            /**
+             * Lines Truncated
+             * @description More than 40 lines: only the counts.
+             */
+            lines_truncated?: boolean;
+            /** Lines Unheard */
+            lines_unheard: number;
+        } & {
+            [key: string]: unknown;
+        };
         /** ClassList */
         ClassList: {
             /** Classes */
@@ -2592,7 +2668,7 @@ export interface components {
             max_total_bytes?: number | null;
             /**
              * Names
-             * @description 2 to 8 outputs (or `asset:` references), one row each; 1 is enough with `texture_bands`
+             * @description 2 to 8 outputs (or `asset:` references), one row each; up to 16 when all are stills, tiled in a near-square grid; 1 is enough with `texture_bands`
              */
             names: string[];
             /**
@@ -3228,6 +3304,11 @@ export interface components {
              */
             request?: string;
             /**
+             * Requested Device
+             * @description The card the request pinned the job to ('cuda:0'): it starts only there. Null when unpinned; `device` is the card it ran on.
+             */
+            requested_device?: string | null;
+            /**
              * Rerun Of
              * @description The job this one reran; absent for a job submitted fresh.
              */
@@ -3260,7 +3341,7 @@ export interface components {
             traceback: string | null;
             /**
              * Waiting For
-             * @description Why dispatch is holding this queued job - 'waiting for host RAM: needs ~N GB, ~M GB free' (a card is free), or 'queued behind N running job(s) on every card (...)' when every card is busy; only while queued. Each hold also emits one queue_wait event (reason host_ram or gpu_busy).
+             * @description Why dispatch is holding this queued job - 'waiting for host RAM: needs ~N GB, ~M GB free' (a card is free), or 'queued behind N running job(s) on every card (...)' when every card is busy, or 'waiting for cuda:0 (pinned): running job <id>, N min in' for a job pinned to a busy card; only while queued. Each hold also emits one queue_wait event (reason host_ram, gpu_busy or card_busy).
              */
             waiting_for?: string;
             /** Warnings */
@@ -3428,6 +3509,11 @@ export interface components {
              */
             base_dir?: string | null;
             /**
+             * Device
+             * @description Pin the job to one card ('cuda:0'): it waits for that card even while another is free. A card this server has no worker on is a 400 naming its cards (GET /api/health lists them)
+             */
+            device?: string | null;
+            /**
              * Item
              * @description The item key of `request` this job serves; both or neither
              */
@@ -3522,6 +3608,11 @@ export interface components {
              */
             request?: string;
             /**
+             * Requested Device
+             * @description The card the request pinned the job to ('cuda:0'): it starts only there. Null when unpinned; `device` is the card it ran on.
+             */
+            requested_device?: string | null;
+            /**
              * Rerun Of
              * @description The job this one reran; absent for a job submitted fresh.
              */
@@ -3550,7 +3641,7 @@ export interface components {
             status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
             /**
              * Waiting For
-             * @description Why dispatch is holding this queued job - 'waiting for host RAM: needs ~N GB, ~M GB free' (a card is free), or 'queued behind N running job(s) on every card (...)' when every card is busy; only while queued. Each hold also emits one queue_wait event (reason host_ram or gpu_busy).
+             * @description Why dispatch is holding this queued job - 'waiting for host RAM: needs ~N GB, ~M GB free' (a card is free), or 'queued behind N running job(s) on every card (...)' when every card is busy, or 'waiting for cuda:0 (pinned): running job <id>, N min in' for a job pinned to a busy card; only while queued. Each hold also emits one queue_wait event (reason host_ram, gpu_busy or card_busy).
              */
             waiting_for?: string;
             /**
@@ -4253,6 +4344,8 @@ export interface components {
          *     per-step detail (`selected`, ...) beyond the keys typed here.
          */
         ManifestEntry: {
+            /** @description Only on a check_script step: its per-line summary, so reading the findings takes no get_output_text call. */
+            check?: components["schemas"]["CheckSummary"];
             /** Files */
             files: string[];
             /**
@@ -4790,6 +4883,11 @@ export interface components {
             fingerprint: string;
             /** @description The host RAM this run is projected to hold at its peak, from this machine's own history (#869); absent when there is no figure. */
             host_memory?: components["schemas"]["PlanHostMemory"];
+            /**
+             * Licenses
+             * @description The terms the models this run loads are licensed under, as the catalog declares them in each workflow's `license`: the root's, then every composed or preference-resolved child's, each distinct string once. Quote them with the estimate. Absent when none is declared.
+             */
+            licenses?: string[];
             /** List Entries */
             list_entries: {
                 [key: string]: number;
@@ -5287,8 +5385,8 @@ export interface components {
         };
         /**
          * RequestWrite
-         * @description One request's whole plan (`items`, with `title` and `goal`), or one
-         *     new item added to it (`item`, with only `revision` and `why`).
+         * @description One request's whole plan (`items`, with `title` and `goal`), or new
+         *     items added to it (`item`, one or a list, with only `revision` and `why`).
          */
         RequestWrite: {
             /**
@@ -5310,11 +5408,13 @@ export interface components {
             goal?: string | null;
             /**
              * Item
-             * @description Instead of items: one new item, appended last, every stored item kept as stored. Sent with revision and why only; a key already stored, live or dropped, is 422 `item_exists`; a missing request is 404 `unknown_request` (never created)
+             * @description Instead of items: one new item, or a list of them, appended last in order at one revision, every stored item kept as stored. Sent with revision and why only; all or nothing: a key already stored, live or dropped, is 422 `item_exists`, a key twice in the list 422 `duplicate_item`; a missing request is 404 `unknown_request` (never created)
              */
             item?: {
                 [key: string]: unknown;
-            } | null;
+            } | {
+                [key: string]: unknown;
+            }[] | null;
             /**
              * Items
              * @description The ordered plan; each item is key, title, depends_on, estimate_minutes, workflow, arguments, accepted, review_until (an ISO time with a UTC offset, 60 seconds to 24 hours ahead, holding the item for the user's review; null clears it); an item's `notes` are ignored (the request-notes routes write them)
@@ -5628,7 +5728,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "image" | "video" | "audio" | "text" | "lut";
+            kind: "image" | "video" | "audio" | "text" | "lut" | "font";
             /** Mtime */
             mtime: number;
             /** Name */

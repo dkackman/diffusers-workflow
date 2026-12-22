@@ -188,6 +188,9 @@ class JobManager(Submission, Dispatcher, Reruns):
         self._host_needs = {}
         # The card a rerun prefers - the original's ordinal - by job id
         self._preferred = {}
+        # The card a job is pinned to (request `device`, #2062) by job id:
+        # it starts only there, outranking _preferred and warm affinity
+        self._pinned = {}
         # Idle workers a held job asked released for host RAM, by job id,
         # and when each card's was last released (#1407)
         self._release_idle = {}

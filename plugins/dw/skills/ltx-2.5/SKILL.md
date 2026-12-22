@@ -11,7 +11,7 @@ schedule that is not a knob (except refine-in-place's `strength`, 0 preserve
 
 ## Before anything
 
-This skill is written for dw `0.25.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.26.0-alpha.2`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device and workspace. On `mps` they run
    slower than CUDA `cost` says (only text-to-video has run
@@ -99,7 +99,7 @@ Starting from a result rather than a template: `references/intents.md`.
 - Audio is generated in the first pass and nothing refines it, so carry the
   audio latents (two-stage) or pair the track back (`pair_audio`, as the
   `-clip` upscales do) on a frames-only step.
-- To swap a shot's sound, `video-to-sound-effects`, then `match_levels`.
+- To swap a shot's sound, `video-to-sound-effects`; to keep its voice and add a room, `templates/room-bed`.
 
 ## Prompts
 

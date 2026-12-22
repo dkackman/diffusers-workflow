@@ -137,7 +137,9 @@ RULES = (
             " returns no candidates (no shot carries room tone), generate a bed"
             " with text-to-sound-effect and rerun assemble-and-score with it as"
             " bed_audio, bed_dbfs -50 and bed_gain 1.0; if the gap survives,"
-            " raise bed_dbfs to about -45"
+            " raise bed_dbfs to about -45. For one finished shot (no cut), run"
+            " templates/room-bed on it: it keeps the voice and lays a generated"
+            " bed leveled to bed_dbfs under the whole shot"
         ),
         "unless": f"the shot's own rms is at or below {HOLE_VOICED_DBFS} dBFS",
     },
@@ -164,8 +166,9 @@ RULES = (
             " hand-built cut lays the same chain itself). When find_loop_bed"
             " returns no candidates, generate a bed with text-to-sound-effect"
             " and pass it as bed_audio with bed_dbfs -50 and bed_gain 1.0."
-            " Leave it at a deliberate scene change, where the set itself goes"
-            " quiet"
+            " For one finished shot outside a cut, templates/room-bed keeps the"
+            " voice and lays a generated bed under it. Leave it at a deliberate"
+            " scene change, where the set itself goes quiet"
         ),
         "unless": f"the shot's own rms is at or below {HOLE_VOICED_DBFS} dBFS",
     },

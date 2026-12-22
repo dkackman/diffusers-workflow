@@ -47,6 +47,7 @@ from .pipeline_processors.h3_keystone_attention import (
     keystone_attention_errors,
     keystone_attention_notes,
 )
+from .pipeline_processors.h3_keyframes import keyframe_errors
 from .pipeline_processors.h3_tst import tst_errors
 from .guides import (
     anchor_errors,
@@ -100,6 +101,7 @@ from .type_helpers import one_import_at_a_time
 from .type_references import (
     component_name_errors,
     component_type_errors,
+    single_file_loader_errors,
     unbraced_type_warnings,
 )
 from .presets import preset_errors
@@ -481,6 +483,12 @@ ERROR_CHECKS = [
         "experimental_tst",
         lambda c: tst_errors(c.expanded, c.source_indices),
     ),
+    # The experimental keyframe pins on ref2va (#2033): the flag off, not
+    # ref2va, with windows, past four, a frame outside the render, a bad until
+    Check(
+        "keyframes",
+        lambda c: keyframe_errors(c.expanded, c.source_indices),
+    ),
     # The experimental keystone attention re-split (#1391): the flag off, not
     # H3 fl2va with image and guides, a bad balance or block list, or with TST,
     # sparse, a capstone or gated guide rows
@@ -519,6 +527,12 @@ ERROR_CHECKS = [
     Check(
         "component_names",
         lambda c: component_name_errors(c.expanded, c.source_indices),
+    ),
+    # A `from_single_file` block on a class with no single-file loader
+    # (dw/type_references.py, #2046)
+    Check(
+        "single_file_loaders",
+        lambda c: single_file_loader_errors(c.expanded, c.source_indices),
     ),
     # A value outside a rule the workflow declares (dw/variable_constraints.py,
     # #96)

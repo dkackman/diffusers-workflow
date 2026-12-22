@@ -1,0 +1,81 @@
+{
+  "id": "BenchKleinInt8T0",
+  "summary": "#2028 arm T0: Klein transformer TorchAO Int8DynamicActivationInt8WeightConfig (W8A8, defaults), compile off.",
+  "description": "#2015 stage 1 (#2028), arm T0 of the Klein W8A8 INT8 probe (bench/records/klein-int8.md). The recipe is workflows/models/flux3-klein.json as-is (four components resident on one card in bf16, 1024x1024, 16 steps, no guidance); only the transformer's quantization and compile differ between arms. Gated under the FLUX Kommunity License.",
+  "variables": {
+    "prompt": "A weathered fisherman in a yellow oilskin coat mends a net on a wooden pier at dawn, gulls overhead, a red lighthouse behind him, soft golden side light, fine detail in the rope and the wrinkles of his face, 35mm photograph",
+    "width": 1024,
+    "height": 1024,
+    "seed": 42
+  },
+  "variable_constraints": {
+    "width": {
+      "modulus": 16,
+      "remainder": 0,
+      "reason": "FLUX 3 Image Klein's pipeline refuses a width not divisible by 16 (the VAE's 8x compression times the 2x2 latent packing), and only after the weights have loaded, so it is checked here first"
+    },
+    "height": {
+      "modulus": 16,
+      "remainder": 0,
+      "reason": "FLUX 3 Image Klein's pipeline refuses a height not divisible by 16 (the VAE's 8x compression times the 2x2 latent packing), and only after the weights have loaded, so it is checked here first"
+    }
+  },
+  "seed": "variable:seed",
+  "steps": [
+    {
+      "name": "still",
+      "pipeline": {
+        "configuration": {
+          "component_type": "ModularPipeline",
+          "remove_blocks": [
+            "prompt_upsampler"
+          ],
+          "load_components": {
+            "names": [
+              "text_encoder",
+              "tokenizer",
+              "transformer",
+              "vae"
+            ],
+            "dtype": "torch.bfloat16",
+            "quantization_config": {
+              "transformer": {
+                "configuration": {
+                  "config_type": "TorchAoConfig"
+                },
+                "arguments": {
+                  "quant_type": "torchao.quantization.Int8DynamicActivationInt8WeightConfig"
+                }
+              }
+            }
+          },
+          "components": {
+            "transformer": {
+              "device": "cuda"
+            },
+            "text_encoder": {
+              "device": "cuda"
+            },
+            "vae": {
+              "device": "cuda"
+            }
+          }
+        },
+        "from_pretrained_arguments": {
+          "model_name": "black-forest-labs/flux-3-image-klein"
+        },
+        "arguments": {
+          "prompt": "variable:prompt",
+          "width": "variable:width",
+          "height": "variable:height",
+          "num_inference_steps": 16,
+          "output": "images"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "subfolder": "final"
+      }
+    }
+  ]
+}

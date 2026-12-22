@@ -7,6 +7,8 @@ import numpy
 import pytest
 
 from dw.media_compare import (
+    cells_across,
+    check_kinds,
     check_request,
     crop_box,
     mean_abs_diff,
@@ -14,6 +16,7 @@ from dw.media_compare import (
     resolve_moments,
     short_name,
     ssim,
+    still_layout,
 )
 
 
@@ -71,11 +74,68 @@ def test_a_shifted_checkerboard_scores_low():
 NAMES = ["a.mp4", "b.mp4"]
 
 
-@pytest.mark.parametrize("names", [["a.mp4"], [f"{i}.mp4" for i in range(9)]])
-def test_check_request_refuses_a_name_count_outside_2_to_8(names):
-    """Compare takes two to eight outputs."""
+def test_check_request_refuses_a_single_name():
+    """Compare takes two outputs at least."""
     with pytest.raises(ValueError, match="compare takes 2 to 8"):
-        check_request(names, None, None, None)
+        check_request(["a.mp4"], None, None, None)
+
+
+def test_check_request_refuses_17_names_naming_16():
+    """17 is past even a stills grid; the refusal names both caps (#2080)."""
+    with pytest.raises(ValueError, match="2 to 16 when every one is a still") as e:
+        check_request([f"{i}.png" for i in range(17)], None, None, None)
+    assert "2 to 8 when any is a video" in str(e.value)
+
+
+def test_check_request_lets_9_to_16_names_through_to_the_kind_check():
+    """The 8 cap needs the kinds, which only resolving knows (#2080)."""
+    assert check_request([f"{i}.png" for i in range(16)], None, None, None) == (
+        0,
+        None,
+    )
+
+
+def kinds(*kind_list):
+    return [{"name": f"{i}.{kind}", "kind": kind} for i, kind in enumerate(kind_list)]
+
+
+def test_check_kinds_refuses_9_with_a_video_naming_8_and_why():
+    """A video set is a row per output: at most 8 (#2080)."""
+    sources = kinds(*(["image"] * 8 + ["video"]))
+    with pytest.raises(ValueError, match="at most 8 when any output is a video") as e:
+        check_kinds(sources)
+    assert "8.video is a video" in str(e.value)
+    assert "a column per moment" in str(e.value)
+
+
+def test_check_kinds_allows_8_with_a_video_and_16_stills():
+    """The caps themselves pass."""
+    check_kinds(kinds(*(["image"] * 7 + ["video"])))
+    check_kinds(kinds(*(["image"] * 16)))
+
+
+@pytest.mark.parametrize(
+    "count, shape", [(2, (2, 1)), (5, (3, 2)), (9, (3, 3)), (10, (4, 3)), (16, (4, 4))]
+)
+def test_still_layout_is_ceil_sqrt_columns(count, shape):
+    """Near-square: ceil(sqrt(n)) columns, rows enough for the rest."""
+    assert still_layout(count) == shape
+
+
+def test_cells_across_counts_tile_positions_for_stills_and_rows_for_videos():
+    """The budget floor multiplies cells along the longer side, not rows."""
+    stills = {
+        "rows": [
+            {"position": {"row": r + 1, "column": c + 1}}
+            for r in range(4)
+            for c in range(4)
+        ],
+        "columns": [{"moment": "still"}],
+    }
+    videos = {"rows": [{}, {}, {}], "columns": [{}] * 4}
+
+    assert cells_across(stills) == 4
+    assert cells_across(videos) == 4
 
 
 @pytest.mark.parametrize("at", [[], list(range(9))])
