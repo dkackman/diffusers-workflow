@@ -1,7 +1,7 @@
 {
     "name": "dw-remote",
     "description": "The dw plugin's skills, skills only; pair with an HTTP `dw` registration. For a machine that reaches a dw server over the network with no local install. Install this or `dw`, not both.",
-    "version": "0.26.0-alpha.2",
+    "version": "0.26.0",
     "author": {
         "name": "Don Kackman"
     },
