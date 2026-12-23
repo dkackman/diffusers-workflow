@@ -665,6 +665,54 @@ def test_a_mounted_server_refuses_a_home_relative_destination(tmp_path, monkeypa
     assert not (home / "probe.jpg").exists()
 
 
+@pytest.mark.parametrize("probe", ["/etc", "~/probe.jpg", "~/../probe.jpg"])
+def test_a_mounted_servers_write_refusal_names_no_server_directory(
+    tmp_path, monkeypatch, probe
+):
+    """Only the destination the caller sent comes back: not the workspace
+    root, and not the home directory a '~' expands to."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    client = mounted(png_bytes(4, 4), "image/png", workspace)
+
+    with pytest.raises(DwApiError, match="refus|Refus") as refused:
+        download_output(client, "run/probe.jpg", destination=probe)
+    assert probe in str(refused.value)
+    assert str(tmp_path) not in str(refused.value)
+
+
+def test_a_mounted_servers_write_refusal_does_not_say_a_directory_exists(tmp_path):
+    """A directory destination gets the output's name joined on, so the
+    refusal must quote what was sent or it tells the two apart."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (tmp_path / "present").mkdir()
+    client = mounted(png_bytes(4, 4), "image/png", workspace)
+
+    said = []
+    for name in ("present", "missing"):
+        with pytest.raises(DwApiError, match="Refusing to write") as refused:
+            download_output(client, "run/probe.jpg", destination=str(tmp_path / name))
+        said.append(str(refused.value).replace(name, "X"))
+    assert said[0] == said[1]
+
+
+def test_a_mounted_servers_other_write_errors_name_no_server_directory(tmp_path):
+    """A destination inside the workspace that is taken or can't be written
+    is reported as it was sent, not as the path it resolved to."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "taken.jpg").write_bytes(b"already here")
+    client = mounted(png_bytes(4, 4), "image/png", workspace)
+
+    for destination in ("taken.jpg", "taken.jpg/probe.jpg"):
+        with pytest.raises(DwApiError) as refused:
+            download_output(client, "run/probe.jpg", destination=destination)
+        assert destination in str(refused.value)
+        assert str(tmp_path) not in str(refused.value)
+
+
 def test_a_mounted_server_refuses_an_overwrite_outside_the_workspace(tmp_path):
     """The escalation SE-F016 flagged but would not probe: the same absolute
     destination with overwrite=true is an arbitrary file overwrite."""
