@@ -773,6 +773,75 @@ def test_due_but_not_ready_says_nothing_until_it_is(client, clock, mono):
     assert event["meta"]["items"] == "shot1"
 
 
+def test_a_due_item_becoming_ready_as_another_stops_is_announced_once(
+    client, clock, mono
+):
+    """#2131: the list row counts ready items, so a swap moves no stamp."""
+    plan = [
+        {"key": key, "title": key, "depends_on": deps, "workflow": "txt2img", **more}
+        for key, deps, more in (
+            ("d", [], {}),
+            ("b", ["d"], {"review_until": "2026-11-20T14:10:00+00:00"}),
+            ("x", [], {}),
+        )
+    ]
+    write(client, items=plan)
+    running = {"job": "jd", "item": "d", "status": "running"}
+    client.jobs = [running]
+    client.now = moment(0)
+    watch = watching(client, mono)
+    client.now = moment(11)
+    mono.t += 11 * 60
+    assert watch.poll(client) == []
+    ready_before = store.listing(client.root, jobs_for=client.linked)
+    client.jobs = [
+        {**running, "status": "succeeded", "run_exists": True},
+        {"job": "jx", "item": "x", "status": "queued"},
+    ]
+    ready_after = store.listing(client.root, jobs_for=client.linked)
+    assert [r["ready"] for r in ready_before["requests"]] == [1]
+    assert ready_after == ready_before | {"requests": ready_after["requests"]}
+    assert [r["ready"] for r in ready_after["requests"]] == [1]
+
+    (event,) = watch.poll(client)
+
+    assert event["meta"]["kind"] == "review_due"
+    assert event["meta"]["items"] == "b"
+    client.calls.clear()
+    mono.t += 2 * 60 * 60
+    assert watch.poll(client) == []
+    assert client.reads() == []  # nothing due and blocked: the list only
+
+
+def test_a_due_blocked_item_is_reread_until_its_request_closes(client, clock, mono):
+    held_plan(client, 10)
+    client.jobs = [{"job": "j", "item": "shot1", "status": "running"}]
+    plan = store.get_request(client.root, "lighthouse")["items"]
+    client.jobs = []
+    plan = [{**i, "workflow": None} if i["key"] == "shot1" else i for i in plan]
+    stored = store._load(client.root)["lighthouse"]
+    write(
+        client,
+        items=[
+            {
+                k: v
+                for k, v in i.items()
+                if k in ("key", "title", "depends_on", "review_until")
+            }
+            for i in plan
+        ],
+        revision=stored["revision"],
+    )
+    client.now = moment(20)
+    watch = watching(client, mono)
+    assert watch.poll(client) == []
+    assert client.reads() == ["lighthouse"]
+    stored = store._load(client.root)["lighthouse"]
+    write(client, state="done", revision=stored["revision"], by="user")
+    watch.poll(client)
+    assert "lighthouse" not in {key for _, key in watch._blocked}
+
+
 def test_a_new_review_until_is_announced_again(client, clock, mono):
     write(client)
     client.now = moment(0)
