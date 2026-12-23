@@ -292,6 +292,17 @@ def test_release_sh_rewrites_the_written_for_lines(tmp_path):
     assert untouched.read_text(encoding="utf-8") == "no line here\n"
 
 
+def test_each_description_opens_with_its_own_short_sentence():
+    """Hermes Agent shows its model the first 60 characters of a description,
+    cut at a word (57 kept at most), so what sets a skill apart comes first."""
+    leads = set()
+    for path in SKILLS:
+        lead, _, rest = frontmatter(skill_body(path))["description"].partition(". ")
+        assert len(lead) < 57 and rest.startswith("Use when "), path
+        leads.add(lead)
+    assert len(leads) == len(SKILLS) > 0
+
+
 @pytest.mark.parametrize(
     "path", SKILLS, ids=lambda p: os.path.basename(os.path.dirname(p))
 )

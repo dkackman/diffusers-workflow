@@ -217,14 +217,11 @@ Setup links the skills and tells you when this is missing, but does not edit you
 skills:
   external_dirs:
     - ~/.agents/skills
-  index_desc_limit: 1024
 ```
 
-`index_desc_limit` lets the model read each skill's whole description. Hermes cuts
-them to 60 characters by default, where the dw skills all read nearly alike ("Use
-when a dw MCP server is connected and the user..."). At that default, a picture
-request naming no model loaded `flux3-klein` instead of `choosing-a-model`, so it
-skipped the server's preferred model. The raised limit has not been tried in a session.
+By default Hermes shows its model only the first 60 characters of a skill's
+description. Each dw skill opens with a sentence that fits, so you need not change
+that; to show more, set `index_desc_limit` (up to 1024) under `skills:`.
 
 - **Use a model that can see images.** Hermes attaches an image result only for one
   that can; a text-only model gets a file path and cannot judge its own renders.

@@ -1,6 +1,6 @@
 ---
 name: script-to-video
-description: Use when a dw MCP server is connected and the user hands over a script or prose and wants it turned into a video end to end - decomposing it into a shot list, casting recurring characters once, picking each shot's template and family, validating cost before spending, running and diagnosing, and handing the finished shots to the cut-and-score pass. Does not cover model auto-tuning or writing new pipeline JSON.
+description: Turn a script or prose into a finished video. Use when a dw MCP server is connected and the user hands over a script or prose and wants it made into a video - decomposing it into a shot list, casting recurring characters once, picking each shot's template and family, validating cost before spending, running and diagnosing, and handing the finished shots to the cut-and-score pass. Not for writing pipeline JSON.
 ---
 
 # Script to video on a dw server

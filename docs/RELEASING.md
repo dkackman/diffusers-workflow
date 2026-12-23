@@ -61,6 +61,9 @@ GitHub generates notes from commits at tag time. The sections below are the hand
   lines, inside the 512 characters Codex reads first.
 - New guide, `HARNESSES.md` (`get_guide("harnesses")`): connecting each agent
   program to dw. The per-client setup in `MCP.md` moved there.
+- Each skill's description opens with a short sentence of its own. Hermes shows its
+  model only the first 60 characters, where the skills used to read alike, and it
+  picked the wrong one for a picture request that named no model.
 
 ### 0.26.0
 

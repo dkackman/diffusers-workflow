@@ -1,6 +1,6 @@
 ---
 name: minimax-music3
-description: Use when a dw MCP server is connected and the user wants music from MiniMax Music 3 - a song with sung lyrics, an instrumental, a score to lay under a film or a cuts piece, or the soundtrack a music video is cut to. Picks the template for the shape, states the ceiling and tag rules that bite, quotes cost, and points at MiniMax's caption skill for the prompt.
+description: Songs, scores and instrumentals with MiniMax Music 3. Use when a dw MCP server is connected and the user wants music from MiniMax Music 3 - a song with sung lyrics, an instrumental, a score to lay under a film or a cuts piece, or the soundtrack a music video is cut to. Picks the template for the shape, states the ceiling and tag rules that bite, quotes cost, and points at MiniMax's caption skill for the prompt.
 ---
 
 # MiniMax Music 3 on a dw server
