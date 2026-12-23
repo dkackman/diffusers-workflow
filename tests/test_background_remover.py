@@ -304,6 +304,19 @@ class TestTheEventsNameTheWeights:
         assert len(hits) == 1 and hits[0]["repo_id"] == BEN3_REPO
         assert "already loaded" in hits[0]["message"]
 
+    def test_a_load_for_matte_video_is_labelled_matte_video(self, monkeypatch):
+        """#2110: the load names the command that asked for the session."""
+        self._ben3_run(monkeypatch, times=0)  # fakes onnxruntime and the hub
+        events = _events_of(
+            lambda: background_remover.ben3_session("cpu", "matte_video")
+        )
+        load_log = next(e for e in events if e.get("cached") is False)
+        assert load_log["command"] == "matte_video"
+        assert load_log["message"].startswith("matte_video:")
+        phases = [e for e in events if e.get("event") == "phase"]
+        assert phases[-1]["detail"] == "matte_video"
+        assert "remove_background" not in str(events)
+
     def test_ben3_names_its_provider_once_a_run(self, monkeypatch):
         events = self._ben3_run(monkeypatch, times=3)
         named = [e for e in events if e.get("provider")]
