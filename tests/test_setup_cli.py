@@ -1,6 +1,7 @@
 """dw setup / dw agent, with every OS and Claude call faked."""
 
 import json
+import sys
 import subprocess
 
 import pytest
@@ -170,7 +171,7 @@ def test_status_json_has_the_contract_keys(fakes):
         "desktop", "code", "clients", "plugin_version_mismatch", "missing",
     }  # fmt: skip
     assert set(report["server"]) == {"url", "answering", "managed"}
-    assert set(report["clients"]) == {"codex", "cursor", "gemini"}
+    assert set(report["clients"]) == {"codex", "cursor", "gemini", "hermes"}
     assert set(report["desktop"]) == {"present", "registered", "ours"}
     assert fakes.manifest.entries() == []
 
@@ -595,6 +596,7 @@ def test_status_json_reports_the_clients(fakes, tmp_path, monkeypatch):
         "codex": "not installed",
         "cursor": "registered",
         "gemini": "registered",
+        "hermes": "not installed",
     }
 
 
@@ -641,6 +643,24 @@ def test_jsonc_client_fails_setup_untouched(fakes, tmp_path):
     assert fakes.run(_QUIET) == 1
     assert "add this entry by hand" in fakes.out
     assert cursor.read_bytes() == original
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="links are POSIX only")
+def test_a_client_that_reads_skills_gets_them(fakes, tmp_path, monkeypatch):
+    monkeypatch.delenv("HERMES_HOME", raising=False)
+    (tmp_path / ".hermes").mkdir()
+    assert fakes.run([*_QUIET, "--clients", "hermes"]) == 0
+    skills = tmp_path / ".agents" / "skills"
+    assert (skills / "minimax-h3" / "SKILL.md").is_file()
+    assert "skills.external_dirs" in fakes.out
+    fakes.run(["setup", "--uninstall", "--yes"])
+    assert list(skills.iterdir()) == []
+
+
+def test_cursor_alone_links_no_skills(fakes, tmp_path):
+    _client_dirs(tmp_path, gemini=False)
+    fakes.run(_QUIET)
+    assert not (tmp_path / ".agents").exists()
 
 
 def test_unknown_client_is_a_usage_error(fakes):

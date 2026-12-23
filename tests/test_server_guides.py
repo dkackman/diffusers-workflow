@@ -603,7 +603,8 @@ class TestAgentRules:
     def test_the_mcp_instructions_name_it(self):
         from dw_mcp.server import INSTRUCTIONS
 
-        assert 'get_guide("agent-rules")' in INSTRUCTIONS
+        # inside the first 512 characters, which Codex asks to stand alone
+        assert 'get_guide("agent-rules")' in INSTRUCTIONS[:512]
 
     def test_the_mcp_guide_states_the_client_claim(self):
         content = " ".join(

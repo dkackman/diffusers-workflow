@@ -11,7 +11,7 @@ under the finished track. It all runs on the graphics card under your desk.
 diffusers-workflow turns [Hugging Face Diffusers](https://github.com/huggingface/diffusers)
 into a studio an agent can run: images, video with sound, music, speech and the editing
 in between, each a step that can feed the next. **An agent does the work.** Claude Code,
-or [any MCP client](docs/MCP.md#clients), picks or writes the workflow, checks what it
+or [any MCP client](docs/HARNESSES.md), picks or writes the workflow, checks what it
 will cost, runs it, and looks at what came back. **You steer from the browser.** Every
 workflow, run and output the agent made is in the web UI, where you can change a
 variable, run it again, compare takes and keep the one you like.
@@ -303,11 +303,12 @@ It uses Claude Code's channels research preview, so it needs an interactive
 session started with the development-channels flag, and may change. Setup:
 [the notes channel](docs/MCP.md#the-notes-channel).
 
-`dw setup` also registers dw with Codex CLI, Cursor and Gemini CLI when it finds them
-(`--clients`, [INSTALL.md](docs/INSTALL.md#dw-setup)). They have no dw plugin: ask
-the agent to read `get_guide("agent-rules")` first. The tool reference, setup for
-other MCP hosts and the troubleshooting table are in
-[MCP Server](docs/MCP.md).
+`dw setup` also registers dw with Codex CLI, Hermes Agent, Cursor and Gemini CLI when it finds them
+(`--clients`, [INSTALL.md](docs/INSTALL.md#dw-setup)). Codex, Hermes
+and Gemini also get links to the dw skills; an agent without them should read
+`get_guide("agent-rules")` first. [Connecting an agent](docs/HARNESSES.md) has a
+section for each one, and [MCP Server](docs/MCP.md) the tool reference and the
+troubleshooting table.
 
 ## Then tweak it in the browser
 
@@ -435,7 +436,8 @@ acts on it.
 **Using it**
 
 - [Installing dw](docs/INSTALL.md) - the one-line install, `dw setup`, `dw agent`, updating and troubleshooting
-- [MCP Server](docs/MCP.md) - the agent's tools, at a glance and in detail (Claude Code, Claude Desktop, [other MCP hosts](docs/MCP.md#clients))
+- [Connecting an agent](docs/HARNESSES.md) - setup for Claude Code, Claude Desktop, Codex CLI, Hermes Agent, Gemini CLI, Cursor, OpenCode, VS Code and other MCP hosts
+- [MCP Server](docs/MCP.md) - the agent's tools, at a glance and in detail
 - [dw plugin](plugins/dw/README.md) - the model-family and composition skills
 - [Server & Web UI](docs/SERVER.md) - the web UI, the command line, and the [HTTP API](docs/SERVER.md#the-http-api) with its OpenAPI spec
 - [Workspaces](docs/WORKSPACES.md) - where your content lives, run directories, several workspaces on one server
