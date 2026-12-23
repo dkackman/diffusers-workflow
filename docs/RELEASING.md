@@ -53,6 +53,9 @@ GitHub generates notes from commits at tag time. The sections below are the hand
 
 ### Since 0.27.0
 
+- **Windows, 0.27.0 or earlier:** run the install command again once. **Update
+  dw** could not replace the running server, and it cannot deliver this fix to
+  itself. After that it updates and restarts on its own (#2049).
 - `validate_workflow` with a `device` now refuses a job too big for that card,
   with the message the submit gives (#2109).
 - Over `dw.serve --mcp`, a refused `upload_asset` `file_path` or
