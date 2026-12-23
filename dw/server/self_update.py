@@ -43,6 +43,9 @@ DW_PACKAGE = "diffusers-workflow[server,mcp]"
 PYPI_JSON_URL = "https://pypi.org/pypi/diffusers-workflow/json"
 LATEST_TIMEOUT_SECONDS = 3
 LATEST_CACHE_SECONDS = 600
+# Windows' sharing violation, as pip prints it in every locale: another program,
+# usually Claude running dw-mcp.exe, holds open a file the update replaces
+FILE_IN_USE = "[WinError 32]"
 
 # The one place the bootstrap one-liners live (docs/INSTALL.md repeats them)
 BOOTSTRAP_SH_URL = "https://github.com/dkackman/diffusers-workflow/releases/latest/download/bootstrap.sh"
@@ -313,6 +316,11 @@ class DwUpdater:
             error = (
                 None if ok else f"the update exited with code {completed.returncode}"
             )
+            if not ok and FILE_IN_USE in output:
+                error += (
+                    "; another program has one of dw's files open - close Claude "
+                    "Desktop and Claude Code, then try again"
+                )
             if partial:
                 error += "; dw itself was replaced - restart dw-serve"
             with self._lock:

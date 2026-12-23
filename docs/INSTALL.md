@@ -462,7 +462,9 @@ of `main`'s commit.
 - **Update dw on Windows, 0.27.0 and earlier.** The button fails with
   `WinError 32` and the old version keeps running: the server holds its own
   `dw-serve.exe` open, so pip cannot replace it (#2049). Re-run the one-liner
-  once; the service it writes no longer does this.
+  once; the service it writes no longer does this. In any version the same error
+  names `dw-mcp.exe` while another program, such as Claude Desktop, is running
+  it: close that program, then try again.
 - **A console window on Windows.** The task runs the server in your logon
   session, which opens a console window; closing it stops the server.
 - **No token on loopback.** The service binds `127.0.0.1` with no token, as
