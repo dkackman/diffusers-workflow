@@ -152,10 +152,13 @@ that wants to make the choice itself (a Pinokio script, say) passes
 6. registers dw with Claude Code, when it finds `claude` (on `PATH`, or in
    `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin`,
    or `%APPDATA%\npm` on Windows), and warns about a duplicate `dw` server;
-7. registers dw with Codex CLI (every OS) and with Cursor and Gemini CLI
-   (macOS, Linux), as `--clients` chooses: by default each whose config
-   directory (`$CODEX_HOME` or `~/.codex`, `~/.cursor`, `~/.gemini`) exists. It then prints that they have no dw plugin and their agent should
-   read `get_guide("agent-rules")` first;
+7. registers dw with Codex CLI (every OS) and with Cursor, Gemini CLI and
+   Hermes Agent (macOS, Linux), as `--clients` chooses: by default each whose
+   config directory (`$CODEX_HOME` or `~/.codex`, `~/.cursor`, `~/.gemini`,
+   `$HERMES_HOME` or `~/.hermes`) exists. For Codex, Gemini and Hermes it links
+   the dw skills into `~/.agents/skills` (not on Windows). It then prints that an
+   agent without the skills should read `get_guide("agent-rules")` first. Each
+   client's details are in [HARNESSES.md](HARNESSES.md);
 8. offers `hf auth login` when no Hugging Face token is found;
 9. opens the web UI, and says to start a new Claude session.
 
@@ -169,7 +172,7 @@ prints why, the rest still run, and setup exits 1.
 | `--no-desktop` | Leave Claude Desktop alone |
 | `--no-code` | Leave Claude Code alone |
 | `--no-open` | Do not open the web UI |
-| `--clients LIST` | Which of Codex CLI, Cursor and Gemini CLI to register: a comma list (`codex,cursor,gemini`), or `detected` (each whose config directory exists; the default), `recorded` (only those setup registered before, which is what the web UI's **Update dw** runs) or `none`. A named client that is not installed is skipped with the reason. Claude Desktop and Claude Code keep `--no-desktop` and `--no-code` |
+| `--clients LIST` | Which of Codex CLI, Cursor, Gemini CLI and Hermes Agent to register: a comma list (`codex,cursor,gemini,hermes`), or `detected` (each whose config directory exists; the default), `recorded` (only those setup registered before, which is what the web UI's **Update dw** runs) or `none`. A named client that is not installed is skipped with the reason. Claude Desktop and Claude Code keep `--no-desktop` and `--no-code` |
 | `--status` | Report what is installed, running and registered; change nothing |
 | `--json` | With `--status`, print the report as JSON |
 | `--uninstall` | Remove what setup added |
@@ -200,6 +203,8 @@ terminal each takes its default. Under `curl | bash` the script hands setup
 | Cursor | `mcpServers.dw` = `{"type": "stdio", "command": "<root>/venv/bin/dw-mcp", "args": []}`, merged into `~/.cursor/mcp.json` |
 | Gemini CLI | `mcpServers.dw` = `{"command": "<root>/venv/bin/dw-mcp", "args": []}`, merged into `~/.gemini/settings.json` (created if absent) |
 | Codex CLI | one block appended to `$CODEX_HOME/config.toml`, else `~/.codex/config.toml` (the file is created if absent, but the `~/.codex` or `$CODEX_HOME` directory must already exist, else Codex is skipped as not installed): a blank line, `# added by dw setup`, `[mcp_servers.dw]`, `command = '<root>/venv/bin/dw-mcp'` and `args = []`. Every earlier byte of the file is kept |
+| Hermes Agent | `mcp_servers.dw` with `command` and `args`, under a `# added by dw setup` comment, in `$HERMES_HOME/config.yaml`, else `~/.hermes/config.yaml`: under the file's `mcp_servers:` line, or in a new one at the end. Every other byte is kept |
+| The skills | a symlink per dw skill in `~/.agents/skills`, when Codex CLI, Gemini CLI or Hermes Agent is registered (macOS, Linux) |
 | The shim | `~/.local/share/diffusers-workflow/bin/dw-mcp` (below) |
 | Claude Code | `claude plugin marketplace add dkackman/diffusers-workflow@v<version>`, `claude plugin install dw@diffusers-workflow`, and `claude mcp add --scope user dw-notes -- <root>/venv/bin/dw-mcp --notes-channel` |
 
@@ -244,12 +249,15 @@ moved; setup reports the ref it is pinned at.
 config write merges into the file and leaves your other MCP servers and
 settings alone; the first change backs the original up to `<file>.dw-backup`,
 and that backup is never overwritten. A config file that does not parse is
-refused and left as it is; for Codex CLI, Cursor and Gemini CLI (whose configs
+refused and left as it is; for Codex CLI, Cursor, Gemini CLI and Hermes Agent (whose configs
 may hold comments) setup prints the entry to paste by hand, and exits 1.
 Codex's TOML is never rewritten: setup appends its block after the last byte,
 parses the result first, and refuses (printing the entry) one that would not
-parse, such as a file whose `mcp_servers` is an inline table. A `dw` entry
-in Claude Desktop, Codex CLI, Cursor or Gemini CLI, a launchd plist,
+parse, such as a file whose `mcp_servers` is an inline table. Hermes's YAML is
+edited the same way, and refused unless the result is the same config plus dw.
+A `dw` entry
+in Claude Desktop, Codex CLI, Cursor, Gemini CLI or Hermes Agent, a skill in
+`~/.agents/skills`, a launchd plist,
 systemd unit or scheduled task, or a file at the shim's path that setup did not
 write (or one changed since it wrote it) is left alone and reported. A
 Claude Code MCP server named `dw`, or one
@@ -323,7 +331,7 @@ server http://127.0.0.1:8765: answering, managed by the service
 service: installed, running
 Claude Desktop: absent, not registered
 Claude Code: /home/you/.local/bin/claude; plugin 0.23.0; notes channel present
-other clients: Codex CLI not installed; Cursor registered; Gemini CLI not installed
+other clients: Codex CLI not installed; Cursor registered; Gemini CLI not installed; Hermes Agent not installed
 missing: nothing
 ```
 
@@ -339,7 +347,7 @@ script, say) polls it. It always exits 0. The keys:
 | `service` | `installed`; `running`; `stops_at_logout` (`true` on macOS and Windows, from lingering on Linux, `null` when it cannot be told) |
 | `desktop` | `present` (Claude Desktop's config directory exists); `registered` (a `dw` entry is in the config); `ours` (setup wrote it) |
 | `code` | `cli` (the `claude` path, or `null`); `plugin`; `plugin_version`; `notes_channel`; `duplicates` (Claude Code MCP servers that duplicate the plugin's tools, other than ones setup added) |
-| `clients` | one key per client without a Claude flag (`codex`, `cursor`, `gemini`), each `registered` (setup's entry is there), `not registered`, `foreign` (a `dw` entry setup did not write), `not installed` (no config directory), `unparseable` (the config does not parse), or `unsupported` (no documented path on this OS: Cursor and Gemini CLI on Windows). Codex's entry is `registered` only while setup's appended block is there verbatim; an edited one reads `foreign` |
+| `clients` | one key per client without a Claude flag (`codex`, `cursor`, `gemini`, `hermes`), each `registered` (setup's entry is there), `not registered`, `foreign` (a `dw` entry setup did not write), `not installed` (no config directory), `unparseable` (the config does not parse), or `unsupported` (no documented path on this OS: Cursor, Gemini CLI and Hermes Agent on Windows). Codex's entry is `registered` only while setup's appended block is there verbatim; an edited one reads `foreign` |
 | `plugin_version_mismatch` | `true` when the installed plugin's version is not dw's, compared as versions (`0.23.0-alpha.1` matches `0.23.0a1`) |
 | `missing` | a list of what is absent: `install record`, `server not answering`, `service`, `Claude Desktop registration`, `Claude Code plugin`, `dw-notes channel` |
 
@@ -356,7 +364,8 @@ still the one setup wrote); the Cursor and Gemini CLI `dw` entries, on the
 same terms; Codex's block, only if it is still there exactly as setup wrote
 it, which leaves the file with its original bytes (a file setup created and
 that holds nothing else is deleted), while an edited block is reported as
-changed since setup and left as it is; the service. One you already removed yourself is
+changed since setup and left as it is; Hermes's entry, on the same terms; the
+skill links that still point where setup left them; the service. One you already removed yourself is
 forgotten. With no manifest entries it says so and changes nothing. When
 `claude` cannot be found, the Claude Code entries stay recorded for a later
 run.

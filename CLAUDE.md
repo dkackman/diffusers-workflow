@@ -59,7 +59,7 @@ module, and that module's docstring holds the detail.
   the *Type System* section.
 - `WORKSPACES.md` - workspaces, the library search paths, run directories and manifests.
 - `SERVER.md` - the HTTP API and web UI; `REMOTE.md` - using a server on another machine.
-- `MCP.md` - the MCP tool surface; `AGENT_LOOP.md` - the automated implementer/tester loop.
+- `HARNESSES.md` - connecting each agent program; `MCP.md` - the MCP tool surface; `AGENT_LOOP.md` - the automated implementer/tester loop.
 - `WORKER_GUIDE.md` - the persistent worker and its queue protocol.
 - `TASKS.md` - the utility task commands (`dw/tasks/`).
 - `ACCELERATION.md` - caching, compile, attention backends, device settings, MPS; `QUANTIZATION.md` -

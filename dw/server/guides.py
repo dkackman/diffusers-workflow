@@ -116,6 +116,12 @@ GUIDES = {
         "it writes per OS and client, --status --json, updating, and "
         "troubleshooting a broken setup.",
     ),
+    "harnesses": (
+        "HARNESSES.md",
+        "Connecting an agent to dw, one section per client: Claude Code, "
+        "Claude Desktop, Codex CLI, Hermes Agent, Cursor, Gemini CLI, "
+        "OpenCode, VS Code and any other MCP host.",
+    ),
     "agent-rules": (
         "AGENT_RULES.md",
         "Hard rules per model family, for pieces longer than one clip and for "

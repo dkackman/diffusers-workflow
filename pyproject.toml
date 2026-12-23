@@ -129,6 +129,9 @@ dependencies = [
     # together (dw/runs.py open_run) - already installed transitively
     # through huggingface-hub, declared directly since dw imports it too
     "filelock>=4.1.1",
+    # Reads Hermes Agent's config in `dw setup` (dw/setup_hermes.py) - already
+    # installed transitively through huggingface-hub
+    "PyYAML>=6.0.3",
     # dw.run is a client of dw.serve (dw_mcp/client.py, imported by dw/run.py)
     # rather than an in-process runner, so httpx is a core dependency now,
     # not just the mcp extra's
@@ -198,10 +201,11 @@ include = ["dw*"]
 namespaces = true
 
 [tool.setuptools.package-data]
-dw = ["*.json", "workflows/*.json", "community_pipelines/*.py", "docs/*.md", "install_scripts/*", "examples/**"]
+dw = ["*.json", "workflows/*.json", "community_pipelines/*.py", "docs/*.md", "install_scripts/*", "examples/**", "skills/**"]
 # docs/ is copied in by scripts/build_dist.sh, the way the SPA is - it is what
 # dw.server's list_guides/get_guide serve. A checkout has no copy and reads the
 # repo's own docs/ instead. examples/ (workflows/, prompts/, loras/) is copied
-# in the same way: the catalog an installed dw-serve offers (dw/serve.py)
+# in the same way: the catalog an installed dw-serve offers (dw/serve.py), and
+# skills/ is the plugin's, which dw setup links for Codex and others
 # The built SPA, copied in by scripts/build_dist.sh before packaging
 "dw.server" = ["ui/**"]

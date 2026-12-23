@@ -23,4 +23,5 @@ ui/playwright-report
 dw/server/ui
 dw/docs
 dw/examples
+dw/skills
 workflows/*/assets

@@ -1,4 +1,4 @@
-"""Registering dw with MCP clients (Claude Desktop, Claude Code, Codex CLI, Cursor, Gemini CLI), and undoing exactly that.
+"""Registering dw with MCP clients (Claude Desktop, Claude Code, Codex CLI, Cursor, Gemini CLI, Hermes Agent), and undoing exactly that.
 
 Claude Desktop, Cursor and Gemini CLI are rows of one table (`JsonClient`): each is
 registered by merging `mcpServers.dw` into its JSON config (backed up first, other
@@ -6,7 +6,8 @@ servers untouched; a file that does not parse, JSONC with comments say, is refus
 with the entry to paste by hand). Cursor and Gemini CLI are registered on macOS and
 Linux only, since their docs give no Windows path. Codex CLI is the TOML row
 of `CLIENTS` (`setup_codex.CodexClient`): one block appended, never a
-rewrite. Each row answers `present`, `register`, `unregister` and `state`,
+rewrite; Hermes Agent is the YAML row (`setup_hermes.HermesClient`), edited as text
+the same way. Each row answers `present`, `register`, `unregister` and `state`,
 which is all `setup_cli` calls. Claude Code
 is registered through the `claude` CLI: the dw marketplace, the `dw` plugin and the
 `dw-notes` channel server. Setup records what it added in the manifest and removes only
@@ -29,6 +30,7 @@ from pathlib import Path
 from packaging.version import InvalidVersion, Version
 
 from dw.setup_codex import CodexClient
+from dw.setup_hermes import HermesClient
 from dw.setup_service import Runner
 from dw.setup_state import (
     Manifest,
@@ -141,8 +143,9 @@ DESKTOP = JsonClient(
 # Rows checked against each client's docs (#1985): Cursor's global
 # `~/.cursor/mcp.json` lists a stdio server with `type: "stdio"`; Gemini CLI's
 # user settings are `~/.gemini/settings.json`, servers under `mcpServers`.
-_NO_WINDOWS = "its docs give no Windows path; add the entry by hand (docs/MCP.md)"
-CLIENTS: dict[str, "JsonClient | CodexClient"] = {
+_NO_WINDOWS = "its docs give no Windows path; add the entry by hand (docs/HARNESSES.md)"
+Client = JsonClient | CodexClient | HermesClient
+CLIENTS: dict[str, Client] = {
     "codex": CodexClient(),
     "cursor": JsonClient(
         "cursor",
@@ -157,11 +160,12 @@ CLIENTS: dict[str, "JsonClient | CodexClient"] = {
         _home_config(".gemini", "settings.json"),
         f"Gemini CLI on Windows: skipped, {_NO_WINDOWS}",
     ),
+    "hermes": HermesClient(),
 }
 CLIENT_WORDS = ("detected", "recorded", "none")
 AGENT_RULES_POINTER = (
-    "Codex/Cursor/Gemini have no dw plugin: ask the agent to read "
-    'get_guide("agent-rules") first (the server\'s instructions name it too).'
+    "The dw plugin is for Claude only. An agent that does not list the dw skills "
+    'should read get_guide("agent-rules") first. Per client: docs/HARNESSES.md.'
 )
 
 
@@ -182,7 +186,7 @@ def parse_clients(value: str) -> str | tuple[str, ...]:
 
 def chosen_clients(
     choice: str | tuple[str, ...], manifest: Manifest, platform: str
-) -> list["JsonClient | CodexClient"]:
+) -> list[Client]:
     """The clients `--clients` names: `detected` is every installed one,
     `recorded` every one setup has registered, a list exactly those."""
     if choice == "none":

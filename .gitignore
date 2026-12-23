@@ -155,6 +155,9 @@ dw/docs/
 
 # the example catalog (workflows/, prompts/, loras/), copied in by the same script
 dw/examples/
+
+# the dw plugin's skills, copied in by the same script
+dw/skills/
 venv
 
 # generated media - regenerable, archived outside the repo

@@ -51,6 +51,17 @@ A PyPI install gets released `diffusers`, which may lag the newest pipelines; in
 
 GitHub generates notes from commits at tag time. The sections below are the hand-written notes: the newest is drafted at release prep and pasted into the GitHub release body once the tag has published (`gh release edit v<version> --notes-file ...`). Items a branch's author wants the next note to name go in a new section at the top.
 
+### Next
+
+- `dw setup` registers Hermes Agent (`--clients hermes`; macOS and Linux) and
+  links the dw skills into `~/.agents/skills` when it registers Codex CLI, Gemini
+  CLI or Hermes Agent, so those agents get the model-family rules without the
+  Claude plugin. The wheel now carries the skills.
+- The MCP server's instructions name `get_guide("agent-rules")` in their first
+  lines, inside the 512 characters Codex reads first.
+- New guide, `HARNESSES.md` (`get_guide("harnesses")`): connecting each agent
+  program to dw. The per-client setup in `MCP.md` moved there.
+
 ### 0.26.0
 
 <!-- Drafted from v0.25.0..develop at release prep (2026-12-21). Paste into the GitHub release body once the tag has published: gh release edit v0.26.0 --notes-file ... -->
