@@ -4,10 +4,12 @@ Hermes reads `$HERMES_HOME/config.yaml`, else `~/.hermes/config.yaml`, and an MC
 stdio server is `mcp_servers.<name>` with `command` and `args` (checked against
 Hermes's MCP docs and config reference). A YAML library would drop the file's
 comments, so setup edits text, as `setup_codex` does: the entry goes right under an
-existing `mcp_servers:` line, else in a new `mcp_servers:` block at the end. The
+existing `mcp_servers:` line (an empty `mcp_servers: {}` or `~` is opened into one),
+else in a new `mcp_servers:` block at the end; CRLF and a BOM are kept. The
 result is parsed before it is written, and anything but "the same config plus dw" is
-refused with the entry to paste. The manifest keeps the exact text; uninstall cuts it
-only while it is there verbatim and the rest still parses to the config without dw.
+refused with the entry to paste. The manifest keeps the exact text, per config file;
+uninstall cuts it (or, once another server shares the block, the entry's own lines)
+only while verbatim and the rest still parses to the config without dw.
 
 Hermes's docs give no Windows path, so Windows is not registered.
 """
@@ -26,6 +28,7 @@ from dw.setup_state import (
     back_up_once,
     beside_python,
     read_config_text,
+    remove_each,
     write_text_atomic,
 )
 
@@ -34,9 +37,16 @@ LABEL = "Hermes Agent"
 _SERVER = "dw"
 _KEY = "mcp_servers"
 _HEADER = "# added by dw setup"
+_BOM = "\ufeff"  # kept in the file; the line patterns below match without it
 # A block-style `mcp_servers:` line, and the indent of the first entry under it
-_KEY_LINE = re.compile(rf"^{_KEY}:[ \t]*(?:#[^\n]*)?\n", re.M)
-_CHILD = re.compile(r"(?:[ \t]*(?:#[^\n]*)?\n)*( +)[^\s#]")
+_KEY_LINE = re.compile(rf"^{_KEY}:[ \t]*(?:#[^\n]*)?(?:\r?\n|\Z)", re.M)
+_CHILD = re.compile(r"(?:[ \t]*(?:#[^\n]*)?\r?\n)*( +)[^\s#]")
+# An `mcp_servers` with nothing in it, written as a value on its own line
+_EMPTY_LINE = re.compile(
+    rf"^{_KEY}:[ \t]*(?:\{{[ \t]*\}}|~|null|Null|NULL)"
+    r"(?P<comment>(?:[ \t]+#[^\r\n]*)?)[ \t]*(?:\r?\n|\Z)",
+    re.M,
+)
 
 
 def config_path() -> Path:
@@ -77,32 +87,55 @@ def _without_dw(data: dict) -> dict:
     return {**rest, _KEY: servers} if servers else rest
 
 
-def _added(text: str, command: str) -> tuple[str, str]:
-    """`text` with the dw entry in it, and the exact text that was inserted."""
-    line = _KEY_LINE.search(text)
+def _added(text: str, command: str) -> tuple[str, str, str]:
+    """`text` with the dw entry in it, the exact text that was written, and the
+    text it took the place of ('' unless `mcp_servers` was an empty value)."""
+    bom = _BOM if text.startswith(_BOM) else ""
+    body = text.removeprefix(_BOM)
+    newline = "\r\n" if "\r\n" in body else "\n"
+
+    def entry(indent: str = "  ") -> str:
+        return _entry_text(command, indent).replace("\n", newline)
+
+    line = _KEY_LINE.search(body)
     if line:
-        child = _CHILD.match(text, line.end())
-        wrote = _entry_text(command, child[1] if child else "  ")
-        return text[: line.end()] + wrote + text[line.end() :], wrote
-    lead = "" if not text or text.endswith("\n") else "\n"
-    wrote = f"{lead}{_KEY}:\n{_entry_text(command)}"
-    return text + wrote, wrote
+        child = _CHILD.match(body, line.end())
+        lead = "" if line[0].endswith("\n") else newline
+        wrote, was = lead + entry(child[1] if child else "  "), ""
+        start = end = line.end()
+    elif empty := _EMPTY_LINE.search(body):
+        wrote = f"{_KEY}:{empty['comment']}{newline}{entry()}"
+        was, (start, end) = empty[0], empty.span()
+    else:
+        lead = "" if not body or body.endswith("\n") else newline
+        wrote, was = f"{lead}{_KEY}:{newline}{entry()}", ""
+        start = end = len(body)
+    return bom + body[:start] + wrote + body[end:], wrote, was
 
 
-def _cut(text: str, data: dict, wrote: str) -> str | None:
-    """`text` without setup's entry, or None when it is not there verbatim or
-    what is left would not be the same config minus dw."""
-    if not wrote or text.count(wrote) != 1:
-        return None
-    rest = text.replace(wrote, "", 1)
-    after = _parse(rest)
-    if after is None or _without_dw(after) != _without_dw(data):
-        return None
-    return None if _SERVER in (after.get(_KEY) or {}) else rest
+def _cut(text: str, data: dict, detail: dict) -> str | None:
+    """`text` without setup's entry, or None when it cannot be cut: what setup
+    wrote is put back as it was, else (another server now shares the
+    `mcp_servers:` setup wrote) only the entry's own lines go. Either must
+    leave the same config minus dw."""
+    wrote = detail.get("block") or ""
+    at = wrote.find(_HEADER)
+    entry = wrote[wrote.rfind("\n", 0, at) + 1 :] if at >= 0 else ""
+    for old, new in ((wrote, detail.get("was") or ""), (entry, "")):
+        if not old or text.count(old) != 1:
+            continue
+        rest = text.replace(old, new, 1)
+        after = _parse(rest)
+        if after is None or _without_dw(after) != _without_dw(data):
+            continue
+        if _SERVER not in (after.get(_KEY) or {}):
+            return rest
+    return None
 
 
-def _recorded(manifest: Manifest) -> dict:
-    entry = next(iter(manifest.entries(NAME)), None)
+def _recorded(manifest: Manifest, path: Path) -> dict:
+    """What setup recorded for the config file `path`."""
+    entry = manifest.at_path(NAME, path)
     return (entry or {}).get("detail") or {}
 
 
@@ -133,7 +166,7 @@ def register(manifest: Manifest) -> str:
     data = _parse(text)
     if data is None:
         raise _refuse(path, "it does not parse as a YAML mapping", command)
-    detail = _recorded(manifest)
+    detail = _recorded(manifest, path)
     base, replacing = text, False
     if _SERVER in (data.get(_KEY) or {}):
         if not _ours(data, detail):
@@ -143,15 +176,21 @@ def register(manifest: Manifest) -> str:
             )
         if detail["command"] == command:
             return f"dw is already registered in {LABEL} ({path})"
-        rest = _cut(text, data, detail.get("block") or "")
+        rest = _cut(text, data, detail)
         if rest is None:
-            raise _refuse(path, "setup's old entry was reformatted", command)
+            raise SetupError(
+                f"the dw entry in {path} names {detail['command']}, and the file "
+                "was rewritten since setup, so setup cannot replace it; remove it "
+                "with `hermes mcp remove dw`, then run dw setup again"
+            )
         base, replacing = rest, True
     # Checked here, not by the parse below: PyYAML takes the last of two equal
     # keys without a word, so a second `mcp_servers:` would look right
-    if _KEY in (_parse(base) or {}) and not _KEY_LINE.search(base):
+    body = base.removeprefix(_BOM)
+    block_style = _KEY_LINE.search(body) or _EMPTY_LINE.search(body)
+    if _KEY in (_parse(base) or {}) and not block_style:
         raise _refuse(path, f"its {_KEY} is not in block style", command)
-    updated, wrote = _added(base, command)
+    updated, wrote, was = _added(base, command)
     after = _parse(updated)
     if (
         after is None
@@ -162,28 +201,42 @@ def register(manifest: Manifest) -> str:
     back_up_once(path)
     write_text_atomic(path, updated, newline="")
     created = detail.get("created", False) if replacing else not existed
-    manifest.record(
+    manifest.record_at(
         NAME,
         _SERVER,
-        {"path": str(path), "command": command, "block": wrote, "created": created},
+        path,
+        {"command": command, "block": wrote, "was": was, "created": created},
     )
     manifest.save()
-    return f"registered dw in {LABEL} ({path})"
+    return f"registered dw in {LABEL} ({path}){_elsewhere(manifest, path)}"
+
+
+def _elsewhere(manifest: Manifest, path: Path) -> str:
+    """A note naming the other config files setup still has an entry in."""
+    here = manifest.at_path(NAME, path)
+    others = [e["detail"]["path"] for e in manifest.entries(NAME) if e != here]
+    if not others:
+        return ""
+    return f"; also recorded in {', '.join(others)} (--uninstall removes each)"
 
 
 def unregister(manifest: Manifest) -> str:
-    """Cut the entry setup recorded, if it is still there verbatim (deleting a
-    file setup created and left empty); forget the record either way."""
-    entry = next(iter(manifest.entries(NAME)), None)
-    if entry is None:
+    """Cut each entry setup recorded, if its lines are still there verbatim
+    (deleting a file setup created and left empty); forget the record either way."""
+    entries = manifest.entries(NAME)
+    if not entries:
         return f"nothing to remove: setup did not register {LABEL}"
+    return remove_each(entries, lambda entry: _remove(manifest, entry))
+
+
+def _remove(manifest: Manifest, entry: dict) -> str:
     detail = entry.get("detail") or {}
     path = Path(detail["path"]) if detail.get("path") else config_path()
     path = Path(os.path.realpath(path))
     text = read_config_text(path)
     data = _parse(text)
     ours = data is not None and _ours(data, detail)
-    rest = _cut(text, data, detail.get("block") or "") if ours else None
+    rest = _cut(text, data, detail) if ours else None
     if rest == "" and detail.get("created"):
         path.unlink()
     elif rest is not None:
@@ -194,10 +247,11 @@ def unregister(manifest: Manifest) -> str:
         return f"removed dw from {LABEL} ({path})"
     if ours:
         return (
-            f"{path} was reformatted since setup; left as it is. Remove dw with "
-            "`hermes mcp remove dw`"
+            f"the dw entry in {path} is no longer laid out as setup wrote it "
+            "(the file was rewritten or rearranged), so it was left. Remove it "
+            "with `hermes mcp remove dw`"
         )
-    return f"the dw entry in {LABEL} was changed since setup; left as it is"
+    return f"the dw entry in {LABEL} ({path}) was changed since setup; left as it is"
 
 
 def state(manifest: Manifest) -> str:
@@ -213,7 +267,7 @@ def state(manifest: Manifest) -> str:
         return "unparseable"
     if _SERVER not in (data.get(_KEY) or {}):
         return "not registered"
-    return "registered" if _ours(data, _recorded(manifest)) else "foreign"
+    return "registered" if _ours(data, _recorded(manifest, path)) else "foreign"
 
 
 def reads_skills_from(directory: Path) -> bool:

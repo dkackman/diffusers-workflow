@@ -255,6 +255,8 @@ Codex's TOML is never rewritten: setup appends its block after the last byte,
 parses the result first, and refuses (printing the entry) one that would not
 parse, such as a file whose `mcp_servers` is an inline table. Hermes's YAML is
 edited the same way, and refused unless the result is the same config plus dw.
+A config folder
+setup cannot write fails that client's step, and the rest of setup still runs.
 A `dw` entry
 in Claude Desktop, Codex CLI, Cursor, Gemini CLI or Hermes Agent, a skill in
 `~/.agents/skills`, a launchd plist,

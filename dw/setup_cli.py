@@ -343,7 +343,7 @@ def _print_status(report: dict, readable: bool = True) -> None:
 def _step(label: str, failures: list[str], action) -> None:
     try:
         print(f"{label}: {action()}")
-    except SetupError as e:
+    except (SetupError, OSError) as e:  # an unwritable folder fails one step
         failures.append(label)
         print(f"{label}: failed: {e}")
 

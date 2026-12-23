@@ -55,13 +55,26 @@ _SERVERS = (
         "model: x\nmcp_servers:\n",
         "mcp_servers:\n  a:\n    command: a\n",
         "",
+        "mcp_servers: {}\n",
+        "a: 1\nmcp_servers: { }  # none yet\nb: 2\n",
+        "mcp_servers: ~\n",
+        "mcp_servers: null",
+        "mcp_servers:",
+        "model: x\r\nmcp_servers:\r\n\r\n  a:\r\n    command: a\r\n",
+        "model: x\r\n",
+        "mcp_servers: {}\r\n",
+        "\ufeffmcp_servers:\n  a:\n    command: a\n",
+        "\ufeffmodel: x\n",
     ],
 )
 def test_round_trip_adds_only_dw_and_restores_the_bytes(cfg, manifest, text):
-    cfg.write_text(text)
+    cfg.write_bytes(text.encode())
     before = yaml.safe_load(text) or {}
     assert "registered dw in Hermes Agent" in setup_hermes.register(manifest)
-    after = yaml.safe_load(cfg.read_text())
+    written = cfg.read_bytes().decode()
+    if "\r\n" in text:
+        assert "\n" not in written.replace("\r\n", "")
+    after = yaml.safe_load(written)
     assert after["mcp_servers"].pop("dw") == _dw()
     assert after["mcp_servers"] == (before.get("mcp_servers") or {})
     assert {k: v for k, v in after.items() if k != "mcp_servers"} == {
@@ -72,7 +85,7 @@ def test_round_trip_adds_only_dw_and_restores_the_bytes(cfg, manifest, text):
     assert "already registered" in setup_hermes.register(manifest)
     assert cfg.read_bytes() == once
     assert "removed dw" in setup_hermes.unregister(manifest)
-    assert cfg.read_text() == text
+    assert cfg.read_bytes().decode() == text
     assert manifest.entries("hermes") == []
 
 
@@ -93,7 +106,7 @@ def test_a_file_setup_created_is_deleted_again(cfg, manifest):
 
 @pytest.mark.parametrize(
     "text",
-    ["mcp_servers: {}\n", "mcp_servers: {a: {command: a}}\n", "a: [\n", "- a\n"],
+    ["mcp_servers: {a: {command: a}}\n", "a: [\n", "- a\n"],
 )
 def test_what_cannot_be_edited_safely_is_refused_untouched(cfg, manifest, text):
     cfg.write_text(text)
@@ -130,14 +143,47 @@ def test_a_reformatted_file_is_registered_but_not_cut(cfg, manifest):
     assert cfg.read_text() == text
 
 
-def test_a_server_added_under_setups_own_key_is_not_orphaned(cfg, manifest):
-    cfg.write_text("model:\n  name: x\n")
+@pytest.mark.parametrize(
+    "text", ["model:\n  name: x\n", "model:\n  name: x\nmcp_servers: {}\n", ""]
+)
+def test_a_server_added_under_setups_own_key_stays_when_dw_goes(cfg, manifest, text):
+    cfg.write_text(text)
     setup_hermes.register(manifest)
     cfg.write_text(cfg.read_text() + "  other:\n    command: o\n")
-    text = cfg.read_text()
+    assert "removed dw" in setup_hermes.unregister(manifest)
+    # cutting the whole block would hang `other` under `model`
+    after = yaml.safe_load(cfg.read_text())
+    assert after["mcp_servers"] == {"other": {"command": "o"}}
+    assert after.get("model") == (yaml.safe_load(text) or {}).get("model")
+
+
+def test_a_rewritten_file_after_a_move_says_how_to_finish(cfg, manifest, monkeypatch):
+    cfg.write_text(_SERVERS)
+    monkeypatch.setattr(setup_hermes, "beside_python", lambda n: Path("/old/dw-mcp"))
+    setup_hermes.register(manifest)
+    cfg.write_text(yaml.safe_dump(yaml.safe_load(cfg.read_text())))
+    monkeypatch.setattr(setup_hermes, "beside_python", lambda n: Path("/new/dw-mcp"))
+    with pytest.raises(setup_state.SetupError, match="hermes mcp remove dw"):
+        setup_hermes.register(manifest)
+
+
+@pytest.mark.parametrize("first", ["elsewhere", "default"])
+def test_a_changed_home_orphans_nothing(cfg, tmp_path, manifest, monkeypatch, first):
+    other = tmp_path / "h"
+    other.mkdir()
+    homes = [str(other), None] if first == "elsewhere" else [None, str(other)]
+    for home in homes:
+        if home:
+            monkeypatch.setenv("HERMES_HOME", home)
+        else:
+            monkeypatch.delenv("HERMES_HOME", raising=False)
+        msg = setup_hermes.register(manifest)
+        assert setup_hermes.state(manifest) == "registered"
+    assert "also recorded in" in msg
+    assert len(manifest.entries("hermes")) == 2
     setup_hermes.unregister(manifest)
-    # cutting the block would hang `other` under `model`
-    assert cfg.read_text() == text
+    assert not cfg.exists() and not (other / "config.yaml").exists()
+    assert manifest.entries("hermes") == []
 
 
 def test_a_moved_dw_mcp_replaces_setups_entry(cfg, manifest, monkeypatch):
