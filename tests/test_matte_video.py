@@ -421,3 +421,16 @@ class TestOneMediaKindOwner:
             == "image"
         )
         assert media_alternatives.result_kind({"result": {}}) is None
+
+
+def test_the_template_names_the_task_for_a_still():
+    """#2110: templates/image-processors has no remove_background step."""
+    import json
+    from pathlib import Path
+
+    templates = Path(__file__).resolve().parent.parent / "workflows" / "templates"
+    description = json.loads((templates / "matte-video.json").read_text())[
+        "description"
+    ]
+    assert "get_task('remove_background')" in description
+    assert "image-processors" not in description
