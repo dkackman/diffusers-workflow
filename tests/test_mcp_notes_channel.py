@@ -50,6 +50,7 @@ class LedgerClient:
         self.fail = {}  # path suffix -> DwApiError to raise
         self.jobs = []  # the linked jobs every request read is given
         self.now = None  # the aware time a read derives review holds at
+        self.prompts = None  # `name -> digest`, for a `prompt:` reference
 
     def get_json(self, path, params=None, workspace=None, headers=None):
         self.calls.append(path)
@@ -63,12 +64,14 @@ class LedgerClient:
         if not request_id:
             return {
                 "workspace": WORKSPACE,
-                **store.listing(self.root, jobs_for=self.linked),
+                **store.listing(self.root, jobs_for=self.linked, prompts=self.prompts),
             }
         stored = store._load(self.root).get(request_id)
         if stored is None:
             raise DwApiError(f"No request {request_id!r}", status_code=404)
-        return store.request_view(stored, self.linked(request_id), now=self.now)
+        return store.request_view(
+            stored, self.linked(request_id), now=self.now, prompts=self.prompts
+        )
 
     def linked(self, request_id):
         return self.jobs
@@ -788,6 +791,97 @@ def test_a_new_review_until_is_announced_again(client, clock, mono):
     client.now = moment(21)
     mono.t += 9 * 60
     (event,) = watch.poll(client)
+    assert event["meta"]["until"] == "2026-11-20T14:20:00+00:00"
+
+
+# --- a used hold (#2130) ----------------------------------------------------
+
+SHOT_ARGUMENTS = {"prompt": "prompt:storm"}
+
+
+def held_shot(client, arguments, until_minute):
+    """shot1 alone, held until 14:<until_minute>."""
+    stored = store._load(client.root).get("lighthouse")
+    item = {
+        "key": "shot1",
+        "title": "Shot shot1",
+        "workflow": "txt2img",
+        "arguments": arguments,
+        "review_until": f"2026-11-20T14:{until_minute:02d}:00+00:00",
+    }
+    return write(client, items=[item], revision=stored["revision"] if stored else 0)
+
+
+def run_early(client, clock, mono, monkeypatch):
+    """A hold set while the channel runs, and the item run before it is due."""
+    monkeypatch.setattr(store, "_created", lambda: moment(0).timestamp())
+    client.prompts = {"storm": "d1"}.get
+    client.now = moment(0)
+    watch = watching(client, mono)
+    held_shot(client, SHOT_ARGUMENTS, 10)
+    assert watch.poll(client) == []
+    client.jobs = [
+        {
+            "job": "j1",
+            "item": "shot1",
+            "status": "succeeded",
+            "workflow": "txt2img",
+            "arguments": SHOT_ARGUMENTS,
+            "prompt_digests": {"storm": "d1"},
+            "created_at": moment(1).timestamp(),
+            "run_exists": True,
+        }
+    ]
+    client.now = moment(2)
+    assert watch.poll(client) == []
+    return watch
+
+
+def shot_view(client):
+    return client.get_json(f"/api/workspaces/{WORKSPACE}/requests/lighthouse")["items"][
+        0
+    ]
+
+
+def edit_the_prompt(client, clock):
+    client.prompts = {"storm": "d2"}.get
+
+
+def rewrite_the_arguments(client, clock):
+    clock.tick(5)
+    held_shot(client, {"prompt": "a calmer sea"}, 10)  # review_until as read
+
+
+@pytest.mark.parametrize("revise", [edit_the_prompt, rewrite_the_arguments])
+def test_a_used_hold_does_not_come_back_when_the_item_is_revised(
+    client, clock, mono, monkeypatch, revise
+):
+    watch = run_early(client, clock, mono, monkeypatch)
+    revise(client, clock)
+    client.now = moment(11)
+    mono.t += 11 * 60
+
+    assert watch.poll(client) == []
+    shot = shot_view(client)
+    assert (shot["status"], shot["ready"]) == ("revised", True)
+    assert "review" not in shot
+
+
+def test_a_new_hold_on_a_revised_item_holds_and_is_announced(
+    client, clock, mono, monkeypatch
+):
+    watch = run_early(client, clock, mono, monkeypatch)
+    clock.tick(5)
+    held_shot(client, {"prompt": "a calmer sea"}, 20)
+    client.now = moment(6)
+    assert shot_view(client)["review"]["state"] == "holding"
+    assert watch.poll(client) == []
+    client.now = moment(21)
+    mono.t += 15 * 60
+
+    (event,) = watch.poll(client)
+
+    assert event["meta"]["kind"] == "review_due"
     assert event["meta"]["until"] == "2026-11-20T14:20:00+00:00"
 
 

@@ -456,8 +456,15 @@ Read it with `get_request(request=None)` (MCP) or `GET
   or the write is refused with 422 `review_too_soon` or `review_too_far`;
   a value that is not an ISO time with an offset is 422
   `invalid_review_until`. `review` is `{until, state, seconds_left}` and is
-  present only while the item's `status` is `planned` or `revised`, the request is `open`
-  and `review_until` is set. `state` is the first that holds: `redirected`
+  present only while the item's `status` is `planned` or `revised`, the request is `open`,
+  `review_until` is set and the hold is unused. A hold is used once the item has
+  a job created at or after `review_set_at`: if the item later reads `revised`
+  there is no `review` and no `review_due`, until a new `review_until` holds it
+  again. This is read from the job history, not stored in the ledger, because
+  queueing a job writes nothing there (a write would also be undone by the next
+  plan echoing `review_until` back). So where that history is gone (`jobs.sqlite`
+  removed, or the workspace moved to another server) the item reads `planned`
+  and its old hold applies again; the server itself never prunes job history. `state` is the first that holds: `redirected`
   (a note on the item, or one of the request's own notes, was saved at or
   after `review_set_at`), `due` (the deadline has passed), else `holding`.
   `seconds_left` is a whole number, never below 0. Only a note redirects:
