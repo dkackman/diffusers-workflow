@@ -2131,7 +2131,9 @@ class TestDownloadsRequired:
             "from_single_file": "https://example.com/a/b/m.safetensors"
         }
         (entry,) = plan(spec)["downloads_required"]
-        assert entry["repo"] is None and entry["url"].startswith("https://example.com")
+        assert entry["repo"] is None and entry["url"] == (
+            "https://example.com/a/b/m.safetensors"
+        )
 
     def test_a_single_file_local_path_is_not_listed(self, plan):
         spec = definition()
