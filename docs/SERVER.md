@@ -774,7 +774,7 @@ pinned job waits for its card even while another is free, holding a
 `card_busy` wait (`waiting for cuda:0 (pinned): running job <id>, N min in`);
 jobs behind it may take the other free cards. A card the server lacks, or a
 string that is no device, is a 400 naming the server's cards, and no job is
-created. The job's VRAM fit is checked against the pinned card's ceiling. A
+created. The job's VRAM fit is checked against the pinned card's ceiling, and `POST /api/validate` with that `device` answers `valid: false` with the refusal a submit gives. A
 rerun copies the pin; one whose card is gone is refused with the same message.
 When a worker's workflow
 changes, its step cache and any model the next workflow does not load are

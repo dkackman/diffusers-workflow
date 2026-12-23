@@ -51,6 +51,11 @@ A PyPI install gets released `diffusers`, which may lag the newest pipelines; in
 
 GitHub generates notes from commits at tag time. The sections below are the hand-written notes: the newest is drafted at release prep and pasted into the GitHub release body once the tag has published (`gh release edit v<version> --notes-file ...`). Items a branch's author wants the next note to name go in a new section at the top.
 
+### Since 0.27.0
+
+- `validate_workflow` with a `device` now refuses a job too big for that card,
+  with the message the submit gives (#2109).
+
 ### 0.27.0
 
 <!-- Drafted from v0.26.0..develop at release prep (2026-12-23). Paste into the GitHub release body once the tag has published: gh release edit v0.27.0 --notes-file ... -->

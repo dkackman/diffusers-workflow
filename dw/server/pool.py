@@ -234,17 +234,23 @@ def pinned_unfit_message(slot, need):
     )
 
 
+def pinned_refusal(slots, admission, device):
+    """pinned_unfit_message for the card `device` pins `admission` to, or
+    None - what a submit appends or raises and validate reports (#2109)."""
+    need = getattr(admission, "vram_need", None)
+    return pinned_unfit_message(slot_for(slots, device), need)
+
+
 def check_fits(slots, admission, device=None):
     """Raise ValueError - a 400 at the route - for a request that is
     not admissible, or that needs more VRAM than the largest card here
     (the pinned card's, when `device` pins one). An inadmissible
     request's message gains the card sentence when that applies too, so
     the caller learns both at once."""
-    need = getattr(admission, "vram_need", None)
     if device is not None:
-        unfit = pinned_unfit_message(slot_for(slots, device), need)
+        unfit = pinned_refusal(slots, admission, device)
     else:
-        unfit = unfit_message(slots, need)
+        unfit = unfit_message(slots, getattr(admission, "vram_need", None))
     if not admission.ok:
         message = admission.message()
         raise ValueError(f"{message}; {unfit}" if unfit else message)

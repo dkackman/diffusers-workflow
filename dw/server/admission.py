@@ -875,4 +875,10 @@ def admit_request(state, request, workspace_name, *, sizes, default_tier=None):
             status_code=400,
             detail="The workflow could not be loaded - the server log has the detail",
         )
+    # A submit refuses a job its pinned card cannot hold (check_fits), so
+    # validate answers it invalid, in the same words (#2109)
+    if pin is not None:
+        unfit = state.job_manager.pinned_refusal(admission, pin)
+        if unfit:
+            admission.errors.append({"path": "device", "message": unfit})
     return AdmittedRequest(admission, workspace, source, catalog_name)
