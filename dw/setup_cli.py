@@ -2,7 +2,7 @@
 
 `dw setup` reads the install record, leaves an already-running server alone,
 installs the per-user service, registers Claude Desktop and Claude Code (and,
-as `--clients` chooses, Codex CLI, Cursor and Gemini CLI: `setup_clients.CLIENTS`), and can
+as `--clients` chooses, Codex CLI, Cursor, Gemini CLI and Hermes Agent: `setup_clients.CLIENTS`), and can
 report (`--status`) or undo (`--uninstall`) what it did. It changes only what
 its manifest records. `dw agent` starts Claude Code with the dw-notes channel.
 Every OS and Claude call goes through a collaborator module, so a test fakes
@@ -22,7 +22,7 @@ import urllib.request
 import webbrowser
 
 import dw
-from dw import setup_clients, setup_service
+from dw import setup_clients, setup_hermes, setup_service, setup_skills
 from dw.setup_state import (
     Manifest,
     SetupError,
@@ -403,7 +403,8 @@ def _install(args, runner, platform: str) -> int:
 
 def _other_clients(args, manifest: Manifest, platform: str, failures) -> None:
     """Register the clients `--clients` chooses (Claude's have their own flags),
-    then point their agents at the agent-rules guide."""
+    link the dw skills for those that read them, then point the rest at the
+    agent-rules guide."""
     chosen = setup_clients.chosen_clients(args.clients, manifest, platform)
     for spec in chosen:
         _step(
@@ -411,7 +412,20 @@ def _other_clients(args, manifest: Manifest, platform: str, failures) -> None:
             failures,
             lambda spec=spec: spec.register(manifest, platform),
         )
-    if any(spec.state(manifest, platform) == "registered" for spec in chosen):
+    registered = {s.name for s in chosen if s.state(manifest, platform) == "registered"}
+    if registered.intersection(setup_skills.READERS):
+        _step(
+            "dw skills", failures, lambda: setup_skills.link_skills(manifest, platform)
+        )
+    if "hermes" in registered and not setup_hermes.reads_skills_from(
+        setup_skills.skills_dir()
+    ):
+        print(
+            "Hermes Agent reads those skills once ~/.agents/skills is listed under "
+            f"skills.external_dirs in {setup_hermes.config_path()}; setup does not "
+            "edit that list."
+        )
+    if registered:
         print(setup_clients.AGENT_RULES_POINTER)
 
 
@@ -530,6 +544,8 @@ def _uninstall(args, runner, platform: str) -> int:
                 failures,
                 lambda spec=spec: spec.unregister(manifest, platform),
             )
+    if manifest.entries(setup_skills.KIND):
+        _step("dw skills", failures, lambda: setup_skills.unlink_skills(manifest))
     if manifest.entries("service"):
         _step(
             "service",
@@ -603,7 +619,7 @@ def _parser() -> argparse.ArgumentParser:
         type=_clients_arg,
         default="detected",
         metavar="LIST",
-        help="which of codex,cursor,gemini to register: a comma list, or detected "
+        help="which of codex,cursor,gemini,hermes to register: a comma list, or detected "
         "(installed ones, the default), recorded (those setup registered before) "
         "or none; Claude Desktop and Claude Code keep --no-desktop/--no-code",
     )

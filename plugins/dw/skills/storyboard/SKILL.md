@@ -1,6 +1,6 @@
 ---
 name: storyboard
-description: Use when a dw MCP server is connected and the user wants a storyboard - a set of boards (stills) for a scene drawn on FLUX 3 Klein from a character reference, a coverage set of one moment from six camera positions, boards used as the first frames of H3, LTX-2.5 or Kandinsky 6 shots (a cast still or keyframe for an H3 shot drawn on MiniMax-H3-Image when the host can run it), or a timed animatic of the boards with a scratch voice and music bed before any video is paid for.
+description: Storyboards, coverage sets and timed animatics. Use when a dw MCP server is connected and the user wants a storyboard - a set of boards (stills) for a scene drawn on FLUX 3 Klein from a character reference, a coverage set of one moment from six camera positions, boards used as the first frames of H3, LTX-2.5 or Kandinsky 6 shots (a cast still or keyframe for an H3 shot drawn on MiniMax-H3-Image when the host can run it), or a timed animatic of the boards with a scratch voice and music bed before any video is paid for.
 ---
 
 # Storyboards on a dw server
@@ -14,7 +14,7 @@ from `cinematography`; the shot list's fields from `script-to-video`.
 
 ## Before anything
 
-This skill is written for dw `0.26.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.27.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: Klein needs a CUDA card (`flux3-klein`'s rules apply:
    16 steps, no guidance, sides in multiples of 16, gated license). Board

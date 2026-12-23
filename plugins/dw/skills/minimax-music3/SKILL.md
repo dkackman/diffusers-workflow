@@ -1,6 +1,6 @@
 ---
 name: minimax-music3
-description: Use when a dw MCP server is connected and the user wants music from MiniMax Music 3 - a song with sung lyrics, an instrumental, a score to lay under a film or a cuts piece, or the soundtrack a music video is cut to. Picks the template for the shape, states the ceiling and tag rules that bite, quotes cost, and points at MiniMax's caption skill for the prompt.
+description: Songs, scores and instrumentals with MiniMax Music 3. Use when a dw MCP server is connected and the user wants music from MiniMax Music 3 - a song with sung lyrics, an instrumental, a score to lay under a film or a cuts piece, or the soundtrack a music video is cut to. Picks the template for the shape, states the ceiling and tag rules that bite, quotes cost, and points at MiniMax's caption skill for the prompt.
 ---
 
 # MiniMax Music 3 on a dw server
@@ -12,7 +12,7 @@ shapes; do not author a new workflow until the shape decision below fails.
 
 ## Before anything
 
-This skill is written for dw `0.26.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.27.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device. On `mps` the `music` template runs, slower
    than the CUDA `cost` says; `music-video` (it also runs H3) hasn't been

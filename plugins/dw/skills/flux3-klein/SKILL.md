@@ -1,6 +1,6 @@
 ---
 name: flux3-klein
-description: Use when a dw MCP server is connected and the user wants an image from FLUX 3 Image Klein - a picture from a short request or a full caption, an edit of their photo, several reference pictures combined into one, or a layout with elements placed by box. Picks the template, states the distilled schedule, the size grid and the reference rules the pipeline does not check for you, quotes cost, and points at Black Forest Labs' upsampler and prompting guide.
+description: FLUX 3 Klein images and edits, when the user names it. Use when a dw MCP server is connected and the user wants an image from FLUX 3 Image Klein - a picture from a short request or a full caption, an edit of their photo, several reference pictures combined into one, or a layout with elements placed by box. Picks the template, states the distilled schedule, the size grid and the reference rules the pipeline does not check for you, quotes cost, and points at Black Forest Labs' upsampler and prompting guide.
 ---
 
 # FLUX 3 Image Klein on a dw server
@@ -13,7 +13,7 @@ says not to run it without one: a short prompt gives a generic picture.
 
 ## Before anything
 
-This skill is written for dw `0.26.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.27.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device. The templates place every component on
    `cuda`. Apple Silicon is unmeasured (the same 19 GB of weights in unified

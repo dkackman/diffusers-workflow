@@ -84,29 +84,10 @@ echo "$(pwd)/venv/bin/dw-mcp"    # the value to register
 
 ## Clients
 
-Which registration each Claude surface uses:
-
-| Surface | Tools from | Set up by |
-| --- | --- | --- |
-| Claude Code | the plugin's `dw` server, which launches `~/.local/share/diffusers-workflow/bin/dw-mcp` (a shim `dw setup` writes to the `dw-mcp` beside the `dw` that ran it; Cowork starts the same shim) | `dw setup`, or [by hand](#claude-code) |
-| Cowork | the plugin's `dw` server, from the plugin installed on your claude.ai account | adding the plugin in Claude Desktop ([INSTALL.md](INSTALL.md#which-claude-uses-what)) |
-| Claude Desktop chat | `mcpServers.dw` in `claude_desktop_config.json`; Desktop chat ignores a plugin's server | `dw setup`, or [by hand](#claude-desktop) |
-| Claude Code, no local install (a laptop on a remote box) | an HTTP `dw` registration to the box's `/mcp`; the skills from the `dw-remote` plugin, which has no server | by hand ([REMOTE.md](REMOTE.md#claude-code-no-local-install)) |
-| Claude Desktop, double-click | the `dw-mcp-<version>.mcpb` bundle attached to each release (also listed in the MCP Registry as `io.github.dkackman/dw`, once the maintainer switches publishing on) | opening the file |
-| Cursor | `mcpServers.dw` in `~/.cursor/mcp.json` (`"type": "stdio"`); no plugin, so ask the agent to read `get_guide("agent-rules")` first | `dw setup` when `~/.cursor` exists (macOS, Linux), or [by hand](#cursor-and-gemini-cli) |
-| Gemini CLI | `mcpServers.dw` in `~/.gemini/settings.json`; no plugin, as for Cursor | `dw setup` when `~/.gemini` exists (macOS, Linux), or [by hand](#cursor-and-gemini-cli) |
-| Codex CLI | `[mcp_servers.dw]` in `$CODEX_HOME/config.toml`, else `~/.codex/config.toml`; no plugin, as for Cursor | `dw setup` when that directory exists (every OS), or [by hand](#codex-cli) |
-| Any other MCP host | `dw-mcp` over stdio, or `dw.serve --mcp` over HTTP | its own config ([below](#client-configuration)) |
-
-The bundle is `dw_mcp` alone, run with `uv run --frozen` from the lock made at
-release, with the server URL (default `http://127.0.0.1:8765`) and an optional
-token as its settings. Claude Code does not run it. Whether Desktop honours the
-lock depends on it running the manifest's launch command, which is unverified.
-
-The plugin's server needs the shim. On a machine that has the plugin but never
-ran `dw setup` (a checkout, or a laptop that uses a remote box) it fails to
-start; [INSTALL.md](INSTALL.md#the-plugin-without-dw-setup) gives the ways
-out. A laptop installs `dw-remote` instead of `dw`.
+[Connecting an agent](HARNESSES.md) has the setup for each one: Claude Code, Claude
+Desktop and Cowork, Codex CLI, Hermes Agent, Gemini CLI, Cursor, OpenCode, VS Code
+and any other MCP host, on the same machine or a remote one. `dw setup` registers
+most of them.
 
 Claude Code with the `dw` plugin is the tested path. Any MCP client gets every
 tool and every served guide. A no-plugin Claude Sonnet session
@@ -114,134 +95,9 @@ tool and every served guide. A no-plugin Claude Sonnet session
 alone, but broke the family rules the skills carry: FLUX 3 Klein's prompt
 routing, H3's Context-IR, dialogue settings, line sizing, verbatim voices and
 staging. Those rules are served as get_guide("agent-rules") for a client
-without the plugin. Composing to them is supported only in Claude Code with
-the dw plugin. Other MCP clients and models are untested.
-
-## Client configuration
-
-### Remote server, no local install
-
-If `dw.serve` runs on another machine with `--mcp` (see [REMOTE.md](REMOTE.md)),
-Claude Code connects to it directly and nothing from this repository is
-installed on the client:
-
-    claude mcp add --transport http dw http://<box>:8765/mcp \
-      --header "Authorization: Bearer <token>"
-
-Generated files under `/outputs`, `/inputs` and `/exports` need no token;
-step 7 of [The loop](WORKFLOW_GUIDE.md#the-loop) fetches them. The
-stdio setup below is for a machine with its own `dw` install, and also works
-against a remote `--url` with `--token`.
-
-### Claude Code
-
-`dw setup` does this: it installs the plugin, whose `dw` server is the tool
-registration, and adds the [notes channel](#the-notes-channel). From a checkout,
-`venv/bin/dw setup --no-service --no-desktop`. The rest of this section is the
-manual route, for a host without the plugin or a server elsewhere. Beside the
-plugin, a hand-added `dw` duplicates its tools; setup reports one and never
-removes it.
-
-From the project directory:
-
-```bash
-claude mcp add dw -- "$(pwd)/venv/bin/dw-mcp"
-claude mcp add dw -- "$(pwd)/venv/bin/dw-mcp" --url http://127.0.0.1:8791   # subprocess flags go after --
-```
-
-Pick the scope with `-s`:
-
-| Scope | Stored in | Use when |
-| --- | --- | --- |
-| `local` (default) | `~/.claude.json`, keyed to this project | Just you, just this checkout |
-| `user` | `~/.claude.json`, global | Every project. The absolute path makes this work |
-| `project` | `.mcp.json`, **committed to the repo** | Every clone gets it. An absolute path is machine-specific and will not port |
-
-The same registration as a hand-written `.mcp.json`:
-
-```json
-{
-  "mcpServers": {
-    "dw": {
-      "command": "/absolute/path/to/venv/bin/dw-mcp",
-      "args": ["--url", "http://127.0.0.1:8765"]
-    }
-  }
-}
-```
-
-**A running session does not pick up a registration change**; start a new one.
-
-### Claude Desktop
-
-`dw setup` does this on macOS and Windows: it merges the entry below into
-`claude_desktop_config.json`, backing the file up first
-([INSTALL.md](INSTALL.md#what-setup-writes)). By hand,
-`claude_desktop_config.json` takes the same shape. The absolute path matters
-more here, because a desktop app never inherits a shell's `PATH`:
-
-```json
-{
-  "mcpServers": {
-    "dw": {
-      "command": "/absolute/path/to/venv/bin/dw-mcp",
-      "args": []
-    }
-  }
-}
-```
-
-In either config, an `"env"` object beside `"command"`/`"args"` can set
-`DW_MCP_URL` instead of `--url`.
-
-### Cursor and Gemini CLI
-
-`dw setup` merges `mcpServers.dw` into Cursor's global `~/.cursor/mcp.json`
-and Gemini CLI's user `~/.gemini/settings.json` when their directory exists,
-backing an existing file up first; `--clients` picks which
-([INSTALL.md](INSTALL.md#dw-setup)). Setup skips both on Windows, where
-neither client's docs give the path: add the entry by hand there. Cursor's
-entry carries `"type": "stdio"`, which its docs list for a stdio server;
-Gemini's is the Claude Desktop shape above:
-
-```json
-{
-  "mcpServers": {
-    "dw": {
-      "type": "stdio",
-      "command": "/absolute/path/to/venv/bin/dw-mcp",
-      "args": []
-    }
-  }
-}
-```
-
-A config with comments (JSONC) is not parsed: setup refuses it, leaves it as
-it is and prints this entry to paste. Neither client has the dw plugin, so its
-skills' family rules do not reach the agent: ask it to read
-`get_guide("agent-rules")` before composing (setup prints this reminder).
-
-### Codex CLI
-
-`dw setup` appends this block to Codex's config, `$CODEX_HOME/config.toml`, else
-`~/.codex/config.toml`, when that directory exists; `--clients` picks it as for
-the others ([INSTALL.md](INSTALL.md#dw-setup)). dw has no TOML writer, so setup
-never rewrites the file: it keeps every existing byte, adds the block at the
-end, and refuses (printing the block to paste) a file that does not parse or
-that would not parse with the block added, such as one whose `mcp_servers` is
-an inline table. A `[mcp_servers.dw]` table you wrote is reported and left
-alone. `dw setup --uninstall` removes the block only while it is unchanged.
-
-```toml
-# added by dw setup
-[mcp_servers.dw]
-command = '/absolute/path/to/venv/bin/dw-mcp'
-args = []
-```
-
-The path is a TOML literal string (single quotes), so a Windows path needs no
-escaping. As for Cursor, there is no plugin: ask the agent to read
-`get_guide("agent-rules")` before composing.
+without the skills. Composing to them is supported only in Claude Code with
+the dw plugin. Hermes Agent and Codex CLI have each been tried once with the skills
+([what was tested](HARNESSES.md)); other MCP clients are untested.
 
 ## Verify the setup
 

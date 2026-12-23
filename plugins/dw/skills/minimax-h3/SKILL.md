@@ -1,6 +1,6 @@
 ---
 name: minimax-h3
-description: Use when a dw MCP server is connected and the user wants MiniMax H3 video - a clip with its own sound, dialogue or a speaking character, a music video, a multi-shot short with cuts, a longer take, or a consistent subject/voice from a reference. Picks the template, states the rules that bite, quotes cost, points at MiniMax's prompt guides.
+description: MiniMax H3 video with sound, dialogue and speakers. Use when a dw MCP server is connected and the user wants MiniMax H3 video - a clip, dialogue or a speaking character, a music video, a multi-shot short with cuts, a longer take, or a consistent subject/voice from a reference. Picks the template, states the rules, quotes cost.
 ---
 
 # MiniMax H3 on a dw server
@@ -9,7 +9,7 @@ H3 generates video and audio together. Every template fits a 24 GB card.
 
 ## Before anything
 
-This skill is written for dw `0.26.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.27.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device (H3 is CUDA) and the workspace.
 2. `list_workflows` with `shape` "shot", "sequence" and "audio": the family's templates by name,

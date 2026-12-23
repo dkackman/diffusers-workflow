@@ -3,8 +3,8 @@
 The install record (`<root>/install.json`) says how the venv was built - the torch
 index, the dw version and the diffusers commit - so an update rebuilds it the same way.
 The setup manifest (`setup-manifest.json` in the settings directory) lists every
-outside change setup made (a service, a Claude, Codex, Cursor or
-Gemini CLI registration, linger), so `dw setup
+outside change setup made (a service, a Claude, Codex, Cursor,
+Gemini CLI or Hermes registration, a skill link, linger), so `dw setup
 --uninstall` undoes exactly those and nothing else. `merge_json_file` is how setup
 edits a config file it does not own: it merges, backs the original up to
 `<file>.dw-backup` before the first change, and refuses a file it cannot parse rather
@@ -33,6 +33,8 @@ _KINDS = (
     "codex",
     "cursor",
     "gemini",
+    "hermes",
+    "skill",
     "shim",
     "linger",
 )
@@ -200,6 +202,19 @@ class Manifest:
 
 def _write_atomic(path: Path, data: dict) -> None:
     write_text_atomic(path, json.dumps(data, indent=2) + "\n")
+
+
+def read_config_text(path: Path) -> str:
+    """The file's text, '' when it does not exist; one that cannot be read or
+    decoded raises SetupError."""
+    try:
+        return path.read_bytes().decode("utf-8")
+    except FileNotFoundError:
+        return ""
+    except UnicodeDecodeError as e:
+        raise SetupError(f"{path} is not UTF-8: {e}") from e
+    except OSError as e:
+        raise SetupError(f"cannot read {path}: {e}") from e
 
 
 def write_text_atomic(path: Path, text: str, newline: str | None = None) -> None:

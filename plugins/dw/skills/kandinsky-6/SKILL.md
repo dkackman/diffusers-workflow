@@ -1,6 +1,6 @@
 ---
 name: kandinsky-6
-description: Use when a dw MCP server is connected and the user wants Kandinsky 6.0 video - a five-second clip with its own soundtrack from text, or from a picture that becomes the first frame - or a faithful 2x upscale of the user's own clip ("upscale this clip 2x"). Picks the template, states the distilled schedule and the size and frame rules the pipeline does not enforce for you, quotes cost, and points at Kandinsky Lab's own prompt format.
+description: Kandinsky 6 video with sound, or a faithful 2x upscale. Use when a dw MCP server is connected and the user wants Kandinsky 6.0 video - a five-second clip with its own soundtrack from text, or from a picture that becomes the first frame - or a faithful 2x upscale of the user's own clip ("upscale this clip 2x"). Picks the template, states the distilled schedule and the size and frame rules the pipeline does not enforce for you, quotes cost, and points at Kandinsky Lab's own prompt format.
 ---
 
 # Kandinsky 6.0 on a dw server
@@ -12,7 +12,7 @@ Lite-distill checkpoint, which fits a 24 GB card.
 
 ## Before anything
 
-This skill is written for dw `0.26.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.27.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device. On `mps` stop and say so: the video VAE's
    decode keeps memory per tile on Apple Silicon and the worker is killed

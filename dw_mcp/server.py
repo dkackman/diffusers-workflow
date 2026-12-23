@@ -79,6 +79,9 @@ INSTRUCTIONS = (
     "and diagnose diffusers-workflow jobs on dw.serve. "
     "A workflow is JSON steps: each a "
     "diffusers pipeline or utility task.\n"
+    # Within the first 512 characters: Codex asks that much to stand alone,
+    # and a client without the skills needs this line most
+    'No dw skills? `get_guide("agent-rules")` first.\n'
     "\n"
     "Start from `list_workflows(shape=...)`: run what the catalog "
     "holds, with `arguments` for its variables. "
@@ -86,8 +89,7 @@ INSTRUCTIONS = (
     "text, utility. Traits: has-audio, chained, image-conditioned, "
     "identity-referenced, needs-input-media, composes-workflows. An "
     "open-ended ask names a subject: decide the shape first. "
-    'No dw plugin? `get_guide("agent-rules")` '
-    "first. `list_guides` indexes the docs, "
+    "`list_guides` indexes the docs, "
     "`list_tasks` a shape's parts; write JSON "
     "only if neither fits.\n"
     "\n"

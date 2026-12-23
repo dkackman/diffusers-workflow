@@ -1,6 +1,6 @@
 ---
 name: script-to-video
-description: Use when a dw MCP server is connected and the user hands over a script or prose and wants it turned into a video end to end - decomposing it into a shot list, casting recurring characters once, picking each shot's template and family, validating cost before spending, running and diagnosing, and handing the finished shots to the cut-and-score pass. Does not cover model auto-tuning or writing new pipeline JSON.
+description: Turn a script or prose into a finished video. Use when a dw MCP server is connected and the user hands over a script or prose and wants it made into a video - decomposing it into a shot list, casting recurring characters once, picking each shot's template and family, validating cost before spending, running and diagnosing, and handing the finished shots to the cut-and-score pass. Not for writing pipeline JSON.
 ---
 
 # Script to video on a dw server
@@ -15,7 +15,7 @@ engine; "Not in scope" lists its refusals.
 
 ## 1. Read the script and the server
 
-This skill is written for dw `0.26.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.27.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 `get_server_info` for device and workspace, as every dw skill starts.
 Read the script as prose and dialogue; this skill does not parse screenplay

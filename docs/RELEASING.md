@@ -34,7 +34,7 @@ git push origin master v0.38.0
 `.github/workflows/ci.yml` runs on `v<semver>` tags:
 
 - **backend** and **ui**: the same checks as on every push.
-- **wheel** (after both): `scripts/build_dist.sh` builds the SPA, copies it into `dw/server/ui`, copies `docs/*.md` into `dw/docs` (the guides an installed server serves), and runs `python -m build`. It uploads the wheel and sdist as an artifact. It then builds the MCP bundle, `dw-mcp-<version>.mcpb` (`python scripts/build_mcpb.py --out dist/`: `dw_mcp` alone with a `uv lock`, packed by `node_modules/.bin/mcpb`, which a root `npm ci` installs from the committed `package.json` and `package-lock.json`: `@anthropic-ai/mcpb` pinned exactly, with every transitive package locked. Run `npm ci` at the repo root before building the bundle locally; the script stops and says so when the binary is missing), smoke-tests it by unpacking it and running `uv run --frozen ... python -m dw_mcp --help`, and uploads it as a second artifact.
+- **wheel** (after both): `scripts/build_dist.sh` builds the SPA, copies it into `dw/server/ui`, copies `docs/*.md` into `dw/docs` (the guides an installed server serves), the example catalog into `dw/examples` and the plugin's skills into `dw/skills` (what `dw setup` links for other agents), and runs `python -m build`. It uploads the wheel and sdist as an artifact. It then builds the MCP bundle, `dw-mcp-<version>.mcpb` (`python scripts/build_mcpb.py --out dist/`: `dw_mcp` alone with a `uv lock`, packed by `node_modules/.bin/mcpb`, which a root `npm ci` installs from the committed `package.json` and `package-lock.json`: `@anthropic-ai/mcpb` pinned exactly, with every transitive package locked. Run `npm ci` at the repo root before building the bundle locally; the script stops and says so when the binary is missing), smoke-tests it by unpacking it and running `uv run --frozen ... python -m dw_mcp --help`, and uploads it as a second artifact.
 - **tag-check**: fails unless the tag is `v` + semver and equals the `pyproject.toml` version; pypi and release both wait on it.
 - **release** (after wheel and pypi): copies `dw/install_scripts/bootstrap.sh` and `bootstrap.ps1` beside the wheel, sdist and bundle, stamps the tag's version into both copies (`scripts/stamp_bootstrap.py` sets the default `VERSION` / `-Version`, and fails the job unless each placeholder line is stamped exactly once, so a script fetched from `releases/download/vX/` installs `X`), writes `SHA256SUMS` over all of them, and creates a GitHub release named after the tag, with auto-generated notes and every file attached. The README's one-liners fetch `releases/latest/download/bootstrap.sh` (or `.ps1`), so a published release is what new installs and the **Update dw** command run. A tag with a pre-release part (`v0.38.0-rc1`) is marked as a pre-release.
 - **mcp-registry** (after release): renders `server.json` from the bundle (`registryType: "mcpb"`, the release-asset URL, `fileSha256`), installs the pinned, checksum-verified `mcp-publisher`, logs in with `mcp-publisher login github-oidc` and publishes `io.github.dkackman/dw` to the [MCP Registry](https://registry.modelcontextprotocol.io). The registry is in preview, so the job is `continue-on-error`: a failed publish does not fail the release; re-run the job. The job runs only when the repository variable `MCP_REGISTRY_PUBLISH` is `true`, so nothing is listed until the bundle is known to work. One-time setup: confirm that Claude Desktop installs and runs the release's `dw-mcp-<version>.mcpb` (double-click it), then set the variable (Settings > Secrets and variables > Actions > Variables, or `gh variable set MCP_REGISTRY_PUBLISH --body true`). Nothing else is stored: the `io.github.dkackman` namespace comes from the GitHub OIDC login of a workflow in a `dkackman` repository, and the job's `id-token: write` permission is all it needs. To move `mcp-publisher` or `mcpb`, change the pinned tag and sha256 in `ci.yml` or the `@anthropic-ai/mcpb` pin in the root `package.json` (then `npm install --package-lock-only` to refresh `package-lock.json`, and commit both).
@@ -50,6 +50,41 @@ A PyPI install gets released `diffusers`, which may lag the newest pipelines; in
 ## Unreleased
 
 GitHub generates notes from commits at tag time. The sections below are the hand-written notes: the newest is drafted at release prep and pasted into the GitHub release body once the tag has published (`gh release edit v<version> --notes-file ...`). Items a branch's author wants the next note to name go in a new section at the top.
+
+### 0.27.0
+
+<!-- Drafted from v0.26.0..develop at release prep (2026-12-23). Paste into the GitHub release body once the tag has published: gh release edit v0.27.0 --notes-file ... -->
+
+This release connects dw to agents other than Claude. `dw setup` registers Hermes
+Agent, and Codex CLI, Gemini CLI and Hermes Agent now get the dw skills. Hermes
+Agent 1.0.8 and Codex CLI 0.180.0 were each tried once on macOS against a CUDA
+server: both validated a MiniMax H3 dialogue shot to the skill's settings and made
+an image. Gemini CLI has not been tried, and OpenCode was only connected.
+
+**To know before you use it**
+
+- Hermes Agent reads the skills only once `~/.agents/skills` is listed under
+  `skills.external_dirs` in its config. Setup says so but does not edit that list.
+- On Windows, setup links no skills and does not register Hermes Agent.
+  `HARNESSES.md` gives the steps by hand.
+- If setup already registered Codex CLI or Gemini CLI, **Update dw** now also links
+  the skills into `~/.agents/skills`. It never replaces a skill of yours, and
+  `dw setup --uninstall` removes the links.
+
+**What changed**
+
+- `dw setup` registers Hermes Agent (`--clients hermes`; macOS and Linux) and
+  links the dw skills into `~/.agents/skills` when it registers Codex CLI, Gemini
+  CLI or Hermes Agent, so those agents get the model-family rules without the
+  Claude plugin. The wheel now carries the skills.
+- The MCP server's instructions name `get_guide("agent-rules")` in their first
+  lines, inside the 512 characters Codex reads first.
+- New guide, `HARNESSES.md` (`get_guide("harnesses")`): connecting each agent
+  program to dw, on the same machine or another, with a check for each. The
+  per-client setup in `MCP.md` moved there.
+- Each skill's description opens with a short sentence of its own. Hermes shows its
+  model only the first 60 characters, where the skills used to read alike, and it
+  picked the wrong one for a picture request that named no model.
 
 ### 0.26.0
 

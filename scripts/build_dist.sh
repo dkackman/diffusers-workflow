@@ -2,7 +2,8 @@
 # Build a distributable wheel: the SPA is built with npm and copied into the
 # dw.server package (where default_ui_dir finds it in an install), the guides
 # dw.server serves are copied into dw/docs/, the example catalog into
-# dw/examples/, and the wheel is assembled around them.
+# dw/examples/, the plugin's skills into dw/skills/, and the wheel is assembled
+# around them.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -43,10 +44,15 @@ list_examples | while IFS= read -r -d '' f; do
     cp "$f" "dw/examples/$f"
 done
 
+# The skills `dw setup` links into ~/.agents/skills for clients without the
+# plugin (dw/setup_skills.py). A checkout links plugins/dw/skills itself.
+rm -rf dw/skills
+cp -r plugins/dw/skills dw/skills
+
 python -m pip show build >/dev/null 2>&1 || python -m pip install build
 python -m build
 
 echo ""
-echo "Artifacts in dist/. dw/server/ui/, dw/docs/ and dw/examples/ are build"
-echo "products (gitignored); remove or rebuild them - a checkout serves ui/dist,"
+echo "Artifacts in dist/. dw/server/ui/, dw/docs/, dw/examples/ and dw/skills/"
+echo "are build products (gitignored); remove or rebuild them - a checkout serves ui/dist,"
 echo "the repo's own docs/ and its own workflows/ regardless."

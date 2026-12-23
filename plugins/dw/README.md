@@ -12,7 +12,7 @@ cross-cutting: the shapes that orchestrate them, and choosing a model.
 starts `~/.local/share/diffusers-workflow/bin/dw-mcp`, a shim `dw setup` writes to the `dw-mcp` beside the `dw` that ran it, whether or
 not Claude Code is installed (Claude Code and Cowork both start it); on a
 machine where setup never ran, that server fails to start, and a `dw` registration you added by hand
-(see [docs/MCP.md](../../docs/MCP.md#clients)) is what serves the tools. What
+(see [docs/HARNESSES.md](../../docs/HARNESSES.md)) is what serves the tools. What
 loads where:
 
 | Where | Skills | The plugin's `dw` server |

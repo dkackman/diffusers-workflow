@@ -23,6 +23,7 @@ from dw.setup_state import (
     SetupError,
     back_up_once,
     beside_python,
+    read_config_text,
     write_text_atomic,
 )
 
@@ -58,19 +59,6 @@ def block(command: str) -> str:
 
 def _snippet(command: str) -> str:
     return block(command).lstrip("\n")
-
-
-def _read(path: Path) -> str:
-    """The file's text, '' when it does not exist; one that cannot be read or
-    decoded raises SetupError."""
-    try:
-        return path.read_bytes().decode("utf-8")
-    except FileNotFoundError:
-        return ""
-    except UnicodeDecodeError as e:
-        raise SetupError(f"{path} is not UTF-8: {e}") from e
-    except OSError as e:
-        raise SetupError(f"cannot read {path}: {e}") from e
 
 
 def _parse(text: str) -> dict | None:
@@ -126,7 +114,7 @@ def register(manifest: Manifest, platform: str = sys.platform) -> str:
     command = str(beside_python("dw-mcp"))
     new = block(command)
     existed = path.exists()
-    text = _read(path)
+    text = read_config_text(path)
     data = _parse(text)
     if data is None:
         raise _refuse(path, "it does not parse as TOML", command)
@@ -182,7 +170,7 @@ def unregister(manifest: Manifest, platform: str = sys.platform) -> str:
     wrote = detail.get("block") or ""
     removed = False
     if wrote and path.exists():
-        text = _read(path)
+        text = read_config_text(path)
         data = _parse(text)
         if data is not None and _ours(text, data, detail):
             rest = _cut(text, wrote)
@@ -206,7 +194,7 @@ def state(manifest: Manifest, platform: str = sys.platform) -> str:
     if not path.parent.is_dir():
         return "not installed"
     try:
-        text = _read(path)
+        text = read_config_text(path)
     except SetupError:
         return "unparseable"
     data = _parse(text)

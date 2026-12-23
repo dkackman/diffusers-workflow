@@ -1,6 +1,6 @@
 ---
 name: minimax-h3-image
-description: Use when a dw MCP server is connected and the user wants a MiniMax-H3-Image still - a cast still or keyframe that will become the first (or last) frame of a MiniMax H3 video, a large high-resolution picture from a long description, or an edit or composition of several reference pictures at high resolution. Says when the host can run it and when FLUX 3 Klein is the better choice, states the host-RAM rules, quotes cost, and routes the still into H3 video.
+description: MiniMax-H3-Image stills, often frames for H3 video. Use when a dw MCP server is connected and the user wants a MiniMax-H3-Image still - a cast still or keyframe that will become the first (or last) frame of a MiniMax H3 video, a large high-resolution picture from a long description, or an edit or composition of several reference pictures at high resolution. Says when the host can run it and when FLUX 3 Klein is the better choice, states the host-RAM rules, quotes cost, and routes the still into H3 video.
 ---
 
 # MiniMax-H3-Image on a dw server
@@ -14,7 +14,7 @@ short request, a layout by boxes, or a host that is too small goes to the
 
 ## Before anything
 
-This skill is written for dw `0.26.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.27.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device and the workspace. The catalog recipe is
    CUDA only. On `cpu`, stop and use the `flux3-klein` skill.

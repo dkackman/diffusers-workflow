@@ -1,9 +1,10 @@
 # Agent rules
 
 Hard rules per model family, for pieces longer than one clip, and for
-choosing a model when the user names none, for an MCP client that has no dw
-plugin loaded. Claude Code with the `dw` plugin gets
-these from its composition skills; any other client gets them here. Read the
+choosing a model when the user names none, for an MCP client that does not
+have the dw skills. Claude Code gets these from the `dw` plugin, and other
+agents can have the same skills linked (`get_guide("harnesses")`); a client
+without them gets the rules here. Read the
 section for the family you are about to run, before you write a prompt or
 pick a template.
 
