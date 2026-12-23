@@ -400,8 +400,8 @@ release, moves diffusers to `main`, rewrites `install.json` and re-runs
 `dw setup`, which refreshes the registered paths, rewrites the service and
 restarts it ([step 2](#dw-setup)), and moves the plugin's marketplace to the
 new release's tag and reinstalls the plugin. On Windows the script first ends
-the `dw-serve` task, because a running `dw-serve.exe` cannot be replaced;
-setup starts it again. On macOS and Linux the files are replaced while the old
+the `dw-serve` task, because files a running server holds open cannot be
+replaced; setup starts it again. On macOS and Linux the files are replaced while the old
 server runs, and the restart picks them up.
 
 `plugin_version_mismatch` stays `true` when the marketplace could not follow
@@ -454,16 +454,19 @@ of `main`'s commit.
   workspace's own; saving an edited one makes your own copy in the workspace
   ([WORKSPACES.md](WORKSPACES.md#an-installed-copy)).
 - **Windows restarts.** Task Scheduler's restart-on-failure setting is not
-  relied on: it is reported to cover only an action that fails to launch, not an
-  exit code. After **Update dw** the exiting server starts a small relauncher
+  relied on: it does not restart a program that exits with an error code. After **Update dw** the exiting server starts a small relauncher
   that runs `schtasks /Run /TN dw-serve` once the old server is gone, checks the
   task came up (3 tries), and writes what it did to `relaunch.log` in the install
   root. A crashed
-  server waits for the next logon (or that command). Unverified on a Windows
-  machine (#2049).
-- **A console window on Windows.** The task runs `dw-serve.exe` in your logon
-  session, which probably opens a console window; closing it stops the server.
-  Unverified on a Windows machine.
+  server waits for the next logon (or that command).
+- **Update dw on Windows, 0.27.0 and earlier.** The button fails with
+  `WinError 32` and the old version keeps running: the server holds its own
+  `dw-serve.exe` open, so pip cannot replace it (#2049). Re-run the one-liner
+  once; the service it writes no longer does this. In any version the same error
+  names `dw-mcp.exe` while another program, such as Claude Desktop, is running
+  it: close that program, then try again.
+- **A console window on Windows.** The task runs the server in your logon
+  session, which opens a console window; closing it stops the server.
 - **No token on loopback.** The service binds `127.0.0.1` with no token, as
   `dw-serve` does by default. On a machine shared by several user accounts, the
   other local accounts can reach it.
