@@ -96,7 +96,8 @@ alone, but broke the family rules the skills carry: FLUX 3 Klein's prompt
 routing, H3's Context-IR, dialogue settings, line sizing, verbatim voices and
 staging. Those rules are served as get_guide("agent-rules") for a client
 without the skills. Composing to them is supported only in Claude Code with
-the dw plugin. Other MCP clients and models are untested.
+the dw plugin. Hermes Agent and Codex CLI have each been tried once with the skills
+([what was tested](HARNESSES.md)); other MCP clients are untested.
 
 ## Verify the setup
 

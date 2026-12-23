@@ -37,6 +37,36 @@ session without the skills found, ran and checked catalog work, but broke family
 rules such as H3's dialogue settings and verbatim voices, so give your agent the
 skills or the rules below.
 
+## Set up in five steps
+
+1. **Install the agent and run it once**, so its config folder exists. `dw setup`
+   skips an agent whose folder is missing.
+2. **Connect the tools.**
+   - *dw runs on this machine:* run `dw setup` (from a checkout, `venv/bin/dw setup`).
+     It registers every agent it finds that the table marks "yes".
+   - *dw runs on another machine:* add the remote entry from your agent's section by
+     hand. `dw setup` writes only entries for a server on the same machine.
+3. **Give it the skills.** With a local dw, setup has linked them for Codex CLI,
+   Gemini CLI and Hermes Agent. With a remote one, or for OpenCode,
+   [link them by hand](#the-skills-in-agentsskills). Hermes also needs
+   [one config line](#hermes-agent).
+4. **Start a new session.** An open one does not see the change.
+5. **Check it**, first from the shell and then by asking the agent to "check the dw
+   server's health and list its workflows", which costs no GPU time:
+
+| Agent | Tools | Skills |
+| --- | --- | --- |
+| Claude Code | `claude mcp list`, or `/mcp` in a session | `/plugin` in a session |
+| Codex CLI | `codex mcp list` (shows the entry, not whether it connects) | ask it which dw skills it has |
+| Hermes Agent | `hermes mcp test dw` | `hermes skills list` |
+| OpenCode | `opencode mcp list` | ask it which dw skills it has |
+
+There are 12 dw skills. For an agent not listed, ask it.
+
+**If the token is in an environment variable**, the agent must be started where that
+variable is set. A desktop app opened from the Dock or a menu does not read your shell
+profile, so it may fail to sign in where the same agent works in a terminal.
+
 ## Without the skills
 
 Ask the agent to read `get_guide("agent-rules")` before it composes. That guide
@@ -50,21 +80,34 @@ When `dw setup` registers Codex CLI, Gemini CLI or Hermes Agent, it links each d
 skill into `~/.agents/skills`. The links point at the skills that came with that
 dw, so updating dw updates them. A skill of the same name that setup did not put
 there is left alone and named in the output, and `dw setup --uninstall` removes
-only setup's links.
+only setup's links. Each later run of setup, **Update dw** in the web UI included,
+puts back a link you deleted.
 
-To link them by hand from a checkout you mean to keep:
+To link them by hand, find the folder that holds them:
+
+| Install | Skills folder |
+| --- | --- |
+| One-line install, macOS and Linux | `~/.local/share/diffusers-workflow/venv/lib/python3.*/site-packages/dw/skills` |
+| One-line install, Windows | `%LOCALAPPDATA%\diffusers-workflow\venv\Lib\site-packages\dw\skills` |
+| Checkout | `<checkout>/plugins/dw/skills` |
+
+A machine with no dw of its own needs a checkout for the skills alone:
+`git clone --depth 1 https://github.com/dkackman/diffusers-workflow`. Then:
 
 ```bash
 mkdir -p ~/.agents/skills
-ln -s /absolute/path/to/diffusers-workflow/plugins/dw/skills/* ~/.agents/skills/
+ln -s /absolute/path/to/the/skills/folder/* ~/.agents/skills/
 ```
+
+Links into a checkout follow it: switching its branch changes the skills your agents
+read, and moving or deleting it breaks them.
 
 On Windows setup links nothing, because a symlink needs a privilege most accounts
 lack. Copy the folders instead, and copy them again after each update:
 
 ```powershell
 New-Item -ItemType Directory -Force "$HOME\.agents\skills" | Out-Null
-Copy-Item -Recurse -Force C:\path\to\diffusers-workflow\plugins\dw\skills\* "$HOME\.agents\skills\"
+Copy-Item -Recurse -Force "C:\path\to\the\skills\folder\*" "$HOME\.agents\skills\"
 ```
 
 ## Notes without the channel
@@ -303,7 +346,8 @@ configured; run it again.
 
 ## VS Code (Copilot)
 
-Add this to `~/.copilot/mcp-config.json`, or to `.mcp.json` at a workspace's root:
+Add this to `~/.copilot/mcp-config.json`, which Copilot CLI reads too. VS Code can
+also read `.mcp.json` at a workspace's root, a setting its docs call experimental.
 
 ```json
 {
@@ -335,6 +379,6 @@ format. Then check three things:
 
 ## Check the connection
 
-Ask the agent to "check the dw server's health and list its workflows". That costs no
-GPU time. If it fails, [Verify the setup](MCP.md#verify-the-setup) finds which part
+Step 5 of [the setup](#set-up-in-five-steps) has a check for each agent. If one
+fails, [Verify the setup](MCP.md#verify-the-setup) finds which part
 is wrong.

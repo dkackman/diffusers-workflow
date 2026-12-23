@@ -82,6 +82,9 @@ Start a new Claude Code session; `/mcp` should list `dw` as connected. Add
 
 ### The skills: `dw-remote`
 
+This section is for Claude Code. For Codex CLI, Hermes Agent and others, see
+[Connecting an agent](HARNESSES.md#set-up-in-five-steps).
+
 The composition skills come from a plugin. On the laptop install `dw-remote`,
 not `dw`: it carries the same skills and no MCP server, so the HTTP `dw` above
 is the only one. The `dw` plugin starts its own stdio server, which launches a
