@@ -204,6 +204,19 @@ def _write_atomic(path: Path, data: dict) -> None:
     write_text_atomic(path, json.dumps(data, indent=2) + "\n")
 
 
+def read_config_text(path: Path) -> str:
+    """The file's text, '' when it does not exist; one that cannot be read or
+    decoded raises SetupError."""
+    try:
+        return path.read_bytes().decode("utf-8")
+    except FileNotFoundError:
+        return ""
+    except UnicodeDecodeError as e:
+        raise SetupError(f"{path} is not UTF-8: {e}") from e
+    except OSError as e:
+        raise SetupError(f"cannot read {path}: {e}") from e
+
+
 def write_text_atomic(path: Path, text: str, newline: str | None = None) -> None:
     """Write beside the target and `os.replace` it, so a crash never leaves half a file.
 

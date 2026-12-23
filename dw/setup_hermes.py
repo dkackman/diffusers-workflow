@@ -25,6 +25,7 @@ from dw.setup_state import (
     SetupError,
     back_up_once,
     beside_python,
+    read_config_text,
     write_text_atomic,
 )
 
@@ -54,17 +55,6 @@ def _entry_text(command: str, indent: str = "  ") -> str:
         f"{indent}{_HEADER}\n{indent}{_SERVER}:\n"
         f"{indent * 2}command: {quoted}\n{indent * 2}args: []\n"
     )
-
-
-def _read(path: Path) -> str:
-    try:
-        return path.read_bytes().decode("utf-8")
-    except FileNotFoundError:
-        return ""
-    except UnicodeDecodeError as e:
-        raise SetupError(f"{path} is not UTF-8: {e}") from e
-    except OSError as e:
-        raise SetupError(f"cannot read {path}: {e}") from e
 
 
 def _parse(text: str) -> dict | None:
@@ -139,7 +129,7 @@ def register(manifest: Manifest) -> str:
     path = Path(os.path.realpath(path))  # write through a symlink, keep it a link
     command = str(beside_python("dw-mcp"))
     existed = path.exists()
-    text = _read(path)
+    text = read_config_text(path)
     data = _parse(text)
     if data is None:
         raise _refuse(path, "it does not parse as a YAML mapping", command)
@@ -190,7 +180,7 @@ def unregister(manifest: Manifest) -> str:
     detail = entry.get("detail") or {}
     path = Path(detail["path"]) if detail.get("path") else config_path()
     path = Path(os.path.realpath(path))
-    text = _read(path)
+    text = read_config_text(path)
     data = _parse(text)
     ours = data is not None and _ours(data, detail)
     rest = _cut(text, data, detail.get("block") or "") if ours else None
@@ -216,7 +206,7 @@ def state(manifest: Manifest) -> str:
     if not path.parent.is_dir():
         return "not installed"
     try:
-        data = _parse(_read(path))
+        data = _parse(read_config_text(path))
     except SetupError:
         return "unparseable"
     if data is None:
@@ -230,7 +220,7 @@ def reads_skills_from(directory: Path) -> bool:
     """Whether `skills.external_dirs` names `directory`: Hermes reads its own
     `~/.hermes/skills` and only the other directories listed there."""
     try:
-        data = _parse(_read(config_path())) or {}
+        data = _parse(read_config_text(config_path())) or {}
     except SetupError:
         return False
     skills = data.get("skills")
