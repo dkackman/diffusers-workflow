@@ -129,6 +129,14 @@ FRAMES_DRIVER = "num_frames"
 SCALABLE_DRIVERS = (STEPS_DRIVER, "width", "height", FRAMES_DRIVER)
 
 
+# The least a canvas may scale a figure down to, as a share of the measured
+# area: below it a pass stops getting cheaper with pixels (audio tokens, the
+# text encode, fixed per-pass overhead), so straight proportion quoted a 64x64
+# video with audio 18 times under what it ran (#2125)
+CANVAS_FLOOR_RATIO = 0.25
+CANVAS_FLOOR_NOTE = "counted as 1/4 of that area, the least a smaller canvas saves"
+
+
 def _positive(value):
     """A driver value as a positive finite number, or None."""
     number = _driver_comparable(value)
@@ -161,7 +169,8 @@ def scale_curated(minutes, defaults, effective):
     Both are {driver: value} over `SCALABLE_DRIVERS`. Plain proportional
     scaling - steps/steps0 x (w.h)/(w0.h0) x frames/frames0 - with no fixed
     term for the model load and decode, so it over-quotes a little when a
-    value rises and under-quotes when one falls. `axes` names each axis that
+    value rises and under-quotes when one falls. The canvas ratio alone is
+    held at `CANVAS_FLOOR_RATIO` or more (#2125). `axes` names each axis that
     moved, for a caller to read ("steps 30 vs 9"); empty when none did.
     """
     moved = {
@@ -190,15 +199,17 @@ def scale_curated(minutes, defaults, effective):
         factor *= now / was
         axes.append(f"steps {_shown(now)} vs {_shown(was)}")
     canvas = [name for name in ("width", "height") if name in moved]
-    for name in canvas:
-        was, now = values[name]
-        factor *= now / was
+    area = math.prod(values[name][1] / values[name][0] for name in canvas)
+    floored = f" ({CANVAS_FLOOR_NOTE})" if area < CANVAS_FLOOR_RATIO else ""
+    factor *= max(area, CANVAS_FLOOR_RATIO)
     if canvas and "width" in values and "height" in values:
         (w0, w), (h0, h) = values["width"], values["height"]
-        axes.append(f"canvas {_shown(w)}x{_shown(h)} vs {_shown(w0)}x{_shown(h0)}")
+        axes.append(
+            f"canvas {_shown(w)}x{_shown(h)} vs {_shown(w0)}x{_shown(h0)}{floored}"
+        )
     else:
         axes.extend(
-            f"{name} {_shown(values[name][1])} vs {_shown(values[name][0])}"
+            f"{name} {_shown(values[name][1])} vs {_shown(values[name][0])}{floored}"
             for name in canvas
         )
     if FRAMES_DRIVER in moved:
@@ -1036,6 +1047,8 @@ def _scaled(price, scaling, fixed=0.0, repriced=None):
         price = {**price, "differs": list(unscaled), "low_confidence": True}
     if not axes:
         return price
+    if any(CANVAS_FLOOR_NOTE in axis for axis in axes):
+        price = {**price, "low_confidence": True}
     basis = OTHER_DEVICE if price["basis"] == OTHER_DEVICE else DERIVED
     # The fixed share is paid once however far the drivers moved (#1224)
     fixed = min(fixed, price["minutes"])

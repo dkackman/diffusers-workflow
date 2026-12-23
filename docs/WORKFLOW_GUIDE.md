@@ -1245,7 +1245,9 @@ measured. A `cost` entry is measured at the workflow's variable defaults, and a
 run that moves `num_inference_steps`, `width`/`height` or `num_frames` (per
 entry in a list, summed) is quoted scaled in proportion to them, so a figure
 measured at another size or step count is re-priced to the defaults before it
-is written (dialogue-short's 42 min at 1344x768 is 21.2 at its 960x544). An
+is written (dialogue-short's 42 min at 1344x768 is 21.2 at its 960x544). The
+canvas never counts for less than a quarter of the measured area, since a
+smaller one saves no more time. An
 entry's `scales_with` names further drivers its figure is proportional to: a
 scalar variable, or a field of a list driver's entries summed over them
 (Music 3's `audio_duration`, summed over `music-long`'s sections). Its

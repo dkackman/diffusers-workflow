@@ -1122,7 +1122,9 @@ it has one, otherwise from the workflow's `cost` block. Quote `minutes`;
   proportion along `num_inference_steps`, `width` x `height` and
   `num_frames` (per entry in a list, summed) that the caller moved off the
   variable defaults a `cost` entry is measured at, with `scaled` naming each
-  moved axis. A non-numeric value of one of those is `unknown`. A driver a
+  moved axis. A canvas below a quarter of the measured area is counted as a
+  quarter of it (a pass stops getting cheaper with pixels), says so in
+  `scaled`, and on a catalog figure is `low_confidence`. A non-numeric value of one of those is `unknown`. A driver a
   `cost` entry names in `scales_with` scales the same way: Music 3's
   `audio_duration`, or that field summed over `music-long`'s sections. The
   ceiling is what is quoted, so a track that ends early costs less.
