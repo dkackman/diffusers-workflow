@@ -512,11 +512,14 @@ NO_WORKSPACE_REFUSAL = (
 )
 
 
-def _write_refusal(destination, root):
+def _write_refusal(destination):
+    """The refusal of a destination outside the workspace. `destination` is
+    the caller's own spelling: the resolved path would name the server's home
+    directory, or say whether a directory is there."""
     return DwApiError(
         f"Refusing to write {destination} - this MCP endpoint is served "
         f"by dw.serve, so the file would land on the server, where a "
-        f"destination is confined to the workspace ({root}). Pass a "
+        f"destination is confined to the workspace. Pass a "
         f"relative destination, or - to see the file where you are - use "
         f"the url list_gallery reports, get_output_image / "
         f"get_output_audio / get_output_text for inline content, or "
@@ -571,11 +574,11 @@ def download_output(client, name, destination=None, overwrite=False, workspace=N
                 "make it a named asset instead."
             )
         destination = os.path.basename(name)
+    given = destination
     destination = os.path.expanduser(destination)
     if ".." in pathlib.PurePath(destination).parts:
         raise DwApiError(
-            f"destination {destination!r} contains a '..' path segment, "
-            "which is refused."
+            f"destination {given!r} contains a '..' path segment, which is refused."
         )
     if os.path.isdir(destination) or destination.endswith(os.sep):
         destination = os.path.join(destination, os.path.basename(name))
@@ -589,12 +592,13 @@ def download_output(client, name, destination=None, overwrite=False, workspace=N
         else os.path.abspath(destination)
     )
     if root and not confine.contains(destination, roots):
-        raise _write_refusal(destination, root)
+        raise _write_refusal(given)
+    # What an error calls the file: a mounted server's path is the operator's,
+    # so there it is the caller's own spelling
+    shown = given if root else destination
 
     if os.path.exists(destination) and not overwrite:
-        raise DwApiError(
-            f"{destination} already exists. Pass overwrite=True to replace it."
-        )
+        raise DwApiError(f"{shown} already exists. Pass overwrite=True to replace it.")
 
     parent = os.path.dirname(destination)
     try:
@@ -610,7 +614,7 @@ def download_output(client, name, destination=None, overwrite=False, workspace=N
         # machine. Say so, rather than letting the OSError surface as an
         # anonymous "Error executing tool".
         raise DwApiError(
-            f"Could not write {destination} on the machine running the MCP "
+            f"Could not write {shown} on the machine running the MCP "
             f"server ({e.strerror or e}). This tool saves on that machine - "
             "over a dw.serve --mcp endpoint that is the GPU box, not where "
             "you are. To see the file from here use the url list_gallery "

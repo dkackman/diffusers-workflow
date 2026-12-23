@@ -55,6 +55,10 @@ GitHub generates notes from commits at tag time. The sections below are the hand
 
 - `validate_workflow` with a `device` now refuses a job too big for that card,
   with the message the submit gives (#2109).
+- Over `dw.serve --mcp`, a refused `upload_asset` `file_path` or
+  `download_output` `destination` quotes only the path that was sent. It no
+  longer names the server's directories, or shows whether a directory outside
+  the workspace exists.
 
 ### 0.27.0
 
