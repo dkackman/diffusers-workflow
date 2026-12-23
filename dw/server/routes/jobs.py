@@ -40,7 +40,7 @@ from ...presets import apply_presets
 from ...schema import format_validation_errors
 from ...security import SecurityError, validate_path
 from ...variables import set_variables
-from ...workspace import Workspace
+from ...workspace import Workspace, forget_workspace_usage
 from ..admission import (
     ACKNOWLEDGED_COST_FIELD,
     AcknowledgedCost,
@@ -59,6 +59,7 @@ from ..catalog import catalog_name_for, resolve_workflow_reference
 from ..deps import (
     check_ledger_filter,
     internal_error,
+    job_workspace,
     selected_workspace,
     sources_for,
     workspace_for,
@@ -701,23 +702,21 @@ def rerun_restart_batch(
     response_model_exclude_unset=True,
 )
 @NO_CHANGE("an export lands in exports/, which no page lists")
-def export_job_route(
-    request: Request,
-    job_id: str,
-    overwrite: bool = False,
-    ws: Workspace = Depends(selected_workspace),
-):
+def export_job_route(request: Request, job_id: str, overwrite: bool = False):
     """Gather one finished job into '<workspace>/exports/<job id>/': the
     workflow it ran, the run's manifest, the job row, the media it used
-    and the media it made, plus a README. 404 for an unknown job, 409 for
-    one still running or for an export that already exists without
-    `overwrite`.
+    and the media it made, plus a README. `<workspace>` is the job's own,
+    whatever the caller is scoped to, so the export counts in its usage
+    and goes when it is deleted. 404 for an unknown job, 409 for one still
+    running, one whose workspace is gone, or for an export that already
+    exists without `overwrite`.
 
     The three JSON files come back inline as well as on disk - the
     directory is on the server, and a client on another machine has no
     other way to read them without fetching the zip."""
     state = request.app.state
     manager = request.app.state.job_manager
+    ws = job_workspace(state, job_id)
     try:
         summary = export_job(
             manager,
@@ -733,6 +732,7 @@ def export_job_route(
         if message.startswith("Unknown job"):
             raise HTTPException(status_code=404, detail=message)
         raise HTTPException(status_code=409, detail=message)
+    forget_workspace_usage()
     body = summary.as_dict()
     zip_path = f"/exports/{quote(job_id)}.zip"
     body["zip_url"] = served_url(zip_path, ws)

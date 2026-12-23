@@ -44,6 +44,7 @@ from ..cost_scaling import (
 )
 from .observed_cost import declared_drivers, seen_shapes
 from ..library import ASSETS_KIND, LORAS_KIND, PROMPTS_KIND, library_path
+from .job_history import DELETED_SUFFIX
 from ..workspace import (
     DEFAULT_WORKSPACE_NAME,
     Workspace,
@@ -173,6 +174,32 @@ def selected_workspace(request: Request, workspace: Optional[str] = None) -> Wor
     ws = workspace_for(request.app.state, workspace)
     request.state.dw_workspace = ws.name
     return ws
+
+
+def job_workspace(state, job_id):
+    """The workspace a job ran in, where its export belongs (#2128):
+    whatever workspace the caller is scoped to, so the copy is counted in
+    that workspace's usage and goes with `delete_workspace`. 404 for an
+    unknown job; 409 when its workspace has since been deleted, rather
+    than writing the copy somewhere nothing removes it."""
+    job = state.job_manager.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail=f"Unknown job {job_id}")
+    name = job.get("workspace") if isinstance(job, dict) else job.spec.get("workspace")
+    name = name or DEFAULT_WORKSPACE_NAME
+    deleted = HTTPException(
+        status_code=409,
+        detail=f"Job {job_id} ran in a workspace that has since been deleted - "
+        "there is nowhere to export it",
+    )
+    if name.endswith(DELETED_SUFFIX):
+        raise deleted
+    try:
+        return workspace_for(state, name)
+    except HTTPException as e:
+        if e.status_code == 404:
+            raise deleted
+        raise
 
 
 def sources_for(state, ws):

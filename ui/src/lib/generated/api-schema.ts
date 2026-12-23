@@ -902,9 +902,11 @@ export interface paths {
          * Export Job Route
          * @description Gather one finished job into '<workspace>/exports/<job id>/': the
          *     workflow it ran, the run's manifest, the job row, the media it used
-         *     and the media it made, plus a README. 404 for an unknown job, 409 for
-         *     one still running or for an export that already exists without
-         *     `overwrite`.
+         *     and the media it made, plus a README. `<workspace>` is the job's own,
+         *     whatever the caller is scoped to, so the export counts in its usage
+         *     and goes when it is deleted. 404 for an unknown job, 409 for one still
+         *     running, one whose workspace is gone, or for an export that already
+         *     exists without `overwrite`.
          *
          *     The three JSON files come back inline as well as on disk - the
          *     directory is on the server, and a client on another machine has no
@@ -7427,7 +7429,6 @@ export interface operations {
         parameters: {
             query?: {
                 overwrite?: boolean;
-                workspace?: string | null;
             };
             header?: never;
             path: {

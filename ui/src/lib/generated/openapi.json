@@ -11120,7 +11120,7 @@
     },
     "/api/jobs/{job_id}/export": {
       "post": {
-        "description": "Gather one finished job into '<workspace>/exports/<job id>/': the\nworkflow it ran, the run's manifest, the job row, the media it used\nand the media it made, plus a README. 404 for an unknown job, 409 for\none still running or for an export that already exists without\n`overwrite`.\n\nThe three JSON files come back inline as well as on disk - the\ndirectory is on the server, and a client on another machine has no\nother way to read them without fetching the zip.",
+        "description": "Gather one finished job into '<workspace>/exports/<job id>/': the\nworkflow it ran, the run's manifest, the job row, the media it used\nand the media it made, plus a README. `<workspace>` is the job's own,\nwhatever the caller is scoped to, so the export counts in its usage\nand goes when it is deleted. 404 for an unknown job, 409 for one still\nrunning, one whose workspace is gone, or for an export that already\nexists without `overwrite`.\n\nThe three JSON files come back inline as well as on disk - the\ndirectory is on the server, and a client on another machine has no\nother way to read them without fetching the zip.",
         "operationId": "export_job_route_api_jobs__job_id__export_post",
         "parameters": [
           {
@@ -11140,22 +11140,6 @@
               "default": false,
               "title": "Overwrite",
               "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "workspace",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Workspace"
             }
           }
         ],

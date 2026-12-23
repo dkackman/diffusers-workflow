@@ -268,14 +268,14 @@ class JobTools:
         return diagnose.move_job(self.client, job_id, direction)
 
     def export_job(self, job_id: str, overwrite: bool = False) -> dict:
-        """Gather one finished job into a directory on the server: the
-        realized workflow, the run's manifest, the job row, a README, and
-        every asset it used, every earlier run's file it read and
-        every file it made. The export copies every output and input file
-        rather than linking them, so a video job's export costs its size
-        again on the server's disk (`total_bytes`). Returns the directory,
-        a zip URL, the file list with sizes and the total. The three JSON files are in the zip, not
-        repeated here - get_job_workflow and get_job serve them individually.
+        """Gather one finished job into exports/<job id>/ in the job's own
+        workspace (delete_workspace removes it): the realized workflow, the
+        run's manifest, the job row, a README, and every asset it used, every
+        earlier run's file it read and every file it made. It copies every output and input file, so a video
+        job's export costs its size again on the server's disk
+        (`total_bytes`). Returns the directory, a zip URL, the file list and
+        the total; the three JSON files are in the zip, and get_job_workflow
+        and get_job serve them individually.
         THE DIRECTORY IS ON THE MACHINE RUNNING THE SERVER, not on yours.
 
         open_url is the zip and needs no token: fetch it with any HTTP
@@ -285,8 +285,7 @@ class JobTools:
         one folder named after the job id, so do not create that folder first.
         Only without HTTP, give the user open_url to open. If `auth_required`
         is ever true, the zip is gated: hand it over (see `next`).
-        Individual results stay reachable inline via
-        get_output_image/get_output_audio/get_output_frames
-        without the zip. Refuses a job that is still running; refuses an existing
+        get_output_image/get_output_audio/get_output_frames show results
+        without the zip. Refuses a job that is still running, and an existing
         export unless overwrite=true."""
         return exports.export_job(self.client, job_id, overwrite=overwrite)
