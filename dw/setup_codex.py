@@ -23,8 +23,9 @@ from dw.setup_state import (
     SetupError,
     back_up_once,
     beside_python,
+    elsewhere_note,
     read_config_text,
-    remove_each,
+    remove_recorded,
     write_text_atomic,
 )
 
@@ -157,26 +158,14 @@ def register(manifest: Manifest, platform: str = sys.platform) -> str:
         {"command": command, "block": new, "created": created},
     )
     manifest.save()
-    return f"registered dw in {LABEL} ({path}){_elsewhere(manifest, path)}"
-
-
-def _elsewhere(manifest: Manifest, path: Path) -> str:
-    """A note naming the other config files setup still has an entry in."""
-    here = manifest.at_path(NAME, path)
-    others = [e["detail"]["path"] for e in manifest.entries(NAME) if e != here]
-    if not others:
-        return ""
-    return f"; also recorded in {', '.join(others)} (--uninstall removes each)"
+    return f"registered dw in {LABEL} ({path}){elsewhere_note(manifest, NAME, path)}"
 
 
 def unregister(manifest: Manifest, platform: str = sys.platform) -> str:
     """Cut each block setup recorded out of its config if it is still there
     verbatim (deleting a file setup created and left empty); forget the record
     either way."""
-    entries = manifest.entries(NAME)
-    if not entries:
-        return f"nothing to remove: setup did not register {LABEL}"
-    return remove_each(entries, lambda entry: _remove(manifest, entry))
+    return remove_recorded(manifest, NAME, LABEL, _remove)
 
 
 def _remove(manifest: Manifest, entry: dict) -> str:

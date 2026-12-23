@@ -220,19 +220,36 @@ class Manifest:
         _write_atomic(self._path, {"entries": self._entries})
 
 
-def remove_each(entries: list[dict], remove: Callable[[dict], str]) -> str:
-    """`remove` every entry; one that fails stays recorded and does not stop the
-    others, and the step then raises with every outcome."""
+def remove_recorded(
+    manifest: Manifest,
+    kind: str,
+    label: str,
+    remove: Callable[[Manifest, dict], str],
+) -> str:
+    """`remove` every `kind` entry setup recorded; one that fails stays recorded
+    and does not stop the others, and the step then raises with every outcome."""
+    entries = manifest.entries(kind)
+    if not entries:
+        return f"nothing to remove: setup did not register {label}"
     done: list[str] = []
     failed: list[str] = []
     for entry in entries:
         try:
-            done.append(remove(entry))
+            done.append(remove(manifest, entry))
         except (SetupError, OSError) as e:
             failed.append(str(e))
     if failed:
         raise SetupError("; ".join(failed + done))
     return "; ".join(done)
+
+
+def elsewhere_note(manifest: Manifest, kind: str, path: Path) -> str:
+    """A note naming the other config files setup still has a `kind` entry in."""
+    here = manifest.at_path(kind, path)
+    others = [e["detail"]["path"] for e in manifest.entries(kind) if e != here]
+    if not others:
+        return ""
+    return f"; also recorded in {', '.join(others)} (--uninstall removes each)"
 
 
 def _write_atomic(path: Path, data: dict) -> None:
