@@ -51,7 +51,24 @@ A PyPI install gets released `diffusers`, which may lag the newest pipelines; in
 
 GitHub generates notes from commits at tag time. The sections below are the hand-written notes: the newest is drafted at release prep and pasted into the GitHub release body once the tag has published (`gh release edit v<version> --notes-file ...`). Items a branch's author wants the next note to name go in a new section at the top.
 
-### Next
+### 0.27.0
+
+<!-- Drafted from v0.26.0..develop at release prep (2026-12-23). Paste into the GitHub release body once the tag has published: gh release edit v0.27.0 --notes-file ... -->
+
+This release connects dw to agents other than Claude. `dw setup` registers Hermes
+Agent, and Codex CLI, Gemini CLI and Hermes Agent now get the dw skills. Hermes
+Agent 1.0.8 and Codex CLI 0.180.0 were each tried once on macOS against a CUDA
+server: both validated a MiniMax H3 dialogue shot to the skill's settings and made
+an image. Gemini CLI has not been tried, and OpenCode was only connected.
+
+**To know before you use it**
+
+- Hermes Agent reads the skills only once `~/.agents/skills` is listed under
+  `skills.external_dirs` in its config. Setup says so but does not edit that list.
+- On Windows, setup links no skills and does not register Hermes Agent.
+  `HARNESSES.md` gives the steps by hand.
+
+**What changed**
 
 - `dw setup` registers Hermes Agent (`--clients hermes`; macOS and Linux) and
   links the dw skills into `~/.agents/skills` when it registers Codex CLI, Gemini
