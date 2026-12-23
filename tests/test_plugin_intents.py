@@ -74,6 +74,7 @@ EXEMPT = {
     "turbo-fusion.md": "a LoRA bench stopped at its load check (0 of 1089 keys loadable); it settles no intent row, only that Fusion isn't adopted (#1951)",
     "matting.md": "a bench probe with no template; its record and Don's taste verdict settle #2011's build-or-not (stage A, #2026)",
     "2019-taomate-refvsr.md": "an upscaler bench stopped at its load gate (4 unexpected keys); it settles no intent row, and Don's ruling settles #2019's build-or-not (stage 1, #2037)",
+    "ernie-image-turbo.md": "an MCP probe with no template; its gate failed, which settles #2117's build-or-not (stage A, #2120)",
 }
 
 

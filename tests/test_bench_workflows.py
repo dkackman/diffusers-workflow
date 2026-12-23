@@ -913,3 +913,28 @@ def test_the_v11_reset_is_muted_over_its_first_2_8_s_then_faded_in():
     ]
     assert take["match_levels"] is None
     assert order[-1] == "take"
+
+
+ERNIE_PROBE = [
+    BENCH / "workflows" / f"{stem}.json"
+    for stem in (
+        "ernie-image-turbo-t2i",
+        "ernie-probe-klein-t2i",
+        "ernie-probe-qwen-t2i",
+    )
+]
+
+
+@pytest.mark.parametrize("path", ERNIE_PROBE, ids=lambda p: p.stem)
+def test_every_ernie_probe_arm_validates(path):
+    assert _errors(path) == []
+
+
+def test_the_ernie_probe_arms_share_one_prompt_list():
+    # the record compares the arms image for image (#2120)
+    prompts = [
+        json.loads(p.read_text(encoding="utf-8"))["variables"]["prompts"]
+        for p in ERNIE_PROBE
+    ]
+    assert len(prompts[0]) == 14
+    assert prompts[0] == prompts[1] == prompts[2]
