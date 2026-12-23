@@ -1,6 +1,6 @@
 ---
 name: series-episodes
-description: Use when a dw MCP server is connected and the user wants a series - several episodes sharing a cast, cut and scored one at a time rather than a single generation. States the five-beat recut-bed-match_levels-normalize-pair procedure that turns generated shots into a scored episode, and the one step that must not be skipped or the cast drifts between episodes.
+description: A series of episodes that share one cast. Use when a dw MCP server is connected and the user wants a series - several episodes sharing a cast, cut and scored one at a time rather than a single generation. States the five-beat recut-bed-match_levels-normalize-pair procedure that turns generated shots into a scored episode, and the one step that must not be skipped or the cast drifts between episodes.
 ---
 
 # Series episodes on a dw server

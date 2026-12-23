@@ -1,6 +1,6 @@
 ---
 name: kandinsky-6
-description: Use when a dw MCP server is connected and the user wants Kandinsky 6.0 video - a five-second clip with its own soundtrack from text, or from a picture that becomes the first frame - or a faithful 2x upscale of the user's own clip ("upscale this clip 2x"). Picks the template, states the distilled schedule and the size and frame rules the pipeline does not enforce for you, quotes cost, and points at Kandinsky Lab's own prompt format.
+description: Kandinsky 6 video with sound, or a faithful 2x upscale. Use when a dw MCP server is connected and the user wants Kandinsky 6.0 video - a five-second clip with its own soundtrack from text, or from a picture that becomes the first frame - or a faithful 2x upscale of the user's own clip ("upscale this clip 2x"). Picks the template, states the distilled schedule and the size and frame rules the pipeline does not enforce for you, quotes cost, and points at Kandinsky Lab's own prompt format.
 ---
 
 # Kandinsky 6.0 on a dw server

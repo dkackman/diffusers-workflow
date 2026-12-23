@@ -24,11 +24,18 @@ Start a new session afterwards: an open one does not see the change.
 | [VS Code (Copilot)](#vs-code-copilot) | no | by hand | no |
 
 **What has been tested.** Claude Code with the plugin is the tested path, and
-composing to the family rules is supported only there. The other sections follow
-each product's own documentation (read December 2026); no dw session has been run
-in them. A Claude session without the skills found, ran and checked catalog work,
-but broke family rules such as H3's dialogue settings and verbatim voices, so give
-your agent the skills or the rules below.
+composing to the family rules is supported only there. Three others were tried once
+each against a CUDA server on 2026-12-23, from macOS:
+
+- **Hermes Agent 1.0.8 and Codex CLI 0.180.0** each planned and validated a
+  MiniMax H3 dialogue shot to the skill's settings, and each ran one image and
+  described the result correctly.
+- **OpenCode 2.4.5** connected and listed the skills. No session was run in it.
+
+The rest follows each product's own documentation (read December 2026). A Claude
+session without the skills found, ran and checked catalog work, but broke family
+rules such as H3's dialogue settings and verbatim voices, so give your agent the
+skills or the rules below.
 
 ## Without the skills
 
@@ -170,6 +177,11 @@ yours, so `--uninstall` leaves it. Add any of these under the table:
   `DW_MCP_MAX_WAIT_SECONDS`, raise `tool_timeout_sec` above it.
 - **A token.** `env = { DW_API_TOKEN = "<token>" }`.
 
+In the version tried, Codex's `debug prompt-input` listed skills by name and path
+without their descriptions. It still opened `minimax-h3` for a request that named
+MiniMax H3; for a picture naming no model it read the agent rules instead. To be
+sure of a skill, name it in your request.
+
 A remote server, with the token in your environment:
 
 ```toml
@@ -206,6 +218,10 @@ skills:
   external_dirs:
     - ~/.agents/skills
 ```
+
+By default Hermes shows its model only the first 60 characters of a skill's
+description. Each dw skill opens with a sentence that fits, so you need not change
+that; to show more, set `index_desc_limit` (up to 1024) under `skills:`.
 
 - **Use a model that can see images.** Hermes attaches an image result only for one
   that can; a text-only model gets a file path and cannot judge its own renders.
@@ -281,7 +297,9 @@ Add this to your `opencode.json`. `command` is one list, and the servers sit und
 
 A remote server is `"type": "remote"` with `"url"`, `"oauth": false` and
 `"headers": {"Authorization": "Bearer {env:DW_API_TOKEN}"}`. OpenCode reads
-`~/.agents/skills`, so [link the skills](#the-skills-in-agentsskills) there.
+`~/.agents/skills`, so [link the skills](#the-skills-in-agentsskills) there. For a
+few seconds after its server starts, `opencode mcp list` can say that no servers are
+configured; run it again.
 
 ## VS Code (Copilot)
 
