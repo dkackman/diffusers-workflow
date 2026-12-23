@@ -75,7 +75,6 @@ EXEMPT = {
     "matting.md": "a bench probe with no template; its record and Don's taste verdict settle #2011's build-or-not (stage A, #2026)",
     "2019-taomate-refvsr.md": "an upscaler bench stopped at its load gate (4 unexpected keys); it settles no intent row, and Don's ruling settles #2019's build-or-not (stage 1, #2037)",
     "ernie-image-turbo.md": "an MCP probe with no template; its gate failed, which settles #2117's build-or-not (stage A, #2120)",
-    "h3-speech-canvas.md": "an MCP probe with no template change; its gate failed (no small canvas passed), which settles whether #2118's stage 2 runs (stage 1, #2121)",
 }
 
 
