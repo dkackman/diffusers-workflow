@@ -249,8 +249,11 @@ mcp_servers:
 
 The rest of the file keeps its text and comments. Setup refuses, printing the entry
 to paste, a file where the result would not be the same config plus dw, such as one
-with an inline `mcp_servers: {...}`. If Hermes has since reformatted the file,
-`--uninstall` leaves it alone and says to run `hermes mcp remove dw`.
+with servers in an inline `mcp_servers: {...}` (an empty `{}` or `~` is opened into a
+block). Servers you add beside `dw` stay when `--uninstall` removes it. If Hermes has
+since rewritten the file, `--uninstall` leaves it alone and says to run
+`hermes mcp remove dw`. A run with a different `HERMES_HOME` (or `CODEX_HOME`) adds
+`dw` there too, keeps the earlier record, and `--uninstall` removes both.
 
 **Turn the skills on.** Hermes reads `~/.agents/skills` only when it is listed.
 Setup links the skills and tells you when this is missing, but does not edit your
