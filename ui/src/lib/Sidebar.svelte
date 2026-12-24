@@ -207,7 +207,7 @@
             {#each entry.names as name (name)}{@render wsRow(name)}{/each}
           {:else}
             <button
-              class="plain ws shut wsgroup"
+              class="bare ws shut wsgroup"
               aria-expanded={isOpen}
               onclick={() => toggleGroup(entry.prefix)}
               title="{entry.names.length} workspaces named {entry.prefix}-…"
@@ -504,9 +504,18 @@
     font-size: var(--t-sm);
     padding: var(--space-1) var(--space-2);
   }
-  .wsgroup {
+  /* a button that reads as one more row: `bare` drops the filled button's
+     ink background, and this the rest of the button chrome. Two classes, to
+     beat button.bare and the themed button:hover */
+  .ws.wsgroup {
     width: 100%;
     text-align: left;
+    font: inherit;
+    border-width: 0 0 0 3px;
+    border-radius: 0;
+  }
+  .ws.wsgroup:hover {
+    filter: none;
   }
   .dotlink {
     display: flex;
