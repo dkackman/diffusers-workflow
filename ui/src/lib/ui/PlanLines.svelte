@@ -9,6 +9,7 @@
   let { plan, open = false }: { plan: Plan; open?: boolean } = $props()
   // the host's cards, so a plan can say when its RAM runs fewer at once
   const cards = $derived(connection.health?.workers.length || undefined)
+  const lines = $derived(describePlan(plan, cards))
 </script>
 
 <div
@@ -18,9 +19,8 @@
   <p class="num">{planSummary(plan)}</p>
   <Details
     summary="What a job will do"
-    detail={describePlan(plan, cards)
-      .map((line) => line.text)
-      .join('\n')}
+    detail={lines.map((line) => line.text).join('\n')}
+    {lines}
     {open}
   />
 </div>

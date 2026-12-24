@@ -42,3 +42,25 @@ it('shows the summary and keeps the lines behind What a job will do', () => {
   expect(lines).toContain('needs download: org/m (4.2 GB)')
   expect(lines.split('\n').length).toBeGreaterThan(2)
 })
+
+it('styles each line that warns, and only those', () => {
+  const { container } = render(PlanLines, {
+    props: {
+      plan: {
+        ...plan,
+        downloads_required: [
+          { repo: 'org-a/gated', gb: 2, access_blocked: true },
+        ],
+        estimate: { ...plan.estimate, low_confidence: true },
+      } as Plan,
+    },
+  })
+  const pre = container.querySelector('details pre') as HTMLElement
+  const warned = [...pre.querySelectorAll('.warn')].map((s) => s.textContent)
+  expect(warned).toHaveLength(2)
+  expect(warned[0]).toContain('low confidence')
+  expect(warned[1]).toContain('needs download: org-a/gated')
+  expect(pre.textContent?.split('\n')).toEqual(
+    [...pre.querySelectorAll('span')].map((s) => s.textContent),
+  )
+})
