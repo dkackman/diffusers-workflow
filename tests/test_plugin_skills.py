@@ -3832,3 +3832,20 @@ class TestMiniMaxLicenceTerritory:
             assert territory in text
         assert "Outputs" in text and "§V.4" in text
         assert "US$20M" in text
+
+
+BED_TEACHING_FILES = sorted(
+    path
+    for path in glob.glob(
+        os.path.join(PLUGIN_DIR, "skills", "**", "*.md"), recursive=True
+    )
+    if "bed_gain" in skill_body(path) and "find_loop_bed" in skill_body(path)
+)
+
+
+@pytest.mark.parametrize("path", BED_TEACHING_FILES)
+def test_a_file_teaching_a_picked_bed_warns_off_a_speech_window(path):
+    """A looped window holding speech repeats its words under every gap (#2155)."""
+    text = " ".join(skill_body(path).split())
+
+    assert "window holding speech brings the hole back" in text
