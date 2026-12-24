@@ -61,9 +61,10 @@ The guide sets no shot-size words; its own examples use the plain ones.
 
 In the opening of the shot, with the style:
 
-- **lens**: the effect - "wide-angle", "long-lens compression with a soft
-  background", "anamorphic widescreen, horizontal flares", "soft vintage
-  glass".
+- **lens**: the effect - `wide` "wide-angle", `normal` "natural,
+  undistorted perspective", `long` "long-lens compression with a soft
+  background", `anamorphic` "anamorphic widescreen, horizontal flares",
+  `vintage` "soft vintage glass".
 - **light**: one phrase per value, in the visual description - `high-key`
   "bright, even high-key lighting, few shadows", `low-key` "low-key
   lighting from one hard source, deep shadows", `golden-hour` "warm
