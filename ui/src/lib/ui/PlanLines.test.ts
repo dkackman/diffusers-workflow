@@ -85,7 +85,7 @@ it('styles the download and withheld lines as warnings', () => {
           ...plan.estimate,
           basis: 'unknown',
           minutes: null,
-          withheld: true,
+          withheld: 'not priced from templates/x: sizes differ',
           inherited_from: 'templates/x',
         },
       } as Plan,
