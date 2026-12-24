@@ -250,7 +250,9 @@ them instead.
   A box beside Run shows the plan (`describePlan`, as the editor's), a
   verdict, and the findings: one whose path is `arguments.<name>` or
   `variables.<name>` for a field the form shows prints under that field,
-  every other error and warning in the general list, all as plain text.
+  every other error in the general list, and every other warning (one
+  naming no field the form shows) folded, closed, under "N notes for the
+  workflow's author", all as plain text.
   The check informs only - Run is never disabled by it, and a Run the
   server refuses still says why in a toast. Opening an example in
   the editor saves a copy into the current workspace.
