@@ -1505,7 +1505,7 @@ already made: each entry in `videos` is `output:` + the run's
 | `seam_click` | a longer `crossfade_ms` on the join | recut |
 | `seam_hole` | `audio_bleed_ms` on the join, so the outgoing tail rings on across the seam | recut |
 | `seam_frame_jump` | a `dissolve_videos` join, or regenerate the incoming shot from the outgoing shot's last frame. If the cut was meant, leave it alone | recut, or regenerate |
-| `shot_dead_air` | `find_loop_bed` on the cut names a quiet stretch inside one shot and its gain; cut that bed with `slice_audio`, `loop_audio` it to the gap's length, and `mix_audio` it under the line rather than leaving the drop silent. When `find_loop_bed` returns no candidates (no shot carries room tone), generate a bed with `text-to-sound-effect` and rerun `assemble-and-score` with it as `bed_audio`, `bed_dbfs: -50` and `bed_gain: 1.0`. For one finished shot (no cut), run `templates/room-bed` on it: it keeps the voice and lays a generated bed leveled to `bed_dbfs` under the whole shot | recut |
+| `shot_dead_air` | `find_loop_bed` on the cut names a quiet stretch inside one shot and its gain; rerun `assemble-and-score` with its pick as `bed_start_seconds`, `bed_seconds` and `bed_gain`, which cuts it with `slice_audio`, `loop_audio`s it under the cut and `mix_audio`s it in (a hand-built cut lays the same chain itself). When `find_loop_bed` returns no candidates (no shot carries room tone), generate a bed with `text-to-sound-effect` and rerun `assemble-and-score` with it as `bed_audio`, `bed_dbfs: -50` and `bed_gain: 1.0`. For one finished shot (no cut), run `templates/room-bed` on it: it keeps the voice and lays a generated bed leveled to `bed_dbfs` under the whole shot | recut |
 | `shot_bed_drop` | `find_loop_bed` on the cut with `max_bin_dbfs`, `max_mean_dbfs` and `target_bed_dbfs` raised to find the loud bed; rerun `assemble-and-score` with its pick as `bed_start_seconds`, `bed_seconds` and `bed_gain`, which cuts it with `slice_audio`, `loop_audio`s it under the cut and `mix_audio`s it in. With no candidates, a `text-to-sound-effect` bed as `bed_audio`, `bed_dbfs: -50`, `bed_gain: 1.0`. For one finished shot outside a cut, `templates/room-bed` keeps the voice and lays a generated bed under it. At a deliberate scene change, leave it alone | recut |
 | `sync_drift` | regenerate the shot. Drift inside a shot is the model's, not the join's | regenerate |
 | `sync_length` | rerun the mux through `pair_audio` with `fit: "video"`, which cuts or pads the track to the picture | recut |
@@ -2280,10 +2280,11 @@ with a visible change of pace. `guide_noise` (an H3 `t2va`/`fl2va` argument, a n
 Gaussian noise of standard deviation `amplitude x 255` on its 0-255 pixels, where the
 amplitude falls on a cosine taper from `guide_noise` at the guide's first frame to 0 at
 its last, so the frames nearest the new material are held clean. The noised frames are
-encoded once, under the same encode seed as a clean guide; the noise draw is seeded per
-guide (`keyframe_encode_seed` + the guide's index), so a seeded run repeats. The rows are
-still held, never denoised, and the row plan, the refine schedule and guide audio
-(`"audio": true`) are unchanged. `guide_noise: 0` (or absent) adds no noise, and the
+encoded once, under the same encode seed as a clean guide, so setting it costs no extra
+encode; the noise draw is seeded per guide (`keyframe_encode_seed` + the guide's index),
+so a seeded run repeats. The rows are still held, never denoised, and the row plan, the
+refine schedule and guide audio (`"audio": true`) are unchanged. Only guides are noised:
+the `fl2va` keyframe stays clean. `guide_noise: 0` (or absent) adds no noise, and the
 latent is bit-identical to a step without it.
 
 It is a step argument, so in a `continuity: "guide"` chain it rides to every segment and

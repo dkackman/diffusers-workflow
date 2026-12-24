@@ -2941,9 +2941,11 @@ Guards beyond the threshold:
   or that got an `audio_bleed_ms` bleed.
 - `shot_dead_air` is skipped inside a shot whose own RMS is at or below
   -30 dBFS, and for a shot record marked `silent_by_design: true`. The
-  remedy for a gap it reports is a room-tone bed: `slice_audio` ->
-  `loop_audio` -> `mix_audio`, or, when `find_loop_bed` finds no room tone
-  to loop, the generated `bed_audio` bed below.
+  remedy for a gap it reports is a room-tone bed: a `find_loop_bed` pick
+  passed to `assemble-and-score` as `bed_start_seconds`, `bed_seconds` and
+  `bed_gain` (a hand-built cut lays `slice_audio` -> `loop_audio` ->
+  `mix_audio` itself), or, when `find_loop_bed` finds no room tone to loop,
+  the generated `bed_audio` bed below.
 - `shot_bed_drop` takes the same quiet guard as `shot_dead_air`. It is the
   relative check: a gap above the -65 dBFS dead-air floor still fires it when
   the shots either side keep a bed 20 dB louder. Its remedy is `find_loop_bed`

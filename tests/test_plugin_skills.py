@@ -3834,6 +3834,30 @@ class TestMiniMaxLicenceTerritory:
         assert "US$20M" in text
 
 
+def test_h3_dead_air_hands_the_pick_to_assemble_and_score():
+    """#2154: the bed from the cut goes in assemble-and-score's variables."""
+    path = os.path.join(
+        REPO_ROOT,
+        "plugins",
+        "dw",
+        "skills",
+        "minimax-h3",
+        "references",
+        "watching-a-run.md",
+    )
+    body = _flat(_read(path))
+    section = body[body.index("`shot_dead_air`") : body.index("`shot_bed_drop`")]
+    for name in (
+        "assemble-and-score",
+        "bed_start_seconds",
+        "bed_seconds",
+        "bed_gain",
+    ):
+        assert name in section, name
+    for command in ("slice_audio", "loop_audio", "mix_audio"):
+        assert command not in section, command
+
+
 BED_TEACHING_FILES = sorted(
     path
     for path in glob.glob(
@@ -3849,3 +3873,12 @@ def test_a_file_teaching_a_picked_bed_warns_off_a_speech_window(path):
     text = " ".join(skill_body(path).split())
 
     assert "window holding speech brings the hole back" in text
+
+
+@pytest.mark.parametrize("path", [H3_CHAINS, H3_CUTS])
+def test_h3_drift_references_point_at_the_texture_bands_guide(path):
+    """A chain or cut drift question reaches the texture measure directly (#2162)."""
+    text = " ".join(skill_body(path).split())
+
+    assert "compare_outputs(texture_bands=true)" in text
+    assert "*Comparing outputs*, *Texture bands*" in text

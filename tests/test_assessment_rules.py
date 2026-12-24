@@ -291,16 +291,20 @@ class TestDocsQuoteTheTable:
 class TestFindingSaysTheRemedy:
     def test_shot_dead_air_names_the_room_tone_recipe(self):
         """#491: the finding an agent actually reads, not just the docs, has
-        to carry the remedy - lay a room-tone bed with slice_audio ->
-        loop_audio -> mix_audio, using the take's own quiet stretch, which
-        find_loop_bed finds (#545)."""
+        to carry the remedy - lay a room-tone bed from the take's own quiet
+        stretch, which find_loop_bed finds (#545), through assemble-and-score's
+        bed variables (#2154)."""
         says = RULES_BY_NAME["shot_dead_air"]["says"]
         assert says == (
             "the shot holds a gap this long, well below the floor a line's own room"
-            " tone sits at - find_loop_bed on the cut names a quiet stretch inside"
-            " one shot and the gain to lay it at; cut it with slice_audio, loop it"
-            " to the gap's length with loop_audio, and mix it under the line with"
-            " mix_audio rather than leaving the drop silent. When find_loop_bed"
+            " tone sits at - lay a bed under it rather than leaving the drop"
+            " silent: find_loop_bed on the cut names a quiet stretch inside one"
+            " shot and the gain to lay it at; rerun assemble-and-score with that"
+            " pick's start_seconds, duration_seconds and gain as"
+            " bed_start_seconds, bed_seconds and bed_gain - the template cuts"
+            " that stretch with slice_audio, loops it with loop_audio and mixes"
+            " it under the cut with mix_audio (a hand-built cut lays the same"
+            " chain itself). When find_loop_bed"
             " returns no candidates (no shot carries room tone), generate a bed"
             " with text-to-sound-effect and rerun assemble-and-score with it as"
             " bed_audio, bed_dbfs -50 and bed_gain 1.0; if the gap survives,"
@@ -310,6 +314,9 @@ class TestFindingSaysTheRemedy:
         )
         for command in ("find_loop_bed", "slice_audio", "loop_audio", "mix_audio"):
             assert command in says
+        # #2154: the pick goes into the template's variables, not a hand-built chain
+        for name in ("bed_start_seconds", "bed_seconds", "bed_gain"):
+            assert name in says
         # #1976: no room tone to loop -> the generated-bed recipe
         for name in ("text-to-sound-effect", "bed_audio", "bed_dbfs"):
             assert name in says
