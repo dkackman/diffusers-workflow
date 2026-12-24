@@ -96,3 +96,9 @@ a different look rather than a better take, name the family the
 resolution line picked and hand over to its skill: its prompt rules are the
 family's, not this skill's. Captions already written to a family's format
 are in the prompt library: `list_prompts`, then `get_prompt`.
+
+On Z-Image Turbo (`models/z-image`), new seeds of one prompt look nearly the
+same. When the user wants several different pictures of one idea, reword the
+prompt for each picture instead of only changing the seed: keep the subject,
+count, setting and quoted text, and change the framing, light, pose or
+phrasing.
