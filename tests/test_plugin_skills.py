@@ -3882,3 +3882,12 @@ def test_a_file_teaching_a_picked_bed_warns_off_a_speech_window(path):
     text = " ".join(skill_body(path).split())
 
     assert "window holding speech brings the hole back" in text
+
+
+@pytest.mark.parametrize("path", [H3_CHAINS, H3_CUTS])
+def test_h3_drift_references_point_at_the_texture_bands_guide(path):
+    """A chain or cut drift question reaches the texture measure directly (#2162)."""
+    text = " ".join(skill_body(path).split())
+
+    assert "compare_outputs(texture_bands=true)" in text
+    assert "*Comparing outputs*, *Texture bands*" in text
