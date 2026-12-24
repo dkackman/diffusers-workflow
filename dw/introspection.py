@@ -681,6 +681,12 @@ def describe_task(command):
 
         summary = _first_paragraph(inspect.getdoc(_COMMAND_REGISTRY.get(command)))
 
+    # The summary is a docstring's first paragraph, and the parameters say
+    # nothing of the output - a get_task reader never learned that a "json"
+    # command's `result` may only be application/json (#2158)
+    if info.get("returns") == "json":
+        summary = f"{summary} The result is JSON: save it as application/json."
+
     return {
         "name": command,
         "summary": summary,
