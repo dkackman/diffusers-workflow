@@ -174,7 +174,8 @@ def clip_cuts(total, shots, measured, *, every_shot):
     a reader that must not carry anything across any join (`track_people`'s
     masks). False takes only the shots marked as cuts (`shots.is_cut_shot`),
     for a reader that treats a continuous join as one take
-    (`interpolate_frames` interpolates across it).
+    (`interpolate_frames`' multiplier interpolates across it; its refill
+    also bars a join the picture changes across, `refill_barriers`).
     """
     recorded = [
         shot.get("start_frame")

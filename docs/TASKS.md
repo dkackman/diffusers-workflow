@@ -4468,7 +4468,10 @@ held frame becomes the midpoint, a run of k becomes k evenly spaced frames.
 Every other frame passes through untouched, and the frame count, fps, shots
 and soundtrack are the source's, so no `pair_audio` is needed (a file `video`
 - `asset:`, `output:` - is read with its soundtrack). A run with no moving
-frame after it before a cut or the clip's end is left as it is.
+frame after it before a cut or the clip's end is left as it is. So is a run
+whose neighbouring frames are in two different shots of the video's shot
+records, unless the picture doesn't change at that join: no frame is blended
+across a join, whether or not the join is a hard cut.
 
 ```json
 {
