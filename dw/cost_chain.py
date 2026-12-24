@@ -150,7 +150,9 @@ def _chain_kept(definition, variables):
     """(kept, unscaled) for the workflow's one chain at `variables`: the
     segments its `resume_from` keeps (`chain_resume.kept_count`), and the
     plan note when it names a file that does not resolve yet, so the figure
-    is priced for every segment."""
+    is priced for every segment. A step that fans out over previous_result
+    renders an iteration that finished in full (`chain_resume.load`), so a
+    complete set there keeps nothing."""
     blocks = list(_chain_blocks(definition.get("steps")))
     if len(blocks) != 1:
         return 0, []
@@ -158,6 +160,7 @@ def _chain_kept(definition, variables):
     if value is None:
         return 0, []
     from .pipeline_processors.chain_resume import (
+        FANOUT_COMPLETE_NOTE,
         FANOUT_NOTE,
         UNRESOLVED_NOTE,
         kept_count,
@@ -172,7 +175,12 @@ def _chain_kept(definition, variables):
             blocks[0][1], descend_into_from=False
         )
     )
-    return kept, [FANOUT_NOTE] if fans_out else []
+    if not fans_out:
+        return kept, []
+    segments = _chain_segments(definition, variables)
+    if segments and kept >= segments:
+        return 0, [FANOUT_COMPLETE_NOTE]
+    return kept, [FANOUT_NOTE]
 
 
 # The estimate's note when a chain's stop_after does not resolve at validate
