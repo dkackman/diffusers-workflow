@@ -130,6 +130,17 @@ class TestFetching:
         assert "Frame Interpolation" in guide["sections"]
         assert "section=" in guide["note"]
 
+    def test_the_note_does_not_claim_subsections_are_listed(self):
+        """`sections` holds `##` headings only, so the note must not say it
+        holds every heading (#2159). The `###` one still reads by name."""
+        index = guides.get_guide("workflows")
+        heading = "Erasing versus repainting a masked region"
+
+        assert heading not in index["sections"]
+        assert "every heading" not in index["note"]
+        assert "`##` headings only" in index["note"]
+        assert guides.get_guide("workflows", section=heading)["section"] == heading
+
     def test_a_guide_with_no_sections_comes_back_whole(self, checkout, tmp_path):
         """Nothing to index, so there is nothing to withhold."""
         (tmp_path / "checkout" / "docs" / "TASKS.md").write_text(
