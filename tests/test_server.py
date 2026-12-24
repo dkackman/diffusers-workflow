@@ -7920,3 +7920,23 @@ def test_an_unknown_workspace_is_a_named_404(server, tmp_path):
             "code": "no_workspace",
             "message": "No such workspace: ghost",
         }
+
+
+@pytest.mark.parametrize("shots", [["a"] * 33, []])
+def test_validate_names_the_list_argument_and_adds_no_warnings(server, shots):
+    """A for_each list the caller's argument can't expand is refused at
+    `arguments.<name>`, and no warning source runs over the failed
+    expansion (#2178)."""
+    with server(success_script) as client:
+        inline = valid_workflow("listed")
+        inline["variables"]["shots"] = ["a"]
+        inline["steps"][0]["for_each"] = "variable:shots"
+
+        result = client.post(
+            "/api/validate",
+            json={"workflow": inline, "arguments": {"shots": shots}},
+        ).json()
+
+        assert result["valid"] is False
+        assert [e["path"] for e in result["errors"]] == ["arguments.shots"]
+        assert result["warnings"] == []

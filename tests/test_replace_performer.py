@@ -141,12 +141,12 @@ def test_render_frames_below_num_frames_refused(harness):
 
 
 def test_empty_cuts_refused(harness):
-    assert "steps[0].for_each" in text(harness([]))
+    assert "arguments.cuts" in text(harness([]))
 
 
 def test_too_many_cuts_refused(harness):
     cuts = [cut(name=f"c{i}", num_frames=100) for i in range(33)]
-    assert "steps[0].for_each" in text(harness(cuts))
+    assert "arguments.cuts" in text(harness(cuts))
 
 
 def test_cut_past_source_end_refused(harness):

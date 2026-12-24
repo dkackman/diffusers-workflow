@@ -30,6 +30,7 @@ member onto a different entry's cache line.
 """
 
 import copy
+import re
 
 from . import references
 from .references import MEMBER_SEPARATOR as MEMBER_SEPARATOR
@@ -142,6 +143,7 @@ def expand_for_each(definition, source_indices=None):
         entries = step[FOR_EACH_KEY]
         keys = _entry_keys(entries, path + (FOR_EACH_KEY,))
         template = {k: v for k, v in step.items() if k != FOR_EACH_KEY}
+        fields = {field for field, _, _ in _item_fields(template) if field}
         last = len(keys) - 1
         for position, (key, entry) in enumerate(zip(keys, entries)):
             member = {
@@ -150,6 +152,7 @@ def expand_for_each(definition, source_indices=None):
                 "entry": entry,
                 "entries": entries,
                 "index": position,
+                "fields": fields,
             }
             expanded_step = _rewrite(template, path, groups, member)
             expanded_step["name"] = member_name(name, key)
@@ -230,6 +233,7 @@ def _rewrite(value, path, groups, member):
             if isinstance(entry, dict) and field in entry:
                 return _copy_leaf(entry[field])
             if has_default:
+                _require_field(entry, field, default, path, member)
                 return _rewrite(default, path + (OPTIONAL_DEFAULT_KEY,), groups, member)
             return _item(references.make_ref(references.ITEM, field), path, member)
         rebuilt = {}
@@ -268,6 +272,56 @@ def _rewrite(value, path, groups, member):
     # would multiply the media a run holds. The 'input untouched' contract
     # still holds because nothing here ever mutates a leaf
     return _copy_leaf(value) if member is not None else value
+
+
+def _require_field(entry, field, default, path, member):
+    """Refuse an object entry that left out the field it stands for.
+
+    A default of the bare 'item:' means "the entry is the value, or an object
+    carrying it in this field" (#2070). An object carrying the step's other
+    fields but neither this one nor a media 'location' is the second kind
+    with the field forgotten: handing it on whole only fails in the task,
+    after the job has started, asking for a key no entry takes (#2178).
+    """
+    if not (
+        isinstance(default, str)
+        and references.is_ref(references.ITEM, default)
+        and references.ref_name(references.ITEM, default) == ""
+        and isinstance(entry, dict)
+        and "location" not in entry
+        and set(entry) & (member["fields"] | {"name"})
+    ):
+        return
+    # Reported at the entry, which is what its author has to change
+    raise ForEachError(
+        render_path(path[:2] + (FOR_EACH_KEY, member["index"])),
+        f"entry {member['index']} of for_each step '{member['group']}' has no "
+        f"'{field}' field, which an object entry needs; it has: {sorted(entry)}",
+    )
+
+
+_FOR_EACH_PATH = re.compile(rf"^steps\[(\d+)\]\.{FOR_EACH_KEY}(?![A-Za-z0-9_])(.*)$")
+
+
+def expansion_error(written, error, supplied):
+    """A ForEachError as a validation finding, {path, message}.
+
+    A fault in the list itself, where `written` (the definition before
+    substitution) feeds the step's for_each from 'variable:<name>', is at the
+    value its author wrote - 'arguments.<name>' when the caller `supplied`
+    it, else 'variables.<name>' - not at the template's step (#2178).
+    """
+    found = _FOR_EACH_PATH.match(error.path or "")
+    if found:
+        name = references.fed_variable(written, int(found[1]), (FOR_EACH_KEY,))
+        if name is not None:
+            where = "arguments" if name in supplied else "variables"
+            return {
+                "path": f"{where}.{name}{found[2]}",
+                "message": f"{error} (set by variable '{name}')",
+                "variable": name,
+            }
+    return {"path": error.path, "message": str(error)}
 
 
 def _optional_item(value):
