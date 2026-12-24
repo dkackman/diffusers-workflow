@@ -481,7 +481,8 @@ def test_the_scriptblock_one_liner_passes_setup_flags_to_dw_setup(
         for line in lines
     ), out
     assert "==--" not in out
-    torch_line = next(line for line in lines if " torch torchvision " in line)
+    torch_line = next(line for line in lines if " torchvision " in line)
+    assert "torch<2.16" in torch_line
     assert "--no-service" not in torch_line and "--yes" not in torch_line
     if index:
         assert index in torch_line
