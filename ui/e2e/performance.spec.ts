@@ -249,18 +249,6 @@ test('the loading shell paints before the bundle', async ({ page }) => {
   await expect(page.locator('#boot')).toHaveCount(0)
 })
 
-test('the shell says the app did not load when the bundle never arrives', async ({
-  page,
-}) => {
-  test.setTimeout(45_000)
-  await page.route(ENTRY_JS, () => new Promise<void>(() => {})) // never answered
-  await page.goto(OVERVIEW, { waitUntil: 'commit' })
-  const failed = page.locator('#boot .failed')
-  await expect(failed).toBeVisible({ timeout: 20_000 })
-  await expect(failed).toContainText("dw didn't load.")
-  await expect(page.locator('#boot .loading')).toBeHidden()
-})
-
 test('a normal load never shows the did-not-load line', async ({ page }) => {
   await page.goto(OVERVIEW)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
@@ -280,6 +268,7 @@ test("the shell's failed line shows after its delay", async ({ page }) => {
     document.getAnimations().forEach((animation) => animation.finish()),
   )
   await expect(failed).toBeVisible()
+  await expect(failed).toContainText("dw didn't load.")
   // the max-height keyframe opened it: a real box, not a zero-height one
   expect((await failed.boundingBox())!.height).toBeGreaterThan(0)
   await expect(page.locator('#boot .loading')).toBeHidden()

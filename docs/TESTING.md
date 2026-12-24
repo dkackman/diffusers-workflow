@@ -67,9 +67,13 @@ Over 300 files (`pytest tests/ --collect-only -q` for the current count). The ta
 
 The MCP tests fake the REST API with `httpx.MockTransport`; they never start `dw.serve` or touch a GPU. `test_mcp_server.py` builds a real `MCPServer` and skips (`pytest.importorskip("mcp", ...)`) when the `mcp` extra is not installed.
 
+## Bench tests
+
+A probe's tests (`test_bench_<probe>.py`, `test_probe_<probe>.py`) are retired when the probe's issue closes: delete the file in the closing change. The script, workflows, arms and record stay in `bench/` or `scripts/probes/`, and the tests stay in git history. What remains covers the bench itself: `test_bench_driver.py`, `test_bench_verdict.py`, `test_bench_workspace_script.py`, and `test_bench_workflows.py`, which validates every arms file.
+
 ## conftest.py
 
-`tests/conftest.py` sets `DW_STRICT_RESPONSES=1`, so a key a server route emits that its response model does not declare is a 500. Its autouse fixtures make each test independent of the machine and of earlier tests:
+`tests/conftest.py` sets `DW_STRICT_RESPONSES=1`, so a key a server route emits that its response model does not declare is a 500. In an xdist worker it also sets `OMP_NUM_THREADS=1` unless you set it, since a torch thread pool per worker oversubscribes the cores. Its autouse fixtures make each test independent of the machine and of earlier tests:
 
 - `_trust_workflows_by_default` sets `DW_TRUST_WORKFLOWS=1`; `tests/test_workflow_trust.py` unsets it to test the trust gate.
 - `_isolate_settings_dir` points `DIFFUSERS_HELPER_ROOT` at the test's `tmp_path`.
@@ -92,7 +96,7 @@ npx playwright test    # e2e (npm run e2e)
 npm run preflight      # check, lint, format, ratchet, build, test, e2e
 ```
 
-`ui/playwright.config.ts` starts its own servers, one per Playwright worker (`ui/e2e/serve_fixture.py`, each against its own scratch copy of the example workflows and prompts; `ui/e2e/serverPool.ts`): four locally and two on CI, or `DW_E2E_WORKERS`, on ports counting up from 8971, or from `DW_E2E_PORT` when another checkout's run holds those. Do not run `dw.serve` on them. A spec file runs whole on one worker, so its tests share one server in order; specs import `test` from `ui/e2e/test.ts`, which points `baseURL` at the worker's server. The servers run on `DW_E2E_PYTHON` when set, else `venv/bin/python` or `.venv/bin/python`, else `python3`. The e2e specs serve the built UI, so run `npm run build` first: the fixture server refuses to start on a `ui/dist` that is missing or older than the UI's sources.
+`ui/playwright.config.ts` starts its own servers, one per Playwright worker (`ui/e2e/serve_fixture.py`, each against its own scratch copy of the example workflows and prompts; `ui/e2e/serverPool.ts`): four locally and two on CI, or `DW_E2E_WORKERS`, on ports counting up from 8971, or from `DW_E2E_PORT` when another checkout's run holds those. Do not run `dw.serve` on them. A spec file runs whole on one worker, so its tests share one server in order (the read-only `responsive.spec.ts` spreads over all of them); specs import `test` from `ui/e2e/test.ts`, which points `baseURL` at the worker's server. The servers run on `DW_E2E_PYTHON` when set, else `venv/bin/python` or `.venv/bin/python`, else `python3`. The e2e specs serve the built UI, so run `npm run build` first: the fixture server refuses to start on a `ui/dist` that is missing or older than the UI's sources.
 
 To see the whole UI at once, `npm run ux:capture [OUT]` (`ui/scripts/ux-capture.mjs`, after `npm run build`) screenshots every route in both themes at 1440 and 390 px wide, against the same fixture server on port 8972, and prints the folder it wrote.
 
@@ -100,7 +104,8 @@ To see the whole UI at once, `npm run ux:capture [OUT]` (`ui/scripts/ux-capture.
 
 `.github/workflows/ci.yml` runs on pushes to `master` and `develop`, on `v<semver>` tags and on pull requests:
 
-- **backend** (Python 3.12, CPU torch): the architecture ratchet, `ruff format --check`, `ruff check`, and `pytest -q`. Each step runs when the install succeeded, so one failure does not hide another.
+- **checks**: the architecture ratchet, `ruff format --check` and `ruff check`. Each step runs when the install succeeded, so one failure does not hide another.
+- **backend** (Python 3.12, CPU torch): `pytest -q`.
 - **ui**: the response contract (`npm run gen:api` must leave `src/lib/generated` unchanged), prettier, lint, the UI ratchet, type check, unit tests and build.
 - **e2e**: Playwright against a real `dw.serve`, on pull requests into `develop` or `master` (except the `develop` to `master` release PR) and on pushes to `develop`.
 

@@ -15,6 +15,41 @@ permissions:
   contents: read
 
 jobs:
+  checks:
+    # The static checks, beside the tests rather than ahead of them: the
+    # ratchet alone is a minute and a half. It imports dw to find its
+    # namespace folders, so the job takes the dependencies too
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            requirements.txt
+            requirements-test.txt
+      - name: Install torch (CPU)
+        run: pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+      - name: Install dependencies
+        id: install
+        run: pip install -c constraints-openapi.txt -r requirements.txt -r requirements-test.txt
+      # Each check below runs whenever the install succeeded, so one failing
+      # check never hides another: the ratchet was red for three days behind
+      # a failing test (#790)
+      # Guards the architecture metrics against drifting past the committed
+      # baseline (modules, size ceiling, cycles); see docs/stabilization/
+      - name: Architecture ratchet
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: python scripts/arch_metrics.py --check docs/stabilization/baseline.json
+      - name: Format check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ruff format --check dw dw_mcp tests scripts
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: ruff check dw dw_mcp tests scripts
+
   backend:
     runs-on: ubuntu-latest
     steps:
@@ -37,7 +72,6 @@ jobs:
       - name: Install torch (CPU)
         run: pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
       - name: Install dependencies
-        id: install
         # requirements.txt resolves pyproject.toml's dependencies + server
         # extra; requirements-test.txt the dev extra. diffusers from git
         # goes on afterwards so the resolver doesn't replace it with a
@@ -45,22 +79,7 @@ jobs:
         run: |
           pip install -c constraints-openapi.txt -r requirements.txt -r requirements-test.txt
           pip install git+https://github.com/huggingface/diffusers
-      # Each check below runs whenever the install succeeded, so one failing
-      # check never hides another: the ratchet was red for three days behind
-      # a failing test (#790)
-      # Guards the architecture metrics against drifting past the committed
-      # baseline (modules, size ceiling, cycles); see docs/stabilization/
-      - name: Architecture ratchet
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: python scripts/arch_metrics.py --check docs/stabilization/baseline.json
-      - name: Format check
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ruff format --check dw dw_mcp tests scripts
-      - name: Lint
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: ruff check dw dw_mcp tests scripts
       - name: Tests
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pytest -q
 
   ui:
@@ -79,7 +98,7 @@ jobs:
         id: install
         run: npm ci
       # Each check below runs whenever the install succeeded, so one failing
-      # check never hides another, as in the backend job: a formatting
+      # check never hides another, as in the checks job: a formatting
       # failure kept lint, the ratchet, the type check and the unit tests
       # from running at all on seven pushes
       # The UI's response types are generated from the server's OpenAPI
@@ -171,7 +190,7 @@ jobs:
     # The packaged artifact: SPA built into the wheel. Tags and manual runs
     # only - the jobs above already prove the build on every push.
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    needs: [backend, ui]
+    needs: [checks, backend, ui]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

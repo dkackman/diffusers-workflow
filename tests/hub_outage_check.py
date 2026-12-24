@@ -6,7 +6,8 @@ It saves a tiny sharded AutoencoderKL into a fresh Hugging Face cache as
 `dwtest/tiny` (pinned commit `aaaa...`), points the Hub at a closed local
 port, and loads `dwtest/tiny` and the never-cached `dwtest/missing` through
 both of dw's load paths - `from_pretrained` (standard) and a modular block's
-`load_components` (`component_load.load_checked`) - with no mocks. It prints
+`load_components` (`component_load.load_checked`). Nothing is mocked but the
+waits between huggingface_hub's retries (46 s of sleep). It prints
 one JSON object: per path and repo, whether it loaded or the error it raised,
 and the warnings the run emitted.
 
@@ -19,6 +20,8 @@ import pathlib
 import socket
 import sys
 import tempfile
+import time
+import types
 
 COMMIT = "a" * 40
 
@@ -54,6 +57,11 @@ def main():
     os.environ["HF_HUB_CACHE"] = cache
     os.environ.pop("HF_HUB_OFFLINE", None)
     sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+
+    from huggingface_hub.utils import _http
+
+    # The retries still run; only the waits between them go
+    _http.time = types.SimpleNamespace(**{**vars(time), "sleep": lambda seconds: None})
 
     from diffusers import AutoencoderKL
     from diffusers.modular_pipelines import ComponentSpec, ModularPipelineBlocks

@@ -64,6 +64,15 @@ def get_example_files():
     )
 
 
+def get_builtin_files():
+    """The packaged workflows a 'builtin:' step names, relative as above."""
+    return sorted(
+        os.path.relpath(os.path.join(BUILTIN_DIR, name), REPO_ROOT)
+        for name in os.listdir(BUILTIN_DIR)
+        if name.endswith(".json")
+    )
+
+
 def workflow_references(definition):
     """The path of every sub-workflow a definition references, at any depth."""
     if isinstance(definition, dict):
@@ -113,7 +122,7 @@ def test_example_workflow(example_file):
         pytest.fail(f"Example {example_file} failed validation: {str(e)}")
 
 
-@pytest.mark.parametrize("example_file", get_example_files())
+@pytest.mark.parametrize("example_file", get_example_files() + get_builtin_files())
 def test_example_workflow_validates_untrusted(example_file, monkeypatch):
     """And validates on the posture a server actually runs on.
 
@@ -121,7 +130,9 @@ def test_example_workflow_validates_untrusted(example_file, monkeypatch):
     would hide exactly the thing the location policy changed (#114-#117): a
     shipped workflow that names a media location outside the roots it is
     allowed to read would pass every other test here and fail on the box.
-    Closing the step object (#118) is checked by the same pass.
+    Closing the step object (#118) is checked by the same pass, and so are the
+    type names and dtypes (#409) and the task signatures (#141): validate()
+    runs those checks, so they need no catalog sweep of their own.
     """
     from dw.trust import TRUST_WORKFLOWS_ENV_VAR
 
