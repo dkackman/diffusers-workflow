@@ -1,7 +1,8 @@
 """The composing steps of a workflow: which steps run a child workflow, and
 whether a parent does nothing but assemble its children. Shared by the plan
 (`dw/plan.py`), its downloads walk (`dw/plan_downloads.py`) and its licence
-walk (`dw/plan_licenses.py`), and importing none of them."""
+walk (`dw/plan_licenses.py`) and the composed host-RAM check
+(`dw/host_ram_declared.py`), and importing none of them."""
 
 from . import references
 
@@ -12,15 +13,18 @@ def sub_workflow_paths(expanded):
         yield path, arguments
 
 
-def composing_steps(expanded):
-    """Every composing step with a local (non-builtin) sub-workflow, as
+def composing_steps(expanded, include_builtin=False):
+    """Every composing step with a local (non-builtin) sub-workflow - a
+    `builtin:` one too with `include_builtin` - as
     (step name, path, arguments) - `expanded` has already substituted and
     expanded `for_each`, so each occurrence carries the concrete arguments
     that step actually passes the child (#341)."""
     for step in expanded.get("steps") or []:
         reference = step.get("workflow") if isinstance(step, dict) else None
         path = reference.get("path") if isinstance(reference, dict) else None
-        if isinstance(path, str) and not references.is_ref(references.BUILTIN, path):
+        if isinstance(path, str) and (
+            include_builtin or not references.is_ref(references.BUILTIN, path)
+        ):
             arguments = reference.get("arguments")
             yield (
                 step.get("name"),

@@ -18,7 +18,7 @@ import pytest
 import torch
 from fastapi.testclient import TestClient
 
-from dw import quantized_cache
+from dw import plan_children, quantized_cache
 from dw.arguments import realize_args
 from dw.component_load import names_to_load
 from dw.host_ram_declared import _quantized_loads, composed_too_small
@@ -1407,3 +1407,16 @@ class TestComposedChildren:
         host = SimpleNamespace(device_type="mps", host_ram_gb=64, smallest_card_gb=None)
         reason = skip_reason(child.workflow_definition, {}, None, host, child)
         assert reason is not None and reason.startswith("host RAM: step 'shot'")
+
+
+def test_composing_steps_names_builtin_children_only_on_request():
+    """The host-RAM check walks `builtin:` children too; the plan does not."""
+    expanded = {
+        "steps": [{"name": "a", "workflow": {"path": "builtin:x.json"}}, shot()]
+    }
+    local = [
+        name for name, _path, _arguments in plan_children.composing_steps(expanded)
+    ]
+    every = plan_children.composing_steps(expanded, include_builtin=True)
+    assert local == [shot()["name"]]
+    assert [name for name, _path, _arguments in every] == ["a", shot()["name"]]
