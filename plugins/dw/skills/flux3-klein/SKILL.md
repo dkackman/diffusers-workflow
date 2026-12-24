@@ -139,7 +139,8 @@ Starting from a result rather than a template: `references/intents.md`.
    cost more per step, because each one adds tokens. Get the go-ahead, then
    `run_workflow` with `acknowledged_cost` set to the plan's
    `{fingerprint, minutes, downloads}`.
-3. `wait_for_job`, `timeout_seconds` = estimate plus margin. Call again
+3. `wait_for_job`, `timeout_seconds` = estimate plus margin
+   (`timeout_applied_seconds` is the grant; `timeout_capped`: capped). Call again
    while `still_running`. If the call dies client-side first, call again:
    the client's limit is under the cap
    (`get_guide("mcp", section="Client time limits")`).

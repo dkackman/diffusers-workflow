@@ -5,14 +5,18 @@ running, and the dead-air and babble fixes after it finishes.
 
 ## Silence is no hang
 
-- `denoise_step` is null at first, through the encode and into the first
-  pass, which takes the most time (the measured figures are in the skill).
+- Judge progress by `denoise_step`. It is null at first, through the encode and into the first
+  pass, which takes the most time: the encode is about 6 s for an image
+  reference and 50 s for a video one, the first pass 165-508 s.
+- A `wait_for_job` that dies client-side ("timed out") is the client's limit,
+  which is under the server's cap (`get_guide("mcp", section="Client time
+  limits")`): call again. A running job lists `finished_steps`.
 - The block cache makes later steps uneven, so two-minute gaps are healthy.
   A first step somewhat slower than the rest is healthy too. The 6 min
   Triton autotune a new shape used to pay is gone (#1910), so no template's
   quote adds a first-pass term for it (#1959).
 - `phase_stall` in `get_job_events` describes the wait; it does not mean a
-  fault. Judge progress by `denoise_step`.
+  fault.
 - A cancelled H3 job runs on to its next step boundary before it stops. If
   none comes within 300 s (30 s in a load or task), its worker is killed and
   the next job reloads the models.
