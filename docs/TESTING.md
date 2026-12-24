@@ -69,7 +69,7 @@ The MCP tests fake the REST API with `httpx.MockTransport`; they never start `dw
 
 ## Bench tests
 
-A bench probe's tests (`test_bench_<probe>.py`) are retired when the probe's issue closes: delete the file in the closing change. The script, workflows, arms and record stay in `bench/`, and the tests stay in git history. What remains covers the bench itself: `test_bench_driver.py`, `test_bench_verdict.py`, `test_bench_workspace_script.py`, and `test_bench_workflows.py`, which validates every arms file.
+A probe's tests (`test_bench_<probe>.py`, `test_probe_<probe>.py`) are retired when the probe's issue closes: delete the file in the closing change. The script, workflows, arms and record stay in `bench/` or `scripts/probes/`, and the tests stay in git history. What remains covers the bench itself: `test_bench_driver.py`, `test_bench_verdict.py`, `test_bench_workspace_script.py`, and `test_bench_workflows.py`, which validates every arms file.
 
 ## conftest.py
 
