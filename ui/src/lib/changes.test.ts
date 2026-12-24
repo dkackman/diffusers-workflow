@@ -124,6 +124,23 @@ it('a failed read keeps the counters, so the next good one catches up', async ()
   expect(fn).toHaveBeenCalledTimes(1)
 })
 
+it('when the first read fails, the first good one calls every watcher', async () => {
+  const feed = new ChangeFeed('studio')
+  const fns = [vi.fn(), vi.fn()]
+  api.workspaceChanges.mockRejectedValueOnce(new Error('500'))
+  watch(feed, ['requests'], fns[0])
+  watch(feed, ['gallery'], fns[1])
+  await vi.advanceTimersByTimeAsync(0)
+  fns.forEach((fn) => expect(fn).not.toHaveBeenCalled())
+  // a write made since the page loaded is already in these counters
+  api.workspaceChanges.mockResolvedValue(snapshot({ requests: 1 }))
+  await tick()
+  fns.forEach((fn) => expect(fn).toHaveBeenCalledTimes(1))
+  // once: they are the baseline from here
+  await tick()
+  fns.forEach((fn) => expect(fn).toHaveBeenCalledTimes(1))
+})
+
 it('a reply overtaken by a later read is dropped', async () => {
   const feed = new ChangeFeed('studio')
   const fn = vi.fn()
