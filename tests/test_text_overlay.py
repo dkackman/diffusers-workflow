@@ -2,6 +2,7 @@
 
 import os
 import shutil
+from fractions import Fraction
 from unittest.mock import patch
 
 import av
@@ -13,11 +14,13 @@ from PIL import Image
 
 from dw.events import RunContext
 from dw.media_types import AudioVideo
+from dw.introspection import describe_task
 from dw.locations import TASK_MEDIA_ARGUMENTS, location_errors
 from dw.runs import activate_output_root, deactivate_output_root
 from dw.security import InvalidInputError
 from dw.step_cache import step_cache
 from dw.task_domains import task_argument_errors
+from dw.tasks import text_overlay as text_overlay_module
 from dw.tasks.task import Task
 from dw.tasks.text_overlay import text_overlay
 from dw.trust import TRUST_WORKFLOWS_ENV_VAR
@@ -300,6 +303,11 @@ BAD = [
     ("margin", 2, "'margin'"),
     ("font_size", 0, "'font_size'"),
     ("line_spacing", 0, "'line_spacing'"),
+    ("margin", -0.1, "'margin'"),
+    ("start_seconds", -1, "'start_seconds'"),
+    ("end_seconds", -1, "'end_seconds'"),
+    ("end_seconds", 0, "'end_seconds'"),
+    ("fade_seconds", -0.5, "'fade_seconds'"),
 ]
 
 
@@ -325,6 +333,10 @@ class TestRefusals:
             {"position": {"x": "variable:x", "y": 0, "w": 0.5, "h": 0.5}},
             {"band": {"color": "variable:ink", "opacity": "variable:o"}},
             {"text": "variable:title", "color": "variable:ink"},
+            {"start_seconds": 1, "end_seconds": 3, "fade_seconds": 1},
+            {"start_seconds": 9, "fade_seconds": 60},
+            {"start_seconds": "variable:from", "end_seconds": 1},
+            {"start_seconds": None, "end_seconds": None},
         ],
     )
     def test_what_the_run_takes_or_decides_validates(self, arguments):
@@ -333,6 +345,145 @@ class TestRefusals:
     def test_a_direct_call_checks_too(self):
         with pytest.raises(ValueError, match="'position'"):
             text_overlay(_still(), TITLE, position="middle")
+
+
+class TestTiming:
+    """`_clip(24)` at 12 fps is 2 s long; frame n is on screen from n / 12."""
+
+    BAND = {"color": "white", "opacity": 1, "width": "frame"}
+
+    @staticmethod
+    def _inked(clip, result):
+        return [
+            index
+            for index, (before, after) in enumerate(zip(clip.frames, result.frames))
+            if before.tobytes() != after.tobytes()
+        ]
+
+    @staticmethod
+    def _dark(count=24, **kwargs):
+        frames = [_still(color=(0, 0, 0)) for _ in range(count)]
+        audio = numpy.full((2, 400), 0.25, dtype=numpy.float32)
+        return AudioVideo(frames, audio, 100, **{"fps": 12, **kwargs})
+
+    @pytest.mark.parametrize(
+        "timing, first, stop",
+        [
+            ({"start_seconds": 0.5, "end_seconds": 1.5}, 6, 18),
+            ({"start_seconds": 1}, 12, 24),
+            ({"end_seconds": 1}, 0, 12),
+            ({"start_seconds": 1, "end_seconds": 60}, 12, 24),
+            # Between frames: the next frame is the first at or after the time
+            ({"start_seconds": 0.51, "end_seconds": 1.49}, 7, 18),
+            ({"start_seconds": 0.1, "end_seconds": 0.3, "fade_seconds": 0.1}, 2, 4),
+            ({"fade_seconds": 1}, 0, 24),
+            ({"start_seconds": "0.5", "end_seconds": "1.5"}, 6, 18),
+        ],
+    )
+    def test_only_the_window_carries_the_text(self, timing, first, stop):
+        clip = self._dark()
+        result = _run(clip, **timing)
+        assert self._inked(clip, result) == list(range(first, stop))
+        for index, (before, after) in enumerate(zip(clip.frames, result.frames)):
+            assert (after is before) == (not first <= index < stop)
+        assert result.fps == 12
+        assert numpy.array_equal(result.audio, clip.audio)
+
+    def test_an_ntsc_rate_keeps_its_frames(self):
+        clip = self._dark(60, fps=Fraction(30000, 1001))
+        result = _run(clip, start_seconds=1, end_seconds=1.5)
+        assert self._inked(clip, result) == list(range(30, 45))
+
+    def test_the_fade_ramps_the_text_and_band_and_mirrors(self):
+        """A white band on black reads the strength of each frame directly."""
+        timing = {"start_seconds": 0.5, "end_seconds": 1.5, "fade_seconds": 1 / 3}
+        result = _run(self._dark(), band=self.BAND, font_size=20, **timing)
+        row = round((2 / 3 + 0.95) / 2 * HEIGHT)
+        levels = [frame.getpixel((0, row))[0] / 255 for frame in result.frames[6:18]]
+        ramp = [0.125, 0.375, 0.625, 0.875]
+        expected = ramp + [1, 1, 1, 1] + ramp[::-1]
+        assert levels == pytest.approx(expected, abs=0.005)
+
+        text = _run(self._dark(), font_size=20, **timing)
+        peaks = [numpy.asarray(frame).max() / 255 for frame in text.frames[6:18]]
+        assert peaks == pytest.approx(expected, abs=0.005)
+
+    def test_the_layer_is_still_drawn_once(self):
+        with patch(
+            "dw.tasks.text_overlay._draw_layer",
+            side_effect=text_overlay_module._draw_layer,
+        ) as draw:
+            _run(self._dark(), fade_seconds=0.5)
+        assert draw.call_count == 1
+
+    def test_frames_of_another_mode_all_come_back_in_one(self):
+        frames = [Image.new("L", (WIDTH, HEIGHT), 0) for _ in range(4)]
+        result = _run(AudioVideo(frames, None, None, fps=4), start_seconds=0.5)
+        assert {frame.mode for frame in result.frames} == {"RGB"}
+
+    def test_two_overlays_give_two_texts(self):
+        clip = self._dark()
+        first = _run(clip, position="top", end_seconds=0.5)
+        both = _run(first, position="bottom", start_seconds=1)
+        assert self._inked(clip, both) == list(range(0, 6)) + list(range(12, 24))
+        assert _changed(clip.frames[0], both.frames[0])[3] <= HEIGHT / 3 + 1
+        assert _changed(clip.frames[12], both.frames[12])[1] >= 2 * HEIGHT / 3 - 1
+
+    @pytest.mark.parametrize(
+        "timing, argument, words",
+        [
+            ({"start_seconds": 1, "end_seconds": 1}, "end_seconds", "after"),
+            ({"start_seconds": 1.5, "end_seconds": 1}, "end_seconds", "after"),
+            (
+                {"start_seconds": 0.5, "end_seconds": 1.5, "fade_seconds": 0.6},
+                "fade_seconds",
+                "at most 0.5",
+            ),
+            ({"end_seconds": 1, "fade_seconds": 0.6}, "fade_seconds", "at most 0.5"),
+        ],
+    )
+    def test_a_bad_window_is_refused_at_both(self, timing, argument, words):
+        (error,) = _errors(**timing)
+        assert error["path"].rsplit(".", 1)[-1] == argument
+        assert words in error["message"]
+        with pytest.raises(ValueError) as raised:
+            _run(self._dark(), **timing)
+        assert str(raised.value) in error["message"]
+
+    @pytest.mark.parametrize(
+        "timing, words",
+        [
+            ({"start_seconds": 2}, "the clip is 2 s long"),
+            ({"start_seconds": 5, "end_seconds": 6}, "the clip is 2 s long"),
+            # The clip's end, not the one asked for, bounds the fades
+            (
+                {"start_seconds": 1, "end_seconds": 9, "fade_seconds": 1},
+                "at most 0.5",
+            ),
+            ({"fade_seconds": 1.1}, "at most 1 "),
+            ({"start_seconds": 0.51, "end_seconds": 0.52}, "no frame"),
+            ({"start_seconds": 1.99}, "no frame"),
+        ],
+    )
+    def test_what_only_the_clip_can_refuse(self, timing, words):
+        with pytest.raises(ValueError, match=words):
+            _run(self._dark(), **timing)
+
+    @pytest.mark.parametrize(
+        "timing", [{"start_seconds": 0}, {"end_seconds": 1}, {"fade_seconds": 0.5}]
+    )
+    def test_timing_needs_a_clip_with_a_rate(self, timing):
+        with pytest.raises(ValueError, match="'media' is a still"):
+            _run(_still(), **timing)
+        with pytest.raises(ValueError, match="no frame rate"):
+            _run(self._dark(fps=None), **timing)
+
+    def test_get_task_states_the_margins_real_limits(self):
+        parameters = {p["name"]: p for p in describe_task("text_overlay")["parameters"]}
+        margin = parameters["margin"]
+        assert "below 1/3" in margin["description"]
+        assert "below 0.5 with position center" in margin["description"]
+        assert "1.0" not in margin["range"]
 
 
 def _write_clip(path):
@@ -412,6 +563,22 @@ class TestThroughAWorkflow:
         self._run_steps(tmp_path, [self._overlay("clip.mp4", "video/mp4")])
         after = _file_facts(self.saved[0])
         assert after[:3] == (12, 8.0, True)
+        assert after[3] == pytest.approx(before[3], abs=0.2)
+
+    def test_a_timed_title_over_a_file_shows_only_in_its_window(self, tmp_path):
+        """12 frames at 8 fps, titled from 0.5 s to 1 s: frames 4 to 7."""
+        _write_clip(tmp_path / "clip.mp4")
+        timing = {"start_seconds": 0.5, "end_seconds": 1}
+        self._run_steps(tmp_path, [self._overlay("clip.mp4", "video/mp4", **timing)])
+        with av.open(str(self.saved[0])) as container:
+            peaks = [
+                int(f.to_ndarray(format="rgb24").max())
+                for f in container.decode(video=0)
+            ]
+        assert [n for n, peak in enumerate(peaks) if peak > 200] == [4, 5, 6, 7]
+        before = _file_facts(tmp_path / "clip.mp4")
+        after = _file_facts(self.saved[0])
+        assert after[:2] == before[:2]
         assert after[3] == pytest.approx(before[3], abs=0.2)
 
     def test_a_clip_silent_on_purpose_saves_without_a_warning(self, tmp_path):

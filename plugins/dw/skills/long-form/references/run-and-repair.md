@@ -351,7 +351,9 @@ it. The palette and grain values are one grade's entry from
 `cinematography/references/grades.md` (here `teal-orange`).
 
 A title or chapter card is `text_card` at the cut's width and height, then
-`stills_to_video`.
+`stills_to_video`. A title or lower third over the footage is `text_overlay`
+on the clip or the finished cut, timed with `start_seconds`, `end_seconds` and
+`fade_seconds`.
 
 ```json
 {

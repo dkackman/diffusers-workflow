@@ -1,4 +1,4 @@
-"""`text_overlay`: one block of text over a still or a whole clip (#2189).
+"""`text_overlay`: one block of text over a still or a clip (#2189, #2190).
 
 The text - and, with `band`, a plain band behind it - is drawn once on a
 transparent layer and blended into the picture, or into every frame of a
@@ -13,6 +13,10 @@ Where the text goes is a region: a third of the frame less `margin`, or a
 of its region as well as lining up its lines. `font_size` omitted is the
 largest that fits the region; a size whose block overflows fails the run,
 because clipped text is never saved.
+
+On a clip, `start_seconds` and `end_seconds` bound the frames that carry the
+text and `fade_seconds` ramps its strength at both ends of that window. A
+frame outside the window is passed through as it came, not copied.
 """
 
 import logging
@@ -24,15 +28,18 @@ from .finish_handlers import MEDIA_DESCRIPTION, load_media
 from .image_ops import per_frame
 from .registry import register_command
 from .text_layout import TEXT_ALIGNS
+from .video_utils import frames_of, is_video
 from ..references import DEFERRED, is_ref
 from ..task_domains import (
     FIT_BOX_KEYS,
+    NON_NEGATIVE,
     POSITIVE,
     UNIT,
     as_number,
     check_arguments,
     choice_errors,
     domain_error,
+    in_domain,
     number_problem,
     real_number,
 )
@@ -53,6 +60,11 @@ BAND_WIDTHS = ("text", "frame")
 BAND_DEFAULTS = {"color": "black", "opacity": 0.6, "padding": 0.02, "width": "text"}
 # How far x + w may pass 1 before a box is off the frame: float noise only
 _EDGE = 1e-6
+TIMING_DOMAINS = {
+    "start_seconds": NON_NEGATIVE,
+    "end_seconds": POSITIVE,
+    "fade_seconds": NON_NEGATIVE,
+}
 
 
 def _literal(value):
@@ -156,6 +168,50 @@ def _band_problem(band):
     return None
 
 
+def _window_problem(start, end, fade, clip_seconds=None):
+    """(argument, refusal) for a window that is empty or too short for its two
+    fades, or None. Validation asks it without `clip_seconds`, and `end` None
+    is then unknown; the run asks again with the clip's own length."""
+    if clip_seconds is not None:
+        if start >= clip_seconds - _EDGE:
+            return "start_seconds", (
+                f"{COMMAND} needs 'start_seconds' before the clip's end: it is "
+                f"{start:g}, and the clip is {clip_seconds:g} s long"
+            )
+        end = clip_seconds if end is None else min(end, clip_seconds)
+    if end is None:
+        return None
+    if end <= start:
+        return "end_seconds", (
+            f"{COMMAND} needs 'end_seconds' after 'start_seconds', got "
+            f"{end:g} and {start:g}"
+        )
+    if 2 * fade > end - start + _EDGE:
+        return "fade_seconds", (
+            f"{COMMAND} fades in and out inside its window, so 'fade_seconds' "
+            f"can be at most {(end - start) / 2:g} in the {end - start:g} s from "
+            f"{start:g} to {end:g}, got {fade:g}"
+        )
+    return None
+
+
+def _timing_errors(arguments):
+    """The window rules a literal workflow can break. A value its domain has
+    already refused, or one still a reference, is not measured here."""
+    given = {name: arguments.get(name) for name in TIMING_DOMAINS}
+    numbers = {name: as_number(value) for name, value in given.items()}
+    for name, domain in TIMING_DOMAINS.items():
+        unread = given[name] is not None and numbers[name] is None
+        if unread or not in_domain(numbers[name], domain):
+            return []
+    problem = _window_problem(
+        numbers["start_seconds"] or 0,
+        numbers["end_seconds"],
+        numbers["fade_seconds"] or 0,
+    )
+    return [problem] if problem else []
+
+
 def text_overlay_errors(arguments):
     """[(argument, message)] for the text_overlay rules a literal workflow
     can break before it runs. A reference is left to the run, which asks
@@ -177,11 +233,7 @@ def text_overlay_errors(arguments):
         if problem:
             errors.append(("position", problem))
         margin = as_number(arguments.get("margin"))
-        # Past UNIT the declared domain has already refused it
-        if margin is not None and margin <= 1:
-            problem = _margin_problem(margin, position)
-        else:
-            problem = None
+        problem = None if margin is None else _margin_problem(margin, position)
         if problem:
             errors.append(("margin", problem))
     band = arguments.get("band")
@@ -189,6 +241,7 @@ def text_overlay_errors(arguments):
         problem = _band_problem(band)
         if problem:
             errors.append(("band", problem))
+    errors.extend(_timing_errors(arguments))
     return errors
 
 
@@ -342,6 +395,84 @@ def _blend(image, layer, corner):
     return result
 
 
+@dataclass(frozen=True)
+class _Window:
+    """The frames that carry the text, `first` up to but not including
+    `stop`, and how many frames each fade lasts."""
+
+    first: int
+    stop: int
+    fade: float
+
+    def strength(self, index):
+        """How much of the text frame `index` shows: 0 outside the window, 1
+        inside it, and between them in a fade. Measured at the middle of the
+        frame, so the two fades mirror each other and no frame of the window
+        is empty."""
+        if not self.first <= index < self.stop:
+            return 0.0
+        if not self.fade:
+            return 1.0
+        inside = min(index - self.first, self.stop - 1 - index) + 0.5
+        return min(1.0, inside / self.fade)
+
+
+def _read_window(media, start, end, fade):
+    """The `_Window` the timing arguments ask of this clip, or None when none
+    was given and the text is on every frame."""
+    start = real_number(start, "start_seconds", COMMAND)
+    end = real_number(end, "end_seconds", COMMAND)
+    fade = real_number(fade, "fade_seconds", COMMAND) or 0
+    if start is None and end is None and not fade:
+        return None
+    if not is_video(media):
+        raise ValueError(
+            f"{COMMAND} takes 'start_seconds', 'end_seconds' and 'fade_seconds' "
+            f"only over a clip, and 'media' is a still - leave them out, or make "
+            f"it a clip with stills_to_video first"
+        )
+    fps = getattr(media, "fps", None)
+    if not fps:
+        raise ValueError(
+            f"{COMMAND} cannot time the text: the frames in 'media' carry no "
+            f"frame rate - pass a video file or a step's video, or leave out "
+            f"'start_seconds', 'end_seconds' and 'fade_seconds'"
+        )
+    fps = float(fps)
+    count = len(frames_of(media))
+    start = start or 0
+    problem = _window_problem(start, end, fade, count / fps)
+    if problem:
+        raise ValueError(problem[1])
+    # Frame n is on screen from n / fps: the first one at or after each time
+    first = math.ceil(start * fps - _EDGE)
+    stop = count if end is None else min(count, math.ceil(end * fps - _EDGE))
+    if first >= stop:
+        raise ValueError(
+            f"{COMMAND}: no frame of the clip starts between 'start_seconds' "
+            f"{start:g} and the end of the window, so the text would never "
+            f"show - at {fps:g} fps a frame lasts {1 / fps:.3g} s"
+        )
+    return _Window(first, stop, fade * fps)
+
+
+def _faded(layer, strength):
+    """The layer at `strength`, text and band alike; the layer itself at 1."""
+    if strength >= 1:
+        return layer
+    layer = layer.copy()
+    alpha = layer.getchannel("A")
+    layer.putalpha(alpha.point([round(level * strength) for level in range(256)]))
+    return layer
+
+
+def _untouched(frame):
+    """A frame outside the window: itself, uncopied, unless its mode is one
+    `_blend` would have changed - a clip's frames must share one mode."""
+    mode = "RGBA" if frame.has_transparency_data else "RGB"
+    return frame if frame.mode == mode else frame.convert(mode)
+
+
 def text_overlay(
     media,
     text,
@@ -353,9 +484,12 @@ def text_overlay(
     margin=0.05,
     line_spacing=1.2,
     band=None,
+    start_seconds=None,
+    end_seconds=None,
+    fade_seconds=0,
 ):
-    """Draw one block of text over a still or a whole clip: a title, a lower
-    third or a label.
+    """Draw one block of text over a still or a clip: a title, a lower third
+    or a label, for the whole clip or part of it.
 
     The result is the same kind and size as `media`; a clip keeps its frame
     count, frame rate and audio. Text that does not fit its place fails the
@@ -374,12 +508,18 @@ def text_overlay(
             in fractions of the frame
         align: left, center or right: lines the lines up with each other and
             puts the block on that side of its place
-        margin: The fraction of the frame kept clear at its edges. Not
-            applied to a position box
+        margin: The fraction of the frame kept clear at its edges: below 1/3,
+            or below 0.5 with position center. Not applied to a position box
         line_spacing: Each line's pitch as a multiple of the face's height
         band: A band behind the text: {color, opacity, padding, width}, {}
             for black at 0.6, padded by 0.02 of the frame's height; width
             'text' hugs the text, 'frame' runs edge to edge
+        start_seconds: When the text appears, in seconds into the clip;
+            omitted, at its start. Refused on a still, as are the two below
+        end_seconds: When the text is gone; omitted or past the clip's end,
+            it stays to the end
+        fade_seconds: How long the text and its band take to fade in, and
+            again to fade out, inside the window: at most half of it
 
     Returns:
         The still as a PIL image, or the clip as a video
@@ -394,6 +534,9 @@ def text_overlay(
         "margin": margin,
         "line_spacing": line_spacing,
         "band": band,
+        "start_seconds": start_seconds,
+        "end_seconds": end_seconds,
+        "fade_seconds": fade_seconds,
     }
     # A value from a variable or an earlier step never met the static pass
     real_number(margin, "margin", COMMAND, required=True)
@@ -401,8 +544,10 @@ def text_overlay(
     check_arguments(COMMAND, margin=margin, line_spacing=line_spacing)
     if font_size is not None:
         check_arguments(COMMAND, font_size=font_size)
+    check_arguments(COMMAND, **{name: given[name] for name in TIMING_DOMAINS})
     for _, problem in text_overlay_errors(given):
         raise ValueError(problem)
+    window = _read_window(media, start_seconds, end_seconds, fade_seconds)
     style = _Style(
         text=text,
         make_font=text_layout.font_maker(COMMAND, font),
@@ -417,12 +562,16 @@ def text_overlay(
     # Drawn once for the clip, not once per frame
     layers = {}
 
-    def overlay(frame):
+    def overlay(frame, index):
+        strength = window.strength(index) if window else 1.0
+        if not strength:
+            return _untouched(frame)
         if frame.size not in layers:
             layers[frame.size] = _draw_layer(style, frame.size)
-        return _blend(frame, *layers[frame.size])
+        layer, corner = layers[frame.size]
+        return _blend(frame, _faded(layer, strength), corner)
 
-    return per_frame(media, overlay)
+    return per_frame(media, overlay, indexed=True)
 
 
 @register_command(
@@ -432,7 +581,9 @@ def text_overlay(
     domains={
         "font_size": POSITIVE,
         "line_spacing": POSITIVE,
-        "margin": UNIT,
+        # Its upper limit depends on `position`: `_margin_problem`
+        "margin": NON_NEGATIVE,
+        **TIMING_DOMAINS,
     },
     whole_numbers=("font_size",),
     choices={"align": TEXT_ALIGNS},

@@ -4598,7 +4598,7 @@ To draw text over a picture or a clip, use [`text_overlay`](#text-overlays).
 
 ## Text overlays
 
-`text_overlay` draws one block of text over a still or a whole clip: a title, a lower third, a label. The result is the same kind and size as `media`. A clip keeps its frame count, frame rate and audio, and a still with transparency keeps it.
+`text_overlay` draws one block of text over a still or a clip: a title, a lower third, a label. On a clip it can stay for the whole length or for part of it. The result is the same kind and size as `media`. A clip keeps its frame count, frame rate and audio, and a still with transparency keeps it.
 
 ```json
 {
@@ -4626,6 +4626,9 @@ To draw text over a picture or a clip, use [`text_overlay`](#text-overlays).
 | `margin` | No | Fraction of the frame kept clear at its edges, below 1/3 (below 0.5 for `center`). Not applied to a box (default: 0.05) |
 | `line_spacing` | No | Line height as a multiple of the font size (default: 1.2) |
 | `band` | No | A band behind the text, as below. `{}` gives the defaults (default: none) |
+| `start_seconds` | No | Clips only. When the text appears, in seconds into the clip (default: the clip's start) |
+| `end_seconds` | No | Clips only. When the text is gone. A time past the clip's end stops at the end (default: the clip's end) |
+| `fade_seconds` | No | Clips only. How long the text takes to fade in, and again to fade out (default: 0, no fade) |
 
 **Where it goes.** `top`, `center` and `bottom` are the three horizontal thirds of the frame, less `margin`. `top` sits at the top of its third and `bottom` at the bottom of its own. `center` and `lower_third` are centred up and down in the middle and bottom thirds. Text in a box is centred up and down in it. A box in pixels, or one that runs off the frame, is refused.
 
@@ -4637,6 +4640,29 @@ To draw text over a picture or a clip, use [`text_overlay`](#text-overlays).
 | `opacity` | 0 to 1 (default: 0.6) |
 | `padding` | Space between the text and the band's edge, as a fraction of the frame's height (default: 0.02). It counts towards the fit |
 | `width` | `text` hugs the text; `frame` runs from edge to edge (default: `text`) |
+
+**When it shows.** This title shows from 1 s to 3 s, with half a second of fade at each end:
+
+```json
+{
+    "task": {
+        "command": "text_overlay",
+        "arguments": {
+            "media": "previous_result:cut",
+            "text": "Chapter One",
+            "start_seconds": 1,
+            "end_seconds": 3,
+            "fade_seconds": 0.5
+        }
+    },
+    "result": { "content_type": "video/mp4", "save": true }
+}
+```
+
+- The frame at `start_seconds` is the first with the text, and the frame at `end_seconds` is the first without it. Frames outside that window are not changed.
+- Both fades run inside the window and apply to the text and its band together. With no `start_seconds` or `end_seconds`, they run at the start and end of the clip.
+- The run fails if the text could not show as asked: a start at or past the clip's end, an end at or before the start, a window too short to hold a frame, or two fades longer than the window. It also fails for any of the three on a still, or on frames that carry no frame rate.
+- For two texts at different times, use two `text_overlay` steps, the second taking the first's result as its `media`.
 
 An omitted `font_size` fills the region, so short text comes out as tall as its third allows: give a `font_size` for a small label. For a script the built-in face lacks, such as Chinese, Arabic or Devanagari, upload a font that covers it and name it in `font`: a missing glyph draws as a box, and nothing reports it. JPEG blurs the edges of text, so save a still as PNG.
 

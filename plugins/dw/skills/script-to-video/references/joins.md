@@ -100,5 +100,7 @@ odd shots, then bridges*.
   three-attempt budget.
 - A title or chapter card is `text_card` at the cut's width and height, then
   `stills_to_video`; it joins like any other clip.
+- A title or lower third over the footage is `text_overlay` on the clip or the
+  finished cut, timed with `start_seconds`, `end_seconds` and `fade_seconds`.
 - These are separate shots, so `concat_videos` is the assembly, not a splice:
   "never splice a re-rolled segment into a chain" still holds for chains.
