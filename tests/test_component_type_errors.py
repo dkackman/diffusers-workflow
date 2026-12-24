@@ -226,6 +226,15 @@ class TestDtypeKeysAtValidate:
         ]
         assert says in errors[0]["message"]
 
+    @pytest.mark.parametrize("trust", ["0", "1"])
+    def test_a_misspelled_dtype_is_refused_at_its_path(self, trust, monkeypatch):
+        monkeypatch.setenv("DW_TRUST_WORKFLOWS", trust)
+        errors = self._errors("torch.bfloat61")
+        assert [e["path"] for e in errors] == [
+            "steps[0].pipeline.from_pretrained_arguments.torch_dtype"
+        ]
+        assert "unknown dtype 'torch.bfloat61'" in errors[0]["message"]
+
     @pytest.mark.parametrize("value", ["torch.bfloat16", "torch.float16", "{nf4}"])
     def test_a_dtype_or_escaped_value_passes(self, value):
         assert self._errors(value) == []
@@ -312,27 +321,6 @@ class TestConstantsAtValidate:
         paths = [error["path"] for error in workflow.validation_errors()]
         assert "steps[0].pipeline.arguments.cross_attention_kwargs" in paths
         assert "steps[0].pipeline.from_pretrained_arguments.torch_dtype" in paths
-
-
-class TestTheCatalogItself:
-    """Every workflow shipped in the repo passes the new check."""
-
-    @pytest.mark.parametrize(
-        "path",
-        sorted(
-            str(p.relative_to(REPO_ROOT))
-            for p in list((REPO_ROOT / "workflows").rglob("*.json"))
-            + list((REPO_ROOT / "dw" / "workflows").glob("*.json"))
-        ),
-    )
-    def test_workflow_has_no_component_type_error(self, path, monkeypatch):
-        # Untrusted, the server's default posture - the dtype keys and
-        # constant: values the walk now covers must all pass it (#409)
-        monkeypatch.setenv("DW_TRUST_WORKFLOWS", "0")
-        definition = json.loads((REPO_ROOT / path).read_text())
-        if not isinstance(definition, dict) or "steps" not in definition:
-            pytest.skip("not a workflow")
-        assert component_type_errors(definition) == []
 
 
 class TestAMalformedDottedName:

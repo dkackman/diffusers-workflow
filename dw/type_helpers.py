@@ -43,7 +43,7 @@ def get_type(module_name, type_name):
         return getattr(module, type_name)
 
 
-def _accepts_dtype(key):
+def accepts_dtype(key):
     return key is not None and (key == "dtype" or key.endswith("_dtype"))
 
 
@@ -105,14 +105,14 @@ def require_loadable_type(name, value, key=None, constructed=True):
         if constructed:
             require_constructible_class(name, value, key or "a type reference")
         return value
-    if _accepts_dtype(key):
+    if accepts_dtype(key):
         import torch
 
         if isinstance(value, torch.dtype):
             return value
 
     kind = "module" if isinstance(value, types.ModuleType) else type(value).__name__
-    allowed = "a class or a torch.dtype" if _accepts_dtype(key) else "a class"
+    allowed = "a class or a torch.dtype" if accepts_dtype(key) else "a class"
     raise UntrustedWorkflowError(
         f"Refusing to load {key or 'a type reference'} '{name}': it is a {kind}, "
         f"not a class. An untrusted workflow's type reference must name "
