@@ -52,7 +52,7 @@ from ..vram_estimate import required_vram_gb
 from ..workflow import Workflow, workflow_from_definition, workflow_from_file
 from ..host_memory import host_memory_stats
 from .admission_plan import validation_plan
-from .host_ram_need import host_too_small, projected_peak
+from .host_ram_need import composed_too_small, projected_peak
 from .catalog import (
     catalog_name_for,
     resolve_workflow_reference,
@@ -642,8 +642,9 @@ def _refuse_for_small_host(admission):
     unreadable host or definition refuses nothing."""
     try:
         total = (host_memory_stats() or {}).get("total_mb")
-        message = host_too_small(
-            admission.workflow.workflow_definition, admission.arguments, total
+        workflow = admission.workflow
+        message = composed_too_small(
+            workflow.workflow_definition, workflow, admission.arguments, total
         )
     except Exception:
         logger.debug("Could not check the declared host RAM", exc_info=True)
