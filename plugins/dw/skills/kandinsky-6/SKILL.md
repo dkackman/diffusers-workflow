@@ -114,7 +114,8 @@ sentence.
    16.6 GB text encoder on and off the card every run. `generate-and-upscale`
    takes about 9 minutes. Get the go-ahead, then `run_workflow` with `acknowledged_cost`
    set to the plan's `{fingerprint, minutes, downloads}`.
-3. `wait_for_job`, `timeout_seconds` = estimate plus margin. Call again
+3. `wait_for_job`, `timeout_seconds` = estimate plus margin
+   (`timeout_applied_seconds` is the grant; `timeout_capped`: capped). Call again
    while `still_running`. If the call dies client-side ("timed out") first, call again: the client's limit is under the cap (`get_guide("mcp", section="Client time limits")`); a running job lists `finished_steps`.
 4. A saving step carries a `subfolder`: the one shown to the user is
    `final`, the rest `intermediate`. `list_gallery(subfolder="final")` lists

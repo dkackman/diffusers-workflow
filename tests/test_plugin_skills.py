@@ -3395,6 +3395,23 @@ class TestSkillRequests:
         assert size <= SKILL_SIZE_LIMIT, f"{path} is {size} bytes"
 
 
+@pytest.mark.parametrize(
+    "path",
+    sorted(
+        path
+        for path in glob.glob(os.path.join(PLUGIN_DIR, "skills", "*", "SKILL.md"))
+        if "`timeout_seconds`" in _flat(skill_body(path))
+    ),
+    ids=lambda p: os.path.basename(os.path.dirname(p)),
+)
+def test_a_skill_that_sets_a_wait_budget_gives_the_whole_wait_rule(path):
+    """#2150: estimate plus margin alone sends the agent from one capped
+    `wait_for_job` straight to `get_job` on a job still running."""
+    body = _flat(skill_body(path))
+    assert "`timeout_capped`" in body
+    assert "`still_running`" in body
+
+
 AGENT_RULES = os.path.join(REPO_ROOT, "docs", "AGENT_RULES.md")
 CHOOSING_SKILL = os.path.join(PLUGIN_DIR, "skills", "choosing-a-model", "SKILL.md")
 
