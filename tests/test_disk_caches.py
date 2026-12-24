@@ -537,9 +537,8 @@ def test_entries_parsed_from_entry_json(env, tmp_path):
     assert a["created"] == 1700000000.0
     assert a["last_hit"] == 1700000500.0
     assert a["unreadable"] is False
-    # the files on disk, entry.json included
-    entry_json = (root / KEY_A / "entry.json").stat().st_size
-    assert a["bytes"] == 300 + entry_json
+    # entry.json is a file of the entry, but its size is not counted
+    assert a["bytes"] == 300
     assert a["files"] == 3
     assert by_id[KEY_B]["component"] == "transformer"
 
