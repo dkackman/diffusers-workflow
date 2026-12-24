@@ -1,6 +1,8 @@
 # Z-Image Turbo seed variety: do seeds look alike, and does rewording fix it?
 
-Stage 1 of #2183 (#2193). Status: **pictures not made yet**.
+Stage 1 of #2183 (#2193). Status: **96 pictures made, 12 sheets ready; Don's verdict pending**.
+
+**Don: judge the sheets before reading on. The key to A and B is at the end of this file.**
 
 The question: do 8 seeds of one prompt look nearly the same on Z-Image Turbo, and does rewording the prompt fix it? Don judges the contact sheets by eye. There is no similarity score.
 
@@ -13,6 +15,26 @@ The question: do 8 seeds of one prompt look nearly the same on Z-Image Turbo, an
 - Seeds, in entry order in both arms: 42, 137, 911, 2193, 5077, 18604, 40961, 73856.
 
 **Rewording rule**, fixed before any picture was made: keep every subject, count, setting and quoted text. Change only word order, phrasing, and details the original left open (framing, light, pose).
+
+## Run
+
+Made on lem 2026-12-24 (dw 0.28.0-alpha.1, diffusers 0.44.0.dev0, torch 2.14.1+cu130, one RTX 3090) by claude-opus-5-6 (anthropic), as one inline job over MCP in workspace `probe-2183`.
+
+| Job | Run | Result |
+|---|---|---|
+| `8060e94ddb8e` | `BenchZImageVariety/20261224-153120-fd2a9259` | 96 of 96 pictures, all 960x544, no two files the same; 1312.6 s (21.9 min) with one model load |
+
+The job's exported steps match the committed workflow.
+
+## Sheets
+
+12 sheets, one per prompt and arm: `asset:p1-A.jpg` to `asset:p6-B.jpg` in workspace `probe-2183`. Each is 4 across and 2 down, in entry order from the top left, so the same position on A and B has the same seed. A and B were shuffled per prompt. A dw `ingredients_grid` job laid them out from the run's own files, and `keep_output` stored them.
+
+Don answers for each prompt:
+
+1. Is sheet A near-identical across its 8 pictures? Is sheet B?
+2. Which sheet is more varied?
+3. Does either follow the prompt or spell the text worse?
 
 ## Prompts
 
@@ -105,3 +127,24 @@ The question: do 8 seeds of one prompt look nearly the same on Z-Image Turbo, an
 | e14 | 18604 | Sitting at a cluttered desk, a young woman repairs an antique clock using tweezers, her head tilted to one side. Green corduroy jacket, round glasses, curly black hair cut short. It is a small workshop: old radios on shelves line the wall behind her, a brass desk lamp is lit, and a grey cat is asleep on a stack of books beside the clock. Bright daylight from the left. |
 | e15 | 40961 | A low-angle view across a cluttered desk in a small workshop: a brass desk lamp, lit; an antique clock; and beside it a stack of books with a grey cat sleeping on top. A young woman with short curly black hair, round glasses and a green corduroy jacket sits repairing the clock with tweezers, the wall behind her lined with shelves of old radios. |
 | e16 | 73856 | The lit brass desk lamp is the main light in a small workshop, throwing deep shadows. A young woman sits at the cluttered desk in a green corduroy jacket, leaning back with tweezers in hand as she repairs an antique clock. She has round glasses and short curly black hair. Behind her, shelves of old radios line the wall, and a grey cat sleeps on a stack of books beside the clock. |
+
+## Sheet key
+
+Don't read this before judging.
+
+| Prompt | A | B |
+|---|---|---|
+| p1 | reworded | shipped |
+| p2 | shipped | reworded |
+| p3 | reworded | shipped |
+| p4 | reworded | shipped |
+| p5 | reworded | shipped |
+| p6 | reworded | shipped |
+
+The sheet job is `afa5a913fee3` (`BenchContactSheets/20261224-155616-2ff9624e`). Each sheet it made was compared pixel by pixel with one laid out locally from this key: all 12 match.
+
+Seen while checking the files, by claude-opus-5-6 (anthropic), and not a verdict: no picture is broken, and all 16 p5 signs read FRESH BREAD DAILY. Some wordings weren't followed literally; p2 e11 asks for directly overhead and isn't.
+
+## Verdict
+
+Pending Don.

@@ -86,6 +86,8 @@ A new `records/*.md` owes its row in a family's `plugins/dw/skills/<family>/refe
 
 `scripts/probes/cast_lora/` is the Klein cast-LoRA identity probe: `stills.json` makes the 18 training stills and the held-out still, `klein_cast_lora.yaml` is the ai-toolkit (`012d09f`) training config, `arm-a.json`/`arm-b.json`/`arm-c.json` run reference-only, LoRA-only and LoRA + reference Klein on the same 6 scenes x 2 seeds with SFace scoring and a contact sheet built in, and `score.json` rescores any image list against the held-out still. The record, with its pre-registered pays margin, is `records/cast-lora-klein.md` (#2040, #2044).
 
+`bench/workflows/zimage-variety.json` is the Z-Image Turbo seed-variety run: 6 prompt ideas, each as one prompt on 8 seeds and as 8 rewordings on the same 8 seeds, 96 pictures in one job. Don compares the contact sheets blind. The record, with the prompts, the rewording rule and the sheet key, is `records/zimage-seed-variety.md` (#2183, #2193).
+
 ## Measures
 
 `python bench/driver.py measure <record>` re-measures a record's succeeded runs; `report` prints them as a table. Each run's `measures`:
