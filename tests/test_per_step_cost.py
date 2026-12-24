@@ -11,6 +11,7 @@ import jsonschema
 import pytest
 
 from dw.cost_scaling import per_step_errors, step_seconds
+from dw.plan import build_plan
 from dw.plan_pricing import per_step_price
 from dw.validation import workflow_errors
 from dw.workflow import workflow_from_definition
@@ -503,3 +504,20 @@ class TestUnpricedDrivers:
             height=768,
         )
         assert "differs" not in answer and "low_confidence" not in answer
+
+
+@pytest.mark.parametrize("arguments", [{}, {"seed": 42}, {"tier": "standard"}])
+def test_dialogue_short_at_its_defaults_carries_no_flag_2185(arguments):
+    """The portraits pass Z-Image one image against its default of four: the
+    model's cost row declares that count, so it is scaled, not flagged."""
+    directory = ROOT / "workflows/templates/minimax"
+    workflow = workflow_from_definition(
+        load(DIALOGUE), "/tmp/outputs", str(directory), str(ROOT / "workflows")
+    )
+    estimate = build_plan(workflow, arguments, device="cuda", lookup_sizes=False)[
+        "estimate"
+    ]
+    assert "differs" not in estimate
+    assert "low_confidence" not in estimate
+    assert "models/z-image" in estimate["scaled"]
+    assert "num_images_per_prompt 1 vs 4" in estimate["scaled"]
