@@ -1,0 +1,36 @@
+{
+  "id": "BenchAudio8Listening",
+  "summary": "Levels the #2147 listening clips to one loudness under names that say nothing about them.",
+  "description": "Builds the blind listening set of the Audio8 reference-length probe (#2191, plan on #2147): every entry of 'clips' is levelled to 'target_lufs' and written under its own 'name'. The committed default holds only the two held-out clips. The run's own 'clips' argument pairs the 18 shuffled names with their sources, so that job is the key: it isn't written here or on the issue until the ranking is in.",
+  "variables": {
+    "clips": [
+      {
+        "name": "held_out_voice_1",
+        "audio": "asset:bench/2147/greenman-held-out.wav"
+      },
+      {
+        "name": "held_out_voice_2",
+        "audio": "asset:bench/2147/law-held-out.wav"
+      }
+    ],
+    "target_lufs": -21.0
+  },
+  "steps": [
+    {
+      "name": "level",
+      "for_each": "variable:clips",
+      "task": {
+        "command": "normalize_audio",
+        "arguments": {
+          "audio": "item:audio",
+          "target_lufs": "variable:target_lufs",
+          "limit": true
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "subfolder": "final"
+      }
+    }
+  ]
+}
