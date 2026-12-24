@@ -401,6 +401,7 @@ def _index(name, text):
             f"{len(withheld)} further section(s) - {len(text) - len(content)} "
             f"characters - were not sent: read one with "
             f"get_guide('{name}', section='<heading>'). `sections` lists "
-            f"every heading in order."
+            f"the `##` headings only, in order; a `###` or `####` "
+            f"subsection is not listed, but `section=` reads it by name."
         )
     return answer
