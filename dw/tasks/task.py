@@ -49,6 +49,19 @@ from . import video_handlers  # noqa: F401 - video and frame commands
 logger = logging.getLogger("dw")
 
 
+# Commands dw no longer has, each with the one that replaces it
+_REMOVED_COMMANDS = {"zoe_depth": "zoe"}
+
+
+def removed_command_hint(command_name):
+    """What to add to an unknown-command refusal for a removed command,
+    naming its replacement; empty for any other name."""
+    replacement = _REMOVED_COMMANDS.get(command_name)
+    if replacement is None:
+        return ""
+    return f" '{command_name}' was removed: use '{replacement}' instead."
+
+
 def task_command_info(command_name):
     """Where a task command's argument schema lives: a dict with 'kind'
     ('command', 'image_processor' or 'video_processor'), 'implementation'
@@ -66,7 +79,9 @@ def task_command_info(command_name):
 
     if command_name in available_processors():
         return {"kind": "image_processor", "implementation": None, "provided": ()}
-    raise ValueError(f"Unknown task command: '{command_name}'")
+    raise ValueError(
+        f"Unknown task command: '{command_name}'.{removed_command_hint(command_name)}"
+    )
 
 
 # Command handler functions
@@ -366,7 +381,8 @@ class Task:
             # Unknown command - not in the registry, and not a known image or
             # video processor name either
             error_msg = (
-                f"Unknown task command: '{self.command}'. "
+                f"Unknown task command: '{self.command}'."
+                f"{removed_command_hint(self.command)} "
                 f"Registered commands: {sorted(_COMMAND_REGISTRY.keys())}. "
                 f"Image processors: {available_processors()}. "
                 f"Video processors: {_VIDEO_PROCESSOR_COMMANDS}"

@@ -91,23 +91,3 @@ class TestImageToTextIntegration:
         image_to_text(self._make_image(), device="cpu", model_name="model-b")
 
         assert mock_hf_pipeline.call_count == 2
-
-
-class TestZoeDepthIntegration:
-    """zoe_depth.load_zoe used to re-run torch.hub.help (a fresh download)
-    on every call; verify caching stops that."""
-
-    @patch("dw.tasks.zoe_depth.torch")
-    def test_second_call_does_not_rerun_hub_help(self, mock_torch):
-        from dw.tasks.zoe_depth import load_zoe
-
-        model_instance = MagicMock()
-        model_instance.eval.return_value = model_instance
-        model_instance.to.return_value = model_instance
-        mock_torch.hub.load.return_value = model_instance
-
-        load_zoe(device="cpu")
-        load_zoe(device="cpu")
-
-        mock_torch.hub.help.assert_called_once()
-        mock_torch.hub.load.assert_called_once()

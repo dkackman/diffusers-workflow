@@ -142,23 +142,6 @@ def _depth_estimator_handler(image, device, kwargs):
     return make_hint_image(image, device, **kwargs)
 
 
-def get_zoe_depth_map(image, device):
-    from .zoe_depth import colorize, load_zoe
-
-    model_zoe_n = load_zoe(device)
-    # MPS doesn't support autocast, so use 'cpu' for autocast when on MPS
-    from dw import get_autocast_device_type
-
-    autocast_device = get_autocast_device_type()
-    if autocast_device == "cuda":
-        with torch.autocast(autocast_device, enabled=True):
-            depth = model_zoe_n.infer_pil(image)
-    else:
-        # For MPS/CPU, don't use autocast
-        depth = model_zoe_n.infer_pil(image)
-    return colorize(depth, cmap="gray_r")
-
-
 def image_to_canny(image, low_threshold=100, high_threshold=200):
     """Raw cv2 Canny edge map at the image's native resolution."""
     # Raw cv2.Canny at the image's native resolution - intentionally kept
@@ -540,7 +523,6 @@ _PROCESSORS = {
     # comment for how this differs from "canny" below.
     "canny_cv": lambda image, device, kwargs: image_to_canny(image, **kwargs),
     "segmentation": lambda image, device, kwargs: image_to_segmentation(image),
-    "zoe_depth": lambda image, device, kwargs: get_zoe_depth_map(image, device),
     "depth": lambda image, device, kwargs: image_to_depth(image, device, **kwargs),
     "depth_estimator_tensor": _depth_estimator_tensor_handler,
     "depth_estimator": _depth_estimator_handler,
@@ -589,7 +571,7 @@ def required_weights(processor, arguments):
     """The repos an image processor step loads, for the plan
     (dw/tasks/weights.py). Unlike a registered command's hook it takes the
     processor name too, since one table serves every processor; one that loads
-    nothing from the Hub (or, like zoe_depth and dw_pose, fetches outside the
+    nothing from the Hub (or, like dw_pose, fetches outside the
     Hugging Face cache) gives none."""
     from .weights import repo_entries
 

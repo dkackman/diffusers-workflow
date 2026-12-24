@@ -149,7 +149,6 @@ Generate control images for ControlNet pipelines:
 | `depth` | Depth estimation (DPT) |
 | `midas` | Monocular depth (MiDaS) |
 | `zoe` | Zoe depth estimation |
-| `zoe_depth` | Zoe depth with colorization |
 | `leres` | Relative depth (LeReS) |
 | `normal_bae` | Surface normal estimation |
 | `openpose` | Pose estimation |
@@ -168,7 +167,7 @@ Generate control images for ControlNet pipelines:
 | `depth_estimator` | Depth hint generation |
 | `depth_estimator_tensor` | Depth hint as tensor |
 
-A validate's `downloads_required` lists the repo each detector fetches when it is not cached: `depth` `Intel/dpt-hybrid-midas`; `depth_estimator` and `depth_estimator_tensor` `Intel/dpt-large`; the pretrained `controlnet_aux` detectors (`mlsd`, `normal_bae`, `lineart`, `openpose`, `hed`, `scribble`, `pidi`, `midas`, `zoe`, `leres`) `lllyasviel/Annotators`; `teed` `fal-ai/teed`; `anyline` `TheMistoAI/MistoLine`; `sam` `ybelkada/segment-anything`; `segmentation` `openmmlab/upernet-convnext-small`. `canny`, `shuffle` and `lineart_standard` fetch nothing. `zoe_depth` and `dw_pose` fetch outside the Hugging Face cache and are not listed.
+A validate's `downloads_required` lists the repo each detector fetches when it is not cached: `depth` `Intel/dpt-hybrid-midas`; `depth_estimator` and `depth_estimator_tensor` `Intel/dpt-large`; the pretrained `controlnet_aux` detectors (`mlsd`, `normal_bae`, `lineart`, `openpose`, `hed`, `scribble`, `pidi`, `midas`, `zoe`, `leres`) `lllyasviel/Annotators`; `teed` `fal-ai/teed`; `anyline` `TheMistoAI/MistoLine`; `sam` `ybelkada/segment-anything`; `segmentation` `openmmlab/upernet-convnext-small`. `canny`, `shuffle` and `lineart_standard` fetch nothing. `dw_pose` fetches outside the Hugging Face cache and is not listed.
 
 Each takes an `image`. The detector's own parameters go beside it in `arguments`, not inside the `image` dict, whose keys other than `location` are ignored:
 

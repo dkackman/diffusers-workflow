@@ -830,7 +830,7 @@ def task_signature_errors(
     defect in the document.
     """
     from .for_each import render_path
-    from .tasks.task import task_command_info
+    from .tasks.task import removed_command_hint, task_command_info
 
     errors = []
     for _, _, task, source, where in references.iter_steps(
@@ -852,7 +852,8 @@ def task_signature_errors(
                     "message": (
                         f"'{command}' is not a registered task command{where}. "
                         f"This step would fail at run time with the engine's "
-                        f'own "Unknown task command" error'
+                        f'own "Unknown task command" error.'
+                        f"{removed_command_hint(command)}"
                     ),
                 }
             )

@@ -53,6 +53,10 @@ GitHub generates notes from commits at tag time. The sections below are the hand
 
 ### Since 0.27.1
 
+- **Breaking:** the `zoe_depth` image processor is removed. It was already
+  broken in 0.27.0 and 0.27.1. Use `zoe`, which also gives a Zoe depth map,
+  though not an identical picture. A workflow that names `zoe_depth` is
+  refused with that replacement (#2201).
 - **Windows, 0.27.1 or earlier:** run the install command again once. **Update
   dw** could not replace the running server, and it cannot deliver this fix to
   itself. After that it updates and restarts on its own (#2049).
