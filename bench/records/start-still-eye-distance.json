@@ -1,0 +1,2810 @@
+{
+ "stills": [
+  {
+   "id": "S01",
+   "still": "common/assets/cast/estela.jpg",
+   "sha": "cf3588b447",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.27
+     ],
+     "drawn": true
+    }
+   },
+   "renders": [
+    {
+     "model": "LTX",
+     "w": 768,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        20
+       ],
+       "jobs": [
+        "d400f44410f7"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "camera pushes in; from about f119 only eyes and hair are in frame. Same marmot prompt as 21",
+       "production": "default",
+       "kept": false,
+       "steps": "8 (distilled)",
+       "weights": "uint4+int8"
+      },
+      {
+       "clips": [
+        21
+       ],
+       "jobs": [
+        "7b0ffc473b34"
+       ],
+       "face": "only",
+       "grade": "broke",
+       "note": "grows whiskers and a muzzle (f133), then a top hat (f267 on). The prompt is the template's default, about a marmot",
+       "production": "default",
+       "kept": false,
+       "steps": "8 (distilled)",
+       "weights": "uint4+int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S02",
+   "still": "assets/h3-keyframe-audio-two-shot.jpg",
+   "sha": "42a34dac76",
+   "faces": {
+    "left": {
+     "at": [
+      0.3,
+      0.24
+     ],
+     "drawn": false
+    },
+    "right": {
+     "at": [
+      0.7,
+      0.22
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 960,
+     "h": 544,
+     "takes": [
+      {
+       "clips": [
+        29
+       ],
+       "jobs": [
+        "d8afb9f2d9e1"
+       ],
+       "face": "left",
+       "grade": "soft",
+       "note": "smeared, microphone over the mouth",
+       "production": "default",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        29
+       ],
+       "jobs": [
+        "d8afb9f2d9e1"
+       ],
+       "face": "right",
+       "grade": "held",
+       "note": "",
+       "production": "default",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S03",
+   "still": "bake-short/assets/boards/06.png",
+   "sha": "6cdcfb3ae6",
+   "faces": {
+    "only": {
+     "at": [
+      0.51,
+      0.2
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 960,
+     "h": 544,
+     "takes": [
+      {
+       "clips": [
+        33
+       ],
+       "jobs": [
+        "5ed6d81ecdcd"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "bake-short",
+       "kept": false,
+       "steps": "12",
+       "weights": "int4+int8"
+      }
+     ]
+    },
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        37
+       ],
+       "jobs": [
+        "12ffe377af62"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "bake-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S04",
+   "still": "bake-short/assets/boards/01.png",
+   "sha": "5d7c7c2a91",
+   "faces": {
+    "only": {
+     "at": [
+      0.42,
+      0.16
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        36
+       ],
+       "jobs": [
+        "7d0a9e0305fa"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "bake-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S05",
+   "still": "bake-short/assets/boards/04.png",
+   "sha": "f9318f2b13",
+   "faces": {
+    "only": {
+     "at": [
+      0.49,
+      0.33
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        40
+       ],
+       "jobs": [
+        "909c2d3b8b4f"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "bake-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S06",
+   "still": "bake-short/assets/boards/09.png",
+   "sha": "e75ce5f42d",
+   "faces": {
+    "only": {
+     "at": [
+      0.4,
+      0.17
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        42
+       ],
+       "jobs": [
+        "72d8ac7c9977"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "bake-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S07",
+   "still": "bake-short/assets/boards/11.png",
+   "sha": "5964c64f43",
+   "faces": {
+    "only": {
+     "at": [
+      0.52,
+      0.34
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        44
+       ],
+       "jobs": [
+        "30e737ca2d61"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "bake-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S08",
+   "still": "bake-short/assets/boards/12.png",
+   "sha": "7b4c77754b",
+   "faces": {
+    "only": {
+     "at": [
+      0.51,
+      0.2
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        45
+       ],
+       "jobs": [
+        "799dae084f08"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "bake-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S09",
+   "still": "bake-short/assets/boards/12-v3.png",
+   "sha": "184034db15",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.25
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        46
+       ],
+       "jobs": [
+        "a2486cb571f2"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "bake-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        47
+       ],
+       "jobs": [
+        "44cf760c9d49"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "bake-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S10",
+   "still": "bench/assets/bench/constitution-speaker.jpg",
+   "sha": "e7f3c8768d",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.42
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        48,
+        57,
+        58
+       ],
+       "jobs": [
+        "f835a2292345",
+        "2817a04202ae",
+        "29923da18475"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "bench",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        108,
+        115
+       ],
+       "jobs": [
+        "66fe19b2e526",
+        "da4a93845ba9",
+        "aed61997052a",
+        "dd3e9db5f675",
+        "782ceef4f82e",
+        "ccb20cd03ffa",
+        "d5584b91816d",
+        "b800065fb772"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S11",
+   "still": "bench/assets/bench/static-stripes.jpg",
+   "sha": "69e31c90fd",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.32
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 960,
+     "h": 544,
+     "takes": [
+      {
+       "clips": [
+        61
+       ],
+       "jobs": [
+        "25dd49a20bfd"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "bench",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S12",
+   "still": "bench/assets/bench/walker.png",
+   "sha": "bf94c05a8b",
+   "faces": {
+    "only": {
+     "at": [
+      0.52,
+      0.17
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 960,
+     "h": 544,
+     "takes": [
+      {
+       "clips": [
+        62,
+        63,
+        82
+       ],
+       "jobs": [
+        "884e612b08c4",
+        "bccda1c9c1eb"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "features drift slightly as the head turns",
+       "production": "bench",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S13",
+   "still": "bench/outputs/bench/h3-image-to-h3/20261117-003210-d314f740/intermediate/BenchH3ImageToH3-h3_image_still.0-0.0.png",
+   "sha": "73e6207287",
+   "faces": {
+    "left": {
+     "at": [
+      0.33,
+      0.38
+     ],
+     "drawn": true
+    },
+    "right": {
+     "at": [
+      0.67,
+      0.42
+     ],
+     "drawn": true
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 960,
+     "h": 544,
+     "takes": [
+      {
+       "clips": [
+        76
+       ],
+       "jobs": [
+        "e281147c8f7f"
+       ],
+       "face": "left",
+       "grade": "held",
+       "note": "",
+       "production": "bench",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        76
+       ],
+       "jobs": [
+        "e281147c8f7f"
+       ],
+       "face": "right",
+       "grade": "held",
+       "note": "",
+       "production": "bench",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S14",
+   "still": "bench/outputs/bench/h3-image-to-h3/20261117-003210-d314f740/intermediate/BenchH3ImageToH3-klein_still.1-0.0.jpg",
+   "sha": "e0935e652f",
+   "faces": {
+    "left": {
+     "at": [
+      0.28,
+      0.43
+     ],
+     "drawn": true
+    },
+    "right": {
+     "at": [
+      0.69,
+      0.45
+     ],
+     "drawn": true
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 960,
+     "h": 544,
+     "takes": [
+      {
+       "clips": [
+        77
+       ],
+       "jobs": [
+        "ba62ab6bf574"
+       ],
+       "face": "left",
+       "grade": "held",
+       "note": "",
+       "production": "bench",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        77
+       ],
+       "jobs": [
+        "ba62ab6bf574"
+       ],
+       "face": "right",
+       "grade": "held",
+       "note": "",
+       "production": "bench",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S15",
+   "still": "bench/assets/speaker.jpg",
+   "sha": "1a19ae0dc6",
+   "faces": {
+    "only": {
+     "at": [
+      0.48,
+      0.38
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        78,
+        121
+       ],
+       "jobs": [
+        "48c68b1e1c72"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": true,
+       "steps": "20",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S16",
+   "still": "bench/assets/gettysburg/speaker-angle-b.jpg",
+   "sha": "47fc383e5c",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.35
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        79,
+        122
+       ],
+       "jobs": [
+        "50b48953037f"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": true,
+       "steps": "20",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S17",
+   "still": "bench/outputs/BenchCutProbeStills/20261116-160341-815995d8/final/arm-s-still-0.0.png",
+   "sha": "ad33ffdb16",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.35
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        80
+       ],
+       "jobs": [
+        "88dc63d36f81"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "bench",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S18",
+   "still": "bench/outputs/templates/flux3/image-edit/20261116-160404-0035fcca/final/Flux3KleinImageEdit-edit.1-0.0.jpg",
+   "sha": "872787ee70",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.32
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        81
+       ],
+       "jobs": [
+        "094d3eee5576"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "bench",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S19",
+   "still": "constitution-walk/assets/uploads/cast/narrator_mcu.png",
+   "sha": "54379aed06",
+   "faces": {
+    "only": {
+     "at": [
+      0.52,
+      0.26
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 960,
+     "h": 544,
+     "takes": [
+      {
+       "clips": [
+        83
+       ],
+       "jobs": [
+        "1414413d9b14"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      }
+     ]
+    },
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        84
+       ],
+       "jobs": [
+        "ac04f6fd9dcd"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S20",
+   "still": "constitution-walk-2/outputs/templates/flux3/upsample-then-generate/20261108-001138-916a526c/final/Flux3KleinUpsampleThenGenerate-text_to_image.1-0.0.jpg",
+   "sha": "5e5c6eee4c",
+   "faces": {
+    "only": {
+     "at": [
+      0.51,
+      0.32
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        85,
+        86
+       ],
+       "jobs": [
+        "9999e5086a23",
+        "24a42ddc02bd"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": true,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        88
+       ],
+       "jobs": [
+        "89c9aac8eb5d"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": true,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        90
+       ],
+       "jobs": [
+        "78ea8f101076"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": true,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        92
+       ],
+       "jobs": [
+        "d28655356d41"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": true,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        94
+       ],
+       "jobs": [
+        "2c84d9fd6e6c"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        96
+       ],
+       "jobs": [
+        "11efd140f0f8"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": true,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        98
+       ],
+       "jobs": [
+        "a86fa8b2a391"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": true,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        100
+       ],
+       "jobs": [
+        "11ab5c2dadff"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": true,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        101
+       ],
+       "jobs": [
+        "d0a58f550366"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        104
+       ],
+       "jobs": [
+        "0b7797d861f2"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        106
+       ],
+       "jobs": [
+        "e1419d43c733"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        107
+       ],
+       "jobs": [
+        "84804f95604b"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": true,
+       "steps": "20",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S21",
+   "still": "constitution-walk-2/outputs/templates/flux3/image-edit/20261108-011458-22568496/final/Flux3KleinImageEdit-edit.1-0.0.jpg",
+   "sha": "e7f3c8768d",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.38
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        87
+       ],
+       "jobs": [
+        "7f2242982525"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": true,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        89
+       ],
+       "jobs": [
+        "1db1e0bb48a2"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": true,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        91
+       ],
+       "jobs": [
+        "941a2fa52b85"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": true,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        93
+       ],
+       "jobs": [
+        "ab55a6083218"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": true,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        95
+       ],
+       "jobs": [
+        "079bc616510f"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        97
+       ],
+       "jobs": [
+        "d8a8f960cc2f"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": true,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        99
+       ],
+       "jobs": [
+        "11fa774371e3"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        102
+       ],
+       "jobs": [
+        "cacfa11b2ce2"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": true,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        103
+       ],
+       "jobs": [
+        "64da541f5868"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        105
+       ],
+       "jobs": [
+        "570c5ca4e6ce"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": true,
+       "steps": "20",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S22",
+   "still": "constitution-walk-3/assets/bench/constitution-speaker.jpg",
+   "sha": "e7f3c8768d",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.4
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        109,
+        110
+       ],
+       "jobs": [
+        "576bad7a2138",
+        "7f52bc5b09b6"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        118,
+        119
+       ],
+       "jobs": [
+        "db33868da007",
+        "af390360c19b"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        120
+       ],
+       "jobs": [
+        "64a392dcebe1"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S23",
+   "still": "constitution-walk-3/assets/uploads/bench/keyframes-v3/kf00.jpg",
+   "sha": "794b83859a",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.4
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        111,
+        112
+       ],
+       "jobs": [
+        "f2775de46a93",
+        "7f9f6f106524"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S24",
+   "still": "constitution-walk-3/assets/uploads/bench/keyframes-v4/kf00.jpg",
+   "sha": "4652086269",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.4
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        113
+       ],
+       "jobs": [
+        "ddbac3a46144"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        114
+       ],
+       "jobs": [
+        "3147f5720689"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S25",
+   "still": "constitution-walk-3/assets/uploads/bench/keyframes-v2/kf00.jpg",
+   "sha": "fe29f1d16d",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.4
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        116
+       ],
+       "jobs": [
+        "514b463a855f"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        117
+       ],
+       "jobs": [
+        "e7917ab0cab4"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "constitution-walk",
+       "kept": false,
+       "steps": "20",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S26",
+   "still": "h3-quality/assets/uploads/q1_first_frame.png",
+   "sha": "b253f1221f",
+   "faces": {
+    "left": {
+     "at": [
+      0.32,
+      0.16
+     ],
+     "drawn": false
+    },
+    "right": {
+     "at": [
+      0.8,
+      0.42
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        123
+       ],
+       "jobs": [
+        "647e604bbce5"
+       ],
+       "face": "left",
+       "grade": "held",
+       "note": "",
+       "production": "h3-quality",
+       "kept": false,
+       "steps": "30",
+       "weights": "int8 + people LoRA"
+      },
+      {
+       "clips": [
+        123
+       ],
+       "jobs": [
+        "647e604bbce5"
+       ],
+       "face": "right",
+       "grade": "held",
+       "note": "",
+       "production": "h3-quality",
+       "kept": false,
+       "steps": "30",
+       "weights": "int8 + people LoRA"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S27",
+   "still": "notes-short/assets/boards/02-western.png",
+   "sha": "1801ff25bb",
+   "faces": {
+    "only": {
+     "at": [
+      0.51,
+      0.36
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        124
+       ],
+       "jobs": [
+        "cccd0d55b81c"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "notes-short",
+       "kept": false,
+       "steps": "12",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        132
+       ],
+       "jobs": [
+        "15485e3eb825"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "notes-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S28",
+   "still": "notes-short/assets/boards/04-musical.png",
+   "sha": "ca71128e5e",
+   "faces": {
+    "only": {
+     "at": [
+      0.51,
+      0.29
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        125
+       ],
+       "jobs": [
+        "71aa8c211197"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "notes-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S29",
+   "still": "notes-short/assets/boards/01-noir.png",
+   "sha": "657b3a335e",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.34
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        126
+       ],
+       "jobs": [
+        "3a5105d8d969"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "notes-short",
+       "kept": false,
+       "steps": "12",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        129
+       ],
+       "jobs": [
+        "8576934c5469"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "notes-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        130
+       ],
+       "jobs": [
+        "1095f274dba2"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "notes-short",
+       "kept": false,
+       "steps": "12",
+       "weights": "int8"
+      },
+      {
+       "clips": [
+        131
+       ],
+       "jobs": [
+        "0280e3b62df8"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "notes-short",
+       "kept": false,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S30",
+   "still": "notes-short/assets/boards/03-space.png",
+   "sha": "082761cd5b",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.4
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        133
+       ],
+       "jobs": [
+        "81f4786e8f63"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "notes-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S31",
+   "still": "notes-short/assets/boards/05-medieval.png",
+   "sha": "0fa87a881b",
+   "faces": {
+    "only": {
+     "at": [
+      0.51,
+      0.35
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        134
+       ],
+       "jobs": [
+        "77c3b67e1d03"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "notes-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S32",
+   "still": "notes-short/assets/boards/06-underwater.png",
+   "sha": "0035209d15",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.35
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        135
+       ],
+       "jobs": [
+        "9d5cb624d985"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "notes-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S33",
+   "still": "notes-short/assets/boards/07-blizzard.png",
+   "sha": "5f15e8a83a",
+   "faces": {
+    "only": {
+     "at": [
+      0.51,
+      0.32
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        136
+       ],
+       "jobs": [
+        "1beb06ae6e94"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "notes-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S34",
+   "still": "notes-short/assets/boards/08-hat.png",
+   "sha": "0508786460",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.34
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        137
+       ],
+       "jobs": [
+        "8be8f6f0abc5"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "notes-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S35",
+   "still": "notes-short/assets/boards/09a-bigger-hat.png",
+   "sha": "74e8910192",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.34
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        138
+       ],
+       "jobs": [
+        "b7e45347f397"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "fur wipes across the lens near f124; same face after",
+       "production": "notes-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S36",
+   "still": "notes-short/assets/boards/09b-closeup.png",
+   "sha": "f0ff94fa84",
+   "faces": {
+    "only": {
+     "at": [
+      0.51,
+      0.45
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        139
+       ],
+       "jobs": [
+        "0ea3d9576686"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "notes-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S37",
+   "still": "notes-short/assets/boards/10-desk.png",
+   "sha": "baadf92248",
+   "faces": {
+    "only": {
+     "at": [
+      0.5,
+      0.33
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        140
+       ],
+       "jobs": [
+        "6a0ebe1eea6c"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "notes-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S38",
+   "still": "notes-short/assets/boards/11-director-western.png",
+   "sha": "6989e6249a",
+   "faces": {
+    "only": {
+     "at": [
+      0.51,
+      0.34
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 1344,
+     "h": 768,
+     "takes": [
+      {
+       "clips": [
+        141
+       ],
+       "jobs": [
+        "6dbc19ced4ff"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "notes-short",
+       "kept": true,
+       "steps": "12",
+       "weights": "int8"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S39",
+   "still": "common/assets/qa-cast/hal-portrait.jpg",
+   "sha": "a2d3412991",
+   "faces": {
+    "only": {
+     "at": [
+      0.51,
+      0.18
+     ],
+     "drawn": false
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 960,
+     "h": 544,
+     "takes": [
+      {
+       "clips": [
+        146
+       ],
+       "jobs": [
+        "e279f659588a"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "regression-model-specific",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        147
+       ],
+       "jobs": [
+        "ee3530781950"
+       ],
+       "face": "only",
+       "grade": "soft",
+       "note": "mouth smears between shapes, f83-f88",
+       "production": "regression-model-specific",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        148
+       ],
+       "jobs": [
+        "d4cc74f471f3"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "regression-model-specific",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        149
+       ],
+       "jobs": [
+        "6e8d688185fd"
+       ],
+       "face": "only",
+       "grade": "held",
+       "note": "",
+       "production": "regression-model-specific",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S40",
+   "still": "russian-anthem/assets/uploads/cast/cast_16x9.png",
+   "sha": "da32566d21",
+   "faces": {
+    "left": {
+     "at": [
+      0.38,
+      0.29
+     ],
+     "drawn": true
+    },
+    "right": {
+     "at": [
+      0.64,
+      0.36
+     ],
+     "drawn": true
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 960,
+     "h": 544,
+     "takes": [
+      {
+       "clips": [
+        150
+       ],
+       "jobs": [
+        "68c0957c4571"
+       ],
+       "face": "left",
+       "grade": "held",
+       "note": "",
+       "production": "russian-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        150
+       ],
+       "jobs": [
+        "68c0957c4571"
+       ],
+       "face": "right",
+       "grade": "held",
+       "note": "",
+       "production": "russian-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        151
+       ],
+       "jobs": [
+        "c74be6d05962"
+       ],
+       "face": "left",
+       "grade": "held",
+       "note": "",
+       "production": "russian-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        151
+       ],
+       "jobs": [
+        "c74be6d05962"
+       ],
+       "face": "right",
+       "grade": "soft",
+       "note": "mouth all but vanishes at f146-f149, then returns",
+       "production": "russian-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        152
+       ],
+       "jobs": [
+        "5290de9cac73"
+       ],
+       "face": "left",
+       "grade": "held",
+       "note": "",
+       "production": "russian-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        152
+       ],
+       "jobs": [
+        "5290de9cac73"
+       ],
+       "face": "right",
+       "grade": "held",
+       "note": "",
+       "production": "russian-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        153
+       ],
+       "jobs": [
+        "40329f99a5b5"
+       ],
+       "face": "left",
+       "grade": "held",
+       "note": "",
+       "production": "russian-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        153
+       ],
+       "jobs": [
+        "40329f99a5b5"
+       ],
+       "face": "right",
+       "grade": "held",
+       "note": "",
+       "production": "russian-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "S41",
+   "still": "soviet-anthem/assets/uploads/cast/cast_16x9.png",
+   "sha": "dbdf9d1947",
+   "faces": {
+    "1": {
+     "at": [
+      0.21,
+      0.4
+     ],
+     "drawn": true
+    },
+    "2": {
+     "at": [
+      0.41,
+      0.5
+     ],
+     "drawn": true
+    },
+    "3": {
+     "at": [
+      0.51,
+      0.22
+     ],
+     "drawn": true
+    },
+    "4": {
+     "at": [
+      0.65,
+      0.52
+     ],
+     "drawn": true
+    },
+    "5": {
+     "at": [
+      0.84,
+      0.38
+     ],
+     "drawn": true
+    }
+   },
+   "renders": [
+    {
+     "model": "H3",
+     "w": 960,
+     "h": 544,
+     "takes": [
+      {
+       "clips": [
+        154
+       ],
+       "jobs": [
+        "1c645f464ceb"
+       ],
+       "face": "1",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        154
+       ],
+       "jobs": [
+        "1c645f464ceb"
+       ],
+       "face": "2",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        154
+       ],
+       "jobs": [
+        "1c645f464ceb"
+       ],
+       "face": "3",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        154
+       ],
+       "jobs": [
+        "1c645f464ceb"
+       ],
+       "face": "4",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        154
+       ],
+       "jobs": [
+        "1c645f464ceb"
+       ],
+       "face": "5",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        155
+       ],
+       "jobs": [
+        "35e2686522fd"
+       ],
+       "face": "1",
+       "grade": "held",
+       "note": "bows out of view and back",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        155
+       ],
+       "jobs": [
+        "35e2686522fd"
+       ],
+       "face": "2",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        155
+       ],
+       "jobs": [
+        "35e2686522fd"
+       ],
+       "face": "3",
+       "grade": "held",
+       "note": "bows out of view and back",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        155
+       ],
+       "jobs": [
+        "35e2686522fd"
+       ],
+       "face": "4",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        155
+       ],
+       "jobs": [
+        "35e2686522fd"
+       ],
+       "face": "5",
+       "grade": "held",
+       "note": "bows out of view and back",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        156
+       ],
+       "jobs": [
+        "1058aea82974"
+       ],
+       "face": "1",
+       "grade": "broke",
+       "note": "behind a raised hand to f102, then melts at f104-f108 as the hand dissolves; whole again from f110",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        156
+       ],
+       "jobs": [
+        "1058aea82974"
+       ],
+       "face": "2",
+       "grade": "soft",
+       "note": "ghosted at f104 as the clip jumps back to its end picture",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        156
+       ],
+       "jobs": [
+        "1058aea82974"
+       ],
+       "face": "3",
+       "grade": "held",
+       "note": "ghosting at f104 passes beside it",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        156
+       ],
+       "jobs": [
+        "1058aea82974"
+       ],
+       "face": "4",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        156
+       ],
+       "jobs": [
+        "1058aea82974"
+       ],
+       "face": "5",
+       "grade": "soft",
+       "note": "ghosted at f104 as the clip jumps back to its end picture",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        157
+       ],
+       "jobs": [
+        "36a623472e2b"
+       ],
+       "face": "1",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        157
+       ],
+       "jobs": [
+        "36a623472e2b"
+       ],
+       "face": "2",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        157
+       ],
+       "jobs": [
+        "36a623472e2b"
+       ],
+       "face": "3",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        157
+       ],
+       "jobs": [
+        "36a623472e2b"
+       ],
+       "face": "4",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        157
+       ],
+       "jobs": [
+        "36a623472e2b"
+       ],
+       "face": "5",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        158
+       ],
+       "jobs": [
+        "c6adbe315f2d"
+       ],
+       "face": "1",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        158
+       ],
+       "jobs": [
+        "c6adbe315f2d"
+       ],
+       "face": "2",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        158
+       ],
+       "jobs": [
+        "c6adbe315f2d"
+       ],
+       "face": "3",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        158
+       ],
+       "jobs": [
+        "c6adbe315f2d"
+       ],
+       "face": "4",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        158
+       ],
+       "jobs": [
+        "c6adbe315f2d"
+       ],
+       "face": "5",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        159
+       ],
+       "jobs": [
+        "332be4d79621"
+       ],
+       "face": "1",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        159
+       ],
+       "jobs": [
+        "332be4d79621"
+       ],
+       "face": "2",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        159
+       ],
+       "jobs": [
+        "332be4d79621"
+       ],
+       "face": "3",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        159
+       ],
+       "jobs": [
+        "332be4d79621"
+       ],
+       "face": "4",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      },
+      {
+       "clips": [
+        159
+       ],
+       "jobs": [
+        "332be4d79621"
+       ],
+       "face": "5",
+       "grade": "held",
+       "note": "",
+       "production": "soviet-anthem",
+       "kept": false,
+       "steps": "5",
+       "weights": "int4+int8 + turbo"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
