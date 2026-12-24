@@ -758,7 +758,9 @@ and the OOM ranking is the backstop for a wrong projection. A workflow's
 declared `host_ram_gb` (a number or a `variable:` a `presets.tier` bundle
 sets) is a floor under the projection, and the one figure that refuses:
 validate and submit fail at `host_ram_gb` when it, with the margin, exceeds
-the host's total RAM - the H3 `best` tier's 69 GB on a 64 GB machine.
+the host's total RAM - the H3 `best` tier's 69 GB on a 64 GB machine. A child a
+`workflow` step composes is checked the same way, with the arguments the step
+passes it.
 Validate states the hold's arithmetic before a job is queued:
 `plan.host_memory.concurrent` is how many such runs fit the host's total RAM
 at once with the margin, and a warning says when that is fewer than the cards

@@ -413,7 +413,8 @@ A title or chapter card is `text_card` at the cut's width and height, then
   a `find_loop_bed` pick's `bed_start_seconds`/`bed_seconds`/`bed_gain`, or,
   when no shot has room tone, a generated `bed_audio` with `bed_dbfs: -50`
   and `bed_gain: 1.0` (`audio.md`, *A generated bed when no shot has room
-  tone*). Don't hand-build the bed in the finish workflow.
+  tone*). Listen to a pick first: a window holding speech brings the hole
+  back, its words looped under every gap. Don't hand-build the bed in the finish workflow.
 - `apply_lut` and `film_grain` keep the cut's size, frame rate, frame
   count, mixed audio and shot map, so `grain`'s file exports with one clip
   per shot.
