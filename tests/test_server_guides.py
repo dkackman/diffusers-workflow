@@ -611,6 +611,14 @@ class TestAgentRules:
         for name, section in pointers:
             assert guides.get_guide(name, section=section)["content"].strip()
 
+    def test_it_points_at_no_file_the_server_does_not_serve(self):
+        # #2179: its reader has no plugin and no checkout
+        import re
+
+        text = guides.read_guide("agent-rules")
+        files = re.findall(r"[\w./-]+\.md\b|\b(?:plugins|references|bench)/", text)
+        assert not files
+
     def test_the_mcp_instructions_name_it(self):
         from dw_mcp.server import INSTRUCTIONS
 
