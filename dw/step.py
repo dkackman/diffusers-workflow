@@ -19,9 +19,9 @@ def _check_required_arguments(command, arguments):
     if not isinstance(arguments, dict):
         # An 'inputs' list template - consumed whole, no names to miss
         return
-    missing = missing_task_arguments(command, arguments.keys())
+    missing = missing_task_arguments(command, arguments)
     if missing:
-        message = missing_task_argument_message(command, missing)
+        message = missing_task_argument_message(command, missing, arguments)
         raise ValueError(message[0].upper() + message[1:])
 
 

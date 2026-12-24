@@ -717,8 +717,10 @@ def unknown_task_argument_message(command, name):
     )
 
 
-def missing_task_arguments(command, argument_names):
-    """The arguments a task command requires that the given names do not supply.
+def missing_task_arguments(command, arguments):
+    """The arguments a task command requires that the step's arguments dict
+    does not supply. An explicit null supplies nothing (#2141): no required
+    parameter means anything by None, so the run would fail on it.
 
     A task step's `arguments` dict is the whole of what reaches the
     implementation - nothing is injected around it, so a required parameter
@@ -734,7 +736,7 @@ def missing_task_arguments(command, argument_names):
         description = describe_task(command)
     except Exception:
         return []
-    supplied = set(argument_names)
+    supplied = {name for name, value in arguments.items() if value is not None}
     return sorted(
         p["name"]
         for p in description["parameters"]
@@ -742,12 +744,17 @@ def missing_task_arguments(command, argument_names):
     )
 
 
-def missing_task_argument_message(command, missing):
+def missing_task_argument_message(command, missing, arguments):
     """The one wording both the static pass and the run-time guard use for a
     task step that leaves a required argument unset."""
     named = ", ".join(f"'{name}'" for name in missing)
+    fault = (
+        "gives as null"
+        if all(name in arguments for name in missing)
+        else "does not supply"
+    )
     return (
-        f"task '{command}' requires {named}, which the step does not supply. "
+        f"task '{command}' requires {named}, which the step {fault}. "
         f"A task's 'arguments' are the whole of what reaches the command, so "
         f"a required argument left out is a run that cannot start"
     )
@@ -842,7 +849,7 @@ def task_signature_errors(
 
         if not isinstance(arguments, dict):
             continue
-        missing = missing_task_arguments(command, arguments.keys())
+        missing = missing_task_arguments(command, arguments)
         unknown = unknown_task_arguments(command, arguments.keys())
         if not missing and not unknown:
             continue
@@ -857,10 +864,17 @@ def task_signature_errors(
             errors.append(entry)
 
         if missing:
-            key = missing[0]
-            variable = references.fed_variable(
-                written_definition, source, ("task", "arguments", key)
-            )
+            fed = {
+                name: references.fed_variable(
+                    written_definition, source, ("task", "arguments", name)
+                )
+                for name in missing
+            }
+            # A fault of the document's own outranks a null variable: the
+            # latter is dropped when no arguments are given, and would take
+            # the former with it
+            key = next((name for name in missing if fed[name] is None), missing[0])
+            variable = fed[key]
             if variable is not None:
                 report(
                     key,
@@ -868,7 +882,7 @@ def task_signature_errors(
                     variable=variable,
                 )
             else:
-                report(key, missing_task_argument_message(command, missing))
+                report(key, missing_task_argument_message(command, missing, arguments))
         for key in unknown:
             report(key, unknown_task_argument_message(command, key))
     return errors
