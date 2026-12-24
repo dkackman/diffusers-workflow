@@ -21,7 +21,7 @@ The plan's second voice was the Director from NOTES (booth jobs `8d850b7b02f0`, 
 
 ## References
 
-Seconds are in the source recording. Every cut is levelled to -23 LUFS by `workflows/audio8-2147-references.json`.
+Seconds are in the source recording. Every cut is levelled to -23 LUFS by `bench/workflows/audio8-2147-references.json`.
 
 | Voice | Arm | Cut | Length | Words |
 |---|---|---|---|---|
@@ -42,7 +42,7 @@ Medium A and medium B overlap by 0 s for both voices. No phrase of a held-out cl
 
 ## Clips
 
-`arms/audio8-2147-reference-length.json`: 10 jobs (5 arms x 2 voices) of `workflows/audio8-2147-clone-score.json`, each 3 lines x 3 seeds (11, 22, 33), so 90 clips.
+`bench/arms/audio8-2147-reference-length.json`: 10 jobs (5 arms x 2 voices) of `bench/workflows/audio8-2147-clone-score.json`, each 3 lines x 3 seeds (11, 22, 33), so 90 clips.
 
 1. The ferry was already leaving when the last passengers came running down the pier.
 2. She folded the letter twice, put it back in the drawer, and never spoke of it again.
