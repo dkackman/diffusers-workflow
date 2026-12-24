@@ -40,7 +40,7 @@ from .argument_warnings import (
 )
 from .content_types import content_type_errors
 from .dissolve_frame_errors import dissolve_frame_errors
-from .for_each import ForEachError, entry_field_warnings
+from .for_each import ForEachError, entry_field_warnings, expansion_error
 from .presets import apply_presets
 from .pipeline_processors.h3_lead_in import lead_in_errors
 from .pipeline_processors.h3_keystone_attention import (
@@ -853,7 +853,9 @@ def _definition_errors(workflow, context):
         # whichever check read it first
         context.expanded
     except ForEachError as e:
-        return [{"path": e.path, "message": str(e)}]
+        # Arguments that don't fold leave the expansion to the defaults
+        supplied = set() if context.argument_errors else context.supplied
+        return [expansion_error(workflow.workflow_definition, e, supplied)]
     except ConstantError as e:
         return [{"path": e.path, "message": str(e)}]
     except ConstraintReferenceError as e:
