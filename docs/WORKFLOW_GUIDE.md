@@ -2280,10 +2280,11 @@ with a visible change of pace. `guide_noise` (an H3 `t2va`/`fl2va` argument, a n
 Gaussian noise of standard deviation `amplitude x 255` on its 0-255 pixels, where the
 amplitude falls on a cosine taper from `guide_noise` at the guide's first frame to 0 at
 its last, so the frames nearest the new material are held clean. The noised frames are
-encoded once, under the same encode seed as a clean guide; the noise draw is seeded per
-guide (`keyframe_encode_seed` + the guide's index), so a seeded run repeats. The rows are
-still held, never denoised, and the row plan, the refine schedule and guide audio
-(`"audio": true`) are unchanged. `guide_noise: 0` (or absent) adds no noise, and the
+encoded once, under the same encode seed as a clean guide, so setting it costs no extra
+encode; the noise draw is seeded per guide (`keyframe_encode_seed` + the guide's index),
+so a seeded run repeats. The rows are still held, never denoised, and the row plan, the
+refine schedule and guide audio (`"audio": true`) are unchanged. Only guides are noised:
+the `fl2va` keyframe stays clean. `guide_noise: 0` (or absent) adds no noise, and the
 latent is bit-identical to a step without it.
 
 It is a step argument, so in a `continuity: "guide"` chain it rides to every segment and
