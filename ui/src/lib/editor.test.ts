@@ -292,15 +292,17 @@ describe('constraintHints', () => {
     })
   })
 
-  it('draws no line of its own for warn_if_default', () => {
-    expect(
-      constraintHints({
-        variables: { prompt: 'x' },
-        variable_constraints: {
-          prompt: { warn_if_default: true, reason: 'says nothing of yours' },
-        },
-      }),
-    ).toEqual({})
+  it('states warn_if_default in words, with its reason', () => {
+    expect(hints({ warn_if_default: true, reason: 'R-warn' })).toEqual([
+      'warns if left at the default - R-warn',
+    ])
+    expect(hints({ warn_if_default: true })).toEqual([
+      'warns if left at the default',
+    ])
+    expect(hints({ min_length: 1, warn_if_default: true }, '')).toEqual([
+      'a non-empty string, warns if left at the default',
+    ])
+    expect(hints({ warn_if_default: false, reason: 'off' })).toBeUndefined()
   })
 
   it('gives nothing for a workflow without constraints', () => {
