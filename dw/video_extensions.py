@@ -42,7 +42,6 @@ from .media_alternatives import (
     result_kind,
 )
 from .reference_limits import reference_kind
-from .security import ALLOWED_AUDIO_EXTENSIONS
 from .for_each import cross_entry_key, render_path
 
 
@@ -290,13 +289,6 @@ _REFERENCE_NEEDS = {
 _FILE_IS = {"image": "a still image", "video": "a video", "audio": "an audio file"}
 
 
-def _file_kind(value):
-    """ "image", "video" or "audio" for a string naming such a file, else None."""
-    if knowable_extension(value) in ALLOWED_AUDIO_EXTENSIONS:
-        return "audio"
-    return extension_kind(value)
-
-
 def reference_file_errors(workflow_definition, source_indices=None, written=None):
     """Every typed reference whose `from_file` names a file of a kind its
     class cannot be built from, as [{path, message}] (with `variable` when a
@@ -315,7 +307,7 @@ def reference_file_errors(workflow_definition, source_indices=None, written=None
                 if not isinstance(entry, dict):
                     continue
                 value = entry.get(references.FROM_FILE_KEY)
-                found = _file_kind(value)
+                found = extension_kind(value)
                 if found is None:
                     continue
                 kind = reference_kind(entry)
