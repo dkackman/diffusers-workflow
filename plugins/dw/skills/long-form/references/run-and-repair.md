@@ -182,8 +182,9 @@ seed 1; about 18-19 min per segment on dialogue and walk_keyframed; standing too
    the segment boundaries land in the wrong places. Listen to it with
    `get_output_audio` before spending GPU time on picture.
 2. **Probe.** Validate the take with `stop_after` set to 4 segments or
-   fewer (about 30 s), for `shot: dialogue` and `shot: standing` alike. The
-   estimate prices only those segments. Both presets hold 30 s or less
+   fewer (about 30 s), for `shot: dialogue` and `shot: standing` alike.
+   `validate_workflow` gives this template no estimate (`basis: unknown`), so
+   quote about 2.6 GPU-minutes per second of video. Both presets hold 30 s or less
    between resets, a cut or a turn-away, so length does not choose between
    them: a passage longer than about 30 s is passages joined as cuts, or a
    walk, never one longer take. `dialogue` (the default, the contrast
