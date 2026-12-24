@@ -203,7 +203,7 @@ from `validate_workflow`, never these.
    A saved copy has no `cost` row (`basis: unknown`): validate the template
    with the same arguments and scale by the worst case over N. For passages
    joined as cuts, sum the `plan.estimate`s; the H3 chain estimate
-   runs high (`bench/records/drill.md`).
+   runs high; `narrated-take` has none.
    Get the go-ahead, then `run_workflow` with `acknowledged_cost`.
 2. `wait_for_job`, then `get_job`. `subfolder`: `final` is the take or
    the cut, `intermediate` the scratch; kept segment files sit beside the
