@@ -277,12 +277,14 @@ def admit(
         # Only the document's own errors stop the warnings, which walk the
         # steps array a definition failing the schema may not have. A
         # finding at `arguments.<name>` is the caller's, wherever it was
-        # found - a preset selector value no bundle names among them
+        # found - a preset selector value no bundle names among them. A
+        # list the caller's arguments leave unexpandable stops them too:
+        # they walk the expansion (#2178)
         if any(
             (e.get("path"), e.get("message")) not in refused
             and not str(e.get("path") or "").startswith("arguments.")
             for e in admission.errors
-        ):
+        ) or (admission.errors and not _expands(context)):
             admission.schema_errors = True
             return admission
 
@@ -313,6 +315,14 @@ def admit(
         if plan_for is not None and admission.ok:
             admission.plan = plan_for(candidate, admission.vram_need)
         return admission
+
+
+def _expands(context):
+    try:
+        context.expanded
+    except Exception:
+        return False
+    return True
 
 
 def _repos_named(candidate, context):

@@ -1747,6 +1747,19 @@ async def test_the_tool_surface_fits_the_budget():
 
 
 @pytest.mark.asyncio
+async def test_get_gallery_metadata_says_what_pcm_sha256_compares():
+    """A hash compared across differing descriptors reads as "the samples
+    differ", so the rule sits on the tool, not only in the guide (#2180)."""
+    tools = await tools_of(server_over(ok({})))
+    doc = " ".join(tools["get_gallery_metadata"].description.split())
+    assert "`media.pcm_sha256` hashes the decoded samples" in doc
+    assert (
+        "compare only when `sample_format`, `frames`, `sample_rate` and "
+        "`channels` agree" in doc
+    )
+
+
+@pytest.mark.asyncio
 async def test_run_workflow_request_is_an_optional_nullable_string():
     tools = await tools_of(server_over(ok({})))
     run = tools["run_workflow"].input_schema
