@@ -8,6 +8,7 @@ import os
 import pytest
 
 from dw import preferences
+from dw.server.app import UiFiles
 
 SHIPPED_KEY = "text_to_image"
 
@@ -145,6 +146,19 @@ def test_a_bad_key_name_is_a_422(client):
         client.put("/api/preferences/has%20space", json={"best": ["qa/a"]}).status_code
         == 422
     )
+
+
+@pytest.mark.parametrize("method", ["PUT", "DELETE"])
+@pytest.mark.parametrize("key", ["", "a/b"])
+def test_a_key_no_segment_can_hold_is_a_422_naming_it(client, tmp_path, method, key):
+    # The served app has the UI at "/", which answers an unrouted PUT with a 405
+    client.app.mount("/", UiFiles(directory=tmp_path), name="ui-under-test")
+    r = client.request(
+        method, f"/api/preferences/{key}", json={"best": ["models/z-image"]}
+    )
+    assert r.status_code == 422, r.text
+    assert f"Invalid preference key '{key}'" in r.json()["detail"]
+    assert _overlay() is None
 
 
 def test_a_stale_if_match_is_a_412_and_writes_nothing(client):
@@ -422,7 +436,7 @@ def test_check_validates_the_key(client, key):
 
 
 def test_check_a_key_with_a_slash_never_reaches_a_check(client):
-    """`../x` is two path segments: no route takes it, as no PUT does."""
+    """`../x` is two path segments: the check route does not take it."""
     answer = client.post(
         "/api/preferences/..%2Fx/check", json={"ladder": {"best": ["qa/a"]}}
     )
