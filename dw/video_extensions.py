@@ -25,6 +25,11 @@ pipeline's or composed workflow's `image` / `last_image` argument fed
 It resolves to a video at run time and the pipeline refuses it - after the
 earlier members of a `for_each` have spent their GPU time. Only that literal,
 fully static shape is checked; tasks take a video per frame and are left alone.
+
+`reference_file_errors` does the same for a typed reference's `from_file`
+(#2164): the class `reference_type` names declares its media `kind`, and a
+file of a kind its from_file() cannot read failed only after the load. An
+audio reference takes a video too (its soundtrack is read).
 """
 
 from . import references
@@ -36,6 +41,8 @@ from .media_alternatives import (
     media_alternative_errors,
     result_kind,
 )
+from .reference_limits import reference_kind
+from .security import ALLOWED_AUDIO_EXTENSIONS
 from .for_each import cross_entry_key, render_path
 
 
@@ -267,10 +274,81 @@ def video_into_image_errors(workflow_definition, source_indices=None):
     return errors
 
 
+# What each reference kind's from_file() cannot read, by the kind of file
+# named. Audio takes a video's soundtrack; a video reference is decoded by
+# PyAV, which reads an animated .gif, so that one is left to the run
+_REFUSED_BY_REFERENCE = {
+    "image": ("video", "audio"),
+    "audio": ("image",),
+    "video": ("image", "audio"),
+}
+_REFERENCE_NEEDS = {
+    "image": "a still image",
+    "audio": "an audio file (or a video, for its soundtrack)",
+    "video": "a video",
+}
+_FILE_IS = {"image": "a still image", "video": "a video", "audio": "an audio file"}
+
+
+def _file_kind(value):
+    """ "image", "video" or "audio" for a string naming such a file, else None."""
+    if knowable_extension(value) in ALLOWED_AUDIO_EXTENSIONS:
+        return "audio"
+    return extension_kind(value)
+
+
+def reference_file_errors(workflow_definition, source_indices=None, written=None):
+    """Every typed reference whose `from_file` names a file of a kind its
+    class cannot be built from, as [{path, message}] (with `variable` when a
+    variable fed it). Only a knowable extension is judged."""
+    errors = []
+    for _, _, pipeline, source, where in references.iter_steps(
+        workflow_definition.get("steps"), source_indices, "pipeline"
+    ):
+        arguments = pipeline.get("arguments")
+        if not isinstance(arguments, dict):
+            continue
+        for key, entries in arguments.items():
+            if not isinstance(entries, list):
+                continue
+            for index, entry in enumerate(entries):
+                if not isinstance(entry, dict):
+                    continue
+                value = entry.get(references.FROM_FILE_KEY)
+                found = _file_kind(value)
+                if found is None:
+                    continue
+                kind = reference_kind(entry)
+                if found not in _REFUSED_BY_REFERENCE.get(kind, ()):
+                    continue
+                if kind == "video" and knowable_extension(value) == ".gif":
+                    continue
+                needs = _REFERENCE_NEEDS[kind]
+                path = ("pipeline", "arguments", key, index, references.FROM_FILE_KEY)
+                errors.append(
+                    _error(
+                        source,
+                        path,
+                        where,
+                        f"'{value}' is {_FILE_IS[found]}, and this {kind} "
+                        f"reference needs {needs}",
+                        value,
+                        written,
+                        lambda value, variable, found=found, kind=kind, needs=needs: (
+                            f"'{value}' was passed to variable '{variable}', which "
+                            f"feeds the {kind} reference, and it is {_FILE_IS[found]} "
+                            f"- pass {needs} to '{variable}'"
+                        ),
+                    )
+                )
+    return errors
+
+
 def media_extension_errors(workflow_definition, source_indices=None, written=None):
-    """The three checks of this module as the one list `validation_errors`
+    """The four checks of this module as the one list `validation_errors`
     reports under `video_extensions`: a still in a video argument, a video
-    step fed to an image argument, then a video in an image argument - each
+    step fed to an image argument, a video in an image argument, then a
+    reference's `from_file` of the wrong kind - each
     after a task argument given the kind its command sends to another
     command (dw/media_alternatives.py, #2052), whose refusal names that
     command and so replaces the generic one at the same path."""
@@ -280,6 +358,7 @@ def media_extension_errors(workflow_definition, source_indices=None, written=Non
         video_extension_errors(workflow_definition, source_indices, written)
         + video_into_image_errors(workflow_definition, source_indices)
         + image_extension_errors(workflow_definition, source_indices, written)
+        + reference_file_errors(workflow_definition, source_indices, written)
     )
     return named + [entry for entry in generic if entry["path"] not in paths]
 
@@ -289,4 +368,5 @@ __all__ = [
     "video_extension_errors",
     "video_into_image_errors",
     "image_extension_errors",
+    "reference_file_errors",
 ]
