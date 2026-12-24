@@ -56,9 +56,9 @@
   // row only when the user arrowed to it; otherwise the typed text stands
   let picked = $state('')
   let navigated = false
-  // Typed text whose rows had not arrived yet - a library still loading on
-  // the first keystroke of a reference. When they land, the list opens
-  // for it rather than waiting for the next keystroke
+  // Typed text whose rows had not arrived yet - a library or class list
+  // still loading as it was typed. When they land, the list opens for it
+  // rather than waiting for the next keystroke
   let awaiting = $state(false)
   $effect(() => {
     if (awaiting && shown.length) {
@@ -104,7 +104,7 @@
       navigated = false
       oninput?.(value)
       open = matching(value).length > 0
-      awaiting = !open && !!complete?.(value)
+      awaiting = !open && (!suggestions.length || !!complete?.(value))
     }}
     onblur={() => (awaiting = false)}
     onfocus={() => {
@@ -116,7 +116,10 @@
         // An empty field lists what it can start - the reference prefixes -
         // when asked, rather than on focus
         if (!open && shown.length) open = true
+      } else if (e.key === 'Escape') {
+        awaiting = false
       } else if (e.key === 'Enter' && (!navigated || e.ctrlKey || e.metaKey)) {
+        awaiting = false
         // Prevented here, Bits' own Enter handling is skipped; Ctrl/Cmd+Enter
         // (validate & run) still reaches the page, with the typed text
         e.preventDefault()
@@ -126,7 +129,10 @@
     }}
     onchange={(e) => onchange?.(e.currentTarget.value)}
   />
-  {#if shown.length}
+  <!-- Only while open: Bits still counts the content as present after an
+       open that had no rows, and a shut list mounted into it is drawn but
+       never positioned, off the top of the window -->
+  {#if open && shown.length}
     <Combobox.Portal to={portal.to}>
       <Combobox.Content class="ui-suggest panel">
         {#each shown as item (item.value)}
