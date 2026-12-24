@@ -34,7 +34,7 @@ def test_an_agent_cannot_close_a_request(tmp_path, state):
     opened(tmp_path)
     error = refused(tmp_path, plan(revision=1, state=state), code="close_needs_user")
     assert error.status == 422
-    assert "close_proposal" in str(error)
+    assert "close_proposal {state, reason} (set_request's propose_close)" in str(error)
     assert ledger.get_request(str(tmp_path), "cats")["state"] == "open"
 
 
