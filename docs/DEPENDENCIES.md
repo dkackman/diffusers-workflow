@@ -72,7 +72,7 @@ The full list is in `pyproject.toml`. These are the ones with behaviour worth kn
 
 ## Platform-Specific Dependencies
 
-**All platforms:** torch is pinned below 2.16 (`pyproject.toml`, the install and bootstrap scripts and the Docker image). torch 2.16 removed the public `torch.jit.script`, and `controlnet_aux` (0.0.10, its latest release) uses it at import time, so it cannot be imported there and the preprocessors dw runs through it fail. Lift the pin when `controlnet_aux` imports on the newer torch; `tests/test_torch_pin.py` imports it. An environment that already has 2.16 is repaired by installing `"torch<2.16" torchvision torchaudio` into it from the index it was installed from.
+**All platforms:** torch is pinned below 2.16 (`pyproject.toml`, the install and bootstrap scripts, the Docker image and CI). torch 2.16 removed the public `torch.jit.script`, and `controlnet_aux` (0.0.10, its latest release) uses it at import time, so it cannot be imported there and the preprocessors dw runs through it fail. Lift the pin when `controlnet_aux` imports on the newer torch; `tests/test_torch_pin.py` imports it. An environment that already has 2.16 is repaired by installing `"torch<2.16" torchvision torchaudio` into it from the index it was installed from.
 
 **Linux:** bitsandbytes, through its `sys_platform == 'linux'` marker in `pyproject.toml`.
 
