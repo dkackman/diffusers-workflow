@@ -64,20 +64,73 @@ class TestARequiredArgumentLeftUnset:
         )
 
     def test_device_is_never_required(self):
-        assert "device" not in missing_task_arguments("resample_audio", ["audio"])
+        assert "device" not in missing_task_arguments("resample_audio", {"audio": "x"})
 
     def test_kwargs_does_not_excuse_a_required_argument(self):
         """An image processor takes any keys and still needs its image."""
-        assert missing_task_arguments("canny", []) == ["image"]
-        assert missing_task_arguments("canny", ["image"]) == []
+        assert missing_task_arguments("canny", {}) == ["image"]
+        assert missing_task_arguments("canny", {"image": "x"}) == []
 
     def test_an_unknown_command_is_reported_at_the_command(self):
         """The per-argument helpers have nothing to say about a command that
         does not exist; the pass reports the command itself (#285)."""
-        assert missing_task_arguments("not_a_command", []) == []
+        assert missing_task_arguments("not_a_command", {}) == []
         problems = errors_for("not_a_command", {})
         assert [p["path"] for p in problems] == ["steps[0].task.command"]
         assert "not a registered task command" in problems[0]["message"]
+
+
+WINDOW = {"video": "x", "index": 0, "overlap": 0, "num_frames": None}
+
+
+class TestAnExplicitNullForARequiredArgument:
+    """#2141: `"num_frames": null` validated clean and failed the job."""
+
+    def test_the_reported_repro_is_refused_by_validation(self):
+        from dw.workflow import Workflow
+
+        definition = {
+            "id": "qa355a9",
+            "steps": [
+                {
+                    "name": "s",
+                    "task": {"command": "window_video", "arguments": dict(WINDOW)},
+                    "result": {"content_type": "video/mp4", "fps": 24},
+                }
+            ],
+        }
+        errors = Workflow(definition, "", "").validation_errors({})
+        # 'video' is a stand-in, so it is refused in its own right
+        refused = {e["path"]: e["message"] for e in errors}
+        assert "gives as null" in refused["steps[0].task.arguments.num_frames"]
+
+    def test_the_run_time_backstop_refuses_it_too(self):
+        from dw.step import _check_required_arguments
+
+        with pytest.raises(ValueError, match="'num_frames'.*gives as null"):
+            _check_required_arguments("window_video", WINDOW)
+
+    def test_an_optional_argument_may_be_null(self):
+        assert (
+            errors_for(
+                "trim_video", {"video": "x", "start_frame": 0, "num_frames": None}
+            )
+            == []
+        )
+
+    def test_a_null_variable_does_not_hide_a_literal_null(self):
+        """The variable finding is dropped when no arguments are given, so
+        the literal one has to be the one reported."""
+        written = {
+            "id": "sig",
+            "variables": {"index": None},
+            "steps": [task_step("window_video", dict(WINDOW, index="variable:index"))],
+        }
+        expanded = {"id": "sig", "steps": [task_step("window_video", dict(WINDOW))]}
+        del expanded["steps"][0]["task"]["arguments"]["index"]
+        errors = task_signature_errors(expanded, written_definition=written)
+        assert [e["path"] for e in errors] == ["steps[0].task.arguments.num_frames"]
+        assert "variable" not in errors[0]
 
 
 class TestAnArgumentTheCommandDoesNotTake:
