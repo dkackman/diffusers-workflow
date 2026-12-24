@@ -328,15 +328,16 @@ def set_variables(values, variables):
             # exception: the field it feeds also takes true/false, so those
             # are converted as a bool (#2142)
             desired_type = type(variables[validated_name])
-            if any(
+            switch = any(
                 is_switch(variables[validated_name]) for is_switch in _SWITCH_DEFAULTS
-            ) and (
+            )
+            if switch and (
                 isinstance(validated_value, bool)
                 or str(validated_value).lower() in ("true", "false")
             ):
                 desired_type = bool
             variables[validated_name] = get_value(
-                validated_value, desired_type, validated_name
+                validated_value, desired_type, validated_name, switch=switch
             )
 
         except SecurityError as e:
@@ -344,13 +345,15 @@ def set_variables(values, variables):
             raise
 
 
-def get_value(v, desired_type, name=None):
+def get_value(v, desired_type, name=None, switch=False):
     """
     Converts a value to the desired type, with special handling for booleans
     Args:
         v: Value to convert
         desired_type: Target type for conversion
         name: Name of the variable being converted, used for error messages
+        switch: Whether the variable's default also takes true/false, so a
+            refusal of its object says so
     Returns:
         Converted value
 
@@ -481,9 +484,25 @@ def get_value(v, desired_type, name=None):
         return converted
     except Exception as e:
         var_label = name if name is not None else "<unknown>"
+        # dict(0) and list(0) fail with "'int' object is not iterable", which
+        # says nothing about what to pass: name what the variable takes (#2188)
+        if desired_type is dict:
+            takes = (
+                "an object, true, false or null"
+                if switch
+                else "an object, a string (a path or a reference) or null"
+            )
+            reason = f"this variable is typed object by its default and takes {takes}"
+        elif desired_type is list:
+            reason = (
+                "this variable is typed list by its default and takes a list, "
+                "a comma-separated string or null"
+            )
+        else:
+            reason = str(e)
         message = (
             f"Cannot convert variable '{var_label}' value {v!r} to type "
-            f"{desired_type.__name__}: {e}"
+            f"{desired_type.__name__}: {reason}"
         )
         logger.error(message)
         raise ValueError(message) from e
