@@ -3308,14 +3308,14 @@ class TestTiersPriceFromTheObservedDefault:
         assert (standard["minutes"], standard["basis"]) == (5.5, "observed")
         assert best["basis"] == "derived"
         assert best["scaled"] == (
-            "scaled from the observed 5.5 min (4.1 min of it fixed): "
+            "scaled from the observed 5.5 min (1.0 min of it fixed): "
             "canvas 1344x768 vs 960x544"
         )
         assert best["differs"] == ["weights_dtype"]
         assert best["low_confidence"] is True
-        # The entry's fixed share (10 of 13.5 min) held, the rest scaled by
+        # The entry's fixed share (1 of 5.3 min) held, the rest scaled by
         # (1344 x 768) / (960 x 544), as the curated row is (#1224)
-        share = 10 / 13.5
+        share = 1 / 5.3
         area = (1344 * 768) / (960 * 544)
         assert best["minutes"] == pytest.approx(
             5.5 * (share + (1 - share) * area), abs=0.05
@@ -3341,14 +3341,14 @@ class TestTiersPriceFromTheObservedDefault:
         assert draft["basis"] == "observed"
         assert draft["tempered"] is True
         assert draft["observed_minutes"] == 3.0
-        # 5.5 with its fixed share (10 of 13.5 min) held and the rest x 4/5
-        # steps - not the curated 13.5 scaled
-        share = 10 / 13.5
+        # 5.5 with its fixed share (1 of 5.3 min) held and the rest x 4/5
+        # steps - not the curated 5.3 scaled
+        share = 1 / 5.3
         partner = 5.5 * (share + (1 - share) * 4 / 5)
         assert draft["curated_minutes"] == pytest.approx(partner, abs=0.05)
         assert draft["minutes"] == pytest.approx(partner * 2 / 3 + 3.0 / 3, abs=0.05)
         assert (
-            "scaled from the observed 5.5 min (4.1 min of it fixed): steps 4 vs 5"
+            "scaled from the observed 5.5 min (1.0 min of it fixed): steps 4 vs 5"
             in draft["scaled"]
         )
         assert "curated" not in draft["scaled"]
@@ -3360,10 +3360,30 @@ class TestTiersPriceFromTheObservedDefault:
         args = {"segments": 2, "tier": "draft"}
         draft = self.quote(plan, CATALOG_CHAINED, args, by_tier)
         assert draft["tempered"] is True
-        # 10 of the curated 13.5 min is the template's fixed_minutes (#1224):
-        # 10 + 3.5 x (the 7.2 / 13.5 proportional factor)
-        assert draft["curated_minutes"] == pytest.approx(11.87, abs=0.05)
-        assert "scaled from the curated 13.5 min" in draft["scaled"]
+        # 1 of the curated 5.3 min is the template's fixed_minutes (#1224):
+        # 1 + 4.3 x (2 of 3 segments x 4 of 5 steps)
+        assert draft["curated_minutes"] == pytest.approx(3.29, abs=0.05)
+        assert "scaled from the curated 5.3 min" in draft["scaled"]
+
+    @pytest.mark.parametrize("segments, measured", [(3, 28.3), (7, 71.0)])
+    def test_a_longer_chain_scales_within_1_3x_of_the_measured_runs(
+        self, plan, segments, measured
+    ):
+        """#2181: this box's history of the default run (5.3 min) is what a
+        longer chain is scaled from, so the cost row's fixed share has to hold
+        for that figure too, not only for the curated row."""
+        args = {"segments": segments, "num_frames": 345, "num_inference_steps": 12}
+        by_tier = {None: observed(minutes=5.3, runs=5)}
+
+        def history(arguments):
+            return None if "num_frames" in arguments else by_tier[None]
+
+        quoted = plan(
+            _repo_json(CATALOG_CHAINED), arguments=args, observed=history
+        )["estimate"]
+
+        assert quoted["scaled"].startswith("scaled from the observed 5.3 min")
+        assert measured / 1.3 < quoted["minutes"] < measured * 1.3
 
 
 class TestCheckedChainQuotesMoreThanUnchecked:
@@ -3397,32 +3417,32 @@ class TestCheckedChainQuotesMoreThanUnchecked:
         ]
 
     def test_a_thin_fast_checked_history_quotes_above_the_unchecked(self, plan):
-        history = self.history(checked=observed(minutes=5.5, runs=1))
+        history = self.history(checked=observed(minutes=1.7, runs=1))
         checked = self.quote(plan, self.CHECKED, history)
         unchecked = self.quote(plan, self.UNCHECKED, history)
-        assert unchecked["minutes"] == pytest.approx(12.3, abs=0.05)
+        assert unchecked["minutes"] == pytest.approx(3.9, abs=0.05)
         assert checked["minutes"] > unchecked["minutes"]
         # Floored at the unchecked chain (curated, no history) at its worst
-        # case: the curated 13.5 for 2 of 3 segments, 4 renders for 2, plus
+        # case: the curated 5.3 for 2 of 3 segments, 4 renders for 2, plus
         # 4 Whisper passes
-        assert checked["minutes"] == pytest.approx(14.87, abs=0.05)
+        assert checked["minutes"] == pytest.approx(6.9, abs=0.05)
         assert "4 renders for 2" in checked["scaled"]
         assert "words check: 4 Whisper pass(es)" in checked["scaled"]
         assert "floored at the same chain unchecked" in checked["scaled"]
-        assert "checked history alone quoted 12.3 min" in checked["scaled"]
+        assert "checked history alone quoted 5.7 min" in checked["scaled"]
 
     def test_the_floor_reads_the_unchecked_chains_own_history(self, plan):
         history = self.history(
-            checked=observed(minutes=5.5, runs=1),
-            unchecked=observed(minutes=12.0, runs=5),
+            checked=observed(minutes=1.7, runs=1),
+            unchecked=observed(minutes=3.8, runs=5),
         )
         checked = self.quote(plan, self.CHECKED, history)
         unchecked = self.quote(plan, self.UNCHECKED, history)
-        assert unchecked["minutes"] == 12.0
-        # The twin's own 12 min plus the curated worst-case extra (14.87 -
-        # 12.33), while the scaled text still names the checked worst case
-        assert checked["minutes"] == pytest.approx(14.6, abs=0.05)
-        assert "same chain unchecked (12 min)" in checked["scaled"]
+        assert unchecked["minutes"] == 3.8
+        # The twin's own 3.8 min plus the curated worst-case extra (about 3),
+        # while the scaled text still names the checked worst case
+        assert checked["minutes"] == pytest.approx(6.8, abs=0.05)
+        assert "same chain unchecked (3.8 min)" in checked["scaled"]
         assert "4 renders for 2" in checked["scaled"]
         assert "words check: 4 Whisper pass(es)" in checked["scaled"]
 
