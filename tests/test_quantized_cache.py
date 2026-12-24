@@ -23,7 +23,7 @@ from huggingface_hub.file_download import repo_folder_name
 from torch import nn
 
 import dw.quantized_cache as qc
-from dw import component_load
+from dw import component_load, disk_caches
 from dw.events import RunContext, activate_context, deactivate_context
 
 sdnq = pytest.importorskip("sdnq")
@@ -598,6 +598,28 @@ class TestLoadEntry:
         assert kwargs["dequantize_fp32"] is True
         assert kwargs["use_quantized_matmul"] is False
         assert qc.read_entry(str(tmp_path / KEY))["last_hit"] is not None
+
+    def test_hit_leaves_the_reported_cache_size_alone(self, cache_on, monkeypatch):
+        """#2156: the hit rewrites entry.json with a longer last_hit."""
+        entry_json(cache_on / KEY, last_hit=1700000000.5)
+        (cache_on / KEY / "model.safetensors").write_bytes(b"q" * 100)
+        monkeypatch.setattr(sdnq, "load_sdnq_model", lambda *a, **k: nn.Linear(2, 2))
+        monkeypatch.setattr(qc.time, "time", lambda: 1700000000.1234567)
+        record = cache_on / KEY / qc.ENTRY_FILE
+        cache = disk_caches.get("quantized")
+
+        def sizes():
+            info = disk_caches.scan(cache)
+            return info["bytes"], info["files"], info["entries"][0]["bytes"]
+
+        # one hit first, so both sizes are of an entry.json the hit wrote
+        qc.load_entry(str(cache_on), KEY, nn.Linear, None, "cpu", {})
+        before, on_disk = sizes(), record.stat().st_size
+        monkeypatch.setattr(qc.time, "time", lambda: 1.0)
+        qc.load_entry(str(cache_on), KEY, nn.Linear, None, "cpu", {})
+
+        assert record.stat().st_size != on_disk
+        assert sizes() == before == (100, 2, 100)
 
     def test_hit_reads_every_weight_file_ahead_of_the_first_touch(
         self, tmp_path, monkeypatch
