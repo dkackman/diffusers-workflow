@@ -76,7 +76,7 @@ The Claude Code skill `long-form` carries the same rules, with their evidence.
   `{"video", "start_frame", "num_frames"}` to keep a span of a clip). If you
   swap it for a mix you wrote, say so. A cut with no room tone to loop takes
   a `text-to-sound-effect` bed as its `bed_audio`, with `bed_dbfs: -50` and
-  `bed_gain: 1.0` (`long-form/references/audio.md`, *A generated bed when no shot has room tone*), not a hand-built mix.
+  `bed_gain: 1.0`, not a hand-built mix.
   One finished shot with a voice but no room, and no cut, runs
   `templates/room-bed`: it keeps the voice and lays a generated, leveled bed
   under it.
