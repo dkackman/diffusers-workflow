@@ -1716,6 +1716,15 @@ class TestCinematographySkill:
         assert _table_ids(text, "## `move`") == CINE_AXES["move"]
         assert f"`{family}`" in text
 
+    @pytest.mark.parametrize("family", sorted(CINE_COMPILES))
+    def test_cinematography_every_lens_has_its_own_words(self, family):
+        """#2161: `normal` had no words in any table. Each id is named with
+        its phrase, so a missing one can't hide in a positional list."""
+        text = _flat(self._ref(CINE_COMPILES[family]))
+        bullet = text[text.index("- **lens**") : text.index("- **light**")]
+        for lens in CINE_AXES["lens"]:
+            assert re.search(rf'`{lens}` "[^"]+"', bullet), lens
+
     def test_cinematography_says_presets_are_hints(self):
         body = " ".join(skill_body(CINE_SKILL).split())
         assert "a hint, not a promise" in body
