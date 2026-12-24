@@ -90,7 +90,7 @@ A new `records/*.md` owes its row in a family's `plugins/dw/skills/<family>/refe
 
 `image_crf.py` measures the LTX-2.5 start-image compression probe: does a clip move more, or start moving sooner, when its start still is compressed harder (`image_crf` 33 against 18). `bench/workflows/image-crf-stills.json` makes the four start stills, `bench/workflows/image-crf-i2v.json` is `ltx2/image-to-video` with `image_crf` as a variable, and `bench/workflows/image-crf-pairs.json` lays two clips side by side, silent. `score` reads whole-frame and background flow, camera drift, the time until the subject moves, face drift and frame 0 against the still; `sides` draws once which clip goes on which side; `report` prints the tables and the numeric gate. The videos were judged blind. The result was no change: 18 stays. The key, scores and verdict are in the record, `records/ltx-image-crf.md` (#2186, #2197).
 
-`bench/workflows/zimage-variety.json` is the Z-Image Turbo seed-variety run: 6 prompt ideas, each as one prompt on 8 seeds and as 8 rewordings on the same 8 seeds, 96 pictures in one job. Don compares the contact sheets blind. The record, with the prompts, the rewording rule and the sheet key, is `records/zimage-seed-variety.md` (#2183, #2193).
+`bench/workflows/zimage-variety.json` is the Z-Image Turbo seed-variety run: 6 prompt ideas, each as one prompt on 8 seeds and as 8 rewordings on the same 8 seeds, 96 pictures in one job. Don compared the contact sheets blind: the seeds looked nearly the same on all 6 prompts, and rewording was more varied on all 6. The record, with the prompts, the rewording rule, the sheet key and the verdict, is `records/zimage-seed-variety.md` (#2183, #2193).
 
 ## Measures
 

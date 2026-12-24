@@ -1,8 +1,6 @@
 # Z-Image Turbo seed variety: do seeds look alike, and does rewording fix it?
 
-Stage 1 of #2183 (#2193). Status: **96 pictures made, 12 sheets ready; Don's verdict pending**.
-
-**Don: judge the sheets before reading on. The key to A and B is at the end of this file.**
+Stage 1 of #2183 (#2193). Status: **judged 2026-12-24. Seeds of one prompt look nearly the same on all 6 prompts, and rewording is more varied on all 6.** See *Verdict*.
 
 The question: do 8 seeds of one prompt look nearly the same on Z-Image Turbo, and does rewording the prompt fix it? Don judges the contact sheets by eye. There is no similarity score.
 
@@ -30,7 +28,7 @@ The job's exported steps match the committed workflow.
 
 12 sheets, one per prompt and arm: `asset:p1-A.jpg` to `asset:p6-B.jpg` in workspace `probe-2183`. Each is 4 across and 2 down, in entry order from the top left, so the same position on A and B has the same seed. A and B were shuffled per prompt. A dw `ingredients_grid` job laid them out from the run's own files, and `keep_output` stored them.
 
-Don answers for each prompt:
+Don answered for each prompt:
 
 1. Is sheet A near-identical across its 8 pictures? Is sheet B?
 2. Which sheet is more varied?
@@ -130,8 +128,6 @@ Don answers for each prompt:
 
 ## Sheet key
 
-Don't read this before judging.
-
 | Prompt | A | B |
 |---|---|---|
 | p1 | reworded | shipped |
@@ -147,4 +143,20 @@ Seen while checking the files, by claude-opus-5-6 (anthropic), and not a verdict
 
 ## Verdict
 
-Pending Don.
+Don judged the 12 sheets blind on 2026-12-24 ([his answers](https://github.com/dkackman/diffusers-workflow/issues/2183#issuecomment-8040201544)). Matched to the key:
+
+| Prompt | Near-identical | More varied | Follows the prompt |
+|---|---|---|---|
+| p1 | shipped | reworded | about the same |
+| p2 | shipped | reworded | about the same |
+| p3 | shipped | reworded | about the same |
+| p4 | shipped | reworded | about the same |
+| p5 | shipped | reworded, "much more" | shipped worse: only the sign, not outside a bakery |
+| p6 | shipped | reworded | about the same |
+
+- No reworded sheet was called near-identical. For p6, Don named the near-identical sheet, and "more varied" is inferred from that.
+- Don noted no misspelling on either p5 sheet.
+
+**Outcome**, by the table fixed in the plan before the run (shipped near-identical on 3 or more of 6, rewording more varied on at least 5 of 6, prompt and text no worse): one line of guidance in the `choosing-a-model` skill, filed as a single fix. The embedding-noise arm (stage 2) was not run, so nothing here says whether noise works.
+
+**Limits:** six prompts, one judge, Z-Image Turbo only. Many of the wordings name a framing, light or pose, so this shows that rewording with such details adds variety, not that a change of word order alone does.
