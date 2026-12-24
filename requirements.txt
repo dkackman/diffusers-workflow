@@ -6,7 +6,7 @@
 #
 # PyTorch from PyPI is CPU-only on Linux. For CUDA, install torch first
 # from pytorch.org's index and pip will leave it in place:
-#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+#   pip install "torch<2.16" torchvision --index-url https://download.pytorch.org/whl/cu130
 #
 # Released diffusers may lag the newest model pipelines this project
 # targets. For git HEAD, install it on top afterwards:

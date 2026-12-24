@@ -115,6 +115,8 @@ plain `dw`.
 
 ### The torch build
 
+torch is installed below 2.16 on every platform: 2.16 removed `torch.jit.script`, which `controlnet_aux` needs to import.
+
 | Machine | torch from |
 | --- | --- |
 | macOS | PyPI, pinned below 2.15 (2.15 with the fp4-fp8 MPS autoload breaks `scalar ** mps_tensor`) |

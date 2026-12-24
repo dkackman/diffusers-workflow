@@ -40,7 +40,7 @@ workspace and caches with a native install on the same host:
 python3 -m venv venv
 source venv/bin/activate
 
-pip install torch torchvision torchaudio  # Linux CUDA 13: add --index-url https://download.pytorch.org/whl/cu130; macOS: "torch<2.15"
+pip install "torch<2.16" torchvision torchaudio  # Linux CUDA 13: add --index-url https://download.pytorch.org/whl/cu130; macOS: "torch<2.15"
 pip install -e ".[server,mcp]"            # the server and dw-mcp (requirements.txt is -e .[server], without dw-mcp)
 pip install --force-reinstall --no-deps git+https://github.com/huggingface/diffusers
 pip install diffusers                     # adds any dependency the git commit needs
@@ -71,6 +71,8 @@ The full list is in `pyproject.toml`. These are the ones with behaviour worth kn
 - **fastapi, uvicorn** (the `server` extra) run `dw.serve` and the web UI. **mcp** (the `mcp` extra, also in `dev`) runs `dw_mcp`.
 
 ## Platform-Specific Dependencies
+
+**All platforms:** torch is pinned below 2.16 (`pyproject.toml`, the install and bootstrap scripts and the Docker image). torch 2.16 removed the public `torch.jit.script`, and `controlnet_aux` (0.0.10, its latest release) uses it at import time, so it cannot be imported there and the preprocessors dw runs through it fail. Lift the pin when `controlnet_aux` imports on the newer torch; `tests/test_torch_pin.py` imports it. An environment that already has 2.16 is repaired by installing `"torch<2.16" torchvision torchaudio` into it from the index it was installed from.
 
 **Linux:** bitsandbytes, through its `sys_platform == 'linux'` marker in `pyproject.toml`.
 
@@ -107,6 +109,6 @@ hf auth login
 
 **Package conflicts:** Re-run the install script; it recreates the venv from scratch.
 
-**CUDA not detected:** The install scripts run `nvidia-smi` and read the CUDA version the driver supports. A CUDA 13 driver (>= 580) gets torch from the cu130 index, an older driver gets PyPI's wheel with its bundled CUDA 12 runtime, and no working `nvidia-smi` gets the CPU-only build. A manual `pip install torch` on Linux gets PyPI's wheel. Verify with `python -c "import torch; print(torch.cuda.is_available())"`.
+**CUDA not detected:** The install scripts run `nvidia-smi` and read the CUDA version the driver supports. A CUDA 13 driver (>= 580) gets torch from the cu130 index, an older driver gets PyPI's wheel with its bundled CUDA 12 runtime, and no working `nvidia-smi` gets the CPU-only build. A manual `pip install "torch<2.16"` on Linux gets PyPI's wheel. Verify with `python -c "import torch; print(torch.cuda.is_available())"`.
 
 **MPS not detected:** Requires Apple Silicon. Verify with `python -c "import torch; print(torch.backends.mps.is_available())"`.
