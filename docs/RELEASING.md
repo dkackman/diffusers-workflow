@@ -53,6 +53,10 @@ GitHub generates notes from commits at tag time. The sections below are the hand
 
 ### Since 0.27.0
 
+- **torch is pinned below 2.16.** torch 2.16 removed `torch.jit.script`, so
+  `controlnet_aux` cannot be imported on it. An environment that already has
+  2.16, a fresh 0.27.0 Linux install included, is repaired by installing
+  `"torch<2.16" torchvision torchaudio` from the same index (#2194).
 - **Windows, 0.27.0 or earlier:** run the install command again once. **Update
   dw** could not replace the running server, and it cannot deliver this fix to
   itself. After that it updates and restarts on its own (#2049).

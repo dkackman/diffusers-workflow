@@ -136,7 +136,8 @@ if ($existing -and -not $dry) {
 # --- torch, torchvision and torchaudio from one index so the builds match
 $torchArgs = @("pip", "install", "--python", $py)
 if ($TorchIndex -ne "pypi") { $torchArgs += @("--index-url", $TorchIndex) }
-Invoke-Step uv ($torchArgs + @("torch", "torchvision", "torchaudio"))
+# <2.16: torch 2.16 removed torch.jit.script, which controlnet_aux needs to import (#2194)
+Invoke-Step uv ($torchArgs + @("torch<2.16", "torchvision", "torchaudio"))
 
 # --- diffusers-workflow, with torch pinned to what is now installed
 $constraints = Join-Path $root "torch-constraints.txt"

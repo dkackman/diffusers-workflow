@@ -43,10 +43,11 @@ ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PYTHONUNBUFFERED=1
 
+# <2.16: torch 2.16 removed torch.jit.script, which controlnet_aux needs to import (#2194)
 # install.sh's order: torch first, so the resolver below sees it satisfied;
 # then dw; then diffusers from git, forced without its dependencies (forcing
 # those would reinstall torch), and a plain install to add any it needs
-RUN pip install torch torchvision torchaudio --index-url "${TORCH_INDEX}"
+RUN pip install "torch<2.16" torchvision torchaudio --index-url "${TORCH_INDEX}"
 COPY --from=wheel /src/dist/*.whl /tmp/wheels/
 RUN pip install "$(ls /tmp/wheels/*.whl)[server,mcp]" && rm -rf /tmp/wheels
 RUN pip install --force-reinstall --no-deps \

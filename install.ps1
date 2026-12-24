@@ -71,6 +71,7 @@ python -m venv venv
 python.exe -m pip install --upgrade pip
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+# <2.16: torch 2.16 removed torch.jit.script, which controlnet_aux needs to import (#2194)
 # Install PyTorch first - GPU-aware, so the resolver below sees it satisfied
 # and leaves it alone. torchaudio comes with it, from the same index so its
 # build matches: dw does not import it, but diffusers' MiniMax H3 blocks use it
@@ -106,15 +107,15 @@ if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
 
 if ($null -eq $driverCuda) {
     Write-Output "No CUDA GPU detected - installing CPU-only torch"
-    pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+    pip install "torch<2.16" torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
 }
 elseif ($driverCuda -ge 13) {
     Write-Output "CUDA $driverCuda driver detected - installing GPU-enabled torch (cu130)"
-    pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu130
+    pip install "torch<2.16" torchvision torchaudio --index-url https://download.pytorch.org/whl/cu130
 }
 else {
     Write-Output "CUDA $driverCuda driver detected - installing PyPI torch (bundled CUDA 12 runtime)"
-    pip install torch torchvision torchaudio
+    pip install "torch<2.16" torchvision torchaudio
 }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

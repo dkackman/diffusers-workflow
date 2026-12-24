@@ -108,7 +108,8 @@ main() {
   fi
 
   # --- torch, torchvision and torchaudio from one index so the builds match
-  TORCH_PKG="torch"
+  # <2.16: torch 2.16 removed torch.jit.script, which controlnet_aux needs to import (#2194)
+  TORCH_PKG="torch<2.16"
   $MACOS && TORCH_PKG="torch<2.15" # torch 2.15 + the fp4-fp8 MPS autoload breaks scalar ** mps_tensor (#1395)
   if [ "$TORCH_INDEX" = "pypi" ]; then
     run uv pip install --python "$PY" "$TORCH_PKG" torchvision torchaudio
