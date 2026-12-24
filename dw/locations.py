@@ -111,6 +111,7 @@ LOCAL_ONLY_TASK_ARGUMENTS = {
     "paste_face_track": ("track",),
     "restore_to_source": ("fit",),
     "text_card": ("font",),
+    "text_overlay": ("font",),
 }
 
 # The tasks whose arguments name a filesystem pattern rather than one file

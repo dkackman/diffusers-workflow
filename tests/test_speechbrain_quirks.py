@@ -24,10 +24,17 @@ print(torch._C._jit_set_profiling_executor(True), torch._C._jit_set_profiling_mo
 """
 
 
-def test_speechbrain_leaves_the_jit_executor_alone():
+def test_speechbrain_leaves_the_jit_executor_alone(tmp_path):
+    # a file, not -c: torch.jit.script reads the source, and before 3.13
+    # inspect cannot get it for code passed with -c
+    script = tmp_path / "probe.py"
+    script.write_text(_PROBE, encoding="utf-8")
     env = {k: v for k, v in os.environ.items() if k != "SB_DISABLE_QUIRKS"}
+    # a script's sys.path starts at its own folder, not the working directory
+    root = os.path.dirname(os.path.dirname(dw.__file__))
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [root, env.get("PYTHONPATH")]))
     probe = subprocess.run(
-        [sys.executable, "-c", _PROBE],
+        [sys.executable, str(script)],
         env=env,
         capture_output=True,
         text=True,

@@ -556,7 +556,6 @@ def _first_paragraph(docstring):
     return cleaned.split("\n\n")[0].replace("\n", " ").strip()
 
 
-@one_import_at_a_time
 def _task_summary(command, info, implementation):
     """A registered command's summary: its declared one, else the first
     paragraph of the implementation's docstring, else the handler's."""
@@ -576,6 +575,7 @@ def _task_summary(command, info, implementation):
     return summary
 
 
+@one_import_at_a_time
 def describe_task(command):
     """A task command's argument schema, in describe_class's shape, so the
     editor's one arguments form consumes both.

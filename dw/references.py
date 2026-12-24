@@ -57,7 +57,7 @@ UNRESOLVED = (VARIABLE, ITEM, PREVIOUS_RESULT, GATHER)
 # Anything a value may still hold before realization: the unresolved
 # prefixes plus the ones realize_args fetches or looks up
 DEFERRED = UNRESOLVED + (ASSET, OUTPUT, PROMPT, CONSTANT, BUILTIN)
-# The references whose text is not yet a file name (text_card's font): the
+# The references whose text is not yet a file name (a text task's font): the
 # unresolved ones plus the prompt, constant and builtin lookups
 NAMES_NO_FILE = UNRESOLVED + (PROMPT, CONSTANT, BUILTIN)
 # What a stored prompt's text may not begin with: it would be resolved a

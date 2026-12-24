@@ -1,0 +1,122 @@
+[
+  {
+    "name": "audio8-ref-greenman-short-a",
+    "scene": "s6-narration",
+    "workflow": "audio8-2147-clone-score.json",
+    "arguments": {
+      "reference_audio": "asset:bench/2147/greenman-short-a.wav",
+      "reference_text": "Now we are engaged in a great civil war,",
+      "held_out": "asset:bench/2147/greenman-held-out.wav",
+      "held_out_other": "asset:bench/2147/law-held-out.wav"
+    },
+    "seed": 11
+  },
+  {
+    "name": "audio8-ref-greenman-medium-a",
+    "scene": "s6-narration",
+    "workflow": "audio8-2147-clone-score.json",
+    "arguments": {
+      "reference_audio": "asset:bench/2147/greenman-medium-a.wav",
+      "reference_text": "Now we are engaged in a great civil war, testing whether that nation, or any nation so conceived and so dedicated,",
+      "held_out": "asset:bench/2147/greenman-held-out.wav",
+      "held_out_other": "asset:bench/2147/law-held-out.wav"
+    },
+    "seed": 11
+  },
+  {
+    "name": "audio8-ref-greenman-long",
+    "scene": "s6-narration",
+    "workflow": "audio8-2147-clone-score.json",
+    "arguments": {
+      "reference_audio": "asset:bench/2147/greenman-long.wav",
+      "reference_text": "Now we are engaged in a great civil war, testing whether that nation, or any nation so conceived and so dedicated, can long endure. We are met on a great battlefield of that war. We have come to dedicate a portion of that field.",
+      "held_out": "asset:bench/2147/greenman-held-out.wav",
+      "held_out_other": "asset:bench/2147/law-held-out.wav"
+    },
+    "seed": 11
+  },
+  {
+    "name": "audio8-ref-greenman-short-b",
+    "scene": "s6-narration",
+    "workflow": "audio8-2147-clone-score.json",
+    "arguments": {
+      "reference_audio": "asset:bench/2147/greenman-short-b.wav",
+      "reference_text": "We have come to dedicate a portion of that field.",
+      "held_out": "asset:bench/2147/greenman-held-out.wav",
+      "held_out_other": "asset:bench/2147/law-held-out.wav"
+    },
+    "seed": 11
+  },
+  {
+    "name": "audio8-ref-greenman-medium-b",
+    "scene": "s6-narration",
+    "workflow": "audio8-2147-clone-score.json",
+    "arguments": {
+      "reference_audio": "asset:bench/2147/greenman-medium-b.wav",
+      "reference_text": "We are met on a great battlefield of that war. We have come to dedicate a portion of that field.",
+      "held_out": "asset:bench/2147/greenman-held-out.wav",
+      "held_out_other": "asset:bench/2147/law-held-out.wav"
+    },
+    "seed": 11
+  },
+  {
+    "name": "audio8-ref-law-short-a",
+    "scene": "s6-narration",
+    "workflow": "audio8-2147-clone-score.json",
+    "arguments": {
+      "reference_audio": "asset:bench/2147/law-short-a.wav",
+      "reference_text": "The brave men, living and dead, who struggled here",
+      "held_out": "asset:bench/2147/law-held-out.wav",
+      "held_out_other": "asset:bench/2147/greenman-held-out.wav"
+    },
+    "seed": 11
+  },
+  {
+    "name": "audio8-ref-law-medium-a",
+    "scene": "s6-narration",
+    "workflow": "audio8-2147-clone-score.json",
+    "arguments": {
+      "reference_audio": "asset:bench/2147/law-medium-a.wav",
+      "reference_text": "The brave men, living and dead, who struggled here have consecrated it, far above our poor power to add or detract.",
+      "held_out": "asset:bench/2147/law-held-out.wav",
+      "held_out_other": "asset:bench/2147/greenman-held-out.wav"
+    },
+    "seed": 11
+  },
+  {
+    "name": "audio8-ref-law-long",
+    "scene": "s6-narration",
+    "workflow": "audio8-2147-clone-score.json",
+    "arguments": {
+      "reference_audio": "asset:bench/2147/law-long.wav",
+      "reference_text": "The brave men, living and dead, who struggled here have consecrated it, far above our poor power to add or detract. The world will little note nor long remember what we say here, but it can never forget what they did here. It is for us, the living, rather,",
+      "held_out": "asset:bench/2147/law-held-out.wav",
+      "held_out_other": "asset:bench/2147/greenman-held-out.wav"
+    },
+    "seed": 11
+  },
+  {
+    "name": "audio8-ref-law-short-b",
+    "scene": "s6-narration",
+    "workflow": "audio8-2147-clone-score.json",
+    "arguments": {
+      "reference_audio": "asset:bench/2147/law-short-b.wav",
+      "reference_text": "The world will little note nor long remember what we say here,",
+      "held_out": "asset:bench/2147/law-held-out.wav",
+      "held_out_other": "asset:bench/2147/greenman-held-out.wav"
+    },
+    "seed": 11
+  },
+  {
+    "name": "audio8-ref-law-medium-b",
+    "scene": "s6-narration",
+    "workflow": "audio8-2147-clone-score.json",
+    "arguments": {
+      "reference_audio": "asset:bench/2147/law-medium-b.wav",
+      "reference_text": "The world will little note nor long remember what we say here, but it can never forget what they did here.",
+      "held_out": "asset:bench/2147/law-held-out.wav",
+      "held_out_other": "asset:bench/2147/greenman-held-out.wav"
+    },
+    "seed": 11
+  }
+]

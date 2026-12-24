@@ -31,7 +31,7 @@ jobs:
             requirements.txt
             requirements-test.txt
       - name: Install torch (CPU)
-        run: pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+        run: pip install "torch<2.16" torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
       - name: Install dependencies
         id: install
         run: pip install -c constraints-openapi.txt -r requirements.txt -r requirements-test.txt
@@ -70,7 +70,7 @@ jobs:
       # is mocked - the two tests that run a real generation skip themselves
       # when no accelerator is present
       - name: Install torch (CPU)
-        run: pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+        run: pip install "torch<2.16" torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
       - name: Install dependencies
         # requirements.txt resolves pyproject.toml's dependencies + server
         # extra; requirements-test.txt the dev extra. diffusers from git
@@ -153,7 +153,7 @@ jobs:
             requirements-test.txt
       - run: sudo apt-get update && sudo apt-get install -y libgl1 libglib2.0-0
       - name: Install torch (CPU)
-        run: pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+        run: pip install "torch<2.16" torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
       - name: Install dependencies
         run: |
           pip install -c constraints-openapi.txt -r requirements.txt -r requirements-test.txt

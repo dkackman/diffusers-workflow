@@ -10,6 +10,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 INSTALLERS = [
+    ".github/workflows/ci.yml",
     "install.sh",
     "install.ps1",
     "dw/install_scripts/bootstrap.sh",

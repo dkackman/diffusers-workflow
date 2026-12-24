@@ -1,0 +1,133 @@
+{
+  "id": "BenchAudio8References",
+  "summary": "Cuts, levels and transcribes the reference and held-out clips of the #2147 Audio8 reference-length probe.",
+  "description": "Prep for the Audio8 reference-length probe (#2191, plan on #2147). Each entry of 'cuts' is one phrase of a public-domain LibriVox reading of the Gettysburg Address: 'start' and 'duration' are seconds in the source, with the edge silence already outside them. Every cut is levelled to 'target_lufs' and then transcribed, so its transcript is checked against the audio that is cloned. Keep each 'level' output as asset:bench/2147/<name>.wav before running bench/arms/audio8-2147-reference-length.json. The cuts were chosen from bench/workflows/audio8-2147-transcribe.json's word timings; the table is in bench/records/audio8-reference-length.md.",
+  "variables": {
+    "cuts": [
+      {
+        "name": "greenman_short_a",
+        "source": "https://archive.org/download/gettysburg_johng_librivox/gettysburg_address_64kb.mp3",
+        "start": 38.83,
+        "duration": 3.21
+      },
+      {
+        "name": "greenman_medium_a",
+        "source": "https://archive.org/download/gettysburg_johng_librivox/gettysburg_address_64kb.mp3",
+        "start": 38.83,
+        "duration": 8.86
+      },
+      {
+        "name": "greenman_long",
+        "source": "https://archive.org/download/gettysburg_johng_librivox/gettysburg_address_64kb.mp3",
+        "start": 38.83,
+        "duration": 19.32
+      },
+      {
+        "name": "greenman_short_b",
+        "source": "https://archive.org/download/gettysburg_johng_librivox/gettysburg_address_64kb.mp3",
+        "start": 55.1,
+        "duration": 3.05
+      },
+      {
+        "name": "greenman_medium_b",
+        "source": "https://archive.org/download/gettysburg_johng_librivox/gettysburg_address_64kb.mp3",
+        "start": 50.57,
+        "duration": 7.58
+      },
+      {
+        "name": "greenman_held_out",
+        "source": "https://archive.org/download/gettysburg_johng_librivox/gettysburg_address_64kb.mp3",
+        "start": 141.59,
+        "duration": 5.65
+      },
+      {
+        "name": "law_short_a",
+        "source": "https://archive.org/download/gettysburgaddress_150anniv_1311_librivox/gettysburgaddress_lincoln_law_64kb.mp3",
+        "start": 52.52,
+        "duration": 3.05
+      },
+      {
+        "name": "law_medium_a",
+        "source": "https://archive.org/download/gettysburgaddress_150anniv_1311_librivox/gettysburgaddress_lincoln_law_64kb.mp3",
+        "start": 52.52,
+        "duration": 7.47
+      },
+      {
+        "name": "law_long",
+        "source": "https://archive.org/download/gettysburgaddress_150anniv_1311_librivox/gettysburgaddress_lincoln_law_64kb.mp3",
+        "start": 52.52,
+        "duration": 18.23
+      },
+      {
+        "name": "law_short_b",
+        "source": "https://archive.org/download/gettysburgaddress_150anniv_1311_librivox/gettysburgaddress_lincoln_law_64kb.mp3",
+        "start": 60.7,
+        "duration": 3.6
+      },
+      {
+        "name": "law_medium_b",
+        "source": "https://archive.org/download/gettysburgaddress_150anniv_1311_librivox/gettysburgaddress_lincoln_law_64kb.mp3",
+        "start": 60.7,
+        "duration": 6.5
+      },
+      {
+        "name": "law_held_out",
+        "source": "https://archive.org/download/gettysburgaddress_150anniv_1311_librivox/gettysburgaddress_lincoln_law_64kb.mp3",
+        "start": 9.78,
+        "duration": 3.8
+      }
+    ],
+    "target_lufs": -23.0,
+    "model_name": "openai/whisper-large-v3-turbo"
+  },
+  "steps": [
+    {
+      "name": "cut",
+      "for_each": "variable:cuts",
+      "task": {
+        "command": "slice_audio",
+        "arguments": {
+          "audio": "item:source",
+          "start_seconds": "item:start",
+          "duration_seconds": "item:duration"
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "subfolder": "intermediate"
+      }
+    },
+    {
+      "name": "level",
+      "for_each": "variable:cuts",
+      "task": {
+        "command": "normalize_audio",
+        "arguments": {
+          "audio": "previous_result:cut",
+          "target_lufs": "variable:target_lufs",
+          "limit": true
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "subfolder": "final"
+      }
+    },
+    {
+      "name": "words",
+      "for_each": "variable:cuts",
+      "task": {
+        "command": "transcribe_audio",
+        "arguments": {
+          "audio": "previous_result:level",
+          "model_name": "variable:model_name",
+          "timestamps": "word"
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final"
+      }
+    }
+  ]
+}

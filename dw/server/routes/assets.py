@@ -135,7 +135,7 @@ UPLOADS_SUBDIR = "uploads"
 # leave one input kind with no way onto the machine. A .cube is a 3D colour
 # lookup table apply_lut reads (#603) - the one non-media kind, parsed
 # strictly when a step reads it, never at upload. A .ttf/.otf is a font
-# text_card draws with (#2054), the other non-media kind
+# text_card and text_overlay draw with (#2054), the other non-media kind
 ALLOWED_UPLOAD_EXTENSIONS = (
     ALLOWED_IMAGE_EXTENSIONS
     | ALLOWED_VIDEO_EXTENSIONS

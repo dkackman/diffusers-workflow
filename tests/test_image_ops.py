@@ -6,6 +6,7 @@ output byte.
 from pathlib import Path
 
 import numpy
+import pytest
 from PIL import Image
 
 from dw.media_types import AudioVideo
@@ -106,6 +107,26 @@ class TestPerFrame:
         result = per_frame([_source(), _source()], lambda frame: frame)
         assert isinstance(result, AudioVideo)
         assert len(result.frames) == 2
+
+    def test_indexed_hands_each_frame_its_place(self):
+        seen = []
+
+        def process(frame, index):
+            seen.append(index)
+            return frame
+
+        per_frame([_source(), _source(), _source()], process, indexed=True)
+        assert seen == [0, 1, 2]
+        per_frame(_source(), process, indexed=True)
+        assert seen == [0, 1, 2, 0]
+
+    @pytest.mark.parametrize("silent", [True, False])
+    def test_a_clip_silent_by_design_stays_marked(self, silent):
+        source = AudioVideo([_source()], numpy.zeros((2, 50)), 100, fps=12)
+        if silent:
+            source.silent_by_design = True
+        result = per_frame(source, lambda frame: frame)
+        assert bool(getattr(result, "silent_by_design", False)) is silent
 
 
 class TestOutputsAreByteIdentical:
