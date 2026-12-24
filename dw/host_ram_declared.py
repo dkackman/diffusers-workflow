@@ -39,6 +39,7 @@ from .pipeline_processors.config_objects import (
     create_quantization_config,
     get_quantization_configuration,
 )
+from .plan_children import composing_steps
 from .plan_downloads import read_modular_index
 from .presets import effective_variables
 from .security import validate_path
@@ -355,21 +356,17 @@ def composed_too_small(definition, workflow, arguments, total_mb, depth=0):
 
 def _children_too_small(workflow, arguments, total_mb, depth):
     try:
-        steps = workflow.expanded_definition(arguments).get("steps") or []
+        expanded = workflow.expanded_definition(arguments)
     except Exception as e:
         logger.debug(f"Composed children not checked for host RAM: {e}")
         return None
-    for step in steps:
-        reference = step.get("workflow") if isinstance(step, dict) else None
-        path = reference.get("path") if isinstance(reference, dict) else None
-        if not isinstance(path, str):
-            continue
+    for step, path, step_arguments in composing_steps(expanded, include_builtin=True):
         try:
             child = workflow.composed_child(path, arguments)
             message = composed_too_small(
                 child.workflow_definition,
                 child,
-                reference.get("arguments") or None,
+                step_arguments or None,
                 total_mb,
                 depth + 1,
             )
@@ -377,5 +374,5 @@ def _children_too_small(workflow, arguments, total_mb, depth):
             logger.debug(f"Could not check the host RAM of {path}: {e}")
             continue
         if message:
-            return f"step '{step.get('name')}' runs {path}: {message}"
+            return f"step '{step}' runs {path}: {message}"
     return None
