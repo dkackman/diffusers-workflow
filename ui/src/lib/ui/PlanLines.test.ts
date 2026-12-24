@@ -42,3 +42,32 @@ it('shows the summary and keeps the lines behind What a job will do', () => {
   expect(lines).toContain('needs download: org/m (4.2 GB)')
   expect(lines.split('\n').length).toBeGreaterThan(2)
 })
+
+it.each([true, false])(
+  'styles an inherited figure as a warning only when low_confidence: %s',
+  (low_confidence) => {
+    const { container } = render(PlanLines, {
+      props: {
+        plan: {
+          ...plan,
+          downloads_required: [],
+          estimate: {
+            ...plan.estimate,
+            basis: 'inherited',
+            minutes: 2.5,
+            inherited_from: 'templates/x',
+            low_confidence,
+          },
+        } as Plan,
+      },
+    })
+    const figure = [...container.querySelectorAll('pre span')].find((span) =>
+      span.textContent?.includes('inherited from templates/x'),
+    )!
+    expect(figure.classList.contains('warn')).toBe(low_confidence)
+    // still one line per plan line, so the copied and read text is unchanged
+    expect(container.querySelector('pre')?.textContent).toBe(
+      `2 steps\nabout 2.5 min, inherited from templates/x${low_confidence ? ', low confidence' : ''}`,
+    )
+  },
+)

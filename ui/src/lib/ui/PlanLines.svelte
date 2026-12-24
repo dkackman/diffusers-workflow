@@ -18,9 +18,7 @@
   <p class="num">{planSummary(plan)}</p>
   <Details
     summary="What a job will do"
-    detail={describePlan(plan, cards)
-      .map((line) => line.text)
-      .join('\n')}
+    detail={describePlan(plan, cards)}
     {open}
   />
 </div>

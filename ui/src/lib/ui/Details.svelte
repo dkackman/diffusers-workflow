@@ -1,21 +1,35 @@
 <script lang="ts">
   // The engine's own text behind one line of plain words: the summary shows,
-  // the detail opens on demand, and Copy puts all of it on the clipboard
+  // the detail opens on demand, and Copy puts all of it on the clipboard.
+  // Detail given as lines keeps each line's tone: a 'warn' one reads as one
   import CopyButton from '../CopyButton.svelte'
 
   let {
     summary,
     detail,
     open = false,
-  }: { summary: string; detail: string; open?: boolean } = $props()
+  }: {
+    summary: string
+    detail: string | { text: string; tone: 'plain' | 'warn' }[]
+    open?: boolean
+  } = $props()
+
+  const lines = $derived(
+    typeof detail === 'string'
+      ? [{ text: detail, tone: 'plain' as const }]
+      : detail,
+  )
+  const text = $derived(lines.map((line) => line.text).join('\n'))
 </script>
 
-{#if detail}
+{#if text}
   <details class="engine-detail" {open}>
     <summary>{summary}</summary>
     <div class="body">
-      <pre>{detail}</pre>
-      <CopyButton text={detail} title="copy {summary.toLowerCase()}" />
+      <!-- one source line: whitespace inside <pre> is shown -->
+      <!-- prettier-ignore -->
+      <pre>{#each lines as line, i (i)}{i ? '\n' : ''}<span class={{ warn: line.tone === 'warn' }}>{line.text}</span>{/each}</pre>
+      <CopyButton {text} title="copy {summary.toLowerCase()}" />
     </div>
   </details>
 {/if}
