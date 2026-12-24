@@ -229,3 +229,14 @@ class TestAnalyzePhrasesRegistration:
         assert by_name["floor_db"]["default"] is None
         assert by_name["centre"]["default"] is True
         assert "bridged" in by_name["min_gap_seconds"]["description"]
+
+
+def test_every_json_command_says_its_result_is_json():
+    """#2158: get_task is where a caller learns the result content type."""
+    from dw.tasks.task import _COMMAND_INFO
+
+    json_commands = [n for n, i in _COMMAND_INFO.items() if i.get("returns") == "json"]
+    assert "find_loop_bed" in json_commands
+    for name in json_commands:
+        assert "application/json" in describe_task(name)["summary"], name
+    assert "application/json" not in describe_task("loop_audio")["summary"]
