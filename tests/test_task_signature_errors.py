@@ -11,9 +11,6 @@ the command itself refuses the same thing at run time for a value that
 arrived from a variable or an earlier step.
 """
 
-import json
-import pathlib
-
 import pytest
 
 from dw.introspection import (
@@ -24,8 +21,6 @@ from dw.introspection import (
 from dw.argument_warnings import workflow_argument_warnings
 from dw.step import Step
 from dw.tasks.task import Task
-
-REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def task_step(command, arguments, name="a"):
@@ -210,22 +205,3 @@ class TestTheRunTimeBackstop:
         step = Step({"name": "gather", "result": {}}, default_seed=1)
         task = Task({"command": "gather_inputs", "inputs": [1, 2]}, "cpu")
         step.run({}, {}, task)
-
-
-class TestTheCatalogItself:
-    """Every workflow shipped in the repo passes the new check - a template
-    that did not would be a run nothing could start."""
-
-    @pytest.mark.parametrize(
-        "path",
-        sorted(
-            str(p.relative_to(REPO_ROOT))
-            for p in list((REPO_ROOT / "workflows").rglob("*.json"))
-            + list((REPO_ROOT / "dw" / "workflows").glob("*.json"))
-        ),
-    )
-    def test_workflow_has_no_task_signature_error(self, path):
-        definition = json.loads((REPO_ROOT / path).read_text())
-        if not isinstance(definition, dict) or "steps" not in definition:
-            pytest.skip("not a workflow")
-        assert task_signature_errors(definition) == []

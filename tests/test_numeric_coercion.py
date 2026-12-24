@@ -112,11 +112,14 @@ def _run_refuses(command, name, value):
 
 class TestValidateAndRunAgree:
     @pytest.mark.parametrize("command, name", ALL, ids=IDS(ALL))
-    @pytest.mark.parametrize("value", VALUES, ids=_value_id)
-    def test_both_refuse_or_both_accept(self, command, name, value):
-        assert _static_refuses(command, name, value) == _run_refuses(
-            command, name, value
-        ), (command, name, value)
+    def test_both_refuse_or_both_accept(self, command, name):
+        disagree = [
+            value
+            for value in VALUES
+            if _static_refuses(command, name, value)
+            != _run_refuses(command, name, value)
+        ]
+        assert not disagree, (command, name, disagree)
 
 
 def _workflow_errors(command, arguments):
