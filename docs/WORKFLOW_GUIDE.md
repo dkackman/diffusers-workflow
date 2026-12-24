@@ -3352,7 +3352,8 @@ draws fresh noise but is not guaranteed to bring sound back: on the one repro me
 The `chain_segment_silent` warning reports the segment either way.
 
 `"check": true` uses those ceilings; `"check": {"jump_ratio_max": 20}` overrides the ones
-it names. `face_drop` is measured on every checked segment and recorded on its shot as
+it names. A workflow variable that defaults to such an object also takes `true` or `false`
+in `arguments`, so `{"check": false}` turns the check off for one run. `face_drop` is measured on every checked segment and recorded on its shot as
 `check` (`{face_drop}`), but fails nothing until `face_drop_max` is set: no bench has yet
 set it. A checked chain lists the YuNet and SFace weights it reads in the plan's
 `downloads_required`. Lip sync is not a segment measure: on 70 real H3 dialogue segments
