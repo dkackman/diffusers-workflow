@@ -52,7 +52,9 @@ larger face. Its first version (S08, 62.0 px) and its second (S09, 82.1 px) are 
    diffusers installed on lem (0.44.0.dev0); H3 crops only an end picture.
 4. **Turned heads** are marked, because turning shortens the eye distance but not the face.
 5. **Gate:** counted in stills, and a still broke if any take of it did. With at least 5 broken stills from 2 productions, a
-   limit would pass if it flagged two thirds of the broken stills and at most 10% of the kept ones.
+   limit would pass if it flagged two thirds of the broken stills and at most 10% of the kept ones. A production is one piece
+   of work, not one workspace: its re-runs and copies in other workspaces count under it (`constitution-walk-2` and `-3` are
+   `constitution-walk`).
 
 **Check by eye.** Four eye distances were estimated from the pictures before the detector ran:
 
@@ -67,9 +69,10 @@ larger face. Its first version (S08, 62.0 px) and its second (S09, 82.1 px) are 
 
 - **Deleted takes are missing.** 46 more renders on lem had a start picture but no video left: 21 LTX-2.5 and 7 H3 in
   `default`, 17 H3 in `bench`, 1 H3 in `constitution-walk`. Broken takes are the likeliest to have been deleted.
-- **Few productions and few people.** The H3 clips come from 9 workspaces, several sharing one speaker. LTX-2.5 has one still.
+- **Few productions and few people.** The H3 clips come from 9 productions (13 workspaces), several sharing one speaker. LTX-2.5 has one still.
 - **Fewer different pictures than stills.** S10, S21 and S22 are one file, counted once: 41 listed stills are 38 for H3 and 1
-  for LTX-2.5. S16 and S17 are near-copies, and so are S23 and S24; those still count separately.
+  for LTX-2.5. S16 and S17 are near-copies, and so are S23, S24 and S25;
+  those still count separately. S10 has the same face and framing as those three over a different background.
 - **Small faces and weak settings overlap.** Most H3 faces under 30 px are 960x544 clips at 5 steps with turbo + int4.
 - **The size is the still's.** A camera move changes the size of the face later in the clip.
 - **The stretch distorts some faces.** S01, S13, S14 and S39 were rendered at a different aspect ratio from their still.
@@ -211,7 +214,7 @@ One row per face. Several jobs in a row rendered identical pictures.
 
 | Still | Face | Model | Render | Jobs | Production | Steps | Weights | Grade | Note |
 |---|---|---|---|---|---|---|---|---|---|
-| S01 | only | LTX | 768x768 | d400f44410f7 | default | 8 (distilled) | uint4+int8 | held | drawn; camera pushes in; from about f119 only eyes and hair are in frame. Same marmot prompt as 21 |
+| S01 | only | LTX | 768x768 | d400f44410f7 | default | 8 (distilled) | uint4+int8 | held | drawn; camera pushes in; from about f119 only eyes and hair are in frame. Same marmot prompt as 7b0ffc473b34 |
 | S01 | only | LTX | 768x768 | 7b0ffc473b34 | default | 8 (distilled) | uint4+int8 | broke | drawn; grows whiskers and a muzzle (f133), then a top hat (f267 on). The prompt is the template's default, about a marmot |
 | S02 | left | H3 | 960x544 | d8afb9f2d9e1 | default | 5 | int4+int8 + turbo | soft | smeared, microphone over the mouth |
 | S02 | right | H3 | 960x544 | d8afb9f2d9e1 | default | 5 | int4+int8 + turbo | held |  |

@@ -28,7 +28,7 @@
        ],
        "face": "only",
        "grade": "held",
-       "note": "camera pushes in; from about f119 only eyes and hair are in frame. Same marmot prompt as 21",
+       "note": "camera pushes in; from about f119 only eyes and hair are in frame. Same marmot prompt as 7b0ffc473b34",
        "production": "default",
        "kept": false,
        "steps": "8 (distilled)",
