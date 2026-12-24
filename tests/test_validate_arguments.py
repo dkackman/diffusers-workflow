@@ -234,7 +234,7 @@ class TestValidateRoute:
             ).json()
 
         assert bad["valid"] is False
-        assert bad["errors"][0]["path"] == "steps[0].for_each[1].name"
+        assert bad["errors"][0]["path"] == "arguments.shots[1].name"
 
     def test_a_missing_reference_inside_a_list_argument_fails_validation(self, server):
         """A `shots` list entry's `references[].from_file` is checked the
