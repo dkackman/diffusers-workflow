@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from .. import references
 from ..security import ALLOWED_IMAGE_EXTENSIONS
+from ..variables import register_switch_default
 
 # The look hold (#1191): pixel corrections applied to each finished segment
 # before its carry is taken. Family-independent
@@ -237,6 +238,9 @@ def is_check_object(value):
         and bool(value)
         and set(value) <= set(CHAIN_CHECK_FIELDS)
     )
+
+
+register_switch_default(is_check_object)
 
 
 # Each segment's own line, which the words check holds its heard audio to

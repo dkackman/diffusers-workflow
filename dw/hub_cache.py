@@ -919,13 +919,20 @@ def _fetch_files(
             raise DownloadCancelled()
         ticked = [0]
         file_tracker = type("FileTracker", (tqdm_class,), {"_file_bytes": ticked})
-        hf_hub_download(
-            repo_id,
-            filename=filename,
-            revision=commit,
-            tqdm_class=file_tracker,
-            cache_dir=cache_dir,
-        )
+        try:
+            hf_hub_download(
+                repo_id,
+                filename=filename,
+                revision=commit,
+                tqdm_class=file_tracker,
+                cache_dir=cache_dir,
+            )
+        except BaseException as e:
+            # An aborted xet session raises KeyboardInterrupt, which would
+            # pass `_run`'s handlers and leave the record downloading (#2145)
+            if cancel_event.is_set():
+                raise DownloadCancelled() from e
+            raise
         cached = try_to_load_from_cache(
             repo_id, filename, cache_dir=cache_dir, revision=commit
         )
@@ -1024,6 +1031,12 @@ class _Tracker:
     _file_bytes = None
 
     def __init__(self, *args, **kwargs):
+        # The hub builds a file's bar before it starts the transfer, after
+        # the metadata request: a cancel in that gap stops here. Its abort
+        # already ran, so the file would open a fresh session and run to the
+        # end, its ticks' exception swallowed by hf_xet (#2145)
+        if self._cancel_event.is_set():
+            raise DownloadCancelled()
         self.n = 0
         self.total = kwargs.get("total")
         # The xet transfer bar still ticks (cancellation works through
