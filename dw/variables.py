@@ -345,6 +345,25 @@ def set_variables(values, variables):
             raise
 
 
+def _refusal_reason(desired_type, switch, error):
+    """Why a value did not convert. dict(0) and list(0) fail with "'int' object
+    is not iterable", which says nothing about what to pass, so a container
+    names what the variable takes instead (#2188)"""
+    if desired_type is dict:
+        takes = (
+            "an object, true, false or null"
+            if switch
+            else "an object, a string (a path or a reference) or null"
+        )
+        return f"this variable is typed object by its default and takes {takes}"
+    if desired_type is list:
+        return (
+            "this variable is typed list by its default and takes a list, "
+            "a comma-separated string or null"
+        )
+    return str(error)
+
+
 def get_value(v, desired_type, name=None, switch=False):
     """
     Converts a value to the desired type, with special handling for booleans
@@ -484,25 +503,9 @@ def get_value(v, desired_type, name=None, switch=False):
         return converted
     except Exception as e:
         var_label = name if name is not None else "<unknown>"
-        # dict(0) and list(0) fail with "'int' object is not iterable", which
-        # says nothing about what to pass: name what the variable takes (#2188)
-        if desired_type is dict:
-            takes = (
-                "an object, true, false or null"
-                if switch
-                else "an object, a string (a path or a reference) or null"
-            )
-            reason = f"this variable is typed object by its default and takes {takes}"
-        elif desired_type is list:
-            reason = (
-                "this variable is typed list by its default and takes a list, "
-                "a comma-separated string or null"
-            )
-        else:
-            reason = str(e)
         message = (
             f"Cannot convert variable '{var_label}' value {v!r} to type "
-            f"{desired_type.__name__}: {reason}"
+            f"{desired_type.__name__}: {_refusal_reason(desired_type, switch, e)}"
         )
         logger.error(message)
         raise ValueError(message) from e
