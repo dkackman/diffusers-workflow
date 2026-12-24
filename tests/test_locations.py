@@ -890,7 +890,9 @@ class TestApplyLutArguments:
         inside = os.path.join(workflow_dir, "look.cube")
         assert location_errors(self._apply(inside), base_dir=workflow_dir) == []
 
-    @pytest.mark.parametrize("command", ["apply_lut", "grade", "sharpen", "film_grain"])
+    @pytest.mark.parametrize(
+        "command", ["apply_lut", "grade", "sharpen", "film_grain", "text_overlay"]
+    )
     def test_a_literal_media_outside_the_roots_is_an_error(
         self, untrusted, workflow_dir, command
     ):

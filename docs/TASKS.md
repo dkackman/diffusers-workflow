@@ -21,7 +21,7 @@ Every command, by what it is for:
 
 | For | Commands |
 | --- | --- |
-| Image finishing | `grade`, `sharpen`, `film_grain`, `apply_lut`, `text_card`, `ingredients_grid`, `qr_code` |
+| Image finishing | `grade`, `sharpen`, `film_grain`, `apply_lut`, `text_card`, `text_overlay`, `ingredients_grid`, `qr_code` |
 | Upscaling and repair | `upscale`, `diffusion_upscale`, `restore_faces`, `upscale_h3_latents`, `encode_h3_latents`, `decode_h3_latents` |
 | Masks, mattes and removal | `segment`, `track_people`, `matte_video`, `remove_object`, `composite_masked` |
 | Cutting and joining video | `concat_videos`, `dissolve_videos`, `trim_video`, `detect_cuts`, `replace_cuts`, `stills_to_video`, `video_frames`, `loop_frames`, `frame_grid`, `export_timeline` |
@@ -250,6 +250,8 @@ A validate's `downloads_required` lists, for `remove_background`, the weights of
 | `font_size` | No | Font size in pixels, 0 = auto-scale ~3% of image height (default: 0) |
 | `color` | No | RGB array for text color (default: white) |
 | `margin` | No | Pixel margin from edges (default: 10) |
+
+For a title, a lower third or a label, with a font file, several lines or a band behind the text, and over a clip as well as a still, use [`text_overlay`](#text-overlays).
 
 ### Aspect Ratio Bucketing
 
@@ -4592,6 +4594,52 @@ The arguments are the ones the step ran with, except that a file is named the wa
 The clip carries `stills_to_video`'s silent track, so joining it with clips that carry sound needs nothing extra: `concat_videos` fits the silence to the neighbours' channels.
 
 Keep the card's result as PNG, not JPEG: JPEG blurs the edges of text. A glyph the font lacks draws as a box, so pick a font that covers the script.
+
+To draw text over a picture or a clip, use [`text_overlay`](#text-overlays).
+
+## Text overlays
+
+`text_overlay` draws one block of text over a still or a whole clip: a title, a lower third, a label. The result is the same kind and size as `media`. A clip keeps its frame count, frame rate and audio, and a still with transparency keeps it.
+
+```json
+{
+    "task": {
+        "command": "text_overlay",
+        "arguments": {
+            "media": "previous_result:cut",
+            "text": "The Long Way Home\nChapter One",
+            "band": { "width": "frame" }
+        }
+    },
+    "result": { "content_type": "video/mp4", "save": true }
+}
+```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `media` | Yes | The still or clip to draw on: a `previous_result:`, an `asset:` or `output:` reference, or a path |
+| `text` | Yes | The text to draw; a newline breaks a line. Empty text is refused |
+| `font` | No | A `.ttf` or `.otf` file, under the same rules as `text_card`'s. Omitted, Pillow's built-in face is used |
+| `font_size` | No | Pixels per em. Omitted, the largest size that fits the text's region. A size whose text overflows fails the run, naming the size of the text and the room it had |
+| `color` | No | Text colour: a name or `#hex`, with alpha as in `#ffffff80` (default: `white`) |
+| `position` | No | `top`, `center`, `bottom` or `lower_third`, or a box `{"x", "y", "w", "h"}` in fractions of the frame (default: `lower_third`) |
+| `align` | No | `left`, `center` or `right`: lines the lines up with each other and puts the block on that side of its region (default: `center`) |
+| `margin` | No | Fraction of the frame kept clear at its edges, below 1/3 (below 0.5 for `center`). Not applied to a box (default: 0.05) |
+| `line_spacing` | No | Line height as a multiple of the font size (default: 1.2) |
+| `band` | No | A band behind the text, as below. `{}` gives the defaults (default: none) |
+
+**Where it goes.** `top`, `center` and `bottom` are the three horizontal thirds of the frame, less `margin`. `top` sits at the top of its third and `bottom` at the bottom of its own. `center` and `lower_third` are centred up and down in the middle and bottom thirds. Text in a box is centred up and down in it. A box in pixels, or one that runs off the frame, is refused.
+
+**The band.**
+
+| Key | Description |
+| --- | ----------- |
+| `color` | A name or `#hex` (default: `black`). Alpha in it multiplies `opacity` |
+| `opacity` | 0 to 1 (default: 0.6) |
+| `padding` | Space between the text and the band's edge, as a fraction of the frame's height (default: 0.02). It counts towards the fit |
+| `width` | `text` hugs the text; `frame` runs from edge to edge (default: `text`) |
+
+An omitted `font_size` fills the region, so short text comes out as tall as its third allows: give a `font_size` for a small label. For a script the built-in face lacks, such as Chinese, Arabic or Devanagari, upload a font that covers it and name it in `font`: a missing glyph draws as a box, and nothing reports it. JPEG blurs the edges of text, so save a still as PNG.
 
 ## QR Code Generation
 
