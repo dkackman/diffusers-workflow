@@ -51,7 +51,12 @@ from ..host_memory_projection import projected_mb, releases_between_iterations
 
 # The declaration and its refusal live in dw/host_ram_declared.py (the
 # preference resolver reads them too); re-exported for this module's callers
-from ..host_ram_declared import declared_mb, host_too_small, with_margin  # noqa: F401
+from ..host_ram_declared import (  # noqa: F401
+    composed_too_small,
+    declared_mb,
+    host_too_small,
+    with_margin,
+)
 from ..presets import effective_variables
 from ..variables import VariableNotFoundError, replace_variables
 from ..vram_estimate import pipeline_identity
