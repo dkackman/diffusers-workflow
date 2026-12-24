@@ -182,6 +182,20 @@ def iter_steps(steps, source_indices=None, key=None):
         )
 
 
+def iter_list_entries(steps, source_indices=None):
+    """Every entry of every list argument of the pipeline steps, as
+    `(source, where, key, index, entry)`, with `source` and `where` as
+    `iter_steps` gives them. An entry of any type is yielded."""
+    for _, _, pipeline, source, where in iter_steps(steps, source_indices, "pipeline"):
+        arguments = pipeline.get("arguments")
+        if not isinstance(arguments, dict):
+            continue
+        for key, entries in arguments.items():
+            if isinstance(entries, list):
+                for index, entry in enumerate(entries):
+                    yield source, where, key, index, entry
+
+
 def fed_variable(written, source, path):
     """The declared variable the value at `path` in written step `source`
     came through (`"video": "variable:segment"`), or None.

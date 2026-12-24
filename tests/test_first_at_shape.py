@@ -243,7 +243,7 @@ class TestEstimate:
         checked = {**common, "retries": 1, "check": {"words_similarity_min": 0.8}}
 
         def history(arguments):
-            return None if arguments.get("check") is False else observed(5.5, 1)
+            return None if arguments.get("check") is False else observed(1.7, 1)
 
         bare = plan(spec, arguments=checked, observed=history)["estimate"]
         assert "floored at the same chain unchecked" in bare["scaled"]

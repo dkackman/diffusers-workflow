@@ -368,47 +368,40 @@ def reference_field_errors(workflow_definition, source_indices=None):
     are looked at.
     """
     errors = []
-    for _, _, pipeline, source, where in references.iter_steps(
-        workflow_definition.get("steps"), source_indices, "pipeline"
+    for source, where, key, index, entry in references.iter_list_entries(
+        workflow_definition.get("steps"), source_indices
     ):
-        arguments = pipeline.get("arguments")
-        if not isinstance(arguments, dict):
+        reference = _reference_class(entry)
+        if not isinstance(getattr(reference, "kind", None), str):
             continue
-        for key, entries in arguments.items():
-            if not isinstance(entries, list):
+        try:
+            named = references.named_from_file_parameters(reference)
+        except (AttributeError, TypeError, ValueError):
+            continue
+        if named is None:
+            continue
+        for name in entry:
+            if name in (
+                REFERENCE_TYPE_KEY,
+                references.FROM_FILE_KEY,
+                references.FROM_PREVIOUS_RESULT_KEY,
+            ):
                 continue
-            for index, entry in enumerate(entries):
-                reference = _reference_class(entry)
-                if not isinstance(getattr(reference, "kind", None), str):
-                    continue
-                try:
-                    named = references.named_from_file_parameters(reference)
-                except (AttributeError, TypeError, ValueError):
-                    continue
-                if named is None:
-                    continue
-                for name in entry:
-                    if name in (
-                        REFERENCE_TYPE_KEY,
-                        references.FROM_FILE_KEY,
-                        references.FROM_PREVIOUS_RESULT_KEY,
-                    ):
-                        continue
-                    if name in named or references.has_field(reference, name):
-                        continue
-                    errors.append(
-                        {
-                            "path": render_path(
-                                ("steps", source, "pipeline", "arguments", key, index)
-                            ),
-                            "message": (
-                                f"{references.no_field_message(reference, name)}. A "
-                                f"reference holds the whole clip it names; to use a "
-                                f"window, trim it first and build the reference "
-                                f"with from_previous_result{where}."
-                            ),
-                        }
-                    )
+            if name in named or references.has_field(reference, name):
+                continue
+            errors.append(
+                {
+                    "path": render_path(
+                        ("steps", source, "pipeline", "arguments", key, index)
+                    ),
+                    "message": (
+                        f"{references.no_field_message(reference, name)}. A "
+                        f"reference holds the whole clip it names; to use a "
+                        f"window, trim it first and build the reference "
+                        f"with from_previous_result{where}."
+                    ),
+                }
+            )
     return errors
 
 

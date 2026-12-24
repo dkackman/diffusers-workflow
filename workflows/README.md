@@ -44,7 +44,7 @@ machine.
 | Keep a subject and voice from references | [minimax/reference-to-video](templates/minimax/reference-to-video.json) | 7.9 |
 | Make a dialogue scene with cuts | [minimax/dialogue-short](templates/minimax/dialogue-short.json) | 21.2 |
 | Make a music video, song included | [minimax/music-video](templates/minimax/music-video.json) | 35 |
-| Go past one clip's length | [minimax/chained-segments](templates/minimax/chained-segments.json), [ltx2/chained-segments](templates/ltx2/chained-segments.json) | 13.5, - |
+| Go past one clip's length | [minimax/chained-segments](templates/minimax/chained-segments.json), [ltx2/chained-segments](templates/ltx2/chained-segments.json) | 5.3, - |
 
 ## Music, speech and sound
 
