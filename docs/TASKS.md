@@ -4659,7 +4659,7 @@ To draw text over a picture or a clip, use [`text_overlay`](#text-overlays).
 }
 ```
 
-- The frame at `start_seconds` is the first with the text, and the frame at `end_seconds` is the first without it. Frames outside that window are not changed.
+- The text is on the frames that start at or after `start_seconds` and before `end_seconds`. A time that falls inside a frame counts from the next one. Frames outside that window are not changed.
 - Both fades run inside the window and apply to the text and its band together. With no `start_seconds` or `end_seconds`, they run at the start and end of the clip.
 - The run fails if the text could not show as asked: a start at or past the clip's end, an end at or before the start, a window too short to hold a frame, or two fades longer than the window. It also fails for any of the three on a still, or on frames that carry no frame rate.
 - For two texts at different times, use two `text_overlay` steps, the second taking the first's result as its `media`.
