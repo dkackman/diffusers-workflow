@@ -24,7 +24,11 @@ from . import references
 from .argument_media import is_media_reference
 from .for_each import cross_entry_key, render_path
 from .locations import TASK_MEDIA_ALTERNATIVES, TASK_RESULT_KINDS
-from .security import ALLOWED_IMAGE_EXTENSIONS, ALLOWED_VIDEO_EXTENSIONS
+from .security import (
+    ALLOWED_AUDIO_EXTENSIONS,
+    ALLOWED_IMAGE_EXTENSIONS,
+    ALLOWED_VIDEO_EXTENSIONS,
+)
 
 _ARTICLE = {"image": "a still image", "video": "a video"}
 
@@ -50,13 +54,15 @@ def knowable_extension(value):
 
 
 def extension_kind(value):
-    """ "image" or "video" for a string naming such a file, else None - also
-    None whenever `knowable_extension` is."""
+    """ "image", "video" or "audio" for a string naming such a file, else
+    None - also None whenever `knowable_extension` is."""
     ext = knowable_extension(value)
     if ext in ALLOWED_VIDEO_EXTENSIONS:
         return "video"
     if ext in ALLOWED_IMAGE_EXTENSIONS:
         return "image"
+    if ext in ALLOWED_AUDIO_EXTENSIONS:
+        return "audio"
     return None
 
 

@@ -386,7 +386,7 @@ class TestOneMediaKindOwner:
     def test_video_extensions_keeps_no_copy_of_either_rule(self):
         source = inspect.getsource(video_extensions)
         assert ".rsplit(" not in source
-        assert "ALLOWED_VIDEO_EXTENSIONS," not in source
+        assert "from .security import" not in source
         assert '.get("content_type")' not in source
 
     @pytest.mark.parametrize(
@@ -394,6 +394,7 @@ class TestOneMediaKindOwner:
         [
             "asset:clip.mp4",
             "asset:still.PNG",
+            "asset:voice.wav",
             "clip.txt",
             "https://example.com/a.mp4",
             "previous_result:a",
