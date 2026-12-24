@@ -44,3 +44,84 @@ Chance alone gives 7 of 8 or better about 4% of the time. Judged separately: if 
 **p3.** A static close-up of a bearded man in his forties in a navy jumper already talking to someone just beside the camera, his mouth moving, his eyebrows lifting and his head nodding slightly as he makes his point. He says in a warm, low voice, "We left before sunrise, and by the time we reached the coast the whole road was under water." He keeps his eyes on the person he is speaking to and blinks naturally as he speaks. On the left behind him, a long sheer white curtain is billowing into the room from an open window, swelling and falling back in the breeze in slow folds. The fabric whispers against the frame and faint birdsong comes in from outside, under his voice. The camera is locked off and completely still for the whole shot, with no pan, no zoom and no shake; only the man and the curtain are moving. Soft window light falls across his face, the skin texture is natural, and the scene plays as one continuous take.
 
 **p4.** A static wide shot of a waterfall already pouring over dark basalt ledges into a churning river, the white water falling in heavy, uneven sheets and breaking into foam where it lands. In the foreground the rapids are rushing over the boulders towards the viewer, surging, folding and throwing up spray, and pale mist is drifting up from the base of the falls and across the rock face on the right. The mossy green banks on both sides stay still while the water keeps moving without a pause. The falls roar steadily, with the closer rush and slap of the river over the stones on top. The camera is locked off and completely still for the whole shot, with no pan, no zoom and no shake; only the water, the spray and the mist are moving. The light is soft and overcast, the wet rock is dark and sharply detailed, and the scene plays as one continuous take.
+
+## Clips and key
+
+All 16 clip jobs succeeded on lem. Every clip is 960x544, 121 frames, 24 fps. The sides were drawn once by `bench/image_crf.py sides`, before any score was read. Each side-by-side was laid out on the server by `bench/workflows/image-crf-pairs.json` and is kept as `asset:image-crf/<pair>.mp4`. Its sides were checked against the clips: each half matches the clip the key names.
+
+| Pair | CRF 18 job | CRF 33 job | Side-by-side job | Left | Right |
+|---|---|---|---|---|---|
+| p1-s1 | `6d50952a885d` | `f72246f16f31` | `61f30cecd823` | 18 | 33 |
+| p1-s2 | `cdc268b5580d` | `5b18f6c40a5c` | `5081dde53896` | 18 | 33 |
+| p2-s1 | `22e1a76b3911` | `60a499868813` | `df027db4201a` | 33 | 18 |
+| p2-s2 | `3c53dff33926` | `7544bfe7c405` | `0f5be1c7657f` | 18 | 33 |
+| p3-s1 | `4d493e9077f2` | `6e065cdae499` | `1ae742b93c3a` | 18 | 33 |
+| p3-s2 | `a4c8371b6ccb` | `fa27c5fc73fc` | `accc02e5ba99` | 33 | 18 |
+| p4-s1 | `3f11fc3a76a1` | `94885392c885` | `3abd9f90f951` | 18 | 33 |
+| p4-s2 | `9eb639d0c680` | `c2729aa992d8` | `fb27545a0d6e` | 33 | 18 |
+
+## Scores
+
+Flow is in pixels per frame pair. The faces were scored on the decoded frames, the same way for both arms.
+
+| Pair | CRF | Motion | Background | Drift | Still start (s) | Face median / min | Frame 0 PSNR / SSIM |
+|---|---|---|---|---|---|---|---|
+| p1-s1 | 18 | 0.904 | 0.952 | 0.881 | 0.00 | - | 19.03 / 0.4717 |
+| p1-s1 | 33 | 2.675 | 2.884 | 2.828 | 0.00 | - | 20.04 / 0.5451 |
+| p1-s2 | 18 | 3.588 | 3.833 | 3.776 | 0.50 | - | 19.16 / 0.4823 |
+| p1-s2 | 33 | 4.523 | 4.815 | 4.787 | 0.00 | - | 20.04 / 0.5446 |
+| p2-s1 | 18 | 0.816 | 0.393 | 0.341 | 0.00 | 0.568 / 0.491 | 32.40 / 0.9331 |
+| p2-s1 | 33 | 1.118 | 0.465 | 0.280 | 0.00 | 0.472 / 0.326 | 31.40 / 0.9186 |
+| p2-s2 | 18 | 1.111 | 0.648 | 0.534 | 0.00 | 0.562 / 0.468 | 32.49 / 0.9345 |
+| p2-s2 | 33 | 1.410 | 0.624 | 0.432 | 0.00 | 0.510 / 0.380 | 31.47 / 0.9197 |
+| p3-s1 | 18 | 1.511 | 1.902 | 0.326 | 0.00 | 0.728 / 0.664 | 32.85 / 0.9082 |
+| p3-s1 | 33 | 2.615 | 5.664 | 0.342 | 0.00 | 0.788 / 0.665 | 32.58 / 0.9031 |
+| p3-s2 | 18 | 2.646 | 5.344 | 0.421 | 0.04 | 0.705 / 0.628 | 32.90 / 0.9090 |
+| p3-s2 | 33 | 3.774 | 8.644 | 0.738 | 0.00 | 0.765 / 0.671 | 32.60 / 0.9036 |
+| p4-s1 | 18 | 0.237 | 0.185 | 0.050 | 0.00 | - | 24.20 / 0.6591 |
+| p4-s1 | 33 | 0.374 | 0.292 | 0.078 | 0.00 | - | 24.47 / 0.6667 |
+| p4-s2 | 18 | 0.370 | 0.242 | 0.076 | 0.00 | - | 24.23 / 0.6616 |
+| p4-s2 | 33 | 0.372 | 0.286 | 0.081 | 0.00 | - | 24.46 / 0.6671 |
+
+| Pair | Motion 33/18 | Background 33/18 |
+|---|---|---|
+| p1-s1 | 2.958 | 3.029 |
+| p1-s2 | 1.261 | 1.256 |
+| p2-s1 | 1.370 | 1.185 |
+| p2-s2 | 1.269 | 0.963 |
+| p3-s1 | 1.731 | 2.977 |
+| p3-s2 | 1.426 | 1.617 |
+| p4-s1 | 1.575 | 1.575 |
+| p4-s2 | 1.006 | 1.179 |
+
+### Numeric gate: not met
+
+| Test | Needed | Got |
+|---|---|---|
+| 33 moves more | 7 of 8 pairs | 8 of 8 |
+| Median motion ratio | 1.25 | 1.40 |
+| No face drop beyond the margin | none | both p2 pairs, on median and minimum |
+| CRF 18 still start, median | 0.4 s for the skill tip | 0.0 s |
+
+33 does move more, and by enough. It fails on faces: in p2, the walking woman, the median similarity to the still falls by 0.096 and 0.052 (margin 0.016), and the minimum by 0.165 and 0.088 (margin 0.030). In p3, the talking man, it rises in both pairs. So the outcome is **no change**, whatever the blind verdict says, and there is no skill tip about a still start: all but one of the CRF 18 clips move within two frames, and p1-s2 takes 0.5 s.
+
+Read with care:
+
+- p1's prompt asks for a locked camera, but the clips follow the truck: drift is nearly all of the motion there. The p1 ratios measure how fast the camera moves, not the truck.
+- p4-s2 counts as a win at a ratio of 1.006, which is a tie. Without it 33 still wins 7 of 7.
+- The face measure doesn't separate a changed face from one that has turned or come closer. More walking could lower it by itself. The plan's gate counts the drop either way.
+
+## Don's verdict
+
+Pending. For each pair: which side is better, and does either side lose face or detail?
+
+| Pair | Better side | Face or detail loss |
+|---|---|---|
+| p1-s1 | | |
+| p1-s2 | | |
+| p2-s1 | | |
+| p2-s2 | | |
+| p3-s1 | | |
+| p3-s2 | | |
+| p4-s1 | | |
+| p4-s2 | | |

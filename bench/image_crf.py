@@ -109,10 +109,11 @@ def still_start(series, level, fps):
     return float(moving[0]) / fps, True
 
 
-def face_scores(clip, still):
+def face_scores(frames, still):
+    """`analyze_face_drift` on the decoded clip and still, as arrays."""
     from dw.tasks.face_drift import analyze_face_drift
 
-    result = analyze_face_drift(str(clip), str(still), samples_per_shot=16)
+    result = analyze_face_drift(np.asarray(frames), still, samples_per_shot=16)
     (row,) = result["measurements"]
     return {
         key: row[key]
@@ -202,17 +203,14 @@ def cmd_score(args):
     scores = {}
     for name in present(args.clips):
         shot = name.split("-")[0]
-        still_path = Path(args.stills) / f"{shot}.png"
-        still = np.asarray(imageio.imread(still_path))[..., :3]
+        still = np.asarray(imageio.imread(Path(args.stills) / f"{shot}.png"))[..., :3]
         read = {arm: read_clip(clip_path(args.clips, name, arm)) for arm in ARMS}
         clips = {arm: frames for arm, (frames, _) in read.items()}
         fps = read[BASELINE][1]
         result = score_pair(clips, still, SHOTS[shot], fps)
         if shot in FACE_SHOTS and not args.no_face:
             for arm in ARMS:
-                result["arms"][str(arm)]["face"] = face_scores(
-                    clip_path(args.clips, name, arm), still_path
-                )
+                result["arms"][str(arm)]["face"] = face_scores(clips[arm], still)
         scores[name] = result
         print(f"scored {name}")
     record = {"pairs": scores, "gate": gate(scores)}
