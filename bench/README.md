@@ -88,6 +88,8 @@ A new `records/*.md` owes its row in a family's `plugins/dw/skills/<family>/refe
 
 `eye_distance.py measure STILLS.json --root DIR` measures the eye distance and face width of the listed faces in start stills, scaled to each render size, and `report` prints the tables and the gate per model: does eye distance in the still predict a broken face in the clip? `records/start-still-eye-distance.json` holds the graded stills and their measurements, so `report` needs no pictures; the record is `records/start-still-eye-distance.md` (#2187, #2196).
 
+`bench/workflows/zimage-variety.json` is the Z-Image Turbo seed-variety run: 6 prompt ideas, each as one prompt on 8 seeds and as 8 rewordings on the same 8 seeds, 96 pictures in one job. Don compares the contact sheets blind. The record, with the prompts, the rewording rule and the sheet key, is `records/zimage-seed-variety.md` (#2183, #2193).
+
 ## Measures
 
 `python bench/driver.py measure <record>` re-measures a record's succeeded runs; `report` prints them as a table. Each run's `measures`:
