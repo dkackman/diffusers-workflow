@@ -523,3 +523,27 @@ def test_an_object_variable_that_is_not_a_check_still_refuses_a_bool():
         {"variables": {"media": {"location": "asset:a.png"}}}, {"media": False}
     )
     assert [error["path"] for error in errors] == ["arguments.media"]
+
+
+@pytest.mark.parametrize("value", [0, 1.5, [1]])
+def test_a_wrong_value_for_a_check_variable_names_what_it_takes(value):
+    """Not dict(0)'s "'int' object is not iterable" (#2188)."""
+    path = ROOT / "workflows/templates/minimax/narrated-take.json"
+    definition = json.loads(path.read_text())
+    (error,) = argument_errors(definition, {"check": value})
+    assert error["path"] == "arguments.check"
+    assert "takes an object, true, false or null" in error["message"]
+    assert "iterable" not in error["message"]
+
+
+@pytest.mark.parametrize(
+    "default, takes",
+    [
+        ({"location": "asset:a.png"}, "takes an object, a string"),
+        (["a"], "takes a list, a comma-separated string or null"),
+    ],
+)
+def test_a_wrong_value_for_a_container_variable_names_what_it_takes(default, takes):
+    (error,) = argument_errors({"variables": {"media": default}}, {"media": 0})
+    assert takes in error["message"]
+    assert "iterable" not in error["message"]
