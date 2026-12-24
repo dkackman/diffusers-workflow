@@ -3449,7 +3449,9 @@ or validation warns that the held slices drift. Listen to the retimed track
 before spending GPU time on picture.
 
 **Probe, then continue.** Validate with `stop_after` set to 4 segments or fewer
-(about 30 s), whatever the `shot`; the estimate prices only those. Every `shot`
+(about 30 s), whatever the `shot`. `validate_workflow` gives this template no
+estimate (`basis: unknown`), so quote about 2.6 GPU-minutes per second of video
+(measured at tier `best` on one RTX 3090). Every `shot`
 holds 30 s or less between resets (a cut or a turn-away), so a passage longer than
 that is passages joined as cuts, or a walk, never one longer take. Run the probe and judge it. If it holds, run
 again with `resume_from` set to the `output:` reference of the probe's last kept
@@ -3508,8 +3510,10 @@ Gettysburg Address*). The recipe:
    tone and level across the cuts.
 2. **Passages**: `standing` for a monologue to camera, `dialogue` only for a
    passage under 30 s. Split at paragraph or section breaks to fit the
-   preset: about 175 words for `standing` (about 85 s), about 60 for
-   `dialogue` (about 30 s), at the retimed pace of about 126 words a minute.
+   preset: about 60 words (about 30 s) for either preset, at the retimed pace of
+   about 126 words a minute. A locked-off face creeps in sharpness, so never
+   promise one locked-off take past about 30 s; the drill's 41.0 s and 65.6 s
+   passages predate that finding.
    Cut the retimed track in the middle of those section-break pauses with
    `slice_audio`, and `keep_output` each slice.
 3. **One `templates/minimax/narrated-take` per passage**, with its slice, its
@@ -3518,10 +3522,10 @@ Gettysburg Address*). The recipe:
    `templates/image-edit`, or with the same FLUX 3 Klein portrait prompt on
    the same seed and only the framing changed (or, on a CUDA host with about
    70 GB of host RAM, `templates/minimax-h3-image/multi-reference` with the
-   first still as `<Picture 1>`; not measured at a cut). Validate each passage and sum
-   their `plan.estimate`s; the H3 chain estimate runs high (18.3 min quoted,
-   about 7 run). A cut resets the face's detail: a take opens as smooth as
-   its still, so a fresh still drops the face to about a quarter of the
+   first still as `<Picture 1>`; not measured at a cut). Validate each passage;
+   `validate_workflow` gives this template no estimate, so quote the passages'
+   total seconds at about 2.6 GPU-minutes each. A cut resets the face's detail:
+   a take opens as smooth as its still, so a fresh still drops the face to about a quarter of the
    sharpness the take before it ended on. Make each later passage's still
    from the take before it instead: the sharpest face in its last 2 s
    (a `get_frame` task) through `templates/flux3/image-edit` to the new
