@@ -3587,6 +3587,31 @@ class TestResumedChainWithNothingToRender(TestResumedChainEstimate):
         assert quoted["low_confidence"] is True
 
 
+class TestFanOutResumeOfACompleteSet(TestResumedChainEstimate):
+    """#2163: a fan-out renders a finished iteration in full, so a complete
+    set is neither refused nor nothing to render."""
+
+    @pytest.mark.parametrize("stop_after", [None, 1])
+    def test_the_quote_prices_the_render_and_refuses_nothing(self, kept, stop_after):
+        from dw import references
+        from dw.pipeline_processors.chain_resume import FANOUT_COMPLETE_NOTE
+        from dw.plan import estimate
+
+        reference = references.make_ref(references.OUTPUT, kept)
+        definition, expanded = self._definition(reference)
+        expanded["variables"]["segments"] = 2
+        step = definition["steps"][0]["pipeline"]
+        step["arguments"]["image"] = "previous_result:images"
+        if stop_after:
+            step["chain"]["stop_after"] = stop_after
+        quoted = estimate(definition, expanded, {}, "cuda", None, None)
+
+        assert FANOUT_COMPLETE_NOTE in quoted["differs"]
+        assert not any("run is refused" in d for d in quoted["differs"])
+        # 40 min at the default 4 segments, 2 planned, or the probe's 1
+        assert quoted["minutes"] == pytest.approx(10.0 if stop_after else 20.0)
+
+
 class TestReplacePerformerPricesRenderFrames:
     """#1419: the estimate summed the source `num_frames`, so 32 short cuts
     each rendered at 124 frames were quoted far below 3 long ones."""

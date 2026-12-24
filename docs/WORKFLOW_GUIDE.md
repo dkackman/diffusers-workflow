@@ -3269,8 +3269,9 @@ joined into a single file:
   `previous_result` fan-out each iteration resumes from its own files: the
   reference names the iteration the hint quoted, and every iteration takes the
   `<prefix>.<its iteration>.segment-NNN.mp4` siblings beside it. An iteration with
-  none there, or one that finished (a complete set it is not the named one of),
-  renders in full, which a `chain_resumed` warning with `kept: 0` says.
+  none there, or one that finished (a complete set, the named one's too),
+  renders in full, which a `chain_resumed` warning with `kept: 0` says. When the
+  named set is complete the estimate quotes every segment.
 - `stop_after` — render a probe: only the plan's first k segments (a whole number of
   at least 1; at or past the plan's count the whole take renders). Needs
   `save_segments` and `keep_segments` true. See *Probe, then continue* below.
