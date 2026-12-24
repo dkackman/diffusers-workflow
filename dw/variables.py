@@ -6,6 +6,7 @@ from .references import (
     FROM_FILE_KEY,
     FROM_PREVIOUS_RESULT_KEY,
 )
+from .pipeline_processors.chain_rules import is_check_object
 from .security import (
     validate_variable_name,
     validate_string_input,
@@ -312,9 +313,17 @@ def set_variables(values, variables):
             logger.debug(
                 f"Setting variable {validated_name} to value: {validated_value}"
             )
-            # Use the type of the existing variable to convert the new value
+            # Use the type of the existing variable to convert the new value.
+            # A chain `check` object is the exception: the field it feeds also
+            # takes true/false, so those are converted as a bool (#2142)
+            desired_type = type(variables[validated_name])
+            if is_check_object(variables[validated_name]) and (
+                isinstance(validated_value, bool)
+                or str(validated_value).lower() in ("true", "false")
+            ):
+                desired_type = bool
             variables[validated_name] = get_value(
-                validated_value, type(variables[validated_name]), validated_name
+                validated_value, desired_type, validated_name
             )
 
         except SecurityError as e:

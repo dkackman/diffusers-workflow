@@ -1,5 +1,10 @@
 import copy
+import json
+from pathlib import Path
+
 import pytest
+
+from dw.pipeline_processors.chain_check import segment_check
 from dw.variables import (
     argument_errors,
     replace_variables,
@@ -477,3 +482,25 @@ def test_escaped_string_survives_set_variables_1228():
     step = {"weights_dtype": variables["weights_dtype"]}
     realize_args(step, None)
     assert step["weights_dtype"] == "int8"
+
+
+@pytest.mark.parametrize(
+    "value, expected", [(False, False), (True, True), ("false", False)]
+)
+def test_a_check_object_variable_takes_true_or_false(value, expected):
+    """narrated-take's `check` defaults to an object, and `chain.check` takes a
+    bool: false turns it off instead of failing dict(False) (#2142)."""
+    path = Path(__file__).parents[1] / "workflows/templates/minimax/narrated-take.json"
+    definition = json.loads(path.read_text())
+    assert argument_errors(definition, {"check": value}) == []
+    variables = copy.deepcopy(definition["variables"])
+    set_variables({"check": value}, variables)
+    assert variables["check"] is expected
+    assert bool(segment_check(variables["check"])) is expected
+
+
+def test_an_object_variable_that_is_not_a_check_still_refuses_a_bool():
+    errors = argument_errors(
+        {"variables": {"media": {"location": "asset:a.png"}}}, {"media": False}
+    )
+    assert [error["path"] for error in errors] == ["arguments.media"]
