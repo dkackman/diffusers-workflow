@@ -32,7 +32,9 @@ classifiers = [
 # than editing ad hoc:  python scripts/refresh_dep_floors.py
 dependencies = [
     # Core ML frameworks
-    "torch>=2.14.1",
+    # torch 2.16 removed torch.jit.script, which controlnet_aux calls at import
+    # time (#2194). Lift when controlnet_aux imports on the newer torch.
+    "torch>=2.14.1,<2.16",
     # torch 2.15 + the fp4-fp8-for-torch-mps autoload fails scalar ** mps_tensor
     # (every Grounding-DINO run, Audio8 codec). Lift when either side fixes it
     # (#1395, #1396); say so in the release notes.

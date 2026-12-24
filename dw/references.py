@@ -57,7 +57,7 @@ UNRESOLVED = (VARIABLE, ITEM, PREVIOUS_RESULT, GATHER)
 # Anything a value may still hold before realization: the unresolved
 # prefixes plus the ones realize_args fetches or looks up
 DEFERRED = UNRESOLVED + (ASSET, OUTPUT, PROMPT, CONSTANT, BUILTIN)
-# The references whose text is not yet a file name (text_card's font): the
+# The references whose text is not yet a file name (a text task's font): the
 # unresolved ones plus the prompt, constant and builtin lookups
 NAMES_NO_FILE = UNRESOLVED + (PROMPT, CONSTANT, BUILTIN)
 # What a stored prompt's text may not begin with: it would be resolved a
@@ -180,6 +180,20 @@ def iter_steps(steps, source_indices=None, key=None):
             author_index(source_indices, index),
             member_suffix(step.get("name")),
         )
+
+
+def iter_list_entries(steps, source_indices=None):
+    """Every entry of every list argument of the pipeline steps, as
+    `(source, where, key, index, entry)`, with `source` and `where` as
+    `iter_steps` gives them. An entry of any type is yielded."""
+    for _, _, pipeline, source, where in iter_steps(steps, source_indices, "pipeline"):
+        arguments = pipeline.get("arguments")
+        if not isinstance(arguments, dict):
+            continue
+        for key, entries in arguments.items():
+            if isinstance(entries, list):
+                for index, entry in enumerate(entries):
+                    yield source, where, key, index, entry
 
 
 def fed_variable(written, source, path):

@@ -470,3 +470,32 @@ def test_concurrent_first_imports_finish(tmp_path):
         timeout=120,
     )
     assert result.returncode == 0, result.stderr[-3000:]
+
+
+def test_describe_task_imports_under_the_import_lock(monkeypatch):
+    # #2195 - GET /api/tasks/{command} calls this on a server thread, so its
+    # first import of an implementation must hold the one lock (#1640)
+    import importlib
+    import threading
+
+    from dw.type_helpers import IMPORT_LOCK
+
+    held = []
+    real_import = importlib.import_module
+
+    def checking_import(name, *args, **kwargs):
+        def probe():
+            free = IMPORT_LOCK.acquire(blocking=False)
+            if free:
+                IMPORT_LOCK.release()
+            held.append(not free)
+
+        thread = threading.Thread(target=probe)
+        thread.start()
+        thread.join()
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(importlib, "import_module", checking_import)
+    describe_task("analyze_beats")
+
+    assert held and all(held)

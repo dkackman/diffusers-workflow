@@ -6,13 +6,8 @@ hands the picture on, so a card reaches a cut as `text_card` ->
 `stills_to_video` -> `concat_videos` with no audio of its own: the still's
 clip carries silence by design and the join reconciles it.
 
-With no `font` the face is Pillow's bundled one (`ImageFont.load_default`),
-so a card renders the same on every host. A `font` is a `.ttf`/`.otf` file
-on the server - an `asset:` reference to an uploaded `font` asset, or a
-path - read the way `apply_lut` reads its `.cube` (`dw/tasks/lut.py`):
-confined to the media roots by `validate_media_path`, the CodeQL-modelled
-sanitizer, and extension-checked. A bare font name is refused: Pillow would
-search the system for it, past every check.
+The colours, the `font` file and the layout are read by
+`dw/tasks/text_layout.py`, which `text_overlay` shares.
 
 `font_size` omitted fits the text: the largest size whose block lies inside
 the frame less `margin` on each side. A given size whose block does not fit
@@ -20,61 +15,27 @@ fails the run - a clipped card is never saved.
 """
 
 import logging
-import os
 
 from .registry import register_command
-from ..references import DEFERRED, NAMES_NO_FILE, is_ref
+from . import text_layout
+from .text_layout import TEXT_ALIGNS
+from ..references import DEFERRED, is_ref
 from ..task_domains import POSITIVE, UNIT, choice_errors
 
 logger = logging.getLogger("dw")
 
 COMMAND = "text_card"
-TEXT_CARD_ALIGNS = ("left", "center", "right")
 # The widest margin that leaves any room: a margin is kept on both sides
 MAX_MARGIN = 0.5
-
-
-def _security():
-    from .. import security
-
-    return security
-
-
-def card_colour(value, name):
-    """The RGB tuple a `color`/`background` names, or ValueError worded as
-    the command's refusal. The one parse, shared by the static check and the
-    run."""
-    from PIL import ImageColor
-
-    try:
-        return ImageColor.getcolor(value, "RGB")
-    except (ValueError, AttributeError, TypeError):
-        raise ValueError(
-            f"{COMMAND} needs '{name}' as a colour Pillow reads - a name such "
-            f"as 'white' or a #hex such as '#101010' - got {value!r}"
-        )
-
-
-def font_extension_problem(font):
-    """The refusal for a `font` that names no .ttf/.otf file - a bare
-    system name such as 'Arial' included - or None."""
-    extensions = sorted(_security().ALLOWED_FONT_EXTENSIONS)
-    extension = os.path.splitext(str(font))[1].lower()
-    if extension in extensions:
-        return None
-    named = f"a {extension} file" if extension else "a bare name"
-    return (
-        f"{COMMAND} needs 'font' as a {'/'.join(extensions)} font file - an "
-        f"'asset:' reference to a font uploaded with upload_asset, or a path "
-        f"- not {named} ({font!r}). A font is never looked up by system name"
-    )
 
 
 def pixel_problem(width, height):
     """The refusal for a frame over the most pixels dw decodes an image at
     (`MAX_DECODE_PIXELS`, the ceiling a still read back by
     `stills_to_video` meets), or None."""
-    limit = _security().MAX_DECODE_PIXELS
+    from .. import security
+
+    limit = security.MAX_DECODE_PIXELS
     if width * height <= limit:
         return None
     return (
@@ -98,16 +59,10 @@ def text_card_errors(arguments):
     for name in ("color", "background"):
         value = arguments.get(name)
         if isinstance(value, str) and not is_ref(DEFERRED, value):
-            try:
-                card_colour(value, name)
-            except ValueError as error:
-                errors.append((name, str(error)))
-    # An asset: or output: reference names its file, extension and all
-    font = arguments.get("font")
-    if isinstance(font, str) and not is_ref(NAMES_NO_FILE, font):
-        problem = font_extension_problem(font)
-        if problem:
-            errors.append(("font", problem))
+            problem = text_layout.colour_problem(COMMAND, value, name)
+            if problem:
+                errors.append((name, problem))
+    errors.extend(text_layout.font_errors(COMMAND, arguments))
     margin = _literal_number(arguments.get("margin"))
     if margin is not None and margin >= MAX_MARGIN:
         errors.append(("margin", _margin_problem(margin)))
@@ -128,87 +83,8 @@ def _margin_problem(margin):
 
 
 def load_font_path(font):
-    """The validated path of the font file a `font` argument names.
-
-    An asset:/output: reference reaches here already resolved to a path; a
-    literal path arrives raw. Either way it is confined to the media roots
-    and must be a .ttf/.otf, the load_lut precedent. No refusal names an
-    absolute path the caller did not write.
-    """
-    from ..locations import refuse_url_for_local_file, validate_media_path
-    from ..security import InvalidInputError
-
-    if not isinstance(font, str):
-        raise ValueError(
-            f"{COMMAND}: 'font' is a .ttf/.otf file - an asset: reference or "
-            f"a path - not {type(font).__name__}"
-        )
-    refuse_url_for_local_file(font, "a font")
-    path = validate_media_path(font, None, "a font", require_exists=False)
-    problem = font_extension_problem(os.path.basename(path))
-    if problem:
-        raise InvalidInputError(problem)
-    if not os.path.isfile(path):
-        raise InvalidInputError(
-            f"{COMMAND}: no font file at {os.path.basename(path)!r}"
-        )
-    return path
-
-
-def _font_maker(font_path):
-    """`size -> font`: the validated file at each size, or Pillow's bundled
-    face when no file was named."""
-    from PIL import ImageFont
-
-    if font_path is None:
-        return lambda size: ImageFont.load_default(size=size)
-
-    def make(size):
-        try:
-            return ImageFont.truetype(font_path, size)
-        except OSError:
-            raise ValueError(
-                f"{COMMAND}: {os.path.basename(font_path)!r} is not a font "
-                f"file FreeType can read"
-            )
-
-    return make
-
-
-def _layout(draw, text, font, line_spacing, align):
-    """(bbox, spacing) of the text block set in `font` at the origin:
-    `spacing` is the extra pixels between lines that make each line's pitch
-    `line_spacing` times the face's height."""
-    ascent, descent = font.getmetrics()
-    pitch = line_spacing * (ascent + descent)
-    spacing = round(pitch - font.getbbox("A")[3])
-    bbox = draw.multiline_textbbox(
-        (0, 0), text, font=font, spacing=spacing, align=align
-    )
-    return bbox, spacing
-
-
-def _fits(bbox, room):
-    return bbox[2] - bbox[0] <= room[0] and bbox[3] - bbox[1] <= room[1]
-
-
-def _fitted_size(draw, text, make_font, line_spacing, align, room):
-    """The largest whole font size whose block fits `room`, by bisection."""
-    low, high = 0, max(1, int(room[1]))
-    while low < high:
-        size = (low + high + 1) // 2
-        bbox, _ = _layout(draw, text, make_font(size), line_spacing, align)
-        if _fits(bbox, room):
-            low = size
-        else:
-            high = size - 1
-    if low == 0:
-        raise ValueError(
-            f"{COMMAND}: the text does not fit the "
-            f"{room[0]:.0f}x{room[1]:.0f} px inside the margins even at size "
-            f"1 - shorten it, lower 'margin' or make the frame larger"
-        )
-    return low
+    """`text_layout.load_font_path` for this command."""
+    return text_layout.load_font_path(COMMAND, font)
 
 
 def _check(width, height, font_size, line_spacing, margin, align):
@@ -227,9 +103,9 @@ def _check(width, height, font_size, line_spacing, margin, align):
         check_arguments(COMMAND, font_size=font_size)
     if margin >= MAX_MARGIN:
         raise ValueError(_margin_problem(margin))
-    if align not in TEXT_CARD_ALIGNS:
+    if align not in TEXT_ALIGNS:
         raise ValueError(
-            f"{COMMAND} needs 'align' as one of {list(TEXT_CARD_ALIGNS)}, got {align!r}"
+            f"{COMMAND} needs 'align' as one of {list(TEXT_ALIGNS)}, got {align!r}"
         )
     problem = pixel_problem(width, height)
     if problem:
@@ -276,20 +152,29 @@ def text_card(
     from PIL import Image, ImageDraw
 
     _check(width, height, font_size, line_spacing, margin, align)
-    ink = card_colour(color, "color")
-    image = Image.new("RGB", (width, height), card_colour(background, "background"))
-    font_path = None if font is None else load_font_path(font)
+    ink = text_layout.read_colour(COMMAND, color, "color")
+    fill = text_layout.read_colour(COMMAND, background, "background")
+    image = Image.new("RGB", (width, height), fill)
+    # Before the empty-text return: a bad font is refused for any text
+    make_font = text_layout.font_maker(COMMAND, font)
     if not isinstance(text, str) or not text.strip():
         return image
 
     draw = ImageDraw.Draw(image)
-    make_font = _font_maker(font_path)
     room = (width * (1 - 2 * margin), height * (1 - 2 * margin))
     if font_size is None:
-        font_size = _fitted_size(draw, text, make_font, line_spacing, align, room)
+        font_size = text_layout.fitted_size(
+            draw, text, make_font, line_spacing, align, room
+        )
+        if not font_size:
+            raise ValueError(
+                f"{COMMAND}: the text does not fit the "
+                f"{room[0]:.0f}x{room[1]:.0f} px inside the margins even at size "
+                f"1 - shorten it, lower 'margin' or make the frame larger"
+            )
     face = make_font(font_size)
-    bbox, spacing = _layout(draw, text, face, line_spacing, align)
-    if not _fits(bbox, room):
+    bbox, spacing = text_layout.layout(draw, text, face, line_spacing, align)
+    if not text_layout.fits(bbox, room):
         raise ValueError(
             f"{COMMAND}: at font_size {font_size} the text block is "
             f"{bbox[2] - bbox[0]}x{bbox[3] - bbox[1]} px, and the "
@@ -316,10 +201,11 @@ def text_card(
         "margin": UNIT,
     },
     whole_numbers=("width", "height", "font_size"),
-    choices={"align": TEXT_CARD_ALIGNS},
+    choices={"align": TEXT_ALIGNS},
     static_check=text_card_errors,
     media_arguments=("font",),
     result_kind="image",
+    cost={"fixed_seconds": 1, "per_input_second": 0},
 )
 def _handle_text_card(task, arguments, previous_pipelines):
     """Draw a title or end card"""
