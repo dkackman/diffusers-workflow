@@ -1747,7 +1747,8 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   A cache with entries (`quantized`) lists them inline as `entries` (`id`,
   `bytes`, `files`, `unreadable`, `model`, `subfolder`, `component`, `created`,
   `last_hit`; an entry with a missing or unreadable `entry.json` is
-  `unreadable: true` and deletable) plus `low_disk` (free space under
+  `unreadable: true` and deletable; no `bytes` here, the entry's or the
+  cache's, counts an `entry.json`, which every hit rewrites) plus `low_disk` (free space under
   `min(50 GiB, 10% of the volume)`). The entry DELETE answers
   `{"name", "entry", "deleted": true, "freed"}`; the id must match
   `^[0-9a-f]{64}$` (else 400, before any path is built), 400 on a cache without
