@@ -1,6 +1,7 @@
 """The #2186 start-image compression probe's measures, on synthetic clips whose
 motion is known (bench/image_crf.py)."""
 
+import json
 import random
 import sys
 from pathlib import Path
@@ -136,9 +137,11 @@ def test_sides_are_both_arms_and_the_boxes_fit_the_still():
             assert box.x1 <= 960 and box.y1 <= 544
 
 
-def test_side_by_side_keeps_each_side():
-    left, right = clip(3, 1), clip(3, 2)
-    joined = image_crf.side_by_side(left, right)
-    assert joined.shape == (3, H, 2 * W + image_crf.DIVIDER, 3)
-    assert np.array_equal(joined[:, :, :W], left)
-    assert np.array_equal(joined[:, :, -W:], right)
+def test_sides_are_drawn_once(tmp_path):
+    key = tmp_path / "key.json"
+    assert image_crf.main(["sides", "--key", str(key)]) == 0
+    drawn = key.read_text()
+    assert set(json.loads(drawn)) == set(image_crf.PAIRS)
+    with pytest.raises(SystemExit):
+        image_crf.main(["sides", "--key", str(key)])
+    assert key.read_text() == drawn

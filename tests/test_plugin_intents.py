@@ -42,6 +42,7 @@ BENCH_RECORDS = sorted(glob.glob(os.path.join(REPO_ROOT, "bench", "records", "*.
 # A bench record no index row cites, and why. Each serves neither an H3 nor an
 # LTX-2.5 result, or is the bench's own infrastructure.
 EXEMPT = {
+    "ltx-image-crf.md": "a start-image compression probe with no template change; its blind verdict is Don's and pending, and #2186's close-out owns any skill change (stage 1, #2197)",
     "cast-lora-klein.md": "an engine-question probe: does a trained Klein character LoRA beat reference-only identity; its verdict feeds #2040's plan v2, which owns any skill change (#2044)",
     "reference-size-ref2va.md": "a ref2va reference-size probe with no template change; its gate (none passed) settles #2089's S2 and S3 (stage S1, #2100)",
     "reframe-2087.md": "a LoRA load check with no template yet: it picks S3's configuration, and #2087's later stages own any skill change (S2, #2096)",

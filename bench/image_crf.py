@@ -21,9 +21,10 @@ and read inside a box afterwards, in clip pixels per frame pair:
 
     image_crf.py score CLIPS STILLS --out scores.json [--no-face]
         CLIPS holds <pair>-<crf>.mp4 (p1-s1-18.mp4), STILLS holds <shot>.png
-    image_crf.py pairs CLIPS --out-dir DIR --key key.json
-        DIR/<pair>.mp4: silent, the two arms side by side, sides drawn at random.
-        `key.json` says which arm is on which side; keep it out of DIR
+    image_crf.py sides --key key.json
+        draws once, at random, which arm goes on the left of each pair's
+        side-by-side video: {pair: [left arm, right arm]}. The videos are made by
+        workflows/image-crf-pairs.json
     image_crf.py report scores.json
         the record's tables and the numeric gate
 """
@@ -46,7 +47,6 @@ from temporal_flicker import (  # noqa: E402
     flow_half,
     grey,
     read_clip,
-    write_clip,
 )
 
 BASELINE, TESTED = 18, 33
@@ -72,7 +72,6 @@ GATE_WINS = 7
 GATE_RATIO = 1.25
 FACE_MARGIN = {"similarity_median": 0.016, "similarity_min": 0.030}
 STILL_GATE_S = 0.4
-DIVIDER = 16  # black pixels between the two sides
 
 
 def flow_series(frames, boxes):
@@ -181,14 +180,6 @@ def gate(pairs):
     }
 
 
-def side_by_side(left, right):
-    if left.shape != right.shape:
-        raise ValueError(f"clip shapes differ: {left.shape} and {right.shape}")
-    count, height = left.shape[:2]
-    bar = np.zeros((count, height, DIVIDER, 3), np.uint8)
-    return np.concatenate([left, bar, right], axis=2)
-
-
 def draw_sides(pairs, rng):
     """{pair: [left arm, right arm]}, each pair's order drawn on its own."""
     return {pair: rng.sample(ARMS, 2) for pair in pairs}
@@ -229,20 +220,12 @@ def cmd_score(args):
     return 0
 
 
-def cmd_pairs(args):
-    out_dir, key = Path(args.out_dir), Path(args.key)
+def cmd_sides(args):
+    key = Path(args.key)
     if key.exists():
         raise SystemExit(f"{key} exists: the sides are drawn once")
-    if key.resolve().parent == out_dir.resolve():
-        raise SystemExit("keep the key out of the folder with the videos")
-    out_dir.mkdir(parents=True, exist_ok=True)
-    sides = draw_sides(present(args.clips), random.SystemRandom())
+    sides = draw_sides(PAIRS, random.SystemRandom())
     key.write_text(json.dumps(sides, indent=2) + "\n")
-    for name, arms in sides.items():
-        (left, fps), (right, _) = (
-            read_clip(clip_path(args.clips, name, a)) for a in arms
-        )
-        write_clip(str(out_dir / f"{name}.mp4"), side_by_side(left, right), fps)
     return 0
 
 
@@ -298,11 +281,9 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--no-face", action="store_true")
     p.set_defaults(run=cmd_score)
-    p = sub.add_parser("pairs")
-    p.add_argument("clips")
-    p.add_argument("--out-dir", required=True)
+    p = sub.add_parser("sides")
     p.add_argument("--key", required=True)
-    p.set_defaults(run=cmd_pairs)
+    p.set_defaults(run=cmd_sides)
     p = sub.add_parser("report")
     p.add_argument("scores")
     p.set_defaults(run=cmd_report)

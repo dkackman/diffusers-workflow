@@ -1,0 +1,77 @@
+{
+  "id": "BenchImageCrfPairs",
+  "summary": "#2186 probe: two clips of one shot and seed, silent and side by side.",
+  "description": "Stage 1 of #2186 (#2197): lays two 960x544 clips on a black 1936x544 canvas with a 16 px gap, on the CPU. bench/image_crf.py sides draws which clip goes left. The canvas's silent track is the result's, so neither clip is heard. Record: bench/records/ltx-image-crf.md.",
+  "variables": {
+    "pair": "p1-s1",
+    "left": "asset:left.mp4",
+    "right": "asset:right.mp4"
+  },
+  "steps": [
+    {
+      "name": "canvas",
+      "task": {
+        "command": "stills_to_video",
+        "arguments": {
+          "images": [
+            "asset:uploads/image-crf/canvas.png"
+          ],
+          "durations": [
+            5.0417
+          ],
+          "fps": 24
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "left",
+      "task": {
+        "command": "paste_into_box",
+        "arguments": {
+          "generated": "previous_result:canvas",
+          "source": "variable:left",
+          "content_box": {
+            "x": 0,
+            "y": 0,
+            "w": 960,
+            "h": 544
+          },
+          "feather": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "side_by_side",
+      "task": {
+        "command": "paste_into_box",
+        "arguments": {
+          "generated": "previous_result:left",
+          "source": "variable:right",
+          "content_box": {
+            "x": 976,
+            "y": 0,
+            "w": 960,
+            "h": 544
+          },
+          "feather": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "final",
+        "file_base_name": "variable:pair"
+      }
+    }
+  ]
+}

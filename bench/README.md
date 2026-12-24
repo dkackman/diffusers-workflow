@@ -86,6 +86,8 @@ A new `records/*.md` owes its row in a family's `plugins/dw/skills/<family>/refe
 
 `scripts/probes/cast_lora/` is the Klein cast-LoRA identity probe: `stills.json` makes the 18 training stills and the held-out still, `klein_cast_lora.yaml` is the ai-toolkit (`012d09f`) training config, `arm-a.json`/`arm-b.json`/`arm-c.json` run reference-only, LoRA-only and LoRA + reference Klein on the same 6 scenes x 2 seeds with SFace scoring and a contact sheet built in, and `score.json` rescores any image list against the held-out still. The record, with its pre-registered pays margin, is `records/cast-lora-klein.md` (#2040, #2044).
 
+`image_crf.py` measures the LTX-2.5 start-image compression probe: does a clip move more, or start moving sooner, when its start still is compressed harder (`image_crf` 33 against 18). `workflows/image-crf-stills.json` makes the four start stills, `workflows/image-crf-i2v.json` is `ltx2/image-to-video` with `image_crf` as a variable, and `workflows/image-crf-pairs.json` lays two clips side by side, silent. `score` reads whole-frame and background flow, camera drift, the time until the subject moves, face drift and frame 0 against the still; `sides` draws once which clip goes on which side; `report` prints the tables and the numeric gate. The videos are judged blind, so the key and the scores are only in the record, `records/ltx-image-crf.md` (#2186, #2197).
+
 ## Measures
 
 `python bench/driver.py measure <record>` re-measures a record's succeeded runs; `report` prints them as a table. Each run's `measures`:
