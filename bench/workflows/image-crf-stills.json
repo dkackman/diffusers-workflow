@@ -1,0 +1,94 @@
+{
+  "id": "BenchImageCrfStills",
+  "summary": "#2186 probe: the four start stills, 960x544.",
+  "description": "Stage 1 of #2186 (#2197): one start still per shot for bench/workflows/image-crf-i2v.json, on FLUX 3 Image Klein (bf16 on the GPU, 16 steps, tiled VAE). Rendered at exactly 960x544 because LTX-2.5 compresses the start image before it resizes it. Record: bench/records/ltx-image-crf.md.",
+  "variables": {
+    "prompts": [
+      {
+        "name": "p1",
+        "prompt": "A wide side-view photograph of a mud-splashed old green pickup truck driving from left to right along a dirt road, the whole truck small in the left third of the picture with a long empty stretch of road ahead of it on the right, a plume of dust hanging behind its rear wheels. A row of tall leafy poplar trees lines the far side of the road, their branches bending in the wind, dry grass in the foreground. Late afternoon sun, natural colour, 50mm lens, sharp detail.",
+        "seed": 2186
+      },
+      {
+        "name": "p2",
+        "prompt": "A photograph from a fixed tripod of a woman in her thirties in a mustard coat walking towards the camera along a city pavement, mid-stride, her whole face clearly visible and lit by soft daylight, framed from the knees up on the left half of the picture. Behind her on the right, several passers-by walk on the pavement and leafy street trees overhang the shopfronts. Natural skin texture, 50mm lens, sharp detail.",
+        "seed": 2186
+      },
+      {
+        "name": "p3",
+        "prompt": "A photograph from a fixed tripod, a close-up of a bearded man in his forties in a navy jumper talking to someone just beside the camera, his mouth open mid-word, head and shoulders on the right half of the frame, face sharp. On the left behind him, an open window with a long sheer white curtain billowing into the room in the breeze, softly out of focus. Soft window light, natural skin texture, 85mm lens.",
+        "seed": 2186
+      },
+      {
+        "name": "p4",
+        "prompt": "A landscape photograph of a wide waterfall pouring over dark basalt ledges into a churning river, white water rushing over boulders towards the viewer, spray and mist drifting up on the right, mossy green banks on both sides, wild and empty. Overcast light, fast shutter so the water shows texture, 35mm lens, sharp detail.",
+        "seed": 2186
+      }
+    ],
+    "width": 960,
+    "height": 544
+  },
+  "variable_constraints": {
+    "width": {
+      "modulus": 16,
+      "remainder": 0,
+      "reason": "the pipeline refuses a size not divisible by 16, and only after the weights have loaded, so it is checked here first"
+    },
+    "height": {
+      "modulus": 16,
+      "remainder": 0,
+      "reason": "the pipeline refuses a size not divisible by 16, and only after the weights have loaded, so it is checked here first"
+    }
+  },
+  "steps": [
+    {
+      "name": "still",
+      "for_each": "variable:prompts",
+      "seed": "item:seed",
+      "pipeline": {
+        "configuration": {
+          "component_type": "ModularPipeline",
+          "remove_blocks": [
+            "prompt_upsampler"
+          ],
+          "load_components": {
+            "names": [
+              "text_encoder",
+              "tokenizer",
+              "transformer",
+              "vae"
+            ],
+            "dtype": "torch.bfloat16"
+          },
+          "components": {
+            "transformer": {
+              "device": "cuda"
+            },
+            "text_encoder": {
+              "device": "cuda"
+            },
+            "vae": {
+              "device": "cuda",
+              "enable_tiling": true
+            }
+          }
+        },
+        "from_pretrained_arguments": {
+          "model_name": "black-forest-labs/flux-3-image-klein"
+        },
+        "arguments": {
+          "prompt": "item:prompt",
+          "width": "variable:width",
+          "height": "variable:height",
+          "num_inference_steps": 16,
+          "output": "images"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "embed_metadata": true,
+        "subfolder": "final"
+      }
+    }
+  ]
+}
