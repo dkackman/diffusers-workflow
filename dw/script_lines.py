@@ -242,6 +242,41 @@ def looped_texts_firsts(texts):
     return chunks, firsts
 
 
+# Two chunks of the same words are one word decoded twice when they start
+# within this many seconds of each other or share more than half of the
+# shorter one's span: two spoken words cannot occupy the same time
+REWIND_START_TOLERANCE = 0.05
+
+
+def _same_time(chunk, earlier):
+    if abs(chunk["start"] - earlier["start"]) <= REWIND_START_TOLERANCE:
+        return True
+    shared = min(chunk["end"], earlier["end"]) - max(chunk["start"], earlier["start"])
+    shorter = min(chunk["end"] - chunk["start"], earlier["end"] - earlier["start"])
+    return shared > 0 and shared > shorter / 2
+
+
+def rewound_copies(chunks):
+    """The indices of `chunks` (transcript chunks with text, start, end, in
+    decoding order) that repeat, at the same time, words already heard further
+    back than the previous chunk: Whisper rewound its timestamps and decoded a
+    passage again (#2138). The passage can be longer than any period
+    repetition_runs looks for, and loop fewer times. A line really said twice
+    has later times, so is never one. The previous chunk is left to the
+    exact-span rule (#971)."""
+    heard, copies = {}, set()
+    for index, chunk in enumerate(chunks):
+        words = tuple(normalize_words(chunk.get("text", "")))
+        if not words:
+            continue
+        earlier = heard.setdefault(words, [])
+        if any(j < index - 1 and _same_time(chunk, chunks[j]) for j in earlier):
+            copies.add(index)
+        else:
+            earlier.append(index)
+    return copies
+
+
 # transcribe_audio's `suspect` reasons whose chunk plan_cuts leaves out of the
 # sung lines: no word, a repetition loop, no voice under it. A "long" word is
 # real lyric, only mistimed, so it stays
