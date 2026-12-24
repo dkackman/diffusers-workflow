@@ -10,7 +10,10 @@ reads them off `script_check` still finds them.
 It also holds what the tasks that read a transcript's words share without
 importing each other (#822): the repetition-loop detector check_script
 discards with and transcribe_audio marks `suspect: "repetition"` with, and
-the run grouping plan_cuts warns about suspect chunks by.
+the run grouping plan_cuts warns about suspect chunks by, and the one test
+of "this chunk is an earlier one decoded again" (`rewound_copies`, #1138,
+#2138) behind check_script's `rewound` discard and `transcript_loop` and
+behind transcribe_audio's `suspect: "repetition"`.
 """
 
 import re
@@ -256,21 +259,26 @@ def _same_time(chunk, earlier):
     return shared > 0 and shared > shorter / 2
 
 
-def rewound_copies(chunks):
+def rewound_copies(chunks, skip_previous=True):
     """The indices of `chunks` (transcript chunks with text, start, end, in
     decoding order) that repeat, at the same time, words already heard further
     back than the previous chunk: Whisper rewound its timestamps and decoded a
     passage again (#2138). The passage can be longer than any period
     repetition_runs looks for, and loop fewer times. A line really said twice
-    has later times, so is never one. The previous chunk is left to the
-    exact-span rule (#971)."""
+    has later times, so is never one.
+
+    check_script skips the previous chunk (`skip_previous`): it discards what
+    this returns, and what repeats the chunk just before is left to its
+    exact-span rule (#971). transcribe_audio only marks, never removes, so it
+    passes False and also catches a segment decoded twice in a row (#1138)."""
+    gap = 1 if skip_previous else 0
     heard, copies = {}, set()
     for index, chunk in enumerate(chunks):
         words = tuple(normalize_words(chunk.get("text", "")))
         if not words:
             continue
         earlier = heard.setdefault(words, [])
-        if any(j < index - 1 and _same_time(chunk, chunks[j]) for j in earlier):
+        if any(j < index - gap and _same_time(chunk, chunks[j]) for j in earlier):
             copies.add(index)
         else:
             earlier.append(index)

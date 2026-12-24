@@ -4329,7 +4329,7 @@ Set `timestamps` to `"segment"` or `"word"` to get chunk timings instead. The re
 A chunk that is probably not speech carries one more field, `suspect`, and is never removed. The reasons are tried in this order, and the first that holds wins:
 
 - `"no_words"`: its text has no word at all (`—`, `♪`, `...`).
-- `"repetition"`: it holds a word of a repetition loop (`I'm sorry, I'm sorry, ...`), found by the detector and `REPEAT_RUN_MIN`/`REPEAT_MAX_PERIOD` that [`check_script`](#script-check) uses, however loud; or its text and overlapping span repeat an earlier chunk's.
+- `"repetition"`: it holds a word of a repetition loop (`I'm sorry, I'm sorry, ...`), found by the detector and `REPEAT_RUN_MIN`/`REPEAT_MAX_PERIOD` that [`check_script`](#script-check) uses, however loud; or it repeats an earlier chunk's words at the same time (starts within 0.05 s of it, or shares more than half of the shorter span), the test `check_script` discards `rewound` copies by.
 - `"silent"`: its loudest window is at or below `GUARD_FLOOR_DBFS`, where Whisper invents text; or the whole clip's mean level is at or below `NEAR_SILENT_CLIP_DBFS` (-40 dBFS), as in a voiceless vocals stem.
 - `"stock_phrase"`: its whole text is one of Whisper's stock outro lines ("Thank you for watching", "Please subscribe").
 - `"long"`: a `"word"` chunk lasting more than `LONG_WORD_SECONDS` (2 s), an instrumental folded into the word. A `"segment"` chunk is never `long`.
