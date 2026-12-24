@@ -6,7 +6,6 @@ from .references import (
     FROM_FILE_KEY,
     FROM_PREVIOUS_RESULT_KEY,
 )
-from .pipeline_processors.chain_rules import is_check_object
 from .security import (
     validate_variable_name,
     validate_string_input,
@@ -269,6 +268,17 @@ def _validated_strings(value):
     return value
 
 
+# Predicates over a declared default: one that answers True means the variable
+# also takes `true` or `false`. The owner of such a field registers its own
+# rule (`chain_rules.is_check_object`), since importing it here closes a cycle
+_SWITCH_DEFAULTS = []
+
+
+def register_switch_default(predicate):
+    """Let a variable whose declared default satisfies `predicate` take a bool."""
+    _SWITCH_DEFAULTS.append(predicate)
+
+
 def set_variables(values, variables):
     """
     Sets the values of variables from a dictionary of new values with validation
@@ -314,10 +324,13 @@ def set_variables(values, variables):
                 f"Setting variable {validated_name} to value: {validated_value}"
             )
             # Use the type of the existing variable to convert the new value.
-            # A chain `check` object is the exception: the field it feeds also
-            # takes true/false, so those are converted as a bool (#2142)
+            # A registered switch default (a chain `check` object) is the
+            # exception: the field it feeds also takes true/false, so those
+            # are converted as a bool (#2142)
             desired_type = type(variables[validated_name])
-            if is_check_object(variables[validated_name]) and (
+            if any(
+                is_switch(variables[validated_name]) for is_switch in _SWITCH_DEFAULTS
+            ) and (
                 isinstance(validated_value, bool)
                 or str(validated_value).lower() in ("true", "false")
             ):
