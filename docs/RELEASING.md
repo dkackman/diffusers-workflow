@@ -51,13 +51,9 @@ A PyPI install gets released `diffusers`, which may lag the newest pipelines; in
 
 GitHub generates notes from commits at tag time. The sections below are the hand-written notes: the newest is drafted at release prep and pasted into the GitHub release body once the tag has published (`gh release edit v<version> --notes-file ...`). Items a branch's author wants the next note to name go in a new section at the top.
 
-### Since 0.27.0
+### Since 0.27.1
 
-- **torch is pinned below 2.16.** torch 2.16 removed `torch.jit.script`, so
-  `controlnet_aux` cannot be imported on it. An environment that already has
-  2.16, a fresh 0.27.0 Linux install included, is repaired by installing
-  `"torch<2.16" torchvision torchaudio` from the same index (#2194).
-- **Windows, 0.27.0 or earlier:** run the install command again once. **Update
+- **Windows, 0.27.1 or earlier:** run the install command again once. **Update
   dw** could not replace the running server, and it cannot deliver this fix to
   itself. After that it updates and restarts on its own (#2049).
 - `validate_workflow` with a `device` now refuses a job too big for that card,
@@ -66,6 +62,34 @@ GitHub generates notes from commits at tag time. The sections below are the hand
   `download_output` `destination` quotes only the path that was sent. It no
   longer names the server's directories, or shows whether a directory outside
   the workspace exists.
+
+### 0.27.1
+
+<!-- Patch release on top of v0.27.0 (2026-12-24). Paste into the GitHub release body once the tag has published: gh release edit v0.27.1 --notes-file ... -->
+
+This release has one fix: new installs get a torch that dw's picture preprocessors
+can load on.
+
+torch 2.16 (2026-12-17) removed `torch.jit.script`, which `controlnet_aux` needs
+just to import. On torch 2.16 the preprocessors that dw runs through it, such as
+depth, pose and line art, fail. dw now installs torch below 2.16 (#2194).
+
+**Who is affected**
+
+- Installs of 0.27.0 or earlier that have torch 2.16. On Linux that is a new
+  install without a GPU, with a CUDA 12 driver, or made with plain `pip`.
+- A Linux x86-64 install with a CUDA 13 driver gets torch 2.14.1, and macOS stays
+  below 2.15, so neither is affected. Windows was not checked.
+
+To see which torch you have, run `python -c "import torch; print(torch.__version__)"`
+in dw's environment.
+
+**What to do**
+
+Run the install command again. In a source checkout, or to repair an environment by
+hand, install `"torch<2.16" torchvision torchaudio` into it from the index it came
+from (for a CPU-only install, add
+`--index-url https://download.pytorch.org/whl/cpu`), then restart the server.
 
 ### 0.27.0
 
