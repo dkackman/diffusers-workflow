@@ -3378,9 +3378,9 @@ class TestTiersPriceFromTheObservedDefault:
         def history(arguments):
             return None if "num_frames" in arguments else by_tier[None]
 
-        quoted = plan(
-            _repo_json(CATALOG_CHAINED), arguments=args, observed=history
-        )["estimate"]
+        quoted = plan(_repo_json(CATALOG_CHAINED), arguments=args, observed=history)[
+            "estimate"
+        ]
 
         assert quoted["scaled"].startswith("scaled from the observed 5.3 min")
         assert measured / 1.3 < quoted["minutes"] < measured * 1.3
