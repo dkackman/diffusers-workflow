@@ -71,3 +71,31 @@ it.each([true, false])(
     )
   },
 )
+
+it('styles the download and withheld lines as warnings', () => {
+  const { container } = render(PlanLines, {
+    props: {
+      plan: {
+        ...plan,
+        downloads_required: [
+          { repo: 'org-a/gated', gb: 2, gated: true, access_blocked: true },
+          { repo: 'org-b/missing', gb: 2, gated: false, not_found: true },
+        ],
+        estimate: {
+          ...plan.estimate,
+          basis: 'unknown',
+          minutes: null,
+          withheld: true,
+          inherited_from: 'templates/x',
+        },
+      } as Plan,
+    },
+  })
+  const warned = [...container.querySelectorAll('pre span.warn')].map(
+    (span) => span.textContent,
+  )
+  expect(warned).toEqual([
+    'no figure - withheld (not priced from templates/x)',
+    "needs download: org-a/gated (2 GB, gated: this box's token can't reach it), org-b/missing (2 GB, not found)",
+  ])
+})
