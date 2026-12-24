@@ -72,6 +72,7 @@ EXEMPT = {
     "temporal-reference-bias.md": "an MCP probe with no template; its stop rule settles #1988's build-or-not (stage A, #1993)",
     "klein-edit-drift.md": "an MCP and CPU probe with no template change; its gate settles #1992's build-or-not (stage A, #1994)",
     "turbo-fusion.md": "a LoRA bench stopped at its load check (0 of 1089 keys loadable); it settles no intent row, only that Fusion isn't adopted (#1951)",
+    "start-still-eye-distance.md": "a CPU corpus probe with no template; its verdict (too few broken faces for either model) settles #2187 (stage 1, #2196)",
     "matting.md": "a bench probe with no template; its record and Don's taste verdict settle #2011's build-or-not (stage A, #2026)",
     "2019-taomate-refvsr.md": "an upscaler bench stopped at its load gate (4 unexpected keys); it settles no intent row, and Don's ruling settles #2019's build-or-not (stage 1, #2037)",
     "ernie-image-turbo.md": "an MCP probe with no template; its gate failed, which settles #2117's build-or-not (stage A, #2120)",

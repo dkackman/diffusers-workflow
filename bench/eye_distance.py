@@ -22,7 +22,8 @@ Input: `{"stills": [{"id", "still", "sha", "faces": {name: {"at": [x, y],
 - **Turned:** a turned head shortens the eye distance but not the face. A face
   is marked when its nose sits more than `TURNED` eye distances off the middle
   of the eyes, along the eye line.
-- **Gate:** counted in stills, not takes. A still broke if any take of it did.
+- **Gate:** counted in stills, not takes, and files with one `sha` are one
+  still. A still broke if any take of it did.
   Fewer than `MIN_BROKEN` broken stills, or `MIN_PRODUCTIONS` productions among
   them, is `too few`, with no number. Otherwise a limit T (flag when below T)
   passes if it flags at least 2/3 of the broken stills and at most 10% of the
@@ -146,9 +147,13 @@ def still_points(data, model, keep=lambda take, face: True):
     """One point per still of `model`, over the takes `keep` lets through:
     whether it broke, was kept, its productions, and its value per measure."""
     points = []
+    copies = {}  # one picture saved under several names is one still
     for still in data["stills"]:
+        copies.setdefault(still["sha"], []).append(still)
+    for same in copies.values():
         graded = [
             (render, take)
+            for still in same
             for render in still["renders"]
             if render["model"] == model
             for take in render["takes"]
@@ -164,7 +169,7 @@ def still_points(data, model, keep=lambda take, face: True):
         ]
         points.append(
             {
-                "id": still["id"],
+                "id": "/".join(still["id"] for still in same),
                 "grades": Counter(take["grade"] for _, take in graded),
                 "broke": bool(broken),
                 "kept": any(take["kept"] for _, take in graded),

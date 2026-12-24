@@ -102,7 +102,8 @@ def test_a_still_whose_takes_disagree_counts_as_broken_once():
     face = {"eye_distance": 30, "face_width": 70, "score": 0.9, "turned": False}
     render = {"model": "H3", "w": 960, "h": 544, "takes": takes}
     render["measured"] = {"only": face}
-    still = {"id": "S01", "faces": {"only": {"drawn": True}}, "renders": [render]}
+    still = {"id": "S01", "sha": "aa", "faces": {"only": {"drawn": True}}}
+    still["renders"] = [render]
     data = {"stills": [still]}
     (one,) = ed.still_points(data, "H3")
     assert one["broke"] and one["grades"] == {"held": 2, "broke": 1}
@@ -110,3 +111,18 @@ def test_a_still_whose_takes_disagree_counts_as_broken_once():
     lines = ed.report(data)
     assert "| S01 | only | H3 | 960x544 | 30 | 70 | 0.9 |  | 2 |  | 1 |  |" in lines
     assert "| H3 | without drawn faces | 0 | 0 | 0 | too few |  |" in lines
+
+
+def test_one_picture_under_two_names_is_one_still():
+    face = {"eye_distance": 30, "face_width": 70, "score": 0.9, "turned": False}
+    take = {"face": "only", "production": "a", "kept": False, "weights": "int8"}
+    copies = []
+    for name, sha, grade in (("S01", "aa", "held"), ("S02", "aa", "broke")):
+        render = {"model": "H3", "w": 960, "h": 544, "measured": {"only": face}}
+        render["takes"] = [{**take, "grade": grade}]
+        faces = {"only": {"drawn": False}}
+        copies.append({"id": name, "sha": sha, "faces": faces, "renders": [render]})
+    (one,) = ed.still_points({"stills": copies}, "H3")
+    assert one["id"] == "S01/S02" and one["broke"]
+    copies[1]["sha"] = "bb"
+    assert len(ed.still_points({"stills": copies}, "H3")) == 2

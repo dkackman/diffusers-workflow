@@ -49,8 +49,20 @@
        "steps": "8 (distilled)",
        "weights": "uint4+int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 67.9,
+       "face_width": 151.7,
+       "score": 0.933,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    896,
+    1152
    ]
   },
   {
@@ -109,8 +121,26 @@
        "steps": "5",
        "weights": "int4+int8 + turbo"
       }
-     ]
+     ],
+     "measured": {
+      "left": {
+       "eye_distance": 23.1,
+       "face_width": 55.5,
+       "score": 0.916,
+       "turned": false
+      },
+      "right": {
+       "eye_distance": 27.3,
+       "face_width": 59.9,
+       "score": 0.917,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    960,
+    544
    ]
   },
   {
@@ -147,7 +177,15 @@
        "steps": "12",
        "weights": "int4+int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 41.5,
+       "face_width": 93.3,
+       "score": 0.947,
+       "turned": false
+      }
+     }
     },
     {
      "model": "H3",
@@ -169,8 +207,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 58.2,
+       "face_width": 130.6,
+       "score": 0.947,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -207,8 +257,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 36.7,
+       "face_width": 86.1,
+       "score": 0.944,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -245,8 +307,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 82.9,
+       "face_width": 209.9,
+       "score": 0.896,
+       "turned": true
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -283,8 +357,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 28.1,
+       "face_width": 73.3,
+       "score": 0.938,
+       "turned": true
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -321,8 +407,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 88.6,
+       "face_width": 185.8,
+       "score": 0.907,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -359,8 +457,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 62.0,
+       "face_width": 136.1,
+       "score": 0.944,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -412,8 +522,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 82.1,
+       "face_width": 188.5,
+       "score": 0.918,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -483,8 +605,20 @@
        "steps": "20",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 167.8,
+       "face_width": 362.0,
+       "score": 0.912,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    1344,
+    768
    ]
   },
   {
@@ -521,8 +655,20 @@
        "steps": "5",
        "weights": "int4+int8 + turbo"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 55.0,
+       "face_width": 110.2,
+       "score": 0.952,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    960,
+    544
    ]
   },
   {
@@ -562,8 +708,20 @@
        "steps": "5",
        "weights": "int4+int8 + turbo"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 26.6,
+       "face_width": 59.0,
+       "score": 0.936,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    960,
+    544
    ]
   },
   {
@@ -622,8 +780,26 @@
        "steps": "5",
        "weights": "int4+int8 + turbo"
       }
-     ]
+     ],
+     "measured": {
+      "left": {
+       "eye_distance": 23.6,
+       "face_width": 84.6,
+       "score": 0.901,
+       "turned": true
+      },
+      "right": {
+       "eye_distance": 46.1,
+       "face_width": 115.2,
+       "score": 0.864,
+       "turned": true
+      }
+     }
     }
+   ],
+   "size": [
+    2048,
+    2048
    ]
   },
   {
@@ -682,8 +858,26 @@
        "steps": "5",
        "weights": "int4+int8 + turbo"
       }
-     ]
+     ],
+     "measured": {
+      "left": {
+       "eye_distance": 33.3,
+       "face_width": 106.9,
+       "score": 0.905,
+       "turned": true
+      },
+      "right": {
+       "eye_distance": 44.4,
+       "face_width": 115.7,
+       "score": 0.896,
+       "turned": true
+      }
+     }
     }
+   ],
+   "size": [
+    896,
+    1152
    ]
   },
   {
@@ -721,8 +915,20 @@
        "steps": "20",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 152.6,
+       "face_width": 306.9,
+       "score": 0.92,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    1344,
+    768
    ]
   },
   {
@@ -760,8 +966,20 @@
        "steps": "20",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 134.9,
+       "face_width": 281.6,
+       "score": 0.924,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    1344,
+    768
    ]
   },
   {
@@ -798,8 +1016,20 @@
        "steps": "20",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 134.7,
+       "face_width": 281.0,
+       "score": 0.923,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    1344,
+    768
    ]
   },
   {
@@ -836,8 +1066,20 @@
        "steps": "20",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 105.6,
+       "face_width": 224.5,
+       "score": 0.937,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    1344,
+    768
    ]
   },
   {
@@ -874,7 +1116,15 @@
        "steps": "20",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 58.2,
+       "face_width": 124.5,
+       "score": 0.94,
+       "turned": false
+      }
+     }
     },
     {
      "model": "H3",
@@ -896,8 +1146,20 @@
        "steps": "20",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 81.4,
+       "face_width": 174.3,
+       "score": 0.94,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    1344,
+    768
    ]
   },
   {
@@ -1101,8 +1363,20 @@
        "steps": "20",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 115.1,
+       "face_width": 240.5,
+       "score": 0.93,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    1344,
+    768
    ]
   },
   {
@@ -1274,8 +1548,20 @@
        "steps": "20",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 167.8,
+       "face_width": 362.0,
+       "score": 0.912,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    1344,
+    768
    ]
   },
   {
@@ -1346,8 +1632,20 @@
        "steps": "20",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 167.8,
+       "face_width": 362.0,
+       "score": 0.912,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    1344,
+    768
    ]
   },
   {
@@ -1386,8 +1684,20 @@
        "steps": "20",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 167.6,
+       "face_width": 362.1,
+       "score": 0.912,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    1344,
+    768
    ]
   },
   {
@@ -1439,8 +1749,20 @@
        "steps": "20",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 167.6,
+       "face_width": 362.1,
+       "score": 0.912,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    1344,
+    768
    ]
   },
   {
@@ -1492,8 +1814,20 @@
        "steps": "20",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 167.6,
+       "face_width": 362.2,
+       "score": 0.912,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    1344,
+    768
    ]
   },
   {
@@ -1552,8 +1886,26 @@
        "steps": "30",
        "weights": "int8 + people LoRA"
       }
-     ]
+     ],
+     "measured": {
+      "left": {
+       "eye_distance": 19.5,
+       "face_width": 74.2,
+       "score": 0.924,
+       "turned": true
+      },
+      "right": {
+       "eye_distance": 31.8,
+       "face_width": 99.3,
+       "score": 0.938,
+       "turned": true
+      }
+     }
     }
+   ],
+   "size": [
+    1344,
+    768
    ]
   },
   {
@@ -1605,8 +1957,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 97.9,
+       "face_width": 202.2,
+       "score": 0.874,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -1643,8 +2007,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 110.5,
+       "face_width": 229.9,
+       "score": 0.841,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -1726,8 +2102,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 105.5,
+       "face_width": 178.3,
+       "score": 0.801,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -1764,8 +2152,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 127.8,
+       "face_width": 249.7,
+       "score": 0.717,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -1802,8 +2202,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 128.1,
+       "face_width": 255.3,
+       "score": 0.684,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -1840,8 +2252,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 127.4,
+       "face_width": 250.0,
+       "score": 0.657,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -1878,8 +2302,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 126.3,
+       "face_width": 251.6,
+       "score": 0.689,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -1916,8 +2352,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 112.5,
+       "face_width": 222.6,
+       "score": 0.824,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -1954,8 +2402,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 119.3,
+       "face_width": 236.4,
+       "score": 0.803,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -1992,8 +2452,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 266.9,
+       "face_width": 524.9,
+       "score": 0.677,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -2030,8 +2502,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 104.5,
+       "face_width": 216.7,
+       "score": 0.735,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -2068,8 +2552,20 @@
        "steps": "12",
        "weights": "int8"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 89.1,
+       "face_width": 202.9,
+       "score": 0.901,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    2688,
+    1536
    ]
   },
   {
@@ -2151,8 +2647,20 @@
        "steps": "5",
        "weights": "int4+int8 + turbo"
       }
-     ]
+     ],
+     "measured": {
+      "only": {
+       "eye_distance": 62.8,
+       "face_width": 137.2,
+       "score": 0.947,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    768,
+    768
    ]
   },
   {
@@ -2301,8 +2809,26 @@
        "steps": "5",
        "weights": "int4+int8 + turbo"
       }
-     ]
+     ],
+     "measured": {
+      "left": {
+       "eye_distance": 69.7,
+       "face_width": 156.0,
+       "score": 0.919,
+       "turned": false
+      },
+      "right": {
+       "eye_distance": 56.2,
+       "face_width": 115.6,
+       "score": 0.932,
+       "turned": false
+      }
+     }
     }
+   ],
+   "size": [
+    960,
+    544
    ]
   },
   {
@@ -2802,8 +3328,44 @@
        "steps": "5",
        "weights": "int4+int8 + turbo"
       }
-     ]
+     ],
+     "measured": {
+      "1": {
+       "eye_distance": 23.6,
+       "face_width": 74.8,
+       "score": 0.885,
+       "turned": true
+      },
+      "2": {
+       "eye_distance": 38.7,
+       "face_width": 93.7,
+       "score": 0.926,
+       "turned": true
+      },
+      "3": {
+       "eye_distance": 19.4,
+       "face_width": 64.7,
+       "score": 0.862,
+       "turned": true
+      },
+      "4": {
+       "eye_distance": 37.4,
+       "face_width": 100.3,
+       "score": 0.898,
+       "turned": true
+      },
+      "5": {
+       "eye_distance": 27.9,
+       "face_width": 75.4,
+       "score": 0.907,
+       "turned": true
+      }
+     }
     }
+   ],
+   "size": [
+    960,
+    544
    ]
   }
  ]
