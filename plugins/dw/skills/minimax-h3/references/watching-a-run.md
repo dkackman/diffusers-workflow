@@ -20,8 +20,9 @@ running, and the dead-air and babble fixes after it finishes.
 ## Dialogue gaps need room tone
 
 A `shot_dead_air` finding means a gap in a voiced shot is digital silence.
-Run `find_loop_bed` on the `output:` cut, then
-`slice_audio`->`loop_audio`->`mix_audio` its pick at its `gain`.
+Run `find_loop_bed` on the `output:` cut, then rerun `assemble-and-score` with
+the pick's `start_seconds`, `duration_seconds` and `gain` as
+`bed_start_seconds`, `bed_seconds` and `bed_gain`.
 A `shot_bed_drop` finding means a voiced shot's floor sits more than 20 dB
 under a neighbour's bed (a storm, a crowd): run `find_loop_bed` with its
 `max_bin_dbfs`/`max_mean_dbfs`/`target_bed_dbfs` raised to find the loud bed,
