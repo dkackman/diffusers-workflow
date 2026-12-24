@@ -105,6 +105,31 @@ describe('ArgumentsEditor class description', () => {
     ).toBeInTheDocument()
     expect(describe).toHaveBeenCalledWith('ProbeArgumentsPipeline')
   })
+
+  it("shows a task's missing required argument as a marked row, writing nothing until edited", async () => {
+    vi.spyOn(api, 'describeTask').mockResolvedValue({
+      parameters: [
+        { name: 'media', annotation: null, default: null, required: true },
+        { name: 'amount', annotation: null, default: 0.1, required: false },
+      ],
+      accepts_kwargs: false,
+    } as unknown as PipelineDescription)
+    const args: Record<string, unknown> = {}
+    render(ArgumentsEditor, {
+      props: { args, componentType: 'probe_task', target: 'task' },
+    })
+    const input = await screen.findByLabelText('media*')
+    expect(args).toEqual({})
+    expect(
+      screen.queryByRole('button', { name: 'remove this argument' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText(/show available arguments \(1\)/),
+    ).toBeInTheDocument()
+
+    await fireEvent.change(input, { target: { value: 'asset:a.png' } })
+    expect(args).toEqual({ media: 'asset:a.png' })
+  })
 })
 
 const workflow = {
