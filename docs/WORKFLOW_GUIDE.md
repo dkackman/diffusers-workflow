@@ -1310,7 +1310,10 @@ field takes the run's value. `fit` records the source of the
 coefficients. A workflow declaring `per_step` is never quoted from this box's
 observed history, and the basis is `derived`; a `first_at_shape` term is still
 added on top, and a composed child named in `includes` is priced on top of the
-per-step figure, which covers only the workflow's own passes. A video
+per-step figure, which covers only the workflow's own passes. A declared
+`cost_drivers` variable moved from its default that the formula does not read
+(anything but steps, width, height, the frames and references fields and the
+shot list) is named in the estimate's `differs`, with `low_confidence` (#2144). A video
 reference multiplies the passes, never `setup_s`, by the entry's
 `video_reference_exponent` rule (#1429). A malformed block,
 or one carrying a key not listed here, is refused by validation, naming the key. `dialogue-short` and

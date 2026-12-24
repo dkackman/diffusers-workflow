@@ -1,5 +1,6 @@
 """Tests for transcribe_audio task."""
 
+from dw.script_lines import rewound_copies
 from dw.security import SecurityError
 import unittest
 from unittest.mock import patch, MagicMock
@@ -471,6 +472,29 @@ class TestTranscribeAudio(unittest.TestCase):
 
         self.assertEqual(result["chunks"][0]["suspect"], "repetition")
         self.assertEqual(result["chunks"][1]["suspect"], "repetition")
+
+    @patch.object(audio_transcription, "hf_pipeline")
+    def test_suspect_and_check_script_agree_on_a_decoded_again_chunk(
+        self, mock_pipeline
+    ):
+        # #2138: one rule. A copy over most of the span is a copy in both, one
+        # overlapping by less than half is heard speech in both
+        waveform, rate = self._voiced(seconds=4.0)
+        chunks = [
+            {"text": "Hello there.", "timestamp": (0.0, 2.0)},
+            {"text": "Something else.", "timestamp": (2.0, 3.0)},
+            {"text": "Hello there.", "timestamp": (0.5, 2.5)},
+            {"text": "Something else.", "timestamp": (2.8, 4.0)},
+        ]
+        self._mock_pipe(mock_pipeline, "Hello there.", chunks=chunks)
+
+        result = transcribe_audio(
+            waveform, device="cpu", sample_rate=rate, timestamps="segment"
+        )
+
+        marked = [i for i, c in enumerate(result["chunks"]) if c.get("suspect")]
+        self.assertEqual(marked, [2])
+        self.assertEqual(rewound_copies(result["chunks"]), {2})
 
     @patch.object(audio_transcription, "hf_pipeline")
     def test_a_repeat_of_an_earlier_line_over_another_span_is_not_marked(

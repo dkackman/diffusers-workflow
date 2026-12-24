@@ -443,14 +443,22 @@ class TestRepetitionGuard(unittest.TestCase):
         self.assertEqual(discarded, [])
 
     def test_line_dropped_before_a_rewind_is_still_a_mismatch(self):
-        passage = words("down came the rain and washed her out", 0.0)
+        first = words("down came the rain", 0.0)
+        last = words("then the sun came out and dried up all the rain", 2.0)
+        chunks = first + last
         answer = run(
-            ["down came the rain and washed her out", "pack an umbrella"],
-            passage + passage,
-            voiced(6.0),
+            [
+                "down came the rain",
+                "pack an umbrella",
+                "then the sun came out and dried up all the rain",
+            ],
+            chunks + chunks,
+            voiced(8.0),
         )
         rules = [f["rule"] for f in answer["findings"]]
         self.assertIn("transcript_loop", rules)
+        (mismatch,) = [f for f in answer["findings"] if f["rule"] == "line_mismatch"]
+        self.assertEqual(mismatch["at"]["line"], 1)
         self.assertEqual(answer["discarded"][0]["reason"], "rewound")
 
     def test_below_floor_reason(self):

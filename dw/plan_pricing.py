@@ -602,13 +602,29 @@ def _per_step_shapes(definition, expanded, block):
     return [(run_frames, run_refs)], None, variables
 
 
+def _per_step_unpriced_drivers(definition, variables, priced):
+    """The declared `cost_drivers` that moved from the defaults and that a
+    `per_step` price does not read (`priced` names the ones it does): the
+    figure is the same whatever they are, so they are flagged as `_scaled`
+    flags a driver with no rule to scale by (#866, #2144)."""
+    defaults = effective_variables(definition)
+    return [
+        name
+        for name in _declared_drivers(definition)
+        if name not in priced
+        and _driver_comparable(variables.get(name))
+        != _driver_comparable(defaults.get(name))
+    ]
+
+
 def per_step_price(definition, expanded, device, base_dir=None):
     """The run priced from its cost entry's `per_step` (#1908), as {minutes,
     basis, measured_on, scaled}, or None when the entry declares none (or one
     `per_step_errors` refuses): `setup_s` per pipeline call - each list entry
     is its own call, with its own encode and decode - plus steps x
     `step_seconds`. A video reference multiplies the passes by the declared
-    `video_reference_exponent` rule, never the setup (#1429)."""
+    `video_reference_exponent` rule, never the setup (#1429). A moved driver
+    it does not read is named in `differs`, with `low_confidence` (#2144)."""
     entry, chosen = _choose_entry(definition.get("cost"), device)
     block = per_step(entry)
     if block is None or per_step_block_errors(block, "per_step"):
@@ -640,7 +656,21 @@ def per_step_price(definition, expanded, device, base_dir=None):
             "priced as one reference"
         )
     where = f" over {len(shapes)} {driver}" if driver else ""
+    priced = {
+        block.get("frames_field") or "num_frames",
+        block.get("references_field") or "references",
+        driver,
+    }
+    # A value the formula could not read was priced at a stand-in, not priced
+    priced.update(
+        name
+        for name in ("num_inference_steps", "width", "height")
+        if is_number(variables.get(name))
+    )
+    unpriced = _per_step_unpriced_drivers(definition, variables, priced)
+    flags = {"differs": unpriced, "low_confidence": True} if unpriced else {}
     return {
+        **flags,
         "minutes": (setup * len(shapes) + passes * video) / 60.0,
         "basis": OTHER_DEVICE if chosen == OTHER_DEVICE else DERIVED,
         "measured_on": entry.get("name"),
