@@ -245,8 +245,7 @@
   <div class="chips">
     {#each traitsPresent as trait (trait)}
       <button
-        class="togglechip"
-        class:on={traits.value.includes(trait)}
+        class={['togglechip', { on: traits.value.includes(trait) }]}
         aria-pressed={traits.value.includes(trait)}
         onclick={() => toggleTrait(trait)}
         title="show only workflows that are {trait}"
@@ -296,8 +295,7 @@
       {const detail = $derived(details[name])}
       {const proof = $derived(proofs[name])}
       <a
-        class="card"
-        class:row-changed={list.changed.has(name)}
+        class={['card', { 'row-changed': list.changed.has(name) }]}
         href={href(name)}
         title={cardTitle(name, detail, costBasis)}
       >

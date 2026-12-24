@@ -206,7 +206,7 @@
   {const when = $derived(
     job.finished_at ?? job.started_at ?? job.created_at ?? null,
   )}
-  <li class:row-live={live}>
+  <li class={{ 'row-live': live }}>
     <a
       class="plain jobrow"
       href={jobHref(job.id, job.workspace)}

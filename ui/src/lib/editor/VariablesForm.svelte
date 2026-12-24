@@ -403,7 +403,7 @@
   {/if}
 {/snippet}
 
-<div class="formgrid top vars" class:withaction={mode === 'define'}>
+<div class={['formgrid top vars', { withaction: mode === 'define' }]}>
   {#each main as key (key)}{@render row(key)}{/each}
   {#if folded.length}
     <div class="fold">

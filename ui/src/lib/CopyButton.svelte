@@ -26,8 +26,7 @@
 </script>
 
 <button
-  class="quiet copybtn {className}"
-  class:copied
+  class={[`quiet copybtn ${className ?? ''}`, { copied }]}
   onclick={copy}
   {title}
   aria-label={title}

@@ -170,7 +170,9 @@
         <dl class="formgrid top">
           {#each head as row (row.key)}
             <dt>{row.label}</dt>
-            <dd class:long={row.key === 'prompt' || row.key === 'negative'}>
+            <dd
+              class={{ long: row.key === 'prompt' || row.key === 'negative' }}
+            >
               {#if row.href}
                 <a href={row.href} title="open the job that made this file">
                   {row.value}

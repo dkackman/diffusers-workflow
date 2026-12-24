@@ -58,10 +58,14 @@
   {const y = $derived(SEGMENT_TOP + i * SEGMENT_STEP)}
   {const state = $derived(segmentStateOf(i + 1))}
   <g
-    class="segment"
-    class:done={state === 'done'}
-    class:active={state === 'active'}
-    class:failed={state === 'failed'}
+    class={[
+      'segment',
+      {
+        done: state === 'done',
+        active: state === 'active',
+        failed: state === 'failed',
+      },
+    ]}
     aria-label={`segment ${i + 1}${state ? ', ' + state : ''}`}
   >
     <rect x="10" {y} width={BOX_W - 20} height={CHIP_H} rx="4" class="chip" />

@@ -82,10 +82,11 @@
       {#each visible as req (req.id)}
         {const line = $derived(attention(req))}
         <a
-          class="row plain"
+          class={[
+            'row plain',
+            { 'row-live': line.live, 'row-changed': list.changed.has(req.id) },
+          ]}
           data-testid="request-row"
-          class:row-live={line.live}
-          class:row-changed={list.changed.has(req.id)}
           href={wsHref(name, 'requests', req.id)}
         >
           <span class="cover">

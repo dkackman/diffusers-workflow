@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from 'svelte/attachments'
   import type { WorkflowDefinition } from '../types'
   /* A chained step's segments, one row each, read-only (#1475): the
    * segment's frame, how many renders its check tried, each measure its
@@ -238,7 +239,9 @@
               <td class="thumb">
                 {#if row.thumb}
                   <video
-                    use:lazy={thumbSrc(fileUrl(row.thumb.file), row.thumb)}
+                    {@attach fromAction(lazy, () =>
+                      thumbSrc(fileUrl(row.thumb!.file), row.thumb!),
+                    )}
                     preload="metadata"
                     muted
                     playsinline

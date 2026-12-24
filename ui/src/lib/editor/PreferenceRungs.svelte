@@ -13,7 +13,7 @@
   {#each rungs as rung (rung.tier)}
     <li
       data-tier={rung.tier}
-      class:current={rung.tier === current}
+      class={{ current: rung.tier === current }}
       aria-current={rung.tier === current ? 'true' : undefined}
     >
       <span class="tier">{rung.tier}</span>

@@ -53,7 +53,7 @@
 {#if output}
   {#key output.name}
     <!-- Named where it stands alone; a proof inside a named link is not -->
-    <span class="tilewrap as-{size}" class:arrived>
+    <span class={[`tilewrap as-${size ?? ''}`, { arrived }]}>
       <OutputTile
         file={ledgerMedia(output, workspace)}
         size={TILE_SIZES[size]}

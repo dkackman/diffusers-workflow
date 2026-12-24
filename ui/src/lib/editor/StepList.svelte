@@ -159,8 +159,10 @@
   {#each steps ?? [] as step, index (step)}
     <div
       id={'step-' + step.name}
-      class="steprow"
-      class:flowlit={hovered !== null && step.name === hovered}
+      class={[
+        'steprow',
+        { flowlit: hovered !== null && step.name === hovered },
+      ]}
     >
       <div class="railcell">
         <span

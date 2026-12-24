@@ -53,8 +53,7 @@
         <li>
           <button
             type="button"
-            class="bare"
-            class:danger={entry.danger}
+            class={['bare', { danger: entry.danger }]}
             disabled={entry.disabled}
             onclick={() => choose(entry.id)}
           >

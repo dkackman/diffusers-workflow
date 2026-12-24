@@ -107,8 +107,10 @@
   {#each takes as take (take.attempt.job)}
     {const attempt = $derived(take.attempt)}
     <li
-      class="tile"
-      class:result={take.mark === 'accepted' || take.mark === 'latest'}
+      class={[
+        'tile',
+        { result: take.mark === 'accepted' || take.mark === 'latest' },
+      ]}
     >
       <ItemProof
         output={attempt.output}
@@ -138,7 +140,7 @@
         {/if}
         <!-- On the caption line, so every take's buttons sit at one height -->
         {#if take.mark}
-          <span class="mark" class:muted={take.mark === 'accepted-gone'}>
+          <span class={['mark', { muted: take.mark === 'accepted-gone' }]}>
             {#if take.mark === 'accepted'}<Check
                 size={12}
                 aria-hidden="true"
@@ -156,8 +158,7 @@
       {#if onaccept && attempt.status === 'succeeded'}
         <button
           type="button"
-          class="accept"
-          class:chosen={chosen(take)}
+          class={['accept', { chosen: chosen(take) }]}
           aria-pressed={chosen(take)}
           aria-label="Accept take {take.n} for {item.title}"
           title={chosen(take)

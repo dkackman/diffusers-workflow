@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from 'svelte/attachments'
   // The input side of the gallery (#165). Until this page existed there was
   // no way to see what the asset library held short of reading an `asset:`
   // failure or grepping the box, so writing a workflow that reuses an asset
@@ -342,10 +343,10 @@
 
 <div
   class="dropzone"
-  use:dropFiles={{
+  {@attach fromAction(dropFiles, () => ({
     ondrop: (files) => uploadFiles(files, shared ? 'shared' : 'workspace'),
     disabled: working,
-  }}
+  }))}
 >
   {#snippet search()}
     <input class="filter" placeholder="filter…" bind:value={filter.value} />
@@ -449,9 +450,13 @@
         {#snippet card(name)}
           {const asset = $derived(byName.get(name)!)}
           <div
-            class="cellwrap"
-            class:picked={picks.has(name)}
-            class:row-changed={list.changed.has(name)}
+            class={[
+              'cellwrap',
+              {
+                picked: picks.has(name),
+                'row-changed': list.changed.has(name),
+              },
+            ]}
           >
             <!-- A sibling of the cell rather than a child: a checkbox nested in
                a button is invalid, and keeping them apart is what lets a plain

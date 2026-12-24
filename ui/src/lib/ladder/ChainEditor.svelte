@@ -135,7 +135,7 @@
   }
 </script>
 
-<div class="chains" class:checking aria-busy={checking}>
+<div class={['chains', { checking }]} aria-busy={checking}>
   {#if contract?.required.length}
     <p class="contract muted">
       Every model here must take: {contract.required.join(', ')}
@@ -168,11 +168,15 @@
                    it, and that drags; its own buttons are the fallback -->
               <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
               <li
-                class="target"
-                class:good={state.tone === 'good'}
-                class:warn={state.tone === 'warn'}
-                class:bad={state.tone === 'bad'}
-                class:dragging={dragging?.tier === tier && dragging.i === i}
+                class={[
+                  'target',
+                  {
+                    good: state.tone === 'good',
+                    warn: state.tone === 'warn',
+                    bad: state.tone === 'bad',
+                    dragging: dragging?.tier === tier && dragging.i === i,
+                  },
+                ]}
                 tabindex="0"
                 draggable="true"
                 aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"

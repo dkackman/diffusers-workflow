@@ -20,7 +20,7 @@
   {#each workers as w (w.device)}
     <li>
       <span class="card" title={w.name ?? w.device}>{w.name ?? w.device}</span>
-      <span class:muted={!w.current_job}>{state(w)}</span>
+      <span class={{ muted: !w.current_job }}>{state(w)}</span>
       {#if w.pid != null}
         <span class="muted" title="the worker process id">pid {w.pid}</span>
       {/if}

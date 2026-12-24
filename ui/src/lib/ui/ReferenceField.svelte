@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from 'svelte/attachments'
   // The one input for a file or a reference: typed (with the earlier steps'
   // results offered first, then the asset and output libraries), chosen by
   // eye (MediaPicker), uploaded or dropped. The file it names is shown as a
@@ -240,10 +241,10 @@
 
 <div
   class="reference"
-  use:dropFiles={{
+  {@attach fromAction(dropFiles, () => ({
     ondrop: (files) => take(files[0]),
     disabled: uploading.busy,
-  }}
+  }))}
 >
   <div class="row1">
     <Suggest

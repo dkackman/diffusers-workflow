@@ -129,8 +129,7 @@
 
 <div class="node">
   <button
-    class="row"
-    class:expandable
+    class={['row', { expandable }]}
     onclick={() => (expanded = expandable && !expanded)}
     disabled={!expandable}
   >

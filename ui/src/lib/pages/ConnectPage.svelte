@@ -87,7 +87,7 @@
           </thead>
           <tbody>
             {#each addresses as entry (entry.address)}
-              <tr class:chosen={entry.address === address}>
+              <tr class={{ chosen: entry.address === address }}>
                 <td>
                   <input
                     type="radio"
@@ -116,7 +116,7 @@
     {/if}
   </div>
 
-  <div class="panel" class:warn-edge={isUnauthenticatedPublicBind(info)}>
+  <div class={['panel', { 'warn-edge': isUnauthenticatedPublicBind(info) }]}>
     <h2><ShieldCheck size={15} />Authentication</h2>
     <dl class="kv">
       <dt>Token required</dt>

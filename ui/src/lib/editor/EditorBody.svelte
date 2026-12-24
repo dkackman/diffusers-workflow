@@ -38,7 +38,7 @@
   />
   <p class="muted hint">{hint}</p>
 {:else}
-  <div class="editwrap" class:splitcols={view === 'split'}>
+  <div class={['editwrap', { splitcols: view === 'split' }]}>
     <div class="formcol">
       {@render form()}
     </div>

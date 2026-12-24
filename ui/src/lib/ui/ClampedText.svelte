@@ -57,10 +57,10 @@
 
 <div class="clamp">
   <div
-    class="text"
-    class:clamped={!expanded}
-    class:faded={overflows && !expanded}
-    class:plain={!markdown}
+    class={[
+      'text',
+      { clamped: !expanded, faded: overflows && !expanded, plain: !markdown },
+    ]}
     style:--lines={lines}
     bind:this={el}
   >

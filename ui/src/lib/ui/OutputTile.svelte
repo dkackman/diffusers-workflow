@@ -151,10 +151,7 @@
 
 {#if href}
   <a
-    class={classes}
-    class:active
-    class:picked
-    class:dim
+    class={[classes, { active, picked, dim }]}
     {href}
     {onclick}
     {title}
@@ -166,10 +163,7 @@
 {:else if onclick}
   <button
     type="button"
-    class={classes}
-    class:active
-    class:picked
-    class:dim
+    class={[classes, { active, picked, dim }]}
     {onclick}
     {title}
     aria-label={ariaLabel}
@@ -178,7 +172,7 @@
     {@render body()}
   </button>
 {:else}
-  <div class={classes} class:picked class:dim {title} aria-label={ariaLabel}>
+  <div class={[classes, { picked, dim }]} {title} aria-label={ariaLabel}>
     {@render body()}
   </div>
 {/if}

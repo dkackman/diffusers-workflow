@@ -169,8 +169,7 @@
   {const state = $derived(stateOf(lone.name))}
   <section class="flowwrap panel" aria-label="workflow data-flow">
     <div
-      class="loneline {state}"
-      class:clickable={canSelect(lone.name)}
+      class={[`loneline ${state ?? ''}`, { clickable: canSelect(lone.name) }]}
       aria-label={`step ${lone.name}, ${kindLabel(lone.kind)}${state ? ', ' + state : ''}`}
       {...nodeAttributes(lone.name)}
     >
@@ -252,14 +251,18 @@
             {const fanIn = $derived(graph.fanIn.get(node.name))}
             {const boxH = $derived(heightOf(node))}
             <g
-              class="node"
-              class:entry={node.isEntryPoint}
-              class:fanin={!!fanIn}
-              class:clickable={canSelect(node.name)}
-              class:active={node.name === activeStep}
-              class:failed={stateOf(node.name) === 'failed'}
-              class:pending={stateOf(node.name) === 'pending'}
-              class:done={stateOf(node.name) === 'done'}
+              class={[
+                'node',
+                {
+                  entry: node.isEntryPoint,
+                  fanin: !!fanIn,
+                  clickable: canSelect(node.name),
+                  active: node.name === activeStep,
+                  failed: stateOf(node.name) === 'failed',
+                  pending: stateOf(node.name) === 'pending',
+                  done: stateOf(node.name) === 'done',
+                },
+              ]}
               transform={`translate(${pos.x}, ${pos.y})`}
               clip-path={boxH > BOX_H
                 ? `url(#flow-nodebox-${boxH})`
@@ -305,10 +308,14 @@
                     state === 'done' ? memberTimes[full] : undefined,
                   )}
                   <g
-                    class="member"
-                    class:done={state === 'done'}
-                    class:active={state === 'active'}
-                    class:failed={state === 'failed'}
+                    class={[
+                      'member',
+                      {
+                        done: state === 'done',
+                        active: state === 'active',
+                        failed: state === 'failed',
+                      },
+                    ]}
                     aria-label={`member ${full}${state ? ', ' + state : ''}`}
                   >
                     <title>{full}</title>

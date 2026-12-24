@@ -95,7 +95,7 @@
       {const detail = $derived(details[name])}
       <!-- The link is an overlay rather than a wrapper: buttons may not
          nest inside an anchor, and the chips are real buttons -->
-      <div class="card panel" class:row-changed={list.changed.has(name)}>
+      <div class={['card panel', { 'row-changed': list.changed.has(name) }]}>
         <a
           class="cardcover"
           href={href(name)}
@@ -132,8 +132,10 @@
           <span class="cardtags">
             {#if detail?.intended_model}
               <button
-                class="togglechip modelchip"
-                class:on={filter.value === detail.intended_model}
+                class={[
+                  'togglechip modelchip',
+                  { on: filter.value === detail.intended_model },
+                ]}
                 aria-pressed={filter.value === detail.intended_model}
                 onclick={() =>
                   (filter.value =
@@ -147,8 +149,7 @@
             {/if}
             {#each detail?.tags ?? [] as tag (tag)}
               <button
-                class="togglechip"
-                class:on={filter.value === tag}
+                class={['togglechip', { on: filter.value === tag }]}
                 aria-pressed={filter.value === tag}
                 onclick={() => (filter.value = filter.value === tag ? '' : tag)}
                 title="click to filter by this tag, click again to show all"

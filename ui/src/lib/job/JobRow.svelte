@@ -70,9 +70,10 @@
 </script>
 
 <a
-  class="row plain"
-  class:historical={job.historical}
-  class:row-live={job.status === 'running'}
+  class={[
+    'row plain',
+    { historical: job.historical, 'row-live': job.status === 'running' },
+  ]}
   href={wsHref(job.workspace, 'jobs', job.id)}
   title={job.historical
     ? 'finished before this server started - loaded from history'

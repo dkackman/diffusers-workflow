@@ -47,10 +47,14 @@
 </script>
 
 <div
-  class="panel validation"
-  class:error-edge={!validation || !validation.valid}
-  class:warn-edge={validation?.valid && validation.warnings.length > 0}
-  class:good-edge={validation?.valid && validation.warnings.length === 0}
+  class={[
+    'panel validation',
+    {
+      'error-edge': !validation || !validation.valid,
+      'warn-edge': validation?.valid && validation.warnings.length > 0,
+      'good-edge': validation?.valid && validation.warnings.length === 0,
+    },
+  ]}
 >
   <button
     class="quiet icon dismiss"

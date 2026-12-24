@@ -186,10 +186,14 @@
   {:else if rung?.target}
     <p class="answer">
       <span
-        class="dot"
-        class:good={!download}
-        class:warn={!!download && !failed}
-        class:bad={!!download && !!failed}
+        class={[
+          'dot',
+          {
+            good: !download,
+            warn: !!download && !failed,
+            bad: !!download && !!failed,
+          },
+        ]}
         aria-hidden="true"
       ></span>
       <code>{rung.target}</code>

@@ -187,7 +187,7 @@
                         <tbody>
                           {#each cache.entries as entry (entry.id)}
                             <tr>
-                              <td class:muted={entry.unreadable}>
+                              <td class={{ muted: entry.unreadable }}>
                                 {entry.unreadable
                                   ? 'unreadable'
                                   : entry.component}

@@ -29,11 +29,7 @@
   const name = $derived(file.name)
 </script>
 
-<div
-  class="cellwrap"
-  class:picked={picks.has(name)}
-  class:row-changed={changed}
->
+<div class={['cellwrap', { picked: picks.has(name), 'row-changed': changed }]}>
   <!-- A sibling of the cell rather than a child: a checkbox nested in
    a button is invalid, and keeping them apart is what lets a plain
    click still open the details it always has -->

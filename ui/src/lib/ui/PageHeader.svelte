@@ -91,7 +91,7 @@
   })
 </script>
 
-<div class="pagehead" class:baseline>
+<div class={['pagehead', { baseline }]}>
   {#if back}<a class="back plain muted" href={back.href}>← {back.label}</a>{/if}
   {#if nested}<h2>{title}</h2>{:else}<h1 tabindex="-1" bind:this={h1}>
       {title}

@@ -109,7 +109,10 @@
     <!-- The open workspace is one block: a --select rail and tint
                behind its name and sections, a guide line down its children,
                so siblings read as outside it -->
-    <div class="ws open" class:flash={switched} style:--ws-dot={wsColor(name)}>
+    <div
+      class={['ws open', { flash: switched }]}
+      style:--ws-dot={wsColor(name)}
+    >
       {#if collapsed}
         <span class="dot solo" title={name}></span>
       {:else}
@@ -171,7 +174,7 @@
   {/if}
 {/snippet}
 
-<aside class:collapsed {inert} aria-label="navigation">
+<aside class={{ collapsed }} {inert} aria-label="navigation">
   <div class="top">
     <a class="brand plain" href={wsHref(workspace.current, 'overview')}>dw</a>
     <button

@@ -216,8 +216,7 @@
     {/if}
     {#if open && loaded && !missing}
       <button
-        class="togglechip"
-        class:on={follow}
+        class={['togglechip', { on: follow }]}
         aria-pressed={follow}
         onclick={toggleFollow}
       >
