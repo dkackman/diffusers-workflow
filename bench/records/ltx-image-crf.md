@@ -1,6 +1,6 @@
 # LTX-2.5: start image compressed at CRF 33 or 18 (#2186, #2197)
 
-**Don: judge the eight videos before you read on.** This file holds the key and the scores.
+**Result (2026-12-24): no change.** CRF 33 moves more (median 1.40x), but it failed the plan's face gate and Don saw no clear difference judging blind. 18 stays the default, with no template variable and no skill line.
 
 Does LTX-2.5 move more when the start image is compressed at `image_crf` 33 instead of its default 18? Plan v2 is on #2186. The design below was committed before the first clip was rendered.
 
@@ -113,15 +113,19 @@ Read with care:
 
 ## Don's verdict
 
-Pending. For each pair: which side is better, and does either side lose face or detail?
+Given blind on 2026-12-24 (#2186), per shot and not split by seed. The arms were filled in from the key afterwards.
 
-| Pair | Better side | Face or detail loss |
+| Pairs | Which side is better | Face or detail loss |
 |---|---|---|
-| p1-s1 | | |
-| p1-s2 | | |
-| p2-s1 | | |
-| p2-s2 | | |
-| p3-s1 | | |
-| p3-s2 | | |
-| p4-s1 | | |
-| p4-s2 | | |
+| p1-s1, p1-s2 | "seem equivalent" | nothing noted |
+| p2-s1, p2-s2 | no preference given | "all faces have degradation around eyes": both arms |
+| p3-s1, p3-s2 | "both look good" | nothing noted |
+| p4-s1, p4-s2 | "left perhaps more natural"; "all waterfalls look good and equivalent" | nothing noted |
+
+**Eye gate: not met.** It needed 33 preferred in at least 6 of 8 pairs. Only the p4 pairs carry any preference, a weak one for the left side, and left is 18 in p4-s1 and 33 in p4-s2. So it favours neither arm.
+
+## Outcome
+
+Both gates fail, so nothing changes: no `image_crf` template variable, no skill line, 18 stays the default. The still-start tip isn't filed either: the CRF 18 median is 0.0 s against the 0.4 s it needed.
+
+The extra motion is measured but wasn't visible as better to Don. The p2 face scores fall further from the still on 33, yet Don saw eye degradation on both sides, so the measure and the eye don't agree on a difference between the arms there.
