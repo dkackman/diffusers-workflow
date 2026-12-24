@@ -76,14 +76,22 @@
   const parameters = $derived(
     new Map((description?.parameters ?? []).map((p) => [p.name, p])),
   )
-  const unused = $derived(
+  const absent = $derived(
     (description?.parameters ?? []).filter(
       (p) => !(p.name in (args ?? {})) && !hide.includes(p.name),
     ),
   )
-  const shownKeys = $derived(
-    Object.keys(args ?? {}).filter((key) => !hide.includes(key)),
+  // A task's required argument gets its row, marked, before it has a value:
+  // behind the button nothing says the step is missing it (#2177). The row
+  // writes nothing until the person edits it
+  const missing = $derived(
+    target === 'task' ? absent.filter((p) => p.required) : [],
   )
+  const unused = $derived(absent.filter((p) => !missing.includes(p)))
+  const shownKeys = $derived([
+    ...Object.keys(args ?? {}).filter((key) => !hide.includes(key)),
+    ...missing.map((p) => p.name),
+  ])
 
   /** Writes on the person's edit only: a mount that wrote an empty object
    * would mark the document unsaved */
@@ -224,14 +232,16 @@
           </div>
         {/if}
       </div>
-      <button
-        class="quiet icon"
-        onclick={() => remove(key)}
-        title="remove this argument"
-        aria-label="remove this argument"
-      >
-        <Trash2 size={14} />
-      </button>
+      {#if args && key in args}
+        <button
+          class="quiet icon"
+          onclick={() => remove(key)}
+          title="remove this argument"
+          aria-label="remove this argument"
+        >
+          <Trash2 size={14} />
+        </button>
+      {/if}
     </div>
   {/each}
 
