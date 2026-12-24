@@ -19,6 +19,7 @@ from ..script_lines import (
     REPEAT_MAX_PERIOD,
     REPEAT_RUN_MIN,
     looped_texts_firsts,
+    rewound_copies,
     normalize_words,
 )
 from .script_take import (
@@ -305,26 +306,47 @@ def uncovered_speech_findings(spans, heard, duration):
 
 
 def loop_findings(chunks, script_words):
-    """A `transcript_loop` finding for each repetition loop over the script's
-    own words: Whisper stuck on a line it heard, so what follows the loop was
-    never transcribed and its lines read as mismatches (#961)."""
+    """A `transcript_loop` finding for each repetition loop: Whisper stuck on
+    a line it heard, so what follows the loop was never transcribed and its
+    lines read as mismatches. A loop is either short periods repeated over the
+    script's own words (`looped_texts_firsts`, #961), or REPEAT_RUN_MIN or
+    more chunks in a row decoded again at times already heard
+    (`rewound_copies`, #2138), whatever their words: speech is not heard twice
+    at one time. The latter's `at.stuck_at` is how far the transcript had
+    reached when it rewound."""
     spoken = [c for c in chunks if normalize_words(c.get("text", ""))]
     looped, firsts = looped_texts_firsts([c.get("text", "") for c in spoken])
-    found, run = [], []
-    for index in sorted(looped) + [None]:
-        if run and (index is None or index != run[-1] + 1):
-            if any(i in firsts for i in run):
-                members = [spoken[i] for i in run]
-                if all(
-                    set(normalize_words(m["text"])) <= script_words for m in members
-                ):
-                    at = entry_at(None, seconds=members[0]["start"])
-                    at["end"] = round_seconds(members[-1]["end"])
-                    found.append(finding(TRANSCRIPT_LOOP, len(members), at))
-            run = []
-        if index is not None:
-            run.append(index)
+    found = []
+    for run in _consecutive(looped):
+        members = [spoken[i] for i in run]
+        if any(i in firsts for i in run) and all(
+            set(normalize_words(m["text"])) <= script_words for m in members
+        ):
+            found.append(_loop_finding(members))
+    for run in _consecutive(rewound_copies(spoken) - looped):
+        if len(run) >= REPEAT_RUN_MIN:
+            reached = max(c["end"] for c in spoken[: run[0]])
+            found.append(_loop_finding([spoken[i] for i in run], reached))
     return found
+
+
+def _consecutive(indices):
+    """`indices` as sorted runs of consecutive numbers."""
+    runs = []
+    for index in sorted(indices):
+        if runs and index == runs[-1][-1] + 1:
+            runs[-1].append(index)
+        else:
+            runs.append([index])
+    return runs
+
+
+def _loop_finding(members, stuck_at=None):
+    at = entry_at(None, seconds=min(m["start"] for m in members))
+    at["end"] = round_seconds(max(m["end"] for m in members))
+    if stuck_at is not None:
+        at["stuck_at"] = round_seconds(stuck_at)
+    return finding(TRANSCRIPT_LOOP, len(members), at)
 
 
 def silent_take_findings(heard, discarded, spans, shots_source):

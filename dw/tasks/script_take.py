@@ -11,8 +11,9 @@ rule tables and findings stay on the other side of the seam. It holds:
   `clamp_to_shot`, `shots_entry`);
 - the guard (`guard_words`): a heard word at or below the dead-air floor
   (`GUARD_FLOOR_DBFS`, the probes' `DEAD_AIR_FLOOR_DBFS`), one repeating the
-  previous chunk's exact span, or one inside a repetition loop
-  (`script_lines.looped_texts_firsts`) is discarded, never raised as a
+  previous chunk's exact span, one inside a repetition loop
+  (`script_lines.looped_texts_firsts`) or one decoded again at a time
+  already heard (`script_lines.rewound_copies`) is discarded, never raised as a
   finding. `word_level` is the measure the guard and the level checks share
   (`dsp.loudest_window_dbfs` over `GUARD_WINDOW_SECONDS`, the window
   `shot_dead_air` measures in), and `audible_runs` the floor-gated blocks
@@ -23,7 +24,12 @@ from types import SimpleNamespace
 
 from .. import dsp
 from ..assessment_rules import DEAD_AIR_FLOOR_DBFS
-from ..script_lines import fold_numbers, looped_texts_firsts, normalize_words
+from ..script_lines import (
+    fold_numbers,
+    looped_texts_firsts,
+    normalize_words,
+    rewound_copies,
+)
 from .assess import DEAD_AIR_WINDOW, sample_span
 
 # A heard word is guarded (discarded as unheard) when its loudest
@@ -186,6 +192,10 @@ def round_seconds(value, places=3):
     return None if value is None else round(float(value), places)
 
 
+# The discard reasons whose consecutive chunks make one `discarded` entry
+_RUN_REASONS = ("repetition", "repeated_span", "rewound")
+
+
 def guard_words(chunks, mono, sample_rate, script_words=None):
     """Split transcribe_audio's word chunks into (heard, discarded).
 
@@ -194,10 +204,11 @@ def guard_words(chunks, mono, sample_rate, script_words=None):
     that normalizes to nothing ('♪', '...') is neither; `discarded` is
     [{text, start, end, level_dbfs, reason, count}] for a chunk at or below
     the floor ("below_floor"), a chunk repeating the previous one's exact span
-    ("repeated_span": words cannot share a span, #971) or a repetition loop
-    ("repetition": one entry
-    per run of consecutive looped chunks, `count` chunks, `text` the first's,
-    `start`/`end` the run's span).
+    ("repeated_span": words cannot share a span, #971), a repetition loop
+    ("repetition") or a passage decoded again at times already heard
+    ("rewound", #2138). The last three are one entry per run of consecutive
+    chunks of that reason: `count` chunks, `text` the first's, `start`/`end`
+    the run's span.
 
     A loop's first occurrence is kept as heard when `script_words` (the
     words the script holds) contains all of its words and it has real
@@ -214,6 +225,8 @@ def guard_words(chunks, mono, sample_rate, script_words=None):
     # The loop detector is script_lines' (shared with transcribe_audio's
     # `suspect: "repetition"`); a chunk with no word is in no loop
     looped, firsts = looped_texts_firsts([chunk.get("text", "") for chunk, _ in spoken])
+
+    rewound = rewound_copies([chunk for chunk, _ in spoken])
 
     heard, discarded = [], []
     run_end = None  # spoken index of the last chunk folded into discarded[-1]
@@ -236,17 +249,21 @@ def guard_words(chunks, mono, sample_rate, script_words=None):
             reason = "repeated_span"
         elif index in looped and not first_of_line:
             reason = "repetition"
+        elif index in rewound:
+            reason = "rewound"
         elif level is None or level <= GUARD_FLOOR_DBFS:
             reason = "below_floor"
         else:
             reason = None
         if (
-            reason in ("repetition", "repeated_span")
+            reason in _RUN_REASONS
             and run_end == index - 1
             and discarded[-1]["reason"] == reason
         ):
             # A loop is one entry: its span, its chunk count, its loudest level
             last = discarded[-1]
+            # A rewound run can step back before its first chunk
+            last["start"] = round_seconds(min(last["start"], start))
             last["end"] = round_seconds(max(last["end"], end))
             last["count"] += 1
             if level is not None and (
@@ -266,7 +283,7 @@ def guard_words(chunks, mono, sample_rate, script_words=None):
                     "count": 1,
                 }
             )
-            run_end = index if reason in ("repetition", "repeated_span") else None
+            run_end = index if reason in _RUN_REASONS else None
             continue
         run_end = None
         for word in raw[index]:

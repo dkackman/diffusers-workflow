@@ -58,6 +58,26 @@ def looped_bed(seconds, period=0.75, amplitude=0.1):
     )
 
 
+def rewound_passage():
+    """The 28 words job a020dd28ed83 decoded again, at Whisper's times."""
+    text = (
+        "the water spout down came the rain washed her out then the sun came"
+        " out and she went right back up so pack an umbrella and eight boots"
+    )
+    starts = (
+        "12.02 12.2 12.5 13.0 14.62 15.0 15.24 15.62 17.24 17.46 17.8 19.38"
+        " 19.6 19.84 20.2 20.54 21.08 21.42 21.54 21.84 22.18 22.62 24.9 25.62"
+        " 25.76 26.1 26.98 27.28"
+    )
+    starts = [float(s) for s in starts.split()]
+    ends = starts[1:] + [27.74]
+    ends[16] = 21.26
+    return [
+        {"start": s, "end": e, "text": f" {w}"}
+        for w, s, e in zip(text.split(), starts, ends)
+    ]
+
+
 def silent(seconds):
     return numpy.zeros(int(round(seconds * RATE)), dtype=numpy.float32)
 
@@ -375,6 +395,63 @@ class TestRepetitionGuard(unittest.TestCase):
         self.assertFalse(
             [f for f in answer["findings"] if f["rule"] == "transcript_loop"]
         )
+
+    def test_long_rewound_passage_is_a_transcript_loop(self):
+        # #2138, job a020dd28ed83: the script decoded once, then its last 28
+        # words three more times at the times already heard
+        chunks = words(
+            "good morning here's your spider weather rain everybody stay out of"
+            " the water spout my cousin itsy bitsy went up",
+            0.0,
+            step=0.45,
+            length=0.45,
+        )
+        chunks = [c for c in chunks if c["start"] < 12.02]
+        passage = rewound_passage()
+        copies = rewound_passage()
+        copies[-7] = dict(copies[-7], start=22.6, end=24.88)
+        copies[-1] = dict(copies[-1], end=27.72)
+        heard_once = chunks + passage
+        chunks = heard_once + copies + passage + passage
+        lines = [
+            "Good morning! Here's your spider weather!",
+            "Rain! Everybody stay out of the waterspout!",
+            "My cousin Itsy Bitsy went up the waterspout.",
+            "Down came the rain.",
+            "Washed her out.",
+            "Then the sun came out, and she went right back up.",
+            "So! Pack an umbrella. And eight boots!",
+        ]
+        answer = run(lines, chunks, voiced(30.0))
+        rules = [f["rule"] for f in answer["findings"]]
+        self.assertNotIn("unscripted_speech", rules)
+        self.assertNotIn("line_mismatch", rules)
+        self.assertEqual(answer["unmatched"], [])
+        (dropped,) = answer["discarded"]
+        self.assertEqual(dropped["reason"], "rewound")
+        self.assertEqual(dropped["count"], 3 * len(passage))
+        self.assertEqual((dropped["start"], dropped["end"]), (12.02, 27.74))
+        (loop,) = [f for f in answer["findings"] if f["rule"] == "transcript_loop"]
+        self.assertEqual(loop["value"], 3 * len(passage))
+        self.assertEqual(loop["at"]["stuck_at"], 27.74)
+
+    def test_line_said_twice_at_later_times_is_not_rewound(self):
+        text = "down came the rain and washed her out"
+        chunks = words(text, 0.0) + words(text, 5.0)
+        heard, discarded = guard_words(chunks, voiced(10.0), RATE)
+        self.assertEqual(len(heard), 16)
+        self.assertEqual(discarded, [])
+
+    def test_line_dropped_before_a_rewind_is_still_a_mismatch(self):
+        passage = words("down came the rain and washed her out", 0.0)
+        answer = run(
+            ["down came the rain and washed her out", "pack an umbrella"],
+            passage + passage,
+            voiced(6.0),
+        )
+        rules = [f["rule"] for f in answer["findings"]]
+        self.assertIn("transcript_loop", rules)
+        self.assertEqual(answer["discarded"][0]["reason"], "rewound")
 
     def test_below_floor_reason(self):
         mono = numpy.concatenate([voiced(1.0), silent(1.0)])
