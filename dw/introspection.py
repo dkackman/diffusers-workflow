@@ -557,6 +557,25 @@ def _first_paragraph(docstring):
 
 
 @one_import_at_a_time
+def _task_summary(command, info, implementation):
+    """A registered command's summary: its declared one, else the first
+    paragraph of the implementation's docstring, else the handler's."""
+    summary = info.get("summary")
+    if not summary:
+        summary = _first_paragraph(inspect.getdoc(implementation))
+    if not summary:
+        from .tasks.task import _COMMAND_REGISTRY
+
+        summary = _first_paragraph(inspect.getdoc(_COMMAND_REGISTRY.get(command)))
+
+    # The summary is a docstring's first paragraph, and the parameters say
+    # nothing of the output - a get_task reader never learned that a "json"
+    # command's `result` may only be application/json (#2158)
+    if info.get("returns") == "json":
+        summary = f"{summary} The result is JSON: save it as application/json."
+    return summary
+
+
 def describe_task(command):
     """A task command's argument schema, in describe_class's shape, so the
     editor's one arguments form consumes both.
@@ -673,23 +692,9 @@ def describe_task(command):
         if description:
             parameter["description"] = description
 
-    summary = info.get("summary")
-    if not summary:
-        summary = _first_paragraph(inspect.getdoc(implementation))
-    if not summary:
-        from .tasks.task import _COMMAND_REGISTRY
-
-        summary = _first_paragraph(inspect.getdoc(_COMMAND_REGISTRY.get(command)))
-
-    # The summary is a docstring's first paragraph, and the parameters say
-    # nothing of the output - a get_task reader never learned that a "json"
-    # command's `result` may only be application/json (#2158)
-    if info.get("returns") == "json":
-        summary = f"{summary} The result is JSON: save it as application/json."
-
     return {
         "name": command,
-        "summary": summary,
+        "summary": _task_summary(command, info, implementation),
         "accepts_kwargs": accepts_kwargs,
         "parameters": parameters,
     }

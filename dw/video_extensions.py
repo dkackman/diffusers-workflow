@@ -294,45 +294,38 @@ def reference_file_errors(workflow_definition, source_indices=None, written=None
     class cannot be built from, as [{path, message}] (with `variable` when a
     variable fed it). Only a knowable extension is judged."""
     errors = []
-    for _, _, pipeline, source, where in references.iter_steps(
-        workflow_definition.get("steps"), source_indices, "pipeline"
+    for source, where, key, index, entry in references.iter_list_entries(
+        workflow_definition.get("steps"), source_indices
     ):
-        arguments = pipeline.get("arguments")
-        if not isinstance(arguments, dict):
+        if not isinstance(entry, dict):
             continue
-        for key, entries in arguments.items():
-            if not isinstance(entries, list):
-                continue
-            for index, entry in enumerate(entries):
-                if not isinstance(entry, dict):
-                    continue
-                value = entry.get(references.FROM_FILE_KEY)
-                found = extension_kind(value)
-                if found is None:
-                    continue
-                kind = reference_kind(entry)
-                if found not in _REFUSED_BY_REFERENCE.get(kind, ()):
-                    continue
-                if kind == "video" and knowable_extension(value) == ".gif":
-                    continue
-                needs = _REFERENCE_NEEDS[kind]
-                path = ("pipeline", "arguments", key, index, references.FROM_FILE_KEY)
-                errors.append(
-                    _error(
-                        source,
-                        path,
-                        where,
-                        f"'{value}' is {_FILE_IS[found]}, and this {kind} "
-                        f"reference needs {needs}",
-                        value,
-                        written,
-                        lambda value, variable, found=found, kind=kind, needs=needs: (
-                            f"'{value}' was passed to variable '{variable}', which "
-                            f"feeds the {kind} reference, and it is {_FILE_IS[found]} "
-                            f"- pass {needs} to '{variable}'"
-                        ),
-                    )
-                )
+        value = entry.get(references.FROM_FILE_KEY)
+        found = extension_kind(value)
+        if found is None:
+            continue
+        kind = reference_kind(entry)
+        if found not in _REFUSED_BY_REFERENCE.get(kind, ()):
+            continue
+        if kind == "video" and knowable_extension(value) == ".gif":
+            continue
+        needs = _REFERENCE_NEEDS[kind]
+        path = ("pipeline", "arguments", key, index, references.FROM_FILE_KEY)
+        errors.append(
+            _error(
+                source,
+                path,
+                where,
+                f"'{value}' is {_FILE_IS[found]}, and this {kind} "
+                f"reference needs {needs}",
+                value,
+                written,
+                lambda value, variable, found=found, kind=kind, needs=needs: (
+                    f"'{value}' was passed to variable '{variable}', which "
+                    f"feeds the {kind} reference, and it is {_FILE_IS[found]} "
+                    f"- pass {needs} to '{variable}'"
+                ),
+            )
+        )
     return errors
 
 

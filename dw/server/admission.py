@@ -230,16 +230,7 @@ def admit(
     checked = arguments if supplied else None
     admission = Admission(candidate, arguments, supplied)
 
-    host = preferences.default_host()
-    if smallest_card_gb:
-        host.smallest_card_gb = smallest_card_gb
-    host.gate_check = preferences.downloads_gate_check()
-    session = preferences.Session(host=host, pinned=dict(preferences_pinned or {}))
-    if default_tier is not None:
-        session.store = {
-            **preferences.load_preferences(),
-            "default_tier": preferences.check_tier(default_tier),
-        }
+    session = _preference_session(smallest_card_gb, preferences_pinned, default_tier)
     with workspace_roots(workspace), preferences.activated(session):
         try:
             # Checked against the caller's arguments, not the document alone:
@@ -274,17 +265,7 @@ def admit(
         except Exception as e:
             raise _validator_failure(e) from e
         admission.vram_need = _vram_need(candidate, context, arguments)
-        # Only the document's own errors stop the warnings, which walk the
-        # steps array a definition failing the schema may not have. A
-        # finding at `arguments.<name>` is the caller's, wherever it was
-        # found - a preset selector value no bundle names among them. A
-        # list the caller's arguments leave unexpandable stops them too:
-        # they walk the expansion (#2178)
-        if any(
-            (e.get("path"), e.get("message")) not in refused
-            and not str(e.get("path") or "").startswith("arguments.")
-            for e in admission.errors
-        ) or (admission.errors and not _expands(context)):
+        if _stops_warnings(admission.errors, refused, context):
             admission.schema_errors = True
             return admission
 
@@ -315,6 +296,36 @@ def admit(
         if plan_for is not None and admission.ok:
             admission.plan = plan_for(candidate, admission.vram_need)
         return admission
+
+
+def _preference_session(smallest_card_gb, pinned, default_tier):
+    """The 'preference:' resolution session `admit` checks under."""
+    host = preferences.default_host()
+    if smallest_card_gb:
+        host.smallest_card_gb = smallest_card_gb
+    host.gate_check = preferences.downloads_gate_check()
+    session = preferences.Session(host=host, pinned=dict(pinned or {}))
+    if default_tier is not None:
+        session.store = {
+            **preferences.load_preferences(),
+            "default_tier": preferences.check_tier(default_tier),
+        }
+    return session
+
+
+def _stops_warnings(errors, refused, context):
+    """Whether `errors` keep the warning pass from running. Only the
+    document's own errors do: the warnings walk the steps array a definition
+    failing the schema may not have. A finding in `refused` or at
+    `arguments.<name>` is the caller's, wherever it was found - a preset
+    selector value no bundle names among them. A list the caller's arguments
+    leave unexpandable stops them too: they walk the expansion (#2178)."""
+    own = any(
+        (e.get("path"), e.get("message")) not in refused
+        and not str(e.get("path") or "").startswith("arguments.")
+        for e in errors
+    )
+    return own or bool(errors and not _expands(context))
 
 
 def _expands(context):
