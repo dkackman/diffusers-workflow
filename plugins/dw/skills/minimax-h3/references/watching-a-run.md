@@ -6,8 +6,7 @@ running, and the dead-air and babble fixes after it finishes.
 ## Silence is no hang
 
 - Judge progress by `denoise_step`. It is null at first, through the encode and into the first
-  pass, which takes the most time: the encode is about 6 s for an image
-  reference and 50 s for a video one, the first pass 165-508 s.
+  pass, which takes the most time (the measured figures are in the skill).
 - A `wait_for_job` that dies client-side ("timed out") is the client's limit,
   which is under the server's cap (`get_guide("mcp", section="Client time
   limits")`): call again. A running job lists `finished_steps`.
