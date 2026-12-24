@@ -150,6 +150,7 @@ if $MACOS; then
   # <2.15: torch 2.15 + the fp4-fp8 MPS autoload breaks scalar ** mps_tensor (#1395)
   pip install "torch<2.15" torchvision torchaudio
 else
+  # <2.16: torch 2.16 removed torch.jit.script, which controlnet_aux needs to import (#2194)
   DRIVER_CUDA=""
   # `command -v` alone only proves the binary exists; a stale/broken driver
   # can leave nvidia-smi installed but failing, so also require it to run.
@@ -160,13 +161,13 @@ else
 
   if [ -z "$DRIVER_CUDA" ]; then
     echo "No CUDA GPU detected - installing CPU-only torch"
-    pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+    pip install "torch<2.16" torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
   elif [ "$DRIVER_CUDA" -ge 13 ]; then
     echo "CUDA $DRIVER_CUDA driver detected - installing GPU-enabled torch (cu130)"
-    pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu130
+    pip install "torch<2.16" torchvision torchaudio --index-url https://download.pytorch.org/whl/cu130
   else
     echo "CUDA $DRIVER_CUDA driver detected - installing PyPI torch (bundled CUDA 12 runtime)"
-    pip install torch torchvision torchaudio
+    pip install "torch<2.16" torchvision torchaudio
   fi
 fi
 
