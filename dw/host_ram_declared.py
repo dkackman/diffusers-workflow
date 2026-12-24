@@ -16,11 +16,15 @@ cannot hold. What each component loads and whether the cache has it are the
 loader's own answers (dw/quantized_cache.py). It is a floor (the largest component alone), so it refuses only
 what could not have loaded.
 
+Admission and the preference resolver ask `composed_too_small`, which asks
+the same of every composed child (#2148).
+
 It lives outside `dw/server/` because the engine's preference resolver reads
 it; `dw/server/host_ram_need.py` (the projected peak) and `dw/server/pool.py`
 (the dispatch gate) import it from here.
 """
 
+import contextvars
 import copy
 import json
 import logging
@@ -320,3 +324,58 @@ def host_too_small(definition, arguments, total_mb):
         f"{total_mb / 1024:.0f} GB in total; choose a lighter tier or weights "
         "dtype, or run it on a larger host"
     )
+
+
+# A cycle is validation's to refuse; this only bounds the walk
+_MAX_NESTING = 8
+# The files whose children are being checked: expanding one resolves its
+# 'preference:' steps, which asks this of their targets - itself, maybe
+_walking = contextvars.ContextVar("host_ram_walking", default=frozenset())
+
+
+def composed_too_small(definition, workflow, arguments, total_mb, depth=0):
+    """`host_too_small` for `definition` and for every child `workflow`'s
+    `workflow` steps run, each with the arguments that step hands it (#2148;
+    `workflow` is the definition's own Workflow, or None): a child
+    loads what it loads however it is reached. The first refusal, naming the
+    step, or None. A child that cannot be opened or expanded refuses nothing -
+    validation reports it."""
+    message = host_too_small(definition, arguments, total_mb)
+    if message or workflow is None or not total_mb or depth >= _MAX_NESTING:
+        return message
+    spec = getattr(workflow, "file_spec", None)
+    if spec in _walking.get():
+        return None
+    token = _walking.set(_walking.get() | {spec})
+    try:
+        return _children_too_small(workflow, arguments, total_mb, depth)
+    finally:
+        _walking.reset(token)
+
+
+def _children_too_small(workflow, arguments, total_mb, depth):
+    try:
+        steps = workflow.expanded_definition(arguments).get("steps") or []
+    except Exception as e:
+        logger.debug(f"Composed children not checked for host RAM: {e}")
+        return None
+    for step in steps:
+        reference = step.get("workflow") if isinstance(step, dict) else None
+        path = reference.get("path") if isinstance(reference, dict) else None
+        if not isinstance(path, str):
+            continue
+        try:
+            child = workflow.composed_child(path, arguments)
+            message = composed_too_small(
+                child.workflow_definition,
+                child,
+                reference.get("arguments") or None,
+                total_mb,
+                depth + 1,
+            )
+        except Exception as e:
+            logger.debug(f"Could not check the host RAM of {path}: {e}")
+            continue
+        if message:
+            return f"step '{step.get('name')}' runs {path}: {message}"
+    return None

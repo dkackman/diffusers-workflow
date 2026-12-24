@@ -308,9 +308,19 @@ def mark_roots():
             logger.warning(f"Could not mark the {cache.name} cache: {e}")
 
 
+def _is_entry_record(entry):
+    """Whether a file is a cache entry's `entry.json`: bookkeeping that every
+    hit rewrites with a new `last_hit`, so its size is no part of the cache's
+    (#2156)."""
+    return entry.name == quantized_cache.ENTRY_FILE and quantized_cache.is_key(
+        os.path.basename(os.path.dirname(entry.path))
+    )
+
+
 def _walk(top):
     """(bytes, files, newest mtime) of the regular files under `top`,
-    symlinks neither followed nor counted, the marker not counted."""
+    symlinks neither followed nor counted, the marker not counted. An entry's
+    `entry.json` counts as a file but adds no bytes (`_is_entry_record`)."""
     total, files, newest = 0, 0, None
     stack = [top]
     while stack:
@@ -336,7 +346,8 @@ def _walk(top):
                 except OSError:
                     # A file deleted mid-walk (a racing compile's temp file)
                     continue
-                total += stat.st_size
+                if not _is_entry_record(entry):
+                    total += stat.st_size
                 files += 1
                 if newest is None or stat.st_mtime > newest:
                     newest = stat.st_mtime

@@ -32,6 +32,8 @@ under a neighbour's bed (a storm, a crowd): run `find_loop_bed` with its
 then rerun `assemble-and-score` with the pick's `start_seconds`,
 `duration_seconds` and `gain` as `bed_start_seconds`, `bed_seconds` and
 `bed_gain`, unless the cut is a deliberate scene change.
+Listen to a pick first: a window holding speech brings the hole back, its
+words looped under every gap.
 When `find_loop_bed` returns no candidates (no shot has room tone), generate
 a bed with `text-to-sound-effect` and pass it as `assemble-and-score`'s
 `bed_audio` with `bed_dbfs: -50` and `bed_gain: 1.0`: `long-form/references/audio.md`, *A generated bed when no shot has room tone*.
@@ -53,7 +55,8 @@ picture reads as a dropout (`shot_dead_air`), so give the hole a bed: run
 `find_loop_bed` on the take and pass its pick's `start_seconds`,
 `duration_seconds` and `gain` as `bed_start_seconds`, `bed_seconds` and
 `bed_gain`. The bed runs under the whole shot, not just the muted stretch,
-so the pick must be room, not speech. At `bed_gain` 0, the default, the
+so the pick must be room, not speech: a window holding speech brings the hole
+back. At `bed_gain` 0, the default, the
 template mutes only. Reroll instead when the babble overlaps a line the shot
 needs.
 

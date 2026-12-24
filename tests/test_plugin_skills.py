@@ -3856,3 +3856,20 @@ def test_h3_dead_air_hands_the_pick_to_assemble_and_score():
         assert name in section, name
     for command in ("slice_audio", "loop_audio", "mix_audio"):
         assert command not in section, command
+
+
+BED_TEACHING_FILES = sorted(
+    path
+    for path in glob.glob(
+        os.path.join(PLUGIN_DIR, "skills", "**", "*.md"), recursive=True
+    )
+    if "bed_gain" in skill_body(path) and "find_loop_bed" in skill_body(path)
+)
+
+
+@pytest.mark.parametrize("path", BED_TEACHING_FILES)
+def test_a_file_teaching_a_picked_bed_warns_off_a_speech_window(path):
+    """A looped window holding speech repeats its words under every gap (#2155)."""
+    text = " ".join(skill_body(path).split())
+
+    assert "window holding speech brings the hole back" in text

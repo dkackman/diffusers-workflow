@@ -128,8 +128,8 @@ composes into, not something to re-derive:
   pick's `start_seconds`, `duration_seconds` and `gain` into
   `assemble-and-score`'s `bed_start_seconds`, `bed_seconds` and `bed_gain`
   (0, off, by default) and the template loops that stretch under the whole
-  cut. Choose the window with `find_loop_bed`, which rejects tonal windows,
-  so the bed carries no speech. No candidates: generate the bed
+  cut. `find_loop_bed`'s tonal rejection is no guarantee: listen, since a
+  window holding speech brings the hole back. No candidates: generate the bed
   (`long-form/references/audio.md`).
 - **match_levels**: shots generated independently drift in loudness -
   `assemble-and-score`'s `match_levels` (`"rms"` or `"peak"`) evens them
