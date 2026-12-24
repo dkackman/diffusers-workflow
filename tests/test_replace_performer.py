@@ -8,6 +8,7 @@ from pathlib import Path
 
 import jsonschema
 import pytest
+from PIL import Image
 
 from dw.events import RunContext, activate_context, deactivate_context
 from dw.validation import run_warning_check
@@ -29,6 +30,7 @@ GOOD = [
 def harness(tmp_path_factory):
     d = tmp_path_factory.mktemp("replace_performer")
     write_video(d / "src.mp4", frames=216, size=(960, 544), sample_rate=16000)
+    Image.new("RGB", (64, 64)).save(d / "face.png")
     write_video(d / "mask.mp4", frames=216, size=(960, 544), value=255)
     write_video(d / "mask_small.mp4", frames=216, size=(480, 272), value=255)
     tpl = json.loads((TEMPLATES / "replace-performer.json").read_text())
@@ -38,7 +40,7 @@ def harness(tmp_path_factory):
         args = {
             "source_video": "src.mp4",
             "mask_video": "mask.mp4",
-            "references": [{"reference_type": REF, "from_file": "src.mp4"}],
+            "references": [{"reference_type": REF, "from_file": "face.png"}],
             "cuts": cuts,
         }
         args.update(kw)
@@ -170,7 +172,7 @@ def test_mask_size_is_the_regional_edit_rule(harness):
 
 def test_too_many_references_refused(harness):
     """The ref2va class's image limit, asked of reference_limits (plan v3, Q7)."""
-    refs = [{"reference_type": REF, "from_file": "src.mp4"}] * 10
+    refs = [{"reference_type": REF, "from_file": "face.png"}] * 10
     out = text(harness(GOOD, references=refs))
     assert "at most 9" in out
     assert "got 10" in out
@@ -305,6 +307,7 @@ def test_checking_the_document_draws_no_default_warning():
 
 
 def test_validate_reports_the_omitted_prompt(tmp_path):
+    Image.new("RGB", (64, 64)).save(tmp_path / "face.png")
     write_video(tmp_path / "src.mp4", frames=216, size=(960, 544), sample_rate=16000)
     write_video(tmp_path / "mask.mp4", frames=216, size=(960, 544), value=255)
     tpl = json.loads((TEMPLATES / "replace-performer.json").read_text())
@@ -312,7 +315,7 @@ def test_validate_reports_the_omitted_prompt(tmp_path):
     args = {
         "source_video": "src.mp4",
         "mask_video": "mask.mp4",
-        "references": [{"reference_type": REF, "from_file": "src.mp4"}],
+        "references": [{"reference_type": REF, "from_file": "face.png"}],
         "cuts": GOOD,
     }
     assert wf.validation_errors(args) == []
