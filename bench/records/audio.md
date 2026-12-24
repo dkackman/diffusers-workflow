@@ -632,3 +632,82 @@ the second cut, arm 2 at seed 1166 passes `check-script` with all five lines at
 similarity 1.0 and no findings (check job `9b120bc9d204`); the tester found arms 1 and 3
 already clean. The old arm 2's numbers (37.57 s, 2.71 words/s, -26.6 LUFS, ECAPA 0.754
 against cut 1) are superseded.
+
+## Reference length: 3 s, 8 s or 18 s (#2147, #2191, #2192)
+
+Does a longer Audio8 reference clone a voice better? The gate, the reference cuts and the
+clip list were committed before any arm ran, in `audio8-reference-length.md`. Ranked
+2026-12-24; lem, `Edge0/Audio8-TTS-Realistic-0.6b`, 90 clips: 5 references x 2 voices x 3 lines x
+seeds 11, 22, 33.
+
+**Verdict: no clear winner, so the 5-10 s advice stays.** No length passes the gate. This
+covers these two voices only, both public-domain LibriVox readers of one text.
+
+### Don's blind ranking
+
+Seed 22, six groups (one voice and line each), three clips a group under shuffled names.
+He gave one answer for the whole set: "c is most natural. and most like reference i think
+(hard to tell)", then "they all followed the same pattern as far as i could hear". So c is
+first for likeness and naturalness in every group. **His confidence is low.** He didn't
+rank a against b, and named no least natural clip.
+
+The key, from listening job `3b3c4cd3562d`:
+
+| Group | Voice, line | a | b | c (his pick) |
+|---|---|---|---|---|
+| 1 | Greenman 1 | medium A | long | **short A** |
+| 2 | Greenman 2 | medium A | long | **short A** |
+| 3 | Greenman 3 | short A | long | **medium A** |
+| 4 | LAW 1 | medium A | long | **short A** |
+| 5 | LAW 2 | medium A | short A | **long** |
+| 6 | LAW 3 | long | medium A | **short A** |
+
+c was not one length: it was short A four times, medium A once and long once. The same
+letter every time may therefore be a habit of position, or no difference he could hear,
+as much as a liking for short references.
+
+### Scores
+
+Mean ECAPA similarity to a held-out clip of the same reader (min-max), 9 clips a cell.
+The ceiling, the held-out clip against the same reader's real long cut, is 0.776 for
+Greenman and 0.816 for LAW (job `acfe73bfdb76`).
+
+| Arm | Greenman | words/s | Job | LAW | words/s | Job |
+|---|---|---|---|---|---|---|
+| short A | 0.563 (0.524-0.610) | 2.28 | `a69b5adbdbf0` | 0.662 (0.632-0.689) | 2.99 | `261cce296208` |
+| medium A | 0.620 (0.578-0.650) | 2.43 | `011d9e86e4c8` | 0.720 (0.703-0.757) | 3.06 | `1d683eea2500` |
+| long | 0.662 (0.647-0.675) | 2.30 | `a3e99174168b` | 0.721 (0.705-0.732) | 2.99 | `ab13b9e1a728` |
+| short B | 0.528 (0.488-0.584) | 2.49 | `68e19d2a1f12` | 0.676 (0.630-0.725) | 2.94 | `885a0f3bc2b1` |
+| medium B | 0.587 (0.534-0.636) | 2.23 | `691a89656119` | 0.707 (0.680-0.741) | 2.74 | `31fabe50e733` |
+
+No clip of the 90 dropped or inserted a word. Against the other reader's held-out clip,
+every arm's mean is between -0.094 and 0.037.
+
+### The gate
+
+| Condition | short A | medium A | long |
+|---|---|---|---|
+| First for likeness on 2 of 3 lines, both voices | yes (2, 2) | no (1, 0) | no (0, 1) |
+| Not his least natural pick | none named | none named | none named |
+| Loses no more words than medium A | yes (0) | yes (0) | yes (0) |
+| Mean similarity not below medium A's | **no** (-0.058, -0.059) | - | yes (+0.042, +0.001) |
+
+- **Ear and score disagree.** Short A is the pick he made most often and scores lowest of
+  the three A arms for both voices.
+- **"About 3 s is too short" is not recorded either.** That needed short A ranked last for
+  both voices, and it was not. So this gives no reason to re-cut the show clips of about
+  3 s.
+- **Against the wording effect** (A against B at one length: Greenman 0.034 short and
+  0.033 medium, LAW 0.015 and 0.014): the score's rise from short A to medium A is larger
+  than wording for both voices. The rise from medium A to long is larger for Greenman only;
+  for LAW, +0.001 is not a finding.
+
+### Overlap and cost
+
+- **Medium A and medium B share 0 s for both voices**, so the wording check holds at about
+  8 s too. The plan's second voice, the Director, was turned away by its stop rule (about
+  5.7 s of speech where it needed 11 s), so there is no Director overlap to report. LAW
+  replaced that voice.
+- **A long reference costs speech.** The reference shares the model's 2,048 positions
+  (about 95 s) with the line, at about 21.5 a second: 18 s takes about 390 of them against
+  about 170 for 8 s, which takes about 10 s off the longest line one call can speak.

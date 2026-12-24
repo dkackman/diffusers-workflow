@@ -1,6 +1,6 @@
 # Audio8 reference length: 3 s, 8 s or 18 s (#2147, #2191)
 
-Design and gate, committed before any arm ran. Plan v2 is on #2147. The result goes in `audio.md` once the listening ranking is in (#2147 stage 2); until then no per-length score and no file key is written here or on the issue.
+Design and gate, committed before any arm ran. Plan v2 is on #2147. The result, with the scores, the file key and Don's ranking, is in `audio.md`, *Reference length: 3 s, 8 s or 18 s* (#2192): no clear winner, so the 5-10 s advice stays.
 
 ## Gate
 

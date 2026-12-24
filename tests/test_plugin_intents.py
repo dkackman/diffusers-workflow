@@ -77,7 +77,7 @@ EXEMPT = {
     "matting.md": "a bench probe with no template; its record and Don's taste verdict settle #2011's build-or-not (stage A, #2026)",
     "2019-taomate-refvsr.md": "an upscaler bench stopped at its load gate (4 unexpected keys); it settles no intent row, and Don's ruling settles #2019's build-or-not (stage 1, #2037)",
     "ernie-image-turbo.md": "an MCP probe with no template; its gate failed, which settles #2117's build-or-not (stage A, #2120)",
-    "audio8-reference-length.md": "a voice-clone probe awaiting its blind listening ranking; the result goes in audio.md with its intent row (#2147 stage 2, #2191)",
+    "audio8-reference-length.md": "the design and gate of a voice-clone probe, for a model with no intents index; its result (no length won, no guidance change) is in audio.md (#2191, #2192)",
     "zimage-seed-variety.md": "a Z-Image Turbo look probe, a family with no intents index; Don's verdict settles whether #2183 changes any guidance (stage 1, #2193)",
 }
 
