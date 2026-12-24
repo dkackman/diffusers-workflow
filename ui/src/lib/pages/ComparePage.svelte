@@ -219,7 +219,7 @@
 
   <div class="grid" style:--cols={cells.length}>
     {#each cells as cell (cell.name)}
-      {@const tile = shown(cell)}
+      {const tile = $derived(shown(cell))}
       <figure class="cell">
         {#if !tile}
           <p class="muted">{cell.name} is no longer in the gallery.</p>

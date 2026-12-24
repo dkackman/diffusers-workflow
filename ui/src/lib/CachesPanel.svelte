@@ -149,7 +149,7 @@
               </tr>
             {/if}
             {#if Array.isArray(cache.entries)}
-              {@const open = expanded.includes(cache.name)}
+              {const open = $derived(expanded.includes(cache.name))}
               <tr class="reason">
                 <td></td>
                 <td colspan="7">

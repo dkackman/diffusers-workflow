@@ -447,7 +447,7 @@
         minColumn="150px"
       >
         {#snippet card(name)}
-          {@const asset = byName.get(name)!}
+          {const asset = $derived(byName.get(name)!)}
           <div
             class="cellwrap"
             class:picked={picks.has(name)}

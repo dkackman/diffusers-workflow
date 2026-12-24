@@ -80,7 +80,7 @@
   {:else}
     <div class="panel list">
       {#each visible as req (req.id)}
-        {@const line = attention(req)}
+        {const line = $derived(attention(req))}
         <a
           class="row plain"
           data-testid="request-row"
@@ -132,12 +132,9 @@
             {/if}
           </span>
           <span class="updated num muted" title="last written">
-            {#if req.updated_at}{@const at =
-                Date.parse(req.updated_at) / 1000}<Time
-                {at}
-                label="changed"
-                title={writtenTitle(at)}
-              />{/if}
+            {#if req.updated_at}{const at = $derived(
+                Date.parse(req.updated_at) / 1000,
+              )}<Time {at} label="changed" title={writtenTitle(at)} />{/if}
           </span>
         </a>
       {/each}

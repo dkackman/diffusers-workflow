@@ -166,7 +166,7 @@
 {#if (graph.nodes ?? []).length === 0}
   <p class="muted">No steps yet.</p>
 {:else if lone}
-  {@const state = stateOf(lone.name)}
+  {const state = $derived(stateOf(lone.name))}
   <section class="flowwrap panel" aria-label="workflow data-flow">
     <div
       class="loneline {state}"
@@ -247,10 +247,10 @@
         {/each}
 
         {#each graph.nodes as node (node.name)}
-          {@const pos = layout.positions[node.name]}
+          {const pos = $derived(layout.positions[node.name])}
           {#if pos}
-            {@const fanIn = graph.fanIn.get(node.name)}
-            {@const boxH = heightOf(node)}
+            {const fanIn = $derived(graph.fanIn.get(node.name))}
+            {const boxH = $derived(heightOf(node))}
             <g
               class="node"
               class:entry={node.isEntryPoint}
@@ -299,10 +299,11 @@
                      each chip named as the workflow wrote it, the engine's
                      own name for it on hover -->
                 {#each node.members as key, i (i)}
-                  {@const full = `${node.name}@${key}`}
-                  {@const state = memberStateOf(full)}
-                  {@const took =
-                    state === 'done' ? memberTimes[full] : undefined}
+                  {const full = $derived(`${node.name}@${key}`)}
+                  {const state = $derived(memberStateOf(full))}
+                  {const took = $derived(
+                    state === 'done' ? memberTimes[full] : undefined,
+                  )}
                   <g
                     class="member"
                     class:done={state === 'done'}

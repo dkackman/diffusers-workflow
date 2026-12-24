@@ -98,7 +98,7 @@
 <!-- under a group header the shared prefix is read out, not drawn: it would
      take the width that tells the rows apart -->
 {#snippet wsName(name: string, prefix?: string)}
-  {@const { said, own } = splitName(name, prefix)}
+  {const { said, own } = $derived(splitName(name, prefix))}
   <span class="name">
     {#if said}<span class="sr-only">{said}</span>{/if}{own}
   </span>
@@ -196,9 +196,10 @@
         {#if entry.kind === 'ws'}
           {@render wsRow(entry.name)}
         {:else}
-          {@const isOpen =
+          {const isOpen = $derived(
             openGroups.includes(entry.prefix) ||
-            entry.names.includes(workspace.current)}
+              entry.names.includes(workspace.current),
+          )}
           {#if collapsed}
             {#each entry.names as name (name)}{@render wsRow(name)}{/each}
           {:else}

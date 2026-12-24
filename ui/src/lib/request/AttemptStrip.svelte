@@ -105,7 +105,7 @@
 {/if}
 <ul class="strip" bind:this={strip} aria-label="Takes of {item.title}">
   {#each takes as take (take.attempt.job)}
-    {@const attempt = take.attempt}
+    {const attempt = $derived(take.attempt)}
     <li
       class="tile"
       class:result={take.mark === 'accepted' || take.mark === 'latest'}
@@ -187,7 +187,7 @@
 </ul>
 
 {#snippet actions(file: MediaFile)}
-  {@const take = fileOf(file)?.take}
+  {const take = $derived(fileOf(file)?.take)}
   {#if take}
     {#if onaccept && take.attempt.status === 'succeeded'}
       <button

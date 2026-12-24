@@ -259,7 +259,7 @@
             </thead>
             <tbody>
               {#each shown as event (event.seq)}
-                {@const said = eventSummary(event)}
+                {const said = $derived(eventSummary(event))}
                 <tr>
                   <td class="num">{event.seq}</td>
                   <td class="num">

@@ -237,7 +237,7 @@
 </details>
 
 {#snippet schedulerFields(key: SchedulerKey)}
-  {@const scheduler = pipeline[key] ?? {}}
+  {const scheduler = $derived(pipeline[key] ?? {})}
   <label for={`${key}type-${index}`}>scheduler_type</label>
   <div>
     <Suggest
@@ -328,7 +328,7 @@
           }}
         />
       {:else if configuration.cache}
-        {@const cache = configuration.cache}
+        {const cache = $derived(configuration.cache)}
         <!-- Not bound: a bound select writes its first option into an
              absent type on mount, marking the document unsaved -->
         <select
@@ -355,7 +355,7 @@
 
     <label for={'attn-' + index}>attention backend</label>
     {#if attentionBackends.list.length && typeof (configuration.attention_backend ?? '') === 'string' && !isReference(configuration.attention_backend)}
-      {@const current = configuration.attention_backend ?? ''}
+      {const current = $derived(configuration.attention_backend ?? '')}
       <select
         id={'attn-' + index}
         value={current}

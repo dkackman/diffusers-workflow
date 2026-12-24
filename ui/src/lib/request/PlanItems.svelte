@@ -293,7 +293,7 @@
 {/snippet}
 
 {#snippet menu(row: ItemState, api: { note: () => void })}
-  {@const list = entries(row)}
+  {const list = $derived(entries(row))}
   {#if list.length}
     <ItemMenu
       label="More actions for {row.item.title}"

@@ -143,7 +143,7 @@
   {/if}
   <p class="order muted" aria-hidden="true">try in order →</p>
   {#each Object.keys(draft) as tier (tier)}
-    {@const check = answer?.tiers[tier]}
+    {const check = $derived(answer?.tiers[tier])}
     <div class="tier" data-tier={tier}>
       <h3>
         {keyLabel(tier)}
@@ -158,11 +158,12 @@
             bind:this={lists[tier]}
           >
             {#each draft[tier] as target, i (i + targetName(target))}
-              {@const name = targetName(target)}
-              {@const nth = draft[tier]
-                .slice(0, i)
-                .filter((t) => targetName(t) === name).length}
-              {@const state = shown(check, name, nth)}
+              {const name = $derived(targetName(target))}
+              {const nth = $derived(
+                draft[tier].slice(0, i).filter((t) => targetName(t) === name)
+                  .length,
+              )}
+              {const state = $derived(shown(check, name, nth))}
               <!-- A chip is a list item that takes focus so Alt+←/→ can move
                    it, and that drags; its own buttons are the fallback -->
               <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->

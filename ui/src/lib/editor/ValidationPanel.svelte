@@ -69,7 +69,7 @@
   {/if}
   {#if error !== null && error !== undefined}<ErrorLine {error} />{/if}
   {#each placed.general as finding, i (i)}
-    {@const place = findingPlace(finding.path ?? null, doc)}
+    {const place = $derived(findingPlace(finding.path ?? null, doc))}
     <div class="error">
       {finding.text}
       {#if place}

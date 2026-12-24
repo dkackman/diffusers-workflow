@@ -141,9 +141,9 @@
 </script>
 
 {#snippet runRow(row: RunRow)}
-  {@const item = row.candidate}
-  {@const stale = queue.staleOf(row)}
-  {@const hold = stale ? null : held(item.key)}
+  {const item = $derived(row.candidate)}
+  {const stale = $derived(queue.staleOf(row))}
+  {const hold = $derived(stale ? null : held(item.key))}
   <li class="runrow" data-testid="run-row" data-key={item.key}>
     <div class="who">
       {#if !run.single}
@@ -181,7 +181,7 @@
       {#if row.state === 'pricing'}
         <Skeleton lines={1} label="pricing {item.title}" />
       {:else}
-        {@const line = quote(row)}
+        {const line = $derived(quote(row))}
         <p class:warn={line.tone === 'warn'}>
           {#if line.tone === 'warn'}<TriangleAlert
               size={13}

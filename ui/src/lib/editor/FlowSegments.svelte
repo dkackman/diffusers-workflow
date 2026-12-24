@@ -55,8 +55,8 @@
 
 <text x="11" y={CHAIN_SUMMARY_Y} class="chainsummary">{label}</text>
 {#each Array.from({ length: chips }, (_, i) => i) as i (i)}
-  {@const y = SEGMENT_TOP + i * SEGMENT_STEP}
-  {@const state = segmentStateOf(i + 1)}
+  {const y = $derived(SEGMENT_TOP + i * SEGMENT_STEP)}
+  {const state = $derived(segmentStateOf(i + 1))}
   <g
     class="segment"
     class:done={state === 'done'}

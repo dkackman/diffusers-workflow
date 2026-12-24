@@ -103,7 +103,7 @@
     {:else if catalogState === 'ready'}
       <ul>
         {#each catalog as row (row.name)}
-          {@const added = isAdded(row)}
+          {const added = $derived(isAdded(row))}
           <li class="suggestion">
             <div class="text">
               <div class="title">
@@ -140,10 +140,10 @@
   </section>
 
   {#each loras as lora, index (index)}
-    {@const rowId = `${uid}-${index}`}
-    {@const removeName = lora.model_name
-      ? `remove ${lora.model_name}`
-      : 'remove this LoRA'}
+    {const rowId = $derived(`${uid}-${index}`)}
+    {const removeName = $derived(
+      lora.model_name ? `remove ${lora.model_name}` : 'remove this LoRA',
+    )}
     <div class="row">
       <div class="formgrid">
         <label for="{rowId}-model">Model</label>

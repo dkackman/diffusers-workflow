@@ -157,11 +157,11 @@
 
 <div class="args">
   {#each shownKeys as key (key)}
-    {@const parameter = parameters.get(key)}
-    {@const widget = widgetFor(parameter, args?.[key])}
-    {@const mediaKind = Array.isArray(args?.[key])
-      ? null
-      : mediaKindFor(parameter, key)}
+    {const parameter = $derived(parameters.get(key))}
+    {const widget = $derived(widgetFor(parameter, args?.[key]))}
+    {const mediaKind = $derived(
+      Array.isArray(args?.[key]) ? null : mediaKindFor(parameter, key),
+    )}
     <div class="formgrid withaction top row">
       <label for={`${uid}-${key}`} title={parameter?.description ?? ''}>
         {key}{#if parameter?.required}<span class="req">*</span>{/if}

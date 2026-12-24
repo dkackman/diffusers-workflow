@@ -340,7 +340,7 @@
   {:else}
     <div class="tiers">
       {#each tiers as tier (tier)}
-        {@const rung = rungs.find((r) => r.tier === tier)}
+        {const rung = $derived(rungs.find((r) => r.tier === tier))}
         <TierAnswer
           {tier}
           isDefault={tier === defaultTier}

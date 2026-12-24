@@ -186,7 +186,7 @@
 </script>
 
 {#each tables as table (table.step)}
-  {@const more = continueAction(table, definition)}
+  {const more = $derived(continueAction(table, definition))}
   <section
     class="panel chain-segments"
     aria-label="Chain segments: {table.step}"
@@ -232,7 +232,7 @@
         </thead>
         <tbody>
           {#each table.rows as row (row.index)}
-            {@const action = repairFor(table, row)}
+            {const action = $derived(repairFor(table, row))}
             <tr data-segment={row.index}>
               <td class="index mono">{row.index}</td>
               <td class="thumb">
@@ -267,7 +267,7 @@
               </td>
               {#if row.measureState === 'recorded' && Object.keys(row.measures).length}
                 {#each columns(table) as name (name)}
-                  {@const cell = row.measures[name]}
+                  {const cell = $derived(row.measures[name])}
                   <td class="measure {cell?.verdict ?? ''}">
                     {#if cell}
                       <span class="mono">{measureText(cell)}</span>

@@ -38,7 +38,7 @@
 <div class="timeline" role="group" aria-label="Timeline {summary.name}">
   <div class="scroll">
     {#each tracks as track (track.kind + track.name)}
-      {@const widths = shares(track)}
+      {const widths = $derived(shares(track))}
       <div class="track" data-kind={track.kind}>
         <span class="kind muted">{track.kind}</span>
         <div class="row">

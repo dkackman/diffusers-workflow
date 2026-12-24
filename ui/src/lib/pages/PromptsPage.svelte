@@ -92,7 +92,7 @@
       sessionStorage.setItem('dw-prompt-editor-folder', group)}
   >
     {#snippet card(name)}
-      {@const detail = details[name]}
+      {const detail = $derived(details[name])}
       <!-- The link is an overlay rather than a wrapper: buttons may not
          nest inside an anchor, and the chips are real buttons -->
       <div class="card panel" class:row-changed={list.changed.has(name)}>
