@@ -104,6 +104,26 @@ The other route, the face-drift pattern (a face detector, flagging a jump in fac
 face, but not a place leak. It needs a detector model, because OpenCV 5's packaged build has no Haar cascade. That makes it
 a `trust` and `spend` question, not a CPU-only one.
 
+## Does sparse attention cause the leak? Existing takes can't say (#2205)
+
+Counted 2026-12-25 from job history and earlier by-eye verdicts, with no new renders. The full list of takes and how each
+backend was established is in the plan comment on #2205.
+
+| Takes judged by eye | Dense | Sparse |
+|---|---|---|
+| Image references only, settings on record | 1 take, 0 leaks | 24 takes, 1 leak (shot-11, `f25efe40e4f7`) |
+| Image and video references | 2 takes, 2 leaks | 18 takes, 0 leaks |
+| #487, image references, dense by date only | 25 shots, 1 leak | none |
+
+- **Too few dense takes to compare.** None is known to match shot-11 (30 steps, 3 image references, 175 frames). At 30
+  steps there are 8 sparse takes with 1 leak, and no take known to be dense.
+- **Sparse isn't the only cause:** references leaked on dense attention too.
+- **The video-reference row doesn't show dense is worse.** Its two dense takes used a hard-cut reference video and a prompt
+  asking for matching cuts; the sparse takes used other fixtures.
+
+No default or skill advice changed. **Reopen #2205** if a second real final cuts to its own reference on sparse attention,
+and try that shot, with its exact arguments, on `sage_hub`.
+
 ## Method
 
 ```bash
