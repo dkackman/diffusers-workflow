@@ -496,6 +496,7 @@ async def test_the_media_tool_descriptions_say_what_they_hand_back():
     assert "each shot's start frame" not in frames
     audio = tools["get_output_audio"].description
     assert "WAV" in audio and "own encoding" in audio
+    assert "`spectrogram=true`" in audio
 
 
 @pytest.mark.asyncio
@@ -508,6 +509,56 @@ async def test_get_output_audio_points_at_the_loop_for_transcription():
     assert '"The loop"' in audio
     assert "transcrib" in audio
     assert "transcribe-audio" not in audio
+
+
+async def audio_reply(headers, **arguments):
+    """The content blocks of one get_output_audio call, and the path it asked."""
+    asked = []
+
+    def handler(request):
+        asked.append(request.url.path)
+        return httpx.Response(200, content=b"bytes", headers=headers)
+
+    result = await server_over(handler).call_tool(
+        "get_output_audio", {"name": "clip.wav", **arguments}
+    )
+    return result.content, asked
+
+
+@pytest.mark.asyncio
+async def test_a_spectrogram_reply_is_a_picture_and_its_text_alone():
+    """#2215: for a client that cannot play audio, so no audio block; the text
+    says what the picture shows and what it cannot."""
+    from tests.test_mcp_media import SPECTROGRAM_HEADERS
+
+    blocks, asked = await audio_reply(SPECTROGRAM_HEADERS, spectrogram=True)
+
+    assert asked == ["/api/gallery/clip.wav/spectrogram"]
+    assert [block.type for block in blocks] == ["image", "text"]
+    assert blocks[0].mime_type == "image/png"
+    text = blocks[1].text
+    assert "span: 3.0s from 5.0s of 10.0s" in text
+    assert "30 to 20000 Hz" in text and "-90 to -10 dB" in text
+    assert "channels: 2" in text
+    assert "it does not identify them" in text and "ask the user to listen" in text
+    assert "silent" not in text
+
+    blocks, _ = await audio_reply(
+        {**SPECTROGRAM_HEADERS, "x-dw-silent": "true"}, spectrogram=True
+    )
+    assert "silent: this span holds no signal" in blocks[1].text
+
+
+@pytest.mark.asyncio
+async def test_the_audio_reply_is_the_same_without_a_spectrogram():
+    headers = {"content-type": "audio/wav", "x-dw-duration": "2.0"}
+    default, asked = await audio_reply(headers)
+    explicit, _ = await audio_reply(headers, spectrogram=False)
+
+    assert asked == ["/api/gallery/clip.wav/audio"]
+    assert [block.type for block in default] == ["audio", "text"]
+    assert default == explicit
+    assert "Shows sustained tones" not in default[1].text
 
 
 def test_the_loop_carries_the_transcription_procedure():

@@ -7,8 +7,8 @@ Pictures from two calls can be compared: size, frequency floor and colour range
 are constants, never fitted to the clip. The picture shows sound and names none
 of it, so nothing here classifies.
 
-scipy and matplotlib are imported on first use, not when a server starts;
-`Figure` is used directly, since `pyplot` keeps global state across requests.
+matplotlib is imported on first use, not when a server starts, and `Figure` is
+used directly, since `pyplot` keeps global state across requests.
 """
 
 import io
@@ -27,7 +27,7 @@ MAX_SPAN_SECONDS = 300.0
 SPAN_TOLERANCE_SECONDS = 0.1
 
 # Fixed, so one colour is one level in every picture. 0 dB is a full-scale
-# sine. The floor sits just under the quiet background of generated clips
+# sine. The floor sits below the quiet background of generated clips
 DB_FLOOR = -90.0
 DB_CEILING = -10.0
 

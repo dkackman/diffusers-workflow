@@ -915,7 +915,20 @@ by the source, and `validate_workflow` names the entries to add or drop.
    `get_output_frames` looks at a video and `get_output_audio` listens to a
    soundtrack. A text-only client reads levels and clipping from
    `get_gallery_metadata` instead (`media` peak and mean, `findings`;
-   `envelope=true` for where).
+   `envelope=true` for where), and sees the sound itself as a picture with
+   `get_output_audio(name, spectrogram=true)`.
+
+   In that picture time runs across, in seconds of the original track, and
+   frequency runs up on a log scale. Dark is loud, and one colour is the same
+   level in every picture, so two clips can be compared. A steady tone is a
+   thin horizontal line, with its overtones as more lines above it; a click or
+   a footstep is a narrow vertical stripe; wind, rain and hiss are a wide
+   smooth haze. `start` and `duration` zoom in, and make a short sound or a
+   narrow gap readable; `duration` left out runs to the end of the track. One
+   picture covers at most 300 seconds.
+   It shows that a sound is there, not what it is: wind can look tonal, and
+   nothing in a picture says music, speech or engine. Report what is visible
+   and where, and if it looks wrong, ask the user to listen.
 
    To confirm the words a clip speaks (a text-only client can't consume the
    `AudioContent` block `get_output_audio` returns), run

@@ -1459,6 +1459,17 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   an excerpt, `X-DW-Excerpt-Start` / `X-DW-Excerpt-Duration`. A whole
   audio-only file is served in its own encoding. 404 for a file with no
   soundtrack (MCP `get_output_audio`)
+- `GET /api/gallery/{name}/spectrogram?start=&duration=` — the same soundtrack
+  drawn as a PNG of one fixed size: seconds of the original track across,
+  frequency up on a log scale from 30 Hz to 20 kHz (or half the sample rate),
+  level as colour on a fixed range, channels combined by power. `duration`
+  left out runs to the end. A span over 300 seconds is a 400 before anything
+  is decoded. The span shown is in `X-DW-Excerpt-Start` /
+  `X-DW-Excerpt-Duration`, on a whole track too, beside `X-DW-Duration`;
+  `X-DW-Frequency-Hz` and `X-DW-Level-Db` hold the axes' low and high ends
+  (`30,20000`), `X-DW-Channels` the channel count and `X-DW-Silent` `true` or
+  `false`. 404 for a file with no soundtrack (MCP `get_output_audio` with
+  `spectrogram=true`)
 - `GET /api/gallery/{name}/assess?probe=&detail=` — every assessment probe
   that applies to a finished cut (`analyze_shots`, `analyze_seams`,
   `analyze_sync_drift`, `analyze_held_frames`), run in the server process on one decode: merged
