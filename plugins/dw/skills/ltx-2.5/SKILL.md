@@ -14,8 +14,9 @@ schedule that is not a knob (except refine-in-place's `strength`, 0 preserve
 This skill is written for dw `0.28.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device and workspace. On `mps` they run
-   slower than CUDA `cost` says (only text-to-video has run
-   there); on `cpu` say so, stop.
+   slower than CUDA `cost` says (quote a listing's `observed_minutes`
+   where it has one), and LTX can render a near-silent segment there, so
+   check the soundtrack; on `cpu` say so, stop.
 2. `list_workflows(shape="shot")`: every template in the family carries
    that shape. Take names, `summary`, `traits` and `cost` from the
    listing over names quoted below.
@@ -161,7 +162,10 @@ caption spec, verbatim from the pipeline, which the caption must follow.
    `seams=true` for a chained clip's joins, `at` near the end for a scene cut
    where the prompt contradicted the image or softness where the refine pass
    was skipped, and `get_output_audio` for a near-silent soundtrack (text-only client:
-   `get_gallery_metadata` with `envelope=true`; speech via `check-script`). Then
+   `get_gallery_metadata` with `envelope=true`; speech via `check-script`).
+   "No music" in the caption is no guarantee: one of two clips checked by ear had
+   quiet music under the wind anyway. Listen for it (or ask the user to);
+   `video-to-sound-effects` replaces the track. Then
    `get_job` for the manifest and its warnings, `get_gallery_metadata` for
    duration, size and audio presence, and give the user the gallery `url`
    (`list_gallery`, or the manifest's file name).
