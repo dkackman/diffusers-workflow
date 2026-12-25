@@ -137,8 +137,8 @@ composes into, not something to re-derive:
   fixing it. A voice-over the score buries is a different problem, not
   fixed by `match_levels` or `world_gain`: duck the score or give dialogue
   its own gain, per `references/dialogue-mix.md`.
-- **sound effects**: `video-to-sound-effects` (or `text-to-sound-effect`) makes
-  effects for the `rest` bed; MMAudio runs 7-25 dB hot, so level them first (`bed_dbfs` on assemble-and-score, or `loop_audio`'s `rms_dbfs`).
+- **sound effects**: `templates/video-to-sound-effects` (or `templates/text-to-sound-effect`) makes
+  effects for the `rest` bed; MMAudio runs 7-25 dB hot, so level first (`bed_dbfs` on assemble-and-score, or `loop_audio`'s `rms_dbfs`).
 - **normalize**: the mixed world sound and score are normalized together
   (`assemble-and-score`'s `balanced` step, -3 dBFS peak ceiling, always
   enforced), but a shared peak is not a shared loudness. Pass one series

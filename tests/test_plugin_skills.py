@@ -3891,3 +3891,19 @@ def test_h3_drift_references_point_at_the_texture_bands_guide(path):
 
     assert "compare_outputs(texture_bands=true)" in text
     assert "*Comparing outputs*, *Texture bands*" in text
+
+
+@pytest.mark.parametrize("name", ["video-to-sound-effects", "text-to-sound-effect"])
+def test_skills_give_the_sound_effect_templates_the_name_the_server_accepts(name):
+    """`get_workflow` refuses the bare name; it wants `templates/<name>` (#2211)."""
+    assert os.path.isfile(
+        os.path.join(REPO_ROOT, "workflows", "templates", f"{name}.json")
+    )
+    files = glob.glob(os.path.join(PLUGIN_DIR, "skills", "**", "*.md"), recursive=True)
+    bare = []
+    for path in files:
+        with open(path, encoding="utf-8") as handle:
+            if f"`{name}`" in handle.read():
+                bare.append(os.path.relpath(path, PLUGIN_DIR))
+
+    assert files and not bare

@@ -160,7 +160,7 @@ would skip `seam_frame_jump`).
   Never for dialogue; an ambient take would need `match_levels` or one bed
   under the whole take (`assemble-and-score`'s `bed_start_seconds`,
   `bed_seconds` and `bed_gain`, from a `find_loop_bed` pick; with no pick,
-  a `text-to-sound-effect` bed as `bed_audio` with `bed_dbfs: -50`). Listen
+  a `templates/text-to-sound-effect` bed as `bed_audio` with `bed_dbfs: -50`). Listen
   to a pick first: a window holding speech brings the hole back, its words
   looped under every gap.
 - So an independent odd shot is a fresh render with no carry: one wrong
