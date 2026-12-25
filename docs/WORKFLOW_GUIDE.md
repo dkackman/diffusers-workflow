@@ -1342,6 +1342,9 @@ step count, a segment count, the list a `for_each` runs over), never a prompt
 or a seed. The server buckets its own finished runs by those values and
 reports the result as `observed` beside the curated `cost`, so a 345-frame run
 never informs a 124-frame figure, and a list driver buckets on its length.
+A `guide_factor` or `video_reference_exponent` in `cost` splits the buckets
+too, by guide count and video reference lengths, without naming those inputs
+as drivers.
 With no drivers, the figure falls back to runs that overrode nothing at all, so
 a measured workflow with no drivers mostly answers "unknown". A driver the
 estimate cannot scale along (anything but steps, width, height, frames and

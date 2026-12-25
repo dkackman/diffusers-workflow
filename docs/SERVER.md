@@ -1315,7 +1315,10 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   `unclassified_runs` when a run's persisted events were trimmed past its
   `loading` phase. Runs are bucketed by the workflow's declared
   `cost_drivers`, so a 345-frame run never informs a 124-frame figure; a
-  list driver buckets on its length. A workflow declaring no drivers counts
+  list driver buckets on its length. Where `cost` declares a `guide_factor`
+  or a `video_reference_exponent`, runs are also bucketed by each step's
+  guide count and video reference lengths, so a run with a clip to condition
+  on never informs one without. A workflow declaring no drivers counts
   only runs that overrode nothing, and a run whose every step was a
   step-cache hit is excluded. The compact view carries only
   `observed_minutes` (cold) and `observed_runs`;

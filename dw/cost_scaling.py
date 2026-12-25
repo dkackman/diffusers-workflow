@@ -756,6 +756,43 @@ def reference_multiplier(definition, arguments, base_dir=None):
     return now, _reference_label(found, now, exponent)
 
 
+def conditioning_shape(definition, arguments, probe=None):
+    """What a run at `arguments` lays in beside the target that `cost` prices,
+    per pipeline step: its guide count (`guide_factor`) and the frame count of
+    each video reference (`video_reference_exponent`, None when it cannot be
+    told). Hashable, and () when `cost` prices neither: two runs that differ
+    here are not timed as one another (#2217). Read by
+    `dw/server/observed_cost.py`, by the same readers the price uses."""
+    from .guides import guide_lengths
+    from .media import probe_metadata
+    from .reference_limits import video_reference_frames
+    from .vram_inheritance import pipeline_steps
+
+    guided = declared_guide_factor(definition) is not None
+    referenced = declared_reference_exponent(definition) is not None
+    if not (guided or referenced):
+        return ()
+    pipelines = pipeline_steps(definition, arguments)
+    all_steps = [
+        step for step in (definition.get("steps") or []) if isinstance(step, dict)
+    ] or pipelines
+    return tuple(
+        (
+            len(guide_lengths(step["pipeline"])) if guided else 0,
+            (
+                tuple(
+                    video_reference_frames(
+                        step["pipeline"], all_steps, None, probe or probe_metadata
+                    )
+                )
+                if referenced
+                else ()
+            ),
+        )
+        for step in pipelines
+    )
+
+
 def _conditioning_scaling(definition, defaults, effective, base_dir):
     """(ratio, reasons) for the rows conditioning a run beside the target's:
     a guide's (#1426) and a video reference's frames (#1429)."""

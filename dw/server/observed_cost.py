@@ -20,7 +20,8 @@ Four rules, each of which is a way the naive median would lie:
   runs are bucketed by those values; the bucket reported is the one a caller
   gets by *default*, so it stays comparable to the curated figure. A workflow
   declaring no drivers falls back to default-arguments-only runs, which is
-  thin but never wrong.
+  thin but never wrong. What `cost` prices beside the drivers - a guide
+  count, a video reference's frames - splits the buckets too (#2217).
 - **Cold is not warm.** The same `text-to-image` run is 13.6 s with the model
   on disk and 6.3 s with it resident. Averaging those describes neither, so
   `cold_minutes` and `warm_minutes` are separate, each with its own run
@@ -37,11 +38,13 @@ Everything comes off the job row - one query, no per-run JSON reads from the
 run directories, so the figures survive a pruned run directory.
 """
 
+import functools
 import json
 import logging
 import time
 
-from ..cost_scaling import matched_chain
+from ..cost_scaling import conditioning_shape, matched_chain
+from ..media import probe_metadata
 from ..plan_pricing import ENTRY_FRAMES_KEY, list_entry_frames
 from ..presets import effective_variables
 
@@ -75,7 +78,7 @@ def declared_drivers(definition):
     return [name for name in drivers if isinstance(name, str) and name in variables]
 
 
-def _bucket_key(definition, arguments):
+def _bucket_key(definition, arguments, probe=None):
     """What makes two runs of this workflow comparable, or None when they
     are not comparable at all.
 
@@ -84,6 +87,11 @@ def _bucket_key(definition, arguments):
     nothing that matters is comparable, and since nothing is declared to
     matter, that means a run that overrode nothing at all - except a
     task-only workflow, whose runs are all comparable (#921).
+
+    With drivers, what `cost` prices beside them is part of the key too
+    (`cost_scaling.conditioning_shape`, #2217): a run's guide count and
+    video reference lengths, which are inputs rather than drivers. `probe`
+    reads a clip's header (`_memoized_probe` over many rows).
     """
     variables = definition.get("variables") or {}
     drivers = declared_drivers(definition)
@@ -91,7 +99,9 @@ def _bucket_key(definition, arguments):
         # the chosen preset bundle included: a driver a bundle moves buckets
         # on the value the run used
         values = effective_variables(definition, arguments)
-        return tuple((name, _comparable(values.get(name))) for name in sorted(drivers))
+        key = tuple((name, _comparable(values.get(name))) for name in sorted(drivers))
+        shape = conditioning_shape(definition, arguments, probe)
+        return key + (("conditioning", shape),) if shape else key
     if _is_task_only(definition):
         # No pipeline loads, so a task's inputs (an audio file, a list of
         # lines) are data rather than a size; with nothing declared to
@@ -230,7 +240,13 @@ def _rendered_segments(definition, row_arguments, manifest_text):
     return _chain_segments(definition, effective_variables(definition, row_arguments))
 
 
-def _row_duration(definition, row, wanted, per_segment):
+def _memoized_probe():
+    """`probe_metadata`, reading each file once across the rows of one
+    aggregation: most runs of a workflow name the same clips."""
+    return functools.lru_cache(maxsize=None)(probe_metadata)
+
+
+def _row_duration(definition, row, wanted, per_segment, probe=None):
     """One row's comparable duration in seconds, or None when it is not a
     measurement of the run being asked about: a step-cache replay, another
     bucket, a partial chain, no duration, or - priced `per_segment` - a take
@@ -243,7 +259,7 @@ def _row_duration(definition, row, wanted, per_segment):
         return None
     if not isinstance(row_arguments, dict):
         return None
-    if _bucket_key(definition, row_arguments) != wanted:
+    if _bucket_key(definition, row_arguments, probe) != wanted:
         return None
     if _was_partial(definition, row_arguments):
         # Rendered only part of the plan (the segments after its kept
@@ -265,6 +281,7 @@ def cold_bucket_arguments(definition, rows):
     own may borrow from (#2207)."""
     buckets = {}
     task_only = _is_task_only(definition)
+    probe = _memoized_probe()
     for row in sorted(rows, key=lambda r: r["finished_at"] or 0, reverse=True):
         if not (task_only or row["had_load"]):
             continue
@@ -274,10 +291,10 @@ def cold_bucket_arguments(definition, rows):
             continue
         if not isinstance(row_arguments, dict):
             continue
-        key = _bucket_key(definition, row_arguments)
+        key = _bucket_key(definition, row_arguments, probe)
         if key is None or key in buckets:
             continue
-        if _row_duration(definition, row, key, False) is not None:
+        if _row_duration(definition, row, key, False, probe) is not None:
             buckets[key] = row_arguments
     return list(buckets.values())
 
@@ -347,7 +364,8 @@ def observed_for(
     template's) divides each run by the segments it rendered, and the
     block says `per_segment: true`.
     """
-    wanted = _bucket_key(definition, arguments or {})
+    probe = _memoized_probe()
+    wanted = _bucket_key(definition, arguments or {}, probe)
     if wanted is None:
         # No declared drivers and the caller overrode something: nothing here
         # is comparable to the run being asked about
@@ -362,7 +380,7 @@ def observed_for(
     cold_frames = []
     # Rows arrive unordered; the recent-runs median reads newest first
     for row in sorted(rows, key=lambda r: r["finished_at"] or 0, reverse=True):
-        duration = _row_duration(definition, row, wanted, per_segment)
+        duration = _row_duration(definition, row, wanted, per_segment, probe)
         if duration is None:
             continue
         if task_only or row["had_load"]:
