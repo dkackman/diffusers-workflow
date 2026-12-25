@@ -204,7 +204,8 @@ missing and waits out a slow first start, and the plugin's server starts
   is for that card (#2072, #2073). On a server with cards of different sizes,
   validate can pass a job pinned to a card too small for it; the submit then
   refuses it.
-- A saved workflow with no runs of its own is priced from its pipeline's
+- A saved workflow with no runs and no curated `cost` of its own is priced
+  from its pipeline's
   history and marked derived (#2060). A shape that has only run warm no longer
   reads as unknown (#2059).
 - `plan.licenses` lists the model terms a run falls under. The MiniMax H3,

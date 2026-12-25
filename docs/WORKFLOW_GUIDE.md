@@ -846,7 +846,10 @@ by the source, and `validate_workflow` names the entries to add or drop.
    - `derived` - that total extrapolated over a list of another length, or
      scaled along the steps, canvas or frames you moved off its defaults
      (`scaled` names each axis; a `cost` entry's `fixed_minutes`, the share
-     that does not scale, is held out): say it is an estimate. On any basis,
+     that does not scale, is held out): say it is an estimate. A saved
+     workflow with no runs and no `cost` of its own is also `derived`, from
+     the catalog template with its pipeline (`inherited_from`); one that
+     declares a `cost` is priced from that, never from another template. On any basis,
      `scaled` naming a "first pass at N shape(s)" means a one-time term
      (`first_at_shape`, which no catalog workflow declares now) is in the
      minutes for shapes this card has not run. A workflow declaring

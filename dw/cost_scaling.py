@@ -935,6 +935,13 @@ def _choose_entry(cost, device):
     return own, CATALOG
 
 
+def has_own_cost(definition, device):
+    """Whether `definition` declares a `cost` entry measured on `device`'s
+    backend - a figure of its own, which every run of it with no history is
+    priced from rather than from another template's (#2218)."""
+    return _choose_entry(definition.get("cost"), device)[1] == CATALOG
+
+
 def fixed_share(definition, device):
     """The share of a run that does not scale: the `fixed_minutes` of the
     cost entry a run on `device` is quoted from (`_choose_entry`) over its
