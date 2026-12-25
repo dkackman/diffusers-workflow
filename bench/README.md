@@ -92,6 +92,8 @@ A new `records/*.md` owes its row in a family's `plugins/dw/skills/<family>/refe
 
 `bench/workflows/zimage-variety.json` is the Z-Image Turbo seed-variety run: 6 prompt ideas, each as one prompt on 8 seeds and as 8 rewordings on the same 8 seeds, 96 pictures in one job. Don compared the contact sheets blind: the seeds looked nearly the same on all 6 prompts, and rewording was more varied on all 6. The record, with the prompts, the rewording rule, the sheet key and the verdict, is `records/zimage-seed-variety.md` (#2183, #2193).
 
+`bench/workflows/face-performance.json` is the Ref2VA face-performance probe: a generated performer's close-up (smile, blink, look away, head turn, eyebrows) put on a cast still in a new scene, as a reference video, as a guide, and in words only as the control, at two seeds each. The record, with the prompts, the beats, the scores and the gate verdicts, is `records/face-performance-ref2va.md` (#2203, #2214).
+
 ## Measures
 
 `python bench/driver.py measure <record>` re-measures a record's succeeded runs; `report` prints them as a table. Each run's `measures`:

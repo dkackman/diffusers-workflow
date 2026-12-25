@@ -79,6 +79,7 @@ EXEMPT = {
     "ernie-image-turbo.md": "an MCP probe with no template; its gate failed, which settles #2117's build-or-not (stage A, #2120)",
     "audio8-reference-length.md": "the design and gate of a voice-clone probe, for a model with no intents index; its result (no length won, no guidance change) is in audio.md (#2191, #2192)",
     "zimage-seed-variety.md": "a Z-Image Turbo look probe, a family with no intents index; Don's verdict settles whether #2183 changes any guidance (stage 1, #2193)",
+    "face-performance-ref2va.md": "an MCP probe with no template; its gate settles whether #2203's prompt pattern gets a plan (stage 1, #2214)",
 }
 
 
