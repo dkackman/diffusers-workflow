@@ -34,8 +34,11 @@ Four rules, each of which is a way the naive median would lie:
 - **Legibility over stability.** History is prunable, so the number moves.
   `runs` and `since` are what make that readable rather than surprising.
 
-Everything comes off the job row - one query, no per-run JSON reads from the
-run directories, so the figures survive a pruned run directory.
+Durations and arguments come off the job row - one query, no per-run JSON
+reads from the run directories. A workflow whose `cost` prices
+`video_reference_exponent` also reads the headers of the clips its rows name,
+so a row whose clip is gone (an `output:` in a pruned run directory, say) does
+not match a quote whose clip length is known.
 """
 
 import functools

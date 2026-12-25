@@ -673,6 +673,14 @@ def declared_reference_exponent(definition):
     return None
 
 
+def _authored_steps(definition, pipelines):
+    """The authored steps, task steps included: a `from_previous_result` names
+    a `trim_video` task step, which `pipeline_steps` leaves out."""
+    return [
+        step for step in (definition.get("steps") or []) if isinstance(step, dict)
+    ] or pipelines
+
+
 def _reference_multipliers(definition, arguments, exponent, base_dir=None):
     """(mean cost multiplier over the pipeline steps, [(reference frames,
     num_frames)] of the steps that carry a video reference of known length).
@@ -686,11 +694,7 @@ def _reference_multipliers(definition, arguments, exponent, base_dir=None):
     from .vram_inheritance import pipeline_steps, pipeline_values
 
     pipelines = pipeline_steps(definition, arguments)
-    # The authored steps, task steps included: a `from_previous_result` names a
-    # `trim_video` task step, which `pipeline_steps` leaves out
-    all_steps = [
-        step for step in (definition.get("steps") or []) if isinstance(step, dict)
-    ] or pipelines
+    all_steps = _authored_steps(definition, pipelines)
     if not pipelines:
         return 1.0, []
     frames = pipeline_values(definition, "num_frames", arguments)
@@ -773,9 +777,7 @@ def conditioning_shape(definition, arguments, probe=None):
     if not (guided or referenced):
         return ()
     pipelines = pipeline_steps(definition, arguments)
-    all_steps = [
-        step for step in (definition.get("steps") or []) if isinstance(step, dict)
-    ] or pipelines
+    all_steps = _authored_steps(definition, pipelines)
     return tuple(
         (
             len(guide_lengths(step["pipeline"])) if guided else 0,
