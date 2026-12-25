@@ -16,7 +16,7 @@ from dw.plan import (
     gate_warnings,
     missing_repo_errors,
 )
-from dw.cost_scaling import scale_curated
+from dw.cost_scaling import driver_distance, scale_curated
 from dw.step_cache import unseeded_cache_warnings
 from dw.runs import new_run_id
 from dw.workflow import workflow_from_definition
@@ -4265,6 +4265,12 @@ class TestMovedDriversPriceFromTheObservedDefault:
         assert estimate["low_confidence"] is True
         assert estimate["minutes"] == pytest.approx(118 / 60 * factor, abs=0.06)
         assert "num_frames 241, width 768, height 768" in estimate["scaled"]
+
+    def test_a_kept_driver_stored_as_a_string_is_the_same_value(self):
+        assert (
+            driver_distance(["retries"], {"retries"}, {"retries": "3"}, {"retries": 3})
+            == 0
+        )
 
     def test_no_cold_run_anywhere_stays_unknown(self, plan):
         definition, lookup = self.ltx_history(

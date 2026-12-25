@@ -778,7 +778,7 @@ def driver_distance(declared, kept, ran, target):
         was, now = ran.get(name), target.get(name)
         if name in kept or isinstance(now, list):
             shape = [len(v) if isinstance(v, list) else v for v in (was, now)]
-            if shape[0] != shape[1]:
+            if _driver_comparable(shape[0]) != _driver_comparable(shape[1]):
                 return None
         if all(is_number(v) and v > 0 for v in (was, now)):
             distance += abs(math.log(now / was))
