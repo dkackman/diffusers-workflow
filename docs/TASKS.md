@@ -1447,6 +1447,10 @@ refused, at validation for a literal. `templates/ltx2/alpha-matte` passes
 
 Neither task carries a soundtrack; pair the source's back with `pair_audio`.
 
+A source that records shots (a joined cut) keeps them: the record holds them
+as `source_shots` and the restored video has them, clipped to the frames kept,
+so the seam rules still apply to the re-rendered file.
+
 ### paste_into_box
 
 The other half of a letterbox outpaint: a masked edit regenerates the whole

@@ -40,6 +40,7 @@ The sizes stay template variables rather than being picked here, so
 validation's 32n and 8n+1 rules and the cost quote still see them.
 """
 
+import copy
 import logging
 
 import numpy
@@ -48,6 +49,7 @@ import torch
 import torch.nn.functional as F
 
 from ..media_types import AudioVideo, FittedVideo, JsonRecord
+from ..shots import trimmed_shots
 from ..task_domains import (
     SOURCE_FPS,
     check_arguments,
@@ -340,7 +342,7 @@ def fit_to_model(
         (where the source sits in the model frame) and source_box (the part
         of the source kept; all of it unless mode is "crop"), each box
         {x, y, w, h}, and source_fps (the source's frame rate, null when it
-        carries none), and in letterbox mode "mask": a width x height PIL "L"
+        carries none), plus source_shots when the source records shots, and in letterbox mode "mask": a width x height PIL "L"
         image, white (255) outside content_box and black (0) inside it}
     """
     command = "fit_to_model"
@@ -390,10 +392,32 @@ def fit_to_model(
         f"{width}x{height}x{num_frames} ({mode}, fill {fill}, content {content_box}, "
         f"source {source_box}, {max(0, num_frames - total)} held frames)"
     )
+    shots = getattr(video, "shots", None)
+    if shots:
+        # The model's output is a decode with no shots of its own, so the
+        # record is what hands the source's cuts to restore_to_source (#2212)
+        record["source_shots"] = _picture_free_shots(shots)
     result = {"video": FittedVideo(fitted, fps=fps), "fit": record}
     if mode == "letterbox":
         result["mask"] = _letterbox_mask(width, height, content_box)
     return result
+
+
+# Shot keys that describe the source's own render - its segment files and what
+# was measured on its picture - and not the place of a cut
+_RENDER_KEYS = ("segment_file", "planned_segments", "measures")
+
+
+def _picture_free_shots(shots):
+    """Copies of the shots without the keys that belong to the source's render."""
+    return [
+        {
+            key: copy.deepcopy(value)
+            for key, value in shot.items()
+            if key not in _RENDER_KEYS
+        }
+        for shot in shots
+    ]
 
 
 def cut_box(frames, box):
@@ -448,7 +472,9 @@ def restore_to_source(video, fit, fps=None):
 
     Returns:
         The restored video, float [0, 1], at that fps and with no
-        soundtrack - pair the source's with pair_audio
+        soundtrack - pair the source's with pair_audio. A source that
+        recorded shots has them on the restored video, clipped to the frames
+        kept (their sample side empty until pair_audio measures it)
     """
     command = "restore_to_source"
     problem = source_fps_problem(fps)
@@ -507,4 +533,6 @@ def restore_to_source(video, fit, fps=None):
         f"restore_to_source: {video_width}x{video_height}x{count} -> "
         f"{out_w}x{out_h}x{len(restored)} ({mode}, {scale:g}x, {fps} fps)"
     )
-    return AudioVideo(restored.astype(numpy.float32), None, None, fps=fps)
+    # One frame per source frame, so the source's cuts fall where they did
+    shots = trimmed_shots(fit.get("source_shots"), 0, len(restored))
+    return AudioVideo(restored.astype(numpy.float32), None, None, fps=fps, shots=shots)

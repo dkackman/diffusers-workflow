@@ -71,7 +71,9 @@ no shots at all (a decode, a face-track crop, or `window_video`'s one window
 of a longer source, #601), or clips the list to a kept span
 (`trim_video`, via `trimmed_shots(shots, head_trim, keep_frames)`, sample side
 cleared; a clip with no shots carries one spanning the kept frames, #627).
-`chain_repair_splice` builds its list from the take's: the repaired span
+`restore_to_source` clips the source's list, handed over in `fit_to_model`'s
+record, to the frames it keeps: the model output between them is a decode with
+none (#2212). `chain_repair_splice` builds its list from the take's: the repaired span
 becomes one `(repaired)` shot and the shot after it starts where the take
 resumes (#1169). `replace_cuts` carries the take's list: its frame count is
 the take's. `paste_into_box` carries the generated clip's: it changes

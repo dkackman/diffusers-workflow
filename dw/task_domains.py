@@ -774,7 +774,8 @@ def fit_record_problem(fit):
     known `mode`; whole sizes above zero; `content_box` (letterbox, stretch)
     a whole box inside the model frame; `source_box` (crop; optional
     otherwise, written since #1066's `align`) a whole box inside the source;
-    and a `source_fps`, when present, a rate above zero."""
+    a `source_fps`, when present, a rate above zero; and `source_shots`, when
+    present, a list of shot records with whole frame spans (#2212)."""
     if not isinstance(fit, dict):
         return f"got a {type(fit).__name__}"
     if fit_mode_problem(fit.get("mode")) is not None:
@@ -803,7 +804,24 @@ def fit_record_problem(fit):
         number = as_number(source_fps)
         if isinstance(source_fps, str) or number is None or number <= 0:
             return f"its 'source_fps' is {source_fps!r}, not a rate above zero"
+    shots = fit.get("source_shots")
+    if shots is not None and not _shot_spans(shots):
+        return (
+            "its 'source_shots' is not a list of shots with start_frame and num_frames"
+        )
     return None
+
+
+def _shot_spans(shots):
+    """Whether `shots` is a list of records each placing itself in whole frames."""
+    return isinstance(shots, list) and all(
+        isinstance(shot, dict)
+        and type(shot.get("start_frame")) is int
+        and type(shot.get("num_frames")) is int
+        and shot["start_frame"] >= 0
+        and shot["num_frames"] > 0
+        for shot in shots
+    )
 
 
 def fit_to_model_errors(arguments):
