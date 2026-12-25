@@ -644,6 +644,15 @@ def observed_for_name(
     )
 
 
+def cold_arguments_for_name(state, name, definition, *, workspace=None, card=None):
+    """The runs of `name` a plan may borrow history from (#2207), scoped as
+    `observed_for_name` scopes them."""
+    costs = getattr(state, "observed_costs", None)
+    if not costs:
+        return []
+    return costs.cold_arguments(name, definition, workspace=workspace, card=card)
+
+
 def seen_shapes_for_name(state, name, definition, keys, *, workspace=None, card=None):
     """The shapes (#1615) this card has run `name` at, for `first_at_shape`
         `keys`, read from the job rows `ObservedCosts` already holds: succeeded,

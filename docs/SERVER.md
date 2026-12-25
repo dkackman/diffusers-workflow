@@ -1209,7 +1209,10 @@ it has one, otherwise from the workflow's `cost` block. Quote `minutes`;
   own (a preset tier, other steps, a bigger canvas) is priced from the same
   run's history at the default preset, or failing that at the default drivers
   too, scaled by how far they moved: `derived`, `low_confidence`, with
-  `scaled`.
+  `scaled`. A warm run had the weights resident and is not history here; when
+  neither bucket has a run that loaded them and the workflow declares no
+  `cost`, the nearest run this card did load for is scaled instead, and
+  `scaled` names it (#2207).
 - *Checked chains.* A chain that may re-roll or words-check is quoted at its
   worst case: this box's history is re-priced for the re-rolls and Whisper
   passes it may pay (`derived`, `scaled` saying so), and the quote is never

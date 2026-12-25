@@ -852,3 +852,15 @@ def _is_seeded(definition, arguments):
             return arguments[name] is not None
         return (definition.get("variables") or {}).get(name) is not None
     return seed is not None
+
+
+def cached_steps(definition, realized, arguments, cache_probe):
+    """How many steps the step cache would answer for this run: 0 without
+    asking when the workflow is unseeded (the cache is off then), None
+    when there is no probe or the probe cannot answer, else the count."""
+    if not _is_seeded(definition, arguments):
+        return 0
+    if cache_probe is None:
+        return None
+    answer = cache_probe(arguments or {})
+    return len(answer) if isinstance(answer, list) else None

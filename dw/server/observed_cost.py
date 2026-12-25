@@ -259,6 +259,29 @@ def _row_duration(definition, row, wanted, per_segment):
     return duration / segments if segments else None
 
 
+def cold_bucket_arguments(definition, rows):
+    """The stored arguments of the newest comparable run of each bucket that
+    has one that loaded the weights - the runs a plan with no history of its
+    own may borrow from (#2207)."""
+    buckets = {}
+    task_only = _is_task_only(definition)
+    for row in sorted(rows, key=lambda r: r["finished_at"] or 0, reverse=True):
+        if not (task_only or row["had_load"]):
+            continue
+        try:
+            row_arguments = json.loads(row["arguments"] or "{}")
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(row_arguments, dict):
+            continue
+        key = _bucket_key(definition, row_arguments)
+        if key is None or key in buckets:
+            continue
+        if _row_duration(definition, row, key, False) is not None:
+            buckets[key] = row_arguments
+    return list(buckets.values())
+
+
 def _row_frames(definition, row):
     """The frames one run's list drivers rendered (`list_entry_frames` at its
     stored arguments), or None when its entries carry no `num_frames`."""
@@ -547,6 +570,16 @@ class ObservedCosts:
         return self._on_this_card(
             self.rows_for(name, fresh=fresh, workspace=workspace), card
         )
+
+    def cold_arguments(self, name, definition, *, workspace=None, card=None):
+        """`cold_bucket_arguments` over `name`'s runs on this card, scoped as
+        `observed` scopes them; [] on anything unreadable."""
+        rows = self.rows_on_card(name, workspace=workspace, card=card)
+        try:
+            return cold_bucket_arguments(definition, rows)
+        except Exception:
+            logger.debug("observed cost: no cold runs for %s", name, exc_info=True)
+            return []
 
     def observed(
         self,

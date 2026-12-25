@@ -769,6 +769,22 @@ def _conditioning_scaling(definition, defaults, effective, base_dir):
     return math.prod(ratio for ratio, _ in moved), reasons
 
 
+def driver_distance(declared, kept, ran, target):
+    """How far apart two runs' drivers are, as the summed log ratio of the
+    numeric ones, to pick the nearest run to borrow (#2207). None when they
+    differ in a driver `kept`, or a list driver's length: never borrowed."""
+    distance = 0.0
+    for name in declared:
+        was, now = ran.get(name), target.get(name)
+        if name in kept or isinstance(now, list):
+            shape = [len(v) if isinstance(v, list) else v for v in (was, now)]
+            if shape[0] != shape[1]:
+                return None
+        if all(is_number(v) and v > 0 for v in (was, now)):
+            distance += abs(math.log(now / was))
+    return distance
+
+
 def _driver_scaling(definition, expanded, list_entries, baseline=None, base_dir=None):
     """How far the declared `cost_drivers` moved the run away from the
     defaults the curated `cost` was measured at, as (factor, axes, unscaled),

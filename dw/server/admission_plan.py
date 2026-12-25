@@ -25,6 +25,7 @@ from .catalog import catalog_name_from_root
 from .deps import (
     inherited_observed,
     inherited_seen_shapes,
+    cold_arguments_for_name,
     observed_for_name,
     seen_shapes_for_name,
 )
@@ -128,6 +129,16 @@ def _observed_lookup(state, workspace, source, catalog_name, definition, card):
         return inherited_observed(
             state, workspace, definition, arguments, card=card, exclude=catalog_name
         )
+
+    # The runs `dw.plan` may borrow from when neither this shape nor the
+    # default one has a run that loaded the weights (#2207)
+    observed.cold_arguments = lambda: cold_arguments_for_name(
+        state,
+        catalog_name,
+        definition,
+        workspace=workspace.name if writable else None,
+        card=card,
+    )
 
     return observed
 
