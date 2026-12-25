@@ -129,8 +129,9 @@ None.
 
 ## Runs
 
-Quotes were 15.3 min (A1), 7.6 min (A2) and 3.8 min (A3) a run. All six succeeded, and each output
-is 960x544, 124 frames, 24 fps, 5.17 s, with a stereo soundtrack. The six soundtracks are the same
+Quotes before any run were 15.3 min (A1), 7.6 min (A2) and 3.8 min (A3) a run. The A2 and A3 jobs were
+acknowledged at 10.8 and 7.6 min instead: the first A1 run had by then raised every arm's quote (#2217,
+since fixed). All six succeeded, and each output is 960x544, 124 frames, 24 fps, 5.17 s, with a stereo soundtrack. The six soundtracks are the same
 samples (one `pcm_sha256`). Output: `face-performance/<run id>/final/FacePerformance-face_performance.0-0.0.mp4`.
 
 | Run | Job | Run id | Card | Wall |
