@@ -338,3 +338,65 @@ def test_gate_warnings_skip_an_entry_with_no_repo():
         gate_warnings([{"repo": None, "url": "https://x/y", "access_blocked": True}])
         == []
     )
+
+
+class TestKeystoneFace:
+    """#1902: a windowed generation's `keystone_face` anchor reads YuNet."""
+
+    YUNET = {
+        "repo": face_track.DEFAULT_DETECTOR_REPO,
+        "filename": face_track.DEFAULT_DETECTOR_FILE,
+        "revision": face_track.DETECTOR_REVISION,
+    }
+
+    def generation(self, settings, variables=None):
+        spec = {
+            "id": "keystone",
+            "description": "docs only",
+            "summary": "docs only",
+            "steps": [
+                {
+                    "name": "gen",
+                    "pipeline": {
+                        "configuration": {"component_type": "DiffusionPipeline"},
+                        "from_pretrained_arguments": {"model_name": "org/h3"},
+                        "arguments": {"experimental_hybrid_windows": settings},
+                    },
+                    "result": {"content_type": "video/mp4"},
+                }
+            ],
+        }
+        if variables:
+            spec["variables"] = variables
+        return spec
+
+    def yunet(self, entries):
+        return [
+            {key: entry[key] for key in self.YUNET}
+            for entry in entries
+            if entry["repo"] == face_track.DEFAULT_DETECTOR_REPO
+        ]
+
+    def test_the_detector_file_is_listed(self, plan):
+        assert self.yunet(plan(self.generation({"anchor": "keystone_face"}))) == [
+            self.YUNET
+        ]
+
+    def test_an_anchor_from_a_variable_is_listed(self, plan):
+        spec = self.generation(
+            {"anchor": "variable:anchor"}, {"anchor": "keystone_face"}
+        )
+        assert self.yunet(plan(spec)) == [self.YUNET]
+
+    @pytest.mark.parametrize("settings", [{}, {"anchor": "keystone"}])
+    def test_other_anchors_list_none(self, plan, settings):
+        assert self.yunet(plan(self.generation(settings))) == []
+
+    def test_a_cached_detector_is_not_listed(self, plan, hub):
+        cache(
+            hub,
+            face_track.DEFAULT_DETECTOR_REPO,
+            face_track.DEFAULT_DETECTOR_FILE,
+            commit=face_track.DETECTOR_REVISION,
+        )
+        assert self.yunet(plan(self.generation({"anchor": "keystone_face"}))) == []
