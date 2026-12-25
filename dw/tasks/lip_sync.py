@@ -281,6 +281,11 @@ def measure_lip_sync(
     fps = getattr(clip, "fps", None)
     if not fps:
         raise ValueError(f"{COMMAND}: the video carries no frame rate to line up by")
+    if audio is None and getattr(clip, "audio", None) is None:
+        raise ValueError(
+            f"{COMMAND}: the video carries no audio track - pass 'audio' with "
+            "the track to hold the mouth to"
+        )
     wave, rate = waveform_and_rate(clip if audio is None else audio, None, COMMAND)
     frames = frames_as_pil_list(clip)
     answer = lip_sync_score(frames, wave, rate, fps, reach, device)
