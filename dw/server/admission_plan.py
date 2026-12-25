@@ -10,14 +10,16 @@ bucket and the cache probe all ask about the card the job would run on.
 
 The history lookups the planner is handed (`observed`, `seen_shapes`,
 `observed_for_child`) are built here too: a saved name's own history
-first, else its pipeline step's (#2060); an inline workflow's by pipeline
-identity (#797).
+first; else, when it declares no `cost` for this backend (#2218), its
+pipeline step's (#2060); an inline workflow's by pipeline identity (#797).
 """
 
 import logging
 import os
 from types import SimpleNamespace
 
+from .. import get_device, get_device_type
+from ..cost_scaling import has_own_cost
 from ..library import SubWorkflowNotFound, resolve_sub_workflow_reference
 from ..plan import build_plan
 from ..security import SecurityError
@@ -122,10 +124,12 @@ def _observed_lookup(state, workspace, source, catalog_name, definition, card):
         )
         if own:
             return own
-        if not writable:
+        if not writable or has_own_cost(definition, get_device_type(get_device())):
+            # Its curated `cost` prices every arm with no runs, so two arms
+            # of one workflow are never quoted from two bases (#2218)
             return None
-        # A saved name with no runs of its own is priced by its pipeline
-        # step's history, as derived (#2060)
+        # A saved name with no runs and no cost of its own is priced by its
+        # pipeline step's history, as derived (#2060)
         return inherited_observed(
             state, workspace, definition, arguments, card=card, exclude=catalog_name
         )
@@ -206,8 +210,6 @@ def validation_plan(
     source_root = source.root if source else workspace.workflows
     definition = candidate.workflow_definition
     try:
-        from .. import get_device, get_device_type
-
         command = _probe_command_for(candidate, request, workspace, source_root)
         # The card this run would be dispatched to now - the pinned one when
         # `device` pins it (#2062): its step cache is the one probed, and

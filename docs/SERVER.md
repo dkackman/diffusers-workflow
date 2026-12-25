@@ -1121,7 +1121,12 @@ it has one, otherwise from the workflow's `cost` block. Quote `minutes`;
   measured with.
 - `per_entry` - re-priced from a measured per-entry rate, when the entry
   carries `per_entry`.
-- `derived` - an estimate, not a measurement: the stored total extrapolated
+- `derived` - an estimate, not a measurement. A workflow's own figures come
+  first: an arm with no runs of its own is priced from its own history at
+  the defaults, else its curated `cost`, never from another template's. Only
+  a saved workspace workflow with no runs and no `cost` for this backend is
+  priced from its pipeline's catalog template (`inherited_from`). Otherwise
+  `derived` is the stored total extrapolated
   linearly over a list whose length the caller changed, or scaled in
   proportion along `num_inference_steps`, `width` x `height` and
   `num_frames` (per entry in a list, summed) that the caller moved off the
