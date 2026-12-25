@@ -135,6 +135,47 @@ def get_output_audio(client, name, start=None, duration=None, workspace=None):
     }
 
 
+def get_output_spectrogram(client, name, start=None, duration=None, workspace=None):
+    """One soundtrack drawn as a PNG, with what the picture shows: the span and
+    the track's length, the frequency and level ranges of its axes, how many
+    channels were combined, and whether the span is silent. The server draws
+    it at one fixed size, so there is nothing to downscale."""
+
+    def is_png(content_type):
+        return bool(content_type) and content_type.startswith("image/png")
+
+    params = {
+        key: value
+        for key, value in (("start", start), ("duration", duration))
+        if value is not None
+    }
+    body, content_type, headers = client.get_media_if(
+        api_path("api", "gallery", name, "spectrogram"),
+        is_png,
+        workspace=workspace,
+        params=params,
+        max_bytes=MAX_RETURNED_BYTES,
+    )
+    if body is None:
+        raise DwApiError(
+            f"{name} answered {content_type or 'no declared type'} with no "
+            "picture in it - the server may be older than this tool."
+        )
+    return {
+        "name": name,
+        "data": base64.b64encode(body).decode("ascii"),
+        "mime_type": "image/png",
+        "bytes": len(body),
+        "start": _float_header(headers, "x-dw-excerpt-start"),
+        "duration": _float_header(headers, "x-dw-excerpt-duration"),
+        "of": _float_header(headers, "x-dw-duration"),
+        "frequency_hz": headers.get("x-dw-frequency-hz", "").split(","),
+        "level_db": headers.get("x-dw-level-db", "").split(","),
+        "channels": headers.get("x-dw-channels"),
+        "silent": headers.get("x-dw-silent") == "true",
+    }
+
+
 def _float_header(headers, key):
     value = headers.get(key)
     try:

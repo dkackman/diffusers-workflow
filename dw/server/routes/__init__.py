@@ -4,9 +4,9 @@ Order is part of the surface: a greedy `{name:path}` GET must be registered
 after its `/download`, `/variables` and `/metadata`-style siblings, and Starlette
 takes the first route that matches. `create_app` registers these in this order,
 then adds the `/mcp` routes, the files router (`files.router`, which is
-not in `ROUTERS`: it sits after `/mcp`) and the UI mount. `media` precedes
-`gallery` so the `/metadata`, `/thumbnail` and `/download` GETs come before
-the greedy `DELETE /api/gallery/{name:path}`.
+not in `ROUTERS`: it sits after `/mcp`) and the UI mount. `media` and
+`spectrogram` precede `gallery` so the `/metadata`, `/thumbnail`,
+`/spectrogram` and `/download` GETs come before the greedy `DELETE /api/gallery/{name:path}`.
 """
 
 from . import (
@@ -19,6 +19,7 @@ from . import (
     media,
     preferences,
     requests,
+    spectrogram,
     system,
 )
 
@@ -30,6 +31,7 @@ ROUTERS = (
     requests.router,
     loras.router,
     media.router,
+    spectrogram.router,
     gallery.router,
     assets.router,
 )
