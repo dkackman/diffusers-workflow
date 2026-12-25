@@ -682,6 +682,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/gallery/{name}/spectrogram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gallery Spectrogram
+         * @description The soundtrack of an output or asset drawn as a spectrogram, as PNG:
+         *     seconds of the original track across, frequency up on a log scale, level
+         *     as colour on a range that is the same for every picture. `start` and
+         *     `duration` (seconds) zoom in; `duration` left out runs to the end, and a
+         *     span over 300 seconds is refused.
+         *
+         *     The span shown is in `X-DW-Excerpt-Start` and `X-DW-Excerpt-Duration`, on
+         *     a whole track too, beside the track's `X-DW-Duration` (omitted when the
+         *     file states no length). `X-DW-Frequency-Hz` and `X-DW-Level-Db` carry the
+         *     two axes' low and high ends, comma-separated, `X-DW-Channels` how many
+         *     channels were combined, and `X-DW-Silent` whether the span holds no
+         *     signal.
+         */
+        get: operations["gallery_spectrogram_api_gallery__name__spectrogram_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/gallery/{name}/thumbnail": {
         parameters: {
             query?: never;
@@ -7104,6 +7135,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["GalleryMetadata"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    gallery_spectrogram_api_gallery__name__spectrogram_get: {
+        parameters: {
+            query?: {
+                start?: number | null;
+                duration?: number | null;
+                workspace?: string | null;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -87,7 +87,9 @@ The Claude Code skill `long-form` carries the same rules, with their evidence.
   `plan.estimate` from `validate_workflow`.
 - On a 24 GB Mac, `templates/minimax/chained-segments` at its defaults is
   refused; lower the canvas to 768x448.
-- Judge the result: listen with `get_output_audio`, and check the seams with
+- Judge the result: listen with `get_output_audio` (a client that cannot play
+  audio passes `spectrogram=true` for a picture of the sound, which shows tones
+  and transients but does not identify them), and check the seams with
   `assess_output(probe="analyze_seams")` and `get_output_frames(seams=true)`.
   The mechanics are in get_guide("workflows", section="Chained Video Generation").
 

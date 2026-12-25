@@ -1210,3 +1210,38 @@ def test_assess_output_sends_no_parameters_by_default():
     media.assess_output(client, "cut.mp4")
 
     assert seen[0][2] == {}
+
+
+def test_a_spectrogram_is_fetched_from_its_own_route():
+    seen = []
+
+    def handler(request):
+        seen.append((request.url.path, dict(request.url.params)))
+        return httpx.Response(200, content=b"png", headers=SPECTROGRAM_HEADERS)
+
+    client = DwClient(transport=httpx.MockTransport(handler))
+    result = media.get_output_spectrogram(client, "run/a.mp4", start=5, duration=3)
+
+    path, params = seen[0]
+    assert path == "/api/gallery/run/a.mp4/spectrogram"
+    assert {key: float(value) for key, value in params.items()} == {
+        "start": 5,
+        "duration": 3,
+    }
+    assert base64.b64decode(result["data"]) == b"png"
+    assert (result["start"], result["duration"], result["of"]) == (5.0, 3.0, 10.0)
+    assert result["frequency_hz"] == ["30", "20000"]
+    assert result["level_db"] == ["-90", "-10"]
+    assert result["channels"] == "2" and result["silent"] is False
+
+
+SPECTROGRAM_HEADERS = {
+    "content-type": "image/png",
+    "x-dw-duration": "10.0",
+    "x-dw-excerpt-start": "5.0",
+    "x-dw-excerpt-duration": "3.0",
+    "x-dw-frequency-hz": "30,20000",
+    "x-dw-level-db": "-90,-10",
+    "x-dw-channels": "2",
+    "x-dw-silent": "false",
+}

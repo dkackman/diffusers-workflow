@@ -571,6 +571,15 @@ class H3Arguments:
         if refusal is not None:
             raise ValueError(refusal)
 
+    def _load_face_anchor(self, arguments):
+        """Load `keystone_face`'s face detector before the call (h3_windows.py).
+        Runs after `_check_refine`, which validated the settings."""
+        if arguments.get(HYBRID_WINDOWS_INPUT) is None:
+            return
+        from .h3_windows import load_keystone_face_detector
+
+        load_keystone_face_detector(self.pipeline, arguments)
+
     def _check_refine(self, arguments):
         """Refuse a `refine_strength` the H3 refine block cannot run, before the
         call (dw/pipeline_processors/h3_hold.py).

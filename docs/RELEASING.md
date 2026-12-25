@@ -53,6 +53,11 @@ GitHub generates notes from commits at tag time. The sections below are the hand
 
 ### Since 0.27.1
 
+- `get_output_audio(spectrogram=true)` returns a picture of the sound, so an
+  agent that cannot play audio can see its tones, transients and noise; the
+  route is `GET /api/gallery/{name}/spectrogram` (#2208).
+- The experimental `keystone_face` anchor's face detector is now listed in
+  `downloads_required`, and loads before the denoise loop (#1902).
 - `validate_workflow` now estimates a workflow with no curated `cost` whose
   default shape has only warm runs: it scales the nearest shape this card did
   load for and names it in `scaled`, as `derived`, `low_confidence` (#2207).

@@ -423,7 +423,7 @@ carries `rerun_of`.
 | Tool | Purpose |
 | --- | --- |
 | `get_output_image(name, max_dimension=768, workspace=None, crop=None)` | A generated image, downscaled to `max_dimension` on its longest side, with a text part reporting `original_size`, `returned_size` and `bytes`. `crop` is `[x, y, width, height]` in the original's pixels, cut before the downscale and reported back clamped |
-| `get_output_audio(name, start=None, duration=None, workspace=None)` | A soundtrack (an audio output, or a video's muxed track) as base64: its own encoding when whole, WAV when excerpted. A whole clip over the 4MB budget is refused, not cut; ask for `start`/`duration` in seconds, and the text part names the excerpt (`excerpt: 2.0s from 10.0s of 240.0s`) |
+| `get_output_audio(name, start=None, duration=None, workspace=None, spectrogram=False)` | A soundtrack (an audio output, or a video's muxed track) as base64: its own encoding when whole, WAV when excerpted. A whole clip over the 4MB budget is refused, not cut; ask for `start`/`duration` in seconds, and the text part names the excerpt (`excerpt: 2.0s from 10.0s of 240.0s`). `spectrogram=true` returns a PNG picture of the sound in its place, with no audio block: time across in seconds of the original track, frequency up on a log scale, level as colour on a range fixed for every call. Its text part names the span, both ranges, the channel count and whether the span is silent. A span over 300 seconds is refused; `start` and `duration` zoom in |
 | `get_output_frames(name, at=None, seams=None, count=None, boundaries=None, names=None, max_dimension=512, hear=None, workspace=None, crop=None)` | A video as frames. One selector per call: `count` (an evenly spaced contact sheet), `at` (seconds or `"frame:N"`), or `seams` (true, or seam numbers from 1: the frame pair across each join, with `difference`, the mean pixel change 0-255). `boundaries` and `names` modify `seams` only; passing either with `at` or `count` is refused. On an output joined from shots, `seams` reads the recorded `media.shots`; for any other file pass `boundaries` (each later shot's first frame) and `names`. `crop` is `[x, y, width, height]` in source pixels, cut before any downscale. Over the 4MB budget, tiles shrink together. `hear=N` adds N seconds of soundtrack centred on each `at`; a mute clip says `no soundtrack` |
 | `get_output_text(name, max_characters=20000, workspace=None)` | A text output (a prompt enhancement, any `text/plain` or JSON result), with its real length and whether it was truncated |
 | `assess_output(name, probe=None, detail=False, workspace=None)` | Measures a finished cut in the server process without queueing: `analyze_shots`, `analyze_seams`, `analyze_sync_drift` and `analyze_held_frames` over one decode, using the shot boundaries its run recorded (the manifest, or the `keep_output` sidecar for an asset). Returns merged `findings` (`{rule, severity, at, value, threshold, says}`) with `rules_applied`, `rules_skipped` and `not_applicable`; `detail=true` adds each probe's body under `probes`; `probe=` returns one probe's body, and an unknown name is refused first. Findings are places to look, not verdicts. See [Assessing a run's output](WORKFLOW_GUIDE.md#assessing-a-runs-output) |
@@ -566,7 +566,8 @@ The loop ([The loop](WORKFLOW_GUIDE.md#the-loop) is the full version):
    step's entry carries `timing` (load, encode, denoise, decode and save
    seconds; [WORKSPACES.md](WORKSPACES.md#step-timing)).
 5. `get_output_image(name)`, `get_output_frames(name, count=12)` and
-   `get_output_audio(name, start, duration)` to judge the result.
+   `get_output_audio(name, start, duration)` to judge the result; a client
+   that cannot play audio adds `spectrogram=true` to see the sound.
 
 While a job runs, `get_job` and `wait_for_job` carry `progress`: the step, the
 phase (`loading`, `generating`, `decoding`, `saving`) with the model in
@@ -675,7 +676,8 @@ registration. `claude mcp add` has no flag for it, so register with
   empty list with a `note`.
 - **No video content type.** A video is seen as frames (`get_output_frames`)
   and heard as its track (`get_output_audio`); a whole clip over the 4MB
-  budget is refused, so ask for an excerpt.
+  budget is refused, so ask for an excerpt. A client that shows images but
+  plays no audio sees the track with `spectrogram=true`.
 - **Files cross machines only by transport.** Over `dw.serve --mcp`,
   `upload_asset(file_path)` and `download_output` act on the GPU box, not the
   client. Send a client file with `upload_asset(content=..., asset_name=...)`

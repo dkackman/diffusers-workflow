@@ -1903,6 +1903,42 @@ def test_gallery_audio_extracts_a_videos_soundtrack(server, tmp_path):
             assert handle.getnchannels() == 2
 
 
+def test_gallery_spectrogram_draws_the_track_and_says_what_it_shows(server, tmp_path):
+    """#2215: a picture for a client that cannot play audio. A name with a
+    folder must reach this route too, not the greedy file route."""
+    from tests.test_media_info import write_mp4, write_wav
+
+    with server(success_script) as client:
+        outputs = tmp_path / "outputs"
+        (outputs / "run").mkdir(parents=True)
+        write_wav(outputs / "run" / "score.wav", seconds=2.0)
+        write_mp4(outputs / "mute.mp4", with_audio=False)
+
+        url = "/api/gallery/run/score.wav/spectrogram"
+        whole = client.get(url)
+        part = client.get(url, params={"start": 0.5, "duration": 1})
+
+        assert whole.status_code == 200
+        assert whole.headers["content-type"] == "image/png"
+        assert whole.content.startswith(b"\x89PNG")
+        assert float(whole.headers["x-dw-excerpt-start"]) == 0
+        assert float(whole.headers["x-dw-excerpt-duration"]) == pytest.approx(2.0)
+        assert whole.headers["x-dw-frequency-hz"] == "30,4000"
+        assert whole.headers["x-dw-level-db"] == "-90,-10"
+        assert whole.headers["x-dw-channels"] == "2"
+        assert whole.headers["x-dw-silent"] == "false"
+        assert float(part.headers["x-dw-excerpt-start"]) == 0.5
+        assert float(part.headers["x-dw-excerpt-duration"]) == 1.0
+        assert float(part.headers["x-dw-duration"]) == pytest.approx(2.0)
+
+        refused = client.get(url, params={"start": -1})
+        assert refused.status_code == 400 and "`start`" in refused.json()["detail"]
+        mute = client.get("/api/gallery/mute.mp4/spectrogram")
+        assert mute.status_code == 404 and "no soundtrack" in mute.json()["detail"]
+        missing = client.get("/api/gallery/none.wav/spectrogram")
+        assert missing.status_code == 404
+
+
 def test_gallery_audio_serves_an_audio_file_as_itself_when_asked_whole(
     server, tmp_path
 ):

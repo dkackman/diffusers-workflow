@@ -6,8 +6,9 @@ size and gate status when the hub is asked (#382, #975, #981).
 Everything here is a walk over the expanded definition: a `model_name` or
 `loras` repo under a `from_pretrained_arguments`, a `from_single_file` URL, a
 `load_components` repo override, the repos a task declares through its
-command's `required_weights` hook, and the face models a chain whose `check`
-is on reads for its face_drop. A modular `model_name` whose `load_components`
+command's `required_weights` hook, the face models a chain whose `check`
+is on reads for its face_drop, and the face detector a windowed generation's
+`keystone_face` anchor reads. A modular `model_name` whose `load_components`
 moves components to another repo is planned by component from its
 `modular_model_index.json` (#1343), not whole; a repo one component is moved
 to with its own `subfolder`, by that folder's files at its pinned revision
@@ -50,6 +51,7 @@ from .hub_cache import (
 from .component_load import SPEC_FIELDS, folder_source, per_component
 from .quantized_cache import _cached_file, _hub_cache_dir
 from . import references
+from .pipeline_processors.h3_rules import HYBRID_WINDOWS_INPUT
 from .plan_children import sub_workflow_paths
 from .realize import read_sub_workflow
 from .security import validate_url
@@ -589,6 +591,8 @@ def _collect_task_weights(tree, names, files, urls, whole=None):
         chain = tree.get("chain")
         if isinstance(chain, dict) and _chain_checked(chain.get("check")):
             _add_weights(_chain_check_weights(), names, files, urls, whole)
+        if _anchors_on_a_face(tree.get(HYBRID_WINDOWS_INPUT)):
+            _add_weights(_face_anchor_weights(), names, files, urls, whole)
         for value in tree.values():
             _collect_task_weights(value, names, files, urls, whole)
     elif isinstance(tree, list):
@@ -620,6 +624,19 @@ def _chain_checked(check):
     """Whether a chain's `check` is on: true or an object. A reference left
     unresolved (a composed child's raw definition) is not known to be."""
     return check is True or isinstance(check, dict)
+
+
+def _anchors_on_a_face(settings):
+    """Whether a windowed generation's settings ask for `keystone_face`."""
+    return isinstance(settings, dict) and settings.get("anchor") == "keystone_face"
+
+
+def _face_anchor_weights():
+    """`keystone_face` finds its face with YuNet, loaded before the call
+    (`h3_windows.load_keystone_face_detector`), so the plan lists it."""
+    from .tasks.face_track import required_weights
+
+    return required_weights({})
 
 
 def _chain_check_weights():

@@ -10592,6 +10592,87 @@
         "summary": "Gallery Metadata"
       }
     },
+    "/api/gallery/{name}/spectrogram": {
+      "get": {
+        "description": "The soundtrack of an output or asset drawn as a spectrogram, as PNG:\nseconds of the original track across, frequency up on a log scale, level\nas colour on a range that is the same for every picture. `start` and\n`duration` (seconds) zoom in; `duration` left out runs to the end, and a\nspan over 300 seconds is refused.\n\nThe span shown is in `X-DW-Excerpt-Start` and `X-DW-Excerpt-Duration`, on\na whole track too, beside the track's `X-DW-Duration` (omitted when the\nfile states no length). `X-DW-Frequency-Hz` and `X-DW-Level-Db` carry the\ntwo axes' low and high ends, comma-separated, `X-DW-Channels` how many\nchannels were combined, and `X-DW-Silent` whether the span holds no\nsignal.",
+        "operationId": "gallery_spectrogram_api_gallery__name__spectrogram_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "duration",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Duration"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Gallery Spectrogram"
+      }
+    },
     "/api/gallery/{name}/thumbnail": {
       "get": {
         "description": "A small JPEG rendition of an image output, or of a video's first\nframe, for the grid - the full file is only fetched for the\ndetail/lightbox view, so a grid of clips never opens one stream per\ntile. Generated on demand rather than cached to disk, so it never grows\nthe output directory the gallery itself scans. An 'asset:' name gets\nthe same rendition of an asset, for the editors' asset pickers.",
