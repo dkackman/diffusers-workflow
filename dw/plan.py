@@ -38,10 +38,12 @@ from .cost_scaling import (
     fixed_share,
     _entry_cost_field_shifted,
     _declared_drivers,
+    driver_distance,
     words_check_term,
     _chain_blocks,
     _chain_retries,
 )
+from .cost_chain import _chain_check_variables, _unchecked_arguments
 from .elision import elide_definition
 from . import references
 from .plan_children import composing_steps, only_composes_children, sub_workflow_paths
@@ -70,7 +72,7 @@ from .presets import selectors as preset_selectors
 from .plan_downloads import gate_warnings as gate_warnings
 from .plan_downloads import missing_repo_errors as missing_repo_errors
 from .realize import read_sub_workflow, realize_workflow
-from .step_cache import _is_seeded
+from .step_cache import cached_steps as _count_cached_steps
 from .variables import same_number
 
 logger = logging.getLogger("dw")
@@ -215,7 +217,7 @@ def build_plan(
         definition, {"variables": effective_variables(definition)}
     )
     step_count = len(expanded.get("steps") or [])
-    cache_hits = cached_steps(definition, realized, arguments, cache_probe)
+    cache_hits = _count_cached_steps(definition, realized, arguments, cache_probe)
     return {
         "fingerprint": _work_fingerprint(
             candidate, expanded, definition, annotations, base_dir, prompt_dir
@@ -492,31 +494,6 @@ def _chain_is_checked(definition, expanded):
     return _chain_retries(definition, variables) > 0 or bool(words_minutes)
 
 
-def _chain_check_variables(chain):
-    """(check, retries): the variable each of a chain block's two is read
-    from, None for one that is not a variable."""
-    return tuple(
-        references.ref_name(references.VARIABLE, chain.get(key))
-        for key in ("check", "retries")
-    )
-
-
-def _unchecked_arguments(definition, arguments):
-    """`arguments` with the one chain's `check` off and its `retries` 0, or
-    None when the chain's `check` is not a variable an argument can turn
-    off (a literal `check` has no unchecked twin to price)."""
-    blocks = list(_chain_blocks(definition.get("steps")))
-    if len(blocks) != 1:
-        return None
-    check, retries = _chain_check_variables(blocks[0][0])
-    if check is None:
-        return None
-    twin = {**(arguments or {}), check: False}
-    if retries is not None:
-        twin[retries] = 0
-    return twin
-
-
 def _observed_block(
     observed, arguments, definition=None, expanded=None, entries=None, device=None
 ):
@@ -531,7 +508,11 @@ def _observed_block(
     same run at the default drivers is scaled by the ratio they moved by
     (#1795). A run whose own bucket is too thin to quote alone carries that
     scaled figure as `baseline`, the one `estimate` tempers it toward in place
-    of the curated row."""
+    of the curated row.
+
+    With no default-drivers history either, and no curated `cost` to scale,
+    the nearest run this box did load for is borrowed (`_nearest_observed`,
+    #2207), read from the callable's optional `cold_arguments()`."""
     if not callable(observed):
         return observed if isinstance(observed, dict) else None
     try:
@@ -551,6 +532,10 @@ def _observed_block(
                 block = _scaled_observed(
                     observed, args, definition, expanded, entries, device
                 )
+                if block is None and not definition.get("cost"):
+                    block = _nearest_observed(
+                        observed, args, definition, expanded, entries, device
+                    )
             elif _thin(block):
                 baseline = _scaled_observed(
                     observed, args, definition, expanded, entries, device
@@ -635,11 +620,18 @@ def _scaled_observed(observed, arguments, definition, expanded, entries, device=
     differs = [name for name in unscaled if name not in selectors]
     if not axes and not differs:
         return None
+    return _rescaled_block(block, definition, device, factor, axes, differs)
+
+
+def _rescaled_block(block, definition, device, factor, axes, differs, at=""):
+    """An observed `block` re-priced by `factor`, saying so in `scaled`; `at`
+    names the run it was borrowed from when that is not the default one."""
     fixed = block["cold_minutes"] * fixed_share(definition, device)
     scaled = {
         **block,  # the fixed share held, as _scaled holds it (#1224)
         "cold_minutes": fixed + (block["cold_minutes"] - fixed) * factor,
         "scaled": f"scaled from the observed {round(block['cold_minutes'], 1)} min"
+        + at
         + (f" ({_shown_minutes(fixed)} min of it fixed)" if fixed else "")
         + (": " + ", ".join(axes) if axes else ""),
     }
@@ -648,16 +640,50 @@ def _scaled_observed(observed, arguments, definition, expanded, entries, device=
     return scaled
 
 
-def cached_steps(definition, realized, arguments, cache_probe):
-    """How many steps the step cache would answer for this run: 0 without
-    asking when the workflow is unseeded (the cache is off then), None
-    when there is no probe or the probe cannot answer, else the count."""
-    if not _is_seeded(definition, arguments):
-        return 0
-    if cache_probe is None:
+def _nearest_observed(observed, arguments, definition, expanded, entries, device):
+    """The history of the nearest run this box loaded the weights for, scaled
+    to `arguments`' drivers, or None (#2207). For a workflow whose own bucket
+    and default bucket have only warm runs or none.
+
+    Nearest is the fewest moved drivers nothing scales, then the smallest
+    combined ratio of the numeric ones. A run at another list length, or
+    another value of a driver `_borrowable_drivers` keeps, is never borrowed."""
+    cold_arguments = getattr(observed, "cold_arguments", None)
+    if cold_arguments is None:
         return None
-    answer = cache_probe(arguments or {})
-    return len(answer) if isinstance(answer, list) else None
+    selectors = preset_selectors(definition)
+    declared = _declared_drivers(definition)
+    kept = set(declared) - _borrowable_drivers(definition)
+    target = expanded.get("variables") or {}
+    best = None
+    for theirs in cold_arguments():
+        ran = effective_variables(definition, theirs)
+        distance = driver_distance(declared, kept, ran, target)
+        if distance is None:
+            continue
+        scaling = _driver_scaling(definition, expanded, entries, baseline=ran)
+        if scaling is None:
+            continue
+        factor, axes, unscaled = scaling
+        differs = [name for name in unscaled if name not in selectors]
+        key = (len(differs), distance)
+        if best is None or key < best[0]:
+            best = (key, theirs, ran, factor, axes, differs)
+    if best is None:
+        return None
+    _, theirs, ran, factor, axes, differs = best
+    block = observed(theirs)
+    if not isinstance(block, dict) or not isinstance(
+        block.get("cold_minutes"), (int, float)
+    ):
+        return None
+    shape = ", ".join(
+        f"{name} {len(value) if isinstance(value, list) else value}"
+        for name in declared
+        for value in [ran.get(name)]
+    )
+    at = f" at the nearest run this box loaded for ({shape})"
+    return _rescaled_block(block, definition, device, factor, axes, differs, at)
 
 
 def output_only(doc):

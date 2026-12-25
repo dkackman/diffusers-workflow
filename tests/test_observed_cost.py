@@ -12,6 +12,7 @@ fails if the rule is dropped.
 import glob
 import json
 import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -1345,3 +1346,44 @@ class TestEntryFrames:
         definition = workflow(["num_frames"], num_frames=124)
         observed = observed_for(definition, [run(8 * MINUTE)], arguments={})
         assert "entry_frames" not in observed
+
+
+def test_the_plan_lookup_offers_this_cards_cold_runs_to_borrow(monkeypatch):
+    """#2207: the lookup `validate_workflow` plans with carries the cold runs
+    of the workflow, newest per bucket, warm ones left out."""
+    from dw.server.admission_plan import _observed_lookup
+    from dw.server.observed_cost import ObservedCosts
+
+    def row(arguments, had_load, finished_at):
+        return {
+            "arguments": json.dumps(arguments),
+            "manifest": None,
+            "duration": 100.0,
+            "finished_at": finished_at,
+            "had_load": had_load,
+        }
+
+    rows = [
+        row({"num_frames": 241, "seed": 1}, True, 1),
+        row({"num_frames": 241, "seed": 2}, True, 2),
+        row({"num_frames": 121}, False, 3),
+    ]
+    costs = ObservedCosts.__new__(ObservedCosts)
+    monkeypatch.setattr(costs, "rows_on_card", lambda name, **kwargs: rows)
+    state = SimpleNamespace(observed_costs=costs)
+    definition = {
+        "cost_drivers": ["num_frames"],
+        "variables": {"num_frames": 401, "seed": 0},
+        "steps": [{"name": "video", "pipeline": {}}],
+    }
+
+    lookup = _observed_lookup(
+        state,
+        None,
+        SimpleNamespace(writable=False),
+        "Basic",
+        definition,
+        None,
+    )
+
+    assert lookup.cold_arguments() == [{"num_frames": 241, "seed": 2}]

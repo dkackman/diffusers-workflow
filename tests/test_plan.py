@@ -4213,6 +4213,75 @@ class TestMovedDriversPriceFromTheObservedDefault:
         assert "scaled from the observed 4.1 min" in quoted["scaled"]
         assert "curated" not in quoted["scaled"]
 
+    LTX = "workflows/templates/ltx2/image-to-video.json"
+
+    def ltx_history(self, *runs):
+        """A `plan` callable over real history rows - (arguments, seconds,
+        had_load) - read through `observed_cost`, as the server's lookup is."""
+        from dw.server.observed_cost import cold_bucket_arguments, observed_for
+
+        definition = _repo_json(self.LTX)
+        rows = [
+            {
+                "arguments": json.dumps(arguments),
+                "manifest": None,
+                "duration": seconds,
+                "finished_at": 1000.0 + index,
+                "had_load": had_load,
+                "events_at_cap": False,
+                "device_ordinal": 0,
+                "device_card": "RTX 3090",
+            }
+            for index, (arguments, seconds, had_load) in enumerate(runs)
+        ]
+
+        def lookup(arguments):
+            return observed_for(definition, rows, "cuda", "RTX 3090", arguments)
+
+        lookup.cold_arguments = lambda: cold_bucket_arguments(definition, rows)
+        return definition, lookup
+
+    def warm_default_beside_cold_neighbours(self):
+        near = {"num_frames": 241}
+        far = {"num_frames": 121, "width": 512, "height": 512}
+        return self.ltx_history(
+            (near, 118.0, True),
+            (far, 40.0, True),
+            ({}, 150.0, False),
+        )
+
+    @pytest.mark.parametrize(
+        "arguments, factor",
+        [({}, 401 / 241), ({"height": 896, "num_frames": 241}, 896 / 768)],
+    )
+    def test_a_warm_only_default_borrows_the_nearest_cold_run(
+        self, plan, arguments, factor
+    ):
+        """#2207: only warm runs at the default shape, cold ones elsewhere."""
+        definition, lookup = self.warm_default_beside_cold_neighbours()
+        estimate = plan(definition, arguments=arguments, observed=lookup)["estimate"]
+
+        assert estimate["basis"] == "derived"
+        assert estimate["low_confidence"] is True
+        assert estimate["minutes"] == pytest.approx(118 / 60 * factor, abs=0.06)
+        assert "num_frames 241, width 768, height 768" in estimate["scaled"]
+
+    def test_no_cold_run_anywhere_stays_unknown(self, plan):
+        definition, lookup = self.ltx_history(
+            ({}, 150.0, False), ({"num_frames": 241}, 100.0, False)
+        )
+        estimate = plan(definition, observed=lookup)["estimate"]
+
+        assert estimate["basis"] == "unknown"
+        assert estimate["minutes"] is None
+
+    def test_a_curated_cost_is_not_replaced_by_a_neighbour(self, plan):
+        definition, lookup = self.warm_default_beside_cold_neighbours()
+        definition["cost"] = [{"vram_gb": 24, "minutes": 9, "profile": "3090"}]
+        estimate = plan(definition, observed=lookup)["estimate"]
+
+        assert "nearest run" not in str(estimate.get("scaled"))
+
     def test_a_warm_only_bucket_is_no_bucket(self, plan):
         """#2059: a shape whose only runs were warm has a block with no
         `cold_minutes`; the plan scales the default history rather than

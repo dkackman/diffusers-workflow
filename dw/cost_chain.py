@@ -219,3 +219,28 @@ def matched_chain(definition, variables):
         and bool(_resolved(blocks[0][0].get("match_audio"), variables))
         and not _chain_segments(definition, variables)
     )
+
+
+def _chain_check_variables(chain):
+    """(check, retries): the variable each of a chain block's two is read
+    from, None for one that is not a variable."""
+    return tuple(
+        references.ref_name(references.VARIABLE, chain.get(key))
+        for key in ("check", "retries")
+    )
+
+
+def _unchecked_arguments(definition, arguments):
+    """`arguments` with the one chain's `check` off and its `retries` 0, or
+    None when the chain's `check` is not a variable an argument can turn
+    off (a literal `check` has no unchecked twin to price)."""
+    blocks = list(_chain_blocks(definition.get("steps")))
+    if len(blocks) != 1:
+        return None
+    check, retries = _chain_check_variables(blocks[0][0])
+    if check is None:
+        return None
+    twin = {**(arguments or {}), check: False}
+    if retries is not None:
+        twin[retries] = 0
+    return twin
