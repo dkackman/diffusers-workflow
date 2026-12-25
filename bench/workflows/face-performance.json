@@ -1,0 +1,237 @@
+{
+    "id": "FacePerformance",
+    "description": "Feature #2203 stage 1 (#2214), the Ref2VA face-performance probe: does a cast still (<Picture 1>) take a close-up performance (smile, blink, look away, head turn, eyebrows) in a new scene? A copy of motion-transfer (#1946) with its settings unchanged (turbo ref2v LoRA, int4, sparse attention, 9 steps, 124 frames, 960x544, 24 fps), plus `guides`, `hold_audio` and a guide_factor in the cost. Every arm holds the performer's soundtrack in `hold_audio`. The arms differ only in how the performer goes in, `prompt` and `seed`: A1 (the defaults) motion = the performer clip, guides []; A2 motion null, guides = the performer clip at frame 0, full length; A3 (control) motion null, guides [], the beats in words. Record: bench/records/face-performance-ref2va.md.",
+    "summary": "#2203 probe: H3 ref2va close-up face performance on a cast still",
+    "seed": "variable:seed",
+    "cost_drivers": [
+        "num_frames",
+        "num_inference_steps",
+        "width",
+        "height",
+        "weights_dtype",
+        "lora_model_name",
+        "attention_backend",
+        "cache"
+    ],
+    "cost": [
+        {
+            "device": "cuda",
+            "name": "RTX 3090",
+            "vram_gb": 24,
+            "minutes": 19.5,
+            "video_reference_exponent": 2.0,
+            "guide_factor": 2.0
+        }
+    ],
+    "vram_estimate": {
+        "base_gb": 15.7,
+        "bytes_per_voxel": 28.71,
+        "gb_per_reference": 1.0,
+        "bytes_per_reference_voxel": 40,
+        "voxel_variables": [
+            "width",
+            "height",
+            "num_frames"
+        ],
+        "reason": "Ref2VA holds every reference's encoding resident beside the video latents, so the ceiling is a fixed base, a per-voxel term for the VAE decode's conv3d activation (width * height * num_frames), and a per-reference term. Classified against the 23.6 GB the card reports (the gate of #900; the catalog rounds it to 24) from the #479 field report (lem, RTX 3090 24 GB, int4 + 768p turbo LoRA, 9 steps, 2026-09-25/26) at 1344x768: 175 frames x 2 refs, 209 x 2 and 175 x 3 ran (projected 22.53, 23.47 and 23.53 GB); 209 x 3 OOM'd in reference encode needing a further 5.1 GB and 260 x 1 OOM'd at denoise step 1 needing a further 4.8 GB (projected 24.47 and 23.88 GB). The refused allocations are lower bounds, not peaks, so this is a classification with a margin of under 0.1 GB on the admitted side and about 0.3 GB on the refused side, not a fitted curve. bytes_per_voxel is unchanged from #324's calibration (job 282172105da1); base_gb drops 0.6 GB: 0.3 now the references are counted separately and 0.3 more so the measured 175 x 3 and 209 x 2 runs sit under 23.6 (#1586). bytes_per_reference_voxel is the identity's video-reference term (frames x canvas), calibrated on reference-to-video (#1429, #1798)."
+    },
+    "variables": {
+        "prompt": "subject_definitions:\n<Picture 1> is Mara Kade, a woman in her thirties shown in close-up: black hair pulled back tight into a single long braid, brown eyes, small silver stud earrings, and an orange hi-vis work jacket with silver reflective stripes over a navy fleece collar.\n<Video 1> is a performance reference: close-up footage of a different person, a woman in her sixties with short silver hair and a yellow sweater in front of a plain teal backdrop, speaking one line. It carries movement only.\n\ndetailed_description:\nThe target video is in realistic photographic style. [Shot 1]\nCHANGE: <Picture 1> (Mara Kade) performs the movement shown in <Video 1>, beat for beat: every expression, blink, look, head turn and lift of the eyebrows of the woman in <Video 1> is Mara's at the same moment, with the same timing, the same head angle and the same place in frame. Mara speaks to the camera: <d>[English] I told them the river would come back, and they laughed, but look at it now, would you.</d> She is framed in a head-and-shoulders close-up on the wet concrete walkway along the top of a dam at overcast midday, a yellow steel railing behind her and grey water and forested hills beyond it. The camera is static and locked off: it does not move, pan or zoom.\nPRESERVE: Mara is exactly the woman in <Picture 1>, with the same face, black braid, earrings, orange hi-vis jacket and navy collar, in every frame. Her appearance comes only from <Picture 1>: nothing of the woman in <Video 1> appears, not her face, her age, her silver hair or her yellow sweater, and nothing of the teal backdrop.\nConsistency: one continuous shot with no cut or flicker; her identity and clothing are identical in every frame.\n\noverall_soundscape:\nMara's voice, close and clear, over a quiet background.\n\nnon_diegetic_music:\nNone.",
+        "subject": "asset:cast/mara-face.png",
+        "motion": "asset:bench/2203/performer.mp4",
+        "guides": [],
+        "hold_audio": "asset:bench/2203/performer.mp4",
+        "num_frames": 124,
+        "width": 960,
+        "height": 544,
+        "num_inference_steps": 9,
+        "video_shift": 12.0,
+        "audio_shift": 3.0,
+        "lora_scale": 1.0,
+        "lora_alpha": null,
+        "lora_model_name": "lightx2v/Minimax-h3-Turbo",
+        "lora_weight_name": "minimax_h3_ref2v_turbo_8step_v1.0_768p_bf16.safetensors",
+        "lora_adapter_name": "turbo",
+        "weights_dtype": "{int4}",
+        "seed": 2203,
+        "attention_backend": "sparse",
+        "sparse_tau": 0.5,
+        "sparse_topk": 0.15,
+        "cache": null
+    },
+    "variable_constraints": {
+        "num_frames": {
+            "modulus": 17,
+            "remainder": 5,
+            "min_frames": 124,
+            "max_frames": 345,
+            "snap": "up",
+            "reason": "the video VAE encodes 17 * n + 5 frames, and MiniMax-H3 generates between 5 and 15 seconds at 24 fps"
+        },
+        "width": {
+            "modulus": 32,
+            "remainder": 0,
+            "reason": "MiniMax-H3's pipeline refuses a `width` or `height` that is not a multiple of 32, and only after the weights have loaded; refused here instead, with no 'snap', since rounding would be a silent change to the size asked for"
+        },
+        "height": {
+            "modulus": 32,
+            "remainder": 0,
+            "reason": "MiniMax-H3's pipeline refuses a `width` or `height` that is not a multiple of 32, and only after the weights have loaded; refused here instead, with no 'snap', since rounding would be a silent change to the size asked for"
+        }
+    },
+    "steps": [
+        {
+            "name": "face_performance",
+            "pipeline": {
+                "configuration": {
+                    "component_type": "ModularPipeline",
+                    "pre_load_modules": [
+                        "sdnq"
+                    ],
+                    "load_components": {
+                        "dtype": "torch.bfloat16",
+                        "quantization_config": {
+                            "transformer_ref": {
+                                "configuration": {
+                                    "config_type": "sdnq.SDNQConfig"
+                                },
+                                "arguments": {
+                                    "weights_dtype": "variable:weights_dtype",
+                                    "quantization_device": "cuda",
+                                    "return_device": "cpu",
+                                    "use_quantized_matmul": true,
+                                    "dequantize_fp32": false,
+                                    "modules_to_not_convert": [
+                                        "proj_in",
+                                        "audio_proj_in",
+                                        "context_embedder",
+                                        "time_embedder",
+                                        "time_proj",
+                                        "token_refiner",
+                                        "norm_out",
+                                        "proj_out",
+                                        "audio_proj_out"
+                                    ]
+                                }
+                            },
+                            "text_encoder": {
+                                "configuration": {
+                                    "config_type": "sdnq.SDNQConfig"
+                                },
+                                "arguments": {
+                                    "weights_dtype": "variable:weights_dtype",
+                                    "quantization_device": "cuda",
+                                    "return_device": "cpu",
+                                    "dequantize_fp32": false,
+                                    "modules_to_not_convert": [
+                                        ".model.visual",
+                                        "lm_head"
+                                    ]
+                                }
+                            },
+                            "vae": {
+                                "configuration": {
+                                    "config_type": "sdnq.SDNQConfig"
+                                },
+                                "arguments": {
+                                    "weights_dtype": "{int8}",
+                                    "quant_conv": true,
+                                    "use_quantized_matmul_conv": true,
+                                    "quantization_device": "cuda",
+                                    "return_device": "cpu",
+                                    "dequantize_fp32": false
+                                }
+                            }
+                        }
+                    },
+                    "components": {
+                        "transformer_ref": {
+                            "attention_backend": "variable:attention_backend",
+                            "sparse_tau": "variable:sparse_tau",
+                            "sparse_topk": "variable:sparse_topk",
+                            "group_offload": {
+                                "offload_type": "block_level",
+                                "num_blocks_per_group": 1,
+                                "use_stream": true,
+                                "record_stream": true,
+                                "low_cpu_mem_usage": true
+                            }
+                        },
+                        "text_encoder": {
+                            "remove_modules": [
+                                "lm_head"
+                            ]
+                        },
+                        "text_encoder.model": {
+                            "truncate_layers": {
+                                "language_model.layers": 51
+                            },
+                            "group_offload": {
+                                "offload_type": "leaf_level"
+                            }
+                        },
+                        "vae": {
+                            "device": "cuda",
+                            "residency": "on_demand"
+                        },
+                        "audio_vae": {
+                            "device": "cuda",
+                            "residency": "on_demand"
+                        }
+                    },
+                    "cache": "variable:cache"
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "MiniMaxAI/MiniMax-H3",
+                    "workflow": "ref2va"
+                },
+                "loras": [
+                    {
+                        "model_name": "variable:lora_model_name",
+                        "weight_name": "variable:lora_weight_name",
+                        "adapter_name": "variable:lora_adapter_name",
+                        "scale": "variable:lora_scale",
+                        "alpha": "variable:lora_alpha"
+                    }
+                ],
+                "scheduler": {
+                    "shift": "variable:video_shift"
+                },
+                "audio_scheduler": {
+                    "shift": "variable:audio_shift"
+                },
+                "arguments": {
+                    "prompt": "variable:prompt",
+                    "references": [
+                        {
+                            "reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3ImageReference",
+                            "from_file": "variable:subject"
+                        },
+                        {
+                            "reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3VideoReference",
+                            "from_file": "variable:motion",
+                            "fps": 24,
+                            "audio": null
+                        }
+                    ],
+                    "guides": "variable:guides",
+                    "hold_audio": "variable:hold_audio",
+                    "num_frames": "variable:num_frames",
+                    "width": "variable:width",
+                    "height": "variable:height",
+                    "num_inference_steps": "variable:num_inference_steps",
+                    "output": [
+                        "videos",
+                        "audio",
+                        "sampling_rate"
+                    ]
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "final"
+            }
+        }
+    ]
+}
