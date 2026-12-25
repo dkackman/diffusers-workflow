@@ -14,8 +14,9 @@ schedule that is not a knob (except refine-in-place's `strength`, 0 preserve
 This skill is written for dw `0.28.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device and workspace. On `mps` they run
-   slower than CUDA `cost` says (only text-to-video has run
-   there); on `cpu` say so, stop.
+   slower than CUDA `cost` says (quote a listing's `observed_minutes`
+   where it has one), and LTX can render a near-silent segment there, so
+   check the soundtrack; on `cpu` say so, stop.
 2. `list_workflows(shape="shot")`: every template in the family carries
    that shape. Take names, `summary`, `traits` and `cost` from the
    listing over names quoted below.
