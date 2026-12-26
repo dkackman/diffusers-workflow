@@ -2530,6 +2530,24 @@ class TestLongFormSkill:
         assert "`script-to-video/references/joins.md`, *LTX bridge*" in row
         assert "\n## LTX bridge" in _read(SCRIPT_JOINS)
 
+    def test_the_ltx_keyframes_entry_reaches_the_bridge_check(self):
+        """#2244: an agent making one keyframes clip learns how it can go wrong
+        and lands on the check, which says it covers a clip that is no bridge."""
+        body = " ".join(_read(LTX_SKILL).split())
+        entry = body.split("`templates/ltx2/keyframes` (", 1)[1].split(");", 1)[0]
+        assert "jump, dissolve or wipe" in entry
+        assert "`script-to-video/references/joins.md`, *LTX bridge*, step 3" in entry
+
+        section = _read(SCRIPT_JOINS).split("\n## LTX bridge", 1)[1]
+        section = section.split("\n## ", 1)[0]
+        step = section.split("\n**3. ", 1)[1].split("\n**4. ", 1)[0]
+        assert "any single clip from `templates/ltx2/keyframes`" in " ".join(
+            step.split()
+        )
+        (check,) = _fenced_json(step)
+        assert check["steps"][0]["task"]["command"] == "detect_cuts"
+        assert "misses dissolves" in step and "a wipe" in step
+
     @pytest.mark.parametrize(
         "colours, frames, quoted",
         [

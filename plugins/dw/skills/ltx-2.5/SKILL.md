@@ -31,7 +31,10 @@ This skill is written for dw `0.28.0-alpha.1`; `get_server_info`'s `plugin` says
 - **A clip from text**: `templates/ltx2/text-to-video` (960x544, 121 frames, 5s).
 - **From a picture**: `templates/ltx2/image-to-video` (first frame; 401 frames
   is ~17s in one pass at 768x768 on a 24 GB card, so extend or chain only past that);
-  `templates/ltx2/keyframes` (first and last frames pinned);
+  `templates/ltx2/keyframes` (first and last frames pinned; the clip can jump,
+  dissolve or wipe between the two stills instead of moving. Keep the stills
+  close, which is no guarantee, then check the clip:
+  `script-to-video/references/joins.md`, *LTX bridge*, step 3);
   `templates/ltx2/enhance-prompt` (a one-line idea plus a picture; the model's
   enhancer writes the caption).
 - **Sharper at full size**: `templates/ltx2/two-stage` - eight sigmas at

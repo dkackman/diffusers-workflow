@@ -96,6 +96,10 @@ GitHub generates notes from commits at tag time. The sections below are the hand
   finished clips with a new LTX-2.5 shot: take a frame at a cut point in each,
   render `templates/ltx2/keyframes` between them, check it for a jump, then trim
   and join (#2238).
+- The `ltx-2.5` skill and the `templates/ltx2/keyframes` description now warn that
+  a clip pinned at both ends can jump, dissolve or wipe between its two stills
+  instead of moving, and say how to check it. The `minimax-h3` skill names
+  `detect_cuts` for hard jumps in a lone take, and says it misses dissolves (#2244).
 
 ### 0.27.1
 

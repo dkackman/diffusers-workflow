@@ -145,8 +145,9 @@ A negative `frame_index` counts from the end (-1 is the last frame), but step
 - `num_frames`: the bridge's length, `8k + 1` (121 is about 5 s at 24 fps).
 - `prompt`: the action that leads from the first still to the last.
 
-**3. Check it before cutting it in.** Run `detect_cuts` on the bridge and read
-the `cuts` list in its JSON:
+**3. Check it before cutting it in.** The same check serves any single clip
+from `templates/ltx2/keyframes`: read "the bridge" as that clip. Run
+`detect_cuts` on the bridge and read the `cuts` list in its JSON:
 
 ```json
 {
@@ -168,9 +169,9 @@ One entry means no hard jump was found. A second entry whose `detail.reason`
 is `content` is a jump inside the bridge, at that entry's `start_frame`.
 **`detect_cuts` misses dissolves, and no warning tells you the bridge
 jumped**: the job succeeds either way, so judge by the list. So also look
-across the clip with `get_output_frames` (`count: 12`) for a fade from one
-picture to the other. If you find either, render again with another `seed` or
-a prompt that describes the move between the two stills.
+across the clip with `get_output_frames` (`count: 12`) for a fade or a wipe
+from one picture to the other. If you find any of these, render again with
+another `seed` or a prompt that describes the move between the two stills.
 
 The job can carry a warning about the *length* of the entries: `under 22
 frames, so padded to 124 from almost nothing`, or `split near-equally` on a

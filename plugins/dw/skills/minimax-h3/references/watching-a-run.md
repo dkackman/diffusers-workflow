@@ -82,5 +82,8 @@ probe on each first and leave out any take this rule would reroll (13 or more
 `assess_output` probe reports a lone take's `cut_ratio` (a chain's
 per-segment check computes it), so look for the cut with `get_output_frames`
 across the take: a sudden change of scene, framing or subject between
-adjacent frames is a cut. Choose among the rest by eye. These are repair thresholds, not a ranking: they
-drop a broken take and don't order the good ones.
+adjacent frames is a cut. The `detect_cuts` task on the take lists hard jumps
+(each entry after the first whose `detail.reason` is `content`), but it misses
+dissolves, so look as well. Choose among the rest by eye. These are repair
+thresholds, not a ranking: they drop a broken take and don't order the good
+ones.
