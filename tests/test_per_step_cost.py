@@ -10,7 +10,7 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-from dw.cost_scaling import per_step_errors, step_seconds
+from dw.step_passes import per_step_errors, step_seconds
 from dw.plan import build_plan
 from dw.plan_pricing import per_step_price
 from dw.validation import workflow_errors
@@ -460,7 +460,7 @@ def test_only_the_two_fitted_templates_declare_it():
 
 
 def test_zero_reference_step_priced_as_one_reference_2004():
-    from dw.cost_scaling import step_outside_fit
+    from dw.step_passes import step_outside_fit
 
     block = {
         "seconds_at": -67.2,
