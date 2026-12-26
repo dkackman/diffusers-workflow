@@ -647,6 +647,10 @@ register_processor_rules(
 )
 
 
+for _processor in ("add_border_and_mask", "add_border_and_mask_with_size"):
+    register_processor_rules(_processor, outputs=("bordered_image", "mask"))
+
+
 def image_processor_target(processor):
     """The plain function backing `processor`'s handler, or None when the
     processor is detector-backed and has no such function to introspect."""

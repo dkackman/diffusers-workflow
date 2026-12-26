@@ -299,6 +299,14 @@ def measure_lip_sync(
     consumes_device=True,
     required_weights="dw.tasks.face_track.required_weights",
     domains={"max_lag_seconds": POSITIVE},
+    outputs=(
+        "lag_seconds",
+        "correlation",
+        "best_correlation",
+        "frames_with_face",
+        "frames",
+        "max_lag_seconds",
+    ),
 )
 def _handle_measure_lip_sync(task, arguments, previous_pipelines):
     """Measure how well a speaker's mouth moves with the audio"""

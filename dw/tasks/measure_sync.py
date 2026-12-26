@@ -191,6 +191,15 @@ def measure_sync(
         "sample_rate": POSITIVE,
     },
     media_arguments=("reference",),
+    outputs=(
+        "lag_seconds",
+        "confidence",
+        "max_lag_seconds",
+        "audio_seconds",
+        "reference_seconds",
+        "findings",
+        "warnings",
+    ),
 )
 def _handle_measure_sync(task, arguments, previous_pipelines):
     """Measure how far a shot's audio sits from its source slice"""
