@@ -621,8 +621,7 @@ def download_output(client, name, destination=None, overwrite=False, workspace=N
         raise DwApiError(
             f"destination {given!r} contains a '..' path segment, which is refused."
         )
-    if os.path.isdir(destination) or destination.endswith(os.sep):
-        destination = os.path.join(destination, os.path.basename(name))
+    names_folder = destination.endswith(os.sep)
     # A relative destination is joined onto whichever directory is "here" for
     # this transport: the caller's own working directory for stdio, the
     # server's workspace when the tool runs inside dw.serve - where the
@@ -632,6 +631,11 @@ def download_output(client, name, destination=None, overwrite=False, workspace=N
         if root and not os.path.isabs(destination)
         else os.path.abspath(destination)
     )
+    # Asked of the joined path: a bare relative one would be looked up in the
+    # server's own cwd. Ahead of the confinement check, which must see the
+    # file's final name
+    if names_folder or os.path.isdir(destination):
+        destination = os.path.join(destination, os.path.basename(name))
     if root and not confine.contains(destination, roots):
         raise _write_refusal(given)
     # What an error calls the file: a mounted server's path is the operator's,
