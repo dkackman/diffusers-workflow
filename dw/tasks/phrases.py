@@ -278,6 +278,7 @@ def analyze_phrases(
     },
     whole_numbers=("sample_rate",),
     static_check=phrases_errors,
+    outputs=("phrases", "duration_seconds", "method", "warnings"),
 )
 def _handle_analyze_phrases(task, arguments, previous_pipelines):
     """Find when a song's sung phrases start and stop, from voiced energy"""

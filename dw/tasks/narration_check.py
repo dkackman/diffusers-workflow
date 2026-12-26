@@ -249,6 +249,7 @@ def _register():
         required_weights="dw.tasks.narration_check.required_weights",
         consumes_device=True,
         domains={"max_word_error_rate": UNIT},
+        outputs=("takes", "checked", "failed", "worst"),
     )
     def _handle_check_narration(task, arguments, previous_pipelines):
         """Check that a narration speaks its script, take by take"""

@@ -211,6 +211,7 @@ def _handle_loop_audio(task, arguments, previous_pipelines):
         "fps": POSITIVE,
     },
     whole_numbers=("max_candidates",),
+    outputs=("source", "criteria", "candidates", "rejected", "findings"),
 )
 def _handle_find_loop_bed(task, arguments, previous_pipelines):
     """Rank the quiet windows of a recording worth looping into a room-tone bed"""
@@ -272,6 +273,14 @@ def _handle_filter_audio(task, arguments, previous_pipelines):
     "analyze_audio",
     implementation="dw.tasks.audio_dynamics.analyze_audio",
     domains={"sample_rate": POSITIVE},
+    outputs=(
+        "peak_dbfs",
+        "rms_dbfs",
+        "crest_factor_db",
+        "low_dbfs",
+        "mid_dbfs",
+        "high_dbfs",
+    ),
 )
 def _handle_analyze_audio(task, arguments, previous_pipelines):
     """Measure a track's levels and spectral balance without changing it"""
@@ -286,6 +295,15 @@ def _handle_analyze_audio(task, arguments, previous_pipelines):
     implementation="dw.tasks.assess.analyze_shots",
     returns="json",
     assessment=True,
+    outputs=(
+        "shots",
+        "rms_range_db",
+        "has_audio",
+        "findings",
+        "rules_applied",
+        "rules_skipped",
+        "shots_source",
+    ),
 )
 def _handle_analyze_shots(task, arguments, previous_pipelines):
     """Measure each shot of a cut's soundtrack and how far apart they sit"""
@@ -299,6 +317,14 @@ def _handle_analyze_shots(task, arguments, previous_pipelines):
     implementation="dw.tasks.assess.analyze_seams",
     returns="json",
     assessment=True,
+    outputs=(
+        "seams",
+        "segment_looks",
+        "findings",
+        "rules_applied",
+        "rules_skipped",
+        "shots_source",
+    ),
 )
 def _handle_analyze_seams(task, arguments, previous_pipelines):
     """Measure every seam of a cut - level step, hole, click, frame jump"""
@@ -312,6 +338,17 @@ def _handle_analyze_seams(task, arguments, previous_pipelines):
     implementation="dw.tasks.assess.analyze_sync_drift",
     returns="json",
     assessment=True,
+    outputs=(
+        "shots",
+        "max_offset_ms",
+        "video_seconds",
+        "audio_seconds",
+        "length_delta_ms",
+        "findings",
+        "rules_applied",
+        "rules_skipped",
+        "shots_source",
+    ),
 )
 def _handle_analyze_sync_drift(task, arguments, previous_pipelines):
     """Measure how far a cut's soundtrack sits from its picture"""
@@ -325,6 +362,17 @@ def _handle_analyze_sync_drift(task, arguments, previous_pipelines):
     implementation="dw.tasks.held_frames.analyze_held_frames",
     returns="json",
     assessment=True,
+    outputs=(
+        "held_frames",
+        "held_ratio",
+        "frames",
+        "clusters",
+        "series (with detail only)",
+        "findings",
+        "rules_applied",
+        "rules_skipped",
+        "shots_source",
+    ),
 )
 def _handle_analyze_held_frames(task, arguments, previous_pipelines):
     """Count the frames a video repeats while its picture moves"""
