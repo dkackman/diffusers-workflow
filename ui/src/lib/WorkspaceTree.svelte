@@ -340,7 +340,9 @@
   >
     <div class="row">
       {#if renaming === folder.key}
-        <span class="ws shut wsfolder"><Icon size={15} /></span>
+        <span class="ws shut wsfolder">
+          <ChevronDown size={15} class="chev" /><Icon size={15} />
+        </span>
         <FolderName
           name={folder.name}
           refuse={(to) => folderNameError(to, folder.name, workspace.placed)}
@@ -577,6 +579,7 @@
   }
   span.ws.wsfolder {
     flex: none;
+    padding-right: var(--space-2);
   }
   .ws.wsfolder :global(.foldericon) {
     flex: none;
