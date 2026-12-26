@@ -51,7 +51,7 @@
   </select>
 
   {#if current}
-    {@const quant = current}
+    {const quant = $derived(current)}
     <Suggest
       class="ctype"
       suggestions={editorLists.quantizationClasses}

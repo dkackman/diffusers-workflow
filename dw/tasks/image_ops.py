@@ -43,30 +43,39 @@ def join_alpha(array, alpha):
     return image
 
 
-def per_frame(image, process):
+def per_frame(image, process, indexed=False):
     """Run an image command over a video, frame by frame.
 
     A video bound to an image argument - an AudioVideo from a generation,
     concat or dissolve step, or a frame array from video_frames - is processed
     one frame at a time and comes back as one video artifact, its soundtrack
-    carried through untouched. A single image is processed as itself.
+    carried through untouched, and so is its `silent_by_design` mark: a clip of
+    stills is not reported near-silent for having been graded. A single image is
+    processed as itself. With `indexed`, `process` is called as
+    `process(frame, index)`, counting from 0 (a single image is frame 0).
     """
     from ..shots import carried_shots
     from .video_utils import frames_as_pil_list, is_video
 
     if not is_video(image):
-        return process(image)
-    frames = [process(frame) for frame in frames_as_pil_list(image)]
+        return process(image, 0) if indexed else process(image)
+    frames = [
+        process(frame, index) if indexed else process(frame)
+        for index, frame in enumerate(frames_as_pil_list(image))
+    ]
     audio = getattr(image, "audio", None)
     sample_rate = getattr(image, "sample_rate", None)
     # One frame out per frame in, so the shot boundaries carry through too
-    return AudioVideo(
+    result = AudioVideo(
         frames,
         audio,
         sample_rate,
         fps=getattr(image, "fps", None),
         shots=carried_shots(image),
     )
+    if getattr(image, "silent_by_design", False) is True:
+        result.silent_by_design = True
+    return result
 
 
 def look_stats(rgb):

@@ -12,7 +12,7 @@ Lite-distill checkpoint, which fits a 24 GB card.
 
 ## Before anything
 
-This skill is written for dw `0.27.1`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.28.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device. On `mps` stop and say so: the video VAE's
    decode keeps memory per tile on Apple Silicon and the worker is killed
@@ -77,7 +77,7 @@ read the `workflows` guide's authoring section first.
   and keep the result's `fps` on the same variable.
 - The soundtrack is mono at 44.1 kHz, duplicated to stereo in the mp4.
   `sample_audio` false gives a silent clip and skips the audio decode.
-- To replace a shot's own sound with generated effects, run `video-to-sound-effects`
+- To replace a shot's own sound with generated effects, run `templates/video-to-sound-effects`
   on the clip (MMAudio runs 7-25 dB hot: level it with `loop_audio`'s `rms_dbfs` before mixing), then `pair_audio`.
 
 ## Prompts
@@ -114,7 +114,8 @@ sentence.
    16.6 GB text encoder on and off the card every run. `generate-and-upscale`
    takes about 9 minutes. Get the go-ahead, then `run_workflow` with `acknowledged_cost`
    set to the plan's `{fingerprint, minutes, downloads}`.
-3. `wait_for_job`, `timeout_seconds` = estimate plus margin. Call again
+3. `wait_for_job`, `timeout_seconds` = estimate plus margin
+   (`timeout_applied_seconds` is the grant; `timeout_capped`: capped). Call again
    while `still_running`. If the call dies client-side ("timed out") first, call again: the client's limit is under the cap (`get_guide("mcp", section="Client time limits")`); a running job lists `finished_steps`.
 4. A saving step carries a `subfolder`: the one shown to the user is
    `final`, the rest `intermediate`. `list_gallery(subfolder="final")` lists

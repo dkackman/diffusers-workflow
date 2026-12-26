@@ -43,7 +43,7 @@ HOST_RAM_RECHECK_SECONDS = 10.0
 
 # A running job is charged the host RAM it has still to grow into only while
 # it is loading. Past this, its worker's RSS is its footprint: a recorded peak
-# is a lower bound taken at phase boundaries, and charging an hours-long job
+# is a lower bound taken from readings, and charging an hours-long job
 # the gap to a stale projection starves every queued job on an otherwise idle
 # card (#1357)
 HOST_RAM_SETTLED_SECONDS = 900.0
@@ -134,6 +134,20 @@ def _worker_rss_mb(slot):
     return committed + _pinned_mb(slot)
 
 
+def _charged_peak(job):
+    """The peak a running job is charged for, in MB, or None: the larger of
+    its projection and the committed peak it has itself reached (#2235). A
+    job with no history has only the second, and may reach it again."""
+    if job is None:
+        return None
+    need = getattr(job, "host_ram_need", None)
+    figures = (
+        need[0] if need else None,
+        getattr(job, "host_memory_job_peak_committed_mb", None),
+    )
+    return max((mb for mb in figures if mb), default=None)
+
+
 def _pinned_mb(slot):
     """The driver-pinned host memory of `slot`'s worker at its last report,
     published with its claim so another server reads it on this basis."""
@@ -158,13 +172,15 @@ class Dispatcher:
 
     def _running_claims(self):
         """[(worker pid, projected peak MB)] for this server's running jobs
-        that have a figure and a worker to read. Called holding _lock."""
+        that have a figure (`_charged_peak`) and a worker to read. Called
+        holding _lock."""
         out = []
         for slot in self.slots:
             job = self.jobs.get(slot.current_job_id) if slot.current_job_id else None
             pid = _worker_pid(slot)
-            if job is not None and job.host_ram_need and pid is not None:
-                out.append((pid, job.host_ram_need[0], _pinned_mb(slot)))
+            peak = _charged_peak(job)
+            if peak is not None and pid is not None:
+                out.append((pid, peak, _pinned_mb(slot)))
         return out
 
     def _start_worker(self, slot, job):
@@ -389,12 +405,13 @@ class Dispatcher:
     def _growth_peak(slot, job):
         """The projected peak to charge a running job's remaining growth
         against, or None once it has run past HOST_RAM_SETTLED_SECONDS (#1357)."""
-        if job is None or not job.host_ram_need:
+        peak = _charged_peak(job)
+        if peak is None:
             return None
         started = getattr(slot, "started_at", None)
         if started is not None and time.time() - started > HOST_RAM_SETTLED_SECONDS:
             return None
-        return job.host_ram_need[0]
+        return peak
 
     def _host_ram_wait(self, job_id, slot, host):
         """Why the queued `job_id` must not start on `slot` yet for host RAM,

@@ -136,7 +136,7 @@
 <LoadState of={read} label="the preferences" />
 
 {#if read.data}
-  {@const data = read.data}
+  {const data = $derived(read.data)}
   <p class="muted intro">
     When a workflow or agent asks for an image (or another kind of output)
     without naming a model, dw picks one from that preference's list. Each list
@@ -160,7 +160,7 @@
       onselect={(tier) => void setTier.run(tier, data.etag)}
     />
     {#if tierStale}
-      {@const held = tierStale}
+      {const held = $derived(tierStale)}
       <StaleNotice
         what="The default tier"
         onreload={() => {

@@ -148,6 +148,15 @@ class MemoryInfo(_Message):
 
 
 @dataclass(frozen=True)
+class CommittedPeak(_Message):
+    """A new high of the running job's committed host memory, sampled between
+    the phase-boundary `memory_info` readings (#2235)."""
+
+    TYPE: ClassVar[str] = "committed_peak"
+    mb: float
+
+
+@dataclass(frozen=True)
 class Succeeded(_Message):
     TYPE: ClassVar[str] = "success"
     message: str
@@ -231,6 +240,7 @@ _REPLY_TYPES = {
         Output,
         Progress,
         MemoryInfo,
+        CommittedPeak,
         Succeeded,
         Cancelled,
         Failed,

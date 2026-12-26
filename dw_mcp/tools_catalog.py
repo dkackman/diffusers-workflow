@@ -337,9 +337,8 @@ class CatalogTools:
         workflow, arguments and seed that produced it, so a result can be
         reproduced or edited and re-run. Without `embed_metadata` it is
         null; `next` names `get_job_workflow(job_id)` when known. `media` carries duration,
-        sample rate, channels, fps, size and level - how an agent that
-        cannot listen checks a deliverable, or an image's measured
-        `width`/`height`; `media.shots` places a joined video's shots.
+        sample rate, channels, fps, size (`width`/`height`) and level, to
+        check a deliverable unheard; `media.shots` places a joined video's shots.
         `media.alpha`: image transparency.
         For an `.otioz` (export_timeline) `media` is the timeline: `tracks`
         (clips in order with name, frames, seconds, media member),
@@ -347,10 +346,11 @@ class CatalogTools:
         `include_workflow=false` omits the large embedded workflow.
         `envelope=true` adds that level second by second
         (`media.envelope.rms_dbfs` / `peak_dbfs`), which says *where* in a
-        track something is: a shot's last frame, a seam's hole, where a
-        score goes quiet. Leave it off unless it's about position.
+        track something is (a seam's hole, a score going quiet).
         `interval_seconds` (default 1.0) is the bin width; 0.1 places an
-        onset. `findings`, `media.pcm_sha256` and the bin limits:
+        onset. `media.pcm_sha256` hashes the decoded samples; two compare
+        only when `sample_format`, `frames`, `sample_rate` and `channels`
+        agree. `findings`, bin limits:
         get_guide("mcp", section="Catalog (read-only)").
 
         `name` may be an `asset:` reference: check an input's frame count,

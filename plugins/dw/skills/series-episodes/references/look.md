@@ -83,7 +83,9 @@ references. `look` is the series palette.
   entry by name. The run is CPU-only, with no GPU and no downloads.
 
 A title or chapter card is `text_card` at the cut's width and height, then
-`stills_to_video`.
+`stills_to_video`. A title or lower third over the footage is `text_overlay`
+on the clip or the finished cut, timed with `start_seconds`, `end_seconds` and
+`fade_seconds`.
 
 Pass the graded files, in order, as `assemble-and-score`'s `shots`: the
 `final` files of the look run, read off its manifest with `get_job`, as

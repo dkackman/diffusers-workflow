@@ -31,6 +31,30 @@ from .video_utils import is_video_location, load_audio_video
 
 logger = logging.getLogger("dw")
 
+# A rate shared by more tracks than this is counted in a mismatch warning
+# rather than named: the odd ones out are what the caller has to fix (#2236)
+RATE_GROUP_NAMED_MAX = 3
+
+
+def describe_rates(per_track):
+    """A {track name: rate} map as a mismatch warning's text, grouped by
+    rate, the commonest first. The warning event's `sample_rates` keeps every
+    track."""
+    groups = {}
+    for name, rate in per_track.items():
+        groups.setdefault(rate, []).append(name)
+    return "; ".join(
+        f"{rate} Hz: "
+        + (
+            f"{len(names)} tracks"
+            if len(names) > RATE_GROUP_NAMED_MAX
+            else ", ".join(names)
+        )
+        for rate, names in sorted(
+            groups.items(), key=lambda group: (-len(group[1]), -group[0])
+        )
+    )
+
 
 def video_names(videos):
     """A name per video, for an error or a warning that has to say which one.
@@ -129,7 +153,7 @@ def reconcile_sample_rates(command, videos, names, waveforms, sample_rate=None):
         }
         emit_warning(
             f"{command}: videos carry audio at different sample rates ("
-            + ", ".join(f"{name}: {rate} Hz" for name, rate in per_video.items())
+            + describe_rates(per_video)
             + f") - resampling them all to {sample_rate} Hz. Pass "
             "'sample_rate' to pin a different target, or resample ahead of "
             "this step with the 'resample_audio' task.",

@@ -42,10 +42,11 @@ from fractions import Fraction
 
 from .references import (
     DEFERRED,
-    VARIABLE,
+    FOR_EACH_KEY,
+    fed_item_field,
+    fed_variable,
     is_ref,
     iter_steps,
-    ref_name,
     render_path,
 )
 from .tasks.registry import RegistryTable
@@ -159,6 +160,11 @@ TASK_STATIC_CHECKS = RegistryTable("static_check")
 # is a real number. `whole_number` and `real_number` below read each kind at
 # run time, and the static pass refuses what they would
 TASK_WHOLE_NUMBER_ARGUMENTS = RegistryTable("whole_numbers")
+
+
+# command -> the keys of the several named values it returns
+# (`register_command(outputs=...)`), for get_task
+TASK_OUTPUTS = RegistryTable("outputs")
 
 
 def choice_errors(command, arguments):
@@ -478,6 +484,8 @@ def task_argument_errors(workflow_definition, source_indices=None, written=None)
     before substitution) the variable an argument was set from: a template's
     caller set `bed_seconds`, not `steps[5]`'s `duration_seconds`, and
     should not have to count steps to learn which one was refused (#1719).
+    A for_each entry's field is named the same way: `layers[0].at_seconds`,
+    not `offsets[1]` of the member it fed (#2227).
     """
     errors = []
     for _, step, task, source, where in iter_steps(
@@ -505,15 +513,13 @@ def task_argument_errors(workflow_definition, source_indices=None, written=None)
             path = ("steps", source, "task", "arguments", key)
             if element_index is not None:
                 path = path + (element_index,)
-            found.append((key, path, message))
+            found.append((path, message))
         if static_check is not None:
             for key, message in static_check(arguments):
-                found.append(
-                    (key, ("steps", source, "task", "arguments", key), message)
-                )
+                found.append((("steps", source, "task", "arguments", key), message))
         label = _step_label(step, where)
-        for key, path, message in found:
-            origin = _variable_origin(written, source, key)
+        for path, message in found:
+            origin = _value_origin(written, source, path)
             errors.append(
                 {
                     "path": render_path(path),
@@ -532,19 +538,23 @@ def _step_label(step, where):
     return f"Step '{name}': "
 
 
-def _variable_origin(written, source, key):
-    """`" (set by variable '<name>')"` when the step the author wrote gave
-    task argument `key` as a `variable:` reference, else ""."""
-    steps = written.get("steps") if isinstance(written, dict) else None
-    if not isinstance(steps, list) or not 0 <= source < len(steps):
+def _value_origin(written, source, path):
+    """What the caller set to give the argument at `path` its value, as a
+    suffix: " (set by variable '<name>')", or for a value a for_each step
+    reads off its entries " (set by field '<field>' of each entry in variable
+    '<list>')". "" for a literal, or without `written`."""
+    where = path[2:]
+    name = fed_variable(written, source, where)
+    if name is not None:
+        return f" (set by variable '{name}')"
+    field = fed_item_field(written, source, where)
+    if field is None:
         return ""
-    step = steps[source]
-    task = step.get("task") if isinstance(step, dict) else None
-    arguments = task.get("arguments") if isinstance(task, dict) else None
-    value = arguments.get(key) if isinstance(arguments, dict) else None
-    if isinstance(value, str) and is_ref(VARIABLE, value):
-        return f" (set by variable '{ref_name(VARIABLE, value)}')"
-    return ""
+    entries = fed_variable(written, source, (FOR_EACH_KEY,))
+    listed = f"variable '{entries}'" if entries else "the step's for_each list"
+    if not field:
+        return f" (set by each entry in {listed})"
+    return f" (set by field '{field}' of each entry in {listed})"
 
 
 def slice_lead_problem(start_frame, lead_frames, start_seconds, duration_seconds):
@@ -774,7 +784,8 @@ def fit_record_problem(fit):
     known `mode`; whole sizes above zero; `content_box` (letterbox, stretch)
     a whole box inside the model frame; `source_box` (crop; optional
     otherwise, written since #1066's `align`) a whole box inside the source;
-    and a `source_fps`, when present, a rate above zero."""
+    a `source_fps`, when present, a rate above zero; and `source_shots`, when
+    present, a list of shot records with whole frame spans (#2212)."""
     if not isinstance(fit, dict):
         return f"got a {type(fit).__name__}"
     if fit_mode_problem(fit.get("mode")) is not None:
@@ -803,7 +814,24 @@ def fit_record_problem(fit):
         number = as_number(source_fps)
         if isinstance(source_fps, str) or number is None or number <= 0:
             return f"its 'source_fps' is {source_fps!r}, not a rate above zero"
+    shots = fit.get("source_shots")
+    if shots is not None and not _shot_spans(shots):
+        return (
+            "its 'source_shots' is not a list of shots with start_frame and num_frames"
+        )
     return None
+
+
+def _shot_spans(shots):
+    """Whether `shots` is a list of records each placing itself in whole frames."""
+    return isinstance(shots, list) and all(
+        isinstance(shot, dict)
+        and type(shot.get("start_frame")) is int
+        and type(shot.get("num_frames")) is int
+        and shot["start_frame"] >= 0
+        and shot["num_frames"] > 0
+        for shot in shots
+    )
 
 
 def fit_to_model_errors(arguments):

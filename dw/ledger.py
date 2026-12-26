@@ -335,7 +335,8 @@ def _check_close(current, state, by):
     if by == "agent" and state in CLOSED_STATES and state != was:
         raise LedgerError(
             "only the user closes a request - propose it with close_proposal "
-            "{state, reason} and the user accepts or declines it in the UI",
+            "{state, reason} (set_request's propose_close) and the user accepts "
+            "or declines it in the UI",
             status=422,
             code="close_needs_user",
         )

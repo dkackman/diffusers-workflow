@@ -394,8 +394,8 @@
 </LoadState>
 
 {#snippet viewerActions(file: MediaFile)}
-  {@const listedFile = byName.get(file.name)}
-  {@const assessed = assessCache.get(assessKey(file.name))}
+  {const listedFile = $derived(byName.get(file.name))}
+  {const assessed = $derived(assessCache.get(assessKey(file.name)))}
   {#if listedFile}
     <ReuseActions
       {file}
@@ -431,7 +431,7 @@
 {/snippet}
 
 {#snippet viewerAside(file: MediaFile)}
-  {@const listedFile = byName.get(file.name)}
+  {const listedFile = $derived(byName.get(file.name))}
   <!-- Keyed by the file, so each starts its own read and its own note box -->
   {#key file.name}
     <RecipePanel name={file.name} source="output" workspace={file.workspace}>

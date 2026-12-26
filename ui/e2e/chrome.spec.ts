@@ -251,3 +251,23 @@ test('the meter names running in words with a job in flight', async ({
     /^(idle|1 job running|\d+ jobs running), server & worker status, /,
   )
 })
+
+test('a class list that arrives after the typing still opens', async ({
+  page,
+}) => {
+  // hold the pipeline class list back until the word is typed
+  let release = () => {}
+  const typed = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/pipelines', async (route) => {
+    await typed
+    await route.continue()
+  })
+  await page.goto('/#/edit')
+  const field = page.getByLabel('pipeline').first()
+  await field.fill('')
+  await field.pressSequentially('Pipeline')
+  release()
+  const list = page.getByRole('listbox')
+  await expect(list).toBeVisible()
+  await expect(list.getByRole('option').first()).toBeInViewport()
+})

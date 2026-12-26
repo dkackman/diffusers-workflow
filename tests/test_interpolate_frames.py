@@ -387,6 +387,66 @@ class TestRefillHeld:
         assert result.held_before > result.held_after
 
 
+def _greys(*levels):
+    return [Image.new("RGB", (128, 72), (v, v, v)) for v in levels]
+
+
+def _joined(levels, **second):
+    """A video of two recorded shots, the second starting at frame 6."""
+    from dw.media_types import AudioVideo
+
+    frames = _greys(*levels)
+    shots = [
+        {"start_frame": 0, "num_frames": 6},
+        {"start_frame": 6, "num_frames": len(frames) - 6, **second},
+    ]
+    return AudioVideo(frames, None, None, fps=24, shots=shots)
+
+
+class TestRefillAtShotJoins:
+    # The outgoing shot barely moves and the incoming one opens a few grey
+    # levels away: too little for the cut detector, enough to make frame 5
+    # read as held (#2135)
+    JOIN = [100, 104, 108, 112, 116, 116, 120, 124, 128, 132, 136, 140]
+
+    def test_a_hold_only_an_unmarked_join_explains_is_left_held(self):
+        from dw.tasks.assess import frames_media
+        from dw.tasks.held_frames import held_measure
+
+        video = _joined(self.JOIN)
+        _, held, cuts = held_measure(frames_media(video.frames))
+        assert held == [5] and cuts == []
+        recorder = _Recorder()
+        result = _refill(video, recorder)
+        assert recorder.calls == []
+        assert all(_same(r, f) for r, f in zip(result.frames, video.frames))
+        assert result.held_before == result.held_after == 1
+
+    def test_a_marked_cut_the_detector_misses_is_a_barrier(self):
+        video = _joined(self.JOIN, hard_cut=True)
+        recorder = _Recorder()
+        result = _refill(video, recorder)
+        assert recorder.calls == []
+        assert result.held_after == 1
+
+    def test_a_join_the_picture_does_not_change_across_is_still_refilled(self):
+        # Frame 6 repeats frame 5: the seam itself is the hold
+        video = _joined([100, 104, 108, 112, 116, 120, 120, 124, 128, 132])
+        recorder = _Recorder()
+        result = _refill(video, recorder)
+        assert [t for _, _, t in recorder.calls] == [0.5]
+        assert result.held_after == 0
+
+    def test_a_hold_inside_a_shot_beside_a_join_is_still_refilled(self):
+        video = _joined([100, 104, 108, 112, 116, 120, 124, 124, 132, 136])
+        recorder = _Recorder()
+        result = _refill(video, recorder)
+        assert [(a, b) for a, b, _ in recorder.calls] == [
+            (video.frames[6], video.frames[8])
+        ]
+        assert result.held_after == 0
+
+
 class TestRefillArguments:
     def test_refill_with_multiplier_is_refused_at_run_time(self):
         from dw.tasks.interpolate_frames import interpolate_frames

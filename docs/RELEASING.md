@@ -51,6 +51,119 @@ A PyPI install gets released `diffusers`, which may lag the newest pipelines; in
 
 GitHub generates notes from commits at tag time. The sections below are the hand-written notes: the newest is drafted at release prep and pasted into the GitHub release body once the tag has published (`gh release edit v<version> --notes-file ...`). Items a branch's author wants the next note to name go in a new section at the top.
 
+### 0.28.0
+
+<!-- Drafted from v0.27.1..develop at release prep (2026-12-26). Paste into the GitHub release body once the tag has published: gh release edit v0.28.0 --notes-file ... -->
+
+This release adds two pieces for finishing a film: `text_overlay` puts titles and
+labels on a clip, and `templates/layer-sounds` lays sounds at chosen seconds over
+a finished one. Joining long films takes far less memory, more bad inputs are
+refused before a run starts, and Windows installs can update themselves again
+after one manual step. It also fixes a low-severity security issue.
+
+**Before you upgrade**
+
+- **Windows, 0.27.1 or earlier: run the install command again once.** **Update
+  dw** could not replace the running server, and it cannot deliver this fix to
+  itself. After that it updates and restarts on its own (#2049).
+- **Security (low):** over `dw.serve --mcp`, a refused `upload_asset`
+  `file_path` or `download_output` `destination` named the server's directories,
+  and could show whether a directory outside the workspace exists. It now quotes
+  only the path that was sent. No file outside those directories was read or
+  written (GHSA-32jh-rrcv-gmh3).
+
+**Breaking and behaviour changes**
+
+- **The `zoe_depth` image processor is removed.** It was already broken in 0.27.0
+  and 0.27.1. Use `zoe`, which also gives a Zoe depth map, though not an
+  identical picture. A workflow that names `zoe_depth` is refused with that
+  replacement (#2201).
+- **`validate_workflow` refuses more**, before any GPU time is spent:
+  - a job too big for the card named in `device` (#2109);
+  - a composed workflow whose child needs more host memory than the machine has.
+    Only the child run directly used to be refused (#2148);
+  - a reference file of the wrong kind, such as a picture given as a voice
+    (#2164);
+  - an explicit `null` for a required task argument (#2141);
+  - a misspelled dotted dtype, such as `torch.bfloat61`.
+- **Jobs made only of tasks now count toward host memory.** A big editing job can
+  make the next job wait where the two used to start together and could run the
+  machine out of memory (#2235).
+  Known issue: on a server with two or more cards, a job that needs more memory
+  than is free can keep waiting with nothing running. Cancel it, or restart the
+  server (#2246).
+- **`download_output` over `dw.serve --mcp`** looks for a relative `destination`
+  folder in the workspace. It used to look in the directory the server was
+  started from.
+- **`export_job` writes into the job's own workspace**, so deleting the workspace
+  removes its exports too (#2128).
+
+**Tasks and templates**
+
+- `text_overlay` draws a title, lower third or label over a still or a clip, with
+  an optional band, a start and end time, and fades. A clip keeps its audio,
+  frame rate and shots (#2140).
+- `templates/layer-sounds` lays a list of sounds over a finished clip or cut, each
+  at its own time and level, with an optional looped bed and separate picture and
+  sound fades at the end. It runs on the CPU, and the clip keeps its length and
+  shots (#2223).
+- `dissolve_videos` joins frame by frame. A 37-shot film that peaked at 123 GB of
+  memory and took 507 s peaked at 30 GB and took 78 s as a 36-shot rerun (#2233).
+- `restore_to_source` keeps the source's shots, so an upscaled cut can still be
+  checked at its joins (#2212). `interpolate_frames` with `refill` no longer
+  changes the last frames before a cut (#2135).
+- `check_script` reports a Whisper loop as `transcript_loop`, not as unscripted
+  speech (#2138). `measure_lip_sync` reads a clip's own soundtrack when no audio
+  is given (#2216).
+- A clip that is silent on purpose no longer draws the near-silent warning after
+  `apply_lut` or another frame-by-frame task (#2189), nor does a quiet one-frame
+  tail (#2236).
+
+**Estimates and the plan**
+
+- A workflow with no `cost` of its own, whose default shape has only run warm, is
+  estimated from the nearest shape this card did load for. It is marked `derived`
+  and `low_confidence` (#2207).
+- Past runs are pooled only with runs that have the same number of guides and
+  length of video reference, so a cheap variant is no longer quoted at a dear
+  one's price (#2217). A workflow with its own `cost` is never priced from
+  another template's history (#2218).
+- Six common editing tasks now have an estimate (#2222), and very small canvases
+  are no longer quoted near zero (#2125).
+- When a slow decode or save happened while the machine was stalled on memory, the
+  warning says so, and the run is left out of later estimates (#2220).
+- The experimental `keystone_face` anchor's face detector is listed in
+  `downloads_required` and loads before the denoise loop (#1902).
+
+**Agents and MCP**
+
+- `get_output_audio(spectrogram=true)` returns a picture of the sound, so an agent
+  that cannot play audio can see its tones, transients and noise. The route is
+  `GET /api/gallery/{name}/spectrogram` (#2208).
+- A value refused inside a `for_each` step names the entry field and the list
+  variable it came from (#2227, #2178), and a wrong type for a list or object
+  variable gets a plain message (#2188).
+- `get_task` names a task's outputs and how to read them, and has a summary for
+  every command (#2221, #2230).
+- A cancelled download stops at once instead of finishing in the background
+  (#2145). A review hold that was already used no longer comes back when its item
+  is revised (#2130).
+- Skills: how to bridge two finished clips with LTX, and that a keyframes clip can
+  jump, dissolve or wipe between its stills (#2238, #2244); MiniMax H3 voice-only
+  takes at 256x256 in under a third of the time (#2127); reword the prompt for
+  variety on Z-Image Turbo, where a new seed changes little (#2199).
+
+**Setup, web UI and hosts**
+
+- `dw setup` handles four more Hermes Agent and Codex CLI cases, among them a
+  config folder it cannot write and a changed `CODEX_HOME` or `HERMES_HOME`
+  (#2115).
+- The workflow editor marks a task's missing required argument (#2177).
+- `templates/image-processors` no longer fails on Apple silicon after a
+  speaker-comparison task has run in the same server (#2137).
+- `deploy.sh` warns when a launchd-run server serves a different MCP wait cap from
+  the one the deploy wants, and names the plist to edit (#2232).
+
 ### 0.27.1
 
 <!-- Patch release on top of v0.27.0 (2026-12-24). Paste into the GitHub release body once the tag has published: gh release edit v0.27.1 --notes-file ... -->
@@ -175,7 +288,8 @@ missing and waits out a slow first start, and the plugin's server starts
   is for that card (#2072, #2073). On a server with cards of different sizes,
   validate can pass a job pinned to a card too small for it; the submit then
   refuses it.
-- A saved workflow with no runs of its own is priced from its pipeline's
+- A saved workflow with no runs and no curated `cost` of its own is priced
+  from its pipeline's
   history and marked derived (#2060). A shape that has only run warm no longer
   reads as unknown (#2059).
 - `plan.licenses` lists the model terms a run falls under. The MiniMax H3,

@@ -44,7 +44,7 @@ machine.
 | Keep a subject and voice from references | [minimax/reference-to-video](templates/minimax/reference-to-video.json) | 7.9 |
 | Make a dialogue scene with cuts | [minimax/dialogue-short](templates/minimax/dialogue-short.json) | 21.2 |
 | Make a music video, song included | [minimax/music-video](templates/minimax/music-video.json) | 35 |
-| Go past one clip's length | [minimax/chained-segments](templates/minimax/chained-segments.json), [ltx2/chained-segments](templates/ltx2/chained-segments.json) | 13.5, - |
+| Go past one clip's length | [minimax/chained-segments](templates/minimax/chained-segments.json), [ltx2/chained-segments](templates/ltx2/chained-segments.json) | 5.3, - |
 
 ## Music, speech and sound
 
@@ -63,6 +63,7 @@ machine.
 | --- | --- | --- |
 | Time a storyboard before rendering any video | [animatic](templates/animatic.json) | |
 | Cut shots together and score them | [assemble-and-score](templates/assemble-and-score.json) | 0.2 |
+| Lay sounds at chosen seconds over a finished film | [layer-sounds](templates/layer-sounds.json) | |
 | Re-render a clip at twice the size | [ltx2/upscale-clip](templates/ltx2/upscale-clip.json) | 3.4 |
 | Colourize black-and-white footage | [ltx2/restore-colorize](templates/ltx2/restore-colorize.json) | 2.5 |
 | Pull a soft alpha matte | [ltx2/alpha-matte](templates/ltx2/alpha-matte.json) | 3.9 |

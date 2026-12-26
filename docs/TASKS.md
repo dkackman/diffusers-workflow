@@ -21,7 +21,7 @@ Every command, by what it is for:
 
 | For | Commands |
 | --- | --- |
-| Image finishing | `grade`, `sharpen`, `film_grain`, `apply_lut`, `text_card`, `ingredients_grid`, `qr_code` |
+| Image finishing | `grade`, `sharpen`, `film_grain`, `apply_lut`, `text_card`, `text_overlay`, `ingredients_grid`, `qr_code` |
 | Upscaling and repair | `upscale`, `diffusion_upscale`, `restore_faces`, `upscale_h3_latents`, `encode_h3_latents`, `decode_h3_latents` |
 | Masks, mattes and removal | `segment`, `track_people`, `matte_video`, `remove_object`, `composite_masked` |
 | Cutting and joining video | `concat_videos`, `dissolve_videos`, `trim_video`, `detect_cuts`, `replace_cuts`, `stills_to_video`, `video_frames`, `loop_frames`, `frame_grid`, `export_timeline` |
@@ -149,7 +149,6 @@ Generate control images for ControlNet pipelines:
 | `depth` | Depth estimation (DPT) |
 | `midas` | Monocular depth (MiDaS) |
 | `zoe` | Zoe depth estimation |
-| `zoe_depth` | Zoe depth with colorization |
 | `leres` | Relative depth (LeReS) |
 | `normal_bae` | Surface normal estimation |
 | `openpose` | Pose estimation |
@@ -168,7 +167,7 @@ Generate control images for ControlNet pipelines:
 | `depth_estimator` | Depth hint generation |
 | `depth_estimator_tensor` | Depth hint as tensor |
 
-A validate's `downloads_required` lists the repo each detector fetches when it is not cached: `depth` `Intel/dpt-hybrid-midas`; `depth_estimator` and `depth_estimator_tensor` `Intel/dpt-large`; the pretrained `controlnet_aux` detectors (`mlsd`, `normal_bae`, `lineart`, `openpose`, `hed`, `scribble`, `pidi`, `midas`, `zoe`, `leres`) `lllyasviel/Annotators`; `teed` `fal-ai/teed`; `anyline` `TheMistoAI/MistoLine`; `sam` `ybelkada/segment-anything`; `segmentation` `openmmlab/upernet-convnext-small`. `canny`, `shuffle` and `lineart_standard` fetch nothing. `zoe_depth` and `dw_pose` fetch outside the Hugging Face cache and are not listed.
+A validate's `downloads_required` lists the repo each detector fetches when it is not cached: `depth` `Intel/dpt-hybrid-midas`; `depth_estimator` and `depth_estimator_tensor` `Intel/dpt-large`; the pretrained `controlnet_aux` detectors (`mlsd`, `normal_bae`, `lineart`, `openpose`, `hed`, `scribble`, `pidi`, `midas`, `zoe`, `leres`) `lllyasviel/Annotators`; `teed` `fal-ai/teed`; `anyline` `TheMistoAI/MistoLine`; `sam` `ybelkada/segment-anything`; `segmentation` `openmmlab/upernet-convnext-small`. `canny`, `shuffle` and `lineart_standard` fetch nothing. `dw_pose` fetches outside the Hugging Face cache and is not listed.
 
 Each takes an `image`. The detector's own parameters go beside it in `arguments`, not inside the `image` dict, whose keys other than `location` are ignored:
 
@@ -250,6 +249,8 @@ A validate's `downloads_required` lists, for `remove_background`, the weights of
 | `font_size` | No | Font size in pixels, 0 = auto-scale ~3% of image height (default: 0) |
 | `color` | No | RGB array for text color (default: white) |
 | `margin` | No | Pixel margin from edges (default: 10) |
+
+For a title, a lower third or a label, with a font file, several lines or a band behind the text, and over a clip as well as a still, use [`text_overlay`](#text-overlays).
 
 ### Aspect Ratio Bucketing
 
@@ -1446,6 +1447,10 @@ refused, at validation for a literal. `templates/ltx2/alpha-matte` passes
 
 Neither task carries a soundtrack; pair the source's back with `pair_audio`.
 
+A source that records shots (a joined cut) keeps them: the record holds them
+as `source_shots` and the restored video has them, clipped to the frames kept,
+so the seam rules still apply to the re-rendered file.
+
 ### paste_into_box
 
 The other half of a letterbox outpaint: a masked edit regenerates the whole
@@ -1760,7 +1765,8 @@ the real and the asked total. A `"stop"` slice is a section kept whole up to
 its length, so one that drops a tail still playing (its RMS within 10 dB of
 the kept part's) warns `slice_dropped_loud_tail` with the seconds dropped and
 both levels, however long the tail; a slice that cuts a source a little short
-of its end (under 5% of the slice and under 10 s, any non-silent tail) warns
+of its end (under 5% of the slice and under 10 s, any non-silent tail of 10 ms
+or more, except one both under 50 ms and peaking below -30 dBFS) warns
 `slice_trimmed_tail` unless `past_end` is `"excerpt"`. `past_end: "excerpt"`
 cuts at the end as `"stop"` does, but the slice is a window out of something
 longer, not a section, so it warns neither tail warning: a bed taken from a
@@ -2029,6 +2035,13 @@ the edge from clicking. To place a line 2.2 s into a 3 s shot:
 
 **Example:** [dissolve-between-shots.json](../workflows/templates/dissolve-between-shots.json) — a
 generated score mixed under the shots' own audio.
+
+To lay several sounds over a finished film, run
+[layer-sounds.json](../workflows/templates/layer-sounds.json) instead of
+writing the offsets by hand. Each entry of its `layers` carries its own time,
+gain, slice and fades, sources at any sample rate are converted to 48 kHz, and
+the film keeps its length and shot map. Its `clip_gain: 0` replaces the film's
+own sound, and `bed_audio` with `bed_gain` runs a bed under the whole film.
 
 ### loop_audio
 
@@ -2941,9 +2954,11 @@ Guards beyond the threshold:
   or that got an `audio_bleed_ms` bleed.
 - `shot_dead_air` is skipped inside a shot whose own RMS is at or below
   -30 dBFS, and for a shot record marked `silent_by_design: true`. The
-  remedy for a gap it reports is a room-tone bed: `slice_audio` ->
-  `loop_audio` -> `mix_audio`, or, when `find_loop_bed` finds no room tone
-  to loop, the generated `bed_audio` bed below.
+  remedy for a gap it reports is a room-tone bed: a `find_loop_bed` pick
+  passed to `assemble-and-score` as `bed_start_seconds`, `bed_seconds` and
+  `bed_gain` (a hand-built cut lays `slice_audio` -> `loop_audio` ->
+  `mix_audio` itself), or, when `find_loop_bed` finds no room tone to loop,
+  the generated `bed_audio` bed below.
 - `shot_bed_drop` takes the same quiet guard as `shot_dead_air`. It is the
   relative check: a gap above the -65 dBFS dead-air floor still fires it when
   the shots either side keep a bed 20 dB louder. Its remedy is `find_loop_bed`
@@ -4329,7 +4344,7 @@ Set `timestamps` to `"segment"` or `"word"` to get chunk timings instead. The re
 A chunk that is probably not speech carries one more field, `suspect`, and is never removed. The reasons are tried in this order, and the first that holds wins:
 
 - `"no_words"`: its text has no word at all (`—`, `♪`, `...`).
-- `"repetition"`: it holds a word of a repetition loop (`I'm sorry, I'm sorry, ...`), found by the detector and `REPEAT_RUN_MIN`/`REPEAT_MAX_PERIOD` that [`check_script`](#script-check) uses, however loud; or its text and overlapping span repeat an earlier chunk's.
+- `"repetition"`: it holds a word of a repetition loop (`I'm sorry, I'm sorry, ...`), found by the detector and `REPEAT_RUN_MIN`/`REPEAT_MAX_PERIOD` that [`check_script`](#script-check) uses, however loud; or it repeats an earlier chunk's words at the same time (starts within 0.05 s of it, or shares more than half of the shorter span), the test `check_script` discards `rewound` copies by.
 - `"silent"`: its loudest window is at or below `GUARD_FLOOR_DBFS`, where Whisper invents text; or the whole clip's mean level is at or below `NEAR_SILENT_CLIP_DBFS` (-40 dBFS), as in a voiceless vocals stem.
 - `"stock_phrase"`: its whole text is one of Whisper's stock outro lines ("Thank you for watching", "Please subscribe").
 - `"long"`: a `"word"` chunk lasting more than `LONG_WORD_SECONDS` (2 s), an instrumental folded into the word. A `"segment"` chunk is never `long`.
@@ -4346,7 +4361,7 @@ A validate's `downloads_required` lists `openai/whisper-base` for its transcript
 
 Whether a dialogue take speaks its script: a dropped word, an H3 tag read aloud, a last word cut off by the end of the file.
 
-It transcribes the take with [`transcribe_audio`](#speech-transcription) word timestamps (same code and model cache). A heard word at or below the dead-air floor is discarded as unheard, as is every word of a repetition loop (`Pre-pre-pre-...`). H3 markup is stripped from each expected line, the heard words are aligned to the expected words in order (`difflib`), and each line scores the similarity of its expected and heard words. Findings are places to look, not verdicts. It is not an assessment probe; it answers a JSON document.
+It transcribes the take with [`transcribe_audio`](#speech-transcription) word timestamps (same code and model cache). A heard word at or below the dead-air floor is discarded as unheard, as is every word of a repetition loop (`Pre-pre-pre-...`) and every word decoded again at a time already heard (Whisper rewinding its timestamps). H3 markup is stripped from each expected line, the heard words are aligned to the expected words in order (`difflib`), and each line scores the similarity of its expected and heard words. Findings are places to look, not verdicts. It is not an assessment probe; it answers a JSON document.
 
 ```json
 {
@@ -4393,12 +4408,12 @@ Markup stripped from an expected line: `<d>[Language] ...</d>`, `<scenetrans>`, 
 | ---- | ---------- | --------------------- | ---- |
 | `line_mismatch` | A line's similarity is below `similarity`; a dropped line comes back with `heard: ""` | The line's similarity / `similarity` | `{line, seconds, word}` - the line's first heard word, or where it should have been |
 | `tag_spoken` | A word from the line's stripped markup was heard, and is not also a word of the line's dialogue | The word heard / none | `{line, seconds, word}` |
-| `transcript_loop` | A repetition loop (`REPEAT_RUN_MIN` periods of up to `REPEAT_MAX_PERIOD` words) made only of words the script holds - Whisper stuck on a line it heard, so speech after it can be missing from `heard` and lines read 0.0 without being wrong. The loop's first occurrence is kept as heard when it has real duration and speech level; the rest is under `discarded`, one entry per loop (`count`, `start`..`end`). A line heard nowhere, at or after the loop, reads `heard: null`, `similarity: null`, `not_transcribed: "transcript_loop"` and raises no `line_mismatch`. When the shots are known the cut is then transcribed again one shot at a time and the findings and `lines` come from that pass (`transcription_pass: "per_shot"`, each line `pass: "per_shot"`) | Chunks in the loop / `REPEAT_RUN_MIN` | `{line: null, seconds, end}` |
+| `transcript_loop` | A repetition loop (`REPEAT_RUN_MIN` periods of up to `REPEAT_MAX_PERIOD` words, made only of words the script holds; or `REPEAT_RUN_MIN` or more chunks in a row, whatever their words, that repeat earlier words at the times those were heard - Whisper rewinding its timestamps and decoding a passage again, however long the passage) - Whisper stuck on a line it heard, so speech after it can be missing from `heard` and lines read 0.0 without being wrong. The loop's first occurrence is kept as heard when it has real duration and speech level; the rest is under `discarded`, one entry per loop (`count`, `start`..`end`). A line heard nowhere, at or after the loop, reads `heard: null`, `similarity: null`, `not_transcribed: "transcript_loop"` and raises no `line_mismatch`. When the shots are known the cut is then transcribed again one shot at a time and the findings and `lines` come from that pass (`transcription_pass: "per_shot"`, each line `pass: "per_shot"`) | Chunks in the loop / `REPEAT_RUN_MIN` | `{line: null, seconds, end}`; a rewound loop adds `stuck_at`, how far the transcript had reached (lines are excused as not transcribed from there). Its copies are `discarded` with `reason: "rewound"` |
 | `line_clipped_at_end` | A line's last heard word ends inside the final `CLIP_TAIL_SECONDS` of its shot (when the line has one) or of the file, and that tail is still above `GUARD_FLOOR_DBFS` and within `CLIP_TAIL_BELOW_WORD_DB` of the last word's own loudest window (a quieter tail is a score bed or room tone, not the word) | The tail's level in dBFS / `GUARD_FLOOR_DBFS` | `{line, seconds, word, shot}` - `shot` when the line has one. A line nothing was heard for has no last word: when a `speech_not_transcribed` block credited to it runs to its shot's end and that tail is voiced, it fires at the block's end with no `word`; otherwise the line is listed in `rules_skipped` with its `line` index |
 | `speech_where_silent` | `lines` is `[]` and words were heard above the floor and outside a repetition loop | Number of words heard / 0 | `{line: null, seconds, word}` - the first; `shot` when shots are known |
 | `speech_in_silent_shot` | Shots are known, at least one line names a shot, and words were heard above the floor and outside a repetition loop in a shot no line names. A word is in the shot its midpoint falls in; one a line in another shot matched (a word straddling the cut) is that line's, not counted | Number of words heard in the shot / 0 | `{line: null, seconds, word, shot}` - the shot's first counted word, `seconds` no earlier than the shot's start |
 | `unscripted_speech` | Shots are known and a line names the shot; words were heard inside it that align to no line (a line spoken twice, an ad-lib; a lone hesitation sound such as "Uh," that the script never uses is not one) | Number of unmatched words in the shot / 0 | `{line: null, seconds, end, word, shot, repeats_line, regions}` - the first such word; `repeats_line` is true when those words repeat or contain one of the shot's lines; `regions` is the unmatched words as `[{start_seconds, duration_seconds}]` in the checked file's seconds, ready to paste into `templates/mute-region` (or `gain_audio`'s `regions`) when the words are off-mouth babble: a new region starts at any matched word or after a silence over `REGION_GAP_SECONDS` (0.75), and each is padded `REGION_PAD_SECONDS` (0.1) a side, never into a matched word or out of the shot; a region that reaches the shot's end is rounded out to it, so a mute there runs to the last sample (`gain_audio` ramps no edge at the track's start or end). `seconds`..`end` still spans the first to the last such word, a scripted line between them included. From a joined cut, subtract the shot's offset in the cut, or check the shot itself |
-| `speech_not_transcribed` | Between two words of one matched line, or between one line's last word and the next line's first (the finding sits on the next line, and a gap holding heard-but-unmatched words is `unscripted_speech`'s), there is a gap of `UNHEARD_MIN_SECONDS` or more, or one of its words lasts `UNHEARD_MIN_SECONDS` + 2 `UNHEARD_MARGIN_SECONDS` or more, and the interior (trimmed by `UNHEARD_MARGIN_SECONDS` each side) holds a window above `UNHEARD_FLOOR_DBFS`: audible speech the ASR left out of its text, which the line's timing absorbed. A block that repeats itself sample for sample (`BED_CORRELATION` 0.98 at a lag of 0.3 s or more, 0.5 s compared) is a looped bed from `loop_audio`, not speech, and is no finding | The gap's length in seconds / `UNHEARD_FLOOR_DBFS` | `{line, seconds, end, shot}` - `shot` when the line has one |
+| `speech_not_transcribed` | Between two words of one matched line, or between one line's last word and the next line's first (the finding sits on the next line, and a gap holding heard-but-unmatched words is `unscripted_speech`'s), there is a gap of `UNHEARD_MIN_SECONDS` or more, or one of its words lasts `UNHEARD_MIN_SECONDS` + 2 `UNHEARD_MARGIN_SECONDS` or more, and the interior (trimmed by `UNHEARD_MARGIN_SECONDS` each side) holds a window above `UNHEARD_FLOOR_DBFS`: audible speech the ASR left out of its text, which the line's timing absorbed. A block that repeats itself sample for sample (`BED_CORRELATION` 0.98 at a lag of 0.3 s or more, 0.5 s compared) is a looped bed from `loop_audio`, not speech, and is no finding. A bed that doesn't repeat that way (rain, wind, a score) is still judged against `UNHEARD_FLOOR_DBFS`, so it can fire on the pauses between lines, with line times off: check the words on the cut from before the bed is mixed in | The gap's length in seconds / `UNHEARD_FLOOR_DBFS` | `{line, seconds, end, shot}` - `shot` when the line has one |
 
 Every finding is severity `warn`; `at.shot` is set whenever the shot is known. A rule that does not apply to the call is listed in `rules_skipped` with its reason: `speech_in_silent_shot` and `unscripted_speech` are skipped when the shots carry neither a sample span nor a frame span the take's frame rate can place, or when no line names a shot (no shot is known to be meant silent). When no shots are known at all (no `shots`, none carried by the take, no manifest beside the file) and the lines name at most one shot, the whole file is checked as one implicit shot: `unscripted_speech` runs (a line spoken twice, an ad-lib) and `speech_in_silent_shot` is skipped; `line_clipped_at_end` looks at the file's end only. Lines naming two or more shots with none placed skip both. With shots known there is no minimum word count - one unmatched word inside a named shot fires it.
 
@@ -4416,7 +4431,7 @@ The thresholds are module constants in `dw/tasks/script_findings.py` (the repeti
 | `REPEAT_RUN_MIN` | 6 | Heard words repeating the same unit this many times over, back to back, are a repetition loop: every chunk holding one is discarded (`reason: "repetition"`), however loud |
 | `REPEAT_MAX_PERIOD` | 6 words | The longest repeating unit a loop is looked for in - `pre pre pre` has period 1, `thank you thank you` period 2 |
 
-The result: `findings`, `lines[]` (`expected`, `heard`, `similarity`, `start`, `end`, `shot`; with the shot known, `start` and `end` are kept inside it, and the ASR's own times, when they fall outside - a word stretched across the seam over speech Whisper dropped - are kept as `asr_start` / `asr_end`), `discarded[]` (`text`, `start`, `end`, `level_dbfs`, `reason` - `below_floor`, `repeated_span` (a chunk repeating the previous one's exact span) or `repetition`, `count` - a repetition loop is one entry spanning its chunks), `unmatched[]` (heard words aligned to no line), `transcript`, `model_name`, `rules_applied`, `rules_skipped[]` (`rule`, `reason`, and `line` for a per-line skip), `thresholds`, and `transcription_pass` (`whole_cut` or `per_shot`; with `per_shot`, a `transcription_note`). A line's `shot` is the shot it names, else the shot its heard words overlap most (null when none is known). `shots` is the map as placed - `[{name, start, end}]` in seconds on the take, or null when none is known - and `shots_source` says where it came from: `argument`, `artifact`, `manifest` or `none`.
+The result: `findings`, `lines[]` (`expected`, `heard`, `similarity`, `start`, `end`, `shot`; with the shot known, `start` and `end` are kept inside it, and the ASR's own times, when they fall outside - a word stretched across the seam over speech Whisper dropped - are kept as `asr_start` / `asr_end`), `discarded[]` (`text`, `start`, `end`, `level_dbfs`, `reason` - `below_floor`, `repeated_span` (a chunk repeating the previous one's exact span), `repetition` or `rewound` (a chunk repeating an earlier one's words at its time), `count` - a loop or a rewound run is one entry spanning its chunks), `unmatched[]` (heard words aligned to no line), `transcript`, `model_name`, `rules_applied`, `rules_skipped[]` (`rule`, `reason`, and `line` for a per-line skip), `thresholds`, and `transcription_pass` (`whole_cut` or `per_shot`; with `per_shot`, a `transcription_note`). A line's `shot` is the shot it names, else the shot its heard words overlap most (null when none is known). `shots` is the map as placed - `[{name, start, end}]` in seconds on the take, or null when none is known - and `shots_source` says where it came from: `argument`, `artifact`, `manifest` or `none`.
 
 How the alignment reads a take:
 
@@ -4468,7 +4483,10 @@ held frame becomes the midpoint, a run of k becomes k evenly spaced frames.
 Every other frame passes through untouched, and the frame count, fps, shots
 and soundtrack are the source's, so no `pair_audio` is needed (a file `video`
 - `asset:`, `output:` - is read with its soundtrack). A run with no moving
-frame after it before a cut or the clip's end is left as it is.
+frame after it before a cut or the clip's end is left as it is. So is a run
+whose neighbouring frames are in two different shots of the video's shot
+records, unless the picture doesn't change at that join: no frame is blended
+across a join, whether or not the join is a hard cut.
 
 ```json
 {
@@ -4587,6 +4605,78 @@ The arguments are the ones the step ran with, except that a file is named the wa
 The clip carries `stills_to_video`'s silent track, so joining it with clips that carry sound needs nothing extra: `concat_videos` fits the silence to the neighbours' channels.
 
 Keep the card's result as PNG, not JPEG: JPEG blurs the edges of text. A glyph the font lacks draws as a box, so pick a font that covers the script.
+
+To draw text over a picture or a clip, use [`text_overlay`](#text-overlays).
+
+## Text overlays
+
+`text_overlay` draws one block of text over a still or a clip: a title, a lower third, a label. On a clip it can stay for the whole length or for part of it. The result is the same kind and size as `media`. A clip keeps its frame count, frame rate and audio, and a still with transparency keeps it.
+
+```json
+{
+    "task": {
+        "command": "text_overlay",
+        "arguments": {
+            "media": "previous_result:cut",
+            "text": "The Long Way Home\nChapter One",
+            "band": { "width": "frame" }
+        }
+    },
+    "result": { "content_type": "video/mp4", "save": true }
+}
+```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `media` | Yes | The still or clip to draw on: a `previous_result:`, an `asset:` or `output:` reference, or a path |
+| `text` | Yes | The text to draw; a newline breaks a line. Empty text is refused |
+| `font` | No | A `.ttf` or `.otf` file, under the same rules as `text_card`'s. Omitted, Pillow's built-in face is used |
+| `font_size` | No | Pixels per em. Omitted, the largest size that fits the text's region. A size whose text overflows fails the run, naming the size of the text and the room it had |
+| `color` | No | Text colour: a name or `#hex`, with alpha as in `#ffffff80` (default: `white`) |
+| `position` | No | `top`, `center`, `bottom` or `lower_third`, or a box `{"x", "y", "w", "h"}` in fractions of the frame (default: `lower_third`) |
+| `align` | No | `left`, `center` or `right`: lines the lines up with each other and puts the block on that side of its region (default: `center`) |
+| `margin` | No | Fraction of the frame kept clear at its edges, below 1/3 (below 0.5 for `center`). Not applied to a box (default: 0.05) |
+| `line_spacing` | No | Line height as a multiple of the font size (default: 1.2) |
+| `band` | No | A band behind the text, as below. `{}` gives the defaults (default: none) |
+| `start_seconds` | No | Clips only. When the text appears, in seconds into the clip (default: the clip's start) |
+| `end_seconds` | No | Clips only. When the text is gone. A time past the clip's end stops at the end (default: the clip's end) |
+| `fade_seconds` | No | Clips only. How long the text takes to fade in, and again to fade out (default: 0, no fade) |
+
+**Where it goes.** `top`, `center` and `bottom` are the three horizontal thirds of the frame, less `margin`. `top` sits at the top of its third and `bottom` at the bottom of its own. `center` and `lower_third` are centred up and down in the middle and bottom thirds. Text in a box is centred up and down in it. A box in pixels, or one that runs off the frame, is refused.
+
+**The band.**
+
+| Key | Description |
+| --- | ----------- |
+| `color` | A name or `#hex` (default: `black`). Alpha in it multiplies `opacity` |
+| `opacity` | 0 to 1 (default: 0.6) |
+| `padding` | Space between the text and the band's edge, as a fraction of the frame's height (default: 0.02). It counts towards the fit |
+| `width` | `text` hugs the text; `frame` runs from edge to edge (default: `text`) |
+
+**When it shows.** This title shows from 1 s to 3 s, with half a second of fade at each end:
+
+```json
+{
+    "task": {
+        "command": "text_overlay",
+        "arguments": {
+            "media": "previous_result:cut",
+            "text": "Chapter One",
+            "start_seconds": 1,
+            "end_seconds": 3,
+            "fade_seconds": 0.5
+        }
+    },
+    "result": { "content_type": "video/mp4", "save": true }
+}
+```
+
+- The text is on the frames that start at or after `start_seconds` and before `end_seconds`. A time that falls inside a frame counts from the next one. Frames outside that window are not changed.
+- Both fades run inside the window and apply to the text and its band together. With no `start_seconds` or `end_seconds`, they run at the start and end of the clip.
+- The run fails if the text could not show as asked: a start at or past the clip's end, an end at or before the start, a window too short to hold a frame, or two fades longer than the window. It also fails for any of the three on a still, or on frames that carry no frame rate.
+- For two texts at different times, use two `text_overlay` steps, the second taking the first's result as its `media`.
+
+An omitted `font_size` fills the region, so short text comes out as tall as its third allows: give a `font_size` for a small label. For a script the built-in face lacks, such as Chinese, Arabic or Devanagari, upload a font that covers it and name it in `font`: a missing glyph draws as a box, and nothing reports it. JPEG blurs the edges of text, so save a still as PNG.
 
 ## QR Code Generation
 
@@ -4747,6 +4837,7 @@ Canny edge detection followed by ControlNet generation:
 - [best-of-n-to-video.json](../workflows/templates/best-of-n-to-video.json) — `judge` and `select` pick the best of several stills
 - [relevel-clip.json](../workflows/templates/relevel-clip.json) — Fix a clipping soundtrack on a rendered clip without re-rendering
 - [mute-region.json](../workflows/templates/mute-region.json) — Mute stretches of a rendered clip's soundtrack, with an optional room-tone bed under the shot
+- [layer-sounds.json](../workflows/templates/layer-sounds.json) — Lay sounds at chosen seconds over a finished clip, with an optional bed and end fade
 - [generate-speech.json](../workflows/templates/generate-speech.json) — Speak a line with a local text-to-speech model
 - [split-takes.json](../workflows/templates/split-takes.json) — `split_takes` alone: see or edit a long text's takes before speaking them
 - [check-narration.json](../workflows/templates/check-narration.json) — `check_narration`: the script against the joined speech, per take

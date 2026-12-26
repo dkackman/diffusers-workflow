@@ -25,7 +25,7 @@ from .model_cache import cached_model, hf_pipeline_placement
 from .weights import argument_or_default, repo_entries
 from ..assessment_rules import DEAD_AIR_FLOOR_DBFS
 from ..dsp import dbfs, loudest_window_dbfs, resample_waveform, rms
-from ..script_lines import looped_texts, normalize_words
+from ..script_lines import looped_texts, normalize_words, rewound_copies
 from .assess import DEAD_AIR_WINDOW
 from .audio_utils import waveform_and_rate
 
@@ -206,19 +206,6 @@ _STOCK_PHRASES = frozenset(
 )
 
 
-def _repeats_earlier(chunks, index):
-    """True when an earlier chunk has this chunk's text over an overlapping span
-    - Whisper decoding one stretch of audio again (#1138)."""
-    chunk = chunks[index]
-    words = normalize_words(chunk["text"])
-    return any(
-        normalize_words(other["text"]) == words
-        and other["start"] < chunk["end"]
-        and chunk["start"] < other["end"]
-        for other in chunks[:index]
-    )
-
-
 def _stock_sentence_indices(chunks):
     """Indices of word chunks whose whole sentence is a stock phrase (#1136).
 
@@ -247,8 +234,9 @@ def _mark_suspect(chunks, mono, long_word):
     "repetition": a word of a repetition loop ('I'm sorry, I'm sorry, ...'),
     found by `script_lines.looped_texts`, the detector check_script discards
     loops with - Whisper's hallucination over music or a fade, however loud;
-    also a chunk repeating an earlier chunk's text over an overlapping span
-    (the same stretch decoded again, #1138).
+    also a chunk repeating an earlier chunk's words at the same time (the same
+    stretch decoded again, #1138), by `script_lines.rewound_copies`, the test
+    check_script uses.
     "silent": the chunk's loudest window sits at or below the dead-air floor
     script_check guards with (`DEAD_AIR_FLOOR_DBFS`, measured by
     `dsp.loudest_window_dbfs`) - Whisper invents text over silence, a
@@ -265,6 +253,7 @@ def _mark_suspect(chunks, mono, long_word):
     since a segment is a line and runs long by nature).
     """
     looped = looped_texts([chunk["text"] for chunk in chunks])
+    looped |= rewound_copies(chunks, skip_previous=False)
     clip_level = dbfs(rms(mono))
     near_silent = clip_level is None or clip_level <= NEAR_SILENT_CLIP_DBFS
     stock_words = _stock_sentence_indices(chunks) if long_word else set()
@@ -275,7 +264,7 @@ def _mark_suspect(chunks, mono, long_word):
             continue
         if not normalize_words(chunk["text"]):
             reason = "no_words"
-        elif index in looped or _repeats_earlier(chunks, index):
+        elif index in looped:
             reason = "repetition"
         else:
             level = loudest_window_dbfs(

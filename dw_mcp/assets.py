@@ -114,15 +114,17 @@ def _confine_source(path, roots, named, client, workspace=None):
     Ordered ahead of the existence and extension checks on purpose: a
     refusal that depends on whether the file is there turns the tool into a
     path-existence oracle for the whole box, which is the condition this
-    closes as much as the read itself (#138).
+    closes as much as the read itself (#138). The refusal names no server
+    directory for the same reason: it quotes only the path the caller sent.
     """
     if confine.contains(path, roots):
         return
     raise DwApiError(
         f"Refusing to read {named} - this MCP endpoint is served by "
         f"dw.serve, so the file would be read off the server, where a "
-        f"source is confined to the directories it works in "
-        f"({', '.join(roots)}). A file that is already there is reachable "
+        f"source is confined to the directories it works in (the "
+        f"workspace, its prompt library and the writable asset "
+        f"libraries). A file that is already there is reachable "
         f"as an 'asset:' reference; to put a new one there when it exists "
         f"only on your own machine, call upload_asset with content= (its "
         f"bytes, base64-encoded, capped at {MAX_INLINE_UPLOAD_BYTES} bytes) "
@@ -376,7 +378,7 @@ def upload_asset(
         with open(path, "rb") as handle:
             body = handle.read()
     except OSError as e:
-        raise DwApiError(f"Could not read {file_path}: {e}")
+        raise DwApiError(f"Could not read {file_path}: {e.strerror or e}")
 
     params = {"filename": os.path.basename(path)}
     if asset_name:

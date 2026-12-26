@@ -38,6 +38,17 @@ def _voices_argument_errors(arguments):
     returns="json",
     domains={"window_seconds": POSITIVE, "min_reference_seconds": POSITIVE},
     static_check=_voices_argument_errors,
+    outputs=(
+        "voices",
+        "separated",
+        "duration_seconds",
+        "voiced_floor_dbfs",
+        "lines",
+        "windows",
+        "reference_similarity",
+        "warnings",
+        "thresholds",
+    ),
 )
 def _handle_attribute_voices(task, arguments, previous_pipelines):
     """Say which reference voice sings each line of a song, by timbre"""
@@ -54,6 +65,21 @@ def _handle_attribute_voices(task, arguments, previous_pipelines):
     returns="json",
     domains={"similarity": UNIT},
     static_check=script_lines_errors,
+    outputs=(
+        "findings",
+        "lines",
+        "discarded",
+        "unmatched",
+        "shots",
+        "shots_source",
+        "rules_applied",
+        "rules_skipped",
+        "transcription_pass",
+        "transcription_note (only when the whole-cut transcript looped)",
+        "transcript",
+        "model_name",
+        "thresholds",
+    ),
 )
 def _handle_check_script(task, arguments, previous_pipelines):
     """Check that a take speaks its script, line by line"""
@@ -70,6 +96,7 @@ def _handle_check_script(task, arguments, previous_pipelines):
     "separate_stems",
     implementation="dw.tasks.voice_attribution.separate_stems",
     consumes_device=True,
+    outputs=("vocals", "drums", "bass", "other"),
 )
 def _handle_separate_stems(task, arguments, previous_pipelines):
     """Split a mix into vocals, drums, bass and other stems, one audio result each"""
@@ -374,10 +401,10 @@ def _encode_h3_latents_errors(arguments):
     summary=(
         "Experimental: encode a finished 24 fps take into one MiniMax-H3 video "
         "latent, a 17-frame VAE clip at a time (exactly the whole-take "
-        "encode), for a refine longer than a source_video can hold. Returns "
-        "{latents, num_frames, source_frames, width, height}: the refine's "
-        "latents and num_frames, the take's own length for decode_h3_latents, "
-        "and its canvas for the refine's width and height."
+        "encode), for a refine longer than a source_video can hold. The "
+        "refine takes its latents and num_frames, decode_h3_latents takes "
+        "source_frames (the take's own length), and width and height are its "
+        "canvas for the refine's."
     ),
     parameter_descriptions={
         "source": (
@@ -391,6 +418,7 @@ def _encode_h3_latents_errors(arguments):
     },
     media_arguments=("source",),
     static_check=_encode_h3_latents_errors,
+    outputs=("latents", "num_frames", "source_frames", "width", "height"),
 )
 def _handle_encode_h3_latents(task, arguments, previous_pipelines):
     """Encode a finished take into one MiniMax-H3 video latent, clip by clip"""
@@ -437,6 +465,10 @@ def _handle_judge(task, arguments, previous_pipelines):
     implementation="dw.tasks.audio_transcription.transcribe_audio",
     required_weights="dw.tasks.audio_transcription.required_weights",
     consumes_device=True,
+    outputs=(
+        "text (with timestamps 'segment' or 'word'; else the result is the plain string)",
+        "chunks (same condition)",
+    ),
 )
 def _handle_transcribe_audio(task, arguments, previous_pipelines):
     """Transcribe spoken audio to text"""

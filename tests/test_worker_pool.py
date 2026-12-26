@@ -13,6 +13,9 @@ import time
 import pytest
 
 from dw.host_memory import HostClaims
+from dw.server.host_ram_need import projected_peak
+from dw.server.job_history import JobHistory
+from dw.server.job_record import Job
 from dw.server.jobs import JobManager, WorkerBusy
 from dw.vram_estimate import _entries_for, required_vram_gb
 from tests.test_server import (  # noqa: F401
@@ -1387,6 +1390,58 @@ class TestHostRamGate:
         wait_for(held, {"running", "succeeded"})
         assert held.waiting_for is None
         assert "waiting_for" not in held.summary()
+        second_gate.release.set()
+        wait_for(held, {"succeeded"})
+
+    def test_a_task_only_job_known_to_need_most_of_the_host_holds_the_next(
+        self, pool, host, tmp_path
+    ):
+        # #2235: a task-only job's history gives it a figure like any other
+        definition = {
+            "id": "join",
+            "steps": [{"name": "n", "task": {"command": "dissolve_videos"}}],
+        }
+        history = JobHistory(str(tmp_path / "history.sqlite"))
+        earlier = Job({"workflow_name": "w", "arguments": {}, "definition": definition})
+        earlier.id, earlier.status = "earlier", "succeeded"
+        earlier.started_at, earlier.finished_at = 1.0, 2.0
+        earlier.host_memory_job_peak_committed_mb = 50 * GB
+        history.record(earlier)
+        need = projected_peak(definition, {}, history)
+
+        manager, first_gate, second_gate = self._two_cards(pool)
+        host["available_mb"] = 64 * GB
+        manager.submit(
+            admitted=admitted_for(manager, valid_workflow("join")),
+            workflow=valid_workflow("join"),
+            host_ram_need=need,
+        )
+        first_gate.wait_started()
+        host["rss"]["cuda:0"] = 2 * GB
+        host["available_mb"] = 62 * GB
+
+        held = self.submit(manager, "held", host_gb=30)
+        assert wait_until(lambda: held.waiting_for is not None)
+        assert held.status == "queued"
+        assert not second_gate.started.is_set()
+        first_gate.release.set()
+        second_gate.release.set()
+        wait_for(held, {"succeeded"})
+
+    def test_a_running_job_with_no_projection_is_charged_its_own_peak(self, pool, host):
+        # #2235: no history, but the run has reached 50 GB and may again
+        manager, first_gate, second_gate = self._two_cards(pool)
+        host["available_mb"] = 64 * GB
+        running = self.submit(manager, "running")
+        first_gate.wait_started()
+        running.host_memory_job_peak_committed_mb = 50 * GB
+        host["rss"]["cuda:0"] = 2 * GB
+        host["available_mb"] = 62 * GB
+
+        held = self.submit(manager, "held", host_gb=30)
+        assert wait_until(lambda: held.waiting_for is not None)
+        assert held.status == "queued"
+        first_gate.release.set()
         second_gate.release.set()
         wait_for(held, {"succeeded"})
 

@@ -268,6 +268,17 @@ def _validated_strings(value):
     return value
 
 
+# Predicates over a declared default: one that answers True means the variable
+# also takes `true` or `false`. The owner of such a field registers its own
+# rule (`chain_rules.is_check_object`), since importing it here closes a cycle
+_SWITCH_DEFAULTS = []
+
+
+def register_switch_default(predicate):
+    """Let a variable whose declared default satisfies `predicate` take a bool."""
+    _SWITCH_DEFAULTS.append(predicate)
+
+
 def set_variables(values, variables):
     """
     Sets the values of variables from a dictionary of new values with validation
@@ -312,9 +323,21 @@ def set_variables(values, variables):
             logger.debug(
                 f"Setting variable {validated_name} to value: {validated_value}"
             )
-            # Use the type of the existing variable to convert the new value
+            # Use the type of the existing variable to convert the new value.
+            # A registered switch default (a chain `check` object) is the
+            # exception: the field it feeds also takes true/false, so those
+            # are converted as a bool (#2142)
+            desired_type = type(variables[validated_name])
+            switch = any(
+                is_switch(variables[validated_name]) for is_switch in _SWITCH_DEFAULTS
+            )
+            if switch and (
+                isinstance(validated_value, bool)
+                or str(validated_value).lower() in ("true", "false")
+            ):
+                desired_type = bool
             variables[validated_name] = get_value(
-                validated_value, type(variables[validated_name]), validated_name
+                validated_value, desired_type, validated_name, switch=switch
             )
 
         except SecurityError as e:
@@ -322,13 +345,34 @@ def set_variables(values, variables):
             raise
 
 
-def get_value(v, desired_type, name=None):
+def _refusal_reason(desired_type, switch, error):
+    """Why a value did not convert. dict(0) and list(0) fail with "'int' object
+    is not iterable", which says nothing about what to pass, so a container
+    names what the variable takes instead (#2188)"""
+    if desired_type is dict:
+        takes = (
+            "an object, true, false or null"
+            if switch
+            else "an object, a string (a path or a reference) or null"
+        )
+        return f"this variable is typed object by its default and takes {takes}"
+    if desired_type is list:
+        return (
+            "this variable is typed list by its default and takes a list, "
+            "a comma-separated string or null"
+        )
+    return str(error)
+
+
+def get_value(v, desired_type, name=None, switch=False):
     """
     Converts a value to the desired type, with special handling for booleans
     Args:
         v: Value to convert
         desired_type: Target type for conversion
         name: Name of the variable being converted, used for error messages
+        switch: Whether the variable's default also takes true/false, so a
+            refusal of its object says so
     Returns:
         Converted value
 
@@ -461,7 +505,7 @@ def get_value(v, desired_type, name=None):
         var_label = name if name is not None else "<unknown>"
         message = (
             f"Cannot convert variable '{var_label}' value {v!r} to type "
-            f"{desired_type.__name__}: {e}"
+            f"{desired_type.__name__}: {_refusal_reason(desired_type, switch, e)}"
         )
         logger.error(message)
         raise ValueError(message) from e

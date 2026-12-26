@@ -45,7 +45,7 @@
 {/snippet}
 
 {#snippet line(entry: LedgerHistoryEntry)}
-  {@const turned = stateChange(entry, entry.revision === oldest)}
+  {const turned = $derived(stateChange(entry, entry.revision === oldest))}
   <div class="entry" id="plan-change-r{entry.revision}">
     <p class="head">
       <span class="num">r{entry.revision}</span>
@@ -88,8 +88,8 @@
         {#if change.kind === 'entry'}
           {@render line(change.entry)}
         {:else}
-          {@const id = change.entries[0].revision}
-          {@const last = change.entries[change.entries.length - 1]}
+          {const id = $derived(change.entries[0].revision)}
+          {const last = $derived(change.entries[change.entries.length - 1])}
           <p class="head">
             <span class="num">r{last.revision}–r{id}</span>
             <span class="by">you, {change.entries.length} edits</span>

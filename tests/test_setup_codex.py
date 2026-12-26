@@ -172,7 +172,9 @@ def test_uninstall_after_an_edit_leaves_the_block(cfg, manifest):
     cfg.write_text(edited)
     assert setup_codex.state(manifest, "darwin") == "foreign"
     msg = setup_codex.unregister(manifest, "darwin")
-    assert msg == "the dw entry in Codex CLI was changed since setup; left as it is"
+    assert msg == (
+        f"the dw entry in Codex CLI ({cfg}) was changed since setup; left as it is"
+    )
     assert cfg.read_text() == edited
     assert list(manifest.entries("codex")) == []
 
@@ -244,3 +246,22 @@ def test_uninstall_through_a_later_symlink_keeps_the_link(tmp_path, cfg, manifes
     setup_codex.unregister(manifest, "darwin")
     assert cfg.is_symlink()
     assert real.read_text() == _EXISTING
+
+
+@pytest.mark.parametrize("first", ["elsewhere", "default"])
+def test_a_changed_home_orphans_nothing(cfg, tmp_path, manifest, monkeypatch, first):
+    other = tmp_path / "h"
+    other.mkdir()
+    homes = [str(other), None] if first == "elsewhere" else [None, str(other)]
+    for home in homes:
+        if home:
+            monkeypatch.setenv("CODEX_HOME", home)
+        else:
+            monkeypatch.delenv("CODEX_HOME", raising=False)
+        msg = setup_codex.register(manifest, "darwin")
+        assert setup_codex.state(manifest, "darwin") == "registered"
+    assert "also recorded in" in msg
+    assert len(manifest.entries("codex")) == 2
+    setup_codex.unregister(manifest, "darwin")
+    assert not cfg.exists() and not (other / "config.toml").exists()
+    assert manifest.entries("codex") == []

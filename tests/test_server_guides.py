@@ -130,6 +130,17 @@ class TestFetching:
         assert "Frame Interpolation" in guide["sections"]
         assert "section=" in guide["note"]
 
+    def test_the_note_does_not_claim_subsections_are_listed(self):
+        """`sections` holds `##` headings only, so the note must not say it
+        holds every heading (#2159). The `###` one still reads by name."""
+        index = guides.get_guide("workflows")
+        heading = "Erasing versus repainting a masked region"
+
+        assert heading not in index["sections"]
+        assert "every heading" not in index["note"]
+        assert "`##` headings only" in index["note"]
+        assert guides.get_guide("workflows", section=heading)["section"] == heading
+
     def test_a_guide_with_no_sections_comes_back_whole(self, checkout, tmp_path):
         """Nothing to index, so there is nothing to withhold."""
         (tmp_path / "checkout" / "docs" / "TASKS.md").write_text(
@@ -600,6 +611,14 @@ class TestAgentRules:
         for name, section in pointers:
             assert guides.get_guide(name, section=section)["content"].strip()
 
+    def test_it_points_at_no_file_the_server_does_not_serve(self):
+        # #2179: its reader has no plugin and no checkout
+        import re
+
+        text = guides.read_guide("agent-rules")
+        files = re.findall(r"[\w./-]+\.md\b|\b(?:plugins|references|bench)/", text)
+        assert not files
+
     def test_the_mcp_instructions_name_it(self):
         from dw_mcp.server import INSTRUCTIONS
 
@@ -613,7 +632,7 @@ class TestAgentRules:
         assert "Claude Code with the `dw` plugin is the tested path" in content
         assert "no-plugin Claude Sonnet session" in content
         assert "Hermes Agent and Codex CLI have each been tried once" in content
-        assert "other MCP clients are untested" in content
+        assert "other MCP clients and models are untested" in content
 
 
 def test_no_served_guide_puts_the_updates_on_the_models_page():

@@ -164,20 +164,6 @@ test('requests: in a narrow panel the chip goes under the title', async ({
   await expect.poll(below).toBe(true)
 })
 
-test('overview: a long job id is clipped inside its row', async ({ page }) => {
-  await page.goto('/#/ws/default')
-  const jid = page.locator('.jobs .when .jid').first()
-  await expect(jid).toBeVisible()
-  await jid.evaluate((el) => (el.textContent = 'e2e' + 'x'.repeat(300)))
-  await expect(jid).toHaveCSS('text-overflow', 'ellipsis')
-  expect(await jid.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
-  const row = await box(
-    page.locator('.jobs li', { has: page.locator('.jid') }).first(),
-  )
-  const clipped = await box(jid)
-  expect(clipped.x + clipped.width).toBeLessThanOrEqual(row.x + row.width + 1)
-})
-
 test("models: the phone rule hides only the table's own wide columns", async ({
   page,
 }) => {

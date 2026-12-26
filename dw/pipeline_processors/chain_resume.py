@@ -82,7 +82,8 @@ Known approximations, none of them silent reuse:
   started, so iteration 0's copies into the new run never become the
   reference of iteration 1.
 - The estimate (`kept_count`) prices every fan-out iteration at the named
-  iteration's count; see `FANOUT_NOTE`.
+  iteration's count (`FANOUT_NOTE`), or in full when that set is complete
+  (`FANOUT_COMPLETE_NOTE`).
 
 `kept_count` is what the cost estimate asks (`cost_scaling`): the segments a
 resolvable `resume_from` skips, 0 when it is unset or does not resolve yet.
@@ -130,6 +131,15 @@ FANOUT_NOTE = (
     "the resume quote assumes every fan-out iteration resumes by the named "
     "iteration's segment count; an iteration whose files are missing, or that "
     "finished, renders in full and costs that many segments more"
+)
+
+# Its note instead when the named iteration kept every planned segment. The
+# iteration count is not known until the run, so both outcomes are said
+FANOUT_COMPLETE_NOTE = (
+    "resume_from names a complete set of segments, so the quote is for every "
+    "segment: a fan-out renders a finished iteration in full (one with a "
+    "partial set costs less), while a step that runs only once has nothing "
+    "left to render"
 )
 
 

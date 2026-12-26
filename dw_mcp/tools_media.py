@@ -7,6 +7,12 @@ from mcp.types import AudioContent, ImageContent, TextContent
 
 from dw_mcp import assets, media
 
+# Sent with every spectrogram: a picture of sound is easy to over-read
+SPECTROGRAM_LIMITS = (
+    "Shows sustained tones and transients; it does not identify them. Wind can "
+    "look tonal. If it looks wrong, ask the user to listen."
+)
+
 
 class MediaTools:
     """Look at, listen to, and manage generated outputs."""
@@ -58,21 +64,23 @@ class MediaTools:
         start: float | None = None,
         duration: float | None = None,
         workspace: str | None = None,
-    ) -> list[AudioContent | TextContent]:
-        """Listen to a generated soundtrack, named as `list_gallery` or a
-        job's manifest reports it - an audio output, or a video's muxed
-        track: own encoding when served whole, WAV when extracted or
-        excerpted. No downscale exists for audio - a whole clip too
-        large is refused; ask for a part with `start`/`duration` in
-        seconds, per `get_gallery_metadata`'s envelope. The text part
-        says what was cut. To *see* a video, `get_output_frames`. A
-        text-only client checks levels and clipping in
-        `get_gallery_metadata` (`media`, `findings`, `envelope=true`),
-        and the *words* by transcribing: "The loop", step 6, in
+        spectrogram: bool = False,
+    ) -> list[AudioContent | ImageContent | TextContent]:
+        """Listen to a generated soundtrack, named as `list_gallery` reports
+        it: an audio output (own encoding when whole) or a video's track
+        (WAV, as is any excerpt). A client that cannot play audio
+        passes `spectrogram=true` for a picture of it instead: tones,
+        transients, noise by time and frequency. A clip too large is
+        refused; `start`/`duration` (seconds) take a part. To *see* a
+        video, `get_output_frames`. Levels and clipping are in
+        `get_gallery_metadata` (`envelope=true` for where), the *words*
+        come from transcribing: "The loop", step 6, in
         `get_guide("workflows", section="Authoring a workflow from an
         agent")`.
 
         `workspace` pins this call to another workspace."""
+        if spectrogram:
+            return self._spectrogram(name, start, duration, workspace)
         result = media.get_output_audio(
             self.client, name, start=start, duration=duration, workspace=workspace
         )
@@ -87,6 +95,27 @@ class MediaTools:
             lines.append(f"excerpt: {e['duration']}s from {e['start']}s of {e['of']}s")
         telemetry = TextContent(type="text", text="\n".join(lines))
         return [audio, telemetry]
+
+    def _spectrogram(self, name, start, duration, workspace):
+        shown = media.get_output_spectrogram(
+            self.client, name, start=start, duration=duration, workspace=workspace
+        )
+        image = ImageContent(
+            type="image", data=shown["data"], mime_type=shown["mime_type"]
+        )
+        of = "" if shown["of"] is None else f" of {shown['of']}s"
+        lines = [
+            f"name: {shown['name']}",
+            f"span: {shown['duration']}s from {shown['start']}s{of}",
+            f"frequency: {' to '.join(shown['frequency_hz'])} Hz, log scale",
+            f"level: {' to '.join(shown['level_db'])} dB, the same in every "
+            "spectrogram (0 = full-scale tone)",
+            f"channels: {shown['channels']}, combined by power",
+        ]
+        if shown["silent"]:
+            lines.append("silent: this span holds no signal")
+        lines.append(SPECTROGRAM_LIMITS)
+        return [image, TextContent(type="text", text="\n".join(lines))]
 
     def get_output_frames(
         self,

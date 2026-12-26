@@ -203,6 +203,19 @@ def finished(client):
     return submitted["id"]
 
 
+def job_in(client, workspace):
+    submitted = client.post(
+        "/api/jobs",
+        json={
+            "workflow": valid_workflow(),
+            "arguments": {},
+            "workspace": workspace,
+        },
+    ).json()
+    wait_for_status(client, submitted["id"], TERMINAL_STATES)
+    return submitted["id"]
+
+
 class TestExportDirectory:
     def test_it_gathers_the_whole_run(self, server, workspace_root):
         with server() as client:
@@ -317,10 +330,48 @@ class TestExportDirectory:
         assert response.status_code == 201
         body = response.json()
         assert body["directory"] == os.path.join(
-            workspace_root.root, "b", "exports", submitted["id"]
+            workspace_root.root, "a", "exports", submitted["id"]
         )
         assert os.path.isfile(os.path.join(body["directory"], "assets", "iris.png"))
         assert body["missing"] == []
+
+    def test_it_counts_in_the_job_s_workspace_and_goes_with_it(
+        self, server, workspace_root
+    ):
+        # The caller exports without naming a workspace, as a session
+        # scoped to the default one does (#2128).
+        a = create_workspace(workspace_root, "a")
+
+        with server() as client:
+            job_id = job_in(client, "a")
+            body = client.post(f"/api/jobs/{job_id}/export").json()
+            listing = client.get("/api/workspaces?detail=true").json()
+            zipped = client.get(body["zip_url"])
+            dry_run = client.delete("/api/workspaces/a")
+            deleted = client.delete("/api/workspaces/a?acknowledged=true")
+
+        assert body["directory"] == os.path.join(a.root, "exports", job_id)
+        assert not os.path.exists(os.path.join(workspace_root.root, "exports"))
+        assert zipped.status_code == 200
+        usage = {row["name"]: row.get("usage") for row in listing["workspaces"]}
+        assert usage["a"]["bytes"] > 0
+        assert dry_run.status_code == 409
+        assert "exports" in dry_run.json()["detail"]["contents"]
+        assert deleted.json()["contents"]["exports"]["files"] > 0
+        assert not os.path.exists(body["directory"])
+
+    def test_a_job_whose_workspace_was_deleted_is_refused(self, server, workspace_root):
+        create_workspace(workspace_root, "a")
+
+        with server() as client:
+            job_id = job_in(client, "a")
+            client.delete("/api/workspaces/a?acknowledged=true")
+            response = client.post(f"/api/jobs/{job_id}/export")
+
+        assert response.status_code == 409
+        assert "deleted" in response.json()["detail"]
+        assert not os.path.exists(os.path.join(workspace_root.root, "a"))
+        assert not os.path.exists(os.path.join(workspace_root.root, "exports"))
 
     def test_an_unresolvable_asset_is_reported_missing(self, server, workspace_root):
         os.unlink(os.path.join(workspace_root.assets, "iris.png"))

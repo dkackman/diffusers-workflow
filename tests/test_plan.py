@@ -16,7 +16,7 @@ from dw.plan import (
     gate_warnings,
     missing_repo_errors,
 )
-from dw.cost_scaling import scale_curated
+from dw.cost_scaling import driver_distance, scale_curated
 from dw.step_cache import unseeded_cache_warnings
 from dw.runs import new_run_id
 from dw.workflow import workflow_from_definition
@@ -3308,14 +3308,14 @@ class TestTiersPriceFromTheObservedDefault:
         assert (standard["minutes"], standard["basis"]) == (5.5, "observed")
         assert best["basis"] == "derived"
         assert best["scaled"] == (
-            "scaled from the observed 5.5 min (4.1 min of it fixed): "
+            "scaled from the observed 5.5 min (1.0 min of it fixed): "
             "canvas 1344x768 vs 960x544"
         )
         assert best["differs"] == ["weights_dtype"]
         assert best["low_confidence"] is True
-        # The entry's fixed share (10 of 13.5 min) held, the rest scaled by
+        # The entry's fixed share (1 of 5.3 min) held, the rest scaled by
         # (1344 x 768) / (960 x 544), as the curated row is (#1224)
-        share = 10 / 13.5
+        share = 1 / 5.3
         area = (1344 * 768) / (960 * 544)
         assert best["minutes"] == pytest.approx(
             5.5 * (share + (1 - share) * area), abs=0.05
@@ -3341,14 +3341,14 @@ class TestTiersPriceFromTheObservedDefault:
         assert draft["basis"] == "observed"
         assert draft["tempered"] is True
         assert draft["observed_minutes"] == 3.0
-        # 5.5 with its fixed share (10 of 13.5 min) held and the rest x 4/5
-        # steps - not the curated 13.5 scaled
-        share = 10 / 13.5
+        # 5.5 with its fixed share (1 of 5.3 min) held and the rest x 4/5
+        # steps - not the curated 5.3 scaled
+        share = 1 / 5.3
         partner = 5.5 * (share + (1 - share) * 4 / 5)
         assert draft["curated_minutes"] == pytest.approx(partner, abs=0.05)
         assert draft["minutes"] == pytest.approx(partner * 2 / 3 + 3.0 / 3, abs=0.05)
         assert (
-            "scaled from the observed 5.5 min (4.1 min of it fixed): steps 4 vs 5"
+            "scaled from the observed 5.5 min (1.0 min of it fixed): steps 4 vs 5"
             in draft["scaled"]
         )
         assert "curated" not in draft["scaled"]
@@ -3360,10 +3360,30 @@ class TestTiersPriceFromTheObservedDefault:
         args = {"segments": 2, "tier": "draft"}
         draft = self.quote(plan, CATALOG_CHAINED, args, by_tier)
         assert draft["tempered"] is True
-        # 10 of the curated 13.5 min is the template's fixed_minutes (#1224):
-        # 10 + 3.5 x (the 7.2 / 13.5 proportional factor)
-        assert draft["curated_minutes"] == pytest.approx(11.87, abs=0.05)
-        assert "scaled from the curated 13.5 min" in draft["scaled"]
+        # 1 of the curated 5.3 min is the template's fixed_minutes (#1224):
+        # 1 + 4.3 x (2 of 3 segments x 4 of 5 steps)
+        assert draft["curated_minutes"] == pytest.approx(3.29, abs=0.05)
+        assert "scaled from the curated 5.3 min" in draft["scaled"]
+
+    @pytest.mark.parametrize("segments, measured", [(3, 28.3), (7, 71.0)])
+    def test_a_longer_chain_scales_within_1_3x_of_the_measured_runs(
+        self, plan, segments, measured
+    ):
+        """#2181: this box's history of the default run (5.3 min) is what a
+        longer chain is scaled from, so the cost row's fixed share has to hold
+        for that figure too, not only for the curated row."""
+        args = {"segments": segments, "num_frames": 345, "num_inference_steps": 12}
+        by_tier = {None: observed(minutes=5.3, runs=5)}
+
+        def history(arguments):
+            return None if "num_frames" in arguments else by_tier[None]
+
+        quoted = plan(_repo_json(CATALOG_CHAINED), arguments=args, observed=history)[
+            "estimate"
+        ]
+
+        assert quoted["scaled"].startswith("scaled from the observed 5.3 min")
+        assert measured / 1.3 < quoted["minutes"] < measured * 1.3
 
 
 class TestCheckedChainQuotesMoreThanUnchecked:
@@ -3397,32 +3417,32 @@ class TestCheckedChainQuotesMoreThanUnchecked:
         ]
 
     def test_a_thin_fast_checked_history_quotes_above_the_unchecked(self, plan):
-        history = self.history(checked=observed(minutes=5.5, runs=1))
+        history = self.history(checked=observed(minutes=1.7, runs=1))
         checked = self.quote(plan, self.CHECKED, history)
         unchecked = self.quote(plan, self.UNCHECKED, history)
-        assert unchecked["minutes"] == pytest.approx(12.3, abs=0.05)
+        assert unchecked["minutes"] == pytest.approx(3.9, abs=0.05)
         assert checked["minutes"] > unchecked["minutes"]
         # Floored at the unchecked chain (curated, no history) at its worst
-        # case: the curated 13.5 for 2 of 3 segments, 4 renders for 2, plus
+        # case: the curated 5.3 for 2 of 3 segments, 4 renders for 2, plus
         # 4 Whisper passes
-        assert checked["minutes"] == pytest.approx(14.87, abs=0.05)
+        assert checked["minutes"] == pytest.approx(6.9, abs=0.05)
         assert "4 renders for 2" in checked["scaled"]
         assert "words check: 4 Whisper pass(es)" in checked["scaled"]
         assert "floored at the same chain unchecked" in checked["scaled"]
-        assert "checked history alone quoted 12.3 min" in checked["scaled"]
+        assert "checked history alone quoted 5.7 min" in checked["scaled"]
 
     def test_the_floor_reads_the_unchecked_chains_own_history(self, plan):
         history = self.history(
-            checked=observed(minutes=5.5, runs=1),
-            unchecked=observed(minutes=12.0, runs=5),
+            checked=observed(minutes=1.7, runs=1),
+            unchecked=observed(minutes=3.8, runs=5),
         )
         checked = self.quote(plan, self.CHECKED, history)
         unchecked = self.quote(plan, self.UNCHECKED, history)
-        assert unchecked["minutes"] == 12.0
-        # The twin's own 12 min plus the curated worst-case extra (14.87 -
-        # 12.33), while the scaled text still names the checked worst case
-        assert checked["minutes"] == pytest.approx(14.6, abs=0.05)
-        assert "same chain unchecked (12 min)" in checked["scaled"]
+        assert unchecked["minutes"] == 3.8
+        # The twin's own 3.8 min plus the curated worst-case extra (about 3),
+        # while the scaled text still names the checked worst case
+        assert checked["minutes"] == pytest.approx(6.8, abs=0.05)
+        assert "same chain unchecked (3.8 min)" in checked["scaled"]
         assert "4 renders for 2" in checked["scaled"]
         assert "words check: 4 Whisper pass(es)" in checked["scaled"]
 
@@ -3585,6 +3605,31 @@ class TestResumedChainWithNothingToRender(TestResumedChainEstimate):
 
         assert any("nothing is left to render" in d for d in quoted["differs"])
         assert quoted["low_confidence"] is True
+
+
+class TestFanOutResumeOfACompleteSet(TestResumedChainEstimate):
+    """#2163: a fan-out renders a finished iteration in full, so a complete
+    set is neither refused nor nothing to render."""
+
+    @pytest.mark.parametrize("stop_after", [None, 1])
+    def test_the_quote_prices_the_render_and_refuses_nothing(self, kept, stop_after):
+        from dw import references
+        from dw.pipeline_processors.chain_resume import FANOUT_COMPLETE_NOTE
+        from dw.plan import estimate
+
+        reference = references.make_ref(references.OUTPUT, kept)
+        definition, expanded = self._definition(reference)
+        expanded["variables"]["segments"] = 2
+        step = definition["steps"][0]["pipeline"]
+        step["arguments"]["image"] = "previous_result:images"
+        if stop_after:
+            step["chain"]["stop_after"] = stop_after
+        quoted = estimate(definition, expanded, {}, "cuda", None, None)
+
+        assert FANOUT_COMPLETE_NOTE in quoted["differs"]
+        assert not any("run is refused" in d for d in quoted["differs"])
+        # 40 min at the default 4 segments, 2 planned, or the probe's 1
+        assert quoted["minutes"] == pytest.approx(10.0 if stop_after else 20.0)
 
 
 class TestReplacePerformerPricesRenderFrames:
@@ -4167,6 +4212,81 @@ class TestMovedDriversPriceFromTheObservedDefault:
         assert quoted["tempered"] is True
         assert "scaled from the observed 4.1 min" in quoted["scaled"]
         assert "curated" not in quoted["scaled"]
+
+    LTX = "workflows/templates/ltx2/image-to-video.json"
+
+    def ltx_history(self, *runs):
+        """A `plan` callable over real history rows - (arguments, seconds,
+        had_load) - read through `observed_cost`, as the server's lookup is."""
+        from dw.server.observed_cost import cold_bucket_arguments, observed_for
+
+        definition = _repo_json(self.LTX)
+        rows = [
+            {
+                "arguments": json.dumps(arguments),
+                "manifest": None,
+                "duration": seconds,
+                "finished_at": 1000.0 + index,
+                "had_load": had_load,
+                "events_at_cap": False,
+                "device_ordinal": 0,
+                "device_card": "RTX 3090",
+            }
+            for index, (arguments, seconds, had_load) in enumerate(runs)
+        ]
+
+        def lookup(arguments):
+            return observed_for(definition, rows, "cuda", "RTX 3090", arguments)
+
+        lookup.cold_arguments = lambda: cold_bucket_arguments(definition, rows)
+        return definition, lookup
+
+    def warm_default_beside_cold_neighbours(self):
+        near = {"num_frames": 241}
+        far = {"num_frames": 121, "width": 512, "height": 512}
+        return self.ltx_history(
+            (near, 118.0, True),
+            (far, 40.0, True),
+            ({}, 150.0, False),
+        )
+
+    @pytest.mark.parametrize(
+        "arguments, factor",
+        [({}, 401 / 241), ({"height": 896, "num_frames": 241}, 896 / 768)],
+    )
+    def test_a_warm_only_default_borrows_the_nearest_cold_run(
+        self, plan, arguments, factor
+    ):
+        """#2207: only warm runs at the default shape, cold ones elsewhere."""
+        definition, lookup = self.warm_default_beside_cold_neighbours()
+        estimate = plan(definition, arguments=arguments, observed=lookup)["estimate"]
+
+        assert estimate["basis"] == "derived"
+        assert estimate["low_confidence"] is True
+        assert estimate["minutes"] == pytest.approx(118 / 60 * factor, abs=0.06)
+        assert "num_frames 241, width 768, height 768" in estimate["scaled"]
+
+    def test_a_kept_driver_stored_as_a_string_is_the_same_value(self):
+        assert (
+            driver_distance(["retries"], {"retries"}, {"retries": "3"}, {"retries": 3})
+            == 0
+        )
+
+    def test_no_cold_run_anywhere_stays_unknown(self, plan):
+        definition, lookup = self.ltx_history(
+            ({}, 150.0, False), ({"num_frames": 241}, 100.0, False)
+        )
+        estimate = plan(definition, observed=lookup)["estimate"]
+
+        assert estimate["basis"] == "unknown"
+        assert estimate["minutes"] is None
+
+    def test_a_curated_cost_is_not_replaced_by_a_neighbour(self, plan):
+        definition, lookup = self.warm_default_beside_cold_neighbours()
+        definition["cost"] = [{"vram_gb": 24, "minutes": 9, "profile": "3090"}]
+        estimate = plan(definition, observed=lookup)["estimate"]
+
+        assert "nearest run" not in str(estimate.get("scaled"))
 
     def test_a_warm_only_bucket_is_no_bucket(self, plan):
         """#2059: a shape whose only runs were warm has a block with no

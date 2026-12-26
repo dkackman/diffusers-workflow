@@ -1,6 +1,6 @@
 {
     "id": "LTX2Keyframes",
-    "description": "Pinning the first and last frames and letting the model fill in the motion between them. The keyframes are conditions - objects built from the arguments the workflow names, each with the latent index it lands on.",
+    "description": "Pinning the first and last frames and letting the model fill in the motion between them. The keyframes are conditions - objects built from the arguments the workflow names, each with the latent index it lands on. The clip can jump, dissolve or wipe from one still to the other instead of moving, and no warning says so: keep the two stills close, which is no guarantee, then check the clip with the `detect_cuts` task, which lists hard jumps but misses dissolves, and by looking across its frames (`get_output_frames`).",
     "summary": "LTX-2.5 video with audio between two supplied stills, pinned as the first and last frames.",
     "traits": ["has-audio", "image-conditioned", "needs-input-media"],
     "vram_estimate": {

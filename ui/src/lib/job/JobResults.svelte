@@ -214,15 +214,15 @@
             · reused
           </span>
         {:else}
-          {@const timing = timingOf(group.step)}
+          {const timing = $derived(timingOf(group.step))}
           {#if timing}<TimingBar {timing} />{/if}
         {/if}
       </svelte:element>
     {/if}
     <div class="tiles">
       {#each group.files as file (file)}
-        {@const tile = tileOf(file)}
-        {@const info = describeOutputMeta(fileMeta[file])}
+        {const tile = $derived(tileOf(file))}
+        {const info = $derived(describeOutputMeta(fileMeta[file]))}
         <!-- data-step is what a flow-graph node scrolls to -->
         <div class="output" data-step={group.step}>
           {#if tile}

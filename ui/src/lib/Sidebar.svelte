@@ -98,7 +98,7 @@
 <!-- under a group header the shared prefix is read out, not drawn: it would
      take the width that tells the rows apart -->
 {#snippet wsName(name: string, prefix?: string)}
-  {@const { said, own } = splitName(name, prefix)}
+  {const { said, own } = $derived(splitName(name, prefix))}
   <span class="name">
     {#if said}<span class="sr-only">{said}</span>{/if}{own}
   </span>
@@ -109,7 +109,10 @@
     <!-- The open workspace is one block: a --select rail and tint
                behind its name and sections, a guide line down its children,
                so siblings read as outside it -->
-    <div class="ws open" class:flash={switched} style:--ws-dot={wsColor(name)}>
+    <div
+      class={['ws open', { flash: switched }]}
+      style:--ws-dot={wsColor(name)}
+    >
       {#if collapsed}
         <span class="dot solo" title={name}></span>
       {:else}
@@ -171,7 +174,7 @@
   {/if}
 {/snippet}
 
-<aside class:collapsed {inert} aria-label="navigation">
+<aside class={{ collapsed }} {inert} aria-label="navigation">
   <div class="top">
     <a class="brand plain" href={wsHref(workspace.current, 'overview')}>dw</a>
     <button
@@ -196,14 +199,15 @@
         {#if entry.kind === 'ws'}
           {@render wsRow(entry.name)}
         {:else}
-          {@const isOpen =
+          {const isOpen = $derived(
             openGroups.includes(entry.prefix) ||
-            entry.names.includes(workspace.current)}
+              entry.names.includes(workspace.current),
+          )}
           {#if collapsed}
             {#each entry.names as name (name)}{@render wsRow(name)}{/each}
           {:else}
             <button
-              class="plain ws shut wsgroup"
+              class="bare ws shut wsgroup"
               aria-expanded={isOpen}
               onclick={() => toggleGroup(entry.prefix)}
               title="{entry.names.length} workspaces named {entry.prefix}-…"
@@ -500,9 +504,18 @@
     font-size: var(--t-sm);
     padding: var(--space-1) var(--space-2);
   }
-  .wsgroup {
+  /* a button that reads as one more row: `bare` drops the filled button's
+     ink background, and this the rest of the button chrome. Two classes, to
+     beat button.bare and the themed button:hover */
+  .ws.wsgroup {
     width: 100%;
     text-align: left;
+    font: inherit;
+    border-width: 0 0 0 3px;
+    border-radius: 0;
+  }
+  .ws.wsgroup:hover {
+    filter: none;
   }
   .dotlink {
     display: flex;

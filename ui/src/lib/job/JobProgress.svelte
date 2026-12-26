@@ -52,11 +52,17 @@
   {#each steps as step (step)}
     <div class="step">
       <span
-        class="dot"
-        class:done={finishedSteps.includes(step)}
-        class:active={step === listStep && running}
+        class={[
+          'dot',
+          {
+            done: finishedSteps.includes(step),
+            active: step === listStep && running,
+          },
+        ]}
       ></span>
-      <span class:muted={step !== listStep && !finishedSteps.includes(step)}>
+      <span
+        class={{ muted: step !== listStep && !finishedSteps.includes(step) }}
+      >
         {step}
       </span>
       {#if step === listStep && running}

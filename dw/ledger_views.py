@@ -415,9 +415,23 @@ def _review(item, notes, now):
     return {"until": item["review_until"], "state": state, "seconds_left": left}
 
 
-def _hold(item, status, request_notes, state, now):
-    """`_review` of a planned or revised item of an open request, else None."""
+def _hold_used(item, jobs):
+    """Whether the item's hold was spent: one of its `jobs` was created at or
+    after the hold was set, so a later revision was never offered under it
+    (#2130). A new `review_until` restamps and holds again."""
+    set_at = _epoch(item.get("review_set_at"))
+    return set_at is not None and any(
+        job.get("created_at") is not None and job["created_at"] >= set_at
+        for job in jobs
+    )
+
+
+def _hold(item, jobs, status, request_notes, state, now):
+    """`_review` of a planned or revised item of an open request whose hold
+    no job has used (`_hold_used`), else None."""
     if status not in ("planned", "revised") or state != "open":
+        return None
+    if _hold_used(item, jobs):
         return None
     return _review(item, [*(item.get("notes") or []), *request_notes], now)
 
@@ -431,8 +445,8 @@ def item_view(
     has run, `output` its proof or null), `result` (`{job, run_id,
     output}`), `accepted_missing` (only when true), `spent_minutes` and
     `revised_because` (only on a revised item: `revised_because`) and
-    `review` (only on a planned or revised item of an open request with a hold: see
-    `_review`; `request_notes` are the request's own notes, `state` its
+    `review` (only on a planned or revised item of an open request with an unused
+    hold: see `_hold`; `request_notes` are the request's own notes, `state` its
     state, `now` the aware time to read it at; `prompts` the `name ->
     digest` callable rule 2 reads, None for rule 1 alone)."""
     attempts = [
@@ -453,7 +467,7 @@ def item_view(
         "output": attempts[jobs.index(chosen)]["output"],
     }
     status = _item_status(item, jobs, prompts)
-    review = _hold(item, status, request_notes, state, now)
+    review = _hold(item, jobs, status, request_notes, state, now)
     because = (
         revised_because(item, jobs, chosen if chosen in jobs else None, prompts)
         if status == "revised"
@@ -631,7 +645,7 @@ def _needs_shape(request, grouped, prompts=None):
                 "attempts": [
                     {"job": j.get("job"), "status": j.get("status")} for j in jobs
                 ],
-                "review": _hold(item, status, notes, request.get("state"), now),
+                "review": _hold(item, jobs, status, notes, request.get("state"), now),
                 "accepted_missing": _result(item, jobs)[1],
             }
         )

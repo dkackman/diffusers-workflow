@@ -546,6 +546,77 @@ class TestDownloadRepoCancel:
         assert len(fetched) == 1
 
 
+class TestCancelBeforeXetStarts:
+    """#2145: a file still in its metadata request at cancel time reaches xet
+    after the abort, on a fresh session, and ran to the end."""
+
+    def test_the_hubs_xet_get_opens_no_group_after_a_cancel(self, tmp_path):
+        import threading
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from huggingface_hub.file_download import xet_get
+
+        from dw.hub_cache import DownloadCancelled
+
+        cancel = threading.Event()
+        session = mock.MagicMock()
+        tracker = bare_tracker(cancel)
+        cancel.set()
+        with (
+            mock.patch(
+                "huggingface_hub.utils._xet.get_xet_session", return_value=session
+            ),
+            mock.patch(
+                "huggingface_hub.utils._xet.refresh_xet_connection_info",
+                return_value=SimpleNamespace(
+                    endpoint="e", access_token="t", expiration_unix_epoch=0
+                ),
+            ),
+            pytest.raises(DownloadCancelled),
+        ):
+            xet_get(
+                incomplete_path=tmp_path / "f.incomplete",
+                xet_file_data=SimpleNamespace(file_hash="0" * 64, refresh_route="r"),
+                headers={},
+                expected_size=10,
+                displayed_filename="f",
+                tqdm_class=tracker,
+            )
+        session.new_file_download_group.assert_not_called()
+
+    def test_an_aborted_sessions_keyboard_interrupt_ends_cancelled(self, tmp_path):
+        """hf_xet raises KeyboardInterrupt on a group opened after the abort."""
+        import threading
+        from unittest import mock
+
+        from hf_xet import XetSession
+
+        from dw.hub_cache import DownloadCancelled, _fetch_files
+
+        cancel = threading.Event()
+
+        def fake_hub_download(repo_id, **kwargs):
+            session = XetSession()
+            cancel.set()
+            session.sigint_abort()
+            with session.new_file_download_group():
+                pass
+
+        with (
+            mock.patch("huggingface_hub.hf_hub_download", fake_hub_download),
+            pytest.raises(DownloadCancelled),
+        ):
+            _fetch_files(
+                "acme/tiny",
+                ["a.bin"],
+                "abc",
+                None,
+                bare_tracker(cancel),
+                cache_dir=tmp_path,
+            )
+
+
 class TestDownloadRepoMainRef:
     """#899 regression: per-file hf_hub_download pinned to a commit hash never
     writes refs/main, so a pulled repo read as incomplete and offline loads

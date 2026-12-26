@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from 'svelte/attachments'
   import type { WorkflowDefinition } from '../types'
   /* A chained step's segments, one row each, read-only (#1475): the
    * segment's frame, how many renders its check tried, each measure its
@@ -186,7 +187,7 @@
 </script>
 
 {#each tables as table (table.step)}
-  {@const more = continueAction(table, definition)}
+  {const more = $derived(continueAction(table, definition))}
   <section
     class="panel chain-segments"
     aria-label="Chain segments: {table.step}"
@@ -232,13 +233,15 @@
         </thead>
         <tbody>
           {#each table.rows as row (row.index)}
-            {@const action = repairFor(table, row)}
+            {const action = $derived(repairFor(table, row))}
             <tr data-segment={row.index}>
               <td class="index mono">{row.index}</td>
               <td class="thumb">
                 {#if row.thumb}
                   <video
-                    use:lazy={thumbSrc(fileUrl(row.thumb.file), row.thumb)}
+                    {@attach fromAction(lazy, () =>
+                      thumbSrc(fileUrl(row.thumb!.file), row.thumb!),
+                    )}
                     preload="metadata"
                     muted
                     playsinline
@@ -267,7 +270,7 @@
               </td>
               {#if row.measureState === 'recorded' && Object.keys(row.measures).length}
                 {#each columns(table) as name (name)}
-                  {@const cell = row.measures[name]}
+                  {const cell = $derived(row.measures[name])}
                   <td class="measure {cell?.verdict ?? ''}">
                     {#if cell}
                       <span class="mono">{measureText(cell)}</span>

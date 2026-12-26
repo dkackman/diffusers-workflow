@@ -13,7 +13,7 @@ says not to run it without one: a short prompt gives a generic picture.
 
 ## Before anything
 
-This skill is written for dw `0.27.1`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.28.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device. The templates place every component on
    `cuda`. Apple Silicon is unmeasured (the same 19 GB of weights in unified
@@ -139,7 +139,8 @@ Starting from a result rather than a template: `references/intents.md`.
    cost more per step, because each one adds tokens. Get the go-ahead, then
    `run_workflow` with `acknowledged_cost` set to the plan's
    `{fingerprint, minutes, downloads}`.
-3. `wait_for_job`, `timeout_seconds` = estimate plus margin. Call again
+3. `wait_for_job`, `timeout_seconds` = estimate plus margin
+   (`timeout_applied_seconds` is the grant; `timeout_capped`: capped). Call again
    while `still_running`. If the call dies client-side first, call again:
    the client's limit is under the cap
    (`get_guide("mcp", section="Client time limits")`).

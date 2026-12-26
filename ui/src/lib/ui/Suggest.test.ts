@@ -66,6 +66,33 @@ it('with no suggestions is a plain input', async () => {
   expect(screen.queryByRole('listbox', { hidden: true })).toBeNull()
 })
 
+it('opens for text typed before its suggestions arrived', async () => {
+  const view = render(Suggest, {
+    props: { id: 'cls', value: '', suggestions: [] as string[] },
+  })
+  const input = screen.getByRole('combobox')
+  // the keydown is what opens Bits' root, as typing in a browser does
+  await fireEvent.keyDown(input, { key: 'F' })
+  await fireEvent.input(input, { target: { value: 'Flux' } })
+  await view.rerender({ suggestions, value: 'Flux' })
+  await waitFor(() => expect(options()).toEqual(['FluxPipeline']))
+  expect(input.getAttribute('aria-expanded')).toBe('true')
+})
+
+it('never draws a list that is shut', async () => {
+  const view = render(Suggest, {
+    props: { id: 'cls', value: '', suggestions: [] as string[] },
+  })
+  const input = screen.getByRole('combobox')
+  await fireEvent.keyDown(input, { key: 'F' })
+  await fireEvent.input(input, { target: { value: 'Flux' } })
+  await fireEvent.blur(input)
+  await view.rerender({ suggestions })
+  await new Promise((r) => setTimeout(r, 50))
+  expect(input.getAttribute('aria-expanded')).toBe('false')
+  expect(screen.queryByRole('listbox', { hidden: true })).toBeNull()
+})
+
 it('keeps its id, so a label names it', () => {
   const { container } = render(Suggest, {
     props: { id: 'cls', value: 'FluxPipeline', suggestions },

@@ -55,8 +55,8 @@
   </div>
 
   {#if component.configuration && component.from_pretrained_arguments}
-    {@const configuration = component.configuration}
-    {@const pretrained = component.from_pretrained_arguments}
+    {const configuration = $derived(component.configuration)}
+    {const pretrained = $derived(component.from_pretrained_arguments)}
     <div class="formgrid top">
       <label for={`${uid}-type`}>class</label>
       <Suggest

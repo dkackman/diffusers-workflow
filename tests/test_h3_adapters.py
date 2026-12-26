@@ -171,12 +171,6 @@ class TestTheCatalogPairsThemRight:
     """The convention's only written record: every stored workflow's own
     default. #149 fixed four of these by hand; this is what stops the fifth."""
 
-    @pytest.mark.parametrize("path", TEMPLATES)
-    def test_no_stored_workflow_mispairs_an_adapter(self, path):
-        spec = load(path)
-        assert adapter_errors(spec) == [], path
-        assert adapter_warnings(spec) == [], path
-
     def test_the_sweep_found_the_family(self):
         paired = [
             path
@@ -391,8 +385,8 @@ PACKAGED = packaged_catalog()
 
 
 class TestThePackagedCatalogAgrees:
-    """The template sweep again, as the server validates it: with the
-    packaged catalog's index (#870)."""
+    """Every stored workflow's own default, by its file name and as the server
+    validates it, with the packaged catalog's index (#870)."""
 
     def test_the_index_covers_realism_people(self):
         assert PACKAGED[(REALISM, NO_TOKEN)][1:] == (("t2va", "fl2va"), "proven")
@@ -400,4 +394,6 @@ class TestThePackagedCatalogAgrees:
     @pytest.mark.parametrize("path", TEMPLATES)
     def test_no_stored_workflow_mispairs_an_adapter(self, path):
         spec = load(path)
+        assert adapter_errors(spec) == [], path
+        assert adapter_warnings(spec) == [], path
         assert adapter_errors(spec, catalog=PACKAGED) == [], path

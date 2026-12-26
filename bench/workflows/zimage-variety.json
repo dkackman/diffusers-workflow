@@ -1,0 +1,673 @@
+{
+  "id": "BenchZImageVariety",
+  "summary": "#2183 probe: do Z-Image Turbo seeds look alike, and does rewording the prompt fix it?",
+  "description": "Stage 1 of #2183 (#2193). One step per prompt idea, 16 pictures each, every picture with its own seed: entries e01-e08 are one prompt on 8 seeds, and e09-e16 are 8 wordings of the same idea on the same 8 seeds. A wording keeps every subject, count, setting and quoted text, and changes only word order, phrasing and what the original left open (framing, light, pose). Settings are models/z-image's, one picture per seed. Results: bench/records/zimage-seed-variety.md.",
+  "variables": {
+    "num_inference_steps": 9,
+    "guidance_scale": 0.0,
+    "width": 960,
+    "height": 544
+  },
+  "steps": [
+    {
+      "name": "p1",
+      "for_each": [
+        {
+          "name": "e01",
+          "prompt": "An elderly fisherman in a yellow raincoat on a harbor dock.",
+          "seed": 42
+        },
+        {
+          "name": "e02",
+          "prompt": "An elderly fisherman in a yellow raincoat on a harbor dock.",
+          "seed": 137
+        },
+        {
+          "name": "e03",
+          "prompt": "An elderly fisherman in a yellow raincoat on a harbor dock.",
+          "seed": 911
+        },
+        {
+          "name": "e04",
+          "prompt": "An elderly fisherman in a yellow raincoat on a harbor dock.",
+          "seed": 2193
+        },
+        {
+          "name": "e05",
+          "prompt": "An elderly fisherman in a yellow raincoat on a harbor dock.",
+          "seed": 5077
+        },
+        {
+          "name": "e06",
+          "prompt": "An elderly fisherman in a yellow raincoat on a harbor dock.",
+          "seed": 18604
+        },
+        {
+          "name": "e07",
+          "prompt": "An elderly fisherman in a yellow raincoat on a harbor dock.",
+          "seed": 40961
+        },
+        {
+          "name": "e08",
+          "prompt": "An elderly fisherman in a yellow raincoat on a harbor dock.",
+          "seed": 73856
+        },
+        {
+          "name": "e09",
+          "prompt": "On a harbor dock, an elderly fisherman in a yellow raincoat, seen in close-up with his face filling the frame.",
+          "seed": 42
+        },
+        {
+          "name": "e10",
+          "prompt": "A wide shot of a harbor dock at dawn, where an elderly fisherman in a yellow raincoat stands small in the frame.",
+          "seed": 137
+        },
+        {
+          "name": "e11",
+          "prompt": "Seen in profile, an old fisherman wearing a yellow raincoat sits on a harbor dock in low golden light.",
+          "seed": 911
+        },
+        {
+          "name": "e12",
+          "prompt": "Harbor dock, overcast light: a fisherman, elderly, in a raincoat of bright yellow, arms crossed, looking straight at the camera.",
+          "seed": 2193
+        },
+        {
+          "name": "e13",
+          "prompt": "An elderly fisherman walks toward the camera along a harbor dock, his raincoat yellow, photographed from a low angle.",
+          "seed": 5077
+        },
+        {
+          "name": "e14",
+          "prompt": "Viewed from behind and above, an aged fisherman in a yellow raincoat on a dock in a harbor, facing away.",
+          "seed": 18604
+        },
+        {
+          "name": "e15",
+          "prompt": "Yellow raincoat, elderly man, a fisherman by trade, crouching on the dock of a harbor in hard midday sun.",
+          "seed": 40961
+        },
+        {
+          "name": "e16",
+          "prompt": "At night under dim light, an elderly fisherman leans back on a harbor dock in his yellow raincoat, framed from the waist up.",
+          "seed": 73856
+        }
+      ],
+      "seed": "item:seed",
+      "pipeline": {
+        "configuration": {
+          "component_type": "ZImagePipeline",
+          "offload": "model"
+        },
+        "from_pretrained_arguments": {
+          "model_name": "Tongyi-MAI/Z-Image-Turbo",
+          "torch_dtype": "torch.bfloat16",
+          "low_cpu_mem_usage": true
+        },
+        "arguments": {
+          "prompt": "item:prompt",
+          "num_inference_steps": "variable:num_inference_steps",
+          "num_images_per_prompt": 1,
+          "width": "variable:width",
+          "height": "variable:height",
+          "guidance_scale": "variable:guidance_scale"
+        }
+      },
+      "result": {
+        "content_type": "image/jpeg",
+        "embed_metadata": true,
+        "subfolder": "intermediate"
+      }
+    },
+    {
+      "name": "p2",
+      "for_each": [
+        {
+          "name": "e01",
+          "prompt": "A small stone chapel on a hill above the sea.",
+          "seed": 42
+        },
+        {
+          "name": "e02",
+          "prompt": "A small stone chapel on a hill above the sea.",
+          "seed": 137
+        },
+        {
+          "name": "e03",
+          "prompt": "A small stone chapel on a hill above the sea.",
+          "seed": 911
+        },
+        {
+          "name": "e04",
+          "prompt": "A small stone chapel on a hill above the sea.",
+          "seed": 2193
+        },
+        {
+          "name": "e05",
+          "prompt": "A small stone chapel on a hill above the sea.",
+          "seed": 5077
+        },
+        {
+          "name": "e06",
+          "prompt": "A small stone chapel on a hill above the sea.",
+          "seed": 18604
+        },
+        {
+          "name": "e07",
+          "prompt": "A small stone chapel on a hill above the sea.",
+          "seed": 40961
+        },
+        {
+          "name": "e08",
+          "prompt": "A small stone chapel on a hill above the sea.",
+          "seed": 73856
+        },
+        {
+          "name": "e09",
+          "prompt": "Above the sea, on a hill, a small stone chapel, seen from far away in a wide view.",
+          "seed": 42
+        },
+        {
+          "name": "e10",
+          "prompt": "A low-angle view looking up the hill at a small chapel built of stone, the sea below it, at sunset.",
+          "seed": 137
+        },
+        {
+          "name": "e11",
+          "prompt": "The sea spreads out beneath a hill with a small stone chapel on it, seen from directly overhead.",
+          "seed": 911
+        },
+        {
+          "name": "e12",
+          "prompt": "Close on the stone wall of a small chapel, which sits on a hill above the sea, in raking morning light.",
+          "seed": 2193
+        },
+        {
+          "name": "e13",
+          "prompt": "On a hilltop over the sea there is a little chapel made of stone, a dark silhouette against the light.",
+          "seed": 5077
+        },
+        {
+          "name": "e14",
+          "prompt": "A small stone chapel at the far left of the frame, on a hill, with the sea below, in flat grey light.",
+          "seed": 18604
+        },
+        {
+          "name": "e15",
+          "prompt": "Moonlit and quiet: a hill above the sea and, on it, a small chapel of stone.",
+          "seed": 40961
+        },
+        {
+          "name": "e16",
+          "prompt": "Looking out to sea from behind a small stone chapel on its hill, in bright noon sun.",
+          "seed": 73856
+        }
+      ],
+      "seed": "item:seed",
+      "pipeline": {
+        "configuration": {
+          "component_type": "ZImagePipeline",
+          "offload": "model"
+        },
+        "from_pretrained_arguments": {
+          "model_name": "Tongyi-MAI/Z-Image-Turbo",
+          "torch_dtype": "torch.bfloat16",
+          "low_cpu_mem_usage": true
+        },
+        "arguments": {
+          "prompt": "item:prompt",
+          "num_inference_steps": "variable:num_inference_steps",
+          "num_images_per_prompt": 1,
+          "width": "variable:width",
+          "height": "variable:height",
+          "guidance_scale": "variable:guidance_scale"
+        }
+      },
+      "result": {
+        "content_type": "image/jpeg",
+        "embed_metadata": true,
+        "subfolder": "intermediate"
+      }
+    },
+    {
+      "name": "p3",
+      "for_each": [
+        {
+          "name": "e01",
+          "prompt": "A red enamel teapot on a wooden table.",
+          "seed": 42
+        },
+        {
+          "name": "e02",
+          "prompt": "A red enamel teapot on a wooden table.",
+          "seed": 137
+        },
+        {
+          "name": "e03",
+          "prompt": "A red enamel teapot on a wooden table.",
+          "seed": 911
+        },
+        {
+          "name": "e04",
+          "prompt": "A red enamel teapot on a wooden table.",
+          "seed": 2193
+        },
+        {
+          "name": "e05",
+          "prompt": "A red enamel teapot on a wooden table.",
+          "seed": 5077
+        },
+        {
+          "name": "e06",
+          "prompt": "A red enamel teapot on a wooden table.",
+          "seed": 18604
+        },
+        {
+          "name": "e07",
+          "prompt": "A red enamel teapot on a wooden table.",
+          "seed": 40961
+        },
+        {
+          "name": "e08",
+          "prompt": "A red enamel teapot on a wooden table.",
+          "seed": 73856
+        },
+        {
+          "name": "e09",
+          "prompt": "On a wooden table, a teapot in red enamel, seen from directly above.",
+          "seed": 42
+        },
+        {
+          "name": "e10",
+          "prompt": "A close-up of a red enamel teapot, its spout toward the camera, on a table made of wood.",
+          "seed": 137
+        },
+        {
+          "name": "e11",
+          "prompt": "A wooden table seen from a distance, with a red enamel teapot on it, in dim evening light.",
+          "seed": 911
+        },
+        {
+          "name": "e12",
+          "prompt": "Red enamel catches hard side light: a teapot on a wooden table, its handle turned to the camera.",
+          "seed": 2193
+        },
+        {
+          "name": "e13",
+          "prompt": "At table height, a teapot of red enamel sits at the far edge of a wooden table, softly backlit.",
+          "seed": 5077
+        },
+        {
+          "name": "e14",
+          "prompt": "A wooden table and, off to the right of the frame, one red enamel teapot in cool morning light.",
+          "seed": 18604
+        },
+        {
+          "name": "e15",
+          "prompt": "An enamel teapot, red, on a wooden table, photographed at a tilted angle under bright, even light.",
+          "seed": 40961
+        },
+        {
+          "name": "e16",
+          "prompt": "In deep shadow with a single shaft of light, a red enamel teapot stands on a table of wood, spout pointing left.",
+          "seed": 73856
+        }
+      ],
+      "seed": "item:seed",
+      "pipeline": {
+        "configuration": {
+          "component_type": "ZImagePipeline",
+          "offload": "model"
+        },
+        "from_pretrained_arguments": {
+          "model_name": "Tongyi-MAI/Z-Image-Turbo",
+          "torch_dtype": "torch.bfloat16",
+          "low_cpu_mem_usage": true
+        },
+        "arguments": {
+          "prompt": "item:prompt",
+          "num_inference_steps": "variable:num_inference_steps",
+          "num_images_per_prompt": 1,
+          "width": "variable:width",
+          "height": "variable:height",
+          "guidance_scale": "variable:guidance_scale"
+        }
+      },
+      "result": {
+        "content_type": "image/jpeg",
+        "embed_metadata": true,
+        "subfolder": "intermediate"
+      }
+    },
+    {
+      "name": "p4",
+      "for_each": [
+        {
+          "name": "e01",
+          "prompt": "Two women playing chess in a park.",
+          "seed": 42
+        },
+        {
+          "name": "e02",
+          "prompt": "Two women playing chess in a park.",
+          "seed": 137
+        },
+        {
+          "name": "e03",
+          "prompt": "Two women playing chess in a park.",
+          "seed": 911
+        },
+        {
+          "name": "e04",
+          "prompt": "Two women playing chess in a park.",
+          "seed": 2193
+        },
+        {
+          "name": "e05",
+          "prompt": "Two women playing chess in a park.",
+          "seed": 5077
+        },
+        {
+          "name": "e06",
+          "prompt": "Two women playing chess in a park.",
+          "seed": 18604
+        },
+        {
+          "name": "e07",
+          "prompt": "Two women playing chess in a park.",
+          "seed": 40961
+        },
+        {
+          "name": "e08",
+          "prompt": "Two women playing chess in a park.",
+          "seed": 73856
+        },
+        {
+          "name": "e09",
+          "prompt": "In a park, two women play chess, seen from the side in a wide shot.",
+          "seed": 42
+        },
+        {
+          "name": "e10",
+          "prompt": "Over the shoulder of one woman, we see the other as the two of them play chess in a park.",
+          "seed": 137
+        },
+        {
+          "name": "e11",
+          "prompt": "A game of chess in a park between two women, viewed from directly above.",
+          "seed": 911
+        },
+        {
+          "name": "e12",
+          "prompt": "Two women in a park, both leaning in close over their chess game, in low evening sun.",
+          "seed": 2193
+        },
+        {
+          "name": "e13",
+          "prompt": "Chess in the park: two women at play, one reaching for a piece, the other resting her chin on her hand.",
+          "seed": 5077
+        },
+        {
+          "name": "e14",
+          "prompt": "From a distance, in soft overcast light, two women are playing chess in a park.",
+          "seed": 18604
+        },
+        {
+          "name": "e15",
+          "prompt": "A tight close-up at board level of a chess game in a park, with the two women playing it behind the pieces.",
+          "seed": 40961
+        },
+        {
+          "name": "e16",
+          "prompt": "Two women sit back laughing as they play chess in a park, photographed from a low angle in bright sun.",
+          "seed": 73856
+        }
+      ],
+      "seed": "item:seed",
+      "pipeline": {
+        "configuration": {
+          "component_type": "ZImagePipeline",
+          "offload": "model"
+        },
+        "from_pretrained_arguments": {
+          "model_name": "Tongyi-MAI/Z-Image-Turbo",
+          "torch_dtype": "torch.bfloat16",
+          "low_cpu_mem_usage": true
+        },
+        "arguments": {
+          "prompt": "item:prompt",
+          "num_inference_steps": "variable:num_inference_steps",
+          "num_images_per_prompt": 1,
+          "width": "variable:width",
+          "height": "variable:height",
+          "guidance_scale": "variable:guidance_scale"
+        }
+      },
+      "result": {
+        "content_type": "image/jpeg",
+        "embed_metadata": true,
+        "subfolder": "intermediate"
+      }
+    },
+    {
+      "name": "p5",
+      "for_each": [
+        {
+          "name": "e01",
+          "prompt": "A hand-painted wooden sign outside a bakery that reads \"FRESH BREAD DAILY\".",
+          "seed": 42
+        },
+        {
+          "name": "e02",
+          "prompt": "A hand-painted wooden sign outside a bakery that reads \"FRESH BREAD DAILY\".",
+          "seed": 137
+        },
+        {
+          "name": "e03",
+          "prompt": "A hand-painted wooden sign outside a bakery that reads \"FRESH BREAD DAILY\".",
+          "seed": 911
+        },
+        {
+          "name": "e04",
+          "prompt": "A hand-painted wooden sign outside a bakery that reads \"FRESH BREAD DAILY\".",
+          "seed": 2193
+        },
+        {
+          "name": "e05",
+          "prompt": "A hand-painted wooden sign outside a bakery that reads \"FRESH BREAD DAILY\".",
+          "seed": 5077
+        },
+        {
+          "name": "e06",
+          "prompt": "A hand-painted wooden sign outside a bakery that reads \"FRESH BREAD DAILY\".",
+          "seed": 18604
+        },
+        {
+          "name": "e07",
+          "prompt": "A hand-painted wooden sign outside a bakery that reads \"FRESH BREAD DAILY\".",
+          "seed": 40961
+        },
+        {
+          "name": "e08",
+          "prompt": "A hand-painted wooden sign outside a bakery that reads \"FRESH BREAD DAILY\".",
+          "seed": 73856
+        },
+        {
+          "name": "e09",
+          "prompt": "Outside a bakery, a wooden sign, painted by hand, reads \"FRESH BREAD DAILY\", seen straight on in close-up.",
+          "seed": 42
+        },
+        {
+          "name": "e10",
+          "prompt": "\"FRESH BREAD DAILY\" says the hand-painted sign made of wood outside a bakery, in a wide shot from a distance.",
+          "seed": 137
+        },
+        {
+          "name": "e11",
+          "prompt": "A bakery with a hand-painted wooden sign outside, reading \"FRESH BREAD DAILY\", photographed from below.",
+          "seed": 911
+        },
+        {
+          "name": "e12",
+          "prompt": "In early morning light, a wooden sign outside a bakery, hand-painted with the words \"FRESH BREAD DAILY\", seen at an angle.",
+          "seed": 2193
+        },
+        {
+          "name": "e13",
+          "prompt": "The words \"FRESH BREAD DAILY\" are painted by hand on a wooden sign outside a bakery, lit from the side at dusk.",
+          "seed": 5077
+        },
+        {
+          "name": "e14",
+          "prompt": "A wooden sign stands to the left of the frame outside a bakery; hand-painted, it reads \"FRESH BREAD DAILY\", in soft overcast light.",
+          "seed": 18604
+        },
+        {
+          "name": "e15",
+          "prompt": "Seen from above, the hand-painted wooden sign outside a bakery reads \"FRESH BREAD DAILY\" in hard midday sun.",
+          "seed": 40961
+        },
+        {
+          "name": "e16",
+          "prompt": "At night, outside a bakery, warm light falls on a hand-painted sign of wood that reads \"FRESH BREAD DAILY\".",
+          "seed": 73856
+        }
+      ],
+      "seed": "item:seed",
+      "pipeline": {
+        "configuration": {
+          "component_type": "ZImagePipeline",
+          "offload": "model"
+        },
+        "from_pretrained_arguments": {
+          "model_name": "Tongyi-MAI/Z-Image-Turbo",
+          "torch_dtype": "torch.bfloat16",
+          "low_cpu_mem_usage": true
+        },
+        "arguments": {
+          "prompt": "item:prompt",
+          "num_inference_steps": "variable:num_inference_steps",
+          "num_images_per_prompt": 1,
+          "width": "variable:width",
+          "height": "variable:height",
+          "guidance_scale": "variable:guidance_scale"
+        }
+      },
+      "result": {
+        "content_type": "image/jpeg",
+        "embed_metadata": true,
+        "subfolder": "intermediate"
+      }
+    },
+    {
+      "name": "p6",
+      "for_each": [
+        {
+          "name": "e01",
+          "prompt": "A young woman with short curly black hair and round glasses sits at a cluttered desk in a small workshop, repairing an antique clock with tweezers. She wears a green corduroy jacket. Shelves of old radios line the wall behind her, a grey cat sleeps on a stack of books beside the clock, and a brass desk lamp is lit.",
+          "seed": 42
+        },
+        {
+          "name": "e02",
+          "prompt": "A young woman with short curly black hair and round glasses sits at a cluttered desk in a small workshop, repairing an antique clock with tweezers. She wears a green corduroy jacket. Shelves of old radios line the wall behind her, a grey cat sleeps on a stack of books beside the clock, and a brass desk lamp is lit.",
+          "seed": 137
+        },
+        {
+          "name": "e03",
+          "prompt": "A young woman with short curly black hair and round glasses sits at a cluttered desk in a small workshop, repairing an antique clock with tweezers. She wears a green corduroy jacket. Shelves of old radios line the wall behind her, a grey cat sleeps on a stack of books beside the clock, and a brass desk lamp is lit.",
+          "seed": 911
+        },
+        {
+          "name": "e04",
+          "prompt": "A young woman with short curly black hair and round glasses sits at a cluttered desk in a small workshop, repairing an antique clock with tweezers. She wears a green corduroy jacket. Shelves of old radios line the wall behind her, a grey cat sleeps on a stack of books beside the clock, and a brass desk lamp is lit.",
+          "seed": 2193
+        },
+        {
+          "name": "e05",
+          "prompt": "A young woman with short curly black hair and round glasses sits at a cluttered desk in a small workshop, repairing an antique clock with tweezers. She wears a green corduroy jacket. Shelves of old radios line the wall behind her, a grey cat sleeps on a stack of books beside the clock, and a brass desk lamp is lit.",
+          "seed": 5077
+        },
+        {
+          "name": "e06",
+          "prompt": "A young woman with short curly black hair and round glasses sits at a cluttered desk in a small workshop, repairing an antique clock with tweezers. She wears a green corduroy jacket. Shelves of old radios line the wall behind her, a grey cat sleeps on a stack of books beside the clock, and a brass desk lamp is lit.",
+          "seed": 18604
+        },
+        {
+          "name": "e07",
+          "prompt": "A young woman with short curly black hair and round glasses sits at a cluttered desk in a small workshop, repairing an antique clock with tweezers. She wears a green corduroy jacket. Shelves of old radios line the wall behind her, a grey cat sleeps on a stack of books beside the clock, and a brass desk lamp is lit.",
+          "seed": 40961
+        },
+        {
+          "name": "e08",
+          "prompt": "A young woman with short curly black hair and round glasses sits at a cluttered desk in a small workshop, repairing an antique clock with tweezers. She wears a green corduroy jacket. Shelves of old radios line the wall behind her, a grey cat sleeps on a stack of books beside the clock, and a brass desk lamp is lit.",
+          "seed": 73856
+        },
+        {
+          "name": "e09",
+          "prompt": "In a small workshop, a brass desk lamp is lit on a cluttered desk where a young woman repairs an antique clock with tweezers. Beside the clock a grey cat sleeps on a stack of books. She sits in a green corduroy jacket and round glasses, her black hair short and curly, with shelves of old radios lining the wall behind her. A wide shot of the whole room.",
+          "seed": 42
+        },
+        {
+          "name": "e10",
+          "prompt": "A close-up of a young woman bent low over an antique clock, repairing it with tweezers: round glasses, short curly black hair, a green corduroy jacket. She sits at a cluttered desk in a small workshop with a lit brass desk lamp, a grey cat asleep on a stack of books beside the clock, and shelves of old radios along the wall behind her.",
+          "seed": 137
+        },
+        {
+          "name": "e11",
+          "prompt": "Seen from the side, a young woman in a green corduroy jacket sits at the cluttered desk of a small workshop. Her hair is black, short and curly, her glasses round, and she is mending an antique clock with a pair of tweezers. A grey cat is sleeping on stacked books next to the clock, a brass desk lamp is lit, and old radios fill the shelves on the wall behind her.",
+          "seed": 911
+        },
+        {
+          "name": "e12",
+          "prompt": "Shelves of old radios line the wall of a small workshop. In front of them, at a cluttered desk with a lit brass desk lamp, sits a young woman with round glasses and short, curly black hair, dressed in a green corduroy jacket. She holds tweezers up to the light while repairing an antique clock, and beside the clock a grey cat sleeps on a stack of books. Cool, dim evening light.",
+          "seed": 2193
+        },
+        {
+          "name": "e13",
+          "prompt": "A grey cat sleeps on a stack of books beside an antique clock, on the cluttered desk of a small workshop. The clock is being repaired with tweezers by a young woman sitting there in round glasses and a green corduroy jacket, with short curly black hair. The brass desk lamp is lit and shelves of old radios line the wall behind her. Seen from a high angle.",
+          "seed": 5077
+        },
+        {
+          "name": "e14",
+          "prompt": "Sitting at a cluttered desk, a young woman repairs an antique clock using tweezers, her head tilted to one side. Green corduroy jacket, round glasses, curly black hair cut short. It is a small workshop: old radios on shelves line the wall behind her, a brass desk lamp is lit, and a grey cat is asleep on a stack of books beside the clock. Bright daylight from the left.",
+          "seed": 18604
+        },
+        {
+          "name": "e15",
+          "prompt": "A low-angle view across a cluttered desk in a small workshop: a brass desk lamp, lit; an antique clock; and beside it a stack of books with a grey cat sleeping on top. A young woman with short curly black hair, round glasses and a green corduroy jacket sits repairing the clock with tweezers, the wall behind her lined with shelves of old radios.",
+          "seed": 40961
+        },
+        {
+          "name": "e16",
+          "prompt": "The lit brass desk lamp is the main light in a small workshop, throwing deep shadows. A young woman sits at the cluttered desk in a green corduroy jacket, leaning back with tweezers in hand as she repairs an antique clock. She has round glasses and short curly black hair. Behind her, shelves of old radios line the wall, and a grey cat sleeps on a stack of books beside the clock.",
+          "seed": 73856
+        }
+      ],
+      "seed": "item:seed",
+      "pipeline": {
+        "configuration": {
+          "component_type": "ZImagePipeline",
+          "offload": "model"
+        },
+        "from_pretrained_arguments": {
+          "model_name": "Tongyi-MAI/Z-Image-Turbo",
+          "torch_dtype": "torch.bfloat16",
+          "low_cpu_mem_usage": true
+        },
+        "arguments": {
+          "prompt": "item:prompt",
+          "num_inference_steps": "variable:num_inference_steps",
+          "num_images_per_prompt": 1,
+          "width": "variable:width",
+          "height": "variable:height",
+          "guidance_scale": "variable:guidance_scale"
+        }
+      },
+      "result": {
+        "content_type": "image/jpeg",
+        "embed_metadata": true,
+        "subfolder": "intermediate"
+      }
+    }
+  ]
+}

@@ -6,8 +6,9 @@ size and gate status when the hub is asked (#382, #975, #981).
 Everything here is a walk over the expanded definition: a `model_name` or
 `loras` repo under a `from_pretrained_arguments`, a `from_single_file` URL, a
 `load_components` repo override, the repos a task declares through its
-command's `required_weights` hook, and the face models a chain whose `check`
-is on reads for its face_drop. A modular `model_name` whose `load_components`
+command's `required_weights` hook, the face models a chain whose `check`
+is on reads for its face_drop, and the face detector a windowed generation's
+`keystone_face` anchor reads. A modular `model_name` whose `load_components`
 moves components to another repo is planned by component from its
 `modular_model_index.json` (#1343), not whole; a repo one component is moved
 to with its own `subfolder`, by that folder's files at its pinned revision
@@ -17,7 +18,6 @@ knows a model; `dw/plan.py` assembles the answer into the plan beside the
 estimate and the fingerprint, and this module never imports it back.
 """
 
-import copy
 import json
 import logging
 from pathlib import Path
@@ -50,9 +50,8 @@ from .hub_cache import (
 from .component_load import SPEC_FIELDS, folder_source, per_component
 from .quantized_cache import _cached_file, _hub_cache_dir
 from . import references
-from .plan_children import sub_workflow_paths
+from .plan_children import collect_task_weights, is_url, sub_workflow_paths
 from .realize import read_sub_workflow
-from .security import validate_url
 
 logger = logging.getLogger("dw")
 
@@ -303,7 +302,7 @@ def _walk(expanded, base_dir, workflow_dir):
     revisions = {}
     found = (names, variants, urls, files, partials, whole, skips, folders, revisions)
     _collect_sources(expanded, *found)
-    _collect_task_weights(expanded, names, files, urls, whole)
+    collect_task_weights(expanded, names, files, urls, whole)
     for path, _arguments in sub_workflow_paths(expanded):
         raw = read_sub_workflow(path, base_dir, workflow_dir)
         if raw is None:
@@ -313,7 +312,7 @@ def _walk(expanded, base_dir, workflow_dir):
         except ValueError:
             continue
         _collect_sources(child, *found)
-        _collect_task_weights(child, names, files, urls, whole)
+        collect_task_weights(child, names, files, urls, whole)
     whole.update(folder[0] for folder in folders if folder[0] in names)
     folders = [folder for folder in folders if folder[0] not in names]
     return names, variants, urls, files, partials, whole, skips, folders, revisions
@@ -400,7 +399,7 @@ def _collect_sources(
                 elif whole is not None:
                     whole.add(name)
             single = source.get(SINGLE_FILE_KEY)
-            if isinstance(single, str) and _is_url(single):
+            if isinstance(single, str) and is_url(single):
                 # A Hub file URL is one file of its repo, at the step's own
                 # `revision` (what the loader passes), so a cached file is
                 # no download and an uncached one carries its repo (#2045)
@@ -562,92 +561,6 @@ def _folder_plan(
     ]
 
 
-def _collect_task_weights(tree, names, files, urls, whole=None):
-    """Every repo, file or URL a task step in a tree declares, appended after
-    the pipeline sources and deduplicated against them - a file as a
-    `(repo, filename, revision)` key in `files`. Each `task` block's
-    command is looked up by name and its hook called on the block's
-    arguments - expanded at the top level; a composed child's are its raw
-    definition, so a `variable:` value there is no repo and gives no entry.
-
-    A hook that raises costs its entries, never the validate: the plan
-    answers what it can name, and the run still loads what it loads.
-    """
-    if isinstance(tree, dict):
-        task = tree.get("task")
-        if isinstance(task, dict) and isinstance(task.get("command"), str):
-            arguments = task.get("arguments")
-            _add_weights(
-                _task_weights(
-                    task["command"], arguments if isinstance(arguments, dict) else {}
-                ),
-                names,
-                files,
-                urls,
-                whole,
-            )
-        chain = tree.get("chain")
-        if isinstance(chain, dict) and _chain_checked(chain.get("check")):
-            _add_weights(_chain_check_weights(), names, files, urls, whole)
-        for value in tree.values():
-            _collect_task_weights(value, names, files, urls, whole)
-    elif isinstance(tree, list):
-        for value in tree:
-            _collect_task_weights(value, names, files, urls, whole)
-
-
-def _add_weights(entries, names, files, urls, whole=None):
-    """Weight entries into the walk's lists, deduplicated: a file as a
-    `(repo, filename, revision)` key, a whole repo by name, a bare URL."""
-    for entry in entries:
-        repo, url = entry.get("repo"), entry.get("url")
-        filename = entry.get("filename")
-        if isinstance(repo, str) and isinstance(filename, str):
-            key = (repo, filename, entry.get("revision"))
-            if key not in files:
-                files.append(key)
-        elif isinstance(repo, str):
-            if repo not in names:
-                names.append(repo)
-            if whole is not None:
-                whole.add(repo)
-        elif repo is None and isinstance(url, str) and _is_url(url):
-            if url not in urls:
-                urls.append(url)
-
-
-def _chain_checked(check):
-    """Whether a chain's `check` is on: true or an object. A reference left
-    unresolved (a composed child's raw definition) is not known to be."""
-    return check is True or isinstance(check, dict)
-
-
-def _chain_check_weights():
-    """A checked chain's face_drop reads YuNet and SFace, fetched at run time
-    like a task's (`chain_check.face_base`), so the plan lists them too."""
-    from .tasks.face_drift import required_weights
-
-    try:
-        return [entry for entry in required_weights({}) if isinstance(entry, dict)]
-    except Exception as error:
-        logger.debug(f"required_weights for the chain check failed: {error}")
-        return []
-
-
-def _task_weights(command, arguments):
-    # Imported here: the registry loads task modules only when a workflow has
-    # a task step, so a pipeline-only validate pays nothing for it
-    from .tasks.registry import required_weights_hook
-
-    try:
-        hook = required_weights_hook(command)
-        entries = hook(copy.deepcopy(arguments)) if hook is not None else []
-    except Exception as error:
-        logger.debug(f"required_weights for task {command!r} failed: {error}")
-        return []
-    return [entry for entry in entries or [] if isinstance(entry, dict)]
-
-
 def missing_repo_errors(downloads_required, value_paths=()):
     """One validation error per required repo the hub says does not exist -
     a misspelled or renamed `model_name` the run would only find when it
@@ -732,16 +645,6 @@ def _is_repo_id(name):
         validate_repo_id(name)
         return True
     except HFValidationError:
-        return False
-
-
-def _is_url(value):
-    if not value.startswith(("http://", "https://")):
-        return False
-    try:
-        validate_url(value)
-        return True
-    except Exception:
         return False
 
 

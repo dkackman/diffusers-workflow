@@ -674,6 +674,7 @@ class Pipeline(H3Arguments):
         arguments = self._with_step_callback(arguments)
         self._check_refine(arguments)
         self._check_selflift(arguments)
+        self._load_face_anchor(arguments)
         arguments = self._with_mask(arguments)
         arguments = self._with_held_audio(arguments)
         arguments = self._with_guides(arguments)

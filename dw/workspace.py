@@ -515,7 +515,7 @@ def workspace_contents(workspace):
     file counts and total bytes per folder. Counting is the point - the
     number is what makes 'delete this workspace' an informed choice."""
     summary = {}
-    for folder in NAMED_SUBDIRS:
+    for folder in NAMED_SUBDIRS + (EXPORTS_SUBDIR,):
         files, total = _tree_usage(os.path.join(workspace.root, folder))
         summary[folder] = {"files": files, "bytes": total}
     return summary
@@ -535,7 +535,8 @@ _usage_cache = {}
 def _own_folders(workspace):
     """The folders whose bytes count as this workspace's own.
 
-    A workspace's four folder properties are the candidates, deduplicated,
+    A workspace's four folder properties and its exports/ (job exports,
+    #2128) are the candidates, deduplicated,
     minus any that is not actually inside its root: a named workspace's
     prompt library belongs to the root and is shared by every workspace, so
     counting it here would count it once per workspace. A workspace with no
@@ -544,11 +545,13 @@ def _own_folders(workspace):
     own by definition.
     """
     folders = []
+    exports = os.path.join(workspace.root, EXPORTS_SUBDIR) if workspace.root else None
     for path in (
         workspace.workflows,
         workspace.prompts,
         workspace.assets,
         workspace.outputs,
+        exports,
     ):
         if not path or path in folders:
             continue

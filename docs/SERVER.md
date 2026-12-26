@@ -250,7 +250,9 @@ them instead.
   A box beside Run shows the plan (`describePlan`, as the editor's), a
   verdict, and the findings: one whose path is `arguments.<name>` or
   `variables.<name>` for a field the form shows prints under that field,
-  every other error and warning in the general list, all as plain text.
+  every other error in the general list, and every other warning (one
+  naming no field the form shows) folded, closed, under "N notes for the
+  workflow's author", all as plain text.
   The check informs only - Run is never disabled by it, and a Run the
   server refuses still says why in a toast. Opening an example in
   the editor saves a copy into the current workspace.
@@ -308,7 +310,7 @@ them instead.
   filled in with the job's prompt and seed, and no size or tier, so the
   tier's size and the server's default tier apply; nothing is queued until
   Run, so the run check shows any download first; `ui/src/lib/job/betterOne.ts`),
-  and **Export** (gathers the run into the workspace's `exports/` with
+  and **Export** (gathers the run into its workspace's `exports/` with
   `POST /api/jobs/{id}/export` and downloads the zip - the same bundle as
   MCP's `export_job`; replacing an existing export asks first). An `.otioz`
   among the results is drawn as a timeline strip (clips sized by duration, gaps
@@ -683,7 +685,7 @@ layout, the reserved names and how each client picks one are in
 | `GET /api/jobs/{id}` | Full detail: spec, events, manifest, error. A manifest entry for a step served from the step cache carries `reused: true`. Every entry carries `subfolder` - the in-run subfolder the step's `result.subfolder` chose, `''` for none. A `for_each` step appears in the manifest as its members (`shot@wide_open`, `shot@closeup`), because the manifest records what ran; the run's `workflow.json` keeps the `for_each` form, because it records what was asked. Carries `output_kinds`: each manifest file mapped to its media kind (`image`, `video`, `audio`, `text`, or null), and each file-carrying run event (`step_end`) carries the same map for its own files. The entry of a pipeline step that ran carries `timing` (see [Step timing](WORKSPACES.md#step-timing)). The entry of a `check_script` step carries `check`, its per-line summary (`{lines_total, lines_heard, lines_unheard, lines_flagged, findings, findings_by_rule, lines: [{line, shot, start, end, score, finding}]}`, with `lines` left out and `lines_truncated: true` past 40 lines; see [Script check](TASKS.md#script-check)). Carries `rerun_of` - present on a job started by rerun: the id of the job it reran; absent for a fresh submit. Carries `host_memory_job_peak_committed_mb`, the job's peak committed host memory (anonymous + shared + device-mapped pages, the figure the host-RAM gate projects from), null until a reading lands. |
 | `DELETE /api/jobs/{id}/run` | Delete the run directory a finished job wrote, whole, from the output root the job ran against (no workspace selector applies): `{job_id, run_dir, deleted, run_swept}`. 404 for an unknown job or one with no run directory, 409 for one still queued or running |
 | `GET /api/jobs/{id}/workflow` | The workflow the job ran: `{id, definition, realized, seed_variable}`. `seed_variable` names the variable a `new_seed` rerun would draw into (null when the workflow has none), read from the workflow as written rather than the realized copy, whose seed is pinned. `realized: true` is the copy the run itself wrote (`workflow.json` in its run directory), with arguments, seed, prompts and `output:latest` pinned; `false` falls back to the submitted definition, which is what a job from before run tracking has. 404 means neither is readable - the job itself still is. The equivalent MCP tool is `get_job_workflow` (see [MCP.md](MCP.md#diagnose)) |
-| `POST /api/jobs/{id}/export?workspace=&overwrite=` | Gather one finished job into `<workspace>/exports/<job id>/`: `workflow.json`, `manifest.json`, `job.json`, `README.md`, `assets/`, `inputs/`, `outputs/`. 201 with the file list, total bytes, anything it could not find, a `zip_url`, and the three JSON files inline. 404 unknown job, 409 for a job still running or an existing export without `overwrite` |
+| `POST /api/jobs/{id}/export?overwrite=` | Gather one finished job into `<workspace>/exports/<job id>/`, `<workspace>` being the job's own (no workspace selector applies): `workflow.json`, `manifest.json`, `job.json`, `README.md`, `assets/`, `inputs/`, `outputs/`. 201 with the file list, total bytes, anything it could not find, a `zip_url`, and the three JSON files inline. 404 unknown job, 409 for a job still running, one whose workspace was deleted, or an existing export without `overwrite` |
 | `GET /exports/{id}.zip?workspace=` | The same tree as one archive, built on request rather than kept as a second copy. Entries are named `<job id>/<relative path>`. Ungated exactly as `/outputs` is |
 | `GET /api/jobs/{id}/events` | Server-sent events stream; `?after=N` / `Last-Event-ID` replay missed events, so reconnects are lossless. Every event carries `seq` and `at` - seconds since the job started (since it was queued, for the events before that) - so a step's cost is a subtraction: `step_start` to `generating` is what a reused pipeline still pays before it runs; `generating` is emitted when the pipeline call starts, so `generating` to the first `pipeline_step` is the prompt and reference encoding plus the first denoise pass (`timing.encode_s` in the manifest is the encoding alone; see [Step timing](WORKSPACES.md#step-timing)). A job in memory keeps every event; one served from history (after a restart, or once it is older than the 20 most recent finished jobs) keeps only its last 200 |
 | `GET /api/jobs/{id}/event-log?after=-1&limit=200&kinds=` | The same events as the SSE stream, as one JSON page: `{id, status, events, last_seq, truncated, note}`. `after` is exclusive; page by passing back the previous `last_seq`. `limit` is capped at 1000. `kinds` (repeatable) keeps events whose `event` or `kind` is one of those named (`log`, `warning`, `phase_stall`, ...). A job restored from history serves the bounded event tail persisted with it; a job that finished before events were retained returns an empty list and a `note` saying so. The web UI reads it as `/api/jobs/{id}/journal`, the same route under a name content blockers leave alone (EasyPrivacy blocks `/event-log?`). |
@@ -728,8 +730,9 @@ default `stop` answers one worker's OOM kill by stopping the whole server.
 peak (`host_ram_need`; see
 [Host-memory history](WORKSPACES.md#host-memory-history)). When it fits a
 free card, dispatch also checks host RAM: available is `MemAvailable` less
-what each running job's projected peak still has to add beyond its worker's
-committed memory now (nothing for a running job with no figure), and the job is
+what each running job's peak still has to add beyond its worker's committed
+memory now - its projection or the committed peak it has reached so far,
+whichever is larger (nothing for a running job with neither) - and the job is
 held while its peak exceeds available plus the committed memory of the idle
 worker it would reuse. Committed is RssAnon + RssShmem + the pages of the
 worker's `/dev/nvidia*` mappings (the driver's pinned host memory, which Linux
@@ -737,7 +740,10 @@ files under RssFile); the rest of RssFile, the checkpoint pages a worker
 mmaps, is page cache that `MemAvailable` already counts as free. Two workers
 loading different checkpoints evict and re-read each other's pages - a
 slowdown, not an OOM. Every peak is taken with a margin of 10%, at least 2 GB,
-since a peak recorded at phase boundaries is a lower bound. Backfill applies.
+since a peak recorded from readings is a lower bound. A running worker samples
+its committed memory twice a second and reports a new peak as it appears, so a
+spike inside a task step counts, and one in a worker the kernel then kills is
+already recorded. Backfill applies.
 Another `dw.serve` on the same machine counts too: each server
 publishes its running jobs' peaks to a shared claims directory
 (`DW_HOST_CLAIMS_DIR`, else a per-user folder in the system temp dir) under
@@ -758,7 +764,9 @@ and the OOM ranking is the backstop for a wrong projection. A workflow's
 declared `host_ram_gb` (a number or a `variable:` a `presets.tier` bundle
 sets) is a floor under the projection, and the one figure that refuses:
 validate and submit fail at `host_ram_gb` when it, with the margin, exceeds
-the host's total RAM - the H3 `best` tier's 69 GB on a 64 GB machine.
+the host's total RAM - the H3 `best` tier's 69 GB on a 64 GB machine. A child a
+`workflow` step composes is checked the same way, with the arguments the step
+passes it.
 Validate states the hold's arithmetic before a job is queued:
 `plan.host_memory.concurrent` is how many such runs fit the host's total RAM
 at once with the margin, and a warning says when that is fewer than the cards
@@ -774,7 +782,7 @@ pinned job waits for its card even while another is free, holding a
 `card_busy` wait (`waiting for cuda:0 (pinned): running job <id>, N min in`);
 jobs behind it may take the other free cards. A card the server lacks, or a
 string that is no device, is a 400 naming the server's cards, and no job is
-created. The job's VRAM fit is checked against the pinned card's ceiling. A
+created. The job's VRAM fit is checked against the pinned card's ceiling, and `POST /api/validate` with that `device` answers `valid: false` with the refusal a submit gives. A
 rerun copies the pin; one whose card is gone is refused with the same message.
 When a worker's workflow
 changes, its step cache and any model the next workflow does not load are
@@ -1117,12 +1125,19 @@ it has one, otherwise from the workflow's `cost` block. Quote `minutes`;
   measured with.
 - `per_entry` - re-priced from a measured per-entry rate, when the entry
   carries `per_entry`.
-- `derived` - an estimate, not a measurement: the stored total extrapolated
+- `derived` - an estimate, not a measurement. A workflow's own figures come
+  first: an arm with no runs of its own is priced from its own history at
+  the defaults, else its curated `cost`, never from another template's. Only
+  a saved workspace workflow with no runs and no `cost` for this backend is
+  priced from its pipeline's catalog template (`inherited_from`). Otherwise
+  `derived` is the stored total extrapolated
   linearly over a list whose length the caller changed, or scaled in
   proportion along `num_inference_steps`, `width` x `height` and
   `num_frames` (per entry in a list, summed) that the caller moved off the
   variable defaults a `cost` entry is measured at, with `scaled` naming each
-  moved axis. A non-numeric value of one of those is `unknown`. A driver a
+  moved axis. A canvas below a quarter of the measured area is counted as a
+  quarter of it (a pass stops getting cheaper with pixels), says so in
+  `scaled`, and on a catalog figure is `low_confidence`. A non-numeric value of one of those is `unknown`. A driver a
   `cost` entry names in `scales_with` scales the same way: Music 3's
   `audio_duration`, or that field summed over `music-long`'s sections. The
   ceiling is what is quoted, so a track that ends early costs less.
@@ -1203,7 +1218,10 @@ it has one, otherwise from the workflow's `cost` block. Quote `minutes`;
   own (a preset tier, other steps, a bigger canvas) is priced from the same
   run's history at the default preset, or failing that at the default drivers
   too, scaled by how far they moved: `derived`, `low_confidence`, with
-  `scaled`.
+  `scaled`. A warm run had the weights resident and is not history here; when
+  neither bucket has a run that loaded them and the workflow declares no
+  `cost`, the nearest run this card did load for is scaled instead, and
+  `scaled` names it (#2207).
 - *Checked chains.* A chain that may re-roll or words-check is quoted at its
   worst case: this box's history is re-priced for the re-rolls and Whisper
   passes it may pay (`derived`, `scaled` saying so), and the quote is never
@@ -1241,7 +1259,9 @@ blend toward, `minutes` is left alone and `low_confidence` is set instead.
 
 **Host memory.** `host_memory` is the run's projected host-RAM peak,
 `{projected_mb, basis, runs}`, plus `inherited_from` when `basis` is
-`inherited`. `basis` is:
+`inherited`. A task-only workflow (no pipeline, no composed child) has a
+memory key too - its task commands and `model_name` values - so it is
+`observed` from its own earlier runs. `basis` is:
 
 - `observed` - the largest committed job peak of this machine's successful
   runs with the same memory key, or the largest job peak RSS where none
@@ -1306,7 +1326,10 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   `unclassified_runs` when a run's persisted events were trimmed past its
   `loading` phase. Runs are bucketed by the workflow's declared
   `cost_drivers`, so a 345-frame run never informs a 124-frame figure; a
-  list driver buckets on its length. A workflow declaring no drivers counts
+  list driver buckets on its length. Where `cost` declares a `guide_factor`
+  or a `video_reference_exponent`, runs are also bucketed by each step's
+  guide count and video reference lengths, so a run with a clip to condition
+  on never informs one without. A workflow declaring no drivers counts
   only runs that overrode nothing, and a run whose every step was a
   step-cache hit is excluded. The compact view carries only
   `observed_minutes` (cold) and `observed_runs`;
@@ -1450,6 +1473,17 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   an excerpt, `X-DW-Excerpt-Start` / `X-DW-Excerpt-Duration`. A whole
   audio-only file is served in its own encoding. 404 for a file with no
   soundtrack (MCP `get_output_audio`)
+- `GET /api/gallery/{name}/spectrogram?start=&duration=` — the same soundtrack
+  drawn as a PNG of one fixed size: seconds of the original track across,
+  frequency up on a log scale from 30 Hz to 20 kHz (or half the sample rate),
+  level as colour on a fixed range, channels combined by power. `duration`
+  left out runs to the end. A span over 300 seconds is a 400 before anything
+  is decoded. The span shown is in `X-DW-Excerpt-Start` /
+  `X-DW-Excerpt-Duration`, on a whole track too, beside `X-DW-Duration`;
+  `X-DW-Frequency-Hz` and `X-DW-Level-Db` hold the axes' low and high ends
+  (`30,20000`), `X-DW-Channels` the channel count and `X-DW-Silent` `true` or
+  `false`. 404 for a file with no soundtrack (MCP `get_output_audio` with
+  `spectrogram=true`)
 - `GET /api/gallery/{name}/assess?probe=&detail=` — every assessment probe
   that applies to a finished cut (`analyze_shots`, `analyze_seams`,
   `analyze_sync_drift`, `analyze_held_frames`), run in the server process on one decode: merged
@@ -1655,8 +1689,9 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   its own folders and the entries directly in them (a workflow saved, an
   asset folder filled, a run landing in `outputs/<workflow>/`), and
   `created`, its root's birth time where the filesystem records one.
-  `exports/` beside the workspace folders holds one
-  directory per exported job and is never listed as a workspace
+  A workspace's `exports/` holds one directory per exported job of its own,
+  counts in its `usage` and in what a delete reports, and is never listed as
+  a workspace
 - `POST /api/workspaces/{destination}/copy` (`{"source": ..., "runs": [...],
   "assets": [...]}`) — copy runs and assets from one workspace into another.
   A `runs` entry is `<workflow>/<run id>`, or a bare `<workflow>` for all its
@@ -1744,7 +1779,8 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   A cache with entries (`quantized`) lists them inline as `entries` (`id`,
   `bytes`, `files`, `unreadable`, `model`, `subfolder`, `component`, `created`,
   `last_hit`; an entry with a missing or unreadable `entry.json` is
-  `unreadable: true` and deletable) plus `low_disk` (free space under
+  `unreadable: true` and deletable; no `bytes` here, the entry's or the
+  cache's, counts an `entry.json`, which every hit rewrites) plus `low_disk` (free space under
   `min(50 GiB, 10% of the volume)`). The entry DELETE answers
   `{"name", "entry", "deleted": true, "freed"}`; the id must match
   `^[0-9a-f]{64}$` (else 400, before any path is built), 400 on a cache without

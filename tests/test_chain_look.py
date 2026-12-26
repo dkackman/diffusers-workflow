@@ -96,7 +96,9 @@ def test_texture_ease_leaves_edges_alone():
     ).all()
 
 
-@pytest.mark.parametrize("height,width", [(512, 512), (1088, 1920)])
+# The blur radius follows the height, so a narrow 1088-line frame tests what a
+# full 1080p one does in an eighth of the time
+@pytest.mark.parametrize("height,width", [(512, 512), (1088, 256)])
 def test_texture_ease_leaves_edges_alone_at_full_resolution(height, width):
     rng = numpy.random.default_rng(0)
     mid = width // 2

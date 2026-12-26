@@ -68,7 +68,7 @@ def record(*parts):
     print("RECORD", *parts, flush=True)
 
 
-# --- pure parts (tests/test_bench_h3_audio_vae_probe.py) ---
+# --- pure parts ---
 
 
 def tokens(seconds):

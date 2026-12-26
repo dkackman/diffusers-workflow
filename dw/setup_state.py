@@ -196,8 +196,60 @@ class Manifest:
     def has(self, kind: str, key: str) -> bool:
         return any(e["kind"] == kind and e["key"] == key for e in self._entries)
 
+    def at_path(self, kind: str, path: Path) -> dict | None:
+        """The `kind` entry recorded for the config file `path`, symlinks resolved."""
+        real = os.path.realpath(path)
+        for entry in self.entries(kind):
+            recorded = (entry.get("detail") or {}).get("path")
+            if recorded and os.path.realpath(recorded) == real:
+                return entry
+        return None
+
+    def record_at(self, kind: str, name: str, path: Path, detail: dict) -> None:
+        """Record `detail` for the config file `path`, one entry per file: a client
+        whose home moved (`HERMES_HOME`, `CODEX_HOME`) keeps the earlier file's
+        entry, so uninstall removes both. The first entry's key is `name`."""
+        entry = self.at_path(kind, path)
+        if entry:
+            key = entry["key"]
+        else:
+            key = f"{name}:{path}" if self.has(kind, name) else name
+        self.record(kind, key, {**detail, "path": str(path)})
+
     def save(self) -> None:
         _write_atomic(self._path, {"entries": self._entries})
+
+
+def remove_recorded(
+    manifest: Manifest,
+    kind: str,
+    label: str,
+    remove: Callable[[Manifest, dict], str],
+) -> str:
+    """`remove` every `kind` entry setup recorded; one that fails stays recorded
+    and does not stop the others, and the step then raises with every outcome."""
+    entries = manifest.entries(kind)
+    if not entries:
+        return f"nothing to remove: setup did not register {label}"
+    done: list[str] = []
+    failed: list[str] = []
+    for entry in entries:
+        try:
+            done.append(remove(manifest, entry))
+        except (SetupError, OSError) as e:
+            failed.append(str(e))
+    if failed:
+        raise SetupError("; ".join(failed + done))
+    return "; ".join(done)
+
+
+def elsewhere_note(manifest: Manifest, kind: str, path: Path) -> str:
+    """A note naming the other config files setup still has a `kind` entry in."""
+    here = manifest.at_path(kind, path)
+    others = [e["detail"]["path"] for e in manifest.entries(kind) if e != here]
+    if not others:
+        return ""
+    return f"; also recorded in {', '.join(others)} (--uninstall removes each)"
 
 
 def _write_atomic(path: Path, data: dict) -> None:

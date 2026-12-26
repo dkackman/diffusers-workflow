@@ -12,6 +12,7 @@ fails if the rule is dropped.
 import glob
 import json
 import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -19,6 +20,7 @@ from dw.server.job_history import JobHistory
 from dw.server.job_record import Job
 from dw.server.observed_cost import (
     ObservedCosts,
+    cold_bucket_arguments,
     declared_drivers,
     observed_for,
 )
@@ -1345,3 +1347,160 @@ class TestEntryFrames:
         definition = workflow(["num_frames"], num_frames=124)
         observed = observed_for(definition, [run(8 * MINUTE)], arguments={})
         assert "entry_frames" not in observed
+
+
+def test_the_plan_lookup_offers_this_cards_cold_runs_to_borrow(monkeypatch):
+    """#2207: the lookup `validate_workflow` plans with carries the cold runs
+    of the workflow, newest per bucket, warm ones left out."""
+    from dw.server.admission_plan import _observed_lookup
+    from dw.server.observed_cost import ObservedCosts
+
+    def row(arguments, had_load, finished_at):
+        return {
+            "arguments": json.dumps(arguments),
+            "manifest": None,
+            "duration": 100.0,
+            "finished_at": finished_at,
+            "had_load": had_load,
+        }
+
+    rows = [
+        row({"num_frames": 241, "seed": 1}, True, 1),
+        row({"num_frames": 241, "seed": 2}, True, 2),
+        row({"num_frames": 121}, False, 3),
+    ]
+    costs = ObservedCosts.__new__(ObservedCosts)
+    monkeypatch.setattr(costs, "rows_on_card", lambda name, **kwargs: rows)
+    state = SimpleNamespace(observed_costs=costs)
+    definition = {
+        "cost_drivers": ["num_frames"],
+        "variables": {"num_frames": 401, "seed": 0},
+        "steps": [{"name": "video", "pipeline": {}}],
+    }
+
+    lookup = _observed_lookup(
+        state,
+        None,
+        SimpleNamespace(writable=False),
+        "Basic",
+        definition,
+        None,
+    )
+
+    assert lookup.cold_arguments() == [{"num_frames": 241, "seed": 2}]
+
+
+class TestConditioningSplitsTheBucket:
+    """#2217: `motion` and `guides` are not cost drivers, but `cost` prices
+    them, so a run's history counts only for a run that lays in as many
+    guides and video references of the same length. Real clips, real probe."""
+
+    H3 = "diffusers.modular_pipelines.minimax_h3."
+
+    @pytest.fixture
+    def clips(self, tmp_path, monkeypatch):
+        pytest.importorskip("diffusers.modular_pipelines.minimax_h3")
+        from tests.test_h3_mask import write_video
+
+        monkeypatch.setenv("DW_ASSET_DIR", str(tmp_path))
+        write_video(tmp_path / "motion.mp4", frames=48)
+        write_video(tmp_path / "short.mp4", frames=24)
+        return {"motion": "asset:motion.mp4", "short": "asset:short.mp4"}
+
+    def definition(self):
+        template = json.loads(
+            open(
+                os.path.join(
+                    REPO_ROOT, "workflows/templates/minimax/reference-to-video.json"
+                )
+            ).read()
+        )
+        template["variables"].update(motion="asset:motion.mp4", guides=[])
+        arguments = template["steps"][0]["pipeline"]["arguments"]
+        arguments["references"].append(
+            {
+                "reference_type": self.H3 + "MiniMaxH3VideoReference",
+                "from_file": "variable:motion",
+            }
+        )
+        arguments["guides"] = "variable:guides"
+        template["cost"] = [
+            {
+                "device": "cuda",
+                "name": "RTX 3090",
+                "minutes": 19.5,
+                "video_reference_exponent": 2.0,
+                "guide_factor": 2.0,
+            }
+        ]
+        return template
+
+    def guided(self, clips, count=1):
+        guide = {"video": clips["motion"], "frame": 0}
+        return {"motion": None, "guides": [guide] * count}
+
+    def rows(self, clips):
+        return [
+            run(14 * MINUTE, {}),
+            run(7 * MINUTE, self.guided(clips)),
+            run(3 * MINUTE, {"motion": None}),
+        ]
+
+    def test_each_arm_is_quoted_from_its_own_runs(self, clips):
+        definition, rows = self.definition(), self.rows(clips)
+
+        for arguments, minutes in (
+            ({}, 14.0),
+            (self.guided(clips), 7.0),
+            ({"motion": None}, 3.0),
+        ):
+            observed = observed_for(definition, rows, arguments=arguments)
+            assert (observed["runs"], observed["cold_minutes"]) == (1, minutes)
+
+    def test_another_length_or_guide_count_is_not_comparable(self, clips):
+        definition, rows = self.definition(), self.rows(clips)
+
+        assert observed_for(definition, rows, arguments={"motion": clips["short"]}) is (
+            None
+        )
+        assert observed_for(definition, rows, arguments=self.guided(clips, 2)) is None
+
+    def test_a_clip_of_the_same_length_is_comparable(self, clips, tmp_path):
+        (tmp_path / "twin.mp4").write_bytes((tmp_path / "motion.mp4").read_bytes())
+
+        observed = observed_for(
+            self.definition(), self.rows(clips), arguments={"motion": "asset:twin.mp4"}
+        )
+
+        assert observed["cold_minutes"] == 14.0
+
+    def test_each_arm_has_its_own_run_to_borrow(self, clips):
+        assert len(cold_bucket_arguments(self.definition(), self.rows(clips))) == 3
+
+
+class TestAStalledRunIsLeftOut:
+    """#2220: a run that sat in a host memory stall says what the host was
+    doing, not what the workflow costs."""
+
+    @staticmethod
+    def stalled(seconds):
+        return [
+            {"step": "a", "timing": {"host_stall_s": seconds / 2}},
+            {"step": "b", "timing": {"host_stall_s": seconds / 2}},
+        ]
+
+    def test_a_stalled_run_does_not_reach_the_median(self):
+        rows = [run(3 * MINUTE), run(9 * MINUTE, manifest=self.stalled(300))]
+        observed = observed_for(workflow(), rows)
+        assert observed["runs"] == 1
+        assert observed["cold_minutes"] == 3.0
+
+    def test_history_of_stalled_runs_only_reports_nothing(self):
+        rows = [run(7 * MINUTE, manifest=self.stalled(200))]
+        assert observed_for(workflow(), rows) is None
+        assert cold_bucket_arguments(workflow(), rows) == []
+
+    @pytest.mark.parametrize("duration, stall", [(20 * MINUTE, 60), (30, 8)])
+    def test_an_immaterial_stall_still_counts(self, duration, stall):
+        rows = [run(duration, manifest=self.stalled(stall))]
+        assert observed_for(workflow(), rows)["runs"] == 1

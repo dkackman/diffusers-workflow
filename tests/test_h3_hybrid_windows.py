@@ -998,3 +998,84 @@ def test_keystone_attention_blocks_past_the_transformer_raise(flag_on, monkeypat
         run_keystone({**KEYSTONE, "switch_step": 2}, transformer)
     assert [b.attn.processor for b in transformer.transformer_blocks] == originals
     assert not h3_keystone_attention.installed(transformer)
+
+
+# 1e. The detector is declared and loaded before the loop (#1902)
+
+
+@pytest.fixture
+def yunet_hub(monkeypatch):
+    """The real `face_box_detector` over a hub and a cv2 that answer offline:
+    the files fetched, and a detector that finds FACE_BOX."""
+    import cv2
+    import huggingface_hub
+    import numpy
+
+    from dw.tasks import model_cache
+
+    class Detector:
+        def setInputSize(self, size):
+            self.size = size
+
+        def detect(self, bgr):
+            if self.size != (64, 64):
+                return 0, None
+            return 1, numpy.array([[*FACE_BOX, *[0] * 10, 0.9]])
+
+    hub = SimpleNamespace(fetched=[], offline=False)
+
+    def download(repo_id, filename, revision=None, **kwargs):
+        if hub.offline:
+            raise OSError("the network is down")
+        hub.fetched.append((repo_id, filename, revision))
+        return "yunet.onnx"
+
+    monkeypatch.setattr(model_cache, "_cache", {})
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", download)
+    monkeypatch.setattr(cv2.FaceDetectorYN, "create", lambda *a: Detector())
+    return hub
+
+
+def face_call(monkeypatch, settings):
+    """The pre-call steps of a windowed run on a step holding these settings."""
+    from dw.pipeline_processors.pipeline import Pipeline
+
+    pipeline = SimpleNamespace(_execution_device=torch.device("cpu"))
+    step = SimpleNamespace(pipeline=pipeline)
+    Pipeline._load_face_anchor(step, {HYBRID_WINDOWS_INPUT: settings})
+
+
+@pytest.mark.parametrize("switch", [0, 2])
+def test_keystone_face_loads_its_detector_before_the_loop(
+    flag_on, yunet_hub, monkeypatch, switch
+):
+    from dw.tasks import face_track
+
+    settings = {**ORDERED, "anchor": "keystone_face", "switch_step": switch}
+    face_call(monkeypatch, settings)
+    assert yunet_hub.fetched == [
+        (
+            face_track.DEFAULT_DETECTOR_REPO,
+            face_track.DEFAULT_DETECTOR_FILE,
+            face_track.DETECTOR_REVISION,
+        )
+    ]
+    yunet_hub.offline = True
+    state, keystone = run_keystone(settings, CopyingStub(), face=True)
+    assert keystone.shape[0] == len(FACE_CELLS)
+    assert len(yunet_hub.fetched) == 1
+
+
+@pytest.mark.parametrize("settings", [None, {}, {"anchor": "keystone"}])
+def test_other_anchors_load_no_detector(yunet_hub, monkeypatch, settings):
+    face_call(monkeypatch, settings)
+    assert yunet_hub.fetched == []
+
+
+def test_the_call_loads_the_detector_before_it_runs():
+    import inspect
+
+    from dw.pipeline_processors.pipeline import Pipeline
+
+    source = inspect.getsource(Pipeline._call_pipeline)
+    assert source.index("_load_face_anchor") < source.index('"generating"')

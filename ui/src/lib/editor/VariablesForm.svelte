@@ -291,7 +291,7 @@
   <div class="field">
     <fieldset class="lock" disabled={locked.has(key)}>
       {#if isPresetSelect(key)}
-        {@const current = shown(key)}
+        {const current = $derived(shown(key))}
         <select
           id={idPrefix + key}
           value={current}
@@ -308,7 +308,7 @@
           {/each}
         </select>
       {:else if isBackendSelect(key)}
-        {@const current = shown(key)}
+        {const current = $derived(shown(key))}
         <select
           id={idPrefix + key}
           value={current}
@@ -403,7 +403,7 @@
   {/if}
 {/snippet}
 
-<div class="formgrid top vars" class:withaction={mode === 'define'}>
+<div class={['formgrid top vars', { withaction: mode === 'define' }]}>
   {#each main as key (key)}{@render row(key)}{/each}
   {#if folded.length}
     <div class="fold">

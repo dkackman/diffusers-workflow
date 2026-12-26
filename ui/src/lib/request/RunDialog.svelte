@@ -141,9 +141,9 @@
 </script>
 
 {#snippet runRow(row: RunRow)}
-  {@const item = row.candidate}
-  {@const stale = queue.staleOf(row)}
-  {@const hold = stale ? null : held(item.key)}
+  {const item = $derived(row.candidate)}
+  {const stale = $derived(queue.staleOf(row))}
+  {const hold = $derived(stale ? null : held(item.key))}
   <li class="runrow" data-testid="run-row" data-key={item.key}>
     <div class="who">
       {#if !run.single}
@@ -169,7 +169,7 @@
       </p>
     {/if}
     {#if hold}
-      <p class="held" class:warn={hold.tone === 'warn'}>
+      <p class={['held', { warn: hold.tone === 'warn' }]}>
         {#if hold.tone === 'warn'}<TriangleAlert
             size={13}
             aria-hidden="true"
@@ -181,8 +181,8 @@
       {#if row.state === 'pricing'}
         <Skeleton lines={1} label="pricing {item.title}" />
       {:else}
-        {@const line = quote(row)}
-        <p class:warn={line.tone === 'warn'}>
+        {const line = $derived(quote(row))}
+        <p class={{ warn: line.tone === 'warn' }}>
           {#if line.tone === 'warn'}<TriangleAlert
               size={13}
               aria-hidden="true"
@@ -194,7 +194,7 @@
             detail={line.detail}
           />{/if}
         {#if row.verdict}
-          <p class="verdict" class:warn={row.verdict.tone === 'warn'}>
+          <p class={['verdict', { warn: row.verdict.tone === 'warn' }]}>
             <TriangleAlert size={13} aria-hidden="true" />
             <span>
               {row.verdict.text}{#if row.verdict.remedy}
@@ -204,7 +204,7 @@
         {/if}
         {#if row.plan}
           {#each planNotes(row.plan) as note (note.text)}
-            <p class:warn={note.tone === 'warn'}>
+            <p class={{ warn: note.tone === 'warn' }}>
               {#if note.tone === 'warn'}<TriangleAlert
                   size={13}
                   aria-hidden="true"
@@ -274,7 +274,9 @@
         </section>
       {/if}
       {#if !run.single}
-        <p class="total num" class:warn={total.tone === 'warn'}>{total.text}</p>
+        <p class={['total num', { warn: total.tone === 'warn' }]}>
+          {total.text}
+        </p>
       {/if}
     {:else if queue.settled}
       <p class="muted">Nothing here can be run.</p>

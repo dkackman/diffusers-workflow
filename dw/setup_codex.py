@@ -23,7 +23,9 @@ from dw.setup_state import (
     SetupError,
     back_up_once,
     beside_python,
+    elsewhere_note,
     read_config_text,
+    remove_recorded,
     write_text_atomic,
 )
 
@@ -72,8 +74,9 @@ def _servers(data: dict):
     return data.get("mcp_servers")
 
 
-def _recorded(manifest: Manifest) -> dict:
-    entry = next(iter(manifest.entries(NAME)), None)
+def _recorded(manifest: Manifest, path: Path) -> dict:
+    """What setup recorded for the config file `path`."""
+    entry = manifest.at_path(NAME, path)
     return (entry or {}).get("detail") or {}
 
 
@@ -118,7 +121,7 @@ def register(manifest: Manifest, platform: str = sys.platform) -> str:
     data = _parse(text)
     if data is None:
         raise _refuse(path, "it does not parse as TOML", command)
-    detail = _recorded(manifest)
+    detail = _recorded(manifest, path)
     base, replacing = text, False
     if _ours(text, data, detail):
         if detail["block"] == new:
@@ -148,22 +151,24 @@ def register(manifest: Manifest, platform: str = sys.platform) -> str:
     write_text_atomic(path, updated, newline="")
     # a file setup created stays setup's to delete when its block is replaced
     created = detail.get("created", False) if replacing else not existed
-    manifest.record(
+    manifest.record_at(
         NAME,
         _SERVER,
-        {"path": str(path), "command": command, "block": new, "created": created},
+        path,
+        {"command": command, "block": new, "created": created},
     )
     manifest.save()
-    return f"registered dw in {LABEL} ({path})"
+    return f"registered dw in {LABEL} ({path}){elsewhere_note(manifest, NAME, path)}"
 
 
 def unregister(manifest: Manifest, platform: str = sys.platform) -> str:
-    """Cut the block setup recorded out of the config if it is still there
+    """Cut each block setup recorded out of its config if it is still there
     verbatim (deleting a file setup created and left empty); forget the record
     either way."""
-    entry = next(iter(manifest.entries(NAME)), None)
-    if entry is None:
-        return f"nothing to remove: setup did not register {LABEL}"
+    return remove_recorded(manifest, NAME, LABEL, _remove)
+
+
+def _remove(manifest: Manifest, entry: dict) -> str:
     detail = entry.get("detail") or {}
     path = Path(detail["path"]) if detail.get("path") else config_path()
     path = Path(os.path.realpath(path))  # write through a symlink, keep it a link
@@ -184,7 +189,7 @@ def unregister(manifest: Manifest, platform: str = sys.platform) -> str:
     manifest.save()
     if removed:
         return f"removed dw from {LABEL} ({path})"
-    return f"the dw entry in {LABEL} was changed since setup; left as it is"
+    return f"the dw entry in {LABEL} ({path}) was changed since setup; left as it is"
 
 
 def state(manifest: Manifest, platform: str = sys.platform) -> str:
@@ -205,7 +210,7 @@ def state(manifest: Manifest, platform: str = sys.platform) -> str:
         return "unparseable"
     if not servers or _SERVER not in servers:
         return "not registered"
-    return "registered" if _ours(text, data, _recorded(manifest)) else "foreign"
+    return "registered" if _ours(text, data, _recorded(manifest, path)) else "foreign"
 
 
 @dataclass(frozen=True)

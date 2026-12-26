@@ -5,14 +5,17 @@ running, and the dead-air and babble fixes after it finishes.
 
 ## Silence is no hang
 
-- `denoise_step` is null at first, through the encode and into the first
+- Judge progress by `denoise_step`. It is null at first, through the encode and into the first
   pass, which takes the most time (the measured figures are in the skill).
+- A `wait_for_job` that dies client-side ("timed out") is the client's limit,
+  which is under the server's cap (`get_guide("mcp", section="Client time
+  limits")`): call again. A running job lists `finished_steps`.
 - The block cache makes later steps uneven, so two-minute gaps are healthy.
   A first step somewhat slower than the rest is healthy too. The 6 min
   Triton autotune a new shape used to pay is gone (#1910), so no template's
   quote adds a first-pass term for it (#1959).
 - `phase_stall` in `get_job_events` describes the wait; it does not mean a
-  fault. Judge progress by `denoise_step`.
+  fault.
 - A cancelled H3 job runs on to its next step boundary before it stops. If
   none comes within 300 s (30 s in a load or task), its worker is killed and
   the next job reloads the models.
@@ -20,16 +23,19 @@ running, and the dead-air and babble fixes after it finishes.
 ## Dialogue gaps need room tone
 
 A `shot_dead_air` finding means a gap in a voiced shot is digital silence.
-Run `find_loop_bed` on the `output:` cut, then
-`slice_audio`->`loop_audio`->`mix_audio` its pick at its `gain`.
+Run `find_loop_bed` on the `output:` cut, then rerun `assemble-and-score` with
+the pick's `start_seconds`, `duration_seconds` and `gain` as
+`bed_start_seconds`, `bed_seconds` and `bed_gain`.
 A `shot_bed_drop` finding means a voiced shot's floor sits more than 20 dB
 under a neighbour's bed (a storm, a crowd): run `find_loop_bed` with its
 `max_bin_dbfs`/`max_mean_dbfs`/`target_bed_dbfs` raised to find the loud bed,
 then rerun `assemble-and-score` with the pick's `start_seconds`,
 `duration_seconds` and `gain` as `bed_start_seconds`, `bed_seconds` and
 `bed_gain`, unless the cut is a deliberate scene change.
+Listen to a pick first: a window holding speech brings the hole back, its
+words looped under every gap.
 When `find_loop_bed` returns no candidates (no shot has room tone), generate
-a bed with `text-to-sound-effect` and pass it as `assemble-and-score`'s
+a bed with `templates/text-to-sound-effect` and pass it as `assemble-and-score`'s
 `bed_audio` with `bed_dbfs: -50` and `bed_gain: 1.0`: `long-form/references/audio.md`, *A generated bed when no shot has room tone*.
 
 ## Babble off-mouth: mute it
@@ -49,7 +55,8 @@ picture reads as a dropout (`shot_dead_air`), so give the hole a bed: run
 `find_loop_bed` on the take and pass its pick's `start_seconds`,
 `duration_seconds` and `gain` as `bed_start_seconds`, `bed_seconds` and
 `bed_gain`. The bed runs under the whole shot, not just the muted stretch,
-so the pick must be room, not speech. At `bed_gain` 0, the default, the
+so the pick must be room, not speech: a window holding speech brings the hole
+back. At `bed_gain` 0, the default, the
 template mutes only. Reroll instead when the babble overlaps a line the shot
 needs.
 
@@ -63,8 +70,8 @@ at the cluster's time with `get_output_frames`, and if it shows, repair it:
 replaces the held frames with interpolated ones, keeping the length, fps and
 soundtrack. Its `log` event gives `held_before` and `held_after`; re-assess
 the result. Reroll the take or re-plan the shot (for example, less fast
-motion) instead when the holds sit against a cut or at the clip's end, which
-refill leaves held, or when the motion itself is wrong, not just stuttering.
+motion) instead when the holds sit against a cut, a shot join or the clip's
+end, which refill leaves held, or when the motion itself is wrong, not just stuttering.
 A long hold in slow motion can survive a refill and still count in
 `held_after`, because the motion it lost is under ε per interpolated step;
 when `held_after` is still 13 or more, reroll.
@@ -75,5 +82,8 @@ probe on each first and leave out any take this rule would reroll (13 or more
 `assess_output` probe reports a lone take's `cut_ratio` (a chain's
 per-segment check computes it), so look for the cut with `get_output_frames`
 across the take: a sudden change of scene, framing or subject between
-adjacent frames is a cut. Choose among the rest by eye. These are repair thresholds, not a ranking: they
-drop a broken take and don't order the good ones.
+adjacent frames is a cut. The `detect_cuts` task on the take lists hard jumps
+(each entry after the first whose `detail.reason` is `content`), but it misses
+dissolves, so look as well. Choose among the rest by eye. These are repair
+thresholds, not a ranking: they drop a broken take and don't order the good
+ones.

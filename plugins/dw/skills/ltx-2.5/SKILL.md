@@ -11,11 +11,12 @@ schedule that is not a knob (except refine-in-place's `strength`, 0 preserve
 
 ## Before anything
 
-This skill is written for dw `0.27.1`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.28.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device and workspace. On `mps` they run
-   slower than CUDA `cost` says (only text-to-video has run
-   there); on `cpu` say so, stop.
+   slower than CUDA `cost` says (quote a listing's `observed_minutes`
+   where it has one), and LTX can render a near-silent segment there, so
+   check the soundtrack; on `cpu` say so, stop.
 2. `list_workflows(shape="shot")`: every template in the family carries
    that shape. Take names, `summary`, `traits` and `cost` from the
    listing over names quoted below.
@@ -30,7 +31,10 @@ This skill is written for dw `0.27.1`; `get_server_info`'s `plugin` says whether
 - **A clip from text**: `templates/ltx2/text-to-video` (960x544, 121 frames, 5s).
 - **From a picture**: `templates/ltx2/image-to-video` (first frame; 401 frames
   is ~17s in one pass at 768x768 on a 24 GB card, so extend or chain only past that);
-  `templates/ltx2/keyframes` (first and last frames pinned);
+  `templates/ltx2/keyframes` (first and last frames pinned; the clip can jump,
+  dissolve or wipe between the two stills instead of moving. Keep the stills
+  close, which is no guarantee, then check the clip:
+  `script-to-video/references/joins.md`, *LTX bridge*, step 3);
   `templates/ltx2/enhance-prompt` (a one-line idea plus a picture; the model's
   enhancer writes the caption).
 - **Sharper at full size**: `templates/ltx2/two-stage` - eight sigmas at
@@ -59,9 +63,11 @@ This skill is written for dw `0.27.1`; `get_server_info`'s `plugin` says whether
 - **Repairing the user's footage** (deblur, decompression, colorize, a
   2x upscale or refine of their clip, a small smeared face, a long clip
   window by window): read `references/repair.md` first.
+- **A bridge between two finished clips** (a new clip from a frame of one to a
+  frame of the other): `script-to-video/references/joins.md`, *LTX bridge*.
 - **Longer than one clip** (one 401-frame pass reaches about 17 s at 768):
-  read the `long-form` skill first for the scene's shape (cuts, a chain or a
-  bridge). LTX parity is measured (`bench/records/ltx.md`): `last_frame`
+  read the `long-form` skill first for the scene's shape (cuts or a
+  chain). LTX parity is measured (`bench/records/ltx.md`): `last_frame`
   is the default; cap a take at about 15-20 s, then cut to a fresh still;
   extend-clip is a knob at about 2.1x wall, for a subject that stays in
   frame; `look_hold` is on by default (it smooths the seams and does
@@ -99,7 +105,7 @@ Starting from a result rather than a template: `references/intents.md`.
 - Audio is generated in the first pass and nothing refines it, so carry the
   audio latents (two-stage) or pair the track back (`pair_audio`, as the
   `-clip` upscales do) on a frames-only step.
-- To swap a shot's sound, `video-to-sound-effects`; to keep its voice and add a room, `templates/room-bed`.
+- To swap a shot's sound, `templates/video-to-sound-effects`; to keep its voice and add a room, `templates/room-bed`.
 
 ## Prompts
 
@@ -114,6 +120,13 @@ contradict it, one continuous take, no cuts. The `ltx2/` stored prompts
 put beats in the prompt ("she pauses") or set a duration. On-screen text and
 chaotic physics are unreliable. Camera or look in film words: the
 `cinematography` skill.
+
+**Animals** (something to try, not a rule: one piece, dinosaurs, no controlled
+comparison): facing the camera or upright, they drifted toward human body
+shapes, and limbs hidden in the first frame came back wrong when they appeared.
+For image-to-video or keyframes, start from a still in side profile with every
+limb visible, and say in the caption that the animal holds that view ("It stays
+in full side profile facing right the whole time").
 
 **Voice**: the caption steers a speaker's pitch and apparent age and gender, not
 their delivery. Measured 2026-11-01 on mps (one image, seed and line, four voice
@@ -161,7 +174,10 @@ caption spec, verbatim from the pipeline, which the caption must follow.
    `seams=true` for a chained clip's joins, `at` near the end for a scene cut
    where the prompt contradicted the image or softness where the refine pass
    was skipped, and `get_output_audio` for a near-silent soundtrack (text-only client:
-   `get_gallery_metadata` with `envelope=true`; speech via `check-script`). Then
+   `get_gallery_metadata` with `envelope=true`; speech via `check-script`).
+   "No music" in the caption is no guarantee: one of two clips checked by ear had
+   quiet music under the wind anyway. Listen for it (or ask the user to);
+   `templates/video-to-sound-effects` replaces the track. Then
    `get_job` for the manifest and its warnings, `get_gallery_metadata` for
    duration, size and audio presence, and give the user the gallery `url`
    (`list_gallery`, or the manifest's file name).

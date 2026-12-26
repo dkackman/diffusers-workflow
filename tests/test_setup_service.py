@@ -98,8 +98,17 @@ def test_serve_command_binds_loopback_with_mcp_and_managed(home):
 
 def test_the_windows_task_is_told_the_install_root(home):
     cmd = setup_service.serve_command(platform="win32")
-    assert cmd[0].endswith("dw-serve.exe")
     assert cmd[-2:] == ["--install-root", str(home / "root")]
+
+
+def test_the_windows_task_does_not_hold_the_launcher_an_update_replaces(home):
+    """A server run from dw-serve.exe keeps that file open, and pip then cannot
+    replace it: Update dw failed with WinError 32 (#2049)."""
+    cmd = setup_service.serve_command(platform="win32")
+    assert Path(cmd[0]) == Path(sys.executable).parent / "python.exe"
+    assert cmd[1:3] == ["-m", "dw.serve"]
+    assert cmd[3:9] == ["--host", "127.0.0.1", "--port", "8765", "--mcp", "--managed"]
+    assert not any("dw-serve" in word for word in cmd)
 
 
 def test_the_service_carries_the_install_root_and_works_there(home):

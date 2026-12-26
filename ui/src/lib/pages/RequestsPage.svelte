@@ -80,12 +80,13 @@
   {:else}
     <div class="panel list">
       {#each visible as req (req.id)}
-        {@const line = attention(req)}
+        {const line = $derived(attention(req))}
         <a
-          class="row plain"
+          class={[
+            'row plain',
+            { 'row-live': line.live, 'row-changed': list.changed.has(req.id) },
+          ]}
           data-testid="request-row"
-          class:row-live={line.live}
-          class:row-changed={list.changed.has(req.id)}
           href={wsHref(name, 'requests', req.id)}
         >
           <span class="cover">
@@ -132,12 +133,9 @@
             {/if}
           </span>
           <span class="updated num muted" title="last written">
-            {#if req.updated_at}{@const at =
-                Date.parse(req.updated_at) / 1000}<Time
-                {at}
-                label="changed"
-                title={writtenTitle(at)}
-              />{/if}
+            {#if req.updated_at}{const at = $derived(
+                Date.parse(req.updated_at) / 1000,
+              )}<Time {at} label="changed" title={writtenTitle(at)} />{/if}
           </span>
         </a>
       {/each}

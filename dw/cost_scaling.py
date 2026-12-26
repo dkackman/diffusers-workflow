@@ -26,7 +26,7 @@ import json
 import math
 
 from .presets import effective_variables
-from .step_passes import STEP_LIST_KEY, step_list_passes
+from .step_passes import STEP_LIST_KEY, is_number, per_step, step_list_passes
 from .cost_chain import (  # noqa: F401 - re-exported
     CHAIN_LENGTH_DRIVERS,
     _resolved,
@@ -129,6 +129,14 @@ FRAMES_DRIVER = "num_frames"
 SCALABLE_DRIVERS = (STEPS_DRIVER, "width", "height", FRAMES_DRIVER)
 
 
+# The least a canvas may scale a figure down to, as a share of the measured
+# area: below it a pass stops getting cheaper with pixels (audio tokens, the
+# text encode, fixed per-pass overhead), so straight proportion quoted a 64x64
+# video with audio 18 times under what it ran (#2125)
+CANVAS_FLOOR_RATIO = 0.25
+CANVAS_FLOOR_NOTE = "counted as 1/4 of that area, the least a smaller canvas saves"
+
+
 def _positive(value):
     """A driver value as a positive finite number, or None."""
     number = _driver_comparable(value)
@@ -161,7 +169,8 @@ def scale_curated(minutes, defaults, effective):
     Both are {driver: value} over `SCALABLE_DRIVERS`. Plain proportional
     scaling - steps/steps0 x (w.h)/(w0.h0) x frames/frames0 - with no fixed
     term for the model load and decode, so it over-quotes a little when a
-    value rises and under-quotes when one falls. `axes` names each axis that
+    value rises and under-quotes when one falls. The canvas ratio alone is
+    held at `CANVAS_FLOOR_RATIO` or more (#2125). `axes` names each axis that
     moved, for a caller to read ("steps 30 vs 9"); empty when none did.
     """
     moved = {
@@ -190,15 +199,17 @@ def scale_curated(minutes, defaults, effective):
         factor *= now / was
         axes.append(f"steps {_shown(now)} vs {_shown(was)}")
     canvas = [name for name in ("width", "height") if name in moved]
-    for name in canvas:
-        was, now = values[name]
-        factor *= now / was
+    area = math.prod(values[name][1] / values[name][0] for name in canvas)
+    floored = f" ({CANVAS_FLOOR_NOTE})" if area < CANVAS_FLOOR_RATIO else ""
+    factor *= max(area, CANVAS_FLOOR_RATIO)
     if canvas and "width" in values and "height" in values:
         (w0, w), (h0, h) = values["width"], values["height"]
-        axes.append(f"canvas {_shown(w)}x{_shown(h)} vs {_shown(w0)}x{_shown(h0)}")
+        axes.append(
+            f"canvas {_shown(w)}x{_shown(h)} vs {_shown(w0)}x{_shown(h0)}{floored}"
+        )
     else:
         axes.extend(
-            f"{name} {_shown(values[name][1])} vs {_shown(values[name][0])}"
+            f"{name} {_shown(values[name][1])} vs {_shown(values[name][0])}{floored}"
             for name in canvas
         )
     if FRAMES_DRIVER in moved:
@@ -662,6 +673,14 @@ def declared_reference_exponent(definition):
     return None
 
 
+def _authored_steps(definition, pipelines):
+    """The authored steps, task steps included: a `from_previous_result` names
+    a `trim_video` task step, which `pipeline_steps` leaves out."""
+    return [
+        step for step in (definition.get("steps") or []) if isinstance(step, dict)
+    ] or pipelines
+
+
 def _reference_multipliers(definition, arguments, exponent, base_dir=None):
     """(mean cost multiplier over the pipeline steps, [(reference frames,
     num_frames)] of the steps that carry a video reference of known length).
@@ -675,11 +694,7 @@ def _reference_multipliers(definition, arguments, exponent, base_dir=None):
     from .vram_inheritance import pipeline_steps, pipeline_values
 
     pipelines = pipeline_steps(definition, arguments)
-    # The authored steps, task steps included: a `from_previous_result` names a
-    # `trim_video` task step, which `pipeline_steps` leaves out
-    all_steps = [
-        step for step in (definition.get("steps") or []) if isinstance(step, dict)
-    ] or pipelines
+    all_steps = _authored_steps(definition, pipelines)
     if not pipelines:
         return 1.0, []
     frames = pipeline_values(definition, "num_frames", arguments)
@@ -745,6 +760,41 @@ def reference_multiplier(definition, arguments, base_dir=None):
     return now, _reference_label(found, now, exponent)
 
 
+def conditioning_shape(definition, arguments, probe=None):
+    """What a run at `arguments` lays in beside the target that `cost` prices,
+    per pipeline step: its guide count (`guide_factor`) and the frame count of
+    each video reference (`video_reference_exponent`, None when it cannot be
+    told). Hashable, and () when `cost` prices neither: two runs that differ
+    here are not timed as one another (#2217). Read by
+    `dw/server/observed_cost.py`, by the same readers the price uses."""
+    from .guides import guide_lengths
+    from .media import probe_metadata
+    from .reference_limits import video_reference_frames
+    from .vram_inheritance import pipeline_steps
+
+    guided = declared_guide_factor(definition) is not None
+    referenced = declared_reference_exponent(definition) is not None
+    if not (guided or referenced):
+        return ()
+    pipelines = pipeline_steps(definition, arguments)
+    all_steps = _authored_steps(definition, pipelines)
+    return tuple(
+        (
+            len(guide_lengths(step["pipeline"])) if guided else 0,
+            (
+                tuple(
+                    video_reference_frames(
+                        step["pipeline"], all_steps, None, probe or probe_metadata
+                    )
+                )
+                if referenced
+                else ()
+            ),
+        )
+        for step in pipelines
+    )
+
+
 def _conditioning_scaling(definition, defaults, effective, base_dir):
     """(ratio, reasons) for the rows conditioning a run beside the target's:
     a guide's (#1426) and a video reference's frames (#1429)."""
@@ -756,6 +806,22 @@ def _conditioning_scaling(definition, defaults, effective, base_dir):
     )
     reasons = [reason for _, reason in moved if reason]
     return math.prod(ratio for ratio, _ in moved), reasons
+
+
+def driver_distance(declared, kept, ran, target):
+    """How far apart two runs' drivers are, as the summed log ratio of the
+    numeric ones, to pick the nearest run to borrow (#2207). None when they
+    differ in a driver `kept`, or a list driver's length: never borrowed."""
+    distance = 0.0
+    for name in declared:
+        was, now = ran.get(name), target.get(name)
+        if name in kept or isinstance(now, list):
+            shape = [len(v) if isinstance(v, list) else v for v in (was, now)]
+            if _driver_comparable(shape[0]) != _driver_comparable(shape[1]):
+                return None
+        if all(is_number(v) and v > 0 for v in (was, now)):
+            distance += abs(math.log(now / was))
+    return distance
 
 
 def _driver_scaling(definition, expanded, list_entries, baseline=None, base_dir=None):
@@ -869,6 +935,13 @@ def _choose_entry(cost, device):
     return own, CATALOG
 
 
+def has_own_cost(definition, device):
+    """Whether `definition` declares a `cost` entry measured on `device`'s
+    backend - a figure of its own, which every run of it with no history is
+    priced from rather than from another template's (#2218)."""
+    return _choose_entry(definition.get("cost"), device)[1] == CATALOG
+
+
 def fixed_share(definition, device):
     """The share of a run that does not scale: the `fixed_minutes` of the
     cost entry a run on `device` is quoted from (`_choose_entry`) over its
@@ -886,137 +959,10 @@ def fixed_share(definition, device):
     return min(1.0, fixed / total)
 
 
-# A `cost` entry's declared per-step price (`per_step`, #1908): one step's
-# seconds are `seconds_at + per_frame_s x frames + per_reference_s x refs`,
-# times the canvas over `measured_at`, floored at MIN_STEP_S because
-# `seconds_at` is a fit's intercept and may be negative. A call that counts no
-# image reference whose fitted step is zero or less is outside the fit and is
-# priced at one reference instead (`step_outside_fit`, #2004). `frames` is
-# `frames_field`'s value, `refs` the entries in `references_field`'s list:
-# nothing here knows a model. `dw/plan_pricing.py` `per_step_price` prices a
-# run from it; `dw/plan.py` skips the whole-job observed paths for it.
-MIN_STEP_S = 1.0
-PER_STEP_COEFFICIENTS = ("setup_s", "per_frame_s", "per_reference_s")
-PER_STEP_FIELDS = ("frames_field", "references_field")
-# Every key a block may carry: a typo ("per_refrence_s") would otherwise be
-# dropped and price the run low with no word said
-PER_STEP_KEYS = (
-    PER_STEP_COEFFICIENTS
-    + PER_STEP_FIELDS
-    + (
-        "seconds_at",
-        "measured_at",
-        "fit",
-    )
-)
-
-
-def per_step(entry):
-    """`entry`'s `per_step` block when it is a dict, else None."""
-    block = entry.get("per_step") if isinstance(entry, dict) else None
-    return block if isinstance(block, dict) else None
-
-
 def declares_per_step(definition, device):
     """Whether the cost entry a run on `device` is quoted from declares
     `per_step`."""
     return per_step(_choose_entry(definition.get("cost"), device)[0]) is not None
-
-
-def is_number(value):
-    """A finite int or float, not a bool."""
-    return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(value)
-    )
-
-
-def per_step_block_errors(block, path):
-    """One `per_step` block's problems, as {path, message}."""
-    errors = []
-
-    def refuse(key, message):
-        errors.append({"path": f"{path}.{key}", "message": f"per_step.{key} {message}"})
-
-    for key in sorted(set(block) - set(PER_STEP_KEYS)):
-        refuse(key, f"is not a per_step key (one of {', '.join(PER_STEP_KEYS)})")
-    for key in PER_STEP_COEFFICIENTS:
-        value = block.get(key, 0)
-        if not is_number(value) or value < 0:
-            refuse(key, f"must be a non-negative number of seconds, got {value!r}")
-    if not is_number(block.get("seconds_at")):
-        refuse(
-            "seconds_at",
-            f"must be a number of seconds, got {block.get('seconds_at')!r}",
-        )
-    measured_at = block.get("measured_at")
-    if not isinstance(measured_at, dict):
-        refuse(
-            "measured_at",
-            "must be {width, height}, the canvas the coefficients were fitted at",
-        )
-    else:
-        for key in ("width", "height"):
-            value = measured_at.get(key)
-            if not is_number(value) or value <= 0:
-                refuse(
-                    f"measured_at.{key}", f"must be a positive number, got {value!r}"
-                )
-    for key in PER_STEP_FIELDS:
-        value = block.get(key)
-        if value is not None and (not isinstance(value, str) or not value):
-            refuse(key, f"must name a variable or list-entry field, got {value!r}")
-    return errors
-
-
-def per_step_errors(definition):
-    """Every malformed `cost[].per_step`, as {path, message}: a coefficient
-    that is negative or not a number, a `measured_at` that is not a positive
-    canvas, a field that is not a name. `seconds_at` may be negative (a
-    fit's intercept), never non-numeric."""
-    cost = definition.get("cost") if isinstance(definition, dict) else None
-    errors = []
-    for index, entry in enumerate(cost if isinstance(cost, list) else []):
-        if not isinstance(entry, dict) or "per_step" not in entry:
-            continue
-        path = f"cost[{index}].per_step"
-        if not isinstance(entry["per_step"], dict):
-            errors.append(
-                {"path": path, "message": "per_step must be an object of coefficients"}
-            )
-            continue
-        errors.extend(per_step_block_errors(entry["per_step"], path))
-    return errors
-
-
-def _raw_step_seconds(block, frames, refs, canvas_ratio):
-    return (
-        float(block.get("seconds_at", 0))
-        + float(block.get("per_frame_s", 0)) * frames
-        + float(block.get("per_reference_s", 0)) * refs
-    ) * canvas_ratio
-
-
-def step_outside_fit(block, frames, refs, canvas_ratio):
-    """True when a call with no counted reference fits a step time of zero or
-    less: the fit's rows all had an image reference, so the line is
-    extrapolated past what it measured (#2004)."""
-    return (
-        refs < 1
-        and float(block.get("per_reference_s", 0)) > 0
-        and _raw_step_seconds(block, frames, refs, canvas_ratio) <= 0
-    )
-
-
-def step_seconds(block, frames, refs, canvas_ratio):
-    """One denoising step's seconds for a call rendering `frames` with
-    `refs` references, at `canvas_ratio` of the fitted canvas. A call outside
-    the fit (`step_outside_fit`) is priced at the one-reference step time
-    rather than a floor (#2004)."""
-    if step_outside_fit(block, frames, refs, canvas_ratio):
-        refs = 1
-    return max(MIN_STEP_S, _raw_step_seconds(block, frames, refs, canvas_ratio))
 
 
 def _scaled(price, scaling, fixed=0.0, repriced=None):
@@ -1036,6 +982,8 @@ def _scaled(price, scaling, fixed=0.0, repriced=None):
         price = {**price, "differs": list(unscaled), "low_confidence": True}
     if not axes:
         return price
+    if any(CANVAS_FLOOR_NOTE in axis for axis in axes):
+        price = {**price, "low_confidence": True}
     basis = OTHER_DEVICE if price["basis"] == OTHER_DEVICE else DERIVED
     # The fixed share is paid once however far the drivers moved (#1224)
     fixed = min(fixed, price["minutes"])

@@ -2,7 +2,7 @@
 
 Split from `dw/tasks/task.py` (#790), which had grown past the module-size
 ceiling with every handler in one file. The four share one shape - a `media`
-argument that is an image or a whole video, read by `_load_media` and run
+argument that is an image or a whole video, read by `load_media` and run
 frame by frame (#603) - and one rule: each checks its arguments again at run
 time, since a value from a variable or an earlier step never met the static
 pass. `dw/tasks/task.py` imports this module, which is what registers its
@@ -29,7 +29,7 @@ from ..task_problems import lut_errors
 logger = logging.getLogger("dw")
 
 
-def _load_media(media):
+def load_media(media):
     """An image-or-video argument as something per_frame takes.
 
     A string is a file path (an asset:/output: reference already resolved):
@@ -88,7 +88,7 @@ def _load_media(media):
 def _handle_grade(task, arguments, previous_pipelines):
     """Adjust the exposure, tone, white balance and colour of an image or a video"""
     logger.debug("Grading media")
-    media = _load_media(arguments.pop("media"))
+    media = load_media(arguments.pop("media"))
     import inspect
 
     from ..task_domains import check_arguments
@@ -118,7 +118,7 @@ def _handle_grade(task, arguments, previous_pipelines):
     return per_frame(media, lambda frame: grade_image(frame, **arguments))
 
 
-_MEDIA_DESCRIPTION = (
+MEDIA_DESCRIPTION = (
     "Image or video. An image is a PIL Image; a video is a file path or an "
     "asset:/output: reference, read with its audio and processed frame by "
     "frame, keeping its frame count, frame rate and audio unchanged."
@@ -129,14 +129,14 @@ _MEDIA_DESCRIPTION = (
     "sharpen",
     implementation="dw.tasks.finish.sharpen_image",
     summary="Sharpen an image or a video with an unsharp mask.",
-    parameter_descriptions={"media": _MEDIA_DESCRIPTION},
+    parameter_descriptions={"media": MEDIA_DESCRIPTION},
     domains={"amount": NON_NEGATIVE, "radius": POSITIVE, "threshold": CHANNEL_LEVEL},
     media_arguments=("media",),
 )
 def _handle_sharpen(task, arguments, previous_pipelines):
     """Sharpen an image or a video with an unsharp mask"""
     logger.debug("Sharpening media")
-    media = _load_media(arguments.pop("media"))
+    media = load_media(arguments.pop("media"))
     from ..task_domains import check_arguments
     from .finish import sharpen_image
 
@@ -154,7 +154,7 @@ def _handle_sharpen(task, arguments, previous_pipelines):
         "midtones; every video frame gets different grain."
     ),
     parameter_descriptions={
-        "media": _MEDIA_DESCRIPTION,
+        "media": MEDIA_DESCRIPTION,
         "seed": (
             "The grain's seed. Defaults to the workflow's or step's seed, "
             "which a run always has (a random one when the workflow names "
@@ -167,7 +167,7 @@ def _handle_sharpen(task, arguments, previous_pipelines):
 def _handle_film_grain(task, arguments, previous_pipelines):
     """Add film grain to an image or a video, reproducibly from a seed"""
     logger.debug("Adding film grain")
-    media = _load_media(arguments.pop("media"))
+    media = load_media(arguments.pop("media"))
     seed = task.seed_for(arguments)
     from ..task_domains import check_arguments
     from .finish import film_grain
@@ -185,7 +185,7 @@ def _handle_film_grain(task, arguments, previous_pipelines):
         "Colour an image or a video through a 3D lookup table - from a .cube "
         "file or built from a palette - blended with the original by strength."
     ),
-    parameter_descriptions={"media": _MEDIA_DESCRIPTION},
+    parameter_descriptions={"media": MEDIA_DESCRIPTION},
     domains={"strength": UNIT},
     static_check=lut_errors,
     media_arguments=(
@@ -196,7 +196,7 @@ def _handle_film_grain(task, arguments, previous_pipelines):
 def _handle_apply_lut(task, arguments, previous_pipelines):
     """Apply a .cube or palette 3D lookup table to an image or a video"""
     logger.debug("Applying a LUT")
-    media = _load_media(arguments.pop("media"))
+    media = load_media(arguments.pop("media"))
     from ..task_domains import check_arguments
     from .lut import apply_lut, lookup_for
 

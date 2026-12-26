@@ -42,6 +42,7 @@ BENCH_RECORDS = sorted(glob.glob(os.path.join(REPO_ROOT, "bench", "records", "*.
 # A bench record no index row cites, and why. Each serves neither an H3 nor an
 # LTX-2.5 result, or is the bench's own infrastructure.
 EXEMPT = {
+    "ltx-image-crf.md": "a start-image compression probe with no template change; its blind verdict is Don's and pending, and #2186's close-out owns any skill change (stage 1, #2197)",
     "cast-lora-klein.md": "an engine-question probe: does a trained Klein character LoRA beat reference-only identity; its verdict feeds #2040's plan v2, which owns any skill change (#2044)",
     "reference-size-ref2va.md": "a ref2va reference-size probe with no template change; its gate (none passed) settles #2089's S2 and S3 (stage S1, #2100)",
     "reframe-2087.md": "a LoRA load check with no template yet: it picks S3's configuration, and #2087's later stages own any skill change (S2, #2096)",
@@ -72,8 +73,14 @@ EXEMPT = {
     "temporal-reference-bias.md": "an MCP probe with no template; its stop rule settles #1988's build-or-not (stage A, #1993)",
     "klein-edit-drift.md": "an MCP and CPU probe with no template change; its gate settles #1992's build-or-not (stage A, #1994)",
     "turbo-fusion.md": "a LoRA bench stopped at its load check (0 of 1089 keys loadable); it settles no intent row, only that Fusion isn't adopted (#1951)",
+    "start-still-eye-distance.md": "a CPU corpus probe with no template; its verdict (too few broken faces for either model) settles #2187 (stage 1, #2196)",
     "matting.md": "a bench probe with no template; its record and Don's taste verdict settle #2011's build-or-not (stage A, #2026)",
     "2019-taomate-refvsr.md": "an upscaler bench stopped at its load gate (4 unexpected keys); it settles no intent row, and Don's ruling settles #2019's build-or-not (stage 1, #2037)",
+    "ernie-image-turbo.md": "an MCP probe with no template; its gate failed, which settles #2117's build-or-not (stage A, #2120)",
+    "audio8-reference-length.md": "the design and gate of a voice-clone probe, for a model with no intents index; its result (no length won, no guidance change) is in audio.md (#2191, #2192)",
+    "zimage-seed-variety.md": "a Z-Image Turbo look probe, a family with no intents index; Don's verdict settles whether #2183 changes any guidance (stage 1, #2193)",
+    "hidden-transitions.md": "a CPU corpus probe with no template; its gate (no kind passes) settles what #2234's stage 2 can ship (stage 1, #2240)",
+    "face-performance-ref2va.md": "an MCP probe with no template; its gate settles whether #2203's prompt pattern gets a plan (stage 1, #2214)",
 }
 
 

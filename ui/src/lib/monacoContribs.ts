@@ -83,6 +83,7 @@ import 'monaco-editor/editor/contrib/find/browser/findController.js'
 import 'monaco-editor/editor/contrib/gotoSymbol/browser/goToCommands.js'
 import 'monaco-editor/editor/contrib/gotoError/browser/markerSelectionStatus.js'
 import 'monaco-editor/editor/contrib/semanticTokens/browser/documentSemanticTokens.js'
+import 'monaco-editor/editor/contrib/structuralDiff/common/structuralDiff.contribution.js'
 import 'monaco-editor/editor/contrib/suggest/browser/suggestController.js'
 import 'monaco-editor/editor/common/standaloneStrings.js'
 import '../../node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon-modifiers.css'
@@ -160,6 +161,7 @@ export const CONTRIBS: readonly string[] = [
   'monaco-editor/editor/contrib/gotoSymbol/browser/goToCommands.js',
   'monaco-editor/editor/contrib/gotoError/browser/markerSelectionStatus.js',
   'monaco-editor/editor/contrib/semanticTokens/browser/documentSemanticTokens.js',
+  'monaco-editor/editor/contrib/structuralDiff/common/structuralDiff.contribution.js',
   'monaco-editor/editor/contrib/suggest/browser/suggestController.js',
   'monaco-editor/editor/common/standaloneStrings.js',
   'monaco-editor/base/browser/ui/codicons/codicon/codicon-modifiers.css',

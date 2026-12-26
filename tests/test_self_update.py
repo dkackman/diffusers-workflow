@@ -279,6 +279,18 @@ class TestDwUpdater:
         assert state["status"] == "failed" and "code 2" in state["error"]
         assert "boom" in state["log"] and codes == []
 
+    def test_a_file_held_open_says_what_to_close(self):
+        """pip on Windows cannot replace dw-mcp.exe while Claude runs it (#2049)."""
+        result = SimpleNamespace(
+            returncode=1, stdout="", stderr="ERROR: [WinError 32] in use: 'dw-mcp.exe'"
+        )
+        updater = DwUpdater(run_fn=lambda: result, exit_fn=lambda code: None, delay=0)
+        updater.start()
+        updater.join(5)
+        status = updater.status()
+        assert status["status"] == "failed"
+        assert "close Claude Desktop and Claude Code" in status["error"]
+
     def test_a_failure_after_the_dw_step_still_refuses_jobs(self):
         """The new dw is on disk under the old server: no job until a restart."""
         codes, exit_fn = self.exits()

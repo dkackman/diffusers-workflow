@@ -65,10 +65,11 @@ window behind her coming into view over her shoulder."
 These go into the visual detail, where the spec asks for lighting, colour
 and texture, and in the spec's aesthetic-quality descriptors:
 
-- **lens**: say what it does to the picture - "a wide-angle view that
-  stretches the edges", "compressed depth and a shallow focus", "a
-  widescreen frame with oval bokeh and horizontal flares", "soft, glowing
-  vintage glass". Say the effect, not a lens name.
+- **lens**: say what it does to the picture - `wide` "a wide-angle view
+  that stretches the edges", `normal` "a natural perspective, as the eye
+  would see it", `long` "compressed depth and a shallow focus",
+  `anamorphic` "a widescreen frame with oval bokeh and horizontal flares",
+  `vintage` "soft, glowing vintage glass". Say the effect, not a lens name.
 - **light**: one phrase per value, in observable words - `high-key` "bright,
   even light with almost no shadows", `low-key` "a single hard lamp leaves
   most of the room in deep shadow", `golden-hour` "low, warm sunlight casts

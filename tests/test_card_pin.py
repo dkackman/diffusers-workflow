@@ -400,6 +400,57 @@ class TestRequestedDevice:
             fresh.shutdown()
 
 
+@pytest.mark.usefixtures("no_hub")
+class TestPinnedValidateFit:
+    """#2109: validate refuses what a submit refuses for the pinned card."""
+
+    def validate(self, client, **body):
+        response = client.post("/api/validate?sizes=false", json=body)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    def test_too_big_for_the_pinned_card_is_invalid_as_the_submit_says(
+        self, pool, tmp_path, monkeypatch
+    ):
+        monkeypatch.setattr("dw.validation.device_capacity_gb", lambda: 12.0)
+        client, manager = make_client(pool, tmp_path, 12, 24)
+        with client:
+            body = {"workflow": needs_18_gb(), "device": "cuda:0"}
+            answer = self.validate(client, **body)
+            refused = client.post("/api/jobs", json=body)
+            assert refused.status_code == 400
+            assert answer["valid"] is False
+            assert "plan" not in answer
+            [error] = answer["errors"]
+            assert error["path"] == "device"
+            assert error["message"] == refused.json()["detail"]
+            assert "cuda:0 GPU 0" in error["message"]
+
+            assert self.validate(client, workflow=needs_18_gb())["valid"]
+            larger = self.validate(client, workflow=needs_18_gb(), device="cuda:1")
+            assert larger["valid"], larger
+            assert manager.jobs == {}
+
+    def test_the_arguments_decide_the_fit(self, pool, tmp_path, monkeypatch):
+        monkeypatch.setattr("dw.validation.device_capacity_gb", lambda: 12.0)
+        client, _ = make_client(pool, tmp_path, 12, 24)
+        with client:
+            small = self.validate(
+                client,
+                workflow=needs_18_gb(),
+                arguments={"n": 10},
+                device="cuda:0",
+            )
+            assert small["valid"], small
+            workflow = needs_18_gb()
+            workflow["variables"]["n"] = 10
+            big = self.validate(
+                client, workflow=workflow, arguments={"n": 18}, device="cuda:0"
+            )
+            assert big["valid"] is False
+            assert big["checked_arguments"] == ["n"]
+
+
 def priced_for(client, **extra):
     """POST /api/validate for an inline workflow: (status, priced_for or
     the response body)."""

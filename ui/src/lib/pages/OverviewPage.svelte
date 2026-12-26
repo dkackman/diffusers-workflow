@@ -202,9 +202,11 @@
 
 <!-- A job as one link: its status, its workflow and its run's proof -->
 {#snippet jobRow(job: JobSummary, live: boolean)}
-  {@const proof = job.run_id ? runs[job.run_id] : undefined}
-  {@const when = job.finished_at ?? job.started_at ?? job.created_at ?? null}
-  <li class:row-live={live}>
+  {const proof = $derived(job.run_id ? runs[job.run_id] : undefined)}
+  {const when = $derived(
+    job.finished_at ?? job.started_at ?? job.created_at ?? null,
+  )}
+  <li class={{ 'row-live': live }}>
     <a
       class="plain jobrow"
       href={jobHref(job.id, job.workspace)}

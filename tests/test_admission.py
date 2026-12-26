@@ -807,7 +807,7 @@ def undeclared_workflow():
 @pytest.mark.parametrize(
     "workflow, path",
     [
-        (unexpandable_workflow(), "steps[0].for_each"),
+        (unexpandable_workflow(), "variables.shots"),
         (undeclared_workflow(), "steps[0].pipeline.arguments.prompt"),
     ],
     ids=["for_each", "undeclared_variable"],

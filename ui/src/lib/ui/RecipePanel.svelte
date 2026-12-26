@@ -163,14 +163,16 @@
   <h3>What made this</h3>
   <LoadState of={meta} label="what made this file">
     {#snippet children(m)}
-      {@const rows = recipeRows(m, jobRead, workspace, { jobGone })}
-      {@const head = rows.filter((r) => r.key !== 'argument')}
-      {@const args = rows.filter((r) => r.key === 'argument')}
+      {const rows = $derived(recipeRows(m, jobRead, workspace, { jobGone }))}
+      {const head = $derived(rows.filter((r) => r.key !== 'argument'))}
+      {const args = $derived(rows.filter((r) => r.key === 'argument'))}
       {#if head.length}
         <dl class="formgrid top">
           {#each head as row (row.key)}
             <dt>{row.label}</dt>
-            <dd class:long={row.key === 'prompt' || row.key === 'negative'}>
+            <dd
+              class={{ long: row.key === 'prompt' || row.key === 'negative' }}
+            >
               {#if row.href}
                 <a href={row.href} title="open the job that made this file">
                   {row.value}
@@ -218,7 +220,7 @@
             <dd>
               <ul class="inputs">
                 {#each m.inputs as input (input.kind + input.reference)}
-                  {@const link = inputLink(input)}
+                  {const link = $derived(inputLink(input))}
                   <li>
                     <ReferenceChip
                       prefix={input.kind === 'asset' ? ASSET : OUTPUT}

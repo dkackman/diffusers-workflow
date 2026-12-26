@@ -20,8 +20,7 @@
 <div class="rolechips" role="group" aria-label="filter by role">
   {#each ['final', 'intermediate'] as const as which (which)}
     <button
-      class="togglechip"
-      class:on={roles.includes(which)}
+      class={['togglechip', { on: roles.includes(which) }]}
       aria-pressed={roles.includes(which)}
       onclick={() => toggleRole(which)}
       title={which === 'final'
@@ -32,8 +31,7 @@
     </button>
   {/each}
   <button
-    class="togglechip"
-    class:on={starredOnly}
+    class={['togglechip', { on: starredOnly }]}
     aria-pressed={starredOnly}
     onclick={() => (starredOnly = !starredOnly)}
     title="only the files you starred"

@@ -665,6 +665,98 @@ def test_a_mounted_server_refuses_a_home_relative_destination(tmp_path, monkeypa
     assert not (home / "probe.jpg").exists()
 
 
+@pytest.mark.parametrize("probe", ["/etc", "~/probe.jpg", "~/../probe.jpg"])
+def test_a_mounted_servers_write_refusal_names_no_server_directory(
+    tmp_path, monkeypatch, probe
+):
+    """Only the destination the caller sent comes back: not the workspace
+    root, and not the home directory a '~' expands to."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    client = mounted(png_bytes(4, 4), "image/png", workspace)
+
+    with pytest.raises(DwApiError, match="refus|Refus") as refused:
+        download_output(client, "run/probe.jpg", destination=probe)
+    assert probe in str(refused.value)
+    assert str(tmp_path) not in str(refused.value)
+
+
+def test_a_mounted_servers_write_refusal_does_not_say_a_directory_exists(tmp_path):
+    """A directory destination gets the output's name joined on, so the
+    refusal must quote what was sent or it tells the two apart."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (tmp_path / "present").mkdir()
+    client = mounted(png_bytes(4, 4), "image/png", workspace)
+
+    said = []
+    for name in ("present", "missing"):
+        with pytest.raises(DwApiError, match="Refusing to write") as refused:
+            download_output(client, "run/probe.jpg", destination=str(tmp_path / name))
+        said.append(str(refused.value).replace(name, "X"))
+    assert said[0] == said[1]
+
+
+def test_a_mounted_server_looks_for_a_folder_in_the_workspace_not_its_own_cwd(
+    tmp_path, monkeypatch
+):
+    """A relative destination naming a folder gets the output's name joined
+    on. Only the workspace's folders count: one in the directory the server
+    was started from must not change where the file lands, or the reply says
+    whether it exists."""
+    workspace, cwd = tmp_path / "workspace", tmp_path / "cwd"
+    (workspace / "stills").mkdir(parents=True)
+    (cwd / "private").mkdir(parents=True)
+    monkeypatch.chdir(cwd)
+    client = mounted(png_bytes(4, 4), "image/png", workspace)
+
+    in_cwd = download_output(client, "run/probe.jpg", destination="private")
+    assert in_cwd["saved_to"] == str(workspace / "private")
+
+    in_workspace = download_output(client, "run/probe.jpg", destination="stills")
+    assert in_workspace["saved_to"] == str(workspace / "stills" / "probe.jpg")
+
+
+def test_a_mounted_server_makes_a_folder_named_with_a_trailing_slash(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    client = mounted(png_bytes(4, 4), "image/png", workspace)
+
+    result = download_output(client, "run/probe.jpg", destination="new/")
+
+    assert result["saved_to"] == str(workspace / "new" / "probe.jpg")
+
+
+def test_a_mounted_server_refuses_a_link_out_of_a_workspace_folder(tmp_path):
+    """The confinement check covers the joined name, not just the folder."""
+    workspace = tmp_path / "workspace"
+    (workspace / "stills").mkdir(parents=True)
+    outside = tmp_path / "outside.jpg"
+    outside.write_bytes(b"untouched")
+    (workspace / "stills" / "probe.jpg").symlink_to(outside)
+    client = mounted(png_bytes(4, 4), "image/png", workspace)
+
+    with pytest.raises(DwApiError, match="Refusing to write"):
+        download_output(client, "run/probe.jpg", destination="stills", overwrite=True)
+    assert outside.read_bytes() == b"untouched"
+
+
+def test_a_mounted_servers_other_write_errors_name_no_server_directory(tmp_path):
+    """A destination inside the workspace that is taken or can't be written
+    is reported as it was sent, not as the path it resolved to."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "taken.jpg").write_bytes(b"already here")
+    client = mounted(png_bytes(4, 4), "image/png", workspace)
+
+    for destination in ("taken.jpg", "taken.jpg/probe.jpg"):
+        with pytest.raises(DwApiError) as refused:
+            download_output(client, "run/probe.jpg", destination=destination)
+        assert destination in str(refused.value)
+        assert str(tmp_path) not in str(refused.value)
+
+
 def test_a_mounted_server_refuses_an_overwrite_outside_the_workspace(tmp_path):
     """The escalation SE-F016 flagged but would not probe: the same absolute
     destination with overwrite=true is an arbitrary file overwrite."""
@@ -743,6 +835,35 @@ def test_a_mounted_server_refuses_an_omitted_destination(tmp_path):
         download_output(client, "run/probe.jpg")
 
     assert "destination is required" in str(refusal.value)
+    assert list(workspace.iterdir()) == []
+
+
+@pytest.mark.parametrize("destination", ["", "  "])
+def test_a_mounted_server_refuses_a_blank_destination(tmp_path, destination):
+    """Blank names the workspace root, where an omitted one may not land."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    client = mounted(png_bytes(4, 4), "image/png", workspace)
+
+    with pytest.raises(DwApiError, match="destination is required"):
+        download_output(client, "run/probe.jpg", destination=destination)
+
+    assert list(workspace.iterdir()) == []
+
+
+def test_a_mounted_server_does_not_say_which_accounts_exist(tmp_path):
+    """'~root' expands and '~nobody-here' does not, so both are refused the
+    same way instead of the second landing in the workspace."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    client = mounted(png_bytes(4, 4), "image/png", workspace)
+
+    said = []
+    for account in ("~root", "~nobody-here-9"):
+        with pytest.raises(DwApiError, match="Refusing to write") as refused:
+            download_output(client, "run/probe.jpg", destination=f"{account}/x.jpg")
+        said.append(str(refused.value).replace(account, "X"))
+    assert said[0] == said[1]
     assert list(workspace.iterdir()) == []
 
 
@@ -1162,3 +1283,38 @@ def test_assess_output_sends_no_parameters_by_default():
     media.assess_output(client, "cut.mp4")
 
     assert seen[0][2] == {}
+
+
+def test_a_spectrogram_is_fetched_from_its_own_route():
+    seen = []
+
+    def handler(request):
+        seen.append((request.url.path, dict(request.url.params)))
+        return httpx.Response(200, content=b"png", headers=SPECTROGRAM_HEADERS)
+
+    client = DwClient(transport=httpx.MockTransport(handler))
+    result = media.get_output_spectrogram(client, "run/a.mp4", start=5, duration=3)
+
+    path, params = seen[0]
+    assert path == "/api/gallery/run/a.mp4/spectrogram"
+    assert {key: float(value) for key, value in params.items()} == {
+        "start": 5,
+        "duration": 3,
+    }
+    assert base64.b64decode(result["data"]) == b"png"
+    assert (result["start"], result["duration"], result["of"]) == (5.0, 3.0, 10.0)
+    assert result["frequency_hz"] == ["30", "20000"]
+    assert result["level_db"] == ["-90", "-10"]
+    assert result["channels"] == "2" and result["silent"] is False
+
+
+SPECTROGRAM_HEADERS = {
+    "content-type": "image/png",
+    "x-dw-duration": "10.0",
+    "x-dw-excerpt-start": "5.0",
+    "x-dw-excerpt-duration": "3.0",
+    "x-dw-frequency-hz": "30,20000",
+    "x-dw-level-db": "-90,-10",
+    "x-dw-channels": "2",
+    "x-dw-silent": "false",
+}

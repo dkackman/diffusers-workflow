@@ -1,6 +1,7 @@
 """dw setup / dw agent, with every OS and Claude call faked."""
 
 import json
+import os
 import sys
 import subprocess
 
@@ -794,3 +795,29 @@ def test_torch_import_hint_names_the_redistributable_on_windows():
 
     assert "vc_redist.x64.exe" in dw._torch_import_hint("win32")
     assert "source venv/bin/activate" in dw._torch_import_hint("linux")
+
+
+@pytest.mark.skipif(
+    not hasattr(os, "geteuid") or os.geteuid() == 0,
+    reason="needs a folder this user cannot write",
+)
+def test_an_unwritable_config_folder_fails_that_client_only(
+    fakes, monkeypatch, tmp_path
+):
+    monkeypatch.delenv("HERMES_HOME", raising=False)
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    homes = [tmp_path / ".hermes", tmp_path / ".codex"]
+    for home, name in zip(homes, ["config.yaml", "config.toml"]):
+        home.mkdir()
+        (home / name).write_text('model = "x"\n' if "toml" in name else "model: x\n")
+        home.chmod(0o500)
+    try:
+        code = fakes.run(["setup", "--yes", "--no-open", "--clients", "hermes,codex"])
+    finally:
+        for home in homes:
+            home.chmod(0o700)
+
+    assert code == 1
+    assert fakes.out.count("Permission denied") == 2
+    assert "Traceback" not in fakes.out
+    assert "Start a new" in fakes.out

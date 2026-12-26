@@ -3,8 +3,8 @@
 The service starts `dw-serve` at login on loopback with the MCP endpoint and
 `--managed`, and the service manager restarts it when it exits (an update exits
 with code 75 to ask for that). Task Scheduler is not trusted with that restart:
-its RestartOnFailure is reported to fire only when the action fails to launch,
-never on an exit code (#2049). So on Windows the exiting server starts
+it logs an action that exits with 75 as completed, and its RestartOnFailure does
+not fire (#2049). So on Windows the exiting server starts
 `python -m dw.setup_service --relaunch-after <pid>` (`spawn_task_relaunch`),
 which waits for it and its task to stop, then runs `schtasks /Run`. If
 RestartOnFailure does fire as well, the task's IgnoreNew drops the second start. Every command goes through a `Runner`, so the
@@ -75,11 +75,17 @@ def _name(platform: str) -> str:
 
 
 def serve_command(port: int = 8765, platform: str | None = None) -> list[str]:
-    """dw-serve beside the interpreter running setup; on Windows, whose task
-    definition has no environment, it is also told a DW_INSTALL_ROOT."""
+    """The dw-serve of the interpreter running setup. On Windows that is
+    `python -m dw.serve`: a server run from dw-serve.exe keeps that file open, so
+    the pip of an update cannot replace it (#2049). The Windows task definition
+    has no environment, so it is also told a DW_INSTALL_ROOT."""
     platform = platform or sys.platform
+    if platform == "win32":
+        server = [str(beside_python("python", platform)), "-m", "dw.serve"]
+    else:
+        server = [str(beside_python("dw-serve", platform))]
     command = [
-        str(beside_python("dw-serve", platform)),
+        *server,
         "--host",
         "127.0.0.1",
         "--port",
@@ -190,9 +196,8 @@ def windows_task_xml(command: list[str], workdir: Path | None = None) -> str:
         if workdir is not None
         else ""
     )
-    # RestartOnFailure covers an action that fails to launch; it is not relied on
-    # for an exit code, so an update's exit 75 is restarted by
-    # spawn_task_relaunch, and a crash waits for the next logon (#2049)
+    # RestartOnFailure does not fire on an exit code, so an update's exit 75 is
+    # restarted by spawn_task_relaunch, and a crash waits for the next logon (#2049)
     return (
         '<?xml version="1.0" encoding="UTF-16"?>\n'
         '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">\n'

@@ -16,11 +16,15 @@ cannot hold. What each component loads and whether the cache has it are the
 loader's own answers (dw/quantized_cache.py). It is a floor (the largest component alone), so it refuses only
 what could not have loaded.
 
+Admission and the preference resolver ask `composed_too_small`, which asks
+the same of every composed child (#2148).
+
 It lives outside `dw/server/` because the engine's preference resolver reads
 it; `dw/server/host_ram_need.py` (the projected peak) and `dw/server/pool.py`
 (the dispatch gate) import it from here.
 """
 
+import contextvars
 import copy
 import json
 import logging
@@ -35,6 +39,7 @@ from .pipeline_processors.config_objects import (
     create_quantization_config,
     get_quantization_configuration,
 )
+from .plan_children import composing_steps
 from .plan_downloads import read_modular_index
 from .presets import effective_variables
 from .security import validate_path
@@ -42,8 +47,9 @@ from .variables import VariableNotFoundError, replace_variables
 
 # The share of a projected peak the gate keeps free above it, and its floor.
 # A recorded committed peak is the largest of readings taken at phase
-# boundaries (dw/worker.py's _on_event), not a high-water mark - committed
-# memory has none to read - so a transient between two boundaries (a
+# boundaries (dw/worker.py's _on_event) and on a timer between them
+# (host_memory.CommittedPeakSampler), not a high-water mark - committed
+# memory has none to read - so a transient between two readings (a
 # component's weights staged before its old copy is freed) is not in it and
 # the peak is a lower bound. The RSS peak it replaced hid this: ru_maxrss
 # counted ~80 GB of checkpoint page cache on an H3 run (#869)
@@ -320,3 +326,54 @@ def host_too_small(definition, arguments, total_mb):
         f"{total_mb / 1024:.0f} GB in total; choose a lighter tier or weights "
         "dtype, or run it on a larger host"
     )
+
+
+# A cycle is validation's to refuse; this only bounds the walk
+_MAX_NESTING = 8
+# The files whose children are being checked: expanding one resolves its
+# 'preference:' steps, which asks this of their targets - itself, maybe
+_walking = contextvars.ContextVar("host_ram_walking", default=frozenset())
+
+
+def composed_too_small(definition, workflow, arguments, total_mb, depth=0):
+    """`host_too_small` for `definition` and for every child `workflow`'s
+    `workflow` steps run, each with the arguments that step hands it (#2148;
+    `workflow` is the definition's own Workflow, or None): a child
+    loads what it loads however it is reached. The first refusal, naming the
+    step, or None. A child that cannot be opened or expanded refuses nothing -
+    validation reports it."""
+    message = host_too_small(definition, arguments, total_mb)
+    if message or workflow is None or not total_mb or depth >= _MAX_NESTING:
+        return message
+    spec = getattr(workflow, "file_spec", None)
+    if spec in _walking.get():
+        return None
+    token = _walking.set(_walking.get() | {spec})
+    try:
+        return _children_too_small(workflow, arguments, total_mb, depth)
+    finally:
+        _walking.reset(token)
+
+
+def _children_too_small(workflow, arguments, total_mb, depth):
+    try:
+        expanded = workflow.expanded_definition(arguments)
+    except Exception as e:
+        logger.debug(f"Composed children not checked for host RAM: {e}")
+        return None
+    for step, path, step_arguments in composing_steps(expanded, include_builtin=True):
+        try:
+            child = workflow.composed_child(path, arguments)
+            message = composed_too_small(
+                child.workflow_definition,
+                child,
+                step_arguments or None,
+                total_mb,
+                depth + 1,
+            )
+        except Exception as e:
+            logger.debug(f"Could not check the host RAM of {path}: {e}")
+            continue
+        if message:
+            return f"step '{step}' runs {path}: {message}"
+    return None

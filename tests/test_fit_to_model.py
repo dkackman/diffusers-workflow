@@ -7,13 +7,17 @@ import os
 
 import numpy
 import pytest
+from diffusers.utils import export_to_video
 from PIL import Image
 
 from dw.media_types import AudioVideo, FittedVideo, JsonRecord
 from dw.result import Result
+from dw.runs import MANIFEST_FILE_NAME
 from dw.security import SecurityError
+from dw.shots import shot_record
 from dw.task_domains import task_argument_errors
 from dw.tasks.fit import fit_to_model, restore_to_source
+from dw.tasks.pair_audio import pair_audio
 from dw.tasks.video_utils import FrameList
 
 SRC_W, SRC_H, SRC_FRAMES = 640, 480, 50
@@ -601,3 +605,72 @@ class TestRestoreFrameRate:
             480,
             12,
         )
+
+
+class TestShotsSurviveTheRoundTrip:
+    """A joined cut put through a model keeps its cuts: the output is one
+    frame per source frame, whatever the model rendered between (#2212)."""
+
+    SHOTS = [
+        shot_record("shot@dodge", 0, 29, 0, 58000, segment_file="seg1.mp4"),
+        shot_record("shot@pounce", 29, 21, 58000, 42000, hard_cut=True),
+    ]
+
+    def _cut_on_disk(self, tmp_path):
+        """A real video file with the run manifest that records its shots."""
+        path = tmp_path / "cut.mp4"
+        export_to_video(list(smooth_frames(width=64, height=48)), str(path), fps=24)
+        manifest = {
+            "steps": [{"name": "cut", "files": ["cut.mp4"], "shots": self.SHOTS}]
+        }
+        (tmp_path / MANIFEST_FILE_NAME).write_text(json.dumps(manifest))
+        return str(path)
+
+    def test_a_cut_files_shots_reach_the_paired_output(self, tmp_path):
+        fitted = fit_to_model(
+            self._cut_on_disk(tmp_path),
+            width=128,
+            height=96,
+            num_frames=57,
+            downscale=2,
+        )
+        # The record goes to disk and back as JSON
+        record = json.loads(json.dumps(fitted["fit"]))
+        model_out = AudioVideo(
+            numpy.zeros((57, 96, 128, 3), numpy.float32), None, None, fps=24
+        )
+
+        restored = restore_to_source(model_out, record)
+        paired = pair_audio(
+            restored, numpy.zeros((2, 100000), numpy.float32), 48000, fit="video"
+        )
+
+        assert [
+            (s["name"], s["start_frame"], s["num_frames"]) for s in paired.shots
+        ] == [
+            ("shot@dodge", 0, 29),
+            ("shot@pounce", 29, 21),
+        ]
+        assert paired.shots[1]["hard_cut"] is True
+        assert paired.shots[1]["start_sample"] == 58000
+        assert "segment_file" not in paired.shots[0]
+
+    def test_a_source_cut_short_clips_its_shots(self):
+        video = clip()
+        video.shots = self.SHOTS
+        record = fit(video, num_frames=33)["fit"]
+        restored = restore_to_source(model_output(count=33), record)
+        assert [(s["start_frame"], s["num_frames"]) for s in restored.shots] == [
+            (0, 29),
+            (29, 4),
+        ]
+
+    def test_a_source_without_shots_stays_without(self):
+        record = fit()["fit"]
+        assert "source_shots" not in record
+        assert restore_to_source(model_output(57), record).shots is None
+
+    def test_a_bad_shot_list_in_a_record_is_refused(self):
+        record = dict(fit()["fit"], source_shots=[{"name": "a"}])
+        with pytest.raises(ValueError, match="source_shots"):
+            restore_to_source(model_output(57), record)

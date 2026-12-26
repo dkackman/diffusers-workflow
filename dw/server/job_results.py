@@ -16,6 +16,7 @@ import logging
 
 from ..worker_protocol import (
     Cancelled,
+    CommittedPeak,
     Failed,
     MemoryInfo,
     Output,
@@ -204,18 +205,44 @@ def record_run_memory(job, info, slot, record_memory):
     # driver's pinned pages; host_memory.committed_mb): RSS counts the
     # checkpoint pages a worker maps, page cache the host-RAM gate must not
     # charge again (#869). A max over the run's readings - committed memory
-    # has no high-water mark, so this is a lower bound on the true peak and
-    # the gate keeps a margin over it (pool.with_margin).
+    # has no high-water mark, so this is sampled (CommittedPeak) and still a
+    # lower bound on the true peak; the gate keeps a margin over it
+    # (pool.with_margin).
     #
     # The two peaks are on different bases: the RSS peak above is job-scoped,
     # above the worker's rss at the run's start, this one an absolute reading of the
     # whole process, a previous run's leftovers included. Nothing compares
     # the two; peaks_for_key and the fit take one basis or the other
-    committed = info.get("host_memory_committed_mb")
+    record_committed_peak(job, info.get("host_memory_committed_mb"))
+
+
+def record_committed_peak(job, committed):
+    """Fold one committed reading into the job's peak: a boundary reading's,
+    or a sampled high from between them (#2235)."""
     if committed is not None:
         job.host_memory_job_peak_committed_mb = max(
             committed, getattr(job, "host_memory_job_peak_committed_mb", None) or 0
         )
+
+
+def _died_without_reply(job, manager, error):
+    """The terminal (status, error, traceback) of a run whose worker died
+    without managing to send anything - a signal, not an exception, so
+    worker_main's handler never ran and there is no traceback to be had. The
+    exit code is the only diagnosis available, and marking the crash here
+    matters beyond this job: the manager would otherwise go on believing a
+    dead process is active, and every later call that talks to it
+    (memory_status above all) would fail against a queue nobody is reading."""
+    detail = manager.crash_details()
+    manager.mark_crashed()
+    if job.cancel_requested:
+        # Terminated by JobManager's cancel escalation (#892), or died on its
+        # own with the job already asked to stop: the outcome the caller
+        # wanted either way
+        return (CANCELLED, None, None)
+    reason = f"Worker process died: {detail or error}"
+    logger.error(f"Job {job.id}: {reason}")
+    return (FAILED, reason, None)
 
 
 def consume_results(job, manager, slot, output_dir, record_memory, on_run_start=None):
@@ -230,24 +257,7 @@ def consume_results(job, manager, slot, output_dir, record_memory, on_run_start=
         try:
             message = manager.get_result()
         except RuntimeError as e:
-            # The worker died without managing to send anything - a
-            # signal, not an exception, so worker_main's handler never
-            # ran and there is no traceback to be had. The exit code is
-            # the only diagnosis available, and marking the crash here
-            # matters beyond this job: the manager would otherwise go on
-            # believing a dead process is active, and every later call
-            # that talks to it (memory_status above all) would fail
-            # against a queue nobody is reading
-            detail = manager.crash_details()
-            manager.mark_crashed()
-            if job.cancel_requested:
-                # Terminated by JobManager's cancel escalation (#892), or
-                # died on its own with the job already asked to stop: the
-                # outcome the caller wanted either way
-                return (CANCELLED, None, None)
-            reason = f"Worker process died: {detail or e}"
-            logger.error(f"Job {job.id}: {reason}")
-            return (FAILED, reason, None)
+            return _died_without_reply(job, manager, e)
         reply = parse_reply(message)
 
         if isinstance(reply, Progress):
@@ -260,6 +270,8 @@ def consume_results(job, manager, slot, output_dir, record_memory, on_run_start=
             job.add_event({"event": "log", "message": reply.workflow_name or ""})
         elif isinstance(reply, MemoryInfo):
             record_run_memory(job, reply.info, slot, record_memory)
+        elif isinstance(reply, CommittedPeak):
+            record_committed_peak(job, reply.mb)
         elif isinstance(reply, Succeeded):
             record_manifest(job, reply.manifest, output_dir)
             return (SUCCEEDED, None, None)

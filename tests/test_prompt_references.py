@@ -15,21 +15,9 @@ import pytest
 from dw.prompts import resolve_prompt_reference
 from dw.references import PROMPT, make_ref
 from dw.server.catalog import collect_prompt_references
-from tests.test_examples import REPO_ROOT, get_example_files
+from tests.test_examples import REPO_ROOT, get_example_files, get_builtin_files
 
 PROMPT_DIR = os.path.join(REPO_ROOT, "prompts")
-BUILTIN_DIR = os.path.join(REPO_ROOT, "dw", "workflows")
-
-
-def get_builtin_files():
-    """The packaged builtin workflows - what 'builtin:' steps name - which
-    resolve prompt: references against the same library."""
-    return sorted(
-        os.path.relpath(os.path.join(root, name), REPO_ROOT)
-        for root, _, files in os.walk(BUILTIN_DIR)
-        for name in files
-        if name.endswith(".json")
-    )
 
 
 def prompt_references(definition):

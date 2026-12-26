@@ -1,0 +1,144 @@
+{
+  "id": "BenchErnieProbeKleinT2I",
+  "summary": "#2117 probe: the FLUX 3 Image Klein control arm.",
+  "description": "Stage A of #2117 (#2120): the Klein control arm, on the recipe of templates/flux3/typography (bf16 on the GPU, 16 steps, tiled VAE). The prompts list is the probe's whole set, the same in all three arms: control (C), dense text (D), layout (L) and stills (P), with the typography suffix of templates/flux3/typography already on every text prompt and on no still. Results: bench/records/ernie-image-turbo.md.",
+  "variables": {
+    "prompts": [
+      {
+        "name": "C1_2117",
+        "prompt": "A product photo of a glass honey jar with a paper label reading \"WILDFLOWER HONEY\", \"Raw & Unfiltered\", \"Net Wt 12 oz (340 g)\" and, in small print, \"Packed by Alder Hill Apiary, Vermont\". Clean, legible typography; every word spelled exactly as quoted, in crisp printed letters, nothing else written.",
+        "seed": 2117
+      },
+      {
+        "name": "C2_2117",
+        "prompt": "A jazz flyer with \"BLUE HOUR\" in large letters across the top band, \"Jazz at the Lantern Club\" in the middle on the left half, and \"Friday 9 PM\" across the bottom band, a saxophone silhouette on the right. Clean, legible typography; every word spelled exactly as quoted, in crisp printed letters, nothing else written.",
+        "seed": 2117
+      },
+      {
+        "name": "D1_2117",
+        "prompt": "A letterpress fundraising poster with a small engraving of a water mill at the top. Headline: \"SAVE THE TIDE MILL\". Below it, one paragraph: \"For two hundred years the tide mill has ground flour for this valley. Last winter a storm broke the sluice gate and cracked the wheel. We need forty volunteers and nine thousand pounds to open again by spring. Bring gloves, boots and a friend.\" At the foot: \"Meet at the quay, Saturday 10 AM\". Clean, legible typography; every word spelled exactly as quoted, in crisp printed letters, nothing else written.",
+        "seed": 2117
+      },
+      {
+        "name": "D1_2118",
+        "prompt": "A letterpress fundraising poster with a small engraving of a water mill at the top. Headline: \"SAVE THE TIDE MILL\". Below it, one paragraph: \"For two hundred years the tide mill has ground flour for this valley. Last winter a storm broke the sluice gate and cracked the wheel. We need forty volunteers and nine thousand pounds to open again by spring. Bring gloves, boots and a friend.\" At the foot: \"Meet at the quay, Saturday 10 AM\". Clean, legible typography; every word spelled exactly as quoted, in crisp printed letters, nothing else written.",
+        "seed": 2118
+      },
+      {
+        "name": "D2_2117",
+        "prompt": "A flat vector infographic titled \"HOW A HEAT PUMP WORKS\". Four numbered steps in a clockwise loop joined by arrows, each with an icon and a label: \"1 Outdoor coil absorbs heat\", \"2 Compressor raises the pressure\", \"3 Indoor coil releases heat\", \"4 Valve cools the refrigerant\". Along the bottom: \"One unit of power moves three units of heat\". Clean, legible typography; every word spelled exactly as quoted, in crisp printed letters, nothing else written.",
+        "seed": 2117
+      },
+      {
+        "name": "D2_2118",
+        "prompt": "A flat vector infographic titled \"HOW A HEAT PUMP WORKS\". Four numbered steps in a clockwise loop joined by arrows, each with an icon and a label: \"1 Outdoor coil absorbs heat\", \"2 Compressor raises the pressure\", \"3 Indoor coil releases heat\", \"4 Valve cools the refrigerant\". Along the bottom: \"One unit of power moves three units of heat\". Clean, legible typography; every word spelled exactly as quoted, in crisp printed letters, nothing else written.",
+        "seed": 2118
+      },
+      {
+        "name": "D3_2117",
+        "prompt": "A printed cafe menu on cream card, titled \"THE COPPER KETTLE\". Section \"SOUPS\": \"Leek and Potato 6.50\", \"Smoked Haddock Chowder 8.25\". Section \"MAINS\": \"Braised Lamb Shoulder 17.00\", \"Wild Mushroom Risotto 14.50\", \"Grilled Mackerel with Beetroot 15.75\". Section \"PUDDINGS\": \"Treacle Tart 7.00\", \"Baked Quince and Cream 7.50\". At the foot: \"Please tell us about any allergies\". Clean, legible typography; every word spelled exactly as quoted, in crisp printed letters, nothing else written.",
+        "seed": 2117
+      },
+      {
+        "name": "D3_2118",
+        "prompt": "A printed cafe menu on cream card, titled \"THE COPPER KETTLE\". Section \"SOUPS\": \"Leek and Potato 6.50\", \"Smoked Haddock Chowder 8.25\". Section \"MAINS\": \"Braised Lamb Shoulder 17.00\", \"Wild Mushroom Risotto 14.50\", \"Grilled Mackerel with Beetroot 15.75\". Section \"PUDDINGS\": \"Treacle Tart 7.00\", \"Baked Quince and Cream 7.50\". At the foot: \"Please tell us about any allergies\". Clean, legible typography; every word spelled exactly as quoted, in crisp printed letters, nothing else written.",
+        "seed": 2118
+      },
+      {
+        "name": "L1_2117",
+        "prompt": "A comic page of four equal panels in a two by two grid, ink and muted colour, each with a caption box at the top. Top left, a dark lighthouse at night: \"Monday. The lighthouse went dark.\" Top right, a radio on a desk: \"Nobody answered the radio.\" Bottom left, a woman rowing a small boat: \"So Ines rowed out alone.\" Bottom right, the same woman beside a glowing lamp: \"The lamp was never broken.\" Clean, legible typography; every word spelled exactly as quoted, in crisp printed letters, nothing else written.",
+        "seed": 2117
+      },
+      {
+        "name": "L1_2118",
+        "prompt": "A comic page of four equal panels in a two by two grid, ink and muted colour, each with a caption box at the top. Top left, a dark lighthouse at night: \"Monday. The lighthouse went dark.\" Top right, a radio on a desk: \"Nobody answered the radio.\" Bottom left, a woman rowing a small boat: \"So Ines rowed out alone.\" Bottom right, the same woman beside a glowing lamp: \"The lamp was never broken.\" Clean, legible typography; every word spelled exactly as quoted, in crisp printed letters, nothing else written.",
+        "seed": 2118
+      },
+      {
+        "name": "L2_2117",
+        "prompt": "A pencil storyboard sheet titled \"SCENE 12 STORYBOARD\", six frames in two rows of three, each with a label beneath. Top row: a train station, \"SHOT 1 WIDE\"; a hand holding a ticket, \"SHOT 2 CLOSE UP\"; a man seen past a guard's shoulder, \"SHOT 3 OVER SHOULDER\". Bottom row: a clock tower from below, \"SHOT 4 LOW ANGLE\"; a dropped suitcase, \"SHOT 5 INSERT\"; an empty platform, \"SHOT 6 WIDE\". Clean, legible typography; every word spelled exactly as quoted, in crisp printed letters, nothing else written.",
+        "seed": 2117
+      },
+      {
+        "name": "L2_2118",
+        "prompt": "A pencil storyboard sheet titled \"SCENE 12 STORYBOARD\", six frames in two rows of three, each with a label beneath. Top row: a train station, \"SHOT 1 WIDE\"; a hand holding a ticket, \"SHOT 2 CLOSE UP\"; a man seen past a guard's shoulder, \"SHOT 3 OVER SHOULDER\". Bottom row: a clock tower from below, \"SHOT 4 LOW ANGLE\"; a dropped suitcase, \"SHOT 5 INSERT\"; an empty platform, \"SHOT 6 WIDE\". Clean, legible typography; every word spelled exactly as quoted, in crisp printed letters, nothing else written.",
+        "seed": 2118
+      },
+      {
+        "name": "P1_2117",
+        "prompt": "A candid photograph of an elderly fisherman mending a net on a harbour wall, early morning side light, weathered hands in focus, 50mm lens.",
+        "seed": 2117
+      },
+      {
+        "name": "P2_2117",
+        "prompt": "A photograph of three friends laughing around a kitchen table at night, warm lamp light, one pouring tea, natural skin texture, 35mm lens.",
+        "seed": 2117
+      }
+    ],
+    "width": 1024,
+    "height": 1024
+  },
+  "variable_constraints": {
+    "width": {
+      "modulus": 16,
+      "remainder": 0,
+      "reason": "the pipeline refuses a size not divisible by 16, and only after the weights have loaded, so it is checked here first"
+    },
+    "height": {
+      "modulus": 16,
+      "remainder": 0,
+      "reason": "the pipeline refuses a size not divisible by 16, and only after the weights have loaded, so it is checked here first"
+    }
+  },
+  "steps": [
+    {
+      "name": "still",
+      "for_each": "variable:prompts",
+      "seed": "item:seed",
+      "pipeline": {
+        "configuration": {
+          "component_type": "ModularPipeline",
+          "remove_blocks": [
+            "prompt_upsampler"
+          ],
+          "load_components": {
+            "names": [
+              "text_encoder",
+              "tokenizer",
+              "transformer",
+              "vae"
+            ],
+            "dtype": "torch.bfloat16"
+          },
+          "components": {
+            "transformer": {
+              "device": "cuda"
+            },
+            "text_encoder": {
+              "device": "cuda"
+            },
+            "vae": {
+              "device": "cuda",
+              "enable_tiling": true
+            }
+          }
+        },
+        "from_pretrained_arguments": {
+          "model_name": "black-forest-labs/flux-3-image-klein"
+        },
+        "arguments": {
+          "prompt": "item:prompt",
+          "width": "variable:width",
+          "height": "variable:height",
+          "num_inference_steps": 16,
+          "output": "images"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "embed_metadata": true,
+        "subfolder": "final"
+      }
+    }
+  ]
+}

@@ -38,7 +38,7 @@
 </script>
 
 {#snippet actions(file: MediaFile)}
-  {@const asset = assetOf(file.name)}
+  {const asset = $derived(assetOf(file.name))}
   <ReferenceChip prefix={ASSET} name={file.name} />
   <DownloadLink href={file.url} />
   {#if asset?.origin === 'examples'}
@@ -60,12 +60,12 @@
 {/snippet}
 
 {#snippet aside(file: MediaFile)}
-  {@const asset = assetOf(file.name)}
+  {const asset = $derived(assetOf(file.name))}
   <!-- Keyed by the asset, so each starts its own read and its own note box -->
   {#key file.name}
     <RecipePanel name={file.name} source="asset" workspace={file.workspace}>
       {#snippet children(meta)}
-        {@const origin = savedFrom(meta)}
+        {const origin = $derived(savedFrom(meta))}
         {#if origin}<p class="muted origin">{origin}</p>{/if}
       {/snippet}
     </RecipePanel>

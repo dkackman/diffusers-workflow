@@ -10,6 +10,11 @@ definition with the caller's arguments resolved:
     every pipeline step (`dw/vram_estimate.py` pipeline_identity);
   - every `quantization_config`, `offload` and `group_offload` value, found
     the way `vram_inheritance._found` finds them.
+A task-only workflow (no pipeline step, no child workflow) is keyed instead
+by its sorted task commands, every `model_name` they name, and the same
+settings (#2235); its inputs and their sizes are not in it, so the largest run
+of those commands answers for all of them.
+
 The workflow's name is not in it, so a renamed copy and an inline copy of a
 template share the template's history, and a different `weights_dtype` (fed
 into a quantization config) or offload is a different key. Frame count,
@@ -51,7 +56,12 @@ from ..host_memory_projection import projected_mb, releases_between_iterations
 
 # The declaration and its refusal live in dw/host_ram_declared.py (the
 # preference resolver reads them too); re-exported for this module's callers
-from ..host_ram_declared import declared_mb, host_too_small, with_margin  # noqa: F401
+from ..host_ram_declared import (  # noqa: F401
+    composed_too_small,
+    declared_mb,
+    host_too_small,
+    with_margin,
+)
 from ..presets import effective_variables
 from ..variables import VariableNotFoundError, replace_variables
 from ..vram_estimate import pipeline_identity
@@ -76,10 +86,22 @@ def _pipeline_steps(node):
             yield from _pipeline_steps(item)
 
 
+def _task_commands(steps):
+    """The sorted commands of a task-only workflow's steps; empty when a step
+    composes a child workflow, whose pipelines this definition can't show."""
+    steps = [step for step in steps or [] if isinstance(step, dict)]
+    if any("workflow" in step for step in steps):
+        return []
+    tasks = [step.get("task") for step in steps]
+    commands = {task.get("command") for task in tasks if isinstance(task, dict)}
+    return sorted(command for command in commands if isinstance(command, str))
+
+
 def memory_key(definition, arguments=None):
-    """The run's memory key as a short hex digest, or None for a definition
-    that loads no pipeline it can name (a task-only workflow) or that
-    references a variable it doesn't declare."""
+    """The run's memory key as a short hex digest: its pipelines', or a
+    task-only workflow's commands. None for a definition with a pipeline it
+    can't name, one composing a child workflow without a pipeline of its own,
+    one with neither, or one referencing a variable it doesn't declare."""
     if not isinstance(definition, dict):
         return None
     # the chosen preset bundle included, as the run folds it
@@ -90,11 +112,18 @@ def memory_key(definition, arguments=None):
         steps = replace_variables(definition.get("steps"), variables)
     except VariableNotFoundError:
         return None
-    identities = {pipeline_identity(step) for step in _pipeline_steps(steps)}
+    loaders = list(_pipeline_steps(steps))
+    identities = {pipeline_identity(step) for step in loaders}
     identities.discard(None)
-    if not identities:
+    if identities:
+        parts = {"pipelines": sorted(json.dumps(identity) for identity in identities)}
+    elif loaders or not (commands := _task_commands(steps)):
         return None
-    parts = {"pipelines": sorted(json.dumps(identity) for identity in identities)}
+    else:
+        parts = {
+            "tasks": commands,
+            "models": sorted(_found(steps, "model_name", {})),
+        }
     for key in _SETTINGS:
         parts[key] = sorted(_found(steps, key, {}))
     text = json.dumps(parts, sort_keys=True, default=str)

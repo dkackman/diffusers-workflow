@@ -41,6 +41,3 @@ Arms, over MCP: pass the arm's JSON as `inline_workflow` (it is not on the
 server's library path), `validate_workflow` it with the arguments you will
 run, then `run_workflow` with the plan bound in `acknowledged_cost`. Then
 `compare_outputs` the two files of a pair.
-
-`tests/test_probe_aitoolkit_lora.py` pins the key-diff's sorting and the LTX
-save map on synthetic headers, through the real Flux3 and LTX2 converters.

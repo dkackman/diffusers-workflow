@@ -257,7 +257,7 @@ to fetch, which directory a glob expands over. Untrusted:
   path by its argument's name (`image`, `*_video`, `location`, ...) or by a
   task's declaration (`@register_command(media_arguments=...)`, read through
   `TASK_MEDIA_ARGUMENTS`). `apply_lut`'s `lut` (`.cube`, `ALLOWED_LUT_EXTENSIONS`),
-  `text_card`'s `font` (`.ttf`/`.otf`, `ALLOWED_FONT_EXTENSIONS`),
+  `text_card`'s and `text_overlay`'s `font` (`.ttf`/`.otf`, `ALLOWED_FONT_EXTENSIONS`),
   `paste_face_track`'s `track` and `restore_to_source`'s `fit` are read only
   from a server file, so a URL there is refused
   (`LOCAL_ONLY_TASK_ARGUMENTS`).

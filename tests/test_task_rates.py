@@ -69,11 +69,47 @@ class TestTheRegistry:
             )
 
     def test_the_measured_finishing_commands_declare_one(self):
-        for command in ("apply_lut", "film_grain", "export_timeline"):
+        for command in (
+            "apply_lut",
+            "film_grain",
+            "export_timeline",
+            "text_card",
+            "text_overlay",
+        ):
             assert set(RATES[command]) == {"fixed_seconds", "per_input_second"}
 
     def test_a_model_command_declares_none(self):
         assert "separate_stems" not in RATES
+
+
+@pytest.mark.parametrize(
+    "command, arguments",
+    [
+        ("gain_audio", {"audio": "a.wav", "gain_db": -6}),
+        ("filter_audio", {"audio": "a.wav", "cutoff_hz": 1000}),
+        ("loop_audio", {"audio": "a.wav", "duration_seconds": 90}),
+        ("trim_video", {"video": "a.wav", "start_frame": 0, "num_frames": 24}),
+        (
+            "fit_to_model",
+            {"video": "a.wav", "width": 64, "height": 64, "num_frames": 9},
+        ),
+        ("dissolve_videos", {"videos": ["a.wav", "a.wav"], "dissolve_frames": 2}),
+    ],
+)
+def test_the_editing_commands_price_a_workflow(tmp_path, command, arguments):
+    """#2222: one undeclared editing command unpriced the whole workflow. The
+    probe reads a length from any media file, so a wav stands in for video."""
+    write_wav(tmp_path / "a.wav", 60)
+    steps = [
+        step("card", "text_card", text="One"),
+        step("edit", command, **arguments),
+        step("last", "film_grain", media="previous_result:edit"),
+    ]
+    estimate = plan_for(tmp_path, steps)
+    assert estimate["minutes"] is not None
+    assert "unpriced_reason" not in estimate
+    assert f"{command} " in estimate["scaled"]
+    assert "s/input-s over" in estimate["scaled"].split(f"{command} ")[1]
 
 
 def test_the_price_reads_media_by_the_location_checks_rule():
@@ -91,6 +127,15 @@ def test_the_price_reads_media_by_the_location_checks_rule():
 
 
 class TestThePrice:
+    def test_a_workflow_of_only_text_tasks_is_priced(self, tmp_path):
+        steps = [
+            step("card", "text_card", text="One"),
+            step("titled", "text_overlay", media="previous_result:card", text="Two"),
+        ]
+        estimate = plan_for(tmp_path, steps)
+        assert estimate["minutes"] is not None
+        assert estimate["basis"] == "derived"
+
     def test_two_steps_sum_scaled_by_the_inputs_length(self, tmp_path):
         write_wav(tmp_path / "a.wav", 62)
         steps = [

@@ -10,7 +10,8 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-from dw.cost_scaling import per_step_errors, step_seconds
+from dw.step_passes import per_step_errors, step_seconds
+from dw.plan import build_plan
 from dw.plan_pricing import per_step_price
 from dw.validation import workflow_errors
 from dw.workflow import workflow_from_definition
@@ -459,7 +460,7 @@ def test_only_the_two_fitted_templates_declare_it():
 
 
 def test_zero_reference_step_priced_as_one_reference_2004():
-    from dw.cost_scaling import step_outside_fit
+    from dw.step_passes import step_outside_fit
 
     block = {
         "seconds_at": -67.2,
@@ -469,3 +470,54 @@ def test_zero_reference_step_priced_as_one_reference_2004():
     assert step_outside_fit(block, 124, 0, 1.0)
     assert not step_outside_fit(block, 124, 1, 1.0)
     assert step_seconds(block, 124, 0, 1.0) == step_seconds(block, 124, 1, 1.0)
+
+
+class TestUnpricedDrivers:
+    """#2144: a driver the formula does not read is flagged when it moves."""
+
+    @pytest.mark.parametrize(
+        "name, value",
+        [
+            ("weights_dtype", "{int8}"),
+            ("attention_backend", "native"),
+            ("cache", {"type": "first_block", "threshold": 0.05}),
+            ("lora_model_name", None),
+        ],
+    )
+    def test_a_moved_driver_is_named(self, plan, name, value):  # noqa: F811
+        answer = quote(plan, load(REFERENCE), num_inference_steps=30, **{name: value})
+        assert answer["differs"] == [name]
+        assert answer["low_confidence"] is True
+
+    @pytest.mark.parametrize("path", [REFERENCE, DIALOGUE])
+    def test_defaults_are_not_flagged(self, plan, path):  # noqa: F811
+        answer = quote(plan, load(path))
+        assert "differs" not in answer and "low_confidence" not in answer
+
+    def test_priced_drivers_are_not_flagged(self, plan):  # noqa: F811
+        answer = quote(
+            plan,
+            load(REFERENCE),
+            num_frames=141,
+            num_inference_steps=30,
+            width=1344,
+            height=768,
+        )
+        assert "differs" not in answer and "low_confidence" not in answer
+
+
+@pytest.mark.parametrize("arguments", [{}, {"seed": 42}, {"tier": "standard"}])
+def test_dialogue_short_at_its_defaults_carries_no_flag_2185(arguments):
+    """The portraits pass Z-Image one image against its default of four: the
+    model's cost row declares that count, so it is scaled, not flagged."""
+    directory = ROOT / "workflows/templates/minimax"
+    workflow = workflow_from_definition(
+        load(DIALOGUE), "/tmp/outputs", str(directory), str(ROOT / "workflows")
+    )
+    estimate = build_plan(workflow, arguments, device="cuda", lookup_sizes=False)[
+        "estimate"
+    ]
+    assert "differs" not in estimate
+    assert "low_confidence" not in estimate
+    assert "models/z-image" in estimate["scaled"]
+    assert "num_images_per_prompt 1 vs 4" in estimate["scaled"]

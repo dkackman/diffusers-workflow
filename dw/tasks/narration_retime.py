@@ -827,6 +827,7 @@ def _register():
         consumes_device=True,
         domains={**frames, **{name: NON_NEGATIVE for name in seconds}},
         whole_numbers=("segment_frames", "guide_frames"),
+        outputs=("audio", "report"),
     )
     def _handle_retime_narration(task, arguments, previous_pipelines):
         """Set a narration's pauses by punctuation, boundaries on a chain's grid"""
@@ -840,6 +841,13 @@ def _register():
         consumes_device=True,
         domains=frames,
         whole_numbers=("segment_frames", "guide_frames"),
+        outputs=(
+            "lines",
+            "prompts (with prompt_template only)",
+            "segments",
+            "mid_word_boundaries",
+            "total_frames",
+        ),
     )
     def _handle_narration_lines(task, arguments, previous_pipelines):
         """Read the line a narration speaks in each planned chain segment"""

@@ -118,7 +118,8 @@ attention is skipped with a warning and the rows ship alone.
 `"keystone_face"` (S6) is `"keystone"` with only the rows under her face: the
 finished first latent frame is decoded alone (h3_hold_steps'
 `decode_first_frame`, the stock decode's frame 0), YuNet runs on that picture
-(dw/tasks/face_track.py's pinned detector, `face_box_detector`), the most
+(dw/tasks/face_track.py's pinned detector, `face_box_detector`, loaded before
+the call by `load_keystone_face_detector` so the loop fetches nothing), the most
 confident face's box is grown by `FACE_MARGIN` and put on the patch grid
 (h3_mask_cells.box_cells), and the keystone keeps those cells' rows in their
 packed order, at their frame-0 positions. Splice, drop, attention (K is the
@@ -260,6 +261,27 @@ def windows_refusal(pipeline, arguments, has_cache=False):
         )
     problems = window_problems(arguments, has_cache)
     return problems[0] if problems else None
+
+
+def load_keystone_face_detector(pipeline, arguments):
+    """Fetch and load `keystone_face`'s detector before the call, so the denoise
+    loop finds it cached: a detector that cannot be fetched fails the job before
+    any step runs, not after window 1's (#1902)."""
+    settings = arguments.get(HYBRID_WINDOWS_INPUT)
+    if settings is not None and settings.get("anchor") == "keystone_face":
+        _face_detector(pipeline)
+
+
+def _face_detector(components):
+    """`keystone_face`'s YuNet on the run's device, cached once loaded."""
+    from ..tasks import face_track
+
+    return face_track.face_box_detector(
+        face_track.DEFAULT_DETECTOR_REPO,
+        face_track.DEFAULT_DETECTOR_FILE,
+        FACE_MIN_CONFIDENCE,
+        str(components._execution_device),
+    )
 
 
 # 3. The graph change
@@ -586,13 +608,7 @@ class DwH3WindowedLoopDenoiser(MiniMaxH3LoopDenoiser):
         picture = decode_first_frame(
             components, unpatchify(frame, 1, height, width, patch)
         )
-        device = str(components._execution_device)
-        detect = face_track.face_box_detector(
-            face_track.DEFAULT_DETECTOR_REPO,
-            face_track.DEFAULT_DETECTOR_FILE,
-            FACE_MIN_CONFIDENCE,
-            device,
-        )
+        detect = _face_detector(components)
         faces = [
             face
             for face in face_track.detect_tiled(detect, picture)

@@ -281,6 +281,11 @@ def measure_lip_sync(
     fps = getattr(clip, "fps", None)
     if not fps:
         raise ValueError(f"{COMMAND}: the video carries no frame rate to line up by")
+    if audio is None and getattr(clip, "audio", None) is None:
+        raise ValueError(
+            f"{COMMAND}: the video carries no audio track - pass 'audio' with "
+            "the track to hold the mouth to"
+        )
     wave, rate = waveform_and_rate(clip if audio is None else audio, None, COMMAND)
     frames = frames_as_pil_list(clip)
     answer = lip_sync_score(frames, wave, rate, fps, reach, device)
@@ -294,6 +299,14 @@ def measure_lip_sync(
     consumes_device=True,
     required_weights="dw.tasks.face_track.required_weights",
     domains={"max_lag_seconds": POSITIVE},
+    outputs=(
+        "lag_seconds",
+        "correlation",
+        "best_correlation",
+        "frames_with_face",
+        "frames",
+        "max_lag_seconds",
+    ),
 )
 def _handle_measure_lip_sync(task, arguments, previous_pipelines):
     """Measure how well a speaker's mouth moves with the audio"""

@@ -219,6 +219,7 @@ def _register():
         implementation="dw.tasks.text_takes.split_takes_task",
         returns="json",
         domains={"max_seconds": POSITIVE, "words_per_second": POSITIVE},
+        outputs=("takes", "count", "words"),
     )
     def _handle_split_takes(task, arguments, previous_pipelines):
         """Split a long text into takes a speech model can say in one go"""

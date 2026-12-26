@@ -6,7 +6,8 @@ import { expect, scratchDir, test, type Page } from '../test'
 // reads it, without a reload: one case per kind the change feed carries
 // (src/lib/changes.svelte.ts). The real server and the real routes, so the
 // counter each write moves is the server's own. The feed polls every 5 s
-// (CHANGES_POLL_MS), so "appears" is allowed two polls: 15 s.
+// (CHANGES_POLL_MS), and here every second (`beforeEach`), so that ten cases
+// do not spend their time waiting for it.
 //
 // Each case makes what it writes under a name of its own and removes it, so
 // the seeded fixture the other specs read stays as it was. The one thing the
@@ -22,6 +23,14 @@ const PNG = Buffer.from(
 const REMOTE = 'Updated by an agent or another tab'
 
 type Request = Page['request']
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const every = window.setInterval.bind(window)
+    window.setInterval = ((fn: TimerHandler, ms?: number, ...args: unknown[]) =>
+      every(fn, ms === 5000 ? 1000 : ms, ...args)) as typeof window.setInterval
+  })
+})
 
 /** Wait out `count` reads of the change feed made from here on. What a read
  * found moved is reread before the next one is due, so after two the page has

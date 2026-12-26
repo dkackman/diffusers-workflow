@@ -10,6 +10,8 @@ validate_workflow for a literal, and by the command itself for a value that
 arrived from a variable or an earlier step.
 """
 
+import json
+
 import numpy
 import pytest
 
@@ -345,6 +347,56 @@ class TestSliceLeadFrames:
             42500,
             5167,
         )
+
+
+class TestTheOriginOfARefusedValue:
+    """A refusal names what the caller set, not only the inner argument it
+    fed (#1719, and a for_each entry's field, #2227)."""
+
+    def _origin(self, offsets, for_each="variable:layers"):
+        from dw.for_each import expand_for_each
+
+        written = {
+            "variables": {"layers": [{"at": -0.5}], "late": -0.5},
+            "steps": [
+                {
+                    "name": "placed",
+                    "for_each": for_each,
+                    "task": {
+                        "command": "mix_audio",
+                        "arguments": {"tracks": ["a.wav", "b.wav"], "offsets": offsets},
+                    },
+                }
+            ],
+        }
+        substituted = json.loads(
+            json.dumps(written)
+            .replace('"variable:layers"', '[{"at": -0.5}]')
+            .replace('"variable:late"', "-0.5")
+        )
+        sources = []
+        expanded = expand_for_each(substituted, sources)
+        (error,) = task_argument_errors(expanded, sources, written=written)
+        assert error["path"] == "steps[0].task.arguments.offsets[1]"
+        assert "in member 'placed@0'" in error["message"]
+        return error["message"].partition("in member 'placed@0'")[2]
+
+    @pytest.mark.parametrize("read", ["item:at", {"item": "at", "default": 0.0}])
+    def test_an_entry_field_and_the_list_variable_are_named(self, read):
+        assert self._origin([0.0, read]) == (
+            " (set by field 'at' of each entry in variable 'layers')."
+        )
+
+    def test_a_literal_list_is_named_as_the_steps_own(self):
+        assert self._origin([0.0, "item:at"], for_each=[{"at": -0.5}]) == (
+            " (set by field 'at' of each entry in the step's for_each list)."
+        )
+
+    def test_a_variable_inside_a_list_argument_is_named(self):
+        assert self._origin([0.0, "variable:late"]) == " (set by variable 'late')."
+
+    def test_a_literal_names_nothing(self):
+        assert self._origin([0.0, -0.5]) == "."
 
 
 class TestThroughValidateWorkflow:

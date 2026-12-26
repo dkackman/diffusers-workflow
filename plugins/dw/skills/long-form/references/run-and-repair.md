@@ -182,8 +182,9 @@ seed 1; about 18-19 min per segment on dialogue and walk_keyframed; standing too
    the segment boundaries land in the wrong places. Listen to it with
    `get_output_audio` before spending GPU time on picture.
 2. **Probe.** Validate the take with `stop_after` set to 4 segments or
-   fewer (about 30 s), for `shot: dialogue` and `shot: standing` alike. The
-   estimate prices only those segments. Both presets hold 30 s or less
+   fewer (about 30 s), for `shot: dialogue` and `shot: standing` alike.
+   `validate_workflow` gives this template no estimate (`basis: unknown`), so
+   quote about 2.6 GPU-minutes per second of video. Both presets hold 30 s or less
    between resets, a cut or a turn-away, so length does not choose between
    them: a passage longer than about 30 s is passages joined as cuts, or a
    walk, never one longer take. `dialogue` (the default, the contrast
@@ -350,7 +351,9 @@ it. The palette and grain values are one grade's entry from
 `cinematography/references/grades.md` (here `teal-orange`).
 
 A title or chapter card is `text_card` at the cut's width and height, then
-`stills_to_video`.
+`stills_to_video`. A title or lower third over the footage is `text_overlay`
+on the clip or the finished cut, timed with `start_seconds`, `end_seconds` and
+`fade_seconds`.
 
 ```json
 {
@@ -412,7 +415,8 @@ A title or chapter card is `text_card` at the cut's width and height, then
   a `find_loop_bed` pick's `bed_start_seconds`/`bed_seconds`/`bed_gain`, or,
   when no shot has room tone, a generated `bed_audio` with `bed_dbfs: -50`
   and `bed_gain: 1.0` (`audio.md`, *A generated bed when no shot has room
-  tone*). Don't hand-build the bed in the finish workflow.
+  tone*). Listen to a pick first: a window holding speech brings the hole
+  back, its words looped under every gap. Don't hand-build the bed in the finish workflow.
 - `apply_lut` and `film_grain` keep the cut's size, frame rate, frame
   count, mixed audio and shot map, so `grain`'s file exports with one clip
   per shot.
@@ -420,6 +424,71 @@ A title or chapter card is `text_card` at the cut's width and height, then
   by name.
 - Export is a second job, not a fourth step (below): `export_timeline`
   with `video` as an `output:` reference to `grain`'s file in `final`.
+
+## Cut, then layer sounds, in one job
+
+Sounds that belong to a moment of the film rather than to one shot - a door
+slam on a cut, a voice line across two shots, a sting - go on after the join,
+where their seconds are the film's. `templates/layer-sounds` places them, and
+composed after `templates/assemble-and-score` it takes the cut from memory, so
+the picture is encoded once for the finished film.
+
+```json
+{
+    "id": "cut-then-layer",
+    "variables": {
+        "shots": ["asset:shot_1.mp4", "asset:shot_2.mp4", "asset:shot_3.mp4"],
+        "score": "asset:score.wav",
+        "fps": 24,
+        "total_frames": 360,
+        "layers": [
+            {"name": "door", "audio": "asset:door_slam.wav", "at_seconds": 4.2},
+            {"name": "line", "audio": "asset:line.wav", "at_seconds": 9.0, "gain": 0.8}
+        ]
+    },
+    "steps": [
+        {
+            "name": "cut",
+            "workflow": {
+                "path": "templates/assemble-and-score",
+                "arguments": {
+                    "shots": "variable:shots",
+                    "score": "variable:score",
+                    "fps": "variable:fps",
+                    "total_frames": "variable:total_frames"
+                }
+            },
+            "result": {"content_type": "video/mp4", "subfolder": "intermediate"}
+        },
+        {
+            "name": "layered",
+            "workflow": {
+                "path": "templates/layer-sounds",
+                "arguments": {
+                    "clip": "previous_result:cut",
+                    "layers": "variable:layers"
+                }
+            },
+            "result": {"content_type": "video/mp4", "subfolder": "final"}
+        }
+    ]
+}
+```
+
+- `cut` is kept in `intermediate`, without the sounds. Running this job again
+  to move one sound rebuilds the cut too, so try placements with
+  `templates/layer-sounds` alone on that file.
+- `at_seconds` counts from the film's first frame: a shot's start in the cut
+  is the sum of the frames before it, over `fps`.
+- An entry's `name` labels its steps, so a warning or a refusal says which
+  sound it means.
+- The film keeps its length and shot map. A sound that runs past the end is
+  trimmed, with a `mix_offset_past_end` warning.
+- An ending goes here, not on the cut: `end_fade_frames` with `fade_color`
+  for the picture, `end_fade_ms` for the finished mix, sounds included.
+- To add sounds to a film that is already saved, run `templates/layer-sounds`
+  by itself with `clip` an `output:` reference; that is a second encode of the
+  picture.
 
 ## Export the cut for an editor
 

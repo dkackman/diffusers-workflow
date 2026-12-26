@@ -1,0 +1,44 @@
+{
+  "id": "BenchAudio8ReferenceTranscribe",
+  "summary": "Word timings for the recordings the #2147 reference clips are cut from.",
+  "description": "Prep for the Audio8 reference-length probe (#2191, plan on #2147). Transcribes each recording in 'recordings' with word timestamps, so each cut can start and end on a phrase and its transcript can be checked against the audio. The defaults are the two public-domain LibriVox readings of the Gettysburg Address the probe clones ('greenman' is John Greenman; 'law' is reader LAW of the 150th-anniversary collection) and the Director's two booth takes (jobs 8d850b7b02f0 and b8db58f07ad3), which the plan's stop rule turned away: take A holds under 11 s of speech.",
+  "variables": {
+    "recordings": [
+      {
+        "name": "greenman",
+        "audio": "https://archive.org/download/gettysburg_johng_librivox/gettysburg_address_64kb.mp3"
+      },
+      {
+        "name": "law",
+        "audio": "https://archive.org/download/gettysburgaddress_150anniv_1311_librivox/gettysburgaddress_lincoln_law_64kb.mp3"
+      },
+      {
+        "name": "director_a",
+        "audio": "asset:bench/2147/director-take-a.mp4"
+      },
+      {
+        "name": "director_b",
+        "audio": "asset:bench/2147/director-take-b.mp4"
+      }
+    ],
+    "model_name": "openai/whisper-large-v3-turbo"
+  },
+  "steps": [
+    {
+      "name": "words",
+      "for_each": "variable:recordings",
+      "task": {
+        "command": "transcribe_audio",
+        "arguments": {
+          "audio": "item:audio",
+          "model_name": "variable:model_name",
+          "timestamps": "word"
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final"
+      }
+    }
+  ]
+}

@@ -51,7 +51,7 @@
 
 <LoadState of={downloadsRead} label="downloads" quiet>
   {#each downloads.filter((d) => d.status === 'downloading' || (d.finished_at && Date.now() / 1000 - d.finished_at < 300)) as download (download.id)}
-    <div class="dl" class:failed={download.status === 'failed'}>
+    <div class={['dl', { failed: download.status === 'failed' }]}>
       <span class="dlrepo">{downloadLabel(download)}</span>
       {#if download.status === 'downloading'}
         {#if pct(download) != null}

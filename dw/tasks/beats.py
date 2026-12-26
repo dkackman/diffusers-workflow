@@ -311,6 +311,15 @@ def analyze_beats(
     },
     whole_numbers=("sample_rate",),
     static_check=beats_errors,
+    outputs=(
+        "bpm",
+        "beats",
+        "downbeat_phase",
+        "method",
+        "calibration",
+        "duration_seconds",
+        "warnings",
+    ),
 )
 def _handle_analyze_beats(task, arguments, previous_pipelines):
     """Find a song's tempo and the seconds its beats fall on"""

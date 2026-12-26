@@ -117,6 +117,11 @@ class Submission:
         `device` pins it to (pool.check_fits)."""
         pool.check_fits(self.slots, admission, device=device)
 
+    def pinned_refusal(self, admission, device):
+        """Why the card `device` pins the job to cannot run it, or None
+        (pool.pinned_refusal)."""
+        return pool.pinned_refusal(self.slots, admission, device)
+
     # ------------------------------------------------------------- submission
 
     def _check_submission(self, workflow_path, workflow):

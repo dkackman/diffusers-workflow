@@ -64,11 +64,6 @@ python -m pytest tests/test_task.py::TestTaskDevice::test_defaults_to_the_workfl
 python -m pytest tests/ --cov=dw --cov-report=html --cov-report=term
 ```
 
-### Run Test Runner Script
-```bash
-python -m tests.run_tests
-```
-
 ## Test Coverage
 
 The test suite covers:

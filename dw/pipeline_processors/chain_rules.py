@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from .. import references
 from ..security import ALLOWED_IMAGE_EXTENSIONS
+from ..variables import register_switch_default
 
 # The look hold (#1191): pixel corrections applied to each finished segment
 # before its carry is taken. Family-independent
@@ -226,6 +227,22 @@ CHAIN_CHECK_FIELDS = (
     "face_drop_max",
 )
 CHAIN_RETRIES_MAX = 3
+
+
+def is_check_object(value):
+    """Whether `value` is the object form of a chain `check`: a non-empty dict
+    naming only its fields. A variable defaulting to one also takes `true` or
+    `false`, as `check` itself does (#2142)."""
+    return (
+        isinstance(value, dict)
+        and bool(value)
+        and set(value) <= set(CHAIN_CHECK_FIELDS)
+    )
+
+
+register_switch_default(is_check_object)
+
+
 # Each segment's own line, which the words check holds its heard audio to
 # (#1262): one string per segment, never repeated past its end as `prompts` is
 CHAIN_LINES = "lines"

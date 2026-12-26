@@ -417,6 +417,16 @@ def _holding_left(request):
     return min(left) if left else None
 
 
+def _due_blocked(request):
+    """Whether a live item of `request` is due but not ready to run."""
+    return any(
+        not item.get("dropped")
+        and (item.get("review") or {}).get("state") == "due"
+        and not item.get("ready")
+        for item in request.get("items") or []
+    )
+
+
 def retry_delay(interval, failures):
     """Seconds until the next poll: the interval, doubled for each failed
     poll in a row, up to MAX_BACKOFF_SECONDS."""
@@ -433,7 +443,9 @@ class NoteWatch:
     open request whose stamp (revision, `updated_at`, count of ready items)
     moved since it was last read, or whose earliest hold has run out on the
     monotonic `clock` since (a deadline passing changes nothing the list
-    shows). With `everywhere`, the list is the server's (`/api/requests`:
+    shows). A request with an item due but not ready is read on every poll:
+    the list shows only how many items are ready, so one becoming ready as
+    another stops being so moves nothing there. With `everywhere`, the list is the server's (`/api/requests`:
     every workspace's open requests, one read), so a note reaches the
     session whichever workspace it works in; a server without that route
     is read one workspace at a time, the client's, and asked again every
@@ -463,6 +475,7 @@ class NoteWatch:
         self._stamps = {}  # -> (revision, updated_at, ready) last read
         self._announced = {}  # -> {(note id, at)} still waiting
         self._due_at = {}  # -> clock moment its earliest hold runs out
+        self._blocked = set()  # held items due but not ready at last read
         self._due_told = {}  # -> {(item, review_until)} announced
         self._inherited = {}  # -> {(item, review_until)} held at first read
         self._first_keys = None  # the open requests in the first listing read
@@ -510,9 +523,9 @@ class NoteWatch:
         return rows, {}
 
     def _read_due(self, key, stamp):
-        """Whether request `key` must be read again: its stamp moved, or its
-        earliest hold has run out."""
-        if self._stamps.get(key) != stamp:
+        """Whether request `key` must be read again: its stamp moved, its
+        earliest hold has run out, or it has an item due but not ready."""
+        if self._stamps.get(key) != stamp or key in self._blocked:
             return True
         due_at = self._due_at.get(key)
         return due_at is not None and self._clock() >= due_at
@@ -564,6 +577,10 @@ class NoteWatch:
                 self._due_at.pop(key, None)
             else:
                 self._due_at[key] = self._clock() + left
+            if _due_blocked(request):
+                self._blocked.add(key)
+            else:
+                self._blocked.discard(key)
             self._stamps[key] = stamp
         for key in set(self._stamps) - open_keys:
             if key[0] in broken:  # not read this time, not closed
@@ -571,6 +588,7 @@ class NoteWatch:
             del self._stamps[key]
             del self._announced[key]
             self._due_at.pop(key, None)
+            self._blocked.discard(key)
             self._due_told.pop(key, None)
             self._inherited.pop(key, None)
         started, self._started = self._started, True

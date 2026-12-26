@@ -767,6 +767,11 @@ def _warn_about(cuts, max_people, backend=BACKEND_DINO):
     whole_numbers=("max_people",),
     media_arguments=("video",),
     result_content_type="video/mp4",
+    outputs=(
+        "person-1 (and person-2, ... by size; none when nobody is found)",
+        "contact_sheet (when someone is found)",
+        "people",
+    ),
 )
 def _handle_track_people(task, arguments, previous_pipelines):
     """One mask video per person in a clip"""

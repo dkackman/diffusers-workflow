@@ -7,7 +7,8 @@
 // (resource.svelte.ts), as an ESLint rule holds. Modelled on the notes
 // channel (request/listening.svelte.ts): counted holders, a reply overtaken
 // by a later ask dropped, and a failed read keeps the counters it had, so
-// the next good read catches up.
+// the next good read catches up -
+// and one with no counters to keep (the first read failed) reloads all.
 //
 // Which view keeps itself fresh how is the page table in freshness.test.ts.
 import { api } from './api'
@@ -39,6 +40,9 @@ export class ChangeFeed {
   // while nothing watches, so a page that comes back reloads once for what
   // moved meanwhile rather than missing it
   #seen: WorkspaceChanges | null = null
+  // A read failed before any succeeded: a page may have loaded itself
+  // before a write the first counters already include
+  #missed = false
 
   constructor(workspace: string) {
     this.#workspace = workspace
@@ -69,24 +73,29 @@ export class ChangeFeed {
   }
 
   /** Read the counters now and call the watchers of what moved. A reply
-   * overtaken by a later read is dropped; a failed one changes nothing */
+   * overtaken by a later read is dropped; a failed one changes no counters.
+   * When reads failed before the first good one, that one calls every
+   * watcher */
   async refresh(): Promise<void> {
     const asked = ++this.#asked
     let next: WorkspaceChanges
     try {
       next = await api.workspaceChanges(this.#workspace)
     } catch {
+      this.#missed ||= this.#seen === null
       return
     }
     if (asked !== this.#asked) return
     const seen = this.#seen
     this.#seen = next
-    // The first read is the baseline: each page loaded itself already
-    if (!seen) return
-    const restarted = seen.epoch !== next.epoch
+    // The first read is the baseline, as each page loaded itself already -
+    // unless a read failed first: what was written meanwhile is in these
+    // counters and maybe not in the page, so everything may have moved
+    if (!seen && !this.#missed) return
+    const everything = !seen || seen.epoch !== next.epoch
     for (const watcher of [...this.#watchers]) {
       const moved =
-        restarted ||
+        everything ||
         watcher.kinds.some((kind) => count(next, kind) !== count(seen, kind))
       if (!moved) continue
       try {

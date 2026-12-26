@@ -28,6 +28,10 @@ Sound drifts too where H3 invents the voice. `assess_output`'s
 the two rising together down a chain's segments is the dulling-voice
 signature, and neither alone is. Judge it by ear with `get_output_audio`.
 
+For texture (grain, blotching, smoothing) over a static region,
+`compare_outputs(texture_bands=true)` reports energy by band; see the workflows
+guide, *Comparing outputs*, *Texture bands*.
+
 ## Probed and not a rule
 
 Tested on our server (Ref2VA turbo, 960x544, two seeds, November 2026,

@@ -71,6 +71,7 @@ def _handle_concat_videos(task, arguments, previous_pipelines):
 
 @register_command(
     "dissolve_videos",
+    cost={"fixed_seconds": 2, "per_input_second": 0.3},
     implementation="dw.tasks.dissolve_videos.dissolve_videos",
     domains={
         "dissolve_frames": NON_NEGATIVE,
@@ -226,6 +227,7 @@ def _handle_window_video(task, arguments, previous_pipelines):
 
 @register_command(
     "fit_to_model",
+    cost={"fixed_seconds": 1, "per_input_second": 0.3},
     implementation="dw.tasks.fit.fit_to_model",
     summary=(
         "Fit a video into a model's working size and frame count - letterbox, "
@@ -284,6 +286,7 @@ def _handle_window_video(task, arguments, previous_pipelines):
     whole_numbers=("width", "height", "num_frames", "downscale", "align"),
     choices={"mode": FIT_MODES, "fill": FIT_FILLS},
     static_check=fit_to_model_errors,
+    outputs=("video", "fit", "mask (letterbox mode only)"),
 )
 def _handle_fit_to_model(task, arguments, previous_pipelines):
     """Fit a video into a model's working size and frame count"""
@@ -483,6 +486,7 @@ def _handle_stabilize_video(task, arguments, previous_pipelines):
     static_check=face_track_errors,
     media_arguments=("clip",),
     result_content_type="video/mp4",
+    outputs=("crops", "track"),
 )
 def _handle_crop_face_track(task, arguments, previous_pipelines):
     """Crop a steady square around the one face a clip follows"""
@@ -520,6 +524,14 @@ def _handle_crop_face_track(task, arguments, previous_pipelines):
     media_arguments=("reference",),
     still_arguments=("reference",),
     static_check=face_drift_errors,
+    outputs=(
+        "measurements",
+        "findings",
+        "rules_applied",
+        "shots_source",
+        "scored_from",
+        "notes",
+    ),
 )
 def _handle_analyze_face_drift(task, arguments, previous_pipelines):
     """Measure how close each shot's faces are to a reference face"""

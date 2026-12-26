@@ -216,8 +216,7 @@
     {/if}
     {#if open && loaded && !missing}
       <button
-        class="togglechip"
-        class:on={follow}
+        class={['togglechip', { on: follow }]}
         aria-pressed={follow}
         onclick={toggleFollow}
       >
@@ -259,7 +258,7 @@
             </thead>
             <tbody>
               {#each shown as event (event.seq)}
-                {@const said = eventSummary(event)}
+                {const said = $derived(eventSummary(event))}
                 <tr>
                   <td class="num">{event.seq}</td>
                   <td class="num">

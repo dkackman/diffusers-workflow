@@ -18,18 +18,21 @@ import pytest
 import torch
 from fastapi.testclient import TestClient
 
-from dw import quantized_cache
+from dw import plan_children, quantized_cache
 from dw.arguments import realize_args
 from dw.component_load import names_to_load
-from dw.host_ram_declared import _quantized_loads
+from dw.host_ram_declared import _quantized_loads, composed_too_small
 from dw.pipeline_processors.config_objects import (
     create_quantization_config,
     get_load_components_arguments,
 )
+from dw.preferences import skip_reason
 from dw.presets import effective_variables
 from dw.variables import replace_variables
+from dw.workflow import Workflow
 
 from dw.host_memory_projection import host_memory_warnings, projected_mb
+from dw.server.admission import _refuse_for_small_host
 from dw.server.app import create_app
 from dw import host_memory
 from dw.host_memory import HostClaims
@@ -48,6 +51,7 @@ from dw.workspace import Workspace
 from .test_server import ScriptedWorkerManager, success_script, valid_workflow
 
 TEMPLATE = "workflows/templates/minimax/reference-to-video.json"
+WORKFLOWS = os.path.abspath("workflows")
 
 
 def template():
@@ -74,6 +78,13 @@ def recorded_job(job_id, definition, peak, status=SUCCEEDED, arguments=None):
     job.finished_at = 70.0
     job.host_memory_job_peak_rss_mb = peak
     return job
+
+
+def task_only(command, **arguments):
+    return {
+        "id": "tasks",
+        "steps": [{"name": "n", "task": {"command": command, "arguments": arguments}}],
+    }
 
 
 def fit_rows(*peaks):
@@ -125,18 +136,34 @@ class TestMemoryKey:
 
         assert memory_key(json.loads(text)) != memory_key(definition)
 
-    def test_a_task_only_definition_has_no_key(self):
-        definition = {
-            "id": "tasks",
-            "steps": [
-                {
-                    "name": "n",
-                    "task": {"command": "normalize_audio", "arguments": {}},
-                }
-            ],
-        }
+    def test_a_task_only_definition_is_keyed_by_its_commands(self):
+        key = memory_key(task_only("dissolve_videos", videos=["a", "b"]))
 
-        assert memory_key(definition) is None
+        assert key is not None
+        # inputs and the workflow's name are not in the key
+        renamed = task_only("dissolve_videos", videos=["c"])
+        renamed["id"] = "other"
+        assert memory_key(renamed) == key
+        assert memory_key(task_only("normalize_audio")) != key
+        assert memory_key(task_only("dissolve_videos", model_name="m")) != key
+
+    def test_a_definition_composing_a_child_or_doing_nothing_has_no_key(self):
+        composed = task_only("dissolve_videos")
+        composed["steps"].append({"name": "c", "workflow": {"path": "builtin:x.json"}})
+
+        assert memory_key(composed) is None
+        assert memory_key({"id": "empty", "steps": []}) is None
+
+    def test_a_task_only_run_is_projected_from_its_committed_peak(self, tmp_path):
+        definition = task_only("dissolve_videos")
+        history = JobHistory(str(tmp_path / "jobs.sqlite"))
+        # A warm worker that never raised its RSS high-water mark records the
+        # sampled committed peak alone (#2235)
+        job = recorded_job("a", definition, None)
+        job.host_memory_job_peak_committed_mb = 120000
+        history.record(job)
+
+        assert projected_peak(definition, {}, history) == (120000, "observed", 1)
 
     def test_an_undeclared_variable_has_no_key(self):
         definition = template()
@@ -1343,3 +1370,76 @@ class TestColdQuantizeOnAppleSilicon:
             body = response.json()
             assert body["valid"] is False, body
             assert any(e["path"] == "host_ram_gb" for e in body["errors"]), body
+
+
+def composed(*steps):
+    return Workflow(
+        {"id": "composed", "steps": list(steps)},
+        "outputs",
+        os.path.join(WORKFLOWS, "composed.json"),
+        WORKFLOWS,
+    )
+
+
+def refusal_for(workflow, total_gb):
+    return composed_too_small(
+        workflow.workflow_definition, workflow, {}, total_gb * 1024
+    )
+
+
+def shot(path="templates/minimax/video-with-audio", **more):
+    return {
+        "name": "shot",
+        "workflow": {"path": path, "arguments": {"prompt": "x"}},
+        **more,
+    }
+
+
+class TestComposedChildren:
+    """#2148: a child loads what it loads however it is reached."""
+
+    h3_snapshot = TestColdQuantizeOnAppleSilicon.h3_snapshot
+
+    @pytest.mark.parametrize(
+        "step",
+        [
+            shot(),
+            shot(for_each=[{"n": 1}, {"n": 2}]),
+        ],
+        ids=["one", "for_each"],
+    )
+    def test_a_composed_h3_template_is_refused(self, mps_hub, step):
+        self.h3_snapshot(mps_hub)
+        message = refusal_for(composed(step), 64)
+        assert message is not None and "runs templates/minimax" in message
+        assert "62 GB" in message
+        assert refusal_for(composed(step), 128) is None
+
+    def test_admission_refuses_the_composed_form(self, mps_hub, monkeypatch):
+        self.h3_snapshot(mps_hub)
+        monkeypatch.setattr(
+            "dw.server.admission.host_memory_stats", lambda: {"total_mb": 64 * 1024}
+        )
+        admission = SimpleNamespace(workflow=composed(shot()), arguments={}, errors=[])
+        _refuse_for_small_host(admission)
+        assert [e["path"] for e in admission.errors] == ["host_ram_gb"]
+
+    def test_a_preference_target_that_composes_is_skipped(self, mps_hub):
+        self.h3_snapshot(mps_hub)
+        child = composed(shot())
+        host = SimpleNamespace(device_type="mps", host_ram_gb=64, smallest_card_gb=None)
+        reason = skip_reason(child.workflow_definition, {}, None, host, child)
+        assert reason is not None and reason.startswith("host RAM: step 'shot'")
+
+
+def test_composing_steps_names_builtin_children_only_on_request():
+    """The host-RAM check walks `builtin:` children too; the plan does not."""
+    expanded = {
+        "steps": [{"name": "a", "workflow": {"path": "builtin:x.json"}}, shot()]
+    }
+    local = [
+        name for name, _path, _arguments in plan_children.composing_steps(expanded)
+    ]
+    every = plan_children.composing_steps(expanded, include_builtin=True)
+    assert local == [shot()["name"]]
+    assert [name for name, _path, _arguments in every] == ["a", shot()["name"]]

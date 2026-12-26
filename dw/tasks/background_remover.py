@@ -127,7 +127,9 @@ def ben3_session(device, command=COMMAND):
         )
         return onnxruntime.InferenceSession(path, providers=ben3_providers(device))
 
-    return _announced(("background_remover", BEN3_REPO, str(device)), load, BEN3)
+    return _announced(
+        ("background_remover", BEN3_REPO, str(device)), load, BEN3, command
+    )
 
 
 # Each choice's name on the run's events, and where its weights come from
@@ -137,14 +139,14 @@ _SOURCES = {
 }
 
 
-def _announced(key, load, model_name):
+def _announced(key, load, model_name, command=COMMAND):
     """The cached model for `model_name`, named on the run's events; a cold
     load's `loading` phase hands back to the task's own afterwards."""
     from ..events import emit_phase
 
-    model, loaded = announced_model(key, load, command=COMMAND, **_SOURCES[model_name])
+    model, loaded = announced_model(key, load, command=command, **_SOURCES[model_name])
     if loaded:
-        emit_phase("task", detail=COMMAND)
+        emit_phase("task", detail=command)
     return model
 
 

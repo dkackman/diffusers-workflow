@@ -134,11 +134,71 @@ def _command_rules(
     required_weights,
     media_alternatives=None,
     result_kind=None,
+    outputs=(),
 ):
-    """The value rules a command registers with, each only when given."""
+    """The value rules a command registers with, each only when given.
+
+    `register_command` takes them by these names (the file, still, weight
+    file and whole-number ones are built by `_named_arguments`):
+
+    Args:
+        domains: {argument: domain} - the numeric domain of each argument
+            whose range is not a judgement call (`dw/task_domains.py`'s
+            POSITIVE, NON_NEGATIVE, ...), refused at validation and read by
+            the command's own run-time `check_arguments`
+        choices: {argument: (values...)} - the literal values an argument
+            accepts, refused at validation and listed by `get_task`
+        static_check: `arguments -> [(argument, message)]` - the command's
+            cross-argument rules a literal workflow can break before it runs
+            (`task_problems.cuts_errors`), called by `task_argument_errors`
+            with the step's expanded arguments
+        media_arguments: Names of arguments that name a file to read but not
+            by the media-key convention (`dw/locations.py`) - confined like
+            a media key at validation (#630)
+        still_arguments: Names of arguments that load one still picture, a
+            video file named for one is refused at validation (#1893)
+        weight_file_arguments: Names of arguments that name a file inside
+            the command's model repo (a `filename` the Hub download
+            joins onto the cache) - refused at validation unless a plain relative
+            name, like a `weight_name` (`dw/locations.py`,
+            GHSA-ch56-2p9f-95cg)
+        whole_numbers: Names of the arguments with a domain that the command
+            reads as whole numbers (`task_domains.whole_number`): 3, 3.0,
+            "3" and "3.0" are 3, and 3.5 is refused - at validation as at
+            run time. Every other argument with a domain is a real number
+        required_weights: Dotted path to the task module's
+            `required_weights(arguments)` - the hub repos the command fetches,
+            listed in the plan's `downloads_required` (`dw/tasks/weights.py`,
+            #975). A string, so the plan path imports the module only for a
+            workflow that has the command
+        cost: {"fixed_seconds": F, "per_input_second": R} - the declared rate
+            a task-only workflow's plan prices this command at before it has
+            run history of its own (`dw/task_rate_pricing.py` `task_rate_price`,
+            #1619): F seconds plus R seconds for every second of input media.
+            Only a command that runs no model may declare one - a model's
+            time is the catalog's to measure, so `consumes_device=True` with
+            a cost is refused here. Read as `RegistryTable("cost")`
+        media_alternatives: {argument: {kind: command}} - a media kind
+            ("image" or "video") the argument refuses at validation, and the
+            command that takes that kind instead, named in the refusal
+            (`dw/media_alternatives.py`, #2052): `matte_video`'s
+            {"video": {"image": "remove_background"}}
+        result_kind: "image" or "video" - the media kind the command hands on
+            to a `previous_result:` reference when its step declares no
+            `result.content_type`, so validate can refuse it where a
+            `media_alternatives` argument does not take that kind (#2052):
+            `video_frames`' frames are a clip. A `result_content_type` of
+            `video/...` declares "video" itself. Read as `TASK_RESULT_KINDS`
+        outputs: The keys of a command that returns several named values,
+            each `"key"` or `"key (when it is there)"` - `get_task` lists them
+            with the `previous_result:<step>.<key>` form a later step reads
+            one by (#2221). Read as `TASK_OUTPUTS`
+    """
     rules = {}
     if result_kind:
         rules["result_kind"] = result_kind
+    if outputs:
+        rules["outputs"] = tuple(outputs)
     if media_alternatives:
         rules["media_alternatives"] = {
             argument: dict(kinds) for argument, kinds in media_alternatives.items()
@@ -230,6 +290,7 @@ def register_command(
     cost=None,
     media_alternatives=None,
     result_kind=None,
+    outputs=(),
 ):
     """
     Decorator to register a command handler function.
@@ -260,58 +321,15 @@ def register_command(
         assessment: True for an assessment probe (`dw/tasks/assess.py`) - a
             command that measures a finished cut, listed in `list_tasks`'
             `assessment`. Declared, not inferred from `returns="json"` (#485)
-        domains: {argument: domain} - the numeric domain of each argument
-            whose range is not a judgement call (`dw/task_domains.py`'s
-            POSITIVE, NON_NEGATIVE, ...), refused at validation and read by
-            the command's own run-time `check_arguments`
-        choices: {argument: (values...)} - the literal values an argument
-            accepts, refused at validation and listed by `get_task`
-        static_check: `arguments -> [(argument, message)]` - the command's
-            cross-argument rules a literal workflow can break before it runs
-            (`task_problems.cuts_errors`), called by `task_argument_errors`
-            with the step's expanded arguments
-        media_arguments: Names of arguments that name a file to read but not
-            by the media-key convention (`dw/locations.py`) - confined like
-            a media key at validation (#630)
-        still_arguments: Names of arguments that load one still picture, a
-            video file named for one is refused at validation (#1893)
-        weight_file_arguments: Names of arguments that name a file inside
-            the command's model repo (a `filename` the Hub download
-            joins onto the cache) - refused at validation unless a plain relative
-            name, like a `weight_name` (`dw/locations.py`,
-            GHSA-ch56-2p9f-95cg)
-        whole_numbers: Names of the arguments with a domain that the command
-            reads as whole numbers (`task_domains.whole_number`): 3, 3.0,
-            "3" and "3.0" are 3, and 3.5 is refused - at validation as at
-            run time. Every other argument with a domain is a real number
-        required_weights: Dotted path to the task module's
-            `required_weights(arguments)` - the hub repos the command fetches,
-            listed in the plan's `downloads_required` (`dw/tasks/weights.py`,
-            #975). A string, so the plan path imports the module only for a
-            workflow that has the command
         result_content_type: The one content type the command's `result` may
             name, for a command that writes a single fixed container
             (`export_timeline`'s .otioz): any other is refused at validation
             (dw/scalar_result_validation.py, #1302) rather than saved as an
             extensionless file
-        cost: {"fixed_seconds": F, "per_input_second": R} - the declared rate
-            a task-only workflow's plan prices this command at before it has
-            run history of its own (`dw/task_rate_pricing.py` `task_rate_price`,
-            #1619): F seconds plus R seconds for every second of input media.
-            Only a command that runs no model may declare one - a model's
-            time is the catalog's to measure, so `consumes_device=True` with
-            a cost is refused here. Read as `RegistryTable("cost")`
-        media_alternatives: {argument: {kind: command}} - a media kind
-            ("image" or "video") the argument refuses at validation, and the
-            command that takes that kind instead, named in the refusal
-            (`dw/media_alternatives.py`, #2052): `matte_video`'s
-            {"video": {"image": "remove_background"}}
-        result_kind: "image" or "video" - the media kind the command hands on
-            to a `previous_result:` reference when its step declares no
-            `result.content_type`, so validate can refuse it where a
-            `media_alternatives` argument does not take that kind (#2052):
-            `video_frames`' frames are a clip. A `result_content_type` of
-            `video/...` declares "video" itself. Read as `TASK_RESULT_KINDS`
+        domains, choices, static_check, media_arguments, still_arguments,
+        weight_file_arguments, whole_numbers, required_weights, cost,
+        media_alternatives, result_kind, outputs: The command's value
+            rules - each is described on `_command_rules`
 
     Returns:
         Decorator function
@@ -327,6 +345,7 @@ def register_command(
         required_weights,
         media_alternatives,
         result_kind,
+        outputs,
     ) | _named_arguments(
         media_arguments=media_arguments,
         still_arguments=still_arguments,
@@ -343,6 +362,9 @@ def register_command(
                 if isinstance(arguments, dict):
                     arguments.pop("device", None)
                 return _func(task, arguments, previous_pipelines)
+
+            # get_task reads a free-form command's summary off the handler (#2230)
+            handler.__doc__ = func.__doc__
 
         _COMMAND_REGISTRY[command_name] = handler
         info = _command_info(
@@ -363,7 +385,7 @@ def register_command(
 
 
 def register_processor_rules(
-    processor, choices=None, static_check=None, media_alternatives=None
+    processor, choices=None, static_check=None, media_alternatives=None, outputs=()
 ):
     """Declare the value rules of an image processor - a name
     `process_image` dispatches (dw/tasks/image_utils.py) rather than a
@@ -372,7 +394,7 @@ def register_processor_rules(
     and a media kind it refuses for the command that takes it (#2052).
     What it fetches stays with `register_weights_fallback`."""
     _COMMAND_RULES[processor] = _command_rules(
-        None, None, choices, static_check, None, media_alternatives
+        None, None, choices, static_check, None, media_alternatives, outputs=outputs
     )
 
 

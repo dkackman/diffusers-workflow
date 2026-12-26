@@ -76,13 +76,13 @@
       onclick={() => go(dep.key)}
     >
       {dep.title}
-    </button><span class:bad={dep.display === 'failed'}>
+    </button><span class={{ bad: dep.display === 'failed' }}>
       {` (${CHIP[dep.display].word})`}
     </span>
   {/each}
 {/snippet}
 
-<div class="more" class:under id={moreId(item.key)} hidden={!open}>
+<div class={['more', { under }]} id={moreId(item.key)} hidden={!open}>
   {#if open && item.attempts.length}
     <AttemptStrip
       {item}

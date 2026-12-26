@@ -322,6 +322,10 @@ class StepTiming(ApiModel):
         "post-processing."
     )
     save_s: float | None = Field(description="Writing the step's files.")
+    host_stall_s: float = sometimes(
+        "Seconds of decode and save the whole host was stalled on memory. "
+        "Linux only, and only when there was a stall."
+    )
     segments: int = Field(
         description="Pipeline calls summed into this timing: chain segments "
         "or iterations; 1 for a plain step."

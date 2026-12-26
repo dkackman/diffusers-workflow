@@ -18,7 +18,7 @@ and the one step (0 below) that keeps the cast fixed; everything past it is
 
 ## Before anything
 
-This skill is written for dw `0.27.1`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.28.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info` for the device and workspace.
 2. `list_workflows(shape="sequence")` for the H3 templates and for
@@ -128,8 +128,8 @@ composes into, not something to re-derive:
   pick's `start_seconds`, `duration_seconds` and `gain` into
   `assemble-and-score`'s `bed_start_seconds`, `bed_seconds` and `bed_gain`
   (0, off, by default) and the template loops that stretch under the whole
-  cut. Choose the window with `find_loop_bed`, which rejects tonal windows,
-  so the bed carries no speech. No candidates: generate the bed
+  cut. `find_loop_bed`'s tonal rejection is no guarantee: listen, since a
+  window holding speech brings the hole back. No candidates: generate the bed
   (`long-form/references/audio.md`).
 - **match_levels**: shots generated independently drift in loudness -
   `assemble-and-score`'s `match_levels` (`"rms"` or `"peak"`) evens them
@@ -137,8 +137,8 @@ composes into, not something to re-derive:
   fixing it. A voice-over the score buries is a different problem, not
   fixed by `match_levels` or `world_gain`: duck the score or give dialogue
   its own gain, per `references/dialogue-mix.md`.
-- **sound effects**: `video-to-sound-effects` (or `text-to-sound-effect`) makes
-  effects for the `rest` bed; MMAudio runs 7-25 dB hot, so level them first (`bed_dbfs` on assemble-and-score, or `loop_audio`'s `rms_dbfs`).
+- **sound effects**: `templates/video-to-sound-effects` (or `templates/text-to-sound-effect`) makes
+  effects for the `rest` bed; MMAudio runs 7-25 dB hot, so level first (`bed_dbfs` on assemble-and-score, or `loop_audio`'s `rms_dbfs`).
 - **normalize**: the mixed world sound and score are normalized together
   (`assemble-and-score`'s `balanced` step, -3 dBFS peak ceiling, always
   enforced), but a shared peak is not a shared loudness. Pass one series

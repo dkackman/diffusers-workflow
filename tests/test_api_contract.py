@@ -26,30 +26,10 @@ REPO = Path(__file__).resolve().parent.parent
 DUMP = REPO / "scripts" / "dump_openapi.py"
 
 
-def _model_in(mode: str):
-    """ApiModel as a fresh interpreter builds it with the switch set or not."""
-    env = {k: v for k, v in os.environ.items() if k != "DW_STRICT_RESPONSES"}
-    if mode == "strict":
-        env["DW_STRICT_RESPONSES"] = "1"
-    code = "from dw.server.api_models import ApiModel; print(ApiModel.model_config['extra'])"
-    return subprocess.run(
-        [sys.executable, "-c", code],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.strip()
-
-
 def test_the_suite_runs_strict():
     from dw.server.api_models import STRICT
 
     assert STRICT, "tests/conftest.py sets DW_STRICT_RESPONSES before dw is imported"
-
-
-def test_runtime_is_lenient_and_strict_mode_forbids():
-    assert _model_in("runtime") == "allow"
-    assert _model_in("strict") == "forbid"
 
 
 def test_a_lenient_model_passes_an_undeclared_key_through():
@@ -87,8 +67,8 @@ def test_the_document_does_not_depend_on_the_machine():
     assert _dump({"DW_DEVICE": "cpu"}) == _dump({"DW_DEVICE": "mps"})
 
 
-def test_the_document_carries_no_release_version():
-    assert json.loads(_dump({}))["info"]["version"] == "0"
+def test_the_document_carries_no_release_version(document):
+    assert document["info"]["version"] == "0"
 
 
 def _dump_module():
@@ -228,17 +208,23 @@ def _success_schema(document, method, path):
     )
 
 
-@pytest.fixture(scope="module")
-def document():
-    return json.loads(_dump({}))
+@pytest.fixture
+def document(monkeypatch):
+    # Built in this process: the subprocess tests hold the script to it.
+    # openapi_document() repoints the settings root, so hand it back after
+    monkeypatch.setenv("DIFFUSERS_HELPER_ROOT", os.environ["DIFFUSERS_HELPER_ROOT"])
+    return _dump_module().openapi_document()
 
 
-@pytest.mark.parametrize("method,path", UI_READ_ROUTES)
-def test_a_route_the_ui_reads_declares_its_response(document, method, path):
-    schema = _success_schema(document, method, path)
-    assert "$ref" in schema or schema.get("type") == "array", (
-        f"{method.upper()} {path} declares no response model: the UI's type for it "
-        "is not generated from the server"
+def test_every_route_the_ui_reads_declares_its_response(document):
+    undeclared = []
+    for method, path in UI_READ_ROUTES:
+        schema = _success_schema(document, method, path)
+        if "$ref" not in schema and schema.get("type") != "array":
+            undeclared.append(f"{method.upper()} {path}")
+    assert not undeclared, (
+        f"{undeclared} declare no response model: the UI's types for them are "
+        "not generated from the server"
     )
 
 
@@ -462,9 +448,11 @@ def test_the_app_is_lenient_only_outside_strict_mode():
         "from fastapi.exceptions import ResponseValidationError\n"
         "import tempfile, os\n"
         "t = tempfile.mkdtemp(); os.environ['DIFFUSERS_HELPER_ROOT'] = t\n"
+        "from dw.server.api_models import ApiModel\n"
         "from dw.server.app import create_app\n"
         "app = create_app(workflow_dir=t + '/w', output_dir=t + '/o', prompt_dir=t + '/p')\n"
-        "print(ResponseValidationError in app.exception_handlers)\n"
+        "print(ApiModel.model_config['extra'],"
+        " ResponseValidationError in app.exception_handlers)\n"
         "app.state.job_manager.shutdown()\n"
     )
 
@@ -481,8 +469,8 @@ def test_the_app_is_lenient_only_outside_strict_mode():
             check=True,
         ).stdout.strip()
 
-    assert handled(strict=False) == "True"
-    assert handled(strict=True) == "False"
+    assert handled(strict=False) == "allow True"
+    assert handled(strict=True) == "forbid False"
 
 
 def test_library_listings_keep_their_keys(server, tmp_path):

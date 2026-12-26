@@ -25,7 +25,11 @@
   } = $props()
 </script>
 
-<div class="segmented" class:sm={size === 'sm'} role="group" aria-label={label}>
+<div
+  class={['segmented', { sm: size === 'sm' }]}
+  role="group"
+  aria-label={label}
+>
   {#each options as option (option.value)}
     <button
       class="quiet withicon"

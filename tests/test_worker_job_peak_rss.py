@@ -8,11 +8,17 @@ even when the process-lifetime peak stops growing and current rss falls
 
 import sys
 import os
+import time
 from types import SimpleNamespace
+
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from dw.worker_protocol import MemoryInfo
+from dw.host_memory import CommittedPeakSampler, sampled_committed_mb
+from dw.server.job_record import Job
+from dw.server.job_results import record_committed_peak, record_run_memory
+from dw.worker_protocol import CommittedPeak, MemoryInfo, parse_reply
 from dw.worker import WorkflowWorker, _Job, _job_scoped_peak_rss_mb
 
 
@@ -131,3 +137,110 @@ def test_warm_worker_residents_are_not_the_jobs_peak(monkeypatch):
         monkeypatch, [(30000.0, 30000.0), (31000.0, 30500.0), (31000.0, 30000.0)]
     )
     assert peak == 1000.0
+
+
+def _worker(monkeypatch, replies):
+    """A worker whose `_run_job` runs without a process, a card or a watcher."""
+    worker = WorkflowWorker.__new__(WorkflowWorker)
+    worker.settings = None
+    worker.loaded_pipelines = {}
+    worker.prior_step_keys = {}
+    worker.run_count = 0
+    worker.torch_flags_reported = True
+    monkeypatch.setattr(worker, "_reply", replies.append)
+    monkeypatch.setattr(worker, "_failure_redactor", lambda command: lambda s: s)
+    for name in (
+        "_record_step_keys",
+        "_report_torch_flags",
+        "_evict_untouched_pipelines",
+        "_cleanup_between_runs",
+    ):
+        monkeypatch.setattr(worker, name, lambda *args: None)
+    watcher = SimpleNamespace(stop=lambda: None)
+    monkeypatch.setattr(worker, "_watch_commands", lambda context: watcher)
+    monkeypatch.setattr("dw.worker.configure_torch", lambda *args: None)
+    return worker
+
+
+def _until(predicate, timeout=5.0):
+    deadline = time.monotonic() + timeout
+    while not predicate() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return predicate()
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_a_spike_between_phase_events_reaches_the_jobs_committed_peak(
+    monkeypatch, fails
+):
+    """#2235: one `task` phase, then an allocation freed before the step ends -
+    reported while the step runs, and kept when it then fails."""
+    held = {"anon_mb": 1000.0}
+    monkeypatch.setattr("dw.host_memory.rss_split_mb", lambda *args: dict(held))
+    monkeypatch.setattr("dw.host_memory._recent_device_mapped_mb", lambda: 0.0)
+    replies = []
+    worker = _worker(monkeypatch, replies)
+    job_record = Job({"workflow_name": "w", "arguments": {}, "definition": {}})
+
+    def _peaks():
+        return [r.mb for r in replies if isinstance(r, CommittedPeak)]
+
+    def _run(arguments, pipelines, context=None, prior_step_keys=None):
+        context.emit("phase", phase="task")
+        held["anon_mb"] = 90000.0
+        assert _until(lambda: _peaks() == [90000.0])
+        held["anon_mb"] = 1000.0
+        if fails:
+            raise RuntimeError("boom")
+
+    job = _Job(workflow=SimpleNamespace(run=_run, manifest=[]))
+    if fails:
+        with pytest.raises(RuntimeError):
+            worker._run_job({"arguments": {}}, job)
+    else:
+        worker._run_job({"arguments": {}}, job)
+        worker._report_success(job)
+
+    # What the server folds into the job's row
+    for reply in replies:
+        if isinstance(reply, MemoryInfo):
+            slot = SimpleNamespace(last_memory=None)
+            record_run_memory(job_record, reply.info, slot, lambda *args: None)
+        elif isinstance(reply, CommittedPeak):
+            record_committed_peak(job_record, parse_reply(reply.to_wire()).mb)
+    assert job_record.host_memory_job_peak_committed_mb == 90000.0
+
+
+def test_the_sampler_flushes_a_peak_left_unreported_and_no_more():
+    readings = [1000.0]
+    reported = []
+    sampler = CommittedPeakSampler(
+        reported.append, read=lambda: readings[-1], interval=60
+    ).start()
+    sampler.stop()
+    assert reported == []
+
+    sampler = CommittedPeakSampler(
+        reported.append, read=lambda: readings[-1], interval=0.01
+    ).start()
+    readings.append(5000.0)
+    assert _until(lambda: reported == [5000.0])
+    readings.append(5100.0)
+    time.sleep(0.05)
+    assert reported == [5000.0]
+    sampler.stop()
+    assert reported == [5000.0, 5100.0]
+
+
+@pytest.mark.skipif(
+    not os.path.exists("/proc/self/status"), reason="committed memory needs /proc"
+)
+def test_the_sampler_sees_a_real_allocation_that_is_freed_again():
+    reported = []
+    sampler = CommittedPeakSampler(reported.append, interval=0.01).start()
+    start = sampled_committed_mb()
+    block = bytearray(b"x") * (800 * 1024 * 1024)
+    assert _until(lambda: bool(reported))
+    del block
+    sampler.stop()
+    assert max(reported) - start > 700

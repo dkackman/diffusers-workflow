@@ -1,5 +1,13 @@
 import copy
+import json
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
+
+from dw.pipeline_processors import chain_rules  # noqa: F401 - registers its switch
+from dw.pipeline_processors.chain_check import segment_check
 from dw.variables import (
     argument_errors,
     replace_variables,
@@ -477,3 +485,65 @@ def test_escaped_string_survives_set_variables_1228():
     step = {"weights_dtype": variables["weights_dtype"]}
     realize_args(step, None)
     assert step["weights_dtype"] == "int8"
+
+
+ROOT = Path(__file__).parents[1]
+
+
+@pytest.mark.parametrize(
+    "value, expected", [(False, False), (True, True), ("false", False)]
+)
+def test_a_check_object_variable_takes_true_or_false(value, expected):
+    """narrated-take's `check` defaults to an object, and `chain.check` takes a
+    bool: false turns it off instead of failing dict(False) (#2142)."""
+    path = ROOT / "workflows/templates/minimax/narrated-take.json"
+    definition = json.loads(path.read_text())
+    assert argument_errors(definition, {"check": value}) == []
+    variables = copy.deepcopy(definition["variables"])
+    set_variables({"check": value}, variables)
+    assert variables["check"] is expected
+    assert bool(segment_check(variables["check"])) is expected
+
+
+@pytest.mark.parametrize("module", ["dw.validation", "dw.workflow"])
+def test_the_entry_points_register_the_check_switch(module):
+    """`variables` cannot import the rule (it closes a cycle), so whatever
+    validates or runs a workflow has to have registered it (#2142)."""
+    code = (
+        f"import {module}\n"
+        "from dw.variables import argument_errors\n"
+        "definition = {'variables': {'check': {'jump_ratio_max': 6.5}}}\n"
+        "assert argument_errors(definition, {'check': False}) == []\n"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True, cwd=ROOT)
+
+
+def test_an_object_variable_that_is_not_a_check_still_refuses_a_bool():
+    errors = argument_errors(
+        {"variables": {"media": {"location": "asset:a.png"}}}, {"media": False}
+    )
+    assert [error["path"] for error in errors] == ["arguments.media"]
+
+
+@pytest.mark.parametrize("value", [0, 1.5, [1]])
+def test_a_wrong_value_for_a_check_variable_names_what_it_takes(value):
+    """Not dict(0)'s "'int' object is not iterable" (#2188)."""
+    path = ROOT / "workflows/templates/minimax/narrated-take.json"
+    definition = json.loads(path.read_text())
+    (error,) = argument_errors(definition, {"check": value})
+    assert error["path"] == "arguments.check"
+    assert "takes an object, true, false or null" in error["message"]
+    assert "iterable" not in error["message"]
+
+
+@pytest.mark.parametrize(
+    "default, takes",
+    [
+        ({"location": "asset:a.png"}, "takes an object, a string"),
+        (["a"], "takes a list, a comma-separated string or null"),
+    ],
+)
+def test_a_wrong_value_for_a_container_variable_names_what_it_takes(default, takes):
+    (error,) = argument_errors({"variables": {"media": default}}, {"media": 0})
+    assert takes in error["message"]
+    assert "iterable" not in error["message"]

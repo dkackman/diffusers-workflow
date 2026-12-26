@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from 'svelte/attachments'
   import { AlertDialog } from 'bits-ui'
   import { confirmState, resolveChoice } from '../confirm.svelte'
   import { holdLayer, portalTarget } from './layers.svelte'
@@ -74,7 +75,7 @@
               aria-invalid={invalid ? 'true' : undefined}
               aria-describedby={invalid ? `${uid}-why` : undefined}
               onkeydown={enter}
-              use:startHere
+              {@attach fromAction(startHere)}
             />
           </label>
           {#if invalid}

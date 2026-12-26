@@ -121,10 +121,11 @@ sample, not a two-seed probe like the rows here. Check it with
 
 ## Measured on lem: timing, order, a held voice, one take (#2067)
 
-Six findings from making a short film (H3 at 1344x768, 12 steps, int8,
-no LoRA, except the two voice-booth takes below, at 960x544 int4; lines
-checked with `templates/check-script`).
-Each is a few runs, not a two-seed probe; job ids are the evidence.
+Seven findings. Six come from making a short film (H3 at 1344x768, 12
+steps, int8, no LoRA, except the two voice-booth takes below, at 960x544
+int4; lines checked with `templates/check-script`): each is a few runs, not
+a two-seed probe. The 256x256 one is a separate four-seed probe, int4,
+scored blind. Job ids are the evidence.
 
 - **"At N seconds into the target video" is not a clock.** Asked 1.5 s, the
   line came at 3.38, 1.98 and 2.62 (jobs 15485e3eb825, 81f4786e8f63,
@@ -149,6 +150,23 @@ Each is a few runs, not a two-seed probe; job ids are the evidence.
   exact, one voice (8d850b7b02f0 and e29dab9f488b; both measured at 960x544, int4,
   12 steps, not at 1344x768 int8). Five is about the limit, and two
   adjacent blocks can run together with no pause (e29dab9f488b).
+- **For a voice-only take, 256x256 speaks as well as 960x544 in under a
+  third of the time.** Only when the picture is thrown away: the canvas rule
+  in `SKILL.md` still holds for anything you will look at. Run
+  `templates/minimax/video-with-audio` with `width` and `height` 256,
+  `num_frames` 345, `num_inference_steps` 12, `video_shift` 12,
+  `audio_shift` 3, `weights_dtype` `"{int4}"`, and both `lora_model_name`
+  and `attention_backend` null. Four seeds against the same prompts at
+  960x544 with `sparse` attention: no words lost on either, a mean of 114 s
+  against 372 s on an RTX 3090 (model load apart), and blind scores for the
+  speech averaging 4.0 against 3.6 out of 5 (e21ceba926a3, 7b53228ce97f,
+  b397a9adcf44, 39940c96e498).
+  - It is not a preview: the same seed gives a different voice at each size.
+  - Level the take before using it. Three of the four peaked at or near full
+    scale, one just above it (b397a9adcf44): `normalize_audio`.
+  - Measured on one speaker per take, a text-only prompt and these settings;
+    not with a voice reference or a face image. An earlier two-seed test was
+    split: 4 against 3 on one seed, 4 against 5 on the other.
 - **The off-screen voiceover recipe above holds with the listener
   mid-mouthful,** and silent shots stay silent: "She does not speak" over
   five shots gave no babble.

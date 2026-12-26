@@ -4,6 +4,10 @@ import { expect, test } from './test'
  * scroller (the models table) or wraps. Regression guard for the header,
  * which is sticky and so slides off screen once the document overflows. */
 
+// Every case only reads, so unlike the other specs this file is spread over
+// the workers: whole on one, it was the last minute of the run
+test.describe.configure({ mode: 'parallel' })
+
 const ROUTES = [
   '#/workflows',
   '#/workflows/models/z-image',

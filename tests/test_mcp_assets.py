@@ -469,6 +469,20 @@ class TestUploadContainmentOverAMountedEndpoint:
         with pytest.raises(DwApiError, match="Refusing to read"):
             upload_asset(client, "/etc/hostname")
 
+    @pytest.mark.parametrize("probe", ["/etc/passwd", "~/secret.png"])
+    def test_the_refusal_names_no_server_directory(self, tmp_path, monkeypatch, probe):
+        """Only the path the caller sent comes back: no root the server works
+        in, and no home directory a '~' expands to."""
+        workspace = tmp_path / "workspace"
+        (workspace / "assets").mkdir(parents=True)
+        monkeypatch.setenv("HOME", str(tmp_path / "home"))
+        client = self._mounted_client(workspace, tmp_path)
+
+        with pytest.raises(DwApiError, match="Refusing to read") as refused:
+            upload_asset(client, probe)
+        assert probe in str(refused.value)
+        assert str(tmp_path) not in str(refused.value)
+
     def test_a_file_inside_the_roots_still_uploads(self, tmp_path):
         workspace = tmp_path / "workspace"
         (workspace / "assets").mkdir(parents=True)

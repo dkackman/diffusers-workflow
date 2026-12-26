@@ -327,13 +327,7 @@ def _item(raw, key, previous, linked, by, at, prompts=None, warnings=None):
         held = current_prompts(previous, prompts)
         if held:
             basis["prompts"] = held
-    elif accepted is not None and previous and not unchanged and warnings is not None:
-        warnings.append(
-            f"item {key!r}: accepted not recorded as current - this write also "
-            "changed its workflow or arguments, so the item reads revised; "
-            "re-accept in a separate later write to keep the old take"
-        )
-    return {
+    stored = {
         "key": key,
         "title": _text(
             raw.get("title"), f"item {key!r} title", MAX_TITLE_LENGTH, one_line=True
@@ -350,3 +344,12 @@ def _item(raw, key, previous, linked, by, at, prompts=None, warnings=None):
         "changed_at": changed_at,
         **({"accepted_basis": basis} if isinstance(basis, dict) else {}),
     }
+    plan_edited = bool(previous) and not unchanged
+    if accepted is not None and plan_edited and warnings is not None:
+        if is_revised(stored, linked, prompts):
+            warnings.append(
+                f"item {key!r}: accepted not recorded as current - this write "
+                "also changed its workflow or arguments, so the item reads "
+                "revised; re-accept in a separate later write to keep the old take"
+            )
+    return stored

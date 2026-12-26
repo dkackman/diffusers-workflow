@@ -320,7 +320,7 @@
   {#if visible.length > 0}
     <div class="panel list">
       {#each visible as job (job.id)}
-        {@const proof = job.run_id ? runs[job.run_id] : undefined}
+        {const proof = $derived(job.run_id ? runs[job.run_id] : undefined)}
         <JobRow
           {job}
           {queueSize}

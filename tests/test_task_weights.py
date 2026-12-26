@@ -374,7 +374,7 @@ class TestImageProcessors:
 
     @pytest.mark.parametrize(
         "processor",
-        ["canny_cv", "resize_rescale", "crop_square", "dw_pose", "zoe_depth"],
+        ["canny_cv", "resize_rescale", "crop_square", "dw_pose"],
     )
     def test_a_processor_that_fetches_nothing_from_the_hub_names_nothing(
         self, processor

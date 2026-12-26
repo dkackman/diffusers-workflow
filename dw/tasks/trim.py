@@ -415,6 +415,7 @@ def _handle_replace_cuts(task, arguments, previous_pipelines):
 
 @register_command(
     COMMAND,
+    cost={"fixed_seconds": 1, "per_input_second": 0.15},
     implementation="dw.tasks.trim.trim_video",
     domains={
         "start_frame": NON_NEGATIVE,

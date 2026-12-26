@@ -339,3 +339,17 @@ def test_the_guide_describes_the_dialogue_anchor_default():
         "`shot: dialogue_unanchored`",
     ):
         assert phrase in section, phrase
+
+
+def test_guide_and_skill_size_a_standing_passage_alike():
+    """#2151: the guide once sized a 'standing' passage at about 175 words
+    (85 s) against the skill's 60 words (30 s), and told the reader to sum
+    estimates this template does not have."""
+    guide = _narrated_guide_section()
+    skill = TEMPLATE.parents[3] / "plugins" / "dw" / "skills" / "long-form"
+    repair = " ".join((skill / "references" / "run-and-repair.md").read_text().split())
+    for text in (guide, repair):
+        assert "about 60 words (about 30 s) for either preset" in text
+        assert "175 words" not in text
+        assert "2.6 GPU-minutes" in text
+        assert "gives this template no estimate" in text

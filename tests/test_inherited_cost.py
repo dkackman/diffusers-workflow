@@ -1021,3 +1021,34 @@ class TestSavedNameWithoutHistory:
             )
         assert got == {("shape",)}
         assert asked == ["templates/t"]
+
+    @pytest.mark.parametrize("cost_device, inherits", [("cpu", False), ("mps", True)])
+    def test_every_arm_of_a_costed_workflow_prices_from_its_own_cost(
+        self, cost_device, inherits
+    ):
+        """#2218: a curated `cost` for this backend is the base for every arm
+        with no runs, so none of them borrows a template's history."""
+        from dw.server import admission_plan, deps
+
+        saved = definition("saved", cost=[{"device": cost_device, "minutes": 20}])
+        catalog = [
+            ("templates/t", definition("template"), False),
+            ("notes/saved", saved, True),
+        ]
+        history = {"templates/t": [run(8 * MINUTE, {"num_frames": 124})]}
+        with (
+            patch.object(deps, "_catalog_listing", return_value=catalog),
+            patch.object(admission_plan, "get_device_type", return_value="cpu"),
+        ):
+            observed = admission_plan._observed_lookup(
+                state_with(history),
+                SimpleNamespace(name="w"),
+                SimpleNamespace(writable=True),
+                "notes/saved",
+                saved,
+                None,
+            )
+            # the default arm, and one moved off it
+            blocks = [observed({}), observed({"num_frames": 248})]
+
+        assert [block is not None for block in blocks] == [inherits, inherits]

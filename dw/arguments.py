@@ -132,15 +132,13 @@ def realize_args(arg, base_dir=None, apply_key_conventions=True):
                 and arg.get("command") in _LAZY_FRAME_COMMANDS
             ):
                 _realize_lazy_frame_arguments(v, base_dir)
-            # A refill keeps the take's frame count, so its soundtrack stays
-            # in sync and comes through: a file 'video' loads with its audio
-            # (#1527), where the ordinary load reads frames alone
+            # Commands that use the file's own soundtrack: a file 'video'
+            # loads with its audio, where the ordinary load reads frames alone
             elif (
                 apply_key_conventions
                 and k == "arguments"
                 and isinstance(v, dict)
-                and arg.get("command") in _SOUNDTRACK_VIDEO_COMMANDS
-                and v.get("refill") is not None
+                and _reads_soundtrack(arg.get("command"), v)
             ):
                 _realize_soundtrack_video_arguments(v, base_dir)
             # Handle video loading for keys ending in '_video' or exactly 'video'
@@ -472,10 +470,14 @@ _LAZY_FRAME_COMMANDS = frozenset(
 )
 
 
-# The commands whose 'video' loads with its soundtrack when they keep the
-# frame count: interpolate_frames' refill (#1527) - see
-# _realize_soundtrack_video_arguments
-_SOUNDTRACK_VIDEO_COMMANDS = frozenset({"interpolate_frames"})
+def _reads_soundtrack(command, arguments):
+    """Whether a task's 'video' loads with its soundtrack - see
+    _realize_soundtrack_video_arguments. measure_lip_sync holds the mouth to
+    the video's own track (#2216); interpolate_frames' refill keeps the take's
+    frame count, so its soundtrack stays in sync and comes through (#1527)."""
+    if command == "measure_lip_sync":
+        return True
+    return command == "interpolate_frames" and arguments.get("refill") is not None
 
 
 def _realize_soundtrack_video_arguments(arguments, base_dir):

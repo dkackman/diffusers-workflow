@@ -56,10 +56,11 @@ like any other detail.
 
 In the caption, as visual detail:
 
-- **lens**: "wide-angle perspective with stretched edges", "telephoto
-  compression with creamy background blur", "anamorphic widescreen with
-  oval bokeh and horizontal flares", "soft vintage-lens glow". Name the
-  effect, not a lens product.
+- **lens**: `wide` "wide-angle perspective with stretched edges", `normal`
+  "natural perspective with true-to-life proportions", `long` "telephoto
+  compression with a creamy background blur", `anamorphic` "anamorphic
+  widescreen with oval bokeh and horizontal flares", `vintage` "soft
+  vintage-lens glow". Name the effect, not a lens product.
 - **light**: one phrase per value, in observable words - `high-key`
   "bright, even high-key light with almost no shadows", `low-key` "a single
   hard light source, most of the frame in deep shadow", `golden-hour` "low

@@ -101,7 +101,8 @@ EXPECTED_SITES = {
     # a matte, the same shape as the masks above (#2052)
     ("dw/tasks/matte_video.py", "matte_video"): ("none", 1),
     ("dw/tasks/windows.py", "window_video"): ("none", 1),
-    ("dw/tasks/fit.py", "restore_to_source"): ("none", 1),
+    # the source's shots, carried in the fit record: one frame per source frame
+    ("dw/tasks/fit.py", "restore_to_source"): ("trims", 1),
     # a guide chain's carried tail - a conditioning input, not a joined output
     ("dw/pipeline_processors/chain_continuity.py", "inject"): ("none", 1),
     ("dw/tasks/face_track.py", "paste_face_track"): ("carries", 1),

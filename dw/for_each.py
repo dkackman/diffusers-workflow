@@ -30,20 +30,18 @@ member onto a different entry's cache line.
 """
 
 import copy
+import re
 
 from . import references
 from .references import MEMBER_SEPARATOR as MEMBER_SEPARATOR
 from .references import render_path as render_path
-from .references import FROM_PREVIOUS_RESULT_KEY
+from .references import FOR_EACH_KEY as FOR_EACH_KEY
+from .references import FROM_PREVIOUS_RESULT_KEY, OPTIONAL_DEFAULT_KEY, optional_item
 from .security import InvalidInputError, validate_variable_name
 from .step_cache import reference_resolves_to
 from .presets import apply_presets
 from .variables import argument_errors, set_variables
 
-FOR_EACH_KEY = "for_each"
-# {"item": "<field>", "default": <value>}: a field an entry may leave out
-OPTIONAL_ITEM_KEY = "item"
-OPTIONAL_DEFAULT_KEY = "default"
 # Each entry is a full generation. Stated against the step cache's bound
 # (DEFAULT_MAX_ENTRIES = 128): a run whose expanded steps exceed the cache
 # evicts its own earlier members, so this is kept well under it
@@ -142,6 +140,7 @@ def expand_for_each(definition, source_indices=None):
         entries = step[FOR_EACH_KEY]
         keys = _entry_keys(entries, path + (FOR_EACH_KEY,))
         template = {k: v for k, v in step.items() if k != FOR_EACH_KEY}
+        fields = {field for field, _, _ in _item_fields(template) if field}
         last = len(keys) - 1
         for position, (key, entry) in enumerate(zip(keys, entries)):
             member = {
@@ -150,6 +149,7 @@ def expand_for_each(definition, source_indices=None):
                 "entry": entry,
                 "entries": entries,
                 "index": position,
+                "fields": fields,
             }
             expanded_step = _rewrite(template, path, groups, member)
             expanded_step["name"] = member_name(name, key)
@@ -218,7 +218,7 @@ def _rewrite(value, path, groups, member):
     group, key and entry of the member being built.
     """
     if isinstance(value, dict):
-        optional = _optional_item(value)
+        optional = optional_item(value)
         if optional is not None:
             if member is None:
                 raise ForEachError(
@@ -230,6 +230,7 @@ def _rewrite(value, path, groups, member):
             if isinstance(entry, dict) and field in entry:
                 return _copy_leaf(entry[field])
             if has_default:
+                _require_field(entry, field, default, path, member)
                 return _rewrite(default, path + (OPTIONAL_DEFAULT_KEY,), groups, member)
             return _item(references.make_ref(references.ITEM, field), path, member)
         rebuilt = {}
@@ -270,22 +271,54 @@ def _rewrite(value, path, groups, member):
     return _copy_leaf(value) if member is not None else value
 
 
-def _optional_item(value):
-    """(field, has_default, default) when `value` is the optional item form
-    {"item": "<field>", "default": ...}, else None. An object with other keys
-    is an ordinary object that happens to carry an 'item' key."""
-    if (
-        isinstance(value, dict)
-        and isinstance(value.get(OPTIONAL_ITEM_KEY), str)
-        and value[OPTIONAL_ITEM_KEY] != ""
-        and set(value) <= {OPTIONAL_ITEM_KEY, OPTIONAL_DEFAULT_KEY}
+def _require_field(entry, field, default, path, member):
+    """Refuse an object entry that left out the field it stands for.
+
+    A default of the bare 'item:' means "the entry is the value, or an object
+    carrying it in this field" (#2070). An object carrying the step's other
+    fields but neither this one nor a media 'location' is the second kind
+    with the field forgotten: handing it on whole only fails in the task,
+    after the job has started, asking for a key no entry takes (#2178).
+    """
+    if not (
+        isinstance(default, str)
+        and references.is_ref(references.ITEM, default)
+        and references.ref_name(references.ITEM, default) == ""
+        and isinstance(entry, dict)
+        and "location" not in entry
+        and set(entry) & (member["fields"] | {"name"})
     ):
-        return (
-            value[OPTIONAL_ITEM_KEY],
-            OPTIONAL_DEFAULT_KEY in value,
-            value.get(OPTIONAL_DEFAULT_KEY),
-        )
-    return None
+        return
+    # Reported at the entry, which is what its author has to change
+    raise ForEachError(
+        render_path(path[:2] + (FOR_EACH_KEY, member["index"])),
+        f"entry {member['index']} of for_each step '{member['group']}' has no "
+        f"'{field}' field, which an object entry needs; it has: {sorted(entry)}",
+    )
+
+
+_FOR_EACH_PATH = re.compile(rf"^steps\[(\d+)\]\.{FOR_EACH_KEY}(?![A-Za-z0-9_])(.*)$")
+
+
+def expansion_error(written, error, supplied):
+    """A ForEachError as a validation finding, {path, message}.
+
+    A fault in the list itself, where `written` (the definition before
+    substitution) feeds the step's for_each from 'variable:<name>', is at the
+    value its author wrote - 'arguments.<name>' when the caller `supplied`
+    it, else 'variables.<name>' - not at the template's step (#2178).
+    """
+    found = _FOR_EACH_PATH.match(error.path or "")
+    if found:
+        name = references.fed_variable(written, int(found[1]), (FOR_EACH_KEY,))
+        if name is not None:
+            where = "arguments" if name in supplied else "variables"
+            return {
+                "path": f"{where}.{name}{found[2]}",
+                "message": f"{error} (set by variable '{name}')",
+                "variable": name,
+            }
+    return {"path": error.path, "message": str(error)}
 
 
 def _item_fields(value, in_default=False):
@@ -299,7 +332,7 @@ def _item_fields(value, in_default=False):
         for item in value:
             yield from _item_fields(item, in_default)
     elif isinstance(value, dict):
-        optional = _optional_item(value)
+        optional = optional_item(value)
         if optional is not None:
             yield optional[0], optional[1], in_default
             yield from _item_fields(optional[2], True)

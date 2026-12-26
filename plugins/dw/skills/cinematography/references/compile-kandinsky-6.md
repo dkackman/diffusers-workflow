@@ -56,15 +56,16 @@ from the chest up. The camera slowly dollies in toward his face. ..."
 
 At the end of the paragraph, with light and style:
 
-- **lens**: the effect in plain words - "wide-angle perspective", "long-lens
-  compression with a soft background", "anamorphic widescreen with
-  horizontal flares", "soft vintage glass".
+- **lens**: the effect in plain words - `wide` "wide-angle perspective",
+  `normal` "natural, true-to-life perspective", `long` "long-lens
+  compression with a soft background", `anamorphic` "anamorphic widescreen
+  with horizontal flares", `vintage` "soft vintage glass".
 - **light**: "bright, even high-key light", "low-key light from a single
   lamp", "warm golden-hour sun", "lit only by the shop's neon signs", "film
   noir lighting, hard shadows".
 - **era**: "grainy 8mm home-movie look", "16mm documentary film", "35mm
   film look", "VHS camcorder look", "clean digital video". The format says
   to state a requested style in prose, and these are styles.
-- **tempo**: an adverb on the camera sentence - "slowly", "steadily",
-  "quickly" - and the pace of the action sentences. `still` pairs with
-  `static`.
+- **tempo**: an adverb on the camera sentence, in place of any the move row
+  has, and the pace of the action sentences - `still` none (it pairs with
+  `static`), `measured` "slowly", `brisk` "steadily", `frantic` "quickly".

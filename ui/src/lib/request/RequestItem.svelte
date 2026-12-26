@@ -129,17 +129,13 @@
 </script>
 
 <li
-  class="item"
-  class:dropped={item.dropped}
-  class:row-changed={changed}
+  class={['item', { dropped: item.dropped, 'row-changed': changed }]}
   data-key={item.key}
 >
   <!-- The row alone is the live one: opened, its region is not machine state -->
   <div
     data-testid="item-row"
-    class="row"
-    class:under
-    class:row-live={row.display === 'running'}
+    class={['row', { under, 'row-live': row.display === 'running' }]}
   >
     <span class="handle">{@render handle?.(row)}</span>
     <div class="main">
@@ -208,9 +204,7 @@
     </div>
     <span
       data-testid="item-proof"
-      class="proofcell"
-      class:bare={!item.result?.output}
-      class:under
+      class={['proofcell', { bare: !item.result?.output, under }]}
     >
       <ItemProof
         output={item.result?.output ?? null}

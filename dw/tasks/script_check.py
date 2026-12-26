@@ -303,7 +303,10 @@ def check(
 
     duration = len(mono) / sample_rate if sample_rate else 0.0
     findings = loop_findings(chunks, script_words)
-    loop_starts = [found["at"]["seconds"] for found in findings]
+    # A rewound loop lost nothing before the point it had reached
+    loop_starts = [
+        found["at"].get("stuck_at", found["at"]["seconds"]) for found in findings
+    ]
     expected = [normalize_words(line["text"]) for line in parsed_lines]
     assigned, unassigned = align(expected, heard)
     _release_repeats(expected, heard, assigned, unassigned)

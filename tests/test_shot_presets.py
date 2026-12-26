@@ -148,10 +148,11 @@ def test_description_states_the_rules():
 
 
 def test_cost_row_is_the_guide_figure():
-    # The seam A/B at this template's shape (3 x 124) measured guide at 13.5 min
-    # against last_frame's 9.6 (docs/proposals/complete/h3-guides-complete.md).
+    # The default guide chain (3 x 124) as this box now runs it (#2181); the
+    # seam A/B's 13.5 min (docs/proposals/complete/h3-guides-complete.md) was an
+    # earlier engine's.
     definition = json.loads(TEMPLATE.read_text())
-    assert [row["minutes"] for row in definition["cost"]] == [13.5]
+    assert [row["minutes"] for row in definition["cost"]] == [5.3]
     assert "the seam A/B" in definition["description"]
 
 

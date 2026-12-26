@@ -846,7 +846,10 @@ by the source, and `validate_workflow` names the entries to add or drop.
    - `derived` - that total extrapolated over a list of another length, or
      scaled along the steps, canvas or frames you moved off its defaults
      (`scaled` names each axis; a `cost` entry's `fixed_minutes`, the share
-     that does not scale, is held out): say it is an estimate. On any basis,
+     that does not scale, is held out): say it is an estimate. A saved
+     workflow with no runs and no `cost` of its own is also `derived`, from
+     the catalog template with its pipeline (`inherited_from`); one that
+     declares a `cost` is priced from that, never from another template. On any basis,
      `scaled` naming a "first pass at N shape(s)" means a one-time term
      (`first_at_shape`, which no catalog workflow declares now) is in the
      minutes for shapes this card has not run. A workflow declaring
@@ -915,7 +918,20 @@ by the source, and `validate_workflow` names the entries to add or drop.
    `get_output_frames` looks at a video and `get_output_audio` listens to a
    soundtrack. A text-only client reads levels and clipping from
    `get_gallery_metadata` instead (`media` peak and mean, `findings`;
-   `envelope=true` for where).
+   `envelope=true` for where), and sees the sound itself as a picture with
+   `get_output_audio(name, spectrogram=true)`.
+
+   In that picture time runs across, in seconds of the original track, and
+   frequency runs up on a log scale. Dark is loud, and one colour is the same
+   level in every picture, so two clips can be compared. A steady tone is a
+   thin horizontal line, with its overtones as more lines above it; a click or
+   a footstep is a narrow vertical stripe; wind, rain and hiss are a wide
+   smooth haze. `start` and `duration` zoom in, and make a short sound or a
+   narrow gap readable; `duration` left out runs to the end of the track. One
+   picture covers at most 300 seconds.
+   It shows that a sound is there, not what it is: wind can look tonal, and
+   nothing in a picture says music, speech or engine. Report what is visible
+   and where, and if it looks wrong, ask the user to listen.
 
    To confirm the words a clip speaks (a text-only client can't consume the
    `AudioContent` block `get_output_audio` returns), run
@@ -1245,7 +1261,9 @@ measured. A `cost` entry is measured at the workflow's variable defaults, and a
 run that moves `num_inference_steps`, `width`/`height` or `num_frames` (per
 entry in a list, summed) is quoted scaled in proportion to them, so a figure
 measured at another size or step count is re-priced to the defaults before it
-is written (dialogue-short's 42 min at 1344x768 is 21.2 at its 960x544). An
+is written (dialogue-short's 42 min at 1344x768 is 21.2 at its 960x544). The
+canvas never counts for less than a quarter of the measured area, since a
+smaller one saves no more time. An
 entry's `scales_with` names further drivers its figure is proportional to: a
 scalar variable, or a field of a list driver's entries summed over them
 (Music 3's `audio_duration`, summed over `music-long`'s sections). Its
@@ -1308,7 +1326,10 @@ field takes the run's value. `fit` records the source of the
 coefficients. A workflow declaring `per_step` is never quoted from this box's
 observed history, and the basis is `derived`; a `first_at_shape` term is still
 added on top, and a composed child named in `includes` is priced on top of the
-per-step figure, which covers only the workflow's own passes. A video
+per-step figure, which covers only the workflow's own passes. A declared
+`cost_drivers` variable moved from its default that the formula does not read
+(anything but steps, width, height, the frames and references fields and the
+shot list) is named in the estimate's `differs`, with `low_confidence` (#2144). A video
 reference multiplies the passes, never `setup_s`, by the entry's
 `video_reference_exponent` rule (#1429). A malformed block,
 or one carrying a key not listed here, is refused by validation, naming the key. `dialogue-short` and
@@ -1324,6 +1345,9 @@ step count, a segment count, the list a `for_each` runs over), never a prompt
 or a seed. The server buckets its own finished runs by those values and
 reports the result as `observed` beside the curated `cost`, so a 345-frame run
 never informs a 124-frame figure, and a list driver buckets on its length.
+A `guide_factor` or `video_reference_exponent` in `cost` splits the buckets
+too, by guide count and video reference lengths, without naming those inputs
+as drivers.
 With no drivers, the figure falls back to runs that overrode nothing at all, so
 a measured workflow with no drivers mostly answers "unknown". A driver the
 estimate cannot scale along (anything but steps, width, height, frames and
@@ -1500,7 +1524,7 @@ already made: each entry in `videos` is `output:` + the run's
 | `seam_click` | a longer `crossfade_ms` on the join | recut |
 | `seam_hole` | `audio_bleed_ms` on the join, so the outgoing tail rings on across the seam | recut |
 | `seam_frame_jump` | a `dissolve_videos` join, or regenerate the incoming shot from the outgoing shot's last frame. If the cut was meant, leave it alone | recut, or regenerate |
-| `shot_dead_air` | `find_loop_bed` on the cut names a quiet stretch inside one shot and its gain; cut that bed with `slice_audio`, `loop_audio` it to the gap's length, and `mix_audio` it under the line rather than leaving the drop silent. When `find_loop_bed` returns no candidates (no shot carries room tone), generate a bed with `text-to-sound-effect` and rerun `assemble-and-score` with it as `bed_audio`, `bed_dbfs: -50` and `bed_gain: 1.0`. For one finished shot (no cut), run `templates/room-bed` on it: it keeps the voice and lays a generated bed leveled to `bed_dbfs` under the whole shot | recut |
+| `shot_dead_air` | `find_loop_bed` on the cut names a quiet stretch inside one shot and its gain; rerun `assemble-and-score` with its pick as `bed_start_seconds`, `bed_seconds` and `bed_gain`, which cuts it with `slice_audio`, `loop_audio`s it under the cut and `mix_audio`s it in (a hand-built cut lays the same chain itself). When `find_loop_bed` returns no candidates (no shot carries room tone), generate a bed with `text-to-sound-effect` and rerun `assemble-and-score` with it as `bed_audio`, `bed_dbfs: -50` and `bed_gain: 1.0`. For one finished shot (no cut), run `templates/room-bed` on it: it keeps the voice and lays a generated bed leveled to `bed_dbfs` under the whole shot | recut |
 | `shot_bed_drop` | `find_loop_bed` on the cut with `max_bin_dbfs`, `max_mean_dbfs` and `target_bed_dbfs` raised to find the loud bed; rerun `assemble-and-score` with its pick as `bed_start_seconds`, `bed_seconds` and `bed_gain`, which cuts it with `slice_audio`, `loop_audio`s it under the cut and `mix_audio`s it in. With no candidates, a `text-to-sound-effect` bed as `bed_audio`, `bed_dbfs: -50`, `bed_gain: 1.0`. For one finished shot outside a cut, `templates/room-bed` keeps the voice and lays a generated bed under it. At a deliberate scene change, leave it alone | recut |
 | `sync_drift` | regenerate the shot. Drift inside a shot is the model's, not the join's | regenerate |
 | `sync_length` | rerun the mux through `pair_audio` with `fit: "video"`, which cuts or pads the track to the picture | recut |
@@ -2275,10 +2299,11 @@ with a visible change of pace. `guide_noise` (an H3 `t2va`/`fl2va` argument, a n
 Gaussian noise of standard deviation `amplitude x 255` on its 0-255 pixels, where the
 amplitude falls on a cosine taper from `guide_noise` at the guide's first frame to 0 at
 its last, so the frames nearest the new material are held clean. The noised frames are
-encoded once, under the same encode seed as a clean guide; the noise draw is seeded per
-guide (`keyframe_encode_seed` + the guide's index), so a seeded run repeats. The rows are
-still held, never denoised, and the row plan, the refine schedule and guide audio
-(`"audio": true`) are unchanged. `guide_noise: 0` (or absent) adds no noise, and the
+encoded once, under the same encode seed as a clean guide, so setting it costs no extra
+encode; the noise draw is seeded per guide (`keyframe_encode_seed` + the guide's index),
+so a seeded run repeats. The rows are still held, never denoised, and the row plan, the
+refine schedule and guide audio (`"audio": true`) are unchanged. Only guides are noised:
+the `fl2va` keyframe stays clean. `guide_noise: 0` (or absent) adds no noise, and the
 latent is bit-identical to a step without it.
 
 It is a step argument, so in a `continuity: "guide"` chain it rides to every segment and
@@ -3263,8 +3288,9 @@ joined into a single file:
   `previous_result` fan-out each iteration resumes from its own files: the
   reference names the iteration the hint quoted, and every iteration takes the
   `<prefix>.<its iteration>.segment-NNN.mp4` siblings beside it. An iteration with
-  none there, or one that finished (a complete set it is not the named one of),
-  renders in full, which a `chain_resumed` warning with `kept: 0` says.
+  none there, or one that finished (a complete set, the named one's too),
+  renders in full, which a `chain_resumed` warning with `kept: 0` says. When the
+  named set is complete the estimate quotes every segment.
 - `stop_after` — render a probe: only the plan's first k segments (a whole number of
   at least 1; at or past the plan's count the whole take renders). Needs
   `save_segments` and `keep_segments` true. See *Probe, then continue* below.
@@ -3350,7 +3376,8 @@ draws fresh noise but is not guaranteed to bring sound back: on the one repro me
 The `chain_segment_silent` warning reports the segment either way.
 
 `"check": true` uses those ceilings; `"check": {"jump_ratio_max": 20}` overrides the ones
-it names. `face_drop` is measured on every checked segment and recorded on its shot as
+it names. A workflow variable that defaults to such an object also takes `true` or `false`
+in `arguments`, so `{"check": false}` turns the check off for one run. `face_drop` is measured on every checked segment and recorded on its shot as
 `check` (`{face_drop}`), but fails nothing until `face_drop_max` is set: no bench has yet
 set it. A checked chain lists the YuNet and SFace weights it reads in the plan's
 `downloads_required`. Lip sync is not a segment measure: on 70 real H3 dialogue segments
@@ -3443,7 +3470,9 @@ or validation warns that the held slices drift. Listen to the retimed track
 before spending GPU time on picture.
 
 **Probe, then continue.** Validate with `stop_after` set to 4 segments or fewer
-(about 30 s), whatever the `shot`; the estimate prices only those. Every `shot`
+(about 30 s), whatever the `shot`. `validate_workflow` gives this template no
+estimate (`basis: unknown`), so quote about 2.6 GPU-minutes per second of video
+(measured at tier `best` on one RTX 3090). Every `shot`
 holds 30 s or less between resets (a cut or a turn-away), so a passage longer than
 that is passages joined as cuts, or a walk, never one longer take. Run the probe and judge it. If it holds, run
 again with `resume_from` set to the `output:` reference of the probe's last kept
@@ -3502,8 +3531,10 @@ Gettysburg Address*). The recipe:
    tone and level across the cuts.
 2. **Passages**: `standing` for a monologue to camera, `dialogue` only for a
    passage under 30 s. Split at paragraph or section breaks to fit the
-   preset: about 175 words for `standing` (about 85 s), about 60 for
-   `dialogue` (about 30 s), at the retimed pace of about 126 words a minute.
+   preset: about 60 words (about 30 s) for either preset, at the retimed pace of
+   about 126 words a minute. A locked-off face creeps in sharpness, so never
+   promise one locked-off take past about 30 s; the drill's 41.0 s and 65.6 s
+   passages predate that finding.
    Cut the retimed track in the middle of those section-break pauses with
    `slice_audio`, and `keep_output` each slice.
 3. **One `templates/minimax/narrated-take` per passage**, with its slice, its
@@ -3512,10 +3543,10 @@ Gettysburg Address*). The recipe:
    `templates/image-edit`, or with the same FLUX 3 Klein portrait prompt on
    the same seed and only the framing changed (or, on a CUDA host with about
    70 GB of host RAM, `templates/minimax-h3-image/multi-reference` with the
-   first still as `<Picture 1>`; not measured at a cut). Validate each passage and sum
-   their `plan.estimate`s; the H3 chain estimate runs high (18.3 min quoted,
-   about 7 run). A cut resets the face's detail: a take opens as smooth as
-   its still, so a fresh still drops the face to about a quarter of the
+   first still as `<Picture 1>`; not measured at a cut). Validate each passage;
+   `validate_workflow` gives this template no estimate, so quote the passages'
+   total seconds at about 2.6 GPU-minutes each. A cut resets the face's detail:
+   a take opens as smooth as its still, so a fresh still drops the face to about a quarter of the
    sharpness the take before it ended on. Make each later passage's still
    from the take before it instead: the sharpest face in its last 2 s
    (a `get_frame` task) through `templates/flux3/image-edit` to the new

@@ -67,6 +67,25 @@ def _inductor_cache_dir_default(environ):
 if "TORCHINDUCTOR_CACHE_DIR" not in os.environ:
     os.environ["TORCHINDUCTOR_CACHE_DIR"] = _inductor_cache_dir_default(os.environ)
 
+
+def _without_jit_profiling_quirk(value):
+    """SB_DISABLE_QUIRKS with disable_jit_profiling in it, keeping what was set.
+
+    Importing speechbrain (the speech and voice tasks) switches the whole
+    process to torch's legacy JIT executor, whose graph fuser has no MPS
+    backend. The worker persists between jobs, so every later TorchScript
+    model in it - the zoe depth processor's attractor layers - then failed
+    with "Unknown device for graph fuser" (#2137)."""
+    quirks = [name for name in (value or "").split(",") if name]
+    if "disable_jit_profiling" not in quirks:
+        quirks.append("disable_jit_profiling")
+    return ",".join(quirks)
+
+
+os.environ["SB_DISABLE_QUIRKS"] = _without_jit_profiling_quirk(
+    os.environ.get("SB_DISABLE_QUIRKS")
+)
+
 # The one Triton matmul config dw pins SDNQ to (#1910). Left alone, sdnq
 # autotunes sdnq_scaled_mm_kernel inside a denoise step whenever the sequence
 # length lands in a bucket it has not seen: 15 configs compiled and timed for

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from 'svelte/attachments'
   import Suggest from '../ui/Suggest.svelte'
   import { Ellipsis, Minimize2 } from '@lucide/svelte'
   import { isLongText } from '../editor'
@@ -63,12 +64,12 @@
   <div class="expwrap">
     <textarea
       {id}
-      class:ref={refStyle}
+      class={{ ref: refStyle }}
       {title}
       {placeholder}
       spellcheck="true"
       {value}
-      use:autosize
+      {@attach fromAction(autosize)}
       oninput={(e) => oninput?.(e.currentTarget.value)}
       onchange={(e) => onchange(e.currentTarget.value)}></textarea>
     <button

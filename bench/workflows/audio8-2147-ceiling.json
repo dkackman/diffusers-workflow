@@ -1,0 +1,41 @@
+{
+  "id": "BenchAudio8Ceiling",
+  "summary": "Scores each reader's held-out clip against both readers' long cuts: the likeness ceiling of the #2147 probe.",
+  "description": "The ceiling for the Audio8 reference-length probe (#2191, plan on #2147): each reader's real held-out clip scored whole against both readers' long cuts, the way the probe scores a clone. The own-reader score is about as high as a clone could reach, and the other reader's shows that the two voices separate. Needs the assets bench/workflows/audio8-2147-references.json makes.",
+  "variables": {
+    "clips": [
+      {
+        "name": "greenman",
+        "audio": "asset:bench/2147/greenman-held-out.wav"
+      },
+      {
+        "name": "law",
+        "audio": "asset:bench/2147/law-held-out.wav"
+      }
+    ],
+    "greenman_long": "asset:bench/2147/greenman-long.wav",
+    "law_long": "asset:bench/2147/law-long.wav"
+  },
+  "steps": [
+    {
+      "name": "similarity",
+      "for_each": "variable:clips",
+      "task": {
+        "command": "attribute_voices",
+        "arguments": {
+          "audio": "item:audio",
+          "voices": {
+            "greenman": "variable:greenman_long",
+            "law": "variable:law_long"
+          },
+          "window_seconds": 60,
+          "separate": false
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final"
+      }
+    }
+  ]
+}

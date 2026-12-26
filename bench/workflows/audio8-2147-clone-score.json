@@ -1,0 +1,120 @@
+{
+  "id": "BenchAudio8CloneScore",
+  "summary": "Clones nine short clips from one reference and scores each: the #2147 Audio8 reference-length probe.",
+  "description": "One arm of the Audio8 reference-length probe (#2191, plan on #2147). Audio8-TTS, called as templates/voice-clone calls it with default sampling, speaks every entry of 'clips' (three lines by three seeds) in the voice of 'reference_audio', whose exact words are 'reference_text'. Each clip is then scored whole (one 'window_seconds' window longer than any clip) for similarity to 'held_out', a clip of the same reader that is in no reference, against the other reader's 'held_out_other' as distractor; and checked for words lost or added. Words per second is the line's word count over the similarity report's duration_seconds. The arms are bench/arms/audio8-2147-reference-length.json and the gate is in bench/records/audio8-reference-length.md. Keep the assets from bench/workflows/audio8-2147-references.json first: a missing asset is refused at submit.",
+  "variables": {
+    "reference_audio": "asset:bench/2147/greenman-medium-a.wav",
+    "reference_text": "Now we are engaged in a great civil war, testing whether that nation, or any nation so conceived and so dedicated,",
+    "held_out": "asset:bench/2147/greenman-held-out.wav",
+    "held_out_other": "asset:bench/2147/law-held-out.wav",
+    "clips": [
+      {
+        "name": "line1_seed11",
+        "text": "The ferry was already leaving when the last passengers came running down the pier.",
+        "seed": 11
+      },
+      {
+        "name": "line1_seed22",
+        "text": "The ferry was already leaving when the last passengers came running down the pier.",
+        "seed": 22
+      },
+      {
+        "name": "line1_seed33",
+        "text": "The ferry was already leaving when the last passengers came running down the pier.",
+        "seed": 33
+      },
+      {
+        "name": "line2_seed11",
+        "text": "She folded the letter twice, put it back in the drawer, and never spoke of it again.",
+        "seed": 11
+      },
+      {
+        "name": "line2_seed22",
+        "text": "She folded the letter twice, put it back in the drawer, and never spoke of it again.",
+        "seed": 22
+      },
+      {
+        "name": "line2_seed33",
+        "text": "She folded the letter twice, put it back in the drawer, and never spoke of it again.",
+        "seed": 33
+      },
+      {
+        "name": "line3_seed11",
+        "text": "If the rain holds off until evening, we should have the whole roof finished before dark.",
+        "seed": 11
+      },
+      {
+        "name": "line3_seed22",
+        "text": "If the rain holds off until evening, we should have the whole roof finished before dark.",
+        "seed": 22
+      },
+      {
+        "name": "line3_seed33",
+        "text": "If the rain holds off until evening, we should have the whole roof finished before dark.",
+        "seed": 33
+      }
+    ],
+    "generate_kwargs": {},
+    "seed": 11
+  },
+  "seed": "variable:seed",
+  "steps": [
+    {
+      "name": "speak",
+      "for_each": "variable:clips",
+      "seed": "item:seed",
+      "task": {
+        "command": "generate_speech",
+        "arguments": {
+          "text": "item:text",
+          "model_name": "Edge0/Audio8-TTS-Realistic-0.6b",
+          "reference_audio": "variable:reference_audio",
+          "reference_text": "variable:reference_text",
+          "generate_kwargs": "variable:generate_kwargs"
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "subfolder": "final"
+      }
+    },
+    {
+      "name": "similarity",
+      "for_each": "variable:clips",
+      "task": {
+        "command": "attribute_voices",
+        "arguments": {
+          "audio": "previous_result:speak",
+          "voices": {
+            "target": "variable:held_out",
+            "other": "variable:held_out_other"
+          },
+          "window_seconds": 60,
+          "separate": false
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final"
+      }
+    },
+    {
+      "name": "words",
+      "for_each": "variable:clips",
+      "task": {
+        "command": "check_narration",
+        "arguments": {
+          "audio": "previous_result:speak",
+          "takes": [
+            "item:text"
+          ],
+          "model_name": "openai/whisper-large-v3-turbo"
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final"
+      }
+    }
+  ]
+}

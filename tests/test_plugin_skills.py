@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+from unittest.mock import patch
 
 import pytest
 
@@ -1716,6 +1717,15 @@ class TestCinematographySkill:
         assert _table_ids(text, "## `move`") == CINE_AXES["move"]
         assert f"`{family}`" in text
 
+    @pytest.mark.parametrize("family", sorted(CINE_COMPILES))
+    def test_cinematography_every_lens_has_its_own_words(self, family):
+        """#2161: `normal` had no words in any table. Each id is named with
+        its phrase, so a missing one can't hide in a positional list."""
+        text = _flat(self._ref(CINE_COMPILES[family]))
+        bullet = text[text.index("- **lens**") : text.index("- **light**")]
+        for lens in CINE_AXES["lens"]:
+            assert re.search(rf'`{lens}` "[^"]+"', bullet), lens
+
     def test_cinematography_says_presets_are_hints(self):
         body = " ".join(skill_body(CINE_SKILL).split())
         assert "a hint, not a promise" in body
@@ -2507,6 +2517,67 @@ class TestLongFormSkill:
         for shot in ("static", "static_long", "moving", "dialogue"):
             assert f"`shot: {shot}`" in text, shot
         assert "`anchor_strength` 0.25" in text
+
+    def test_the_bridge_row_names_the_ltx_template_and_its_recipe(self):
+        """#2241: `ltx-2.5` work reaches the bridge recipe from here, so the
+        row names the LTX template and a section that exists."""
+        (row,) = [
+            line
+            for line in _read(LONG_FORM_SKILL).splitlines()
+            if line.startswith("| Bridge |")
+        ]
+        assert "`templates/ltx2/keyframes`" in row
+        assert "`script-to-video/references/joins.md`, *LTX bridge*" in row
+        assert "\n## LTX bridge" in _read(SCRIPT_JOINS)
+
+    def test_the_ltx_keyframes_entry_reaches_the_bridge_check(self):
+        """#2244: an agent making one keyframes clip learns how it can go wrong
+        and lands on the check, which says it covers a clip that is no bridge."""
+        body = " ".join(_read(LTX_SKILL).split())
+        entry = body.split("`templates/ltx2/keyframes` (", 1)[1].split(");", 1)[0]
+        assert "jump, dissolve or wipe" in entry
+        assert "`script-to-video/references/joins.md`, *LTX bridge*, step 3" in entry
+
+        section = _read(SCRIPT_JOINS).split("\n## LTX bridge", 1)[1]
+        section = section.split("\n## ", 1)[0]
+        step = section.split("\n**3. ", 1)[1].split("\n**4. ", 1)[0]
+        assert "any single clip from `templates/ltx2/keyframes`" in " ".join(
+            step.split()
+        )
+        (check,) = _fenced_json(step)
+        assert check["steps"][0]["task"]["command"] == "detect_cuts"
+        assert "misses dissolves" in step and "a wipe" in step
+
+    @pytest.mark.parametrize(
+        "colours, frames, quoted",
+        [
+            ("rb", 25, "under 22 frames, so padded to 124 from almost nothing"),
+            ("r", 17, "under 22 frames, so padded to 124 from almost nothing"),
+            ("r", 353, "split near-equally"),
+        ],
+    )
+    def test_the_bridge_check_quotes_the_warnings_detect_cuts_gives(
+        self, colours, frames, quoted
+    ):
+        """#2241: the recipe names the length warnings its check step can
+        carry, with a jump (the first case) or without one."""
+        from PIL import Image
+
+        from dw.media_types import AudioVideo
+        from dw.tasks import scene_cuts
+
+        paint = {"r": (200, 30, 30), "b": (30, 30, 200)}
+        pictures = [
+            Image.new("RGB", (64, 36), paint[colours[i * len(colours) // frames]])
+            for i in range(frames)
+        ]
+        with patch.object(scene_cuts, "emit_warning") as warn:
+            found = scene_cuts.detect_cuts(AudioVideo(pictures, None, None, fps=24))
+        reasons = [cut["detail"]["reason"] for cut in found["cuts"]]
+        assert reasons.count("content") == len(colours) - 1
+        (message,) = [call.args[0] for call in warn.call_args_list]
+        assert quoted in message
+        assert quoted in " ".join(_read(SCRIPT_JOINS).split())
 
     def test_the_cost_row_is_the_template_s(self):
         with open(CHAINED_SEGMENTS, encoding="utf-8") as handle:
@@ -3395,6 +3466,23 @@ class TestSkillRequests:
         assert size <= SKILL_SIZE_LIMIT, f"{path} is {size} bytes"
 
 
+@pytest.mark.parametrize(
+    "path",
+    sorted(
+        path
+        for path in glob.glob(os.path.join(PLUGIN_DIR, "skills", "*", "SKILL.md"))
+        if "`timeout_seconds`" in _flat(skill_body(path))
+    ),
+    ids=lambda p: os.path.basename(os.path.dirname(p)),
+)
+def test_a_skill_that_sets_a_wait_budget_gives_the_whole_wait_rule(path):
+    """#2150: estimate plus margin alone sends the agent from one capped
+    `wait_for_job` straight to `get_job` on a job still running."""
+    body = _flat(skill_body(path))
+    assert "`timeout_capped`" in body
+    assert "`still_running`" in body
+
+
 AGENT_RULES = os.path.join(REPO_ROOT, "docs", "AGENT_RULES.md")
 CHOOSING_SKILL = os.path.join(PLUGIN_DIR, "skills", "choosing-a-model", "SKILL.md")
 
@@ -3815,3 +3903,69 @@ class TestMiniMaxLicenceTerritory:
             assert territory in text
         assert "Outputs" in text and "§V.4" in text
         assert "US$20M" in text
+
+
+def test_h3_dead_air_hands_the_pick_to_assemble_and_score():
+    """#2154: the bed from the cut goes in assemble-and-score's variables."""
+    path = os.path.join(
+        REPO_ROOT,
+        "plugins",
+        "dw",
+        "skills",
+        "minimax-h3",
+        "references",
+        "watching-a-run.md",
+    )
+    body = _flat(_read(path))
+    section = body[body.index("`shot_dead_air`") : body.index("`shot_bed_drop`")]
+    for name in (
+        "assemble-and-score",
+        "bed_start_seconds",
+        "bed_seconds",
+        "bed_gain",
+    ):
+        assert name in section, name
+    for command in ("slice_audio", "loop_audio", "mix_audio"):
+        assert command not in section, command
+
+
+BED_TEACHING_FILES = sorted(
+    path
+    for path in glob.glob(
+        os.path.join(PLUGIN_DIR, "skills", "**", "*.md"), recursive=True
+    )
+    if "bed_gain" in skill_body(path) and "find_loop_bed" in skill_body(path)
+)
+
+
+@pytest.mark.parametrize("path", BED_TEACHING_FILES)
+def test_a_file_teaching_a_picked_bed_warns_off_a_speech_window(path):
+    """A looped window holding speech repeats its words under every gap (#2155)."""
+    text = " ".join(skill_body(path).split())
+
+    assert "window holding speech brings the hole back" in text
+
+
+@pytest.mark.parametrize("path", [H3_CHAINS, H3_CUTS])
+def test_h3_drift_references_point_at_the_texture_bands_guide(path):
+    """A chain or cut drift question reaches the texture measure directly (#2162)."""
+    text = " ".join(skill_body(path).split())
+
+    assert "compare_outputs(texture_bands=true)" in text
+    assert "*Comparing outputs*, *Texture bands*" in text
+
+
+@pytest.mark.parametrize("name", ["video-to-sound-effects", "text-to-sound-effect"])
+def test_skills_give_the_sound_effect_templates_the_name_the_server_accepts(name):
+    """`get_workflow` refuses the bare name; it wants `templates/<name>` (#2211)."""
+    assert os.path.isfile(
+        os.path.join(REPO_ROOT, "workflows", "templates", f"{name}.json")
+    )
+    files = glob.glob(os.path.join(PLUGIN_DIR, "skills", "**", "*.md"), recursive=True)
+    bare = []
+    for path in files:
+        with open(path, encoding="utf-8") as handle:
+            if f"`{name}`" in handle.read():
+                bare.append(os.path.relpath(path, PLUGIN_DIR))
+
+    assert files and not bare

@@ -30,7 +30,7 @@ from .joins import (
     reconcile_sample_rates,
     video_names,
 )
-from .video_utils import check_same_frame_size, frames_as_array
+from .video_utils import check_same_frame_size, extract_frame, frames_of
 
 logger = logging.getLogger("dw")
 
@@ -104,37 +104,34 @@ def dissolve_videos(
         raise ValueError("dissolve_videos frame counts cannot be negative")
 
     names, loaded = load_named_inputs(videos)
-    clips = [frames_as_array(v).astype(numpy.float32) for v in loaded]
-    check_same_frame_size(clips, "dissolve_videos")
+    # The videos' own frames, never an array copy of them: a film held as
+    # float32 several times over ran a 128 GB host out of memory (#2233)
+    clips = [frames_of(v) for v in loaded]
+    for index, clip in enumerate(clips):
+        if not len(clip):
+            raise ValueError(f"dissolve_videos: video {index + 1} has no frames")
+    check_same_frame_size([[_rgb(clip, 0)] for clip in clips], "dissolve_videos")
 
     # The rule validate applies to a statically-resolvable input
     # (dw/dissolve_frame_errors.py), here for the frames actually decoded
-    shortfalls = dissolve_shortfalls([len(clip) for clip in clips], dissolve_frames)
+    lengths = [len(clip) for clip in clips]
+    shortfalls = dissolve_shortfalls(lengths, dissolve_frames)
     if shortfalls:
         raise ValueError("; ".join(shortfalls))
 
-    joined = clips[0]
-    # Where each clip's first frame landed - the start of its dissolve
+    # Where each clip's first frame lands - the start of its dissolve
     frame_starts = [0]
-    for clip in clips[1:]:
-        frame_starts.append(len(joined) - dissolve_frames)
-        joined = _dissolve_join(joined, clip, dissolve_frames)
+    for length in lengths[:-1]:
+        frame_starts.append(frame_starts[-1] + length - dissolve_frames)
 
-    if fade_in_frames or fade_out_frames:
-        color = numpy.asarray(fade_color, dtype=numpy.float32)
-        total = len(joined)
-        fade_in = min(fade_in_frames, total)
-        fade_out = min(fade_out_frames, total - fade_in)
-        if fade_in:
-            weights = _ramp(fade_in, ascending=True)
-            joined[:fade_in] = _blend(color, joined[:fade_in], weights)
-        if fade_out:
-            weights = _ramp(fade_out, ascending=False)
-            joined[total - fade_out :] = _blend(
-                color, joined[total - fade_out :], weights
-            )
-
-    frames = [Image.fromarray(frame) for frame in joined.round().astype(numpy.uint8)]
+    frames = _dissolve_picture(
+        clips,
+        frame_starts,
+        dissolve_frames,
+        fade_in_frames,
+        fade_out_frames,
+        fade_color,
+    )
     audio, sample_rate = _dissolve_audio(
         loaded,
         dissolve_frames,
@@ -253,13 +250,64 @@ def _dissolve_shots(
     return shots
 
 
-def _dissolve_join(previous, following, overlap):
-    """Overlap the tail of `previous` with the head of `following`."""
-    if overlap == 0:
-        return numpy.concatenate([previous, following])
-    weights = _ramp(overlap, ascending=True)
-    blended = _blend(previous[-overlap:], following[:overlap], weights)
-    return numpy.concatenate([previous[:-overlap], blended, following[overlap:]])
+def _dissolve_picture(
+    clips, frame_starts, overlap, fade_in_frames, fade_out_frames, fade_color
+):
+    """The joined film as a list of PIL frames, built one frame at a time.
+
+    A frame no seam or fade touches is the input's own image, as in
+    concat_videos. A blended one is float32 only while it is being made, and
+    is rounded once, after every seam and fade over it has been applied.
+    """
+    total = frame_starts[-1] + len(clips[-1])
+    fade_in = min(fade_in_frames, total)
+    fade_out = min(fade_out_frames, total - fade_in)
+    seam_weights = _ramp(overlap, ascending=True)
+    in_weights = _ramp(fade_in, ascending=True)
+    out_weights = _ramp(fade_out, ascending=False)
+    color = (
+        numpy.asarray(fade_color, dtype=numpy.float32) if fade_in or fade_out else None
+    )
+
+    frames = []
+    for position in range(total):
+        # Every (clip, frame of it) landing here - two or more in a seam
+        sources = [
+            (clip, position - start)
+            for clip, start in zip(clips, frame_starts)
+            if 0 <= position - start < len(clip)
+        ]
+        if position < fade_in:
+            fade = in_weights[position : position + 1]
+        elif position >= total - fade_out:
+            fade = out_weights[position - (total - fade_out) :][:1]
+        else:
+            fade = None
+
+        clip, offset = sources[0]
+        if len(sources) == 1 and fade is None:
+            frames.append(_rgb(clip, offset))
+            continue
+
+        value = _float_frame(clip, offset)
+        for clip, offset in sources[1:]:
+            weight = seam_weights[offset : offset + 1]
+            value = _blend(value, _float_frame(clip, offset), weight)
+        if fade is not None:
+            value = _blend(color, value, fade)
+        frames.append(Image.fromarray(value[0].round().astype(numpy.uint8)))
+    return frames
+
+
+def _rgb(clip, index):
+    """One frame as an RGB PIL image; one that already is, is not copied."""
+    image = extract_frame(clip, index)
+    return image if image.mode == "RGB" else image.convert("RGB")
+
+
+def _float_frame(clip, index):
+    """One frame as a (1, height, width, 3) float32 array, for blending."""
+    return numpy.asarray(_rgb(clip, index), dtype=numpy.float32)[numpy.newaxis]
 
 
 def _ramp(count, ascending):

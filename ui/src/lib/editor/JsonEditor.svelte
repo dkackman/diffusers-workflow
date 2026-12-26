@@ -154,7 +154,7 @@
 </script>
 
 {#if failed}
-  {@const described = describeError(failed)}
+  {const described = $derived(describeError(failed))}
   <div class="failed" role="alert">
     <p>
       The JSON editor couldn't load. Reload the page; if that doesn't help,

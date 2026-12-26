@@ -172,3 +172,64 @@ test('rows inside a group show what tells them apart', async ({ page }) => {
       )
   }
 })
+
+// #2143: the group header wore the filled button's ink background under its
+// muted text, about 2:1
+test('a group header row is readable in both themes', async ({ page }) => {
+  const prefix = `c${Date.now().toString(36).slice(-5)}`
+  const names = ['a', 'b', 'c'].map((s) => `${prefix}-${s}`)
+  try {
+    for (const name of names) {
+      const created = await page.request.post('/api/workspaces', {
+        data: { name },
+      })
+      expect(created.ok()).toBe(true)
+    }
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
+      await page.goto('/')
+      const nav = page.getByRole('complementary', { name: 'navigation' })
+      const row = nav.getByRole('button', { name: new RegExp(`^${prefix}-`) })
+      for (const hover of [false, true]) {
+        if (hover) await row.hover()
+        else await page.mouse.move(600, 600)
+        // polled: the row's colours ease over 150ms
+        await expect
+          .poll(() =>
+            row.evaluate((el) => {
+              const luminance = (css: string) => {
+                const [r, g, b] = css
+                  .match(/[\d.]+/g)!
+                  .slice(0, 3)
+                  .map((v) => {
+                    const c = Number(v) / 255
+                    return c <= 0.04045
+                      ? c / 12.92
+                      : ((c + 0.055) / 1.055) ** 2.4
+                  })
+                return 0.2126 * r + 0.7152 * g + 0.0722 * b
+              }
+              // the first ancestor that paints: the row itself is clear at rest
+              let under: Element = el
+              while (
+                getComputedStyle(under).backgroundColor === 'rgba(0, 0, 0, 0)'
+              )
+                under = under.parentElement!
+              const style = getComputedStyle(el)
+              const [lo, hi] = [
+                luminance(style.color),
+                luminance(getComputedStyle(under).backgroundColor),
+              ].sort((x, y) => x - y)
+              return style.filter === 'none' ? (hi + 0.05) / (lo + 0.05) : 0
+            }),
+          )
+          .toBeGreaterThanOrEqual(4.5)
+      }
+    }
+  } finally {
+    for (const name of names)
+      await page.request.delete(
+        `/api/workspaces/${encodeURIComponent(name)}?acknowledged=true`,
+      )
+  }
+})

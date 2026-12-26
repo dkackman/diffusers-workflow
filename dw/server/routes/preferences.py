@@ -244,8 +244,10 @@ def check_preference(
     return {"tiers": tiers}
 
 
+# `:path` on the two writes: an empty key (or one with a slash) reaches
+# check_key's 422, not the UI mount's 405
 @router.put(
-    "/api/preferences/{key}",
+    "/api/preferences/{key:path}",
     response_model=PreferenceSet,
     response_model_exclude_unset=True,
 )
@@ -286,7 +288,7 @@ def put_preference(
 
 
 @router.delete(
-    "/api/preferences/{key}",
+    "/api/preferences/{key:path}",
     response_model=PreferenceReset,
     response_model_exclude_unset=True,
 )

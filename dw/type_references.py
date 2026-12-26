@@ -26,7 +26,7 @@ from .introspection import (
     unknown_pipeline_components,
 )
 from .security import InvalidInputError, UntrustedWorkflowError
-from .type_helpers import NON_TYPE_KEYS, load_type_from_name
+from .type_helpers import NON_TYPE_KEYS, accepts_dtype, load_type_from_name
 
 _TYPE_REFERENCE_KEYS = ("component_type", "scheduler_type", "config_type")
 
@@ -115,7 +115,9 @@ def _loose_type_reference_error(key, value, path, warnings=None):
     (a pipeline's torch_dtype, say), put to the same untrusted gate. Only the
     gate's refusal is an error: a name that merely fails to resolve is left
     to the run, since realize_args reads some of these keys as something
-    other than a type.
+    other than a type. A dotted name under a dtype key is the exception:
+    `torch.bfloat61` can only be a misspelled dtype, so it is an error here as
+    it is in a per-component dict.
 
     That rule stops short of a bare, undotted name (#926): a type or
     quantization name written without braces (`weights_dtype: "int8"`) loads
@@ -132,6 +134,14 @@ def _loose_type_reference_error(key, value, path, warnings=None):
     except UntrustedWorkflowError as e:
         return {"path": path, "message": str(e), "refusal": e}
     except (ImportError, AttributeError, ValueError):
+        if "." in value and accepts_dtype(key):
+            return {
+                "path": path,
+                "message": (
+                    f"{key} names an unknown dtype {value!r}; use a torch dtype "
+                    "such as torch.float32"
+                ),
+            }
         if warnings is not None and "." not in value:
             warnings.append(
                 {

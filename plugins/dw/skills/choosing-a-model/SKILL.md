@@ -15,7 +15,7 @@ once a family is named.
 
 ## Before anything
 
-This skill is written for dw `0.27.1`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.28.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device. A ladder target can be CUDA-only, so the
    same tier can resolve to a different workflow on a Mac than on a CUDA box.
@@ -96,3 +96,9 @@ a different look rather than a better take, name the family the
 resolution line picked and hand over to its skill: its prompt rules are the
 family's, not this skill's. Captions already written to a family's format
 are in the prompt library: `list_prompts`, then `get_prompt`.
+
+On Z-Image Turbo (`models/z-image`), new seeds of one prompt look nearly the
+same. When the user wants several different pictures of one idea, reword the
+prompt for each picture instead of only changing the seed: keep the subject,
+count, setting and quoted text, and change the framing, light, pose or
+phrasing.

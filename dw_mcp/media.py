@@ -135,6 +135,47 @@ def get_output_audio(client, name, start=None, duration=None, workspace=None):
     }
 
 
+def get_output_spectrogram(client, name, start=None, duration=None, workspace=None):
+    """One soundtrack drawn as a PNG, with what the picture shows: the span and
+    the track's length, the frequency and level ranges of its axes, how many
+    channels were combined, and whether the span is silent. The server draws
+    it at one fixed size, so there is nothing to downscale."""
+
+    def is_png(content_type):
+        return bool(content_type) and content_type.startswith("image/png")
+
+    params = {
+        key: value
+        for key, value in (("start", start), ("duration", duration))
+        if value is not None
+    }
+    body, content_type, headers = client.get_media_if(
+        api_path("api", "gallery", name, "spectrogram"),
+        is_png,
+        workspace=workspace,
+        params=params,
+        max_bytes=MAX_RETURNED_BYTES,
+    )
+    if body is None:
+        raise DwApiError(
+            f"{name} answered {content_type or 'no declared type'} with no "
+            "picture in it - the server may be older than this tool."
+        )
+    return {
+        "name": name,
+        "data": base64.b64encode(body).decode("ascii"),
+        "mime_type": "image/png",
+        "bytes": len(body),
+        "start": _float_header(headers, "x-dw-excerpt-start"),
+        "duration": _float_header(headers, "x-dw-excerpt-duration"),
+        "of": _float_header(headers, "x-dw-duration"),
+        "frequency_hz": headers.get("x-dw-frequency-hz", "").split(","),
+        "level_db": headers.get("x-dw-level-db", "").split(","),
+        "channels": headers.get("x-dw-channels"),
+        "silent": headers.get("x-dw-silent") == "true",
+    }
+
+
 def _float_header(headers, key):
     value = headers.get(key)
     try:
@@ -512,11 +553,14 @@ NO_WORKSPACE_REFUSAL = (
 )
 
 
-def _write_refusal(destination, root):
+def _write_refusal(destination):
+    """The refusal of a destination outside the workspace. `destination` is
+    the caller's own spelling: the resolved path would name the server's home
+    directory, or say whether a directory is there."""
     return DwApiError(
         f"Refusing to write {destination} - this MCP endpoint is served "
         f"by dw.serve, so the file would land on the server, where a "
-        f"destination is confined to the workspace ({root}). Pass a "
+        f"destination is confined to the workspace. Pass a "
         f"relative destination, or - to see the file where you are - use "
         f"the url list_gallery reports, get_output_image / "
         f"get_output_audio / get_output_text for inline content, or "
@@ -559,7 +603,7 @@ def download_output(client, name, destination=None, overwrite=False, workspace=N
         client, workspace, ("workspace",), refusal=NO_WORKSPACE_REFUSAL
     )
     root = roots[0] if roots else None
-    if destination is None:
+    if destination is None or (root and not destination.strip()):
         if root:
             raise DwApiError(
                 "destination is required over a dw.serve --mcp endpoint - "
@@ -571,14 +615,17 @@ def download_output(client, name, destination=None, overwrite=False, workspace=N
                 "make it a named asset instead."
             )
         destination = os.path.basename(name)
+    given = destination
+    # '~name' expands only for an account that exists, so the answer would tell
+    # the caller which accounts the server has: refused there either way
+    if root and destination.startswith("~") and destination[1:2] not in ("", "/"):
+        raise _write_refusal(given)
     destination = os.path.expanduser(destination)
     if ".." in pathlib.PurePath(destination).parts:
         raise DwApiError(
-            f"destination {destination!r} contains a '..' path segment, "
-            "which is refused."
+            f"destination {given!r} contains a '..' path segment, which is refused."
         )
-    if os.path.isdir(destination) or destination.endswith(os.sep):
-        destination = os.path.join(destination, os.path.basename(name))
+    names_folder = destination.endswith(os.sep)
     # A relative destination is joined onto whichever directory is "here" for
     # this transport: the caller's own working directory for stdio, the
     # server's workspace when the tool runs inside dw.serve - where the
@@ -588,13 +635,19 @@ def download_output(client, name, destination=None, overwrite=False, workspace=N
         if root and not os.path.isabs(destination)
         else os.path.abspath(destination)
     )
+    # Asked of the joined path: a bare relative one would be looked up in the
+    # server's own cwd. Ahead of the confinement check, which must see the
+    # file's final name
+    if names_folder or os.path.isdir(destination):
+        destination = os.path.join(destination, os.path.basename(name))
     if root and not confine.contains(destination, roots):
-        raise _write_refusal(destination, root)
+        raise _write_refusal(given)
+    # What an error calls the file: a mounted server's path is the operator's,
+    # so there it is the caller's own spelling
+    shown = given if root else destination
 
     if os.path.exists(destination) and not overwrite:
-        raise DwApiError(
-            f"{destination} already exists. Pass overwrite=True to replace it."
-        )
+        raise DwApiError(f"{shown} already exists. Pass overwrite=True to replace it.")
 
     parent = os.path.dirname(destination)
     try:
@@ -610,7 +663,7 @@ def download_output(client, name, destination=None, overwrite=False, workspace=N
         # machine. Say so, rather than letting the OSError surface as an
         # anonymous "Error executing tool".
         raise DwApiError(
-            f"Could not write {destination} on the machine running the MCP "
+            f"Could not write {shown} on the machine running the MCP "
             f"server ({e.strerror or e}). This tool saves on that machine - "
             "over a dw.serve --mcp endpoint that is the GPU box, not where "
             "you are. To see the file from here use the url list_gallery "

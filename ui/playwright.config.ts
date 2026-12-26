@@ -26,7 +26,8 @@ export default defineConfig({
   retries: 0,
   // One fixture server per worker (e2e/serverPool.ts): the specs write to
   // its scratch workspace, so two workers never share one. A file runs whole
-  // on one worker, in order (no fullyParallel). DW_E2E_WORKERS sets how many
+  // on one worker, in order (no fullyParallel), but for the read-only
+  // responsive.spec.ts. DW_E2E_WORKERS sets how many
   workers: SERVERS,
   use: {
     baseURL: `http://127.0.0.1:${serverPort(0)}`,

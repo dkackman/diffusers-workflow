@@ -38,6 +38,7 @@ from dw.worker_protocol import (
     Cancelled,
     Failed,
     MemoryCleared,
+    CommittedPeak,
     MemoryInfo,
     MemoryStatusReply,
     Output,
@@ -53,6 +54,7 @@ from dw.host_memory import (
     host_memory_stats,
     pinned_host_memory_fields,
     release_host_caches,
+    CommittedPeakSampler,
 )
 
 
@@ -474,6 +476,10 @@ class WorkflowWorker:
         # job's imports set on these process-wide flags (#1229)
         configure_torch(self.settings, get_device_type())
         watcher = self._watch_commands(job.context)
+        # What a step holds between those boundary readings (#2235)
+        sampler = CommittedPeakSampler(
+            lambda mb: self._reply(CommittedPeak(mb=mb))
+        ).start()
         try:
             workflow.run(
                 command["arguments"],
@@ -482,6 +488,7 @@ class WorkflowWorker:
                 prior_step_keys=self.prior_step_keys,
             )
         finally:
+            sampler.stop()
             self._record_step_keys(workflow)
             watcher.stop()
 

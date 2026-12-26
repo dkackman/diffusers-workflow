@@ -35,6 +35,7 @@ from . import narration_retime  # noqa: F401 - registers retime_narration, narra
 from . import chain_repair  # noqa: F401 - registers chain_repair_cut
 from . import composite_masked  # noqa: F401 - registers composite_masked
 from . import text_card  # noqa: F401 - registers text_card
+from . import text_overlay  # noqa: F401 - registers text_overlay
 
 # The handlers by family, split out of this module when it outgrew the size
 # ceiling (#790). Each registers its commands on import, so these lines are
@@ -46,6 +47,19 @@ from . import model_handlers  # noqa: F401 - the model-backed commands
 from . import video_handlers  # noqa: F401 - video and frame commands
 
 logger = logging.getLogger("dw")
+
+
+# Commands dw no longer has, each with the one that replaces it
+_REMOVED_COMMANDS = {"zoe_depth": "zoe"}
+
+
+def removed_command_hint(command_name):
+    """What to add to an unknown-command refusal for a removed command,
+    naming its replacement; empty for any other name."""
+    replacement = _REMOVED_COMMANDS.get(command_name)
+    if replacement is None:
+        return ""
+    return f" '{command_name}' was removed: use '{replacement}' instead."
 
 
 def task_command_info(command_name):
@@ -65,7 +79,9 @@ def task_command_info(command_name):
 
     if command_name in available_processors():
         return {"kind": "image_processor", "implementation": None, "provided": ()}
-    raise ValueError(f"Unknown task command: '{command_name}'")
+    raise ValueError(
+        f"Unknown task command: '{command_name}'.{removed_command_hint(command_name)}"
+    )
 
 
 # Command handler functions
@@ -98,7 +114,11 @@ def _handle_gather_videos(task, arguments, previous_pipelines):
 # gather_inputs passes its whole dict through unchanged - free-form by design
 @register_command("gather_inputs")
 def _handle_gather_inputs(task, arguments, previous_pipelines):
-    """Gather inputs from various sources"""
+    """Pass values through unchanged, to name them in one step for later steps to
+    read: it takes any keys in `arguments`, or a list in `inputs`. With
+    `arguments` the step's result is that object, and a later step reads one
+    value as previous_result:<step>.<key>. With `inputs` each item is its own
+    result, so a step reading previous_result:<step> runs once per item."""
     logger.debug("Gathering inputs")
     return gather_inputs(arguments)
 
@@ -365,7 +385,8 @@ class Task:
             # Unknown command - not in the registry, and not a known image or
             # video processor name either
             error_msg = (
-                f"Unknown task command: '{self.command}'. "
+                f"Unknown task command: '{self.command}'."
+                f"{removed_command_hint(self.command)} "
                 f"Registered commands: {sorted(_COMMAND_REGISTRY.keys())}. "
                 f"Image processors: {available_processors()}. "
                 f"Video processors: {_VIDEO_PROCESSOR_COMMANDS}"

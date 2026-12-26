@@ -184,6 +184,21 @@ def _interpolate_between_cuts(frames, cuts, multiplier, model):
     return result
 
 
+def refill_barriers(d, cuts, shots, frame_count):
+    """The frames a refill takes no anchor across, sorted: the measured
+    `cuts`, the shots marked as cuts, and each other recorded join where the
+    picture changes (d >= HELD_EPSILON). A continuation join can jump too
+    little for the cut detector and still be what made the frame before it
+    look held (#2135); one the picture doesn't change across bars nothing."""
+    from .held_frames import HELD_EPSILON
+    from .scene_cuts import clip_cuts
+
+    joins = clip_cuts(frame_count, shots, [], every_shot=True)
+    changed = {start for start in joins if d[start] >= HELD_EPSILON}
+    marked = clip_cuts(frame_count, shots, cuts, every_shot=False)
+    return sorted(changed.union(marked))
+
+
 def held_runs(d, held, cuts, frame_count, epsilon=None):
     """The held frames grouped into runs: ([(first, last)] to refill,
     [(first, last)] left held).
@@ -193,7 +208,8 @@ def held_runs(d, held, cuts, frame_count, epsilon=None):
     flagged frame grows over the consecutive frames still under `epsilon`
     either side, and the whole still stretch is the run. Its anchors are
     a = first - 1 and b = last + 1. A run is left held when b is past the
-    clip's end or a cut lands in (a, b] - never interpolated across a cut.
+    clip's end or one of `cuts` (`refill_barriers`) lands in (a, b] - never
+    interpolated across one.
     """
     from .held_frames import HELD_EPSILON
 
@@ -241,7 +257,8 @@ def refill_held(video, load_model):
         raise ValueError(f"Need at least 2 frames to refill, got {len(frames)}")
 
     d, held, cuts = held_measure(frames_media(frames))
-    refill, left = held_runs(d, held, cuts, len(frames))
+    barriers = refill_barriers(d, cuts, source_shots, len(frames))
+    refill, left = held_runs(d, held, barriers, len(frames))
     held_before = len(held)
 
     out = list(frames)
@@ -261,8 +278,8 @@ def refill_held(video, load_model):
     left_frames = sum(last - first + 1 for first, last in left)
     emit_log(
         f"interpolate_frames: refilled {refilled} held frame(s) in "
-        f"{len(refill)} run(s), {left_frames} left held at a cut or the "
-        f"clip's end; held frames {held_before} -> {held_after}",
+        f"{len(refill)} run(s), {left_frames} left held at a cut, a shot "
+        f"join or the clip's end; held frames {held_before} -> {held_after}",
         command="interpolate_frames",
         held_before=held_before,
         held_after=held_after,

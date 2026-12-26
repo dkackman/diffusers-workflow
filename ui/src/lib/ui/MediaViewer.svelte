@@ -453,12 +453,11 @@
         </div>
       </Popover>
     {/if}
-    <div class="viewer-body" class:has-aside={!!aside}>
+    <div class={['viewer-body', { 'has-aside': !!aside }]}>
       <!-- The pointer pans and swipes here; every one of its gestures is
            also a button in the bar above -->
       <div
-        class="viewer-stage"
-        class:zoomed={!fitted}
+        class={['viewer-stage', { zoomed: !fitted }]}
         bind:this={stage}
         role="presentation"
         {onpointerdown}

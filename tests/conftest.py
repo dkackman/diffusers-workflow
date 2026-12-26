@@ -4,6 +4,12 @@ import os as _os
 
 _os.environ.setdefault("DW_STRICT_RESPONSES", "1")
 
+# One torch thread per xdist worker: each worker's own pool of one thread per
+# core oversubscribes the machine. Set before anything imports torch; a
+# one-process run keeps every core.
+if "PYTEST_XDIST_WORKER" in _os.environ:
+    _os.environ.setdefault("OMP_NUM_THREADS", "1")
+
 import gc
 import json
 import pytest

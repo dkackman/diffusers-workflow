@@ -51,8 +51,7 @@
   </div>
 {:else if grouped.length}
   <span
-    class="bar"
-    class:mini
+    class={['bar', { mini }]}
     role="img"
     aria-label={grouped.map((band) => band.label).join(', ')}
   >

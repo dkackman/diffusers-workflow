@@ -231,8 +231,6 @@ def _only_read_as_item_default(tree, name):
     Such a variable is not what removed the step: the entries' own field
     replaced its default, whether or not the caller passed the variable (#809).
     """
-    from .for_each import _optional_item
-
     found = []
     total = [0]
 
@@ -246,7 +244,7 @@ def _only_read_as_item_default(tree, name):
             for value in node:
                 walk(value, in_default)
         elif isinstance(node, dict):
-            optional = _optional_item(node)
+            optional = references.optional_item(node)
             if optional is not None:
                 walk(optional[2], optional[0])
                 return

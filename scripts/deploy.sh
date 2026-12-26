@@ -29,7 +29,9 @@
 #      running dw.serve and let launchd's KeepAlive start the new one - no
 #      second copy, which would race launchd's for the port and leave the
 #      loser crash-looping every few seconds. The daemon's plist owns the
-#      arguments and the log then, not this script. Otherwise: SIGTERM the running dw.serve (never SIGKILL; a stuck one is
+#      arguments, the log and the environment then, not this script: when the
+#      wait cap it serves is not the one here, the deploy says so and which
+#      plist to edit (check_wait_cap.sh, #2232). Otherwise: SIGTERM the running dw.serve (never SIGKILL; a stuck one is
 #      a bug to report, so after 30 s this fails loudly instead of
 #      escalating), then start the new server as its own window of the
 #      `dw-serve` screen session (created if absent), stdout+stderr appended
@@ -215,6 +217,7 @@ if [ -n "$h" ] && echo "$h" | grep -q '"current_job":"' && [ "$force" -ne 1 ]; t
 fi
 
 # 4. restart - systemd unit when installed, screen otherwise
+under_launchd=0
 if systemctl --user cat dw-serve >/dev/null 2>&1; then
   # The installed unit is a copy made at install time, so a cap changed in the
   # repo's unit never reaches it (#2061). A drop-in carries the wait cap.
@@ -227,6 +230,7 @@ if systemctl --user cat dw-serve >/dev/null 2>&1; then
   LOG_HINT="journalctl --user -u dw-serve -n 200"
   tail_log() { journalctl --user -u dw-serve -n 20 --no-pager; }
 elif launchd_loaded; then
+  under_launchd=1
   LOG_HINT="$(launchd_log)"; LOG_HINT="${LOG_HINT:-$LOG}"
   tail_log() { tail -n 20 "$LOG_HINT"; }
   say "restarting via launchd daemon system/$DW_LAUNCHD_LABEL (KeepAlive starts the new one)"
@@ -265,6 +269,10 @@ for i in $(seq 1 120); do
   if echo "$h" | grep -q '"status":"ok"'; then
     say "healthy after ${i}s: $(echo "$h" | grep -o '"version":"[^"]*"') mcp=$(echo "$h" | grep -o '"mcp":[a-z]*' | cut -d: -f2)"
     say "deployed $branch @ $(git rev-parse --short HEAD)"
+    # last, so a cap that could not be applied is the line left on screen
+    if [ "$under_launchd" -eq 1 ]; then
+      "$DW_DIR/scripts/check_wait_cap.sh" "$DW_LAUNCHD_LABEL" "$DW_MCP_MAX_WAIT_SECONDS" || true
+    fi
     exit 0
   fi
   if server_running; then

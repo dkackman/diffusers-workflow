@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fromAction } from 'svelte/attachments'
   import { startStatusPoll } from './lib/statusPoll'
   import { connection, quietWord } from './lib/connection.svelte'
   import ConnectionBanner from './lib/ui/ConnectionBanner.svelte'
@@ -187,7 +188,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 <!-- The sidebar carries navigation; the header carries where you are and what the GPU is doing -->
-<div class="shell" class:drawer={drawerOpen} bind:this={navShell}>
+<div class={['shell', { drawer: drawerOpen }]} bind:this={navShell}>
   <a class="skiplink" href="#main" onclick={skipToContent}>Skip to content</a>
   <Sidebar
     collapsed={sidebarCollapsed && !drawerOpen}
@@ -259,9 +260,10 @@
                 {#each metered as card, i (card.device ?? i)}
                   <span class="meter">
                     <span
-                      class="fill"
-                      class:hot={card.pct! > 75}
-                      class:critical={card.pct! > 92}
+                      class={[
+                        'fill',
+                        { hot: card.pct! > 75, critical: card.pct! > 92 },
+                      ]}
                       style:width={card.pct + '%'}
                     ></span>
                   </span>
@@ -271,8 +273,7 @@
             </button>
           {:else}
             <button
-              class="bare"
-              class:muted={currentJob === null}
+              class={['bare', { muted: currentJob === null }]}
               bind:this={statusTrigger}
               onclick={() => (statusOpen = !statusOpen)}
               title="server & worker status"
@@ -349,7 +350,7 @@
     </header>
     <ConnectionBanner ontoken={() => (tokenOpen = true)} />
 
-    <main id="main" tabindex="-1" class:wide>
+    <main id="main" tabindex="-1" class={{ wide }}>
       {#if view.kind === 'missing'}<NotFoundPage />
       {:else if view.kind === 'server'}
         {#if view.section === 'schema'}<SchemaPage />
@@ -391,7 +392,7 @@
   </div>
 </div>
 
-<div class="toast-host" use:followFullscreen>
+<div class="toast-host" {@attach fromAction(followFullscreen)}>
   <Toaster position="bottom-right" closeButton {theme} duration={4000} />
 </div>
 <ConfirmDialog />

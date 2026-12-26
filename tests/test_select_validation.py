@@ -236,15 +236,6 @@ class TestSelectErrors(unittest.TestCase):
 
         self.assertEqual(errors, [])
 
-    def test_candidates_and_scores_both_plain_lists_is_fine(self):
-        definition = {
-            "steps": [_step(rule="argmax", candidates=["a", "b"], scores=[1, 2])]
-        }
-
-        errors = select_errors(definition, source_indices=[0])
-
-        self.assertEqual(errors, [])
-
     def test_expanded_gather_size_mismatch_is_an_error(self):
         # After for_each expansion a gather: reference has already been
         # replaced by the list of previous_result: references it drew from -

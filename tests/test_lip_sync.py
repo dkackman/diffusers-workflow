@@ -11,8 +11,11 @@ take-level indicator (ruling R9) - and `lag_seconds`/`best_correlation` are
 the best lag within max_lag_seconds and its r.
 """
 
+from unittest.mock import patch
+
 import numpy as np
 import pytest
+from PIL import Image
 
 import dw.tasks.lip_sync as ls
 from dw.media_types import AudioVideo
@@ -166,3 +169,79 @@ def test_reach_is_capped_by_the_frames(fixed_mouth, monkeypatch, count, reach):
     ls.lip_sync_score(mouth_frames(levels), tone(envelope()), RATE, FPS, 1.0)
     assert len(lengths) == 2 * reach + 1
     assert min(lengths) == count - reach
+
+
+# --- the video's own track, through a workflow's arguments (#2216) -----------
+
+
+def write_video(path, levels, with_audio=True):
+    import torch
+    from diffusers.utils.export_utils import encode_video
+
+    pictures = [Image.fromarray(frame) for frame in mouth_frames(levels)]
+    track = torch.from_numpy(np.repeat(tone(levels), 2, axis=0))
+    encode_video(
+        pictures,
+        fps=FPS,
+        output_path=str(path),
+        audio=track if with_audio else None,
+        audio_sample_rate=RATE if with_audio else None,
+    )
+    return str(path)
+
+
+def run_over_items(tmp_path, video):
+    """measure_lip_sync over one for_each entry's 'item:video', no 'audio'."""
+    from dw.result import Result
+    from dw.step_cache import step_cache
+    from dw.workflow import Workflow
+
+    definition = {
+        "id": "lips_each",
+        "variables": {"clips": [{"name": "performer", "video": video}]},
+        "steps": [
+            {
+                "name": "lips",
+                "for_each": "variable:clips",
+                "task": {
+                    "command": "measure_lip_sync",
+                    "arguments": {"video": "item:video"},
+                },
+                "result": {"content_type": "application/json"},
+            }
+        ],
+    }
+    seen = []
+    original = Result.save
+
+    def spy_save(self, *args, **kwargs):
+        seen.extend(self.result_list)
+        return original(self, *args, **kwargs)
+
+    step_cache.clear()
+    workflow = Workflow(definition, str(tmp_path), str(tmp_path / "lips.json"))
+    with patch.object(Result, "save", spy_save):
+        workflow.run({})
+    return seen
+
+
+def test_an_items_video_file_is_measured_against_its_own_track(tmp_path, fixed_mouth):
+    video = write_video(tmp_path / "performer.mp4", envelope())
+    (answer,) = run_over_items(tmp_path, video)
+    assert answer["frames"] == FRAMES
+    assert answer["correlation"] > 0.5
+
+
+def test_a_silent_file_says_it_carries_no_audio(tmp_path, fixed_mouth):
+    video = write_video(tmp_path / "silent.mp4", envelope(), with_audio=False)
+    with pytest.raises(Exception, match="carries no.*audio|carries none") as error:
+        run_over_items(tmp_path, video)
+    assert "sample_rate" not in str(error.value)
+
+
+def test_frames_without_a_track_say_so_rather_than_ask_for_a_rate():
+    class Silent(list):
+        fps = FPS
+
+    with pytest.raises(ValueError, match="carries no audio track"):
+        ls.measure_lip_sync(Silent(mouth_frames(envelope())))

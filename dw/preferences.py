@@ -23,7 +23,7 @@ The engine names no key. This module owns the three parts:
 A target is a catalog name or `{"workflow": name, "arguments": {...},
 "devices": [...]}`. It is skipped, with its reason, when its `devices` list
 leaves out `get_device_type()`, its declared `host_ram_gb` (with the gate's
-margin) is more than this host's RAM (`host_ram_declared.host_too_small`, the
+margin) is more than this host's RAM (`host_ram_declared.composed_too_small`, the
 verdict admission refuses on), its declared `vram_estimate` on this device
 type (`vram_estimate.required_vram_gb`, the hard figure dispatch holds a card
 to) is more than the smallest card, or it is gated and this host has no
@@ -383,7 +383,7 @@ def unchecked_fit_notes(definition, arguments, host, child=None):
 
 def skip_reason(definition, arguments, devices, host, child=None):
     """Why a target does not fit `host`, or None when it does."""
-    from .host_ram_declared import host_too_small
+    from .host_ram_declared import composed_too_small
 
     device = host.device_type
     if devices is not None and device is not None and device not in devices:
@@ -391,7 +391,7 @@ def skip_reason(definition, arguments, devices, host, child=None):
     # Admission's own verdict, margin included (#1227)
     total_mb = host.host_ram_gb * 1024.0 if host.host_ram_gb else None
     try:
-        too_small = host_too_small(definition, arguments, total_mb)
+        too_small = composed_too_small(definition, child, arguments, total_mb)
     except (ValueError, TypeError):  # an unreadable declaration is no figure
         too_small = None
     if too_small:

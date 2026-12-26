@@ -5,8 +5,13 @@ Part of the `series-episodes` skill: confirming every line rendered with
 
 1. `validate_workflow(name="templates/check-script",
    arguments={"input_audio": "output:<name>", "lines": [...]})` first. It is
-   free, and it takes the episode's muxed soundtrack directly. `lines` is the
-   script in order, `{text, shot}` to name each line's shot.
+   free, and it takes a video's muxed soundtrack directly. `lines` is the
+   script in order, `{text, shot}` to name each line's shot. Check the words on
+   the cut from before a score or ambience bed was mixed in, when there is one,
+   and keep the scored file for level checks: over a bed that doesn't loop
+   (rain, wind, music), `speech_not_transcribed` can fire on the pauses and the
+   line times can be off. When only the scored file exists, that finding is a
+   place to listen, not proof of a dropped line.
 2. `run_workflow(..., acknowledged_cost=<that plan's {fingerprint, minutes,
    downloads}>, wait_seconds=60)`. This workflow's plan is
    `basis: "unknown"` with `minutes: null`, so quote seconds, not minutes.
