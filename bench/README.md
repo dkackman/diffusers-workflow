@@ -94,6 +94,8 @@ A new `records/*.md` owes its row in a family's `plugins/dw/skills/<family>/refe
 
 `bench/workflows/face-performance.json` is the Ref2VA face-performance probe: a generated performer's close-up (smile, blink, look away, head turn, eyebrows) put on a cast still in a new scene, as a reference video, as a guide, and in words only as the control, at two seeds each. The record, with the prompts, the beats, the scores and the gate verdicts, is `records/face-performance-ref2va.md` (#2203, #2214).
 
+`hidden_transitions.py` asks whether a clip meant as one continuous shot hides a hard jump, a dissolve or a wipe between its two pinned stills. `scan LABELS.json --root DIR` runs one measure per kind over clips labelled by eye, `report` prints the gate and the per-clip table, and `file` measures loose clips. No kind passed: too few hard jumps to tell, dissolves found 7 times in 9, and wipes confused with large things moving through the frame. `records/hidden-transitions-labels.json` holds the labels and `records/hidden-transitions.json` the measurements, so `report` needs no clips. Its record is `records/hidden-transitions.md` (#2234, #2240).
+
 ## Measures
 
 `python bench/driver.py measure <record>` re-measures a record's succeeded runs; `report` prints them as a table. Each run's `measures`:
