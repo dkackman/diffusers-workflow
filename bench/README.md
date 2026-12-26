@@ -121,4 +121,4 @@ The split says *where* a measure changes, not whether a viewer sees the change: 
 
 ## Outpaint probe (#2012)
 
-`bench/outpaint_pad.py --src-dir DIR --out PADS` writes each source's mirror-blur and flat canvases and its mask (the arms in `bench/arms/outpaint-2012.json` read them as workspace `probe-2012` assets); `bench/outpaint_score.py --pads PADS --outputs OUTS` scores the `<source>--<arm>--raw|composite` files for centre drift, seam, frame and haze, and writes `outpaint-2012.json` and a contact sheet.
+`bench/outpaint_pad.py --src-dir DIR --out PADS` writes each source's mirror-blur and flat canvases and its mask (the arms in `bench/arms/outpaint-2012.json` read them as `uploads/probe-2012/` assets; the `probe-2012` workspace was deleted from lem on 2026-12-26, so upload the pads again before a rerun); `bench/outpaint_score.py --pads PADS --outputs OUTS` scores the `<source>--<arm>--raw|composite` files for centre drift, seam, frame and haze, and writes `outpaint-2012.json` and a contact sheet.
