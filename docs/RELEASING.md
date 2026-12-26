@@ -71,6 +71,12 @@ GitHub generates notes from commits at tag time. The sections below are the hand
 - `text_overlay`: a new task that draws a title, lower third or label over a
   still or a clip, with an optional band, a start and end time, and fades. A
   clip keeps its audio, frame rate and shots (#2140).
+- `templates/layer-sounds`: a new CPU template that lays a list of sounds over a
+  finished clip or cut, each at its own time and level, with an optional looped
+  bed and separate picture and sound fades at the end. The clip keeps its length
+  and shots (#2223).
+- A task value refused as out of range inside a `for_each` step now names the
+  entry field and the list variable it came from (#2227).
 - A clip that is silent on purpose no longer draws the near-silent warning after
   `apply_lut` or another task that edits it frame by frame (#2189).
 - `validate_workflow` with a `device` now refuses a job too big for that card,
