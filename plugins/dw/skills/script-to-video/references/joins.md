@@ -166,11 +166,18 @@ the `cuts` list in its JSON:
 
 One entry means no hard jump was found. A second entry whose `detail.reason`
 is `content` is a jump inside the bridge, at that entry's `start_frame`.
-**`detect_cuts` misses dissolves, and it doesn't warn about a jump it
-finds**: the job succeeds either way. So also look across the clip with
-`get_output_frames` (`count: 12`) for a fade from one picture to the other. If
-you find either, render again with another `seed` or a prompt that describes
-the move between the two stills.
+**`detect_cuts` misses dissolves, and no warning tells you the bridge
+jumped**: the job succeeds either way, so judge by the list. So also look
+across the clip with `get_output_frames` (`count: 12`) for a fade from one
+picture to the other. If you find either, render again with another `seed` or
+a prompt that describes the move between the two stills.
+
+The job can carry a warning about the *length* of the entries: `under 22
+frames, so padded to 124 from almost nothing`, or `split near-equally` on a
+bridge over 345 frames. A jump in a short bridge usually brings the first one,
+but so does a bridge under 22 frames with no jump. Ignore its advice here
+(merge a cut, `replace_cuts`): it is for re-rendering cuts on H3, and nothing
+in the bridge is padded or changed.
 
 **4. Trim and join.** A keeps frames 0 to its out frame, so its `num_frames`
 is the out frame **plus one**. B starts on its in frame and runs to its end.
