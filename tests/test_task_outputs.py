@@ -66,3 +66,18 @@ def test_analyze_audio_returns_the_declared_keys():
 
 def test_split_takes_returns_the_declared_keys():
     assert set(split_takes_task("One line. Another line.")) == keys_of("split_takes")
+
+
+@pytest.mark.parametrize("command", sorted(TASK_OUTPUTS))
+def test_get_task_lists_the_keys_once(command):
+    summary = describe_task(command)["summary"]
+
+    assert summary.count("Returns {") == 1
+
+
+@pytest.mark.parametrize("command", sorted(_COMMAND_INFO))
+def test_a_summary_ends_its_sentences(command):
+    summary = describe_task(command)["summary"]
+    own = summary.split(" Returns {")[0].split(" The result is JSON")[0]
+
+    assert not own or own.endswith((".", "!", "?"))

@@ -582,6 +582,10 @@ def _task_summary(command, info, implementation):
 
         summary = _first_paragraph(inspect.getdoc(_COMMAND_REGISTRY.get(command)))
 
+    # a docstring with no closing stop would run into the sentences below (#2225)
+    if summary and not summary.endswith((".", "!", "?")):
+        summary += "."
+
     # The summary is a docstring's first paragraph, and the parameters say
     # nothing of the output - a get_task reader never learned that a "json"
     # command's `result` may only be application/json (#2158)

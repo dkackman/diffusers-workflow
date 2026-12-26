@@ -401,10 +401,10 @@ def _encode_h3_latents_errors(arguments):
     summary=(
         "Experimental: encode a finished 24 fps take into one MiniMax-H3 video "
         "latent, a 17-frame VAE clip at a time (exactly the whole-take "
-        "encode), for a refine longer than a source_video can hold. Returns "
-        "{latents, num_frames, source_frames, width, height}: the refine's "
-        "latents and num_frames, the take's own length for decode_h3_latents, "
-        "and its canvas for the refine's width and height."
+        "encode), for a refine longer than a source_video can hold. The "
+        "refine takes its latents and num_frames, decode_h3_latents takes "
+        "source_frames (the take's own length), and width and height are its "
+        "canvas for the refine's."
     ),
     parameter_descriptions={
         "source": (
