@@ -23,6 +23,9 @@ calibration (`pipeline_processors/mag_calibration.py`), per-step progress
 short-schedule cache warning (`acceleration_warnings.py`). A step-list
 pipeline skips MagCache calibration and TST's step-keyed schedule, with
 `STEP_LIST_UNSUPPORTED` said instead.
+
+Also the price of one such pass: a cost entry's declared `per_step` block
+(#1908), its validation and the seconds it gives.
 """
 
 import math
@@ -115,3 +118,130 @@ def pipeline_step_passes(pipeline, arguments=None, default=None):
     if isinstance(steps, bool) or not isinstance(steps, int) or steps < 2:
         steps = default
     return None if steps is None else steps - 1
+
+
+# A `cost` entry's declared per-step price (`per_step`, #1908): one step's
+# seconds are `seconds_at + per_frame_s x frames + per_reference_s x refs`,
+# times the canvas over `measured_at`, floored at MIN_STEP_S because
+# `seconds_at` is a fit's intercept and may be negative. A call that counts no
+# image reference whose fitted step is zero or less is outside the fit and is
+# priced at one reference instead (`step_outside_fit`, #2004). `frames` is
+# `frames_field`'s value, `refs` the entries in `references_field`'s list:
+# nothing here knows a model. `dw/plan_pricing.py` `per_step_price` prices a
+# run from it; `dw/plan.py` skips the whole-job observed paths for it.
+MIN_STEP_S = 1.0
+PER_STEP_COEFFICIENTS = ("setup_s", "per_frame_s", "per_reference_s")
+PER_STEP_FIELDS = ("frames_field", "references_field")
+# Every key a block may carry: a typo ("per_refrence_s") would otherwise be
+# dropped and price the run low with no word said
+PER_STEP_KEYS = (
+    PER_STEP_COEFFICIENTS
+    + PER_STEP_FIELDS
+    + (
+        "seconds_at",
+        "measured_at",
+        "fit",
+    )
+)
+
+
+def per_step(entry):
+    """`entry`'s `per_step` block when it is a dict, else None."""
+    block = entry.get("per_step") if isinstance(entry, dict) else None
+    return block if isinstance(block, dict) else None
+
+
+def is_number(value):
+    """A finite int or float, not a bool."""
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+    )
+
+
+def per_step_block_errors(block, path):
+    """One `per_step` block's problems, as {path, message}."""
+    errors = []
+
+    def refuse(key, message):
+        errors.append({"path": f"{path}.{key}", "message": f"per_step.{key} {message}"})
+
+    for key in sorted(set(block) - set(PER_STEP_KEYS)):
+        refuse(key, f"is not a per_step key (one of {', '.join(PER_STEP_KEYS)})")
+    for key in PER_STEP_COEFFICIENTS:
+        value = block.get(key, 0)
+        if not is_number(value) or value < 0:
+            refuse(key, f"must be a non-negative number of seconds, got {value!r}")
+    if not is_number(block.get("seconds_at")):
+        refuse(
+            "seconds_at",
+            f"must be a number of seconds, got {block.get('seconds_at')!r}",
+        )
+    measured_at = block.get("measured_at")
+    if not isinstance(measured_at, dict):
+        refuse(
+            "measured_at",
+            "must be {width, height}, the canvas the coefficients were fitted at",
+        )
+    else:
+        for key in ("width", "height"):
+            value = measured_at.get(key)
+            if not is_number(value) or value <= 0:
+                refuse(
+                    f"measured_at.{key}", f"must be a positive number, got {value!r}"
+                )
+    for key in PER_STEP_FIELDS:
+        value = block.get(key)
+        if value is not None and (not isinstance(value, str) or not value):
+            refuse(key, f"must name a variable or list-entry field, got {value!r}")
+    return errors
+
+
+def per_step_errors(definition):
+    """Every malformed `cost[].per_step`, as {path, message}: a coefficient
+    that is negative or not a number, a `measured_at` that is not a positive
+    canvas, a field that is not a name. `seconds_at` may be negative (a
+    fit's intercept), never non-numeric."""
+    cost = definition.get("cost") if isinstance(definition, dict) else None
+    errors = []
+    for index, entry in enumerate(cost if isinstance(cost, list) else []):
+        if not isinstance(entry, dict) or "per_step" not in entry:
+            continue
+        path = f"cost[{index}].per_step"
+        if not isinstance(entry["per_step"], dict):
+            errors.append(
+                {"path": path, "message": "per_step must be an object of coefficients"}
+            )
+            continue
+        errors.extend(per_step_block_errors(entry["per_step"], path))
+    return errors
+
+
+def _raw_step_seconds(block, frames, refs, canvas_ratio):
+    return (
+        float(block.get("seconds_at", 0))
+        + float(block.get("per_frame_s", 0)) * frames
+        + float(block.get("per_reference_s", 0)) * refs
+    ) * canvas_ratio
+
+
+def step_outside_fit(block, frames, refs, canvas_ratio):
+    """True when a call with no counted reference fits a step time of zero or
+    less: the fit's rows all had an image reference, so the line is
+    extrapolated past what it measured (#2004)."""
+    return (
+        refs < 1
+        and float(block.get("per_reference_s", 0)) > 0
+        and _raw_step_seconds(block, frames, refs, canvas_ratio) <= 0
+    )
+
+
+def step_seconds(block, frames, refs, canvas_ratio):
+    """One denoising step's seconds for a call rendering `frames` with
+    `refs` references, at `canvas_ratio` of the fitted canvas. A call outside
+    the fit (`step_outside_fit`) is priced at the one-reference step time
+    rather than a floor (#2004)."""
+    if step_outside_fit(block, frames, refs, canvas_ratio):
+        refs = 1
+    return max(MIN_STEP_S, _raw_step_seconds(block, frames, refs, canvas_ratio))

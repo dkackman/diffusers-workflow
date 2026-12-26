@@ -38,18 +38,20 @@ from .cost_scaling import (
     _shown,
     fixed_minutes,
     fixed_share,
-    is_number,
     observed_render_scaling,
-    per_step,
-    step_outside_fit,
-    per_step_block_errors,
     reference_multiplier,
-    step_seconds,
     words_check_term,
     with_words_check,
 )
 from .for_each import MEMBER_SEPARATOR
 from .presets import effective_variables
+from .step_passes import (
+    is_number,
+    per_step,
+    step_outside_fit,
+    per_step_block_errors,
+    step_seconds,
+)
 from .realize import read_sub_workflow
 
 logger = logging.getLogger("dw")

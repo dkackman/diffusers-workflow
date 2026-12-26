@@ -225,6 +225,26 @@ def record_committed_peak(job, committed):
         )
 
 
+def _died_without_reply(job, manager, error):
+    """The terminal (status, error, traceback) of a run whose worker died
+    without managing to send anything - a signal, not an exception, so
+    worker_main's handler never ran and there is no traceback to be had. The
+    exit code is the only diagnosis available, and marking the crash here
+    matters beyond this job: the manager would otherwise go on believing a
+    dead process is active, and every later call that talks to it
+    (memory_status above all) would fail against a queue nobody is reading."""
+    detail = manager.crash_details()
+    manager.mark_crashed()
+    if job.cancel_requested:
+        # Terminated by JobManager's cancel escalation (#892), or died on its
+        # own with the job already asked to stop: the outcome the caller
+        # wanted either way
+        return (CANCELLED, None, None)
+    reason = f"Worker process died: {detail or error}"
+    logger.error(f"Job {job.id}: {reason}")
+    return (FAILED, reason, None)
+
+
 def consume_results(job, manager, slot, output_dir, record_memory, on_run_start=None):
     """Read `manager`'s worker messages until the run ends; returns the
     terminal (status, error, traceback) for the caller to apply once the
@@ -237,24 +257,7 @@ def consume_results(job, manager, slot, output_dir, record_memory, on_run_start=
         try:
             message = manager.get_result()
         except RuntimeError as e:
-            # The worker died without managing to send anything - a
-            # signal, not an exception, so worker_main's handler never
-            # ran and there is no traceback to be had. The exit code is
-            # the only diagnosis available, and marking the crash here
-            # matters beyond this job: the manager would otherwise go on
-            # believing a dead process is active, and every later call
-            # that talks to it (memory_status above all) would fail
-            # against a queue nobody is reading
-            detail = manager.crash_details()
-            manager.mark_crashed()
-            if job.cancel_requested:
-                # Terminated by JobManager's cancel escalation (#892), or
-                # died on its own with the job already asked to stop: the
-                # outcome the caller wanted either way
-                return (CANCELLED, None, None)
-            reason = f"Worker process died: {detail or e}"
-            logger.error(f"Job {job.id}: {reason}")
-            return (FAILED, reason, None)
+            return _died_without_reply(job, manager, e)
         reply = parse_reply(message)
 
         if isinstance(reply, Progress):
