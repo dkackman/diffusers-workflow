@@ -113,14 +113,14 @@ def _cause(span_s, stall, unknown):
     if compactions is not None:
         data["compact_stalls"] = compactions
         counted = f", with {compactions} memory compaction stalls"
-    measured = f"the host was stalled on memory for {seconds:.0f}s of it{counted}"
+    measured = f"host was stalled on memory for {seconds:.0f}s of it{counted}"
     if seconds >= span_s * _STALL_EXPLAINS_SHARE:
         return (
             f"The {measured} (every running task waiting on memory, not on "
             "this pipeline's device).",
             data,
         )
-    return f"{unknown} Also, {measured}, which does not account for it.", data
+    return f"{unknown} Also, the {measured}, which does not account for it.", data
 
 
 def _seconds(value):
