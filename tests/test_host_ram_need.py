@@ -80,6 +80,13 @@ def recorded_job(job_id, definition, peak, status=SUCCEEDED, arguments=None):
     return job
 
 
+def task_only(command, **arguments):
+    return {
+        "id": "tasks",
+        "steps": [{"name": "n", "task": {"command": command, "arguments": arguments}}],
+    }
+
+
 def fit_rows(*peaks):
     return [{"host_memory_job_peak_rss_mb": peak, "arguments": "{}"} for peak in peaks]
 
@@ -129,18 +136,34 @@ class TestMemoryKey:
 
         assert memory_key(json.loads(text)) != memory_key(definition)
 
-    def test_a_task_only_definition_has_no_key(self):
-        definition = {
-            "id": "tasks",
-            "steps": [
-                {
-                    "name": "n",
-                    "task": {"command": "normalize_audio", "arguments": {}},
-                }
-            ],
-        }
+    def test_a_task_only_definition_is_keyed_by_its_commands(self):
+        key = memory_key(task_only("dissolve_videos", videos=["a", "b"]))
 
-        assert memory_key(definition) is None
+        assert key is not None
+        # inputs and the workflow's name are not in the key
+        renamed = task_only("dissolve_videos", videos=["c"])
+        renamed["id"] = "other"
+        assert memory_key(renamed) == key
+        assert memory_key(task_only("normalize_audio")) != key
+        assert memory_key(task_only("dissolve_videos", model_name="m")) != key
+
+    def test_a_definition_composing_a_child_or_doing_nothing_has_no_key(self):
+        composed = task_only("dissolve_videos")
+        composed["steps"].append({"name": "c", "workflow": {"path": "builtin:x.json"}})
+
+        assert memory_key(composed) is None
+        assert memory_key({"id": "empty", "steps": []}) is None
+
+    def test_a_task_only_run_is_projected_from_its_committed_peak(self, tmp_path):
+        definition = task_only("dissolve_videos")
+        history = JobHistory(str(tmp_path / "jobs.sqlite"))
+        # A warm worker that never raised its RSS high-water mark records the
+        # sampled committed peak alone (#2235)
+        job = recorded_job("a", definition, None)
+        job.host_memory_job_peak_committed_mb = 120000
+        history.record(job)
+
+        assert projected_peak(definition, {}, history) == (120000, "observed", 1)
 
     def test_an_undeclared_variable_has_no_key(self):
         definition = template()

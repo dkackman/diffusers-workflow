@@ -47,8 +47,9 @@ from .variables import VariableNotFoundError, replace_variables
 
 # The share of a projected peak the gate keeps free above it, and its floor.
 # A recorded committed peak is the largest of readings taken at phase
-# boundaries (dw/worker.py's _on_event), not a high-water mark - committed
-# memory has none to read - so a transient between two boundaries (a
+# boundaries (dw/worker.py's _on_event) and on a timer between them
+# (host_memory.CommittedPeakSampler), not a high-water mark - committed
+# memory has none to read - so a transient between two readings (a
 # component's weights staged before its old copy is freed) is not in it and
 # the peak is a lower bound. The RSS peak it replaced hid this: ru_maxrss
 # counted ~80 GB of checkpoint page cache on an H3 run (#869)

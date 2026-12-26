@@ -456,11 +456,13 @@ class JobHistory:
             rows = connection.execute(
                 "SELECT host_memory_job_peak_rss_mb AS peak,"
                 " host_memory_job_peak_committed_mb AS committed FROM jobs WHERE status = ?"
-                " AND memory_key = ? AND host_memory_job_peak_rss_mb IS NOT NULL",
+                " AND memory_key = ? AND (host_memory_job_peak_rss_mb IS NOT NULL"
+                " OR host_memory_job_peak_committed_mb IS NOT NULL)",
                 (SUCCEEDED, key),
             ).fetchall()
         committed = [row["committed"] for row in rows if row["committed"] is not None]
-        return (committed or [row["peak"] for row in rows]), bool(committed)
+        rss = [row["peak"] for row in rows if row["peak"] is not None]
+        return (committed or rss), bool(committed)
 
     def _history_where(self, workspace, statuses, request=None, item=None):
         """The WHERE clauses and params shared by the summary list and its

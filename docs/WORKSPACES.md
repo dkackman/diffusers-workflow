@@ -328,9 +328,11 @@ every pipeline step) and every `quantization_config`, `offload` and
 `group_offload` value, with the caller's arguments resolved. The
 workflow's name is not in it, so a renamed or inline copy of a template
 shares the template's history, and a different `weights_dtype` or offload
-is a different key. From it the server projects a run's host-RAM peak:
-`observed` (the largest job peak RSS among this machine's successful runs
-with the same key), else `fit` (the list-run projection from the
+is a different key. A task-only definition (no pipeline step and no
+composed child) is keyed by its task commands and `model_name` values. From
+the key the server projects a run's host-RAM peak: `observed` (the largest
+committed job peak among this machine's successful runs with the same key,
+or the largest job peak RSS where none measured it), else `fit` (the list-run projection from the
 workflow's own history), else no figure. A workflow's declared
 `host_ram_gb` is a floor under that figure (basis `declared` when it is the
 larger). Rows recorded before the column

@@ -19,6 +19,7 @@ import logging
 import os
 import stat
 import tempfile
+import threading
 import time
 
 from filelock import FileLock, Timeout
@@ -411,6 +412,97 @@ def host_memory_fields():
     if committed is not None:
         fields[SPLIT_FIELD_NAMES["committed_mb"]] = committed
     return fields
+
+
+def sampled_committed_mb():
+    """This process's committed host memory now, cheap enough to read on a
+    timer: `host_memory_fields`'s committed figure without the rest of the
+    report. None where it cannot be read."""
+    split = rss_split_mb()
+    return _committed_from(split, _recent_device_mapped_mb()) if split else None
+
+
+# How often a running job's committed memory is read, and how far a new peak
+# must pass the last one reported to be worth a message (#2235)
+COMMITTED_SAMPLE_SECONDS = 0.5
+COMMITTED_REPORT_STEP_MB = 512.0
+
+
+class CommittedPeakSampler:
+    """This process's committed peak between the phase-boundary readings
+    (#2235): a task step announces one phase and allocates after it, so a
+    spike it frees again is in no boundary reading.
+
+    A thread reads `read` every `interval` seconds and calls `on_peak(mb)`
+    each time the peak passes the last reported one by `step_mb`, while the
+    step is still running - a worker the kernel SIGKILLs sends nothing
+    afterwards. `stop()` reports whatever of that growth is left unreported.
+    The first reading is the start, which the boundary readings already
+    cover, so a run that never grows past it reports nothing. Still a sample:
+    a spike shorter than the interval can be missed."""
+
+    def __init__(
+        self,
+        on_peak,
+        read=None,
+        interval=COMMITTED_SAMPLE_SECONDS,
+        step_mb=COMMITTED_REPORT_STEP_MB,
+    ):
+        self._on_peak = on_peak
+        self._read = read or sampled_committed_mb
+        self._interval = interval
+        self._step_mb = step_mb
+        self._stop = threading.Event()
+        self._thread = None
+        self._peak = self._start = self._reported = None
+
+    def start(self):
+        """Take the starting reading and begin sampling; nothing runs where
+        committed memory cannot be read."""
+        self._peak = self._start = self._reported = self._reading()
+        if self._start is None:
+            return self
+        self._thread = threading.Thread(
+            target=self._run, name="committed-peak", daemon=True
+        )
+        self._thread.start()
+        return self
+
+    def stop(self):
+        """Stop sampling, after which `on_peak` is not called again."""
+        if self._thread is None:
+            return
+        self._stop.set()
+        self._thread.join()
+        self._thread = None
+        self._sample()
+        if self._reported > self._start and self._peak > self._reported:
+            self._report()
+
+    def _reading(self):
+        try:
+            return self._read()
+        except Exception as e:  # a memory reading is never worth an exception
+            logger.debug(f"Committed memory sample failed: {e}")
+            return None
+
+    def _sample(self):
+        value = self._reading()
+        if value is not None and value > self._peak:
+            self._peak = value
+
+    def _report(self):
+        self._reported = self._peak
+        try:
+            self._on_peak(self._peak)
+        except Exception as e:
+            logger.debug(f"Could not report the committed peak: {e}")
+
+    def _run(self):
+        while not self._stop.wait(self._interval):
+            self._sample()
+            if self._peak >= self._reported + self._step_mb:
+                self._report()
 
 
 def trim_host_memory():

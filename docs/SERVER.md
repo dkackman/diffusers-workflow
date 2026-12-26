@@ -730,8 +730,9 @@ default `stop` answers one worker's OOM kill by stopping the whole server.
 peak (`host_ram_need`; see
 [Host-memory history](WORKSPACES.md#host-memory-history)). When it fits a
 free card, dispatch also checks host RAM: available is `MemAvailable` less
-what each running job's projected peak still has to add beyond its worker's
-committed memory now (nothing for a running job with no figure), and the job is
+what each running job's peak still has to add beyond its worker's committed
+memory now - its projection or the committed peak it has reached so far,
+whichever is larger (nothing for a running job with neither) - and the job is
 held while its peak exceeds available plus the committed memory of the idle
 worker it would reuse. Committed is RssAnon + RssShmem + the pages of the
 worker's `/dev/nvidia*` mappings (the driver's pinned host memory, which Linux
@@ -739,7 +740,10 @@ files under RssFile); the rest of RssFile, the checkpoint pages a worker
 mmaps, is page cache that `MemAvailable` already counts as free. Two workers
 loading different checkpoints evict and re-read each other's pages - a
 slowdown, not an OOM. Every peak is taken with a margin of 10%, at least 2 GB,
-since a peak recorded at phase boundaries is a lower bound. Backfill applies.
+since a peak recorded from readings is a lower bound. A running worker samples
+its committed memory twice a second and reports a new peak as it appears, so a
+spike inside a task step counts, and one in a worker the kernel then kills is
+already recorded. Backfill applies.
 Another `dw.serve` on the same machine counts too: each server
 publishes its running jobs' peaks to a shared claims directory
 (`DW_HOST_CLAIMS_DIR`, else a per-user folder in the system temp dir) under
@@ -1255,7 +1259,9 @@ blend toward, `minutes` is left alone and `low_confidence` is set instead.
 
 **Host memory.** `host_memory` is the run's projected host-RAM peak,
 `{projected_mb, basis, runs}`, plus `inherited_from` when `basis` is
-`inherited`. `basis` is:
+`inherited`. A task-only workflow (no pipeline, no composed child) has a
+memory key too - its task commands and `model_name` values - so it is
+`observed` from its own earlier runs. `basis` is:
 
 - `observed` - the largest committed job peak of this machine's successful
   runs with the same memory key, or the largest job peak RSS where none
