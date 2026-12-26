@@ -241,7 +241,8 @@ them.
   `width` and `height` must be multiples of 32. A 1920x1080 pair can't take a
   bridge directly (1080 isn't one): first resize both clips,
   each with `video_frames`, `resize_rescale` to the new size, then `pair_audio`
-  with `fit: "video"` to put its sound back.
+  with `fit: "video"` to put its sound back. `resize_rescale` stretches, so
+  keep the shape: 1024x576 is 16:9.
 - **One shape.** A still whose shape isn't the bridge's is scaled and
   centre-cropped, so the framing jumps at that join.
 - **Sound.** LTX writes its own soundtrack for the bridge, so the background

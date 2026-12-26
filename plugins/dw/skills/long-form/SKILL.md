@@ -6,11 +6,9 @@ description: Pieces longer than one clip, as scenes, cuts or chains. Use when a 
 # Long-form pieces on a dw server
 
 This plans pieces longer than one clip, per piece, scene, seam and run.
-The family skills
-(`minimax-h3`, `ltx-2.5`, `minimax-music3`) own their templates' rules and
-prompt formats, and win. `script-to-video`,
-`storyboard` and `series-episodes` own the shot list, the boards and the
-episode cut.
+The family skills (`minimax-h3`, `ltx-2.5`, `minimax-music3`) own their
+templates' rules and prompt formats, and win. `script-to-video`, `storyboard`
+and `series-episodes` own the shot list, boards and episode cut.
 
 Each rule names its bench record (`bench/records/<name>.md` in the repo;
 `get_guide` doesn't serve records). *community*
@@ -23,7 +21,7 @@ This skill is written for dw `0.28.0-alpha.1`; `get_server_info`'s `plugin` says
 
 1. `get_server_info`: the device. H3 is CUDA-first. On a 24 GB Mac,
    `templates/minimax/chained-segments` at its defaults is refused
-   (about 18.3 GB against 17.8 GB). Lower the
+   (18.3 GB against 17.8 GB). Lower the
    canvas to 768x448; it fits under guide continuity. `num_frames`
    cannot drop below 124 (`docs/ACCELERATION.md`, *MPS*).
 2. `list_workflows(shape="sequence")` and `list_workflows(traits="chained")`:
@@ -35,9 +33,8 @@ This skill is written for dw `0.28.0-alpha.1`; `get_server_info`'s `plugin` says
 
 Split the piece into scenes: one place and one continuous moment each.
 Give each scene a target length from the story; the model ceiling only
-decides how it renders.
-Record per scene `length_seconds` and `continuity` in the shot document's
-`<project>/scenes` (`script-to-video/references/shot-document.md`). Three or
+decides how it renders. Record per scene `length_seconds` and `continuity`
+in the shot document's `<project>/scenes` (`script-to-video/references/shot-document.md`). Three or
 more jobs: open a request from the shot list
 (`script-to-video/references/request.md`). A check or export job links to
 its own item (`check-NN`, `export`), not to what it reads.
