@@ -75,7 +75,8 @@ def test_get_task_lists_the_keys_once(command):
     assert summary.count("Returns {") == 1
 
 
-@pytest.mark.parametrize("command", sorted(_COMMAND_INFO))
+# TASK_OUTPUTS too: image processors are in it and not in _COMMAND_INFO
+@pytest.mark.parametrize("command", sorted({*_COMMAND_INFO, *TASK_OUTPUTS}))
 def test_a_summary_ends_its_sentences(command):
     summary = describe_task(command)["summary"]
     own = summary.split(" Returns {")[0].split(" The result is JSON")[0]

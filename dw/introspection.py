@@ -571,6 +571,21 @@ def _outputs_text(command):
     )
 
 
+def _finish_summary(summary, command, returns=None):
+    """A summary's own text, closed, then the sentences about its output:
+    every task kind that has them appends them here."""
+    # a docstring with no closing stop would run into the sentences below (#2225)
+    if summary and not summary.endswith((".", "!", "?")):
+        summary += "."
+
+    # The summary is a docstring's first paragraph, and the parameters say
+    # nothing of the output - a get_task reader never learned that a "json"
+    # command's `result` may only be application/json (#2158)
+    if returns == "json":
+        summary = f"{summary} The result is JSON: save it as application/json."
+    return summary + _outputs_text(command)
+
+
 def _task_summary(command, info, implementation):
     """A registered command's summary: its declared one, else the first
     paragraph of the implementation's docstring, else the handler's."""
@@ -582,16 +597,7 @@ def _task_summary(command, info, implementation):
 
         summary = _first_paragraph(inspect.getdoc(_COMMAND_REGISTRY.get(command)))
 
-    # a docstring with no closing stop would run into the sentences below (#2225)
-    if summary and not summary.endswith((".", "!", "?")):
-        summary += "."
-
-    # The summary is a docstring's first paragraph, and the parameters say
-    # nothing of the output - a get_task reader never learned that a "json"
-    # command's `result` may only be application/json (#2158)
-    if info.get("returns") == "json":
-        summary = f"{summary} The result is JSON: save it as application/json."
-    return summary + _outputs_text(command)
+    return _finish_summary(summary, command, info.get("returns"))
 
 
 @one_import_at_a_time
@@ -649,7 +655,7 @@ def describe_task(command):
         parameters = [image_parameter] + parameters[1:]
         if not any(p["name"] == "device" for p in parameters):
             parameters.append(device_parameter)
-        summary = _first_paragraph(inspect.getdoc(target)) + _outputs_text(command)
+        summary = _finish_summary(_first_paragraph(inspect.getdoc(target)), command)
         from .task_domains import TASK_ARGUMENT_CHOICES
 
         # A processor's fixed choices, the way a registered command's are
