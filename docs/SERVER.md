@@ -185,8 +185,17 @@ box's default card.
 
 ## The pages
 
-The sidebar lists every workspace on the server (`+ new` creates one; names
-sharing a prefix fold into one group). The selected workspace opens into
+The sidebar lists every workspace on the server (`+ new` creates one), the
+default first, then folders, then the rest. Drag a workspace onto a folder to
+file it, onto another workspace to put both in a new folder (its name opens to
+be typed over), or onto the zone below the list to take it out; each row's
+`…` menu does the same without a drag, and a folder's renames or ungroups it.
+Every move offers Undo. Folders are one level deep, exist while something is
+in them, are display only (nothing on disk moves) and are kept on the server,
+so every browser shows the same ones; `default` cannot be in one. Three or
+more names sharing a prefix fold into an automatic folder (`regression-…`)
+until someone files them. The arrow keys walk the tree and F2 renames a
+folder. The top bar says when the open workspace was last used. The selected workspace opens into
 **Overview, Workflows, Jobs, Requests, Gallery, Assets, Editor**, and the hash names
 it (`#/ws/studio/gallery`), so a link and a reload land where they say; a
 pre-workspace bookmark (`#/gallery`) redirects to the last workspace used.
@@ -1673,7 +1682,7 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   every workspace; `models` (a download ending, a delete, a cache clear, a
   diffusers update) and `loras` (a catalog save or delete) belong to the
   server, so they always do. `workspaces` is one server-wide counter (a workspace
-  created or deleted, or its note changed). Counters only grow and live in
+  created or deleted, or its note or folder changed). Counters only grow and live in
   memory: `epoch` is a random id that changes on a server restart, or when a
   workspace is deleted and made again under the same name, so a client that
   sees a new epoch reloads everything. An unknown workspace is 404. Not an
@@ -1687,11 +1696,20 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   own folders at most once a minute; the shared prompt library counts
   against `default` alone. `times=true` adds `mtime`, the newest mtime of
   its own folders and the entries directly in them (a workflow saved, an
-  asset folder filled, a run landing in `outputs/<workflow>/`), and
+  asset folder filled, a run landing in `outputs/<workflow>/`) and of its
+  requests ledger, and
   `created`, its root's birth time where the filesystem records one.
   A workspace's `exports/` holds one directory per exported job of its own,
   counts in its `usage` and in what a delete reports, and is never listed as
   a workspace
+- `PATCH /api/workspace-folders` (`{"place": {"<workspace>": "<folder>"}}`) —
+  file workspaces in the sidebar's folders, all in one write, answering every
+  placement as `{"placed": {...}}`. `""` takes one out of its folder, null
+  forgets it was ever placed. A folder is only the name its workspaces share,
+  so placing creates it and placing its workspaces elsewhere renames it. 400
+  for `default` or a name a folder cannot take, 404 for an unknown workspace.
+  The workspaces listing carries each one's `folder`. Kept in
+  `.workspace-folders.json` at the workspace root. Not an MCP tool
 - `POST /api/workspaces/{destination}/copy` (`{"source": ..., "runs": [...],
   "assets": [...]}`) — copy runs and assets from one workspace into another.
   A `runs` entry is `<workflow>/<run id>`, or a bare `<workflow>` for all its

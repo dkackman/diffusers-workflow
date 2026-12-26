@@ -8919,6 +8919,48 @@
         "title": "WorkspaceDeleted",
         "type": "object"
       },
+      "WorkspaceFolders": {
+        "additionalProperties": false,
+        "properties": {
+          "placed": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Every placed workspace's folder; '' is outside every folder.",
+            "title": "Placed",
+            "type": "object"
+          }
+        },
+        "required": [
+          "placed"
+        ],
+        "title": "WorkspaceFolders",
+        "type": "object"
+      },
+      "WorkspaceFoldersRequest": {
+        "properties": {
+          "place": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "Folder by workspace name: '' takes the workspace out of its folder, null forgets it was ever placed",
+            "title": "Place",
+            "type": "object"
+          }
+        },
+        "required": [
+          "place"
+        ],
+        "title": "WorkspaceFoldersRequest",
+        "type": "object"
+      },
       "WorkspaceInfo": {
         "additionalProperties": false,
         "properties": {
@@ -8952,6 +8994,11 @@
           "default": {
             "title": "Default",
             "type": "boolean"
+          },
+          "folder": {
+            "description": "The sidebar folder it is filed in; '' when it was taken out of one. Absent when it was never placed; listings only.",
+            "title": "Folder",
+            "type": "string"
           },
           "mtime": {
             "description": "The newest mtime of its folders and their direct entries; times=true only.",
@@ -13895,6 +13942,45 @@
           }
         },
         "summary": "Get Workflow Variables"
+      }
+    },
+    "/api/workspace-folders": {
+      "patch": {
+        "description": "File workspaces in the sidebar's folders, all in one write. Display\nonly: nothing on disk moves. A folder exists while a workspace is in it,\nso placing one creates it and placing its workspaces elsewhere renames\nit. The default workspace is never filed (400).",
+        "operationId": "place_in_folders_api_workspace_folders_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceFoldersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceFolders"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Place In Folders"
       }
     },
     "/api/workspaces": {

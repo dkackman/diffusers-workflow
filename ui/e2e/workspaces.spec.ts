@@ -233,3 +233,48 @@ test('a group header row is readable in both themes', async ({ page }) => {
       )
   }
 })
+
+test('workspaces drag into a folder and out, and the server keeps it', async ({
+  page,
+  request,
+}) => {
+  const names = ['e2edrag', 'e2edrop', 'e2ethird']
+  for (const name of names)
+    await request.post('/api/workspaces', { data: { name } })
+  await page.goto('/')
+  const nav = page.getByRole('complementary', { name: 'navigation' })
+  const row = (name: string) => nav.getByTitle(name, { exact: true })
+  try {
+    await row('e2edrag').dragTo(row('e2edrop'))
+    const field = nav.getByLabel('folder name')
+    await expect(field).toBeFocused()
+    await field.fill('E2E films')
+    await field.press('Enter')
+    const folder = nav.getByRole('button', { name: /^E2E films/ })
+    await expect(folder).toContainText('2')
+    await row('e2ethird').dragTo(folder)
+    await expect(folder).toContainText('3')
+    // another browser would see it too: a reload reads it from the server
+    await page.reload()
+    await expect(folder).toContainText('3')
+
+    // the default workspace takes nothing and goes nowhere
+    await nav.locator('.wsname[title="default"]').dragTo(folder)
+    await expect(folder).toContainText('3')
+
+    // out again: the zone shows only while something in a folder is dragged
+    await row('e2ethird').hover()
+    await page.mouse.down()
+    await page.mouse.move(100, 300, { steps: 5 })
+    const zone = nav.getByText('Move out of E2E films')
+    await zone.hover()
+    await zone.hover()
+    await page.mouse.up()
+    await expect(folder).toContainText('2')
+    // a drag is not a click: still on the default workspace
+    await expect(page).toHaveURL(/#\/ws\/default\/overview$/)
+  } finally {
+    for (const name of names)
+      await request.delete(`/api/workspaces/${name}?acknowledged=true`)
+  }
+})

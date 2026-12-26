@@ -14,7 +14,7 @@ job manager), so the counters see every write but a hand edit on disk.
   reads to a client as "everything changed" rather than as counters that
   went backwards.
 - `workspaces` is one server-wide counter (create, delete, a workspace's
-  note), carried in every snapshot so the sidebar needs no second read.
+  note or folder), carried in every snapshot so the sidebar needs no second read.
 - A library every workspace shares (the prompt library, the shared asset
   library, and the server's models and LoRAs) is bumped with `bump_all`: a
   server-wide count added to each workspace's own, so every workspace's page
@@ -100,7 +100,7 @@ class Changes:
                 self._shared[kind] += 1
 
     def bump_workspaces(self) -> None:
-        """A workspace was created or deleted, or its note changed."""
+        """A workspace was created or deleted, or its note or folder changed."""
         with self._lock:
             self._workspaces += 1
 

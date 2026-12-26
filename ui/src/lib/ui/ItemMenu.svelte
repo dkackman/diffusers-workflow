@@ -1,10 +1,10 @@
 <script lang="ts" generics="Id extends string">
   import { Ellipsis } from '@lucide/svelte'
-  import Popover from '../ui/Popover.svelte'
-  import type { MenuEntry } from './menuEntries'
+  import Popover from './Popover.svelte'
+  import type { MenuEntry } from './itemMenu'
 
   // The "more actions" button of a row, or of the request's header, and
-  // the list it opens. What the list holds is the caller's (menuEntries.ts)
+  // the list it opens. What the list holds is the caller's (request/menuEntries.ts, WorkspaceTree)
   let {
     label,
     entries,

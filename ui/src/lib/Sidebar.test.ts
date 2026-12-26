@@ -268,7 +268,7 @@ it('folds a run of same-prefix workspaces into one group row', async () => {
   location.hash = '#/ws/main/overview'
   window.dispatchEvent(new HashChangeEvent('hashchange'))
   render(Sidebar, { collapsed: false, onToggle: () => {} })
-  const group = await screen.findByRole('button', { name: /regression/ })
+  const group = await screen.findByRole('button', { name: /^regression/ })
   expect(group.getAttribute('aria-expanded')).toBe('false')
   expect(screen.queryByText('regression-a')).toBeNull()
   await fireEvent.click(group)

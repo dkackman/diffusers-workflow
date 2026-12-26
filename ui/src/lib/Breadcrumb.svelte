@@ -10,6 +10,7 @@
     wsHref,
   } from './routes'
   import { wsColor } from './wsColor'
+  import LastUsed from './LastUsed.svelte'
 
   // group / section, each a link; the section's rest (a workflow or job
   // name) is the page's own h1, not the crumb's
@@ -72,6 +73,7 @@
     {/key}
   {/each}
 </nav>
+{#if route.view.kind === 'ws'}<LastUsed name={route.view.workspace} />{/if}
 
 <style>
   .crumbs {

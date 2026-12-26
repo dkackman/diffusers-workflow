@@ -51,6 +51,12 @@ A PyPI install gets released `diffusers`, which may lag the newest pipelines; in
 
 GitHub generates notes from commits at tag time. The sections below are the hand-written notes: the newest is drafted at release prep and pasted into the GitHub release body once the tag has published (`gh release edit v<version> --notes-file ...`). Items a branch's author wants the next note to name go in a new section at the top.
 
+### Next
+
+- **Workspace folders.** Drag a workspace in the sidebar onto a folder, or onto another workspace to make one, and out again; each row's menu does the same without a drag. Folders are kept on the server and move nothing on disk (`PATCH /api/workspace-folders`).
+- Folders in the sidebar have their own icon and name colour, the arrow keys walk the tree, and the open workspace's pages can be folded away.
+- Every page of a workspace says when it was last used. A workspace's `mtime` (`GET /api/workspaces?times=true`) now counts its requests ledger.
+
 ### 0.28.0
 
 <!-- Drafted from v0.27.1..develop at release prep (2026-12-26). Paste into the GitHub release body once the tag has published: gh release edit v0.28.0 --notes-file ... -->
