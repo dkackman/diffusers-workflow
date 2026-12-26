@@ -35,16 +35,13 @@ import re
 from . import references
 from .references import MEMBER_SEPARATOR as MEMBER_SEPARATOR
 from .references import render_path as render_path
-from .references import FROM_PREVIOUS_RESULT_KEY
+from .references import FOR_EACH_KEY as FOR_EACH_KEY
+from .references import FROM_PREVIOUS_RESULT_KEY, OPTIONAL_DEFAULT_KEY, optional_item
 from .security import InvalidInputError, validate_variable_name
 from .step_cache import reference_resolves_to
 from .presets import apply_presets
 from .variables import argument_errors, set_variables
 
-FOR_EACH_KEY = "for_each"
-# {"item": "<field>", "default": <value>}: a field an entry may leave out
-OPTIONAL_ITEM_KEY = "item"
-OPTIONAL_DEFAULT_KEY = "default"
 # Each entry is a full generation. Stated against the step cache's bound
 # (DEFAULT_MAX_ENTRIES = 128): a run whose expanded steps exceed the cache
 # evicts its own earlier members, so this is kept well under it
@@ -221,7 +218,7 @@ def _rewrite(value, path, groups, member):
     group, key and entry of the member being built.
     """
     if isinstance(value, dict):
-        optional = _optional_item(value)
+        optional = optional_item(value)
         if optional is not None:
             if member is None:
                 raise ForEachError(
@@ -324,24 +321,6 @@ def expansion_error(written, error, supplied):
     return {"path": error.path, "message": str(error)}
 
 
-def _optional_item(value):
-    """(field, has_default, default) when `value` is the optional item form
-    {"item": "<field>", "default": ...}, else None. An object with other keys
-    is an ordinary object that happens to carry an 'item' key."""
-    if (
-        isinstance(value, dict)
-        and isinstance(value.get(OPTIONAL_ITEM_KEY), str)
-        and value[OPTIONAL_ITEM_KEY] != ""
-        and set(value) <= {OPTIONAL_ITEM_KEY, OPTIONAL_DEFAULT_KEY}
-    ):
-        return (
-            value[OPTIONAL_ITEM_KEY],
-            OPTIONAL_DEFAULT_KEY in value,
-            value.get(OPTIONAL_DEFAULT_KEY),
-        )
-    return None
-
-
 def _item_fields(value, in_default=False):
     """Every entry field a JSON value reads ('' for the whole entry), with
     whether the read is optional (it carries a default) and whether it sits
@@ -353,7 +332,7 @@ def _item_fields(value, in_default=False):
         for item in value:
             yield from _item_fields(item, in_default)
     elif isinstance(value, dict):
-        optional = _optional_item(value)
+        optional = optional_item(value)
         if optional is not None:
             yield optional[0], optional[1], in_default
             yield from _item_fields(optional[2], True)

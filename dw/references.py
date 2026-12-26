@@ -47,6 +47,12 @@ FROM_PREVIOUS_RESULT_KEY = "from_previous_result"
 # that takes its contents as plain fields rather than opening media itself
 FROM_ARGUMENTS_KEY = "from_arguments"
 
+# The key that repeats a step once per entry of a list
+FOR_EACH_KEY = "for_each"
+# {"item": "<field>", "default": <value>}: a field an entry may leave out
+OPTIONAL_ITEM_KEY = "item"
+OPTIONAL_DEFAULT_KEY = "default"
+
 # Still to be substituted: what the variable and for_each passes replace.
 # A check that runs on the substituted definition skips a value still
 # spelled this way - it is an entry field or a variable those passes left
@@ -96,6 +102,24 @@ def make_ref(kind, name):
     is "asset:iris.png"."""
     _single(kind)
     return f"{kind}{name}"
+
+
+def optional_item(value):
+    """(field, has_default, default) when `value` is the optional item form
+    {"item": "<field>", "default": ...}, else None. An object with other keys
+    is an ordinary object that happens to carry an 'item' key."""
+    if (
+        isinstance(value, dict)
+        and isinstance(value.get(OPTIONAL_ITEM_KEY), str)
+        and value[OPTIONAL_ITEM_KEY] != ""
+        and set(value) <= {OPTIONAL_ITEM_KEY, OPTIONAL_DEFAULT_KEY}
+    ):
+        return (
+            value[OPTIONAL_ITEM_KEY],
+            OPTIONAL_DEFAULT_KEY in value,
+            value.get(OPTIONAL_DEFAULT_KEY),
+        )
+    return None
 
 
 def author_index(source_indices, index):
@@ -209,28 +233,49 @@ def fed_variable(written, source, path):
     errors carry `variable: <name>`. None when nothing declares the name,
     when the value was literal, and when the written step can't be walked to
     `path` (a for_each member, whose written form is its template)."""
-    if not isinstance(written, dict) or not isinstance(source, int):
+    declared = written.get("variables") if isinstance(written, dict) else None
+    if not isinstance(declared, dict):
         return None
-    steps = written.get("steps")
-    declared = written.get("variables")
-    if not isinstance(steps, list) or not isinstance(declared, dict):
-        return None
-    if not 0 <= source < len(steps):
-        return None
-    value = steps[source]
-    for part in tuple(path) + (None,):
+    for value in _written_values(written, source, path):
         name = ref_name(VARIABLE, value)
         if name is not None:
             return name if name in declared else None
-        if part is None:
-            return None
+    return None
+
+
+def fed_item_field(written, source, path):
+    """The entry field the value at `path` in written for_each step `source`
+    is read from (`"item:at_seconds"`, or the optional form with a default),
+    or None. `written` and `path` are as `fed_variable` takes them; "" is a
+    read of the whole entry (`"item:"`)."""
+    for value in _written_values(written, source, path):
+        optional = optional_item(value)
+        if optional is not None:
+            return optional[0]
+        field = ref_name(ITEM, value)
+        if field is not None:
+            return field
+    return None
+
+
+def _written_values(written, source, path):
+    """Written step `source`, then the value at each part of `path` in turn,
+    ending early where the written step cannot be walked further."""
+    steps = written.get("steps") if isinstance(written, dict) else None
+    if not isinstance(steps, list) or not isinstance(source, int):
+        return
+    if not 0 <= source < len(steps):
+        return
+    value = steps[source]
+    yield value
+    for part in path:
         if isinstance(part, int) and isinstance(value, list) and part < len(value):
             value = value[part]
         elif isinstance(part, str) and isinstance(value, dict):
             value = value.get(part)
         else:
-            return None
-    return None
+            return
+        yield value
 
 
 def render_path(path):

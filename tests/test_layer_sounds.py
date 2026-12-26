@@ -253,11 +253,23 @@ def test_a_bed_is_brought_to_its_own_level(tmp_path):
         ([], ["arguments.layers", "empty list"]),
         ([{"at_seconds": 1.0}], ["item:audio", "entry '0'"]),
         (
-            [{"audio": "asset:a.wav", "at_seconds": -1.0}],
-            ["zero or above, got -1.0", "layer_placed@0"],
+            [{"audio": "asset:a.wav", "at_seconds": -0.5}],
+            [
+                "zero or above, got -0.5",
+                "layer_placed@0",
+                "field 'at_seconds' of each entry in variable 'layers'",
+            ],
+        ),
+        (
+            [{"audio": "asset:a.wav"}, {"audio": "asset:b.wav", "at_seconds": -1}],
+            [
+                "zero or above, got -1",
+                "layer_placed@1",
+                "field 'at_seconds' of each entry in variable 'layers'",
+            ],
         ),
     ],
-    ids=["no layers", "no audio", "negative time"],
+    ids=["no layers", "no audio", "negative time", "negative time, second entry"],
 )
 def test_validation_names_what_is_wrong_with_the_layers(tmp_path, layers, says):
     from dw.workflow import Workflow
