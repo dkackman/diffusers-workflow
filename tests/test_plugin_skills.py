@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+from unittest.mock import patch
 
 import pytest
 
@@ -2516,6 +2517,49 @@ class TestLongFormSkill:
         for shot in ("static", "static_long", "moving", "dialogue"):
             assert f"`shot: {shot}`" in text, shot
         assert "`anchor_strength` 0.25" in text
+
+    def test_the_bridge_row_names_the_ltx_template_and_its_recipe(self):
+        """#2241: `ltx-2.5` work reaches the bridge recipe from here, so the
+        row names the LTX template and a section that exists."""
+        (row,) = [
+            line
+            for line in _read(LONG_FORM_SKILL).splitlines()
+            if line.startswith("| Bridge |")
+        ]
+        assert "`templates/ltx2/keyframes`" in row
+        assert "`script-to-video/references/joins.md`, *LTX bridge*" in row
+        assert "\n## LTX bridge" in _read(SCRIPT_JOINS)
+
+    @pytest.mark.parametrize(
+        "colours, frames, quoted",
+        [
+            ("rb", 25, "under 22 frames, so padded to 124 from almost nothing"),
+            ("r", 17, "under 22 frames, so padded to 124 from almost nothing"),
+            ("r", 353, "split near-equally"),
+        ],
+    )
+    def test_the_bridge_check_quotes_the_warnings_detect_cuts_gives(
+        self, colours, frames, quoted
+    ):
+        """#2241: the recipe names the length warnings its check step can
+        carry, with a jump (the first case) or without one."""
+        from PIL import Image
+
+        from dw.media_types import AudioVideo
+        from dw.tasks import scene_cuts
+
+        paint = {"r": (200, 30, 30), "b": (30, 30, 200)}
+        pictures = [
+            Image.new("RGB", (64, 36), paint[colours[i * len(colours) // frames]])
+            for i in range(frames)
+        ]
+        with patch.object(scene_cuts, "emit_warning") as warn:
+            found = scene_cuts.detect_cuts(AudioVideo(pictures, None, None, fps=24))
+        reasons = [cut["detail"]["reason"] for cut in found["cuts"]]
+        assert reasons.count("content") == len(colours) - 1
+        (message,) = [call.args[0] for call in warn.call_args_list]
+        assert quoted in message
+        assert quoted in " ".join(_read(SCRIPT_JOINS).split())
 
     def test_the_cost_row_is_the_template_s(self):
         with open(CHAINED_SEGMENTS, encoding="utf-8") as handle:

@@ -60,9 +60,11 @@ This skill is written for dw `0.28.0-alpha.1`; `get_server_info`'s `plugin` says
 - **Repairing the user's footage** (deblur, decompression, colorize, a
   2x upscale or refine of their clip, a small smeared face, a long clip
   window by window): read `references/repair.md` first.
+- **A bridge between two finished clips** (a new clip from a frame of one to a
+  frame of the other): `script-to-video/references/joins.md`, *LTX bridge*.
 - **Longer than one clip** (one 401-frame pass reaches about 17 s at 768):
-  read the `long-form` skill first for the scene's shape (cuts, a chain or a
-  bridge). LTX parity is measured (`bench/records/ltx.md`): `last_frame`
+  read the `long-form` skill first for the scene's shape (cuts or a
+  chain). LTX parity is measured (`bench/records/ltx.md`): `last_frame`
   is the default; cap a take at about 15-20 s, then cut to a fresh still;
   extend-clip is a knob at about 2.1x wall, for a subject that stays in
   frame; `look_hold` is on by default (it smooths the seams and does

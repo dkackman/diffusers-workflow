@@ -698,6 +698,50 @@ def test_a_mounted_servers_write_refusal_does_not_say_a_directory_exists(tmp_pat
     assert said[0] == said[1]
 
 
+def test_a_mounted_server_looks_for_a_folder_in_the_workspace_not_its_own_cwd(
+    tmp_path, monkeypatch
+):
+    """A relative destination naming a folder gets the output's name joined
+    on. Only the workspace's folders count: one in the directory the server
+    was started from must not change where the file lands, or the reply says
+    whether it exists."""
+    workspace, cwd = tmp_path / "workspace", tmp_path / "cwd"
+    (workspace / "stills").mkdir(parents=True)
+    (cwd / "private").mkdir(parents=True)
+    monkeypatch.chdir(cwd)
+    client = mounted(png_bytes(4, 4), "image/png", workspace)
+
+    in_cwd = download_output(client, "run/probe.jpg", destination="private")
+    assert in_cwd["saved_to"] == str(workspace / "private")
+
+    in_workspace = download_output(client, "run/probe.jpg", destination="stills")
+    assert in_workspace["saved_to"] == str(workspace / "stills" / "probe.jpg")
+
+
+def test_a_mounted_server_makes_a_folder_named_with_a_trailing_slash(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    client = mounted(png_bytes(4, 4), "image/png", workspace)
+
+    result = download_output(client, "run/probe.jpg", destination="new/")
+
+    assert result["saved_to"] == str(workspace / "new" / "probe.jpg")
+
+
+def test_a_mounted_server_refuses_a_link_out_of_a_workspace_folder(tmp_path):
+    """The confinement check covers the joined name, not just the folder."""
+    workspace = tmp_path / "workspace"
+    (workspace / "stills").mkdir(parents=True)
+    outside = tmp_path / "outside.jpg"
+    outside.write_bytes(b"untouched")
+    (workspace / "stills" / "probe.jpg").symlink_to(outside)
+    client = mounted(png_bytes(4, 4), "image/png", workspace)
+
+    with pytest.raises(DwApiError, match="Refusing to write"):
+        download_output(client, "run/probe.jpg", destination="stills", overwrite=True)
+    assert outside.read_bytes() == b"untouched"
+
+
 def test_a_mounted_servers_other_write_errors_name_no_server_directory(tmp_path):
     """A destination inside the workspace that is taken or can't be written
     is reported as it was sent, not as the path it resolved to."""
