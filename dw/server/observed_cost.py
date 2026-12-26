@@ -13,7 +13,7 @@ times at one size - 511, 464.9, 478, ~460, ~467 seconds. The consumer is told
 to quote a price before spending GPU minutes and the catalog answered
 "unknown" for the template their series actually used.
 
-Four rules, each of which is a way the naive median would lie:
+Five rules, each of which is a way the naive median would lie:
 
 - **Comparability.** A 141-frame run does not inform a 124-frame estimate.
   A workflow declares `cost_drivers` - the variables that move its cost - and
@@ -31,6 +31,9 @@ Four rules, each of which is a way the naive median would lie:
   step cache finishes in seconds and wrote nothing. Counting those would
   collapse the figure toward zero for exactly the templates that get re-run
   most.
+- **A stalled run is not a measurement.** A run whose decode and save sat
+  in a host memory stall (`timing.host_stall_s`) says what the host was
+  doing, not what the workflow costs (#2220).
 - **Legibility over stability.** History is prunable, so the number moves.
   `runs` and `since` are what make that readable rather than surprising.
 
@@ -180,6 +183,26 @@ def _every_step_was_reused(manifest_text):
     )
 
 
+# A run is stalled when its manifest's host stalls reach both of these
+STALLED_MIN_S = 10.0
+STALLED_SHARE = 0.1
+
+
+def _was_stalled(manifest_text, duration):
+    """Whether host memory stalls are a material part of this run's duration."""
+    try:
+        manifest = json.loads(manifest_text or "[]")
+    except (TypeError, ValueError):
+        return False
+    stalled = 0
+    for entry in manifest if isinstance(manifest, list) else []:
+        timing = entry.get("timing") if isinstance(entry, dict) else None
+        seconds = timing.get("host_stall_s") if isinstance(timing, dict) else None
+        if isinstance(seconds, (int, float)):
+            stalled += seconds
+    return stalled >= STALLED_MIN_S and stalled >= duration * STALLED_SHARE
+
+
 def _was_partial(definition, row_arguments):
     """Whether this run's chain rendered only part of its plan: given a
     `resume_from`, or a probe's `stop_after`, by its own arguments. Read from
@@ -252,8 +275,9 @@ def _memoized_probe():
 def _row_duration(definition, row, wanted, per_segment, probe=None):
     """One row's comparable duration in seconds, or None when it is not a
     measurement of the run being asked about: a step-cache replay, another
-    bucket, a partial chain, no duration, or - priced `per_segment` - a take
-    whose segment count cannot be told, which is left out of the basis."""
+    bucket, a partial chain, no duration, a run stalled on host memory, or -
+    priced `per_segment` - a take whose segment count cannot be told, which is
+    left out of the basis."""
     if _every_step_was_reused(row["manifest"]):
         return None
     try:
@@ -270,7 +294,7 @@ def _row_duration(definition, row, wanted, per_segment, probe=None):
         # run's, and neither setting is a cost driver
         return None
     duration = row["duration"]
-    if duration is None or duration <= 0:
+    if duration is None or duration <= 0 or _was_stalled(row["manifest"], duration):
         return None
     if not per_segment:
         return duration

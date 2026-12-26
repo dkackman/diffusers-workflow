@@ -5951,6 +5951,11 @@ export interface components {
              */
             first_pass_s: number | null;
             /**
+             * Host Stall S
+             * @description Seconds of decode and save the whole host was stalled on memory. Linux only, and only when there was a stall.
+             */
+            host_stall_s?: number;
+            /**
              * Load Cached
              * @description The pipeline came from the worker's cache; false if any part was loaded fresh, null when the step loaded nothing.
              */

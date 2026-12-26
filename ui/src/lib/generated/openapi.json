@@ -7995,6 +7995,11 @@
             "description": "The first pass, which carries any compile warm-up.",
             "title": "First Pass S"
           },
+          "host_stall_s": {
+            "description": "Seconds of decode and save the whole host was stalled on memory. Linux only, and only when there was a stall.",
+            "title": "Host Stall S",
+            "type": "number"
+          },
           "load_cached": {
             "anyOf": [
               {

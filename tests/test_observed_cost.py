@@ -1476,3 +1476,31 @@ class TestConditioningSplitsTheBucket:
 
     def test_each_arm_has_its_own_run_to_borrow(self, clips):
         assert len(cold_bucket_arguments(self.definition(), self.rows(clips))) == 3
+
+
+class TestAStalledRunIsLeftOut:
+    """#2220: a run that sat in a host memory stall says what the host was
+    doing, not what the workflow costs."""
+
+    @staticmethod
+    def stalled(seconds):
+        return [
+            {"step": "a", "timing": {"host_stall_s": seconds / 2}},
+            {"step": "b", "timing": {"host_stall_s": seconds / 2}},
+        ]
+
+    def test_a_stalled_run_does_not_reach_the_median(self):
+        rows = [run(3 * MINUTE), run(9 * MINUTE, manifest=self.stalled(300))]
+        observed = observed_for(workflow(), rows)
+        assert observed["runs"] == 1
+        assert observed["cold_minutes"] == 3.0
+
+    def test_history_of_stalled_runs_only_reports_nothing(self):
+        rows = [run(7 * MINUTE, manifest=self.stalled(200))]
+        assert observed_for(workflow(), rows) is None
+        assert cold_bucket_arguments(workflow(), rows) == []
+
+    @pytest.mark.parametrize("duration, stall", [(20 * MINUTE, 60), (30, 8)])
+    def test_an_immaterial_stall_still_counts(self, duration, stall):
+        rows = [run(duration, manifest=self.stalled(stall))]
+        assert observed_for(workflow(), rows)["runs"] == 1

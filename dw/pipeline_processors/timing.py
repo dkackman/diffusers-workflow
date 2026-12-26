@@ -19,6 +19,10 @@ marks need no parameter threaded through Step and Pipeline. A composed child's
 steps open their own timer and put the parent's back when they finish. With no
 timer open every mark is a no-op.
 
+Decode and save are also bracketed by the host's memory-stall reading
+(`host_memory.memory_stall`, Linux only), so a slow one can say the host was
+stalled rather than leave the cause unnamed (#2220).
+
 A step cache's skip counts (`timing.cache`) are counted here too, in the
 section at the end.
 """
@@ -33,6 +37,7 @@ import torch
 
 from .. import get_device_type
 from ..events import emit_warning, get_context
+from ..host_memory import memory_stall
 from .config_objects import _MAG_CACHE_KEYS, _TAYLORSEER_CACHE_KEYS
 
 logger = logging.getLogger("dw")
@@ -47,6 +52,15 @@ _SLOW_FIRST_PASS_EXTRA_S = 30.0
 # the same decode ran in ~19 s on a first entry, and 100-255 s on a later entry
 # of a different frame count with nothing in the job saying why
 _SLOW_DECODE_S = 60.0
+
+# A save this long is worth a warning (#2220): 3 s saves ran 66-229 s on a
+# stalled host
+_SLOW_SAVE_S = 60.0
+
+# Less stall than this is not reported; a span at least this share stalled has
+# the stall named as its cause
+_STALL_REPORTED_S = 1.0
+_STALL_EXPLAINS_SHARE = 0.1
 
 
 def _device_memory_mb():
@@ -74,6 +88,41 @@ def _synced_clock():
     return time.monotonic()
 
 
+def _stall_between(before, after):
+    """(seconds, compaction stalls) the host stalled between two
+    `memory_stall` readings, or None without both or under a second."""
+    if before is None or after is None:
+        return None
+    seconds = after[0] - before[0]
+    if seconds < _STALL_REPORTED_S:
+        return None
+    compactions = None
+    if before[1] is not None and after[1] is not None:
+        compactions = after[1] - before[1]
+    return seconds, compactions
+
+
+def _cause(span_s, stall, unknown):
+    """What a slow-span warning says about its cause, and the event data the
+    stall adds. `unknown` is what is said when no stall explains it."""
+    if stall is None:
+        return unknown, {}
+    seconds, compactions = stall
+    data = {"host_stall_s": round(seconds, 1)}
+    counted = ""
+    if compactions is not None:
+        data["compact_stalls"] = compactions
+        counted = f", with {compactions} memory compaction stalls"
+    measured = f"the host was stalled on memory for {seconds:.0f}s of it{counted}"
+    if seconds >= span_s * _STALL_EXPLAINS_SHARE:
+        return (
+            f"The {measured} (every running task waiting on memory, not on "
+            "this pipeline's device).",
+            data,
+        )
+    return f"{unknown} Also, {measured}, which does not account for it.", data
+
+
 def _seconds(value):
     return None if value is None else round(value, 1)
 
@@ -93,6 +142,9 @@ class _Segment:
         self.denoise_started = None
         self.pass_ends = []
         self.ended = None
+        # memory_stall at the last pass's end, and over the decode after it
+        self.stall_at_pass = None
+        self.decode_stall = None
 
     def spans(self):
         """(encode, denoise, first_pass, decode, pass intervals) in seconds."""
@@ -117,8 +169,11 @@ class _Segment:
 class StepTimer:
     """The marks of one pipeline step, from load start to save end."""
 
-    def __init__(self, clock=_synced_clock, step=None):
+    def __init__(self, clock=_synced_clock, step=None, stall=memory_stall):
         self._clock = clock
+        self._stall = stall
+        self._stall_at_save = None
+        self._save_stall = None
         self.step = step
         self._cache = None
         self._load_started = None
@@ -158,6 +213,7 @@ class StepTimer:
         segment = self._current_segment()
         if segment is not None:
             segment.pass_ends.append(self._clock())
+            segment.stall_at_pass = self._stall()
             self._warn_on_slow_first_pass(segment)
 
     def _warn_on_slow_first_pass(self, segment):
@@ -205,6 +261,7 @@ class StepTimer:
         segment = self._current_segment()
         if segment is not None:
             segment.ended = self._clock()
+            segment.decode_stall = _stall_between(segment.stall_at_pass, self._stall())
             self._warn_on_slow_decode(segment)
 
     def _warn_on_slow_decode(self, segment):
@@ -213,8 +270,9 @@ class StepTimer:
         The decode is the tail of the call, after the last denoise pass. Weights
         are resident by then whether the load was cached or fresh (a 4.5 s load
         followed by a 140 s decode is as anomalous as a cached one, #1417), so
-        the warning does not depend on the load. What the cause is cannot be
-        told from here, so it states the measurement plus the decode device's
+        the warning does not depend on the load. A host memory stall measured
+        over the decode is named (#2220); without one the cause cannot be told
+        from here, so it states the measurement plus the decode device's
         memory (the one fact a consumer cannot read over MCP) and names causes
         only as things to check (#1116, the #1119 rule)."""
         decode = segment.spans()[3]
@@ -234,12 +292,18 @@ class StepTimer:
                 f" Device memory at decode end: {free_mb} MB free of {total_mb} MB."
             )
             data = {"device_free_mb": free_mb, "device_total_mb": total_mb}
-        emit_warning(
-            f"Decode took {decode:.0f}s {loaded}, far past a steady decode. "
+        cause, stall_data = _cause(
+            decode,
+            segment.decode_stall,
             "The cause is not identified from here: memory pressure on the "
             "decode device, and a shape this pipeline has not run before "
             "(a different number of frames), are the usual ones to check; "
-            "an entry of the same shape as an earlier one rules the second out."
+            "an entry of the same shape as an earlier one rules the second out.",
+        )
+        data.update(stall_data)
+        emit_warning(
+            f"Decode took {decode:.0f}s {loaded}, far past a steady decode. "
+            + cause
             + memory_note,
             kind="decode_slow",
             decode_s=round(decode, 1),
@@ -262,9 +326,29 @@ class StepTimer:
 
     def save_started(self):
         self._save_started = self._clock()
+        self._stall_at_save = self._stall()
 
     def save_ended(self):
         self._save_ended = self._clock()
+        self._save_stall = _stall_between(self._stall_at_save, self._stall())
+        self._warn_on_slow_save()
+
+    def _warn_on_slow_save(self):
+        """A save that runs for a minute is said, as a slow decode is (#2220)."""
+        save = self._span(self._save_started, self._save_ended)
+        if save is None or save < _SLOW_SAVE_S:
+            return
+        cause, data = _cause(
+            save, self._save_stall, "The cause is not identified from here."
+        )
+        emit_warning(
+            f"Saving the step's files took {save:.0f}s, far past a steady save. "
+            + cause,
+            kind="save_slow",
+            save_s=round(save, 1),
+            step=self.step,
+            **data,
+        )
 
     def _current_segment(self):
         if not self._segments or self._segments[-1].ended is not None:
@@ -294,6 +378,11 @@ class StepTimer:
             "save_s": _seconds(self._span(self._save_started, self._save_ended)),
             "segments": len(self._segments),
         }
+        # Only a step whose decode or save met a host memory stall has one
+        stalls = [s.decode_stall for s in self._segments] + [self._save_stall]
+        stalled = sum(stall[0] for stall in stalls if stall is not None)
+        if stalled:
+            timing["host_stall_s"] = round(stalled, 1)
         # Only a step that set a `cache` has one
         if self._cache is not None:
             timing["cache"] = self._cache
