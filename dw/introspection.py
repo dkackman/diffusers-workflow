@@ -679,7 +679,9 @@ def describe_task(command):
         handler = _COMMAND_REGISTRY.get(command)
         return {
             "name": command,
-            "summary": _first_paragraph(inspect.getdoc(handler)),
+            "summary": _finish_summary(
+                _first_paragraph(inspect.getdoc(handler)), command
+            ),
             "accepts_kwargs": True,
             "parameters": [],
         }
