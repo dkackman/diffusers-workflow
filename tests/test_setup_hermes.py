@@ -4,6 +4,7 @@ HOME is tmp_path; every write goes through the real `register` / `unregister`,
 and every result is re-read with PyYAML.
 """
 
+import time
 from pathlib import Path
 
 import pytest
@@ -227,3 +228,12 @@ def test_reads_skills_from(cfg, tmp_path, text, reads):
     cfg.write_text(text)
     directory = tmp_path / ".agents" / "skills"
     assert setup_hermes.reads_skills_from(directory) is reads
+
+
+def test_comment_lines_with_windows_endings_stay_fast():
+    """CodeQL #95: the time doubled with each comment line, 2 s at 22 of them."""
+    started = time.perf_counter()
+    assert setup_hermes._CHILD.match("#\r\n" * 25 + "x") is None
+    assert time.perf_counter() - started < 1
+    child = setup_hermes._CHILD.match("  # one\r\n\r\n# two\r\n    a:\r\n")
+    assert child[1] == "    "
