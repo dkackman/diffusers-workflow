@@ -39,6 +39,13 @@ SLICE_TRIM_WARN_FRACTION = 0.05
 # other side of a slice
 SLICE_TRIM_WARN_MIN_MS = 10.0
 
+# A tail both shorter and quieter than these is about one video frame of
+# near-nothing (50 ms covers a frame at 24 or 25 fps), and a job slicing many
+# clips buries its real warnings under them (#2236). Both must hold: a loud
+# sound cut off in its last frame, or a longer quiet tail, still warns
+SLICE_TRIM_QUIET_MS = 50.0
+SLICE_TRIM_QUIET_PEAK_DBFS = -30.0
+
 # A section's dropped tail (`past_end: "stop"`) is still playing when its
 # RMS is within this many dB of the kept part's. A decay or a fade to
 # silence sits well below it; a band that keeps going sits at about 0 dB
@@ -405,8 +412,9 @@ def _warn_on_slice_trims_tail(
     silently drops the source's tail, including whatever is loudest there.
     Only fires when the dropped remainder is both short in absolute terms
     and small next to the slice itself, and only when that remainder is not
-    already silence - a track that legitimately ends in a fade should not
-    warn just because its last seconds are quiet.
+    already silence, nor both very short and quiet (SLICE_TRIM_QUIET_MS,
+    SLICE_TRIM_QUIET_PEAK_DBFS) - a track that legitimately ends in a fade
+    should not warn just because its last frame is quiet.
     """
     if not sample_rate or length <= 0:
         return
@@ -430,6 +438,11 @@ def _warn_on_slice_trims_tail(
     peak_dbfs = level_dbfs(dropped, "peak")
     if peak_dbfs is None:
         # No level at all is silence - nothing was lost
+        return
+    if (
+        remainder_seconds * 1000.0 < SLICE_TRIM_QUIET_MS
+        and peak_dbfs < SLICE_TRIM_QUIET_PEAK_DBFS
+    ):
         return
     emit_warning(
         f"slice_audio: the slice ends {remainder_seconds:.2f} s before the "

@@ -35,7 +35,7 @@ from ..task_domains import (
 from .audio_regions import apply_gain, merge_spans, ramped_edges, read_regions
 from .bed_length import bed_samples, measure_length_of
 from .bed_level import level_bed
-from .joins import crossfade_concat
+from .joins import crossfade_concat, describe_rates
 from .mix_offsets import offset_starts, track_count_problems, warn_offset_past_end
 from ..security import (
     validate_file_extension,
@@ -462,7 +462,7 @@ def _load_tracks_matching_rate(audios, sample_rate, command):
     meaning - the same reasoning concat_videos (#108) and dissolve_videos
     (#287) apply to shots - so when the caller has not pinned a rate the
     highest one found is chosen as the target and the rest are converted,
-    with a warning naming each track's rate. When the caller *does* pin
+    with a warning grouping the tracks by rate. When the caller *does* pin
     `sample_rate`, waveform_and_rate's own per-track relabel warning
     (#180) still applies and this function changes nothing about it.
     """
@@ -490,7 +490,7 @@ def _load_tracks_matching_rate(audios, sample_rate, command):
         }
         emit_warning(
             f"{command}: tracks carry audio at different sample rates ("
-            + ", ".join(f"{name}: {rate} Hz" for name, rate in per_track.items())
+            + describe_rates(per_track)
             + f") - resampling them all to {target_rate} Hz. Do not pass "
             "'sample_rate' to pin a different target: it relabels every "
             "track's samples rather than resampling them (changing speed and "

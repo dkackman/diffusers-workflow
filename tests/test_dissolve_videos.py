@@ -3,6 +3,8 @@ Unit tests for the dissolve_videos task - cross-dissolved seams and the
 fades that open and close a piece.
 """
 
+import tracemalloc
+
 import numpy
 import pytest
 from PIL import Image
@@ -343,3 +345,97 @@ class TestFrameRateTravelsWithTheDissolve:
         )
 
         assert result.fps == 24
+
+
+def noise_clip(rng, count, width=8, height=6):
+    return [
+        Image.fromarray(rng.integers(0, 256, (height, width, 3), dtype=numpy.uint8))
+        for _ in range(count)
+    ]
+
+
+def whole_film_reference(clips, overlap, fade_in, fade_out, color):
+    """The join done the plain way, the whole film in float32: what the
+    frame-at-a-time join has to match to the pixel."""
+    arrays = [numpy.stack(clip).astype(numpy.float32) for clip in clips]
+
+    def ramp(n):
+        weights = (numpy.arange(n, dtype=numpy.float32) + 1) / (n + 1)
+        return weights.reshape(-1, 1, 1, 1)
+
+    joined = arrays[0]
+    for clip in arrays[1:]:
+        if overlap:
+            w = ramp(overlap)
+            seam = joined[-overlap:] * (1 - w) + clip[:overlap] * w
+            joined = numpy.concatenate([joined[:-overlap], seam, clip[overlap:]])
+        else:
+            joined = numpy.concatenate([joined, clip])
+    color = numpy.asarray(color, dtype=numpy.float32)
+    total = len(joined)
+    fade_in = min(fade_in, total)
+    fade_out = min(fade_out, total - fade_in)
+    if fade_in:
+        w = ramp(fade_in)
+        joined[:fade_in] = color * (1 - w) + joined[:fade_in] * w
+    if fade_out:
+        w = 1 - ramp(fade_out)
+        joined[total - fade_out :] = color * (1 - w) + joined[total - fade_out :] * w
+    return joined.round().astype(numpy.uint8)
+
+
+class TestFrameAtATimeJoin:
+    """#2233: the film is not held as array copies of itself"""
+
+    @pytest.mark.parametrize(
+        "lengths, overlap, fade_in, fade_out",
+        [
+            ((9, 11, 8), 0, 0, 0),
+            ((9, 11, 8), 0, 12, 10),
+            ((9, 11, 8), 3, 0, 0),
+            # fades sharing frames with a seam: short first and last clips
+            ((4, 11, 4), 3, 6, 6),
+            # a middle clip that is all seam
+            ((7, 6, 7), 3, 20, 20),
+            ((5,), 3, 4, 4),
+        ],
+    )
+    def test_pixels_match_a_whole_film_float_join(
+        self, lengths, overlap, fade_in, fade_out
+    ):
+        rng = numpy.random.default_rng(2233)
+        clips = [noise_clip(rng, length) for length in lengths]
+        color = (200, 30, 90)
+
+        result = dissolve_videos(clips, overlap, fade_in, fade_out, color)
+
+        expected = whole_film_reference(clips, overlap, fade_in, fade_out, color)
+        assert numpy.array_equal(numpy.stack(result.frames), expected)
+
+    def test_untouched_frames_are_the_inputs_own(self):
+        rng = numpy.random.default_rng(0)
+        clips = [noise_clip(rng, 6), noise_clip(rng, 6)]
+
+        result = dissolve_videos(clips, 0)
+
+        assert all(a is b for a, b in zip(result.frames, clips[0] + clips[1]))
+
+    @pytest.mark.parametrize("as_arrays", [False, True])
+    @pytest.mark.parametrize("overlap, fade", [(0, 0), (12, 24)])
+    def test_the_traced_peak_stays_under_the_films_own_size(
+        self, as_arrays, overlap, fade
+    ):
+        rng = numpy.random.default_rng(1)
+        clips = [noise_clip(rng, 90, 64, 36) for _ in range(12)]
+        if as_arrays:
+            clips = [numpy.stack(clip) for clip in clips]
+        film_bytes = 12 * 90 * 36 * 64 * 3
+
+        tracemalloc.start()
+        try:
+            dissolve_videos(clips, overlap, fade, fade)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+
+        assert peak < film_bytes / 2

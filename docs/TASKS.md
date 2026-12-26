@@ -1765,7 +1765,8 @@ the real and the asked total. A `"stop"` slice is a section kept whole up to
 its length, so one that drops a tail still playing (its RMS within 10 dB of
 the kept part's) warns `slice_dropped_loud_tail` with the seconds dropped and
 both levels, however long the tail; a slice that cuts a source a little short
-of its end (under 5% of the slice and under 10 s, any non-silent tail) warns
+of its end (under 5% of the slice and under 10 s, any non-silent tail of 10 ms
+or more, except one both under 50 ms and peaking below -30 dBFS) warns
 `slice_trimmed_tail` unless `past_end` is `"excerpt"`. `past_end: "excerpt"`
 cuts at the end as `"stop"` does, but the slice is a window out of something
 longer, not a section, so it warns neither tail warning: a bed taken from a

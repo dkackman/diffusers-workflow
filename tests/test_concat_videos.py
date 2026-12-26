@@ -107,8 +107,8 @@ class TestConcatVideos:
             ):
                 concat_videos(videos)
 
-        assert "first.mp4: 100 Hz" in caplog.text
-        assert "video 2: 200 Hz" in caplog.text
+        assert "100 Hz: first.mp4" in caplog.text
+        assert "200 Hz: video 2" in caplog.text
         assert "resample_audio" in caplog.text
 
     def test_a_track_with_no_sample_rate_is_refused_by_name(self):
