@@ -543,7 +543,10 @@ reads `done` again, keeping that take as its result, until the plan changes
 again. Because writes are whole plans, writing back a revised item that
 already carries `accepted` counts as re-accepting it. The other ways back
 to `done`: a new take that succeeds, or writing the arguments (and workflow)
-back to equal a take's. A re-accept also records `prompts: {name: digest}` in
+back to equal a take's - which may be done in the same write that names the
+take `accepted`. Any other plan edit sent with `accepted` records no basis,
+and the reply's `warnings` names each such item that reads revised. A
+re-accept also records `prompts: {name: digest}` in
 `accepted_basis`, and holds until a prompt's text changes again; that basis
 judges the accepted take only, so a newer take run on the current text still
 makes the item `done` (the accepted take stays its result). A prompt-driven
