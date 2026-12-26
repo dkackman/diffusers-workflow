@@ -92,6 +92,10 @@ GitHub generates notes from commits at tag time. The sections below are the hand
   names a folder now looks for it in the workspace. It used to look in the
   directory the server was started from, so a workspace folder was reported as
   already existing.
+- The `script-to-video`, `long-form` and `ltx-2.5` skills now say how to join two
+  finished clips with a new LTX-2.5 shot: take a frame at a cut point in each,
+  render `templates/ltx2/keyframes` between them, check it for a jump, then trim
+  and join (#2238).
 
 ### 0.27.1
 
