@@ -626,6 +626,78 @@ class TestAcceptWithPlanEdit:
         assert "warnings" not in view
 
 
+def ran(*keys, **fields):
+    """`links`, with each take carrying what it ran."""
+
+    def linked(_request_id, key):
+        if key not in keys:
+            return []
+        job = {"job": f"job-{key}", "status": "succeeded", "run_id": "r1"}
+        job["run_exists"] = True
+        return [{**job, "workflow": "shot", **fields}]
+
+    return linked
+
+
+class TestAcceptWithPlanSetToWhatRan:
+    """A plan changed to exactly what the accepted take ran reads done, so
+    the same write is not warned about (#2224)."""
+
+    def _accept(self, tmp_path, args, linked, prompts=None):
+        """Plan `x: 1` for every key, then one write setting each to
+        `args[key]` and accepting its take."""
+
+        def items(values, **extra):
+            return [
+                item(
+                    k,
+                    workflow="shot",
+                    arguments=v,
+                    **{n: f(k) for n, f in extra.items()},
+                )
+                for k, v in values.items()
+            ]
+
+        first = {key: {"x": 1} for key in args}
+        write(tmp_path, plan(items=items(first)), linked_jobs=linked, prompts=prompts)
+        return write(
+            tmp_path,
+            plan(revision=1, items=items(args, accepted=lambda k: {"job": f"job-{k}"})),
+            linked_jobs=linked,
+            jobs_for=lambda rid: [
+                {**job, "item": key} for key in args for job in linked(rid, key)
+            ],
+            prompts=prompts,
+        )
+
+    def test_matching_plan_is_done_with_no_warning(self, tmp_path):
+        view = self._accept(tmp_path, {"a": {"x": 2}}, ran("a", arguments={"x": 2}))
+        assert view["items"][0]["status"] == "done"
+        assert view["items"][0]["result"]["job"] == "job-a"
+        assert "warnings" not in view
+
+    def test_different_plan_is_revised_and_warned(self, tmp_path):
+        view = self._accept(tmp_path, {"a": {"x": 3}}, ran("a", arguments={"x": 2}))
+        assert view["items"][0]["status"] == "revised"
+        assert len(view["warnings"]) == 1 and "'a'" in view["warnings"][0]
+
+    def test_matching_plan_with_an_edited_prompt_is_warned(self, tmp_path):
+        args = {"text": "prompt:p"}
+        linked = ran("a", arguments=args, prompt_digests={"p": "old"})
+        view = self._accept(tmp_path, {"a": args}, linked, prompts=lambda _n: "new")
+        assert view["items"][0]["status"] == "revised"
+        assert len(view["warnings"]) == 1 and "'a'" in view["warnings"][0]
+
+    def test_only_the_item_that_does_not_match_is_named(self, tmp_path):
+        view = self._accept(
+            tmp_path,
+            {"a": {"x": 2}, "b": {"x": 3}},
+            ran("a", "b", arguments={"x": 2}),
+        )
+        assert [i["status"] for i in view["items"]] == ["done", "revised"]
+        assert len(view["warnings"]) == 1 and "'b'" in view["warnings"][0]
+
+
 def test_history_names_the_items_each_write_changed(tmp_path):
     write(tmp_path, plan())
     reseeded = item("a", arguments={"seed": 2})
