@@ -82,6 +82,36 @@ class TestTheRegistry:
         assert "separate_stems" not in RATES
 
 
+@pytest.mark.parametrize(
+    "command, arguments",
+    [
+        ("gain_audio", {"audio": "a.wav", "gain_db": -6}),
+        ("filter_audio", {"audio": "a.wav", "cutoff_hz": 1000}),
+        ("loop_audio", {"audio": "a.wav", "duration_seconds": 90}),
+        ("trim_video", {"video": "a.wav", "start_frame": 0, "num_frames": 24}),
+        (
+            "fit_to_model",
+            {"video": "a.wav", "width": 64, "height": 64, "num_frames": 9},
+        ),
+        ("dissolve_videos", {"videos": ["a.wav", "a.wav"], "dissolve_frames": 2}),
+    ],
+)
+def test_the_editing_commands_price_a_workflow(tmp_path, command, arguments):
+    """#2222: one undeclared editing command unpriced the whole workflow. The
+    probe reads a length from any media file, so a wav stands in for video."""
+    write_wav(tmp_path / "a.wav", 60)
+    steps = [
+        step("card", "text_card", text="One"),
+        step("edit", command, **arguments),
+        step("last", "film_grain", media="previous_result:edit"),
+    ]
+    estimate = plan_for(tmp_path, steps)
+    assert estimate["minutes"] is not None
+    assert "unpriced_reason" not in estimate
+    assert f"{command} " in estimate["scaled"]
+    assert "s/input-s over" in estimate["scaled"].split(f"{command} ")[1]
+
+
 def test_the_price_reads_media_by_the_location_checks_rule():
     """One predicate owns which arguments are media: the declared-rate probe
     asks dw/locations.py rather than writing the rule out again."""
