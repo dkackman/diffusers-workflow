@@ -41,7 +41,9 @@ _HEADER = "# added by dw setup"
 _BOM = "\ufeff"  # kept in the file; the line patterns below match without it
 # A block-style `mcp_servers:` line, and the indent of the first entry under it
 _KEY_LINE = re.compile(rf"^{_KEY}:[ \t]*(?:#[^\n]*)?(?:\r?\n|\Z)", re.M)
-_CHILD = re.compile(r"(?:[ \t]*(?:#[^\n]*)?\r?\n)*( +)[^\s#]")
+# A comment stops at '\r': if it could take one, '\r\n' would match two ways and
+# the time would double with every comment line
+_CHILD = re.compile(r"(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*( +)[^\s#]")
 # An `mcp_servers` with nothing in it, written as a value on its own line
 _EMPTY_LINE = re.compile(
     rf"^{_KEY}:[ \t]*(?:\{{[ \t]*\}}|~|null|Null|NULL)"
