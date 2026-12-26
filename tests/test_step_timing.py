@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from dw.pipeline_processors import timing as timing_module
 from dw.pipeline_processors.pipeline import Pipeline
+from dw.host_memory import memory_stall
 from dw.pipeline_processors.timing import (
     StepTimer,
     denoise_start_hook,
@@ -720,4 +721,109 @@ def test_a_normal_decode_does_not_warn(monkeypatch, cached, decode_s):
     )
     clock, timer = new_timer()
     _decode(clock, timer, cached, decode_s)
+    assert warnings == []
+
+
+# ------------------------------------------------- host memory stalls (#2220)
+
+
+def stalled_host(tmp_path, clock, stalled_us):
+    """A real `memory_stall` over stub /proc files whose `full` total and
+    compact_stall advance with the fake clock's `stalled_us(now)`."""
+    pressure, vmstat = tmp_path / "pressure", tmp_path / "vmstat"
+
+    def read():
+        total = stalled_us(clock.now)
+        pressure.write_text(
+            "some avg10=0.00 avg60=0.00 avg300=0.00 total=999999999\n"
+            f"full avg10=0.00 avg60=0.00 avg300=0.00 total={total}\n"
+        )
+        vmstat.write_text(f"compact_fail 3\ncompact_stall {total // 1000000}\n")
+        return memory_stall(str(pressure), str(vmstat))
+
+    return read
+
+
+def _decode_and_save(clock, timer):
+    timer.load_cached(True)
+    marked(
+        clock,
+        timer,
+        (0.0, "call_started"),
+        (1.0, "denoise_started"),
+        (2.0, "pass_ended"),
+        (102.0, "call_ended"),
+        (102.0, "save_started"),
+        (302.0, "save_ended"),
+    )
+
+
+def captured_warnings(monkeypatch):
+    warnings = []
+    monkeypatch.setattr(
+        timing_module,
+        "emit_warning",
+        lambda message, **data: warnings.append((message, data)),
+    )
+    monkeypatch.setattr(timing_module, "_device_memory_mb", lambda: None)
+    return warnings
+
+
+def test_a_slow_decode_and_save_name_the_host_memory_stall(monkeypatch, tmp_path):
+    warnings = captured_warnings(monkeypatch)
+    clock = FakeClock()
+    # Stalled half of every second
+    stall = stalled_host(tmp_path, clock, lambda now: int(now * 500000))
+    timer = StepTimer(clock=clock, stall=stall)
+    _decode_and_save(clock, timer)
+
+    (decode, decode_data), (save, save_data) = warnings
+    assert decode_data["kind"] == "decode_slow"
+    assert decode_data["host_stall_s"] == 50.0
+    assert decode_data["compact_stalls"] == 50
+    assert "stalled on memory for 50s" in decode
+    assert "not identified" not in decode
+    assert save_data["kind"] == "save_slow"
+    assert save_data["host_stall_s"] == 100.0
+    assert "stalled on memory for 100s" in save
+    assert "not identified" not in save
+    assert timer.timing()["host_stall_s"] == 150.0
+
+
+def test_a_small_stall_is_said_without_being_called_the_cause(monkeypatch, tmp_path):
+    warnings = captured_warnings(monkeypatch)
+    clock = FakeClock()
+    stall = stalled_host(tmp_path, clock, lambda now: int(now * 20000))
+    _decode_and_save(clock, StepTimer(clock=clock, stall=stall))
+    decode = warnings[0][0]
+    assert "not identified" in decode
+    assert "stalled on memory for 2s" in decode
+    assert "does not account for it" in decode
+
+
+@pytest.mark.parametrize("reading", ["absent", "zero"])
+def test_no_stall_is_mentioned_without_a_reading_or_a_stall(
+    monkeypatch, tmp_path, reading
+):
+    warnings = captured_warnings(monkeypatch)
+    clock = FakeClock()
+    if reading == "absent":
+        missing = str(tmp_path / "no-such-file")
+        stall = lambda: memory_stall(missing, missing)  # noqa: E731
+    else:
+        stall = stalled_host(tmp_path, clock, lambda now: 7000000)
+    timer = StepTimer(clock=clock, stall=stall)
+    _decode_and_save(clock, timer)
+    assert [data["kind"] for _, data in warnings] == ["decode_slow", "save_slow"]
+    for message, data in warnings:
+        assert "stalled" not in message
+        assert "not identified" in message
+        assert "host_stall_s" not in data
+    assert "host_stall_s" not in timer.timing()
+
+
+def test_a_quick_save_does_not_warn(monkeypatch):
+    warnings = captured_warnings(monkeypatch)
+    clock, timer = new_timer()
+    marked(clock, timer, (0.0, "save_started"), (3.0, "save_ended"))
     assert warnings == []

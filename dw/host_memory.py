@@ -226,6 +226,34 @@ def rss_split_mb(status_path="/proc/self/status"):
     return split
 
 
+def memory_stall(pressure_path="/proc/pressure/memory", vmstat_path="/proc/vmstat"):
+    """(stalled seconds, compaction stalls) since boot, or None where Linux's
+    pressure file is absent or unreadable (#2220). The seconds are its `full`
+    total: time every non-idle task on the host waited on memory, what
+    `sar -q MEM` calls %fmem. The count is `compact_stall`, None if unread.
+    Only the difference between two readings means anything."""
+    stalled = None
+    try:
+        with open(pressure_path, "r") as f:
+            for line in f:
+                if line.startswith("full "):
+                    fields = dict(part.split("=") for part in line.split()[1:])
+                    stalled = int(fields["total"]) / 1e6
+    except (OSError, ValueError, KeyError):
+        return None
+    if stalled is None:
+        return None
+    compactions = None
+    try:
+        with open(vmstat_path, "r") as f:
+            for line in f:
+                if line.startswith("compact_stall "):
+                    compactions = int(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        pass
+    return stalled, compactions
+
+
 # The mappings of the NVIDIA driver's device files. Pinned host memory the
 # driver hands out (cudaHostAlloc - torch's pinned cache, group offload's
 # stream staging) is mapped into the process through /dev/nvidiactl, and the
