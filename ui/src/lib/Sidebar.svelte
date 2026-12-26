@@ -24,8 +24,12 @@
   // A workspace an agent creates or deletes shows within one feed interval:
   // the counter is server-wide, so the open workspace's feed carries it.
   // What the listing holds is module state (workspace.svelte.ts), drawn
-  // from there; the resource is how it stays fresh
-  resource(() => relistWorkspaces(), { watch: ['workspaces'] })
+  // from there; the resource is how it stays fresh. The open workspace's
+  // content moves its "last used" time (LastUsed), so those kinds relist
+  // too: one resource, so a poll that moves several lists them once
+  resource(() => relistWorkspaces(), {
+    watch: ['workspaces', 'workflows', 'jobs', 'gallery', 'assets', 'requests'],
+  })
   const sharedSection = $derived(
     route.view.kind === 'shared' ? route.view.section : null,
   )

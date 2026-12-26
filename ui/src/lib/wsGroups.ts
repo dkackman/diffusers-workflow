@@ -9,7 +9,7 @@
  * sidebar never undoes what a person did. Names this browser hid are left
  * out, but never the open workspace: hiding the page you are on would
  * strand you. */
-import { compareNames } from './names'
+import { MAX_NAME_LENGTH, compareNames } from './names'
 import { DEFAULT_WORKSPACE } from './workspaceState.svelte'
 
 /** Folder by workspace: '' is outside every folder, absent is never placed */
@@ -169,8 +169,33 @@ export function folderNameError(
   placed: Placed,
 ): string | null {
   if (!name) return 'A folder needs a name'
-  if ([...name].length > 100) return 'Use at most 100 characters'
+  if ([...name].length > MAX_NAME_LENGTH)
+    return `Use at most ${MAX_NAME_LENGTH} characters`
   if (compareNames(name, from) !== 0 && taken(placed, name))
     return `There is already a folder named ${name}`
   return null
+}
+
+/** A folder's name as the tree draws it: an automatic one says it is a prefix */
+export const shownName = (folder: WsFolder) =>
+  folder.auto ? `${folder.name}-…` : folder.name
+
+/** Where a workspace's menu can move it: out of its folder, into another,
+ * or into a new one. An entry's id is the folder's key, `out` or `new` */
+export function moveMenu(
+  entries: readonly WsEntry[],
+  name: string,
+): { kind: 'action'; id: string; label: string }[] {
+  const from = folderOf(entries, name)
+  const entry = (id: string, label: string) =>
+    ({ kind: 'action', id, label }) as const
+  return [
+    ...(from ? [entry('out', `Move out of ${shownName(from)}`)] : []),
+    ...entries.flatMap((e) =>
+      e.kind === 'folder' && e !== from
+        ? [entry(e.key, `Move to ${shownName(e)}`)]
+        : [],
+    ),
+    entry('new', 'Move to a new folder'),
+  ]
 }

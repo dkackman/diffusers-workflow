@@ -27,9 +27,11 @@
     folderOf,
     groupWorkspaces,
     membersOf,
+    moveMenu,
     moveTo,
     moveToNew,
     newFolderName,
+    shownName,
     splitName,
     type WsFolder,
   } from './wsGroups'
@@ -81,7 +83,6 @@
     }),
   )
   const folders = $derived(tree.entries.filter((e) => e.kind === 'folder'))
-  const shownName = (f: WsFolder) => (f.auto ? `${f.name}-…` : f.name)
 
   let openFolders = $state(storageGet<string[]>('open-ws-folders', []))
   function setOpen(key: string, open: boolean) {
@@ -102,23 +103,33 @@
   // ---- filing: one placement each, with an undo
   let renaming = $state<string | null>(null)
 
+  /** An automatic folder a move is about to make real stays open as it was */
+  function keepOpen(names: string[]) {
+    for (const from of names.map((n) => folderOf(tree.entries, n)))
+      if (from?.auto && openFolders.includes(from.key))
+        setOpen(folderKey(from.name), true)
+  }
   async function into(name: string, folder: WsFolder) {
+    keepOpen([name])
     setOpen(folderKey(folder.name), true)
     await filing.run(
       moveTo(tree.entries, name, folder),
       `Moved ${name} to ${folder.name}`,
     )
   }
-  const out = (name: string) =>
-    filing.run(
+  function out(name: string) {
+    keepOpen([name])
+    void filing.run(
       moveTo(tree.entries, name, ''),
       `Moved ${name} out of its folder`,
     )
+  }
 
   /** A new folder holding `names`, its name open to be typed over */
   async function together(names: string[]) {
     const folder = newFolderName(names, workspace.placed)
     const key = folderKey(folder)
+    keepOpen(names)
     setOpen(key, true)
     const done = await filing.run(
       moveToNew(tree.entries, names, folder),
@@ -141,32 +152,10 @@
       `Ungrouped ${shownName(folder)}`,
     )
 
-  function wsMenu(name: string): MenuEntry[] {
-    const from = folderOf(tree.entries, name)
-    return [
-      ...(from
-        ? [
-            {
-              kind: 'action' as const,
-              id: 'out',
-              label: `Move out of ${shownName(from)}`,
-            },
-          ]
-        : []),
-      ...folders
-        .filter((f) => f !== from)
-        .map((f) => ({
-          kind: 'action' as const,
-          id: f.key,
-          label: `Move to ${shownName(f)}`,
-        })),
-      { kind: 'action', id: 'new', label: 'Move to a new folder' },
-    ]
-  }
   function chooseWs(name: string, id: string) {
     const folder = folders.find((f) => f.key === id)
     if (folder) void into(name, folder)
-    else if (id === 'out') void out(name)
+    else if (id === 'out') out(name)
     else void together([name])
   }
   const FOLDER_MENU: MenuEntry<'rename' | 'ungroup'>[] = [
@@ -189,7 +178,7 @@
     drop: (name, id) => {
       const folder = folders.find((f) => f.key === id)
       if (folder) void into(name, folder)
-      else if (id === 'out') void out(name)
+      else if (id === 'out') out(name)
       else void together([id.slice('ws:'.length), name])
     },
   })
@@ -225,7 +214,7 @@
     <span class="menu">
       <ItemMenu
         label="Move {name}"
-        entries={wsMenu(name)}
+        entries={moveMenu(tree.entries, name)}
         onselect={(id) => chooseWs(name, id)}
       />
     </span>

@@ -18,12 +18,11 @@ import threading
 import unicodedata
 
 from .runs import write_json_atomic
-from .security import InvalidInputError
+from .security import MAX_WORKSPACE_NAME_LENGTH, InvalidInputError
 from .workspace import DEFAULT_WORKSPACE_NAME
 
 # Starts with a dot, which no workspace name can, so it needs no reserving
 FOLDERS_FILE_NAME = ".workspace-folders.json"
-MAX_FOLDER_NAME_LENGTH = 100
 
 _lock = threading.Lock()
 
@@ -32,9 +31,9 @@ def clean_folder_name(name):
     """The folder name as stored: '' for no folder, else trimmed and checked.
     It is a label, never a path, so spaces and punctuation are fine."""
     name = unicodedata.normalize("NFC", name).strip()
-    if len(name) > MAX_FOLDER_NAME_LENGTH:
+    if len(name) > MAX_WORKSPACE_NAME_LENGTH:
         raise InvalidInputError(
-            f"a folder name is at most {MAX_FOLDER_NAME_LENGTH} characters, "
+            f"a folder name is at most {MAX_WORKSPACE_NAME_LENGTH} characters, "
             f"got {len(name)}"
         )
     if any(unicodedata.category(c) in ("Cc", "Cs") for c in name):

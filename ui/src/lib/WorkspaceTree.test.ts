@@ -214,3 +214,15 @@ it("the open workspace's pages fold away and come back", async () => {
   await fireEvent.click(fold)
   expect(screen.getByRole('link', { name: 'Gallery' })).toBeTruthy()
 })
+
+it('taking one out of an open automatic folder leaves it open', async () => {
+  await sidebar()
+  await fireEvent.click(folder(/^reg/))
+  await drag(row('reg-b'))
+  await fireEvent.drop(screen.getByText('Move out of reg-…'))
+  await waitFor(() =>
+    expect(placed).toEqual({ 'reg-a': 'reg', 'reg-b': '', 'reg-c': 'reg' }),
+  )
+  await waitFor(() => expect(folder(/^reg/).textContent).not.toContain('…'))
+  expect(folder(/^reg/).getAttribute('aria-expanded')).toBe('true')
+})

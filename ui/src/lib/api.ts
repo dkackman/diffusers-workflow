@@ -490,7 +490,11 @@ export const api = {
   placeWorkspaces: (place: Record<string, string | null>) =>
     request<WorkspaceFolders>(
       '/api/workspace-folders',
-      jsonInit('PATCH', { place }),
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ place }),
+      },
       UNSCOPED,
     ),
   /** Delete a workspace and everything in it. The server refuses without

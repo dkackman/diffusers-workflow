@@ -105,6 +105,8 @@ test('tab order walks the sidebar nav in reading order', async ({ page }) => {
   ).toBeFocused()
   await page.keyboard.press('Tab')
   const nav = page.getByRole('complementary', { name: 'navigation' })
+  await expect(nav.getByRole('button', { name: 'default pages' })).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(nav.getByRole('link', { name: 'Overview' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(nav.getByRole('link', { name: 'Workflows' })).toBeFocused()
