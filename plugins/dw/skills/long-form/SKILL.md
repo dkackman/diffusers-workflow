@@ -172,9 +172,9 @@ GPU-min per minute of it: `templates/minimax/h3-seam-pass`, not a burn fix.
 
 ## 5. Per piece: the soundtrack
 
-- Cut scenes: one bed, `templates/assemble-and-score` (grade in one
-  job: `references/run-and-repair.md`, *Finish the cut in one job*). Room
-  tone: `find_loop_bed`, else a generated bed.
+- Cut scenes: one bed, `templates/assemble-and-score` (grade or
+  add `templates/layer-sounds` in one job: `references/run-and-repair.md`).
+  Room tone: `find_loop_bed`, else a generated bed.
 - Across chain seams, the voice carries in the guide.
 - Music longer than one Music 3 track (300 s practical):
   `templates/minimax/music-long`. The lyric, not the ceiling, sets a

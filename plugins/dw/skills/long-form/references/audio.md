@@ -110,6 +110,10 @@ audio_duration}`. Each section is trimmed, faded and crossfaded into the next
   gap. `series-episodes` has the full procedure. To
   grade the scored cut in the same job, see `run-and-repair.md`, *Finish
   the cut in one job*.
+- **Sounds at a moment of the finished film** (a door slam, a voice line
+  across a cut, a sting): `templates/layer-sounds`, one `layers` entry per
+  sound with its `at_seconds` and `gain`, in the same job as the cut or on a
+  saved film. See `run-and-repair.md`, *Cut, then layer sounds, in one job*.
 - **Placing the score on a beat.** `score_start_frame` is where in the
   score the cut begins, counted in frames at the template's `fps` (its
   `slice_audio` step reads it that way). To land the score's swell on a

@@ -2035,6 +2035,13 @@ the edge from clicking. To place a line 2.2 s into a 3 s shot:
 **Example:** [dissolve-between-shots.json](../workflows/templates/dissolve-between-shots.json) — a
 generated score mixed under the shots' own audio.
 
+To lay several sounds over a finished film, run
+[layer-sounds.json](../workflows/templates/layer-sounds.json) instead of
+writing the offsets by hand. Each entry of its `layers` carries its own time,
+gain, slice and fades, sources at any sample rate are converted to 48 kHz, and
+the film keeps its length and shot map. Its `clip_gain: 0` replaces the film's
+own sound, and `bed_audio` with `bed_gain` runs a bed under the whole film.
+
 ### loop_audio
 
 Make a bed of a given length out of a short recording: room tone laid under a
@@ -4829,6 +4836,7 @@ Canny edge detection followed by ControlNet generation:
 - [best-of-n-to-video.json](../workflows/templates/best-of-n-to-video.json) — `judge` and `select` pick the best of several stills
 - [relevel-clip.json](../workflows/templates/relevel-clip.json) — Fix a clipping soundtrack on a rendered clip without re-rendering
 - [mute-region.json](../workflows/templates/mute-region.json) — Mute stretches of a rendered clip's soundtrack, with an optional room-tone bed under the shot
+- [layer-sounds.json](../workflows/templates/layer-sounds.json) — Lay sounds at chosen seconds over a finished clip, with an optional bed and end fade
 - [generate-speech.json](../workflows/templates/generate-speech.json) — Speak a line with a local text-to-speech model
 - [split-takes.json](../workflows/templates/split-takes.json) — `split_takes` alone: see or edit a long text's takes before speaking them
 - [check-narration.json](../workflows/templates/check-narration.json) — `check_narration`: the script against the joined speech, per take

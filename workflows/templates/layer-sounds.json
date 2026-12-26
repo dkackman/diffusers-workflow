@@ -1,0 +1,277 @@
+{
+  "id": "LayerSounds",
+  "description": "Lay sounds at chosen seconds over a finished film: door slams, a voice line, a sting, each at its own time and level, without re-rendering - CPU only. 'clip' is the film, with an audio track: an 'output:' ref to a finished run's file, an 'asset:' ref, or an earlier step's result. 'layers' lists 1 to 32 sounds, each {audio, at_seconds, start_seconds, duration_seconds, gain, fade_in_ms, fade_out_ms}; only 'audio' is required. 'audio' is a sound file or a video, whose soundtrack is used; 'at_seconds' (0) is when it starts in the film; 'start_seconds' (0) and 'duration_seconds' (to the source's end) take part of it; 'gain' (1) is a multiplier, not decibels; the fades (10 ms each) keep its ends from clicking. Sources at any sample rate are converted to 48 kHz, at their own pitch and speed. 'clip_gain' is the film's own sound, 0 replaces it. A bed can run under the whole film: 'bed_audio' (the clip's own sound unless given) is looped or trimmed to the film's length, brought to 'bed_dbfs' dBFS RMS when that is set, and mixed at 'bed_gain' - 0, the default, is no bed. The film keeps its length: a layer placed after 0 that runs past the end is trimmed with a mix_offset_past_end warning, but a layer at 0 seconds longer than the clip is trimmed without a warning. 'end_fade_frames' sinks the last frames into 'fade_color' (RGB) and 'end_fade_ms' fades the finished mix out. The mix's peak is then set to -3 dBFS; 'target_lufs' aims for a loudness under that ceiling instead, and 'limit' reaches it past a stray transient. The shot map of an assembled film survives. Run on a saved file this is a second video encode; composed as the step after assemble-and-score the cut arrives in memory and is encoded once. To cut shots together first, use assemble-and-score; for a generated room bed, room-bed.",
+  "summary": "Lay sounds at chosen seconds over a finished clip, with an optional bed and end fade; CPU only.",
+  "variables": {
+    "clip": "asset:clip.mp4",
+    "clip_gain": 1.0,
+    "layers": [
+      {
+        "audio": "asset:hit.wav",
+        "at_seconds": 1.0,
+        "gain": 1.0
+      }
+    ],
+    "bed_audio": "previous_result:clip_sound",
+    "bed_gain": 0.0,
+    "bed_dbfs": null,
+    "end_fade_frames": 0,
+    "fade_color": [
+      0,
+      0,
+      0
+    ],
+    "end_fade_ms": 0,
+    "target_lufs": null,
+    "limit": false
+  },
+  "steps": [
+    {
+      "name": "picture",
+      "task": {
+        "command": "dissolve_videos",
+        "arguments": {
+          "videos": [
+            "variable:clip"
+          ],
+          "dissolve_frames": 0,
+          "fade_out_frames": "variable:end_fade_frames",
+          "fade_color": "variable:fade_color"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "save": false
+      }
+    },
+    {
+      "name": "clip_sound",
+      "task": {
+        "command": "resample_audio",
+        "arguments": {
+          "audio": "previous_result:picture",
+          "target_sample_rate": 48000
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "layer_slice",
+      "for_each": "variable:layers",
+      "task": {
+        "command": "slice_audio",
+        "arguments": {
+          "audio": "item:audio",
+          "start_seconds": {
+            "item": "start_seconds",
+            "default": 0
+          },
+          "duration_seconds": {
+            "item": "duration_seconds",
+            "default": null
+          },
+          "past_end": "excerpt"
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "layer_sound",
+      "for_each": "variable:layers",
+      "task": {
+        "command": "resample_audio",
+        "arguments": {
+          "audio": "previous_result:layer_slice",
+          "target_sample_rate": 48000
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "layer_faded",
+      "for_each": "variable:layers",
+      "task": {
+        "command": "fade_audio",
+        "arguments": {
+          "audio": "previous_result:layer_sound",
+          "fade_in_ms": {
+            "item": "fade_in_ms",
+            "default": 10
+          },
+          "fade_out_ms": {
+            "item": "fade_out_ms",
+            "default": 10
+          }
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "layer_placed",
+      "for_each": "variable:layers",
+      "task": {
+        "command": "mix_audio",
+        "arguments": {
+          "audios": [
+            "previous_result:clip_sound",
+            "previous_result:layer_faded"
+          ],
+          "gains": [
+            0.0,
+            {
+              "item": "gain",
+              "default": 1.0
+            }
+          ],
+          "offsets": [
+            0.0,
+            {
+              "item": "at_seconds",
+              "default": 0.0
+            }
+          ]
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "bed_sound",
+      "task": {
+        "command": "resample_audio",
+        "arguments": {
+          "audio": "variable:bed_audio",
+          "target_sample_rate": 48000
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "bed",
+      "task": {
+        "command": "loop_audio",
+        "arguments": {
+          "audio": "previous_result:bed_sound",
+          "length_of": "previous_result:clip_sound",
+          "rms_dbfs": "variable:bed_dbfs"
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "clip_over_bed",
+      "task": {
+        "command": "mix_audio",
+        "arguments": {
+          "audios": [
+            "previous_result:clip_sound",
+            "previous_result:bed"
+          ],
+          "gains": [
+            "variable:clip_gain",
+            "variable:bed_gain"
+          ]
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "mixed",
+      "task": {
+        "command": "mix_audio",
+        "arguments": {
+          "audios": [
+            "previous_result:clip_over_bed",
+            "gather:layer_placed"
+          ]
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "trimmed",
+      "task": {
+        "command": "loop_audio",
+        "arguments": {
+          "audio": "previous_result:mixed",
+          "length_of": "previous_result:clip_sound"
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "faded",
+      "task": {
+        "command": "fade_audio",
+        "arguments": {
+          "audio": "previous_result:trimmed",
+          "fade_out_ms": "variable:end_fade_ms"
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "levelled",
+      "task": {
+        "command": "normalize_audio",
+        "arguments": {
+          "audio": "previous_result:faded",
+          "peak_dbfs": -3.0,
+          "target_lufs": "variable:target_lufs",
+          "limit": "variable:limit"
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "save": false
+      }
+    },
+    {
+      "name": "final",
+      "task": {
+        "command": "pair_audio",
+        "arguments": {
+          "video": "previous_result:picture",
+          "audio": "previous_result:levelled",
+          "fit": "video"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "subfolder": "final"
+      }
+    }
+  ]
+}

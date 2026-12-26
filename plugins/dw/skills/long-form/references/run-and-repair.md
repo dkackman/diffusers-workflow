@@ -425,6 +425,71 @@ on the clip or the finished cut, timed with `start_seconds`, `end_seconds` and
 - Export is a second job, not a fourth step (below): `export_timeline`
   with `video` as an `output:` reference to `grain`'s file in `final`.
 
+## Cut, then layer sounds, in one job
+
+Sounds that belong to a moment of the film rather than to one shot - a door
+slam on a cut, a voice line across two shots, a sting - go on after the join,
+where their seconds are the film's. `templates/layer-sounds` places them, and
+composed after `templates/assemble-and-score` it takes the cut from memory, so
+the picture is encoded once for the finished film.
+
+```json
+{
+    "id": "cut-then-layer",
+    "variables": {
+        "shots": ["asset:shot_1.mp4", "asset:shot_2.mp4", "asset:shot_3.mp4"],
+        "score": "asset:score.wav",
+        "fps": 24,
+        "total_frames": 360,
+        "layers": [
+            {"name": "door", "audio": "asset:door_slam.wav", "at_seconds": 4.2},
+            {"name": "line", "audio": "asset:line.wav", "at_seconds": 9.0, "gain": 0.8}
+        ]
+    },
+    "steps": [
+        {
+            "name": "cut",
+            "workflow": {
+                "path": "templates/assemble-and-score",
+                "arguments": {
+                    "shots": "variable:shots",
+                    "score": "variable:score",
+                    "fps": "variable:fps",
+                    "total_frames": "variable:total_frames"
+                }
+            },
+            "result": {"content_type": "video/mp4", "subfolder": "intermediate"}
+        },
+        {
+            "name": "layered",
+            "workflow": {
+                "path": "templates/layer-sounds",
+                "arguments": {
+                    "clip": "previous_result:cut",
+                    "layers": "variable:layers"
+                }
+            },
+            "result": {"content_type": "video/mp4", "subfolder": "final"}
+        }
+    ]
+}
+```
+
+- `cut` is kept in `intermediate`, without the sounds. Running this job again
+  to move one sound rebuilds the cut too, so try placements with
+  `templates/layer-sounds` alone on that file.
+- `at_seconds` counts from the film's first frame: a shot's start in the cut
+  is the sum of the frames before it, over `fps`.
+- An entry's `name` labels its steps, so a warning or a refusal says which
+  sound it means.
+- The film keeps its length and shot map. A sound that runs past the end is
+  trimmed, with a `mix_offset_past_end` warning.
+- An ending goes here, not on the cut: `end_fade_frames` with `fade_color`
+  for the picture, `end_fade_ms` for the finished mix, sounds included.
+- To add sounds to a film that is already saved, run `templates/layer-sounds`
+  by itself with `clip` an `output:` reference; that is a second encode of the
+  picture.
+
 ## Export the cut for an editor
 
 The `export_timeline` task writes a joined video, with its recorded shots,

@@ -952,6 +952,7 @@ TEMPLATE_PIPELINE_KEYS = {
     },
     "recenter-crop.json": {},
     "relevel-clip.json": {},
+    "layer-sounds.json": {},
     "mute-region.json": {},
     "room-bed.json": {},
     "remove-object.json": {},

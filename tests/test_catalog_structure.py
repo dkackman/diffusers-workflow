@@ -168,6 +168,7 @@ UTILITIES = {
     "workflows/templates/split-takes.json",
     "workflows/templates/face-drift-check.json",
     "workflows/templates/image-processors.json",
+    "workflows/templates/layer-sounds.json",
     "workflows/templates/matte-video.json",
     "workflows/templates/minimax/music-video-cuts.json",
     "workflows/templates/minimax/replace-performer-cuts.json",
@@ -408,6 +409,12 @@ LEGITIMATE_MENTIONS = {
         "num_frames",
         "prompt",
         "segment",
+    },
+    # fields of a 'layers' entry
+    "workflows/templates/layer-sounds.json": {
+        "audio",
+        "duration_seconds",
+        "start_seconds",
     },
     # a field of the chain block the repaired take was run with, and the
     # render step's own 'hold_audio' argument (the narration it holds)
@@ -768,7 +775,10 @@ def test_image_to_video_validates_its_hold_audio_variable(value, refused):
 # than its summary.
 # Re-measured at 16_916 (2026-12-20) after `animatic` gained the `width` and
 # `height` variables (#2065 stage 1, #2079), so the budget stands.
-COMPACT_BUDGET = 16_935
+# Then to 17_110 (measured 17_087, 2026-12-25) for #2223 stage 1 (#2227):
+# `layer-sounds`, one new entry, unpriced, whose eleven variable names cost
+# more than its summary.
+COMPACT_BUDGET = 17_110
 # The shape=sequence listing to 1_650 (measured 1_642) for
 # `minimax/replace-performer` (#1374), the catalog's only sequence that recasts
 # a take.
