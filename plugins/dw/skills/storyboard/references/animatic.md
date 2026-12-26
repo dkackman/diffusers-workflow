@@ -115,7 +115,7 @@ board starts.
 6. **Run `templates/animatic`** with those `durations` and the same `width`
    and `height` as the boards (section 1).
 
-Worked example (lem, workspace `animatic-lines-2083`): 3 boards and 4 lines
+Worked example (run on lem): 3 boards and 4 lines
 in 2 voices. Board 1 has lines 1 (A) and 2 (B), board 2 has line 3 (A), and
 board 3 has line 4 (B). The measured lengths were 2.77, 2.00, 4.03 and
 3.63 s.
