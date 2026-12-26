@@ -116,6 +116,13 @@ put beats in the prompt ("she pauses") or set a duration. On-screen text and
 chaotic physics are unreliable. Camera or look in film words: the
 `cinematography` skill.
 
+**Animals** (something to try, not a rule: one piece, dinosaurs, no controlled
+comparison): facing the camera or upright, they drifted toward human body
+shapes, and limbs hidden in the first frame came back wrong when they appeared.
+For image-to-video or keyframes, start from a still in side profile with every
+limb visible, and say in the caption that the animal holds that view ("It stays
+in full side profile facing right the whole time").
+
 **Voice**: the caption steers a speaker's pitch and apparent age and gender, not
 their delivery. Measured 2026-11-01 on mps (one image, seed and line, four voice
 descriptions, 121 frames): median F0 291 Hz for "squeaky little girl", 221 for
