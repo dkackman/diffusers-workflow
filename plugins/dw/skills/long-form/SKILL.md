@@ -5,8 +5,8 @@ description: Pieces longer than one clip, as scenes, cuts or chains. Use when a 
 
 # Long-form pieces on a dw server
 
-This skill plans a piece longer than one clip (the *One clip* row) per
-piece, scene, seam and run. The family skills
+This plans pieces longer than one clip, per piece, scene, seam and run.
+The family skills
 (`minimax-h3`, `ltx-2.5`, `minimax-music3`) own their templates' rules and
 prompt formats, and win. `script-to-video`,
 `storyboard` and `series-episodes` own the shot list, the boards and the
@@ -15,7 +15,7 @@ episode cut.
 Each rule names its bench record (`bench/records/<name>.md` in the repo;
 `get_guide` doesn't serve records). *community*
 marks another user's report, not a dw measurement; *pending measurement*
-has no verdict yet: quote no number for it.
+has no verdict yet: quote no number.
 
 ## Before anything
 
@@ -23,19 +23,19 @@ This skill is written for dw `0.28.0-alpha.1`; `get_server_info`'s `plugin` says
 
 1. `get_server_info`: the device. H3 is CUDA-first. On a 24 GB Mac,
    `templates/minimax/chained-segments` at its defaults is refused
-   (about 18.3 GB projected against 17.8 GB). Lower the
+   (about 18.3 GB against 17.8 GB). Lower the
    canvas to 768x448; it fits under guide continuity. `num_frames`
    cannot drop below 124 (`docs/ACCELERATION.md`, *MPS*).
 2. `list_workflows(shape="sequence")` and `list_workflows(traits="chained")`:
-   the long-form templates with their `cost` rows.
+   long-form templates and their `cost` rows.
 3. Prompts: `list_prompts(tag=...)`, then `get_prompt`. A project's shot
    list lives at `<project>/shots` (`script-to-video`).
 
 ## 1. Per piece: scenes first
 
-Split the piece into scenes, as a storyboard does: one place and one
-continuous moment each. Give each scene a target length from the story;
-the model ceiling only decides how it is rendered.
+Split the piece into scenes: one place and one continuous moment each.
+Give each scene a target length from the story; the model ceiling only
+decides how it renders.
 Record per scene `length_seconds` and `continuity` in the shot document's
 `<project>/scenes` (`script-to-video/references/shot-document.md`). Three or
 more jobs: open a request from the shot list
@@ -51,7 +51,7 @@ its own item (`check-NN`, `export`), not to what it reads.
 | Chain | one action, line or camera move must cross the ceiling unbroken | `templates/minimax/chained-segments`; LTX: `templates/ltx2/chained-segments`, `templates/ltx2/extend-clip` |
 | Narrated take | a speaking subject in one place, held to a narration | `templates/narration-retime`, then `templates/minimax/narrated-take` |
 | Narrated walk | a speaker walking, past 30 s | `narrated-take` chains, `templates/minimax/turn-away-reset` between |
-| Bridge | a cut must land on a fixed frame | `templates/minimax/first-and-last-frame`, `templates/minimax/last-frame-only` |
+| Bridge | a cut must land on a fixed frame | `templates/minimax/first-and-last-frame`, `templates/minimax/last-frame-only`; LTX: `templates/ltx2/keyframes`, by `script-to-video/references/joins.md`, *LTX bridge* |
 
 Prefer cuts. A cut resets drift but drops the face to about a quarter of
 its sharpness; make the next still from the last take's late frame

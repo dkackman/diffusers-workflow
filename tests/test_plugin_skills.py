@@ -2517,6 +2517,18 @@ class TestLongFormSkill:
             assert f"`shot: {shot}`" in text, shot
         assert "`anchor_strength` 0.25" in text
 
+    def test_the_bridge_row_names_the_ltx_template_and_its_recipe(self):
+        """#2241: `ltx-2.5` work reaches the bridge recipe from here, so the
+        row names the LTX template and a section that exists."""
+        (row,) = [
+            line
+            for line in _read(LONG_FORM_SKILL).splitlines()
+            if line.startswith("| Bridge |")
+        ]
+        assert "`templates/ltx2/keyframes`" in row
+        assert "`script-to-video/references/joins.md`, *LTX bridge*" in row
+        assert "\n## LTX bridge" in _read(SCRIPT_JOINS)
+
     def test_the_cost_row_is_the_template_s(self):
         with open(CHAINED_SEGMENTS, encoding="utf-8") as handle:
             spec = json.load(handle)
