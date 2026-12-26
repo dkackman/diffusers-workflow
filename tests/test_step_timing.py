@@ -781,11 +781,13 @@ def test_a_slow_decode_and_save_name_the_host_memory_stall(monkeypatch, tmp_path
     assert decode_data["kind"] == "decode_slow"
     assert decode_data["host_stall_s"] == 50.0
     assert decode_data["compact_stalls"] == 50
-    assert "stalled on memory for 50s" in decode
+    assert "The host was stalled on memory for 50s" in decode
+    assert "The the" not in decode
     assert "not identified" not in decode
     assert save_data["kind"] == "save_slow"
     assert save_data["host_stall_s"] == 100.0
-    assert "stalled on memory for 100s" in save
+    assert "The host was stalled on memory for 100s" in save
+    assert "The the" not in save
     assert "not identified" not in save
     assert timer.timing()["host_stall_s"] == 150.0
 
@@ -797,7 +799,7 @@ def test_a_small_stall_is_said_without_being_called_the_cause(monkeypatch, tmp_p
     _decode_and_save(clock, StepTimer(clock=clock, stall=stall))
     decode = warnings[0][0]
     assert "not identified" in decode
-    assert "stalled on memory for 2s" in decode
+    assert "Also, the host was stalled on memory for 2s" in decode
     assert "does not account for it" in decode
 
 
