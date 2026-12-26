@@ -275,3 +275,65 @@ it('the layers stack page, modal, question, popover', () => {
   expect([...order].sort((a, b) => a - b)).toEqual(order)
   expect(new Set(order).size).toBe(order.length)
 })
+
+// Spacing is the --space-* scale (app.css). The literals off it that predate
+// this rule are counted per file in spacing-baseline.json, which only goes
+// down: a file absent from it has none. `em` is left out, since it follows
+// the type it sits in, and so is a literal equal to a step
+const SPACING =
+  /(?<![\w-])(?:(?:padding|margin)(?:-[a-z-]+)?|(?:row-|column-)?gap)\s*:\s*([^;{}]+)/g
+
+/** The --space-* steps a stylesheet defines, in rem */
+const spacingSteps = (css: string) =>
+  new Set([...css.matchAll(/--space-\d+:\s*([\d.]+)rem/g)].map((m) => +m[1]))
+
+/** Each rem or px literal in a padding, margin or gap that is no step */
+function offScale(css: string, steps: Set<number>): string[] {
+  const code = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  return [...code.matchAll(SPACING)].flatMap(([, value]) =>
+    [...value.matchAll(/(?<![\w.])(\d*\.?\d+)(rem|px)\b/g)]
+      .filter(([, n, unit]) => +n !== 0 && !(unit === 'rem' && steps.has(+n)))
+      .map(([literal]) => literal),
+  )
+}
+
+it('no file gains a spacing literal off the --space-* scale', () => {
+  const steps = spacingSteps(readFileSync(join(UI, 'src/app.css'), 'utf8'))
+  expect(steps.size).toBeGreaterThan(0)
+  const baseline: Record<string, number> = JSON.parse(
+    readFileSync(join(UI, 'scripts/spacing-baseline.json'), 'utf8'),
+  )
+  const found = new Map(
+    sourceFiles()
+      .map((f): [string, string[]] => [
+        f.slice(UI.length + 1).replaceAll('\\', '/'),
+        offScale(styleOf(f), steps),
+      ])
+      .filter(([, literals]) => literals.length > 0),
+  )
+  const problems: string[] = []
+  for (const file of new Set([...Object.keys(baseline), ...found.keys()])) {
+    const literals = found.get(file) ?? []
+    const allowed = baseline[file] ?? 0
+    if (literals.length > allowed)
+      problems.push(
+        `${file}: ${literals.length} off-scale, ${allowed} allowed - use var(--space-*) (has ${literals.join(', ')})`,
+      )
+    else if (literals.length < allowed)
+      problems.push(
+        `${file}: down to ${literals.length} from ${allowed} - lower it in scripts/spacing-baseline.json`,
+      )
+  }
+  expect(problems).toEqual([])
+})
+
+it('offScale() finds the literals that are no step', () => {
+  const steps = spacingSteps(':root { --space-1: 0.25rem; --space-2: 0.5rem; }')
+  const css = `
+    .a { padding: 0.4rem var(--space-1) 0.5rem 0; }
+    .b { margin-top: -3px; row-gap: calc(var(--space-2) + .1rem); }
+    .c { gap: 0.4em; width: 0.4rem; --card-gap: 0.4rem; }
+    /* .d { padding: 0.9rem; } */
+  `
+  expect(offScale(css, steps)).toEqual(['0.4rem', '3px', '.1rem'])
+})
