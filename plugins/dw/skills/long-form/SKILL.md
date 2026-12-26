@@ -172,21 +172,21 @@ GPU-min per minute of it: `templates/minimax/h3-seam-pass`, not a burn fix.
 
 ## 5. Per piece: the soundtrack
 
-- Cut scenes: one bed, `templates/assemble-and-score` (grade or
-  add `templates/layer-sounds` in one job: `references/run-and-repair.md`).
-  Room tone: `find_loop_bed`, else a generated bed.
+- Cut scenes: one bed, `templates/assemble-and-score` (grade:
+  `references/run-and-repair.md`, *Finish the cut in one job*), then
+  `templates/layer-sounds`. Room tone: `find_loop_bed`, else a generated bed.
 - Across chain seams, the voice carries in the guide.
 - Music longer than one Music 3 track (300 s practical):
   `templates/minimax/music-long`. The lyric, not the ceiling, sets a
   track's length, so a score past about 90 s is `music-long` sections
   too (`bench/records/drill.md`).
-- Narration longer than one TTS take (about 40 s of speech):
+- Narration longer than one TTS take (about 40 s):
   `templates/narration-long`, or `split_takes`, then
   `templates/narration-from-takes` to edit the takes first.
 - A track under a picture: `pair_audio`.
 - New sound for a silent picture: the H3 audio pass.
 
-`references/audio.md` has each recipe.
+Recipes: `references/audio.md`.
 
 ## 6. Quality, speed and cost
 
