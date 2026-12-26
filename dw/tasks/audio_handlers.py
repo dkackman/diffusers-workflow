@@ -95,6 +95,7 @@ def _handle_slice_audio(task, arguments, previous_pipelines):
 
 @register_command(
     "gain_audio",
+    cost={"fixed_seconds": 1, "per_input_second": 0.01},
     implementation="dw.tasks.audio_utils.gain_audio",
     domains={
         "start_seconds": NON_NEGATIVE,
@@ -161,6 +162,7 @@ def _handle_crossfade_audio(task, arguments, previous_pipelines):
 
 @register_command(
     "loop_audio",
+    cost={"fixed_seconds": 1, "per_input_second": 0.05},
     implementation="dw.tasks.audio_utils.loop_audio",
     domains={
         "duration_seconds": POSITIVE,
@@ -254,6 +256,7 @@ def _handle_compress_audio(task, arguments, previous_pipelines):
 
 @register_command(
     "filter_audio",
+    cost={"fixed_seconds": 1, "per_input_second": 0.01},
     implementation="dw.tasks.audio_dynamics.filter_audio",
     domains={"cutoff_hz": POSITIVE, "q": FINITE, "sample_rate": POSITIVE},
 )

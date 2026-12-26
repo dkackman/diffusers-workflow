@@ -71,6 +71,7 @@ def _handle_concat_videos(task, arguments, previous_pipelines):
 
 @register_command(
     "dissolve_videos",
+    cost={"fixed_seconds": 2, "per_input_second": 0.3},
     implementation="dw.tasks.dissolve_videos.dissolve_videos",
     domains={
         "dissolve_frames": NON_NEGATIVE,
@@ -226,6 +227,7 @@ def _handle_window_video(task, arguments, previous_pipelines):
 
 @register_command(
     "fit_to_model",
+    cost={"fixed_seconds": 1, "per_input_second": 0.3},
     implementation="dw.tasks.fit.fit_to_model",
     summary=(
         "Fit a video into a model's working size and frame count - letterbox, "
