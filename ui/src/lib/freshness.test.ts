@@ -50,9 +50,19 @@ type Freshness =
 /** Each file's resources, in source order, keyed from src/lib */
 const PAGE_TABLE: Record<string, Freshness[]> = {
   '../App.svelte': [],
-  // the listing, then the open workspace's content moving its time (lazy,
-  // at most once per clock tick)
-  'Sidebar.svelte': [{ watch: ['workspaces'] }],
+  // the listing, and the open workspace's content moving its last-used time
+  'Sidebar.svelte': [
+    {
+      watch: [
+        'workspaces',
+        'workflows',
+        'jobs',
+        'gallery',
+        'assets',
+        'requests',
+      ],
+    },
+  ],
   'ActiveDownloads.svelte': [{ watch: ['models'], alsoLive: true }],
   // the downloads a Download now started, followed until they end (lazy)
   'ladder/TierAnswer.svelte': [{ watch: ['models'], alsoLive: true }],

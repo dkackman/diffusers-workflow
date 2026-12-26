@@ -101,11 +101,12 @@ it('--warn and --live pass WCAG AA on --panel and --panel-2', () => {
 })
 
 // The places --select may appear: the focus ring, the sidebar's open
-// workspace and active section, and a preference's default-tier tag. It is chrome only - never a surface behind
+// workspace, active section and drop target, and a preference's default-tier tag. It is chrome only - never a surface behind
 // an image
 const SELECT_FILES = [
   'src/app.css',
-  'src/lib/Sidebar.svelte',
+  'src/lib/NavItem.svelte',
+  'src/lib/WorkspaceTree.svelte',
   'src/lib/ladder/TierAnswer.svelte',
 ]
 

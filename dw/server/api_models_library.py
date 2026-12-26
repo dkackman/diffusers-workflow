@@ -56,12 +56,22 @@ class WorkspaceInfo(Dated):
     common_assets: str | None
     usage: DiskUsage = sometimes("Roughly how much disk it holds; listings only.")
     note: str = sometimes("The workspace's note, when it has one; listings only.")
+    folder: str = sometimes(
+        "The sidebar folder it is filed in; '' when it was taken out of one. "
+        "Absent when it was never placed; listings only."
+    )
 
 
 class WorkspaceList(ApiModel):
     workspace_root: str | None
     default: str
     workspaces: list[WorkspaceInfo]
+
+
+class WorkspaceFolders(ApiModel):
+    placed: dict[str, str] = Field(
+        description="Every placed workspace's folder; '' is outside every folder."
+    )
 
 
 class WorkspaceDeleted(ApiModel):

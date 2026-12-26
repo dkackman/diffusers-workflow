@@ -12,7 +12,7 @@
   import type { LedgerNoteRef, LedgerRequest } from '../types'
   import ConflictNotice from './ConflictNotice.svelte'
   import { dropWarnings, restoredText } from './dropConfirm'
-  import ItemMenu from './ItemMenu.svelte'
+  import ItemMenu from '../ui/ItemMenu.svelte'
   import { itemMenu, type ItemAction } from './menuEntries'
   import {
     nextTake,

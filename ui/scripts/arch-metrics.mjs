@@ -230,6 +230,7 @@ export const WRITES = [
   'deleteNote',
   'createWorkspace',
   'deleteWorkspace',
+  'placeWorkspaces',
   'keepOutput',
   'deleteWorkflow',
   'deletePrompt',

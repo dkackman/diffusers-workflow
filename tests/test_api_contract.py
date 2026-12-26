@@ -161,6 +161,7 @@ UI_READ_ROUTES = [
     ("post", "/api/validate"),
     ("get", "/api/workspaces"),
     ("post", "/api/workspaces"),
+    ("patch", "/api/workspace-folders"),
     ("delete", "/api/workspaces/{name}"),
     ("get", "/api/workspaces/{name}/requests"),
     ("get", "/api/workspaces/{name}/requests/{request_id}"),

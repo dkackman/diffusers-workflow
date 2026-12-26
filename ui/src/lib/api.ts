@@ -57,6 +57,7 @@ import type {
   WorkflowDeleted,
   WorkflowList,
   WorkspaceDeleted,
+  WorkspaceFolders,
   WorkspaceInfo,
   WorkspaceChanges,
   WorkspaceList,
@@ -484,6 +485,18 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name }),
     }),
+  /** File workspaces in the sidebar's folders, in one write: '' is outside
+   * every folder, null forgets the placement */
+  placeWorkspaces: (place: Record<string, string | null>) =>
+    request<WorkspaceFolders>(
+      '/api/workspace-folders',
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ place }),
+      },
+      UNSCOPED,
+    ),
   /** Delete a workspace and everything in it. The server refuses without
    * `acknowledged`, answering with what it would remove - so the caller can
    * show that before asking again. */

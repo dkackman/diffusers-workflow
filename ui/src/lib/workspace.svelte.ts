@@ -142,6 +142,11 @@ async function readListing(): Promise<void> {
         .filter((entry) => entry.note)
         .map((entry) => [entry.name, entry.note!]),
     )
+    workspace.placed = Object.fromEntries(
+      result.workspaces
+        .filter((entry) => entry.folder !== undefined)
+        .map((entry) => [entry.name, entry.folder!]),
+    )
     // A route naming a workspace that has gone away (deleted elsewhere,
     // or a stale bookmark) is caught here for the route the app opened
     // on; `applyRouteWorkspace` catches every one after

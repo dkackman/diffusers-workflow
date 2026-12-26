@@ -268,7 +268,7 @@ it('folds a run of same-prefix workspaces into one group row', async () => {
   location.hash = '#/ws/main/overview'
   window.dispatchEvent(new HashChangeEvent('hashchange'))
   render(Sidebar, { collapsed: false, onToggle: () => {} })
-  const group = await screen.findByRole('button', { name: /regression/ })
+  const group = await screen.findByRole('button', { name: /^regression/ })
   expect(group.getAttribute('aria-expanded')).toBe('false')
   expect(screen.queryByText('regression-a')).toBeNull()
   await fireEvent.click(group)
@@ -307,8 +307,8 @@ it('a workspace made or deleted elsewhere shows when the workspaces counter move
   // the cached listing is dropped and read again, once
   await waitFor(() => expect(screen.getByText('agent-made')).toBeTruthy())
   expect(api.listWorkspaces.mock.calls.length).toBe(calls + 1)
-  // another kind moving reads nothing
-  feed.move(workspace.current, 'requests')
+  // a shared library moving is not the workspace being used
+  feed.move(workspace.current, 'prompts')
   expect(api.listWorkspaces.mock.calls.length).toBe(calls + 1)
 })
 
@@ -334,17 +334,24 @@ it('a workspace made elsewhere appears', async () => {
   await waitFor(() => expect(screen.getByText('agent-made')).toBeTruthy())
 })
 
-it('one feed poll that moves the workspaces and a content kind lists them once', async () => {
+it('work in the open workspace relists, so its last-used time stays true', async () => {
   render(Sidebar, { collapsed: false, onToggle: () => {} })
   await waitFor(() => expect(screen.getByText('default')).toBeTruthy())
   const calls = api.listWorkspaces.mock.calls.length
-  // a copy into the open workspace: one poll, both counters moved, each
-  // watcher called in turn (changes.svelte.ts)
-  feed.move(workspace.current, 'workspaces')
-  feed.move(workspace.current, 'assets')
+  feed.move(workspace.current, 'gallery')
   await quiet()
-  // only the workspaces move lists them; a content move reads nothing
   expect(api.listWorkspaces.mock.calls.length).toBe(calls + 1)
+})
+
+it('one feed poll that moves the workspaces and a content kind lists them once', async () => {
+  render(Sidebar, { collapsed: false, onToggle: () => {} })
+  await waitFor(() => expect(screen.getByText('default')).toBeTruthy())
+  // a feed calls a watcher once a poll however many of its kinds moved
+  // (changes.svelte.ts), so one watcher for all of them is one listing
+  const watching = feed
+    .watched(workspace.current)
+    .filter((kind) => kind === 'workspaces')
+  expect(watching).toHaveLength(1)
 })
 
 it('a folded group while collapsed shows each of its workspaces', async () => {

@@ -340,6 +340,13 @@ CASES = {
         lambda c, run: c.delete("/api/workspaces/shots?acknowledged=true"),
         {"workspaces": 1},
     ),
+    "place_in_folders": (
+        lambda c, run: c.post("/api/workspaces", json={"name": "shots"}),
+        lambda c, run: c.patch(
+            "/api/workspace-folders", json={"place": {"shots": "Films"}}
+        ),
+        {"workspaces": 1},
+    ),
     "put_note:workspace": (
         lambda c, run: None,
         lambda c, run: c.put(

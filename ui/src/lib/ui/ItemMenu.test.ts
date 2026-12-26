@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import { afterEach, expect, it, vi } from 'vitest'
 import ItemMenu from './ItemMenu.svelte'
-import type { MenuEntry } from './menuEntries'
+import type { MenuEntry } from './itemMenu'
 
 afterEach(() => {
   cleanup()

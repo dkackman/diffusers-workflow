@@ -2,6 +2,7 @@ import { cleanup, render, screen } from '@testing-library/svelte'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Breadcrumb from './Breadcrumb.svelte'
 import { SECTION_LABELS } from './routes'
+import { workspace } from './workspace.svelte'
 import { api } from './test/apiMock'
 
 vi.mock('./api', async () => (await import('./test/apiMock')).apiModule())
@@ -80,4 +81,16 @@ it('the not-found crumb is not a link', () => {
   render(Breadcrumb)
   expect(screen.queryAllByRole('link')).toEqual([])
   expect(screen.getByText('Page not found').tagName).toBe('SPAN')
+})
+
+it("a workspace's page says when it was last used, another page does not", async () => {
+  workspace.changed = { studio: Date.now() / 1000 - 7200 }
+  at('#/ws/studio/gallery')
+  const { container } = render(Breadcrumb)
+  expect(container.querySelector('time')?.textContent).toMatch(
+    /last used 2 h ago/,
+  )
+  cleanup()
+  at('#/server/models')
+  expect(render(Breadcrumb).container.querySelector('time')).toBeNull()
 })

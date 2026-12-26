@@ -4,7 +4,7 @@
   import { destroyConfirm, undoToast } from '../destructive'
   import { notify } from '../toast'
   import type { LedgerRequest } from '../types'
-  import ItemMenu from './ItemMenu.svelte'
+  import ItemMenu from '../ui/ItemMenu.svelte'
   import { requestMenu, type RequestAction } from './menuEntries'
   import { onThisRequest, type PlanStore } from './planStore.svelte'
 
