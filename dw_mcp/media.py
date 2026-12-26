@@ -603,7 +603,7 @@ def download_output(client, name, destination=None, overwrite=False, workspace=N
         client, workspace, ("workspace",), refusal=NO_WORKSPACE_REFUSAL
     )
     root = roots[0] if roots else None
-    if destination is None:
+    if destination is None or (root and not destination.strip()):
         if root:
             raise DwApiError(
                 "destination is required over a dw.serve --mcp endpoint - "
@@ -616,6 +616,10 @@ def download_output(client, name, destination=None, overwrite=False, workspace=N
             )
         destination = os.path.basename(name)
     given = destination
+    # '~name' expands only for an account that exists, so the answer would tell
+    # the caller which accounts the server has: refused there either way
+    if root and destination.startswith("~") and destination[1:2] not in ("", "/"):
+        raise _write_refusal(given)
     destination = os.path.expanduser(destination)
     if ".." in pathlib.PurePath(destination).parts:
         raise DwApiError(

@@ -838,6 +838,35 @@ def test_a_mounted_server_refuses_an_omitted_destination(tmp_path):
     assert list(workspace.iterdir()) == []
 
 
+@pytest.mark.parametrize("destination", ["", "  "])
+def test_a_mounted_server_refuses_a_blank_destination(tmp_path, destination):
+    """Blank names the workspace root, where an omitted one may not land."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    client = mounted(png_bytes(4, 4), "image/png", workspace)
+
+    with pytest.raises(DwApiError, match="destination is required"):
+        download_output(client, "run/probe.jpg", destination=destination)
+
+    assert list(workspace.iterdir()) == []
+
+
+def test_a_mounted_server_does_not_say_which_accounts_exist(tmp_path):
+    """'~root' expands and '~nobody-here' does not, so both are refused the
+    same way instead of the second landing in the workspace."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    client = mounted(png_bytes(4, 4), "image/png", workspace)
+
+    said = []
+    for account in ("~root", "~nobody-here-9"):
+        with pytest.raises(DwApiError, match="Refusing to write") as refused:
+            download_output(client, "run/probe.jpg", destination=f"{account}/x.jpg")
+        said.append(str(refused.value).replace(account, "X"))
+    assert said[0] == said[1]
+    assert list(workspace.iterdir()) == []
+
+
 def test_a_stdio_client_still_writes_wherever_the_user_can(tmp_path):
     """Unmounted, 'local disk' is genuinely the caller's own machine."""
     client = serving(png_bytes(4, 4), "image/png")
