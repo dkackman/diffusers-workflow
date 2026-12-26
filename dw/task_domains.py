@@ -161,6 +161,11 @@ TASK_STATIC_CHECKS = RegistryTable("static_check")
 TASK_WHOLE_NUMBER_ARGUMENTS = RegistryTable("whole_numbers")
 
 
+# command -> the keys of the several named values it returns
+# (`register_command(outputs=...)`), for get_task
+TASK_OUTPUTS = RegistryTable("outputs")
+
+
 def choice_errors(command, arguments):
     """[(argument, message)] for each literal argument outside its accepted
     values, worded as the command's own refusal."""

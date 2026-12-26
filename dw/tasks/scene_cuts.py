@@ -385,6 +385,7 @@ def detect_cuts(video, max_frames=345):
     domains={"max_frames": POSITIVE},
     whole_numbers=("max_frames",),
     static_check=detect_cuts_errors,
+    outputs=("fps", "num_frames", "max_frames", "render_grid", "cuts"),
 )
 def _handle_detect_cuts(task, arguments, previous_pipelines):
     """Find a clip's cuts, each with an on-grid H3 render length"""

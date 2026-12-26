@@ -556,6 +556,21 @@ def _first_paragraph(docstring):
     return cleaned.split("\n\n")[0].replace("\n", " ").strip()
 
 
+def _outputs_text(command):
+    """How a later step reads a command's named values: empty for a command
+    that declares none (#2221)."""
+    from .task_domains import TASK_OUTPUTS
+
+    outputs = TASK_OUTPUTS.get(command)
+    if not outputs:
+        return ""
+    example = outputs[0].split(" ", 1)[0]
+    return (
+        f" Returns {{{', '.join(outputs)}}}: a later step reads one as "
+        f"previous_result:<step>.<key> (e.g. previous_result:<step>.{example})."
+    )
+
+
 def _task_summary(command, info, implementation):
     """A registered command's summary: its declared one, else the first
     paragraph of the implementation's docstring, else the handler's."""
@@ -572,7 +587,7 @@ def _task_summary(command, info, implementation):
     # command's `result` may only be application/json (#2158)
     if info.get("returns") == "json":
         summary = f"{summary} The result is JSON: save it as application/json."
-    return summary
+    return summary + _outputs_text(command)
 
 
 @one_import_at_a_time
@@ -630,7 +645,7 @@ def describe_task(command):
         parameters = [image_parameter] + parameters[1:]
         if not any(p["name"] == "device" for p in parameters):
             parameters.append(device_parameter)
-        summary = _first_paragraph(inspect.getdoc(target))
+        summary = _first_paragraph(inspect.getdoc(target)) + _outputs_text(command)
         from .task_domains import TASK_ARGUMENT_CHOICES
 
         # A processor's fixed choices, the way a registered command's are

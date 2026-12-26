@@ -134,11 +134,14 @@ def _command_rules(
     required_weights,
     media_alternatives=None,
     result_kind=None,
+    outputs=(),
 ):
     """The value rules a command registers with, each only when given."""
     rules = {}
     if result_kind:
         rules["result_kind"] = result_kind
+    if outputs:
+        rules["outputs"] = tuple(outputs)
     if media_alternatives:
         rules["media_alternatives"] = {
             argument: dict(kinds) for argument, kinds in media_alternatives.items()
@@ -230,6 +233,7 @@ def register_command(
     cost=None,
     media_alternatives=None,
     result_kind=None,
+    outputs=(),
 ):
     """
     Decorator to register a command handler function.
@@ -312,6 +316,10 @@ def register_command(
             `media_alternatives` argument does not take that kind (#2052):
             `video_frames`' frames are a clip. A `result_content_type` of
             `video/...` declares "video" itself. Read as `TASK_RESULT_KINDS`
+        outputs: The keys of a command that returns several named values,
+            each `"key"` or `"key (when it is there)"` - `get_task` lists them
+            with the `previous_result:<step>.<key>` form a later step reads
+            one by (#2221). Read as `TASK_OUTPUTS`
 
     Returns:
         Decorator function
@@ -327,6 +335,7 @@ def register_command(
         required_weights,
         media_alternatives,
         result_kind,
+        outputs,
     ) | _named_arguments(
         media_arguments=media_arguments,
         still_arguments=still_arguments,
@@ -363,7 +372,7 @@ def register_command(
 
 
 def register_processor_rules(
-    processor, choices=None, static_check=None, media_alternatives=None
+    processor, choices=None, static_check=None, media_alternatives=None, outputs=()
 ):
     """Declare the value rules of an image processor - a name
     `process_image` dispatches (dw/tasks/image_utils.py) rather than a
@@ -372,7 +381,7 @@ def register_processor_rules(
     and a media kind it refuses for the command that takes it (#2052).
     What it fetches stays with `register_weights_fallback`."""
     _COMMAND_RULES[processor] = _command_rules(
-        None, None, choices, static_check, None, media_alternatives
+        None, None, choices, static_check, None, media_alternatives, outputs=outputs
     )
 
 

@@ -931,6 +931,15 @@ def plan_cuts(
     whole_numbers=("modulus", "remainder", "min_frames", "max_frames"),
     choices={"segment_by": ("line", "stanza", "beat")},
     static_check=cuts_errors,
+    outputs=(
+        "shots",
+        "bpm",
+        "fps",
+        "duration_s",
+        "total_frames",
+        "render_frames",
+        "warnings",
+    ),
 )
 def _handle_plan_cuts(task, arguments, previous_pipelines):
     """Plan a music video's cuts from a song's transcript, lyrics and beats"""
