@@ -9,6 +9,7 @@ import pytest
 
 from dw.introspection import (
     describe_task,
+    list_tasks,
     unknown_task_arguments,
 )
 from dw.argument_warnings import workflow_argument_warnings
@@ -96,6 +97,22 @@ class TestDescribeTask:
         gather = describe_task("gather_inputs")
         assert gather["accepts_kwargs"]
         assert gather["parameters"] == []
+
+    def test_every_command_has_a_closed_summary(self):
+        # get_task with no summary and no parameters gives a caller nothing
+        # to author a step from (#2230)
+        listed = list_tasks()
+        names = set(listed["commands"]) | set(listed["image_processors"])
+        names |= set(listed["video_processors"])
+        assert "gather_inputs" in names
+        for name in sorted(names):
+            summary = describe_task(name)["summary"]
+            assert summary.endswith((".", ")")), (name, summary)
+
+    def test_gather_inputs_says_how_its_result_is_read(self):
+        summary = describe_task("gather_inputs")["summary"]
+        assert "previous_result:<step>.<key>" in summary
+        assert "`inputs`" in summary
 
     def test_unknown_command_raises(self):
         with pytest.raises(ValueError, match="Unknown task command"):

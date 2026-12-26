@@ -353,6 +353,9 @@ def register_command(
                     arguments.pop("device", None)
                 return _func(task, arguments, previous_pipelines)
 
+            # get_task reads a free-form command's summary off the handler (#2230)
+            handler.__doc__ = func.__doc__
+
         _COMMAND_REGISTRY[command_name] = handler
         info = _command_info(
             implementation,

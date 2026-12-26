@@ -114,7 +114,11 @@ def _handle_gather_videos(task, arguments, previous_pipelines):
 # gather_inputs passes its whole dict through unchanged - free-form by design
 @register_command("gather_inputs")
 def _handle_gather_inputs(task, arguments, previous_pipelines):
-    """Gather inputs from various sources"""
+    """Pass values through unchanged, to name them in one step for later steps to
+    read: it takes any keys in `arguments`, or a list in `inputs`. With
+    `arguments` the step's result is that object, and a later step reads one
+    value as previous_result:<step>.<key>. With `inputs` each item is its own
+    result, so a step reading previous_result:<step> runs once per item."""
     logger.debug("Gathering inputs")
     return gather_inputs(arguments)
 
