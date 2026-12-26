@@ -88,6 +88,10 @@ GitHub generates notes from commits at tag time. The sections below are the hand
   `download_output` `destination` quotes only the path that was sent. It no
   longer names the server's directories, or shows whether a directory outside
   the workspace exists.
+- Over `dw.serve --mcp`, `download_output` with a relative `destination` that
+  names a folder now looks for it in the workspace. It used to look in the
+  directory the server was started from, so a workspace folder was reported as
+  already existing.
 
 ### 0.27.1
 
