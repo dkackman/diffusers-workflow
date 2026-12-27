@@ -8,8 +8,8 @@ whether pasting back only the person fixes what failed.
 reopened under plan v2. In stage 1, arm D passed (Don, 2026-12-27)**: the
 ref2va 0.8 redraw with only the person pasted back, masked by `matte_video`. It
 may have a slight shimmer round the head. A, B and C did not pass: they shimmer
-round the head. Stage 2 (#2263) tests D on a real take and checks for the
-shimmer. Nothing ships yet. See *Don's ruling: arm D passes*.
+round the head. See *Don's ruling: arm D passes*. **Stage 2 (#2263) has run D on
+two real takes of Don's, and waits for his viewing.** Nothing ships yet.
 
 ## Stage 1: paste back only the person (#2262)
 
@@ -176,8 +176,13 @@ All clips are in `probe-1320-s1` as `asset:1320-s1/<take>-<clip>.mp4`, for take
 
 ## Stage 2: arm D on a real distant take (#2263)
 
-_In progress, by claude-opus-5-6 (anthropic). The takes are chosen; no GPU job
-has run yet. Probe workspace: `probe-1320-s2` on lem._
+_Run by claude-opus-5-6 (anthropic) on lem, workspace `probe-1320-s2`, kept
+until #2263 closes. **Not ruled on yet**: the gate is Don's, on full-frame
+playback._
+
+Each take was run through the shipped t2va 0.6 `minimax/face-repair` and through
+arm D with stage 1's settings unchanged (listed under *What stage 2 (#2263)
+runs* above). No retune was used.
 
 ### Takes
 
@@ -190,7 +195,8 @@ Both are shots of Don's film *The Mirror Season*, job `f62e7b3af13e`, run
 `the-mirror-season/20260912-032733-1f97f302`, default workspace, MiniMax-H3 at
 24 fps. The cast picture is the film's own, step `draw_her`: one full-length
 768x768 image of the woman, so her face is small in it. The run directory no
-longer holds its media; the files survive in lem's `exports/f62e7b3af13e/`.
+longer holds its media; the files survive in lem's `exports/f62e7b3af13e/`, and
+were copied byte for byte to `asset:1320-s2/` in the probe workspace.
 
 The tracking figures come from `crop_face_track` on the CPU with stage 1's
 settings (crop 512, padding 1.5, gates 0.2 / 0.3). In six crops per take the
@@ -235,6 +241,83 @@ Not used, after the same CPU tracking check:
   frames, but at 0.056 she is over the limit, and her face is already clear.
 - Two other shots of *The Mirror Season*: in `the_squall` her arm covers her
   face, and in `wind_on_the_mirror` she is mostly turned away.
+
+### Jobs
+
+All succeeded, about 13 min of GPU time in total. Each job's note names its
+take, mode and strength.
+
+| Take | What | Job | Wall |
+|---|---|---|---|
+| Stars | t2va 0.6, shipped `minimax/face-repair` | `17b3cc2947c2` | ~129 s |
+| Stars | ref2va 0.8 redraw, and arm A | `be9f7d1bf60b` | ~224 s |
+| Stars | `matte_video` masks, for D | `300752ede22d` | ~62 s |
+| Dawn | t2va 0.6, shipped `minimax/face-repair` | `398b7804aa57` | ~118 s |
+| Dawn | ref2va 0.8 redraw, and arm A | `bd6e8e48f8bf` | ~204 s |
+| Dawn | `matte_video` masks, for D | `0604a4e5f2ff` | ~54 s |
+
+The workflows are stage 1's `face-ref2va-refine.json` and
+`person-matte-crops.json`. **Two arguments differ from stage 1, both because
+the person does:** `cast_picture` is the film's `draw_her` picture, and the
+prompt describes her. Stage 1's prompt describes Pat and a spoken line. The new
+ones keep its form:
+
+- Stars: "Close-up of <Picture 1>, a weathered woman in her late thirties with a
+  thick black braid over her left shoulder and an ochre-and-grey striped poncho,
+  standing outdoors at night under the Milky Way, lit warmly from below by a
+  lantern; she faces the camera, then slowly tips her head back and looks up into
+  the stars. Her mouth stays closed. Steady camera."
+- Dawn: "Close-up of <Picture 1>, a weathered woman in her late thirties with a
+  thick black braid and an ochre-and-grey striped poncho, seen in profile facing
+  right, outdoors at dawn against a pale blue and peach sky; she walks slowly
+  from left to right with her head slightly down, looking at the ground ahead of
+  her. Her mouth stays closed. The camera moves with her."
+
+So arm D gets a prompt written for the shot, while t2va 0.6 keeps the shipped
+template's generic default. Part of any difference between them may come from
+that.
+
+### Paste numbers
+
+From the script, on lem's CPU, measured as in stage 1. The script always makes A
+and B too; they failed in stage 1 and are here only for scale.
+
+| Take | Arm | Paste | Empty-mask frames | Outline overlap, mean / lowest | Mean change from source (0-255) |
+|---|---|---|---|---|---|
+| Stars | t2va 0.6 | - | - | - | 1.677 |
+| Stars | A | 1.32 s | - | - | 1.495 |
+| Stars | B | 0.97 s | - | - | 1.365 |
+| Stars | D | 21.91 s | 0 of 192 | 0.958 / 0.848 | 1.381 |
+| Dawn | t2va 0.6 | - | - | - | 1.677 |
+| Dawn | A | 0.97 s | - | - | 1.481 |
+| Dawn | B | 0.70 s | - | - | 1.436 |
+| Dawn | D | 19.61 s | 0 of 175 | 0.948 / 0.915 | 1.464 |
+
+As in stage 1, compare A, B and D with each other and not with t2va, which went
+through a different encoder. Both t2va figures really are 1.677.
+
+Every clip has its take's frame size, frame count and 24 fps. The script's clips
+carry the take's sound byte for byte; the server re-encodes the t2va clips'.
+
+### What did not go to plan
+
+- **The Stars mask spills onto the sky** beside her shoulder on the right of
+  the picture, about 5.1-5.9 s. `matte_video` marks some sky in the original
+  crop there (a fainter patch also shows by her arm near 1.1 s), and joining the
+  two masks keeps it, so D takes some of the redrawn sky in that spot. The
+  lowest overlap, 0.848, is at 5.83 s. The head's outline is clean in the mask
+  frames looked at. The mask was not retuned.
+- **The builder could not upload the clips.** `upload_asset` reads only files
+  already in the server's own folders, or 4 MB sent inline, and stage 1's direct
+  upload was refused without a token. The clips wait in one folder on lem for
+  Don to copy.
+
+### Clips
+
+In `/home/harnest-agent/p1320-s2/clips` on lem, for take `stars` and `dawn`:
+`<take>-source.mp4`, `<take>-t2va06.mp4` and `<take>-D.mp4`. Once copied they are
+`asset:1320-s2/<take>-<clip>.mp4` in `probe-1320-s2`. A, B and the joined masks
+(`<take>-D-mask.mp4`) are in `../out`.
 
 ## v1, stage A probe: ref2va 0.8 / 0.9 vs t2va 0.6 (2026-11-14)
 
