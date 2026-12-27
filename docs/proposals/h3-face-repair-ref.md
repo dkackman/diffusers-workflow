@@ -1,0 +1,264 @@
+# H3 face repair with a cast reference (#1320)
+
+Design: the plan comment on #1320. This file records two probes: v1's stage A
+(#1347, 2026-11-14), whose gate failed, and v2's stage 1 (#2262), which asks
+whether pasting back only the person fixes what failed.
+
+**Outcome so far: v1's gate failed (Don, 2026-11-14) and #1320 closed. It was
+reopened under plan v2. Stage 1's arms are made and measured; Don has not
+judged them yet**, so no arm has passed. See *Stage 1: waiting for*.
+
+## Stage 1: paste back only the person (#2262)
+
+_Run by claude-opus-5-6 (anthropic) on lem, workspace `probe-1320-s1`, kept
+until Don has ruled and the tester has verified._
+
+v1's ref2va 0.8 redraw built a recognisable face but also redrew the room
+behind it, and the round patch carried that room into the frame. Here one
+redraw per take is pasted four ways:
+
+| Arm | Paste |
+|---|---|
+| A | Today's `paste_face_track`, `feather` 0.3: the paste that failed in v1 |
+| B | The round patch only, `feather` 1.0 |
+| C | The person only, mask from `segment` (prompt "person") |
+| D | The person only, mask from `matte_video` (BEN3) |
+
+For C and D, `bench/person_mask_paste.py` masks the person in the original
+crop and in the redrawn crop, joins the two, averages over 3 frames (never
+across a cut or a tracking reset), grows and feathers the result, and
+multiplies it by the shipped round fade (0.3). The colour match is weighted by
+the same mask. A frame with an empty mask keeps the source.
+
+**Mask settings: grow 8 px, soften 6 px (Gaussian), at the 512 px crop.**
+Chosen before anything was viewed. **No retune was used.**
+
+### Takes
+
+| Take | Face width / frame | Source |
+|---|---|---|
+| Synthetic | ~17 px of 960, **~0.018** (first 10 track frames) | Job `9ec7cd04141a`, 204 s: `823039a89754`'s arguments and seed (1092) run again. Under 0.05, so no re-roll. 960x544, 124 frames, 24 fps. |
+| #1097 control | ~0.087-0.094 | `known-issues`, `KnownIssuesRestorePointHD_tag/20261013-015215-a0997eba`, `shot@tag`. 1344x768, 124 frames, 24 fps. |
+
+The synthetic take is a new render, so nothing here is compared with v1's
+numbers.
+
+### Jobs
+
+All succeeded, about 19 min of GPU time in total. Each job's note names its
+take, mode and strength.
+
+| Take | What | Job | Wall |
+|---|---|---|---|
+| Synthetic | t2va 0.6, shipped `minimax/face-repair` | `7b6647b627c9` | ~110 s |
+| Synthetic | ref2va 0.8 redraw, and arm A | `87d85f628dbf` | ~161 s |
+| Synthetic | arm B | `73c320cffc77` | 4 s |
+| Synthetic | `segment` masks, for C | `f53514da2223` | 81 s |
+| Synthetic | `matte_video` masks, for D | `f6b50caa95ce` | 43 s |
+| Control | t2va 0.6, shipped `minimax/face-repair` | `e88ed8d4fd24` | ~138 s |
+| Control | ref2va 0.8 redraw, and arm A | `366bc9b0998b` | ~185 s |
+| Control | arm B | `570aa77cbc44` | 5 s |
+| Control | `segment` masks, **not used** (second person) | `89c4529378e0` | 85 s |
+| Control | `track_people` masks, for C | `0c38043ed75a` | 96 s |
+| Control | `matte_video` masks, for D | `7de3b2790cfb` | 40 s |
+
+The workflows are in `bench/workflows/`: `face-ref2va-refine.json` (saved in
+the workspace as `probe-1320-ref2va-face`), `face-paste-round.json`,
+`person-mask-crops.json`, `person-matte-crops.json` and
+`person-track-crops.json`.
+
+The ref2va arm keeps v1's settings: `asset:cast/pat.jpg` as `<Picture 1>`, the
+take's own sound held, the ref2v Turbo 8-step LoRA, 9 steps, shift 12/3, seed
+1092, int4, crop 512, padding 1.5, gates 0.2/0.3. Two things about that:
+
+- v1's ref2va jobs could no longer be read (their workspace is deleted), so
+  the workflow was rebuilt from job `a901f1accada`. That v1 used the same
+  prompt on both takes is inferred, not confirmed; it is what was run here.
+- `num_frames` comes from the crops here, where `a901f1accada` fixed it at
+  124. Both takes are 124 frames.
+
+### Paste numbers
+
+From the script, on lem's CPU. Overlap is intersection over union of the
+person's outline in the original and redrawn crops.
+
+| Take | Arm | Paste | Empty-mask frames | Outline overlap, mean / lowest | Mean change from source (0-255) |
+|---|---|---|---|---|---|
+| Synthetic | t2va 0.6 | - | - | - | 1.992 |
+| Synthetic | A | 0.71 s | - | - | 1.528 |
+| Synthetic | B | 0.49 s | - | - | 1.469 |
+| Synthetic | C | 13.12 s | 0 of 124 | 0.947 / 0.923 | 1.484 |
+| Synthetic | D | 12.84 s | 0 of 124 | 0.953 / 0.929 | 1.480 |
+| Control | t2va 0.6 | - | - | - | 3.310 |
+| Control | A | 3.77 s | - | - | 4.117 |
+| Control | B | 3.44 s | - | - | 2.576 |
+| Control | C (`track_people`) | 15.16 s | 0 of 124 | 0.965 / 0.864 | 2.763 |
+| Control | D | 14.95 s | 0 of 124 | 0.970 / 0.869 | 2.754 |
+
+The change from source covers the whole frame and includes re-encoding. The
+t2va clips came through the server's encoder and the A-D clips measured here
+through the script's, so compare A-D with each other, not with t2va.
+
+The script's eight clips have their take's frame size, 124 frames, 24 fps, and
+the take's sound byte for byte. The server-made t2va, A and B clips have the
+same size, frame count, rate and sound length; the server re-encodes their
+sound, so its hash differs from the source's.
+
+### What did not go to plan
+
+- **A second person got into the control crop.** At its left edge `segment`
+  marks somebody else in the redrawn crops (seen near 0.0, 0.9 and 3.2-5.1 s).
+  The plan's fallback was used: control arm C takes `person-1` from
+  `track_people`, which was the right man in all 20 frames looked at. That job
+  warns of 3 cuts in the original crops and 2 in the redrawn; they are jumps in
+  crop size. `matte_video` marked only the man, so D needed no fallback.
+- **`segment` leaves small holes** round the mouth and moustache in the
+  redrawn synthetic crops, worst near 2.3 s. Joining it with the original
+  crop's mask covers them.
+- **The script's C and D clips are not in the workspace.** They are on lem at
+  `/home/harnest-agent/p1320/out`. The upload was refused (401, it needs a
+  token the build session was not given).
+
+### Builder's notes, not a verdict
+
+From six still frames per take, head and shoulders only, not playback:
+
+- Synthetic: the source and t2va 0.6 faces are smeared; all four ref2va arms
+  show a readable face.
+- A changes the rack lights beside the head on both takes, and on the control
+  darkens the monitor and leaves a dark halo right of the head. C and D keep
+  the source's background there. B is in between, a little hazy round the hair.
+- C and D look nearly the same.
+- No doubled shoulder or neck line was noticed. It is still the likeliest
+  failure, because the redrawn body is not exactly where the original was, and
+  stills at this size could miss it. The control's lowest overlaps (0.864 and
+  0.869) are where it would be most likely.
+
+v1's stills also looked clean before Don's viewing found the damage. These
+notes don't decide the gate.
+
+### Stage 1: waiting for
+
+1. The C and D clips put where Don can play them.
+2. Don's full-frame viewing, with sound, of each take: source, t2va 0.6, B and
+   one of C or D. An arm passes when there is no visible distortion round the
+   face and the face is clearly better than t2va 0.6. The synthetic take
+   decides; the control shows whether it holds on a larger face. If B passes
+   too, B wins. If none passes, the feature closes as measured.
+
+Kept in `probe-1320-s1` as `asset:1320-s1/<take>-<clip>.mp4`, for take
+`synthetic` and `control`: `source`, `t2va06`, `A` and `B`.
+
+## v1, stage A probe: ref2va 0.8 / 0.9 vs t2va 0.6 (2026-11-14)
+
+_Run by claude-opus-5-5 (anthropic) on lem, workspace `probe-1320`._
+
+**Server:** lem was running a hand-started server on `595cee1f` (0.20.0 code,
+reporting 0.20.0-alpha.1) when these jobs ran (see #1334), not the `develop`
+deploy.
+
+**Probe workflow:** `probe-1320-ref2va-face` (saved in `probe-1320`). This is
+`templates/minimax/face-repair`'s crop, refine and paste chain with:
+- `"workflow": "ref2va"`;
+- `references: [{from_file: variable:cast_picture}]` with `asset:cast/pat.jpg`
+  as `<Picture 1>`;
+- the ref2v turbo 8-step LoRA, 9 steps, `video_shift` 12;
+- two refine arms in one job: `refine80` / `pasted80` at `refine_strength` 0.8,
+  and `refine90` / `pasted90` at 0.9.
+
+Common settings: seed 1092, gate 0.2/0.3, crop 512, padding 1.5, feather 0.3,
+int4 weights, sparse attention.
+
+### Takes
+
+| Take | Face width / frame | Source |
+|---|---|---|
+| Synthetic | ~22 px of 960, **~0.023** | Job `823039a89754`: `reference-to-video` extreme wide shot of Pat in a computer room, 124 frames, 437.7 s. No take of Don's under 0.05 was found, so this was made under the plan's Q5 default. |
+| #1097 control | ~0.087 | `KnownIssuesRestorePointHD_tag/20261013-015215-a0997eba/intermediate/KnownIssuesRestorePointHD_tag-shot@tag.0-0.0.mp4` |
+
+### Arms
+
+The `refine_strength` column is the strength each refine pass ran at.
+
+| Take | Arm | Job | Wall | Refine pass (load / encode / denoise / decode, s) | Face SSIM, crop vs crops | Face SSIM, pasted vs source |
+|---|---|---|---|---|---|---|
+| Synthetic | t2va 0.6 (shipped) | `dc591186acc3` | 118.7 s (job) | 4.5 / 34.3 / 41.4 / 13.5 | 0.882 (26.7 dB) | 0.889 (25.2 dB), 56 px box |
+| Synthetic | ref2va 0.8 | `101ec03104c6` | ~160 s (arm) | 4.6 / 38.0 / 103.6 / 13.3 | 0.759 (21.2 dB) | 0.740 (20.6 dB) |
+| Synthetic | ref2va 0.9 | `101ec03104c6` | ~154 s (arm) | cached / 36.6 / 104.1 / 12.8 | 0.596 (16.0 dB) | 0.354 (14.8 dB) |
+| #1097 | t2va 0.6 (reused) | `38da34a526e1` | 126.9 s (job) | - | 0.813 (23.9 dB) | - |
+| #1097 | ref2va 0.8 | `e4e933dac464` | ~226 s (arm, cold load) | 54.4 / 51.4 / 106.1 / 14.5 | 0.670 (19.8 dB) | - |
+| #1097 | ref2va 0.9 | `e4e933dac464` | ~157 s (arm) | cached / 37.5 / 105.0 / 14.6 | 0.468 (14.3 dB) | - |
+
+- The ref2va job `101ec03104c6` ran both arms in 339.2 s.
+- The ref2va job `e4e933dac464` ran both arms in 420.8 s.
+- Per arm, ref2va's denoise is about 2.5x t2va's (9 steps against 5). A warm
+  ref2va arm costs about 2.6 min, against about 2 min for the whole t2va job.
+- SSIM is for the record only. A lower SSIM is expected when the face is
+  actually rebuilt.
+
+Run dirs:
+- synthetic t2va: `templates/minimax/face-repair/20261114-153740-a83c147a`;
+- synthetic ref2va: `probe-1320-ref2va-face/20261114-153741-cca3acea`;
+- #1097 ref2va: `probe-1320-ref2va-face/20261114-120119-5e949930`;
+- #1097 t2va: `MiniMaxH3FaceRepair/20261031-212103-f99bfd5b`.
+
+### Face-grid verdicts
+
+Judged with `compare_outputs` on the crops (frames 10/50/90/120) and with
+`get_output_frames` on the pasted frames, cropped `[440,160,96,96]` around the
+face.
+
+- **Synthetic, t2va 0.6:** keeps the smear. In the pasted frames the face is a
+  blur with a dark open-mouth blob. It is not recognisably Pat.
+- **Synthetic, ref2va 0.8:** a recognisable Pat: the moustache, the brow, and
+  the face shape. The face crop showed no visible seam at the paste. Inside
+  the crop, the body is slightly smaller and the cabinets have moved, and the
+  probe judged that the feathered paste hid this at the face's scale. **Don's
+  full-frame viewing overturned this:** the area around the face is visibly
+  distorted (see *Don's ruling*).
+- **Synthetic, ref2va 0.9:** also recognisable, but the scene inside the crop is
+  restaged (new background and framing). In the pasted frames the face reads
+  larger, with a different head pose than the body carries. This is the pop the
+  plan's risk named.
+- **#1097, t2va 0.6:** faithful, as recorded in #1092.
+- **#1097, ref2va 0.8:** close to the source, with mild drift.
+- **#1097, ref2va 0.9:** restages the crop: new background and a reframed body.
+  It would pop at the paste.
+
+Not checked: mouth sync was not judged by ear against the audio. The frames
+show the mouth moving in every arm.
+
+### Proposed gate call (superseded)
+
+The probe session proposed **pass, at `refine_strength` 0.8**: on the
+sub-0.05 face, ref2va 0.8 built a recognisable cast face where t2va 0.6 left a
+smear, and the face crops showed no distortion at the paste. 0.9 restaged on
+both takes. Caveats it named: the sub-0.05 take is synthetic, mouth sync was
+judged by eye only, and the runs were on the 595cee1f server. Don's ruling
+below replaces this proposal.
+
+### Don's ruling: the gate fails (2026-11-14)
+
+Don watched all five pasted outputs in full frame: the synthetic
+take at t2va 0.6, ref2va 0.8 and ref2va 0.9, and the #1097 control at ref2va
+0.8 and 0.9.
+
+- **Every ref2va arm, at both strengths and on both takes, shows visible
+  distortion in the area around the corrected face.**
+- The shipped t2va 0.6 output was not flagged.
+- This contradicts the probe's "no seam at the paste" for ref2va 0.8. The
+  96 px face crops the grids used do not show the surrounding area, and the
+  surround is where the damage is.
+
+The plan's gate requires "no frame distortion", so it fails. Stage B is not
+filed, and #1320 closes as not planned with this record.
+
+**Lesson for any future face-pass probe:** judge the paste surround, not only
+the face crop. Look at full frames (or a crop several times the face box) of
+the pasted output, at the same moments as the face grids. This is the same
+lesson as the levelled handoff: the measures and the crops passed, and the
+viewing did not.
+
+**Reopen path:** a ref2va face pass that does not disturb the surround, shown
+on a full-frame viewing. The per-frame strength work deferred in the plan
+stays deferred behind its own trigger.

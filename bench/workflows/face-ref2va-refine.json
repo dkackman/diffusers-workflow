@@ -1,0 +1,176 @@
+{
+  "id": "Probe1320H3RefFaceRefine",
+  "description": "Probe #1320 stage 1 (#2262): v1's ref2va 0.8 face arm rebuilt from job a901f1accada's definition. Tracked-face crop, H3 ref2va refine at 0.8 with the cast picture as Picture 1 and the take's own sound held, pasted back whole (paste arm A).",
+  "variables": {
+    "source_video": "asset:take.mp4",
+    "prompt": "Close-up of <Picture 1>, a middle-aged man with a dark moustache seated in a dim office, looking toward the woman beside him; he says calmly: \"We have hope.\" Natural lip movement, steady camera.",
+    "refine_strength": 0.8,
+    "num_inference_steps": 9,
+    "video_shift": 12,
+    "audio_shift": 3,
+    "weights_dtype": "{int4}",
+    "lora_scale": 1,
+    "lora_alpha": null,
+    "lora_model_name": "lightx2v/Minimax-h3-Turbo",
+    "lora_weight_name": "minimax_h3_ref2v_turbo_8step_v1.0_768p_bf16.safetensors",
+    "lora_adapter_name": "turbo",
+    "seed": 1092,
+    "attention_backend": "sparse",
+    "sparse_tau": 0.5,
+    "sparse_topk": 0.15,
+    "cache": null,
+    "crop_size": 512,
+    "padding": 1.5,
+    "gate_full": 0.2,
+    "gate_zero": 0.3,
+    "feather": 0.3,
+    "cast_picture": "asset:cast/pat.jpg"
+  },
+  "seed": "variable:seed",
+  "steps": [
+    {
+      "name": "crop",
+      "task": {
+        "command": "crop_face_track",
+        "arguments": {
+          "clip": "variable:source_video",
+          "crop_size": "variable:crop_size",
+          "padding": "variable:padding",
+          "gate_full": "variable:gate_full",
+          "gate_zero": "variable:gate_zero",
+          "modulus": 17,
+          "remainder": 5,
+          "multiple": 32,
+          "min_frames": 124,
+          "max_frames": 345,
+          "fps": 24
+        }
+      },
+      "result": { "content_type": "video/mp4", "fps": 24, "subfolder": "intermediate" }
+    },
+    {
+      "name": "refine80",
+      "pipeline": {
+        "configuration": {
+          "component_type": "ModularPipeline",
+          "pre_load_modules": ["sdnq"],
+          "load_components": {
+            "dtype": "torch.bfloat16",
+            "quantization_config": {
+              "text_encoder": {
+                "configuration": { "config_type": "sdnq.SDNQConfig" },
+                "arguments": {
+                  "weights_dtype": "variable:weights_dtype",
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "dequantize_fp32": false,
+                  "modules_to_not_convert": [".model.visual", "lm_head"]
+                }
+              },
+              "vae": {
+                "configuration": { "config_type": "sdnq.SDNQConfig" },
+                "arguments": {
+                  "weights_dtype": "{int8}",
+                  "quant_conv": true,
+                  "use_quantized_matmul_conv": true,
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "dequantize_fp32": false
+                }
+              },
+              "transformer_ref": {
+                "configuration": { "config_type": "sdnq.SDNQConfig" },
+                "arguments": {
+                  "weights_dtype": "variable:weights_dtype",
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "use_quantized_matmul": true,
+                  "dequantize_fp32": false,
+                  "modules_to_not_convert": [
+                    "proj_in",
+                    "audio_proj_in",
+                    "context_embedder",
+                    "time_embedder",
+                    "time_proj",
+                    "token_refiner",
+                    "norm_out",
+                    "proj_out",
+                    "audio_proj_out"
+                  ]
+                }
+              }
+            }
+          },
+          "components": {
+            "text_encoder": { "remove_modules": ["lm_head"] },
+            "text_encoder.model": {
+              "truncate_layers": { "language_model.layers": 51 },
+              "group_offload": { "offload_type": "leaf_level" }
+            },
+            "vae": { "device": "cuda", "residency": "on_demand" },
+            "audio_vae": { "device": "cuda", "residency": "on_demand" },
+            "transformer_ref": {
+              "attention_backend": "variable:attention_backend",
+              "sparse_tau": "variable:sparse_tau",
+              "sparse_topk": "variable:sparse_topk",
+              "group_offload": {
+                "offload_type": "block_level",
+                "num_blocks_per_group": 2,
+                "use_stream": true,
+                "record_stream": true,
+                "low_cpu_mem_usage": true
+              }
+            }
+          },
+          "cache": "variable:cache"
+        },
+        "from_pretrained_arguments": {
+          "model_name": "MiniMaxAI/MiniMax-H3",
+          "workflow": "ref2va"
+        },
+        "loras": [
+          {
+            "model_name": "variable:lora_model_name",
+            "weight_name": "variable:lora_weight_name",
+            "adapter_name": "variable:lora_adapter_name",
+            "scale": "variable:lora_scale",
+            "alpha": "variable:lora_alpha"
+          }
+        ],
+        "scheduler": { "shift": "variable:video_shift" },
+        "audio_scheduler": { "shift": "variable:audio_shift" },
+        "arguments": {
+          "prompt": "variable:prompt",
+          "source_video": "previous_result:crop.crops",
+          "hold_audio": "previous_result:crop.crops",
+          "refine_strength": "variable:refine_strength",
+          "num_frames": null,
+          "width": null,
+          "height": null,
+          "num_inference_steps": "variable:num_inference_steps",
+          "output": ["videos", "audio", "sampling_rate"],
+          "references": [
+            {
+              "reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3ImageReference",
+              "from_file": "variable:cast_picture"
+            }
+          ]
+        }
+      },
+      "result": { "content_type": "video/mp4", "fps": 24, "subfolder": "intermediate" }
+    },
+    {
+      "name": "pasted80",
+      "task": {
+        "command": "paste_face_track",
+        "arguments": {
+          "clip": "variable:source_video",
+          "repaired": "previous_result:refine80",
+          "track": "previous_result:crop.track",
+          "feather": "variable:feather"
+        }
+      },
+      "result": { "content_type": "video/mp4", "fps": 24, "subfolder": "final" }
+    }
+  ]
+}
