@@ -1,0 +1,213 @@
+{
+  "id": "VanishAnything",
+  "summary": "#2283 probe: the H3 Vanish-Anything LoRA removes the wind turbines from a clip, no mask or stills.",
+  "description": "Feature #2277 stage 1 (#2283): does subash/H3-Vanish-Anything load, fit in 24 GB and remove? MiniMax-H3 ref2va, with the LoRA pinned to 9194e61a at the author's 1.6 and no turbo LoRA. The source clip is given twice: as the <Video 1> reference and as a full-length video guide at frame 0. Its sound is kept with hold_audio. 26 steps is 25 denoise passes, the author's count for a final render; CFG 1, video_shift 12, int4, sparse attention, as t16-recast-shot.json, which this is based on. Width and height stay explicit at 672x384, so `canvas_short_edge` sizes only the video reference; the runs are 384 first, then 768 only if the target survives at 384. The prompt is one sentence naming everything to remove, as the LoRA's card asks. The default clip is Viggle's edit-remove-turbines demo cut to 124 frames (#2032), the clip bench/records/viggle-remake.md measured. Record: bench/records/vanish-anything.md.",
+  "license": "Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its \u00a7V.4 covers Outputs too); read it before use.",
+  "variables": {
+    "source_video": "asset:bench/2017/edit-remove-turbines/source-124.mp4",
+    "prompt": "Remove the three white wind turbines, the tall one beside the farm track and the two smaller ones on the horizon, with their towers, blades and shadows.",
+    "num_frames": 124,
+    "width": 672,
+    "height": 384,
+    "canvas_short_edge": 384,
+    "num_inference_steps": 26,
+    "video_shift": 12.0,
+    "audio_shift": 3.0,
+    "weights_dtype": "{int4}",
+    "lora_scale": 1.6,
+    "lora_alpha": null,
+    "lora_model_name": "subash/H3-Vanish-Anything",
+    "lora_weight_name": "h3_vanish_anything.safetensors",
+    "lora_adapter_name": "vanish_anything",
+    "attention_backend": "sparse",
+    "sparse_tau": 0.5,
+    "sparse_topk": 0.15,
+    "cache": null,
+    "seed": 0,
+    "guidance_scale": 1.0,
+    "lora_revision": "9194e61a0784a65aa6c4577be4f64279b234dcfc"
+  },
+  "variable_constraints": {
+    "num_frames": {
+      "modulus": 17,
+      "remainder": 5,
+      "min_frames": 124,
+      "max_frames": 345,
+      "snap": "up",
+      "reason": "the video VAE encodes 17 * n + 5 frames, and MiniMax-H3 generates between 5 and 15 seconds at 24 fps"
+    },
+    "width": {
+      "modulus": 32,
+      "remainder": 0,
+      "reason": "MiniMax-H3's pipeline refuses a `width` or `height` that is not a multiple of 32, and only after the weights have loaded; refused here instead, with no 'snap', since rounding would be a silent change to the size asked for"
+    },
+    "height": {
+      "modulus": 32,
+      "remainder": 0,
+      "reason": "MiniMax-H3's pipeline refuses a `width` or `height` that is not a multiple of 32, and only after the weights have loaded; refused here instead, with no 'snap', since rounding would be a silent change to the size asked for"
+    }
+  },
+  "seed": "variable:seed",
+  "steps": [
+    {
+      "name": "vanish",
+      "pipeline": {
+        "configuration": {
+          "component_type": "ModularPipeline",
+          "pre_load_modules": [
+            "sdnq"
+          ],
+          "configs": {
+            "canvas_short_edge": "variable:canvas_short_edge"
+          },
+          "load_components": {
+            "dtype": "torch.bfloat16",
+            "quantization_config": {
+              "transformer_ref": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "variable:weights_dtype",
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "use_quantized_matmul": true,
+                  "dequantize_fp32": false,
+                  "modules_to_not_convert": [
+                    "proj_in",
+                    "audio_proj_in",
+                    "context_embedder",
+                    "time_embedder",
+                    "time_proj",
+                    "token_refiner",
+                    "norm_out",
+                    "proj_out",
+                    "audio_proj_out"
+                  ]
+                }
+              },
+              "text_encoder": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "variable:weights_dtype",
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "dequantize_fp32": false,
+                  "modules_to_not_convert": [
+                    ".model.visual",
+                    "lm_head"
+                  ]
+                }
+              },
+              "vae": {
+                "configuration": {
+                  "config_type": "sdnq.SDNQConfig"
+                },
+                "arguments": {
+                  "weights_dtype": "{int8}",
+                  "quant_conv": true,
+                  "use_quantized_matmul_conv": true,
+                  "quantization_device": "cuda",
+                  "return_device": "cpu",
+                  "dequantize_fp32": false
+                }
+              }
+            }
+          },
+          "components": {
+            "transformer_ref": {
+              "attention_backend": "variable:attention_backend",
+              "sparse_tau": "variable:sparse_tau",
+              "sparse_topk": "variable:sparse_topk",
+              "group_offload": {
+                "offload_type": "block_level",
+                "num_blocks_per_group": 1,
+                "use_stream": true,
+                "record_stream": true,
+                "low_cpu_mem_usage": true
+              }
+            },
+            "text_encoder": {
+              "remove_modules": [
+                "lm_head"
+              ]
+            },
+            "text_encoder.model": {
+              "truncate_layers": {
+                "language_model.layers": 51
+              },
+              "group_offload": {
+                "offload_type": "leaf_level"
+              }
+            },
+            "vae": {
+              "device": "cuda",
+              "residency": "on_demand"
+            },
+            "audio_vae": {
+              "device": "cuda",
+              "residency": "on_demand"
+            }
+          },
+          "cache": "variable:cache"
+        },
+        "from_pretrained_arguments": {
+          "model_name": "MiniMaxAI/MiniMax-H3",
+          "workflow": "ref2va"
+        },
+        "loras": [
+          {
+            "model_name": "variable:lora_model_name",
+            "weight_name": "variable:lora_weight_name",
+            "adapter_name": "variable:lora_adapter_name",
+            "scale": "variable:lora_scale",
+            "alpha": "variable:lora_alpha",
+            "revision": "variable:lora_revision"
+          }
+        ],
+        "scheduler": {
+          "shift": "variable:video_shift"
+        },
+        "audio_scheduler": {
+          "shift": "variable:audio_shift"
+        },
+        "arguments": {
+          "prompt": "variable:prompt",
+          "references": [
+            {
+              "reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3VideoReference",
+              "from_file": "variable:source_video",
+              "fps": 24,
+              "audio": null
+            }
+          ],
+          "guides": [
+            {
+              "video": "variable:source_video",
+              "frame": 0
+            }
+          ],
+          "hold_audio": "variable:source_video",
+          "num_frames": "variable:num_frames",
+          "width": "variable:width",
+          "height": "variable:height",
+          "num_inference_steps": "variable:num_inference_steps",
+          "guidance_scale": "variable:guidance_scale",
+          "output": [
+            "videos",
+            "audio",
+            "sampling_rate"
+          ]
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "final",
+        "file_base_name": "vanish"
+      }
+    }
+  ]
+}
