@@ -15,7 +15,6 @@ several in a row, its time shared out by the length of their words.
 import math
 from dataclasses import dataclass
 
-from . import text_layout
 from ..events import emit_warning
 from ..references import DEFERRED, is_ref
 from ..script_lines import SUSPECT_LEFT_OUT, suspect_runs
@@ -223,14 +222,14 @@ def caption_size(command, measure, captions, asked, size, has_room):
     )
 
 
-def caption_frames(command, captions, fits, fps, count):
-    """{frame index: the lines it shows} for captions wrapped to two lines by
-    `fits`. One that needs more is split into several in a row, which share
-    its time by the length of their words, as `plan_cuts` times the words of
-    a line."""
+def caption_frames(command, captions, wrap, fps, count):
+    """{frame index: the lines it shows} for captions that `wrap(text)`
+    breaks into blocks of at most two lines. One of several blocks is split
+    into as many captions in a row, which share its time by the length of their
+    words, as `plan_cuts` times the words of a line."""
     frames, unseen = {}, []
     for caption in captions:
-        pages = text_layout.wrapped(caption.text, fits)
+        pages = wrap(caption.text)
         lengths = [sum(len(word) for word in page.split()) for page in pages]
         span, total, at = caption.end - caption.start, sum(lengths), 0
         for page, length in zip(pages, lengths):

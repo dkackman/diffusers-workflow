@@ -533,9 +533,13 @@ def _caption_styles(style, captions, fps, count, size):
     font_size = text_captions.caption_size(
         COMMAND, fits, captions, style.font_size, size, has_room
     )
-    frames = text_captions.caption_frames(
-        COMMAND, captions, lambda text: fits(text, font_size), fps, count
-    )
+
+    def wrap(text):
+        return text_layout.wrapped(
+            text, fonts[font_size], room[0], lambda block: fits(block, font_size)
+        )
+
+    frames = text_captions.caption_frames(COMMAND, captions, wrap, fps, count)
     return {
         index: replace(style, text=lines, font_size=font_size)
         for index, lines in frames.items()
