@@ -5,13 +5,15 @@ Design: the plan comment on #1320. This file records two probes: v1's stage A
 whether pasting back only the person fixes what failed.
 
 **Outcome so far: v1's gate failed (Don, 2026-11-14) and #1320 closed. It was
-reopened under plan v2. Stage 1's arms are made and measured; Don has not
-judged them yet**, so no arm has passed. See *Stage 1: waiting for*.
+reopened under plan v2. In stage 1, arm D passed (Don, 2026-12-27)**: the
+ref2va 0.8 redraw with only the person pasted back, masked by `matte_video`.
+Stage 2 (#2263) tests D on a real take. Nothing ships yet. See *Don's ruling:
+arm D passes*.
 
 ## Stage 1: paste back only the person (#2262)
 
 _Run by claude-opus-5-6 (anthropic) on lem, workspace `probe-1320-s1`, kept
-until Don has ruled and the tester has verified._
+until the tester has verified #2262._
 
 v1's ref2va 0.8 redraw built a recognisable face but also redrew the room
 behind it, and the round patch carried that room into the frame. Here one
@@ -67,6 +69,9 @@ the workspace as `probe-1320-ref2va-face`), `face-paste-round.json`,
 `person-mask-crops.json`, `person-matte-crops.json` and
 `person-track-crops.json`.
 
+The workspace also holds job `9057e83f4cd6`, a still for #2260. It is not part
+of this probe.
+
 The ref2va arm keeps v1's settings: `asset:cast/pat.jpg` as `<Picture 1>`, the
 take's own sound held, the ref2v Turbo 8-step LoRA, 9 steps, shift 12/3, seed
 1092, int4, crop 512, padding 1.5, gates 0.2/0.3. Two things about that:
@@ -115,9 +120,10 @@ sound, so its hash differs from the source's.
 - **`segment` leaves small holes** round the mouth and moustache in the
   redrawn synthetic crops, worst near 2.3 s. Joining it with the original
   crop's mask covers them.
-- **The script's C and D clips are not in the workspace.** They are on lem at
-  `/home/harnest-agent/p1320/out`. The upload was refused (401, it needs a
-  token the build session was not given).
+- **The builder could not upload the script's C and D clips.** The upload was
+  refused (401, it needs a token the build session was not given), so they
+  were copied in by hand from `/home/harnest-agent/p1320/out` on lem before
+  Don's viewing. Stage 2 will probably meet the same block.
 
 ### Builder's notes, not a verdict
 
@@ -137,17 +143,32 @@ From six still frames per take, head and shoulders only, not playback:
 v1's stills also looked clean before Don's viewing found the damage. These
 notes don't decide the gate.
 
-### Stage 1: waiting for
+### Don's ruling: arm D passes (2026-12-27)
 
-1. The C and D clips put where Don can play them.
-2. Don's full-frame viewing, with sound, of each take: source, t2va 0.6, B and
-   one of C or D. An arm passes when there is no visible distortion round the
-   face and the face is clearly better than t2va 0.6. The synthetic take
-   decides; the control shows whether it holds on a larger face. If B passes
-   too, B wins. If none passes, the feature closes as measured.
+The gate: no visible distortion round the face, and a face clearly better than
+t2va 0.6, on full-frame playback. The synthetic take decides.
 
-Kept in `probe-1320-s1` as `asset:1320-s1/<take>-<clip>.mp4`, for take
-`synthetic` and `control`: `source`, `t2va06`, `A` and `B`.
+| Arm | Ruling |
+|---|---|
+| A | Not ruled on here. It is the paste that failed in v1. |
+| B | **Does not pass.** So the plan's rule that B wins a tie does not apply. |
+| C | Not ruled on separately. |
+| D | **Passes.** |
+
+His words were recorded as "only D passes", with no reasons given for B or C
+and no separate remark on either take.
+
+**What stage 2 (#2263) runs:** arm D, settings unchanged: the ref2va 0.8
+redraw above, `matte_video` (BEN3) masks of the original and redrawn crops,
+grow 8 px, soften 6 px, 3-frame average, round fade 0.3. The one retune the
+plan allowed was not used.
+
+This is one synthetic take and one control. It does not show that D holds on a
+real distant-face take, or on a person who moves or turns much. Any mask
+argument or template goes back to Don as plan v3.
+
+All clips are in `probe-1320-s1` as `asset:1320-s1/<take>-<clip>.mp4`, for take
+`synthetic` and `control`: `source`, `t2va06`, `A`, `B`, `C` and `D`.
 
 ## v1, stage A probe: ref2va 0.8 / 0.9 vs t2va 0.6 (2026-11-14)
 
