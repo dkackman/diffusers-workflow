@@ -196,6 +196,10 @@ Tell the user these limits before spending on one:
   edge, hand and shoes showing. The prompt's "no grey figures" was in place.
   It is easy to miss in a small frame: `crop` around each walking person, at
   the start, middle and end.
+- **Both faults came from the reverse camera**: 2 of its 3 takes (seeds 1947
+  and 12345), against 0 of 4 on wide and side. That is too few takes to say the
+  angle is the cause.
+- **Redo a take that shows a ghost. Don't use it.**
 - **Run only at 960x544 and 141 frames.** Nothing is known about any other size
   or length.
 - **What 352 does to a face isn't known.** Both kinds of take ran with it.

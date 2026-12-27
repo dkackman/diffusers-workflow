@@ -3744,6 +3744,14 @@ class TestBlockout:
         ):
             assert words in section, words
 
+    def test_a_ghost_take_is_redone(self):
+        """#2290: both faults came from the reverse camera, and a take that
+        shows a ghost isn't used."""
+        for text in (self._text(), self._storyboard_section()):
+            assert "2 of its 3 takes" in text
+            assert "0 of 4 on wide and side" in text
+            assert "Redo a take that shows a ghost" in text
+
     def test_a_reader_without_blender_gets_the_place_card(self):
         assert "No Blender, no block-out." in self._text()
         assert "No Blender: stay with the place card." in self._storyboard_section()
