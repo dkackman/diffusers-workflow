@@ -157,20 +157,36 @@ def fitted_size(draw, text, make_font, line_spacing, align, room):
     return low
 
 
-def wrapped(text, fits_room, max_lines=2):
-    """The text broken between words into blocks of at most `max_lines` lines,
-    each line as full as `fits_room(block)` allows. A block is a string with
-    its line breaks in it. A word that does not fit by itself still gets a
-    line: whether every word fits is the caller's to check first."""
-    blocks, lines = [], []
-    for word in text.split():
-        longer = [*lines[:-1], f"{lines[-1]} {word}"] if lines else [word]
-        if lines and not fits_room("\n".join(longer)):
-            longer = [*lines, word]
-            if len(longer) > max_lines or not fits_room("\n".join(longer)):
-                blocks.append("\n".join(lines))
-                longer = [word]
-        lines = longer
-    if lines:
-        blocks.append("\n".join(lines))
+class _InkFont:
+    """A font measured as `fits` measures a block: by the width of its ink.
+    `ImageText.Text.wrap` reads a line's right edge from the origin, so an
+    italic that starts left of the origin would overfill the room."""
+
+    def __init__(self, font):
+        self.font = font
+
+    def getbbox(self, *args):
+        left, top, right, bottom = self.font.getbbox(*args)
+        return 0, top, right - left, bottom
+
+
+def wrapped(text, font, width, fits_room):
+    """The text broken between words into blocks of two lines, or of one where
+    two do not pass `fits_room(block)`. Pillow breaks the lines, each as full
+    as `width` allows; it has no limit on their number, so they are paired up
+    here. A block is a string with its line break in it. Pillow raises
+    ValueError for a word wider than `width`: whether every word fits is the
+    caller's to check first."""
+    from PIL import ImageText
+
+    setting = ImageText.Text(" ".join(text.split()), _InkFont(font))
+    setting.wrap(width)
+    lines, blocks = setting.text.split("\n"), []
+    while lines:
+        if not fits_room(lines[0]):
+            # Too tall together, as a room shorter than the face makes "Ag"
+            lines[:1] = lines[0].split()
+        count = 2 if fits_room("\n".join(lines[:2])) else 1
+        blocks.append("\n".join(lines[:count]))
+        lines = lines[count:]
     return blocks

@@ -5,14 +5,14 @@ from unittest.mock import patch
 
 import av
 import pytest
-from PIL import ImageChops
+from PIL import Image, ImageChops, ImageDraw
 
 from dw.events import RunContext, activate_context, deactivate_context
 from dw.media_types import AudioVideo
 from dw.script_lines import SUSPECT_LEFT_OUT
 from dw.step_cache import step_cache
 from dw.task_domains import task_argument_errors
-from dw.tasks import text_captions
+from dw.tasks import text_captions, text_layout
 from dw.tasks.text_overlay import _draw_layer, text_overlay
 from dw.validation import run_warning_check
 from dw.workflow import Workflow
@@ -186,12 +186,50 @@ class TestSizeAndLines:
         """Two pages of 6 and 2 letters over 2 s: the second starts at 1.5 s."""
         captions = [text_captions.Caption("aaa bbb cc", 0, 2)]
         frames = text_captions.caption_frames(
-            "text_overlay", captions, lambda text: " " not in text, 12, 24
+            "text_overlay", captions, lambda text: ["aaa\nbbb", "cc"], 12, 24
         )
         assert frames == {
             **dict.fromkeys(range(18), "aaa\nbbb"),
             **dict.fromkeys(range(18, 24), "cc"),
         }
+
+    @pytest.mark.parametrize("overhang", [0, 7])
+    def test_a_line_is_as_wide_as_its_ink(self, overhang):
+        """An italic's ink starts left of the origin, where Pillow's wrap does
+        not count it: a line may be as wide as the room, never wider."""
+        draw = ImageDraw.Draw(Image.new("L", (1, 1)))
+        font = text_layout.font_maker("text_overlay", None)(40)
+        upright = font.getbbox
+
+        def leaning(*args, **kwargs):
+            left, *rest = upright(*args, **kwargs)
+            return (left - overhang, *rest)
+
+        font.getbbox = leaning
+
+        def wrapped(width):
+            def fits_room(block):
+                box, _ = text_layout.layout(draw, block, font, 1.2, "center")
+                return text_layout.fits(box, (width, 500))
+
+            return text_layout.wrapped("jj  jj", font, width, fits_room)
+
+        ink = upright("jj jj")[2] + overhang
+        assert wrapped(ink) == ["jj jj"]
+        assert wrapped(ink - 1) == ["jj\njj"]
+
+    def test_a_region_one_line_high_takes_one_line_at_a_time(self):
+        """Only a size that was asked for can leave no room for two."""
+        box = {"x": 0, "y": 0.8, "w": 0.5, "h": 0.12}
+        _, _, drawn = _run([_line(LONG, 0, 2)], position=box, font_size=20)
+        assert len(drawn) > 2
+        assert not any("\n" in style.text for style in drawn)
+
+    def test_a_line_too_tall_for_its_region_is_split_not_refused(self):
+        """Each word fits the height; the "A" and the "g" on one line do not."""
+        box = {"x": 0, "y": 0.5, "w": 1, "h": 32 / 240}
+        _, _, drawn = _run([_line("AAA ggg", 0, 2)], position=box, font_size=40)
+        assert [style.text for style in drawn] == ["AAA", "ggg"]
 
     @pytest.mark.parametrize("position", ["top", "center", "bottom", "lower_third"])
     def test_a_long_one_stays_in_its_region(self, position):
