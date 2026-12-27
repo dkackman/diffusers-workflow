@@ -116,7 +116,6 @@ def real_pipelines():
         ("t2va", graph.get_workflow("t2va").init_pipeline()),
     ]
 
-
     @pytest.mark.skipif(
         not (torch.cuda.is_available() or torch.backends.mps.is_available()),
         reason="needs a second device",
