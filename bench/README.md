@@ -102,6 +102,8 @@ A new `records/*.md` owes its row in a family's `plugins/dw/skills/<family>/refe
 
 `refine_strength.py SOURCE ARM...` checks that a refined H3 take still moves with its source: frame-to-frame change, its lag, and whether each frame still matches its own source frame; `--speaker-left-of X` adds the speaker's mouth. `bench/workflows/refine-strength-measure.json` scores face drift, `bench/workflows/refine-strength-lips.json` lip sync, and `bench/workflows/refine-strength-sides.json` lays four clips out two by two, unlabelled. Don judged them blind: a second pass at 0.5 or 0.6 did not make a plastic-looking take look better. The record is `records/refine-strength-2249.md` (#2249, #2265).
 
+`bench/workflows/vanish-anything.json` removes something from a clip with one sentence and the H3 Vanish-Anything LoRA: the clip is both the video reference and a guide from frame 0, and its sound is held. `canvas_short_edge` sizes the reference. On the wind-turbines clip at 384 the turbines were gone in every sampled frame, in 11 minutes on a 24 GB card. The record is `records/vanish-anything.md` (#2277, #2283).
+
 `blender -b -P bench/blockout/room.py` renders the block-out room: one grey scene, three hand-held cameras, a clip and an empty-room still each, into `bench/blockout/outputs/`. Run with plain Python it prints the framing instead, and `bench/blockout/preview.py OUT_DIR` draws the views without Blender. `bench/workflows/blockout-two.json` runs the pilot's three arms on the reverse camera, and S7 ran arms A and C on all three cameras at two seeds. The record is `records/blockout-ref2va.md` (#2089, #2260, #2261, #2273).
 
 ## Measures
