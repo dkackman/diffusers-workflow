@@ -156,9 +156,9 @@ Read by the agent from sampled frames of each take. "Matches" means against the 
 
 ### Faces
 
-`face_identity` against each portrait, 8 samples per clip. Difference is from A's median. The task calls a face a match at 0.363.
+`templates/face-drift-check` (task `analyze_face_drift`) against each portrait, 8 samples per clip. Difference is from A's median. The task calls a face a match at 0.363.
 
-| Arm | Person | Job | Faces found | Median | Lowest | Difference from A |
+| Arm | Person | Job | Frames with a face | Median | Lowest | Difference from A |
 |---|---|---|---|---|---|---|
 | A | Dana | `abdaededc168` | 8 of 8 | 0.166 | 0.034 | |
 | A | Chet | `2d2061fd6ebb` | 8 of 8 | 0.236 | 0.170 | |
