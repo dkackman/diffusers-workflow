@@ -1,21 +1,28 @@
 """composite_video: a matted clip over a new background (#2268). No GPU, no
 model; the file tests encode and decode real clips."""
 
+import json
 import pickle
+from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 from PIL import Image
 
+import dw.plan_downloads
 from dw.media import decode_soundtrack, probe_metadata
 from dw.media_types import AudioVideo
+from dw.plan import build_plan
 from dw.server.catalog_shape import input_kinds
+from dw.tasks import background_remover
 from dw.tasks import composite_video as module
 from dw.tasks.composite_video import composite_video, refine_matte
 from dw.tasks.task import Task
-from dw.tasks.video_utils import frames_as_array
+from dw.tasks.video_utils import frames_as_array, get_frame
 from dw.validation import workflow_errors
 from dw.workflow import Workflow
+from dw.tasks.video_utils import VideoFileReference
 
 SIZE = (48, 32)
 RED, BLUE = (200, 30, 10), (10, 40, 220)
@@ -468,3 +475,73 @@ def test_the_catalog_reads_this_commands_media_and_not_a_colour():
     }  # fmt: skip
     card = {"task": {"command": "text_card", "arguments": {"background": "variable:b"}}}
     assert "b" not in input_kinds([card], variables)
+
+
+class TestTheTemplate:
+    """templates/composite-video (#2269): matte, then composite, in one run."""
+
+    TEMPLATE = (
+        Path(__file__).resolve().parent.parent
+        / "workflows"
+        / "templates"
+        / "composite-video.json"
+    )
+    BACKGROUNDS = [
+        {"background": "asset:still.png"},
+        {"background": None, "background_clip": "asset:long.mp4"},
+    ]
+
+    @pytest.fixture
+    def ben3(self, monkeypatch):
+        """BEN3's session, answering that the left half is the subject."""
+
+        class LeftHalf:
+            def run(self, outputs, feeds):
+                mask = np.zeros((1, 1, 16, 16), np.float32)
+                mask[..., :8] = 1.0
+                return [mask, np.array([[0.9]], np.float32)]
+
+            def get_providers(self):
+                return ["CPUExecutionProvider"]
+
+        monkeypatch.setattr(
+            background_remover, "ben3_session", lambda *_, **__: LeftHalf()
+        )
+
+    def template(self, output):
+        return Workflow(json.loads(self.TEMPLATE.read_text()), str(output), "")
+
+    @pytest.mark.parametrize("background", BACKGROUNDS)
+    def test_it_validates_with_either_background(self, files, tmp_path, background):
+        given = {"video": "asset:actor.mp4", **background}
+        assert not workflow_errors(self.template(tmp_path), given)
+
+    @pytest.mark.parametrize("background", BACKGROUNDS)
+    def test_a_run_saves_the_matte_and_the_composite_with_sound(
+        self, files, tmp_path, ben3, background
+    ):
+        write_mp4(files / "talking.mp4", [RED] * 6, sound=True)
+        out = tmp_path / "out"
+        self.template(out).run({"video": "asset:talking.mp4", **background})
+        (matte,) = out.rglob("intermediate/*.mp4")
+        (composite,) = out.rglob("final/*.mp4")
+        assert probe_metadata(str(matte))["frame_count"] == 6
+        assert decode_soundtrack(str(composite)) is not None
+        shown = np.asarray(get_frame(VideoFileReference(str(composite)), 3)).astype(int)
+        # The actor on the left, the new background on the right
+        assert np.abs(shown[16, 6] - RED).max() < 40
+        assert np.abs(shown[16, 42] - BLUE).max() < 40
+
+
+@pytest.mark.parametrize("name, clip", [("composite-video", 0.5), ("matte-video", 0.4)])
+def test_the_matting_templates_are_priced(files, tmp_path, name, clip):
+    """matte_video runs a model, so it declares no rate and the template does."""
+    path = TestTheTemplate.TEMPLATE.with_name(f"{name}.json")
+    candidate = Workflow(json.loads(path.read_text()), str(tmp_path), "")
+    given = {"video": "asset:actor.mp4"}
+    if name == "composite-video":
+        given["background"] = "asset:still.png"
+    with patch.object(dw.plan_downloads, "scan_models", return_value={"repos": []}):
+        plan = build_plan(candidate, given, device="cuda", lookup_sizes=False)
+    assert plan["estimate"]["minutes"] == clip
+    assert "unpriced_reason" not in plan["estimate"]

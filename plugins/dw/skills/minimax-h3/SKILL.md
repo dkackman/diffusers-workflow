@@ -27,7 +27,7 @@ This skill is written for dw `0.29.0-alpha.1`; `get_server_info`'s `plugin` says
 - **Reframe a take** to portrait: `fit_to_model` `mode: "crop"`, or re-render at a 32-multiple size.
 - **Replace a performer**: `replace-performer-cuts`, pick its `cuts`, `replace-performer`; the prompt gives each cut's pose and framing. A cut's `prompt`/`seed` beat the workflow `seed`; re-roll one cut by `rerun_job` with only its `seed` new. Limits: 1-32 cuts; `render_frames` on 17n+5 in 124-345, ≥ `num_frames`; references ≤ 9 images, 12 files. `references/regional-edit.md`.
 - **Soft small face**: `templates/minimax/face-repair`.
-- **New setting, same action**: the clip as sole video reference, a CHANGE/PRESERVE prompt; `bench/records/env-swap-ref2va.md`.
+- **New setting, same action**: the clip as sole video reference, a CHANGE/PRESERVE prompt; to keep the actor's own pixels, `references/new-background.md`.
 - **Sound for a silent clip**: `templates/minimax/add-sound`; `listen_scale` 0.5 is fastest that keeps lip sync. Never re-voice an on-screen speaker.
 - **Consistent subject**: `templates/minimax/reference-to-video` (image: appearance, audio clip: voice); `templates/minimax/composable-references` adds a video reference for framing and camera, at ~4x (a 22-frame window ~1.4x); `templates/minimax/generated-subject-reference` draws the subject first; `templates/minimax/voice-timbre-reference` fixes a Bark voice.
 - **Several boards, one generation, unbroken score**: `templates/minimax/storyboard`, cuts no concat matches; one beat only.
@@ -93,4 +93,4 @@ A wanted look (clay, paper): `references/style.md`. Film-term camera or look: th
 
 ## Sources
 
-MiniMax's published sources, read 2026-09-07.
+MiniMax's sources, read 2026-09-07.

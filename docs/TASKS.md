@@ -3646,9 +3646,10 @@ decoded a frame at a time, so a long clip never holds every frame's cutout.
   is not cached. It runs on onnxruntime's CUDA provider on a CUDA server and
   on the CPU elsewhere, with one warning per run on the CPU; see
   `remove_background` for the licence.
-- **Unpriced:** a validate of the template answers with
-  `plan.estimate.unpriced_reason`, as a task that runs a model has no
-  declared cost.
+- **Price:** the templates that use it carry a time measured on a 5 s
+  960x544 clip, and a longer or larger clip takes more. The command itself has
+  no declared rate, since it runs a model, so a workflow of your own answers
+  with `plan.estimate.unpriced_reason` until it has runs here.
 
 **Example:** [matte-video.json](../workflows/templates/matte-video.json)
 
@@ -3719,6 +3720,28 @@ same and stays in sync, but it is not a bit-for-bit copy of the file's track.
   more. Shrinking can thin fine hair, and 0 and 0 keep the matte as it came.
 - **Memory:** files are read a few frames at a time, but the finished frames
   are all held at once, about 1.6 MB each at 960x544.
+
+**Choosing the background (untested advice).** The matte's edge was judged by
+eye and holds, but the new background could still be told from the shot,
+probably by its style. These steps follow from that; none has been measured.
+
+1. Make the background to match the shot. If a model made the clip, use the
+   same one and repeat its style words. Ask for the same light direction and
+   warmth, camera height, shot size and background blur, in an empty place
+   with a locked camera.
+2. Use a clip rather than a still when the place would really move: leaves,
+   water, traffic.
+3. Adjust by hand with [`grade`](#grade), on the background or on the finished
+   composite; it takes a still or a clip. It changes tone, not style, and it
+   cannot measure one picture and match another to it, so this is a hand
+   adjustment, not a match.
+4. Finish both halves together: [`film_grain`](#film_grain) or
+   [`apply_lut`](#apply_lut) over the composite.
+5. If the light on the actor still gives it away, have a model repaint the
+   whole picture instead: MiniMax H3 with the clip as its video reference
+   (`templates/minimax/composable-references`). That redraws the actor too.
+
+**Example:** [composite-video.json](../workflows/templates/composite-video.json)
 
 ## Object Removal
 
@@ -4894,6 +4917,7 @@ Canny edge detection followed by ControlNet generation:
 - [restore-faces.json](../workflows/templates/restore-faces.json) — Generate portrait + GFPGAN face restoration
 - [segment.json](../workflows/templates/segment.json) — Text-prompted object segmentation
 - [matte-video.json](../workflows/templates/matte-video.json) — BEN3's grey subject matte of a clip, frame by frame
+- [composite-video.json](../workflows/templates/composite-video.json) — A clip's subject over a new background, a still or a clip: BEN3 matte, then a composite with the clip's sound
 - [segment-and-inpaint.json](../workflows/templates/segment-and-inpaint.json) — Segment + inpaint
 - [image-to-text.json](../workflows/templates/image-to-text.json) — image captioning with the SmolVLM default
 - [describe-and-regenerate.json](../workflows/templates/describe-and-regenerate.json) — Describe, expand, then regenerate
