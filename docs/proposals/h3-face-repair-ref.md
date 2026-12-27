@@ -1,15 +1,18 @@
 # H3 face repair with a cast reference (#1320)
 
-Design: the plan comment on #1320. This file records two probes: v1's stage A
-(#1347, 2026-11-14), whose gate failed, and v2's stage 1 (#2262), which asks
-whether pasting back only the person fixes what failed.
+Design: the plan comment on #1320. This file records three probes: v1's stage
+A (#1347, 2026-11-14), whose gate failed; v2's stage 1 (#2262), which asks
+whether pasting back only the person fixes what failed; and v2's stage 2
+(#2263), which tries that on real takes.
 
 **Outcome so far: v1's gate failed (Don, 2026-11-14) and #1320 closed. It was
 reopened under plan v2. In stage 1, arm D passed (Don, 2026-12-27)**: the
 ref2va 0.8 redraw with only the person pasted back, masked by `matte_video`. It
 may have a slight shimmer round the head. A, B and C did not pass: they shimmer
-round the head. See *Don's ruling: arm D passes*. **Stage 2 (#2263) has run D on
-two real takes of Don's, and waits for his viewing.** Nothing ships yet.
+round the head. See *Don's ruling: arm D passes*. **In stage 2 (#2263), D also
+passed on two real takes of Don's (Don, 2026-12-27)**; see *Don's ruling on
+stage 2*. Nothing ships from either stage: the form to ship goes back to Don as
+plan v3 on #1320.
 
 ## Stage 1: paste back only the person (#2262)
 
@@ -177,8 +180,8 @@ All clips are in `probe-1320-s1` as `asset:1320-s1/<take>-<clip>.mp4`, for take
 ## Stage 2: arm D on a real distant take (#2263)
 
 _Run by claude-opus-5-6 (anthropic) on lem, workspace `probe-1320-s2`, kept
-until #2263 closes. **Not ruled on yet**: the gate is Don's, on full-frame
-playback._
+until #2263 closes. The gate was Don's, on full-frame playback: **D passed on
+both takes**._
 
 Each take was run through the shipped t2va 0.6 `minimax/face-repair` and through
 arm D with stage 1's settings unchanged (listed under *What stage 2 (#2263)
@@ -309,15 +312,43 @@ carry the take's sound byte for byte; the server re-encodes the t2va clips'.
   frames looked at. The mask was not retuned.
 - **The builder could not upload the clips.** `upload_asset` reads only files
   already in the server's own folders, or 4 MB sent inline, and stage 1's direct
-  upload was refused without a token. The clips wait in one folder on lem for
-  Don to copy.
+  upload was refused without a token. They were copied in by hand from
+  `/home/harnest-agent/p1320-s2/clips` on lem before Don's viewing.
 
 ### Clips
 
-In `/home/harnest-agent/p1320-s2/clips` on lem, for take `stars` and `dawn`:
-`<take>-source.mp4`, `<take>-t2va06.mp4` and `<take>-D.mp4`. Once copied they are
-`asset:1320-s2/<take>-<clip>.mp4` in `probe-1320-s2`. A, B and the joined masks
-(`<take>-D-mask.mp4`) are in `../out`.
+In `probe-1320-s2` as `asset:1320-s2/<take>-<clip>.mp4`, for take `stars` and
+`dawn`: `source`, `t2va06` and `D`. A, B and the joined masks
+(`<take>-D-mask.mp4`) were not copied in; they are only on lem, in
+`/home/harnest-agent/p1320-s2/out`.
+
+### Don's ruling on stage 2: arm D passes on both takes (2026-12-27)
+
+The gate was stage 1's: no visible distortion round the face, and a face clearly
+better than t2va 0.6.
+
+| Take | Arm D |
+|---|---|
+| Stars | **Passes** |
+| Dawn | **Passes** |
+
+In his words: "d passess both". He was asked whether D's face is clearly better
+than t2va 0.6, with no visible shimmer or distortion round it. He made no
+separate remark on the sky beside her shoulder in Stars, which the hand-off had
+pointed out as the likeliest fault.
+
+What this does and does not show:
+
+- D holds on two real takes of one woman, with faces at 0.032 and 0.018 of the
+  frame width, one tipping her head and one walking in profile.
+- Both takes are from one film, are quiet, have no speech and have one person in
+  shot. Mouth sync, a second person and a busy background behind a moving head
+  were not tested on a real take.
+- D's prompt was written for each shot and t2va 0.6's was not (see *Jobs*), so
+  how much of the gain comes from the prompt is not known.
+
+Nothing ships from this stage. The form to ship is plan v3 on #1320, which needs
+Don's approval before anything is built.
 
 ## v1, stage A probe: ref2va 0.8 / 0.9 vs t2va 0.6 (2026-11-14)
 
