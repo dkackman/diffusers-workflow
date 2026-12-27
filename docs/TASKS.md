@@ -23,7 +23,7 @@ Every command, by what it is for:
 | --- | --- |
 | Image finishing | `grade`, `sharpen`, `film_grain`, `apply_lut`, `text_card`, `text_overlay`, `ingredients_grid`, `qr_code` |
 | Upscaling and repair | `upscale`, `diffusion_upscale`, `restore_faces`, `upscale_h3_latents`, `encode_h3_latents`, `decode_h3_latents` |
-| Masks, mattes and removal | `segment`, `track_people`, `matte_video`, `remove_object`, `composite_masked` |
+| Masks, mattes and removal | `segment`, `track_people`, `matte_video`, `composite_video`, `remove_object`, `composite_masked` |
 | Cutting and joining video | `concat_videos`, `dissolve_videos`, `trim_video`, `detect_cuts`, `replace_cuts`, `stills_to_video`, `video_frames`, `loop_frames`, `frame_grid`, `export_timeline` |
 | Reframing and repairing video | `fit_to_model`, `restore_to_source`, `stabilize_video`, `interpolate_frames`, `crop_face_track`, `paste_face_track`, `paste_into_box`, `window_video`, `join_windows`, `chain_repair_cut`, `chain_repair_splice` |
 | Sound editing and mixing | `pair_audio`, `slice_audio`, `mix_audio`, `gain_audio`, `fade_audio`, `crossfade_audio`, `normalize_audio`, `compress_audio`, `filter_audio`, `resample_audio`, `loop_audio`, `find_loop_bed`, `join_into_song`, `separate_stems` |
@@ -3651,6 +3651,68 @@ decoded a frame at a time, so a long clip never holds every frame's cutout.
   declared cost.
 
 **Example:** [matte-video.json](../workflows/templates/matte-video.json)
+
+### composite_video
+
+Lays a matted clip over a new background and keeps the actor's own pixels and
+sound: `matte` says how much of each `foreground` pixel stays, and the
+background shows through the rest. The result has the foreground's size, frame
+count, fps, shots and sound; a silent foreground stays silent. No model runs,
+so it needs no GPU and no download.
+
+```json
+{
+    "name": "matte",
+    "task": {
+        "command": "matte_video",
+        "arguments": { "video": "variable:video" }
+    },
+    "result": { "content_type": "video/mp4" }
+},
+{
+    "name": "composite",
+    "task": {
+        "command": "composite_video",
+        "arguments": {
+            "foreground": "variable:video",
+            "matte": "previous_result:matte",
+            "background": "asset:street.png"
+        }
+    },
+    "result": { "content_type": "video/mp4" }
+}
+```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `foreground` | Yes | The actor's clip: an `asset:` or `output:` file, or `previous_result:` of a step that made one |
+| `matte` | Yes | The actor's grey matte from [`matte_video`](#matte_video): white keeps the foreground, black shows the background, and grey blends the two. It needs the foreground's frame count and size |
+| `background` | One of the two | A still, held for the whole clip |
+| `background_clip` | One of the two | A clip, used from its start: the foreground's fps, and at least as long. Its sound is not used |
+| `shrink` | No | Whole pixels to pull the matte's edge in by, which removes the old backdrop's rim (default 2) |
+| `feather` | No | Pixels to blur the matte's edge by, after the shrink (default 1; may be fractional) |
+
+- **Exactly one background:** both, or neither, is refused, and `null` counts
+  as not given. One of another size is scaled to fill the frame and
+  centre-cropped.
+- **When clips are checked:** a matte whose frame count or size differs, and a
+  background clip at another fps or too short, are refused at validate when
+  they are files. From an earlier step they are refused at the start of this
+  one, before any compositing. Bare frames from a step that made only images
+  carry no fps, so they are refused as the `foreground`; as a
+  `background_clip` they are taken to play at the foreground's.
+- **The camera:** use a foreground shot from a locked camera, or a background
+  clip that moves the same way. Nothing tracks the camera, so a moving one
+  slides the actor over a still.
+- **The matte is used as it is:** a hole in it stays a hole. If it is black in
+  every frame the result is the background alone, with a warning.
+- **The light:** the actor keeps the light they were filmed in, and casts no
+  shadow on the new background.
+- **The edge:** 2 and 1 were chosen on 960x544 clips
+  (`bench/records/composite-video.md`); a larger clip may need
+  more. Shrinking can thin fine hair, and 0 and 0 keep the matte as it came.
+- **Memory:** files are read a few frames at a time, but the finished frames
+  are all held at once, about 1.6 MB each at 960x544.
 
 ## Object Removal
 

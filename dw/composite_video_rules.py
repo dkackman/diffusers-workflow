@@ -1,0 +1,98 @@
+"""What `composite_video` refuses about its clips, as sentences (#2268).
+
+One place for each rule, read twice: `dw/composite_video_errors.py` asks them
+at validation of the files whose headers it can probe, and
+`dw/tasks/composite_video.py` asks them before it composites, of everything
+else. A number that is not known yet is None and refuses nothing. Which kind of
+media goes in which background argument is `dw/media_alternatives.py`'s.
+"""
+
+COMMAND = "composite_video"
+# Two rates this close play in step: 23.976 written as a decimal and as
+# 24000/1001 are the same rate
+FPS_TOLERANCE = 0.01
+
+
+def background_choice_problems(arguments):
+    """[(argument, message)] unless exactly one background is given; null
+    counts as not given. The command's `static_check`."""
+    still = arguments.get("background") is not None
+    clip = arguments.get("background_clip") is not None
+    if still and clip:
+        return [
+            (
+                "background_clip",
+                f"{COMMAND} takes one background, and was given both "
+                "'background' and 'background_clip' - leave one out",
+            )
+        ]
+    if not still and not clip:
+        return [
+            (
+                "background",
+                f"{COMMAND} needs a background - give a still as 'background' "
+                "or a clip as 'background_clip'",
+            )
+        ]
+    return []
+
+
+def still_problem(argument):
+    """The refusal of a still given as the foreground or the matte."""
+    return f"{COMMAND} needs '{argument}' as a video, not a still"
+
+
+def _size(size):
+    return f"{size[0]}x{size[1]}"
+
+
+def matte_problems(count, size, matte_count, matte_size):
+    """Why this matte does not fit the foreground, as sentences."""
+    remedy = "make the matte from this foreground (matte_video)"
+    problems = []
+    if None not in (count, matte_count) and count != matte_count:
+        problems.append(
+            f"{COMMAND}: 'matte' has {matte_count} frames and 'foreground' has "
+            f"{count} - {remedy}"
+        )
+    if None not in (size, matte_size) and tuple(size) != tuple(matte_size):
+        problems.append(
+            f"{COMMAND}: 'matte' is {_size(matte_size)} and 'foreground' is "
+            f"{_size(size)} - {remedy}"
+        )
+    return problems
+
+
+def background_clip_problems(count, fps, clip_count, clip_fps):
+    """Why this background clip cannot run under the foreground."""
+    problems = []
+    if None not in (fps, clip_fps) and abs(fps - clip_fps) > FPS_TOLERANCE:
+        problems.append(
+            f"{COMMAND}: 'background_clip' plays at {clip_fps:g} fps and "
+            f"'foreground' at {fps:g} fps - use a background clip at {fps:g} fps"
+        )
+    if None not in (count, clip_count) and clip_count < count:
+        problems.append(
+            f"{COMMAND}: 'background_clip' has {clip_count} frames and "
+            f"'foreground' has {count} - use a background clip of at least "
+            f"{count} frames, or trim the foreground and its matte"
+        )
+    return problems
+
+
+NO_FRAME_RATE = (
+    f"{COMMAND}: 'foreground' carries no frame rate, so the result's speed is "
+    "unknown - save that step's clip with its own `result.fps` and pass the "
+    "file (`output:`), or pass a step that hands on a clip with its rate"
+)
+
+
+__all__ = [
+    "COMMAND",
+    "FPS_TOLERANCE",
+    "NO_FRAME_RATE",
+    "background_choice_problems",
+    "background_clip_problems",
+    "matte_problems",
+    "still_problem",
+]

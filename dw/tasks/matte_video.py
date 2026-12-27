@@ -4,8 +4,8 @@
 A clip is a different product: the matte itself, white subject on black, as
 an "L" `video/mp4` at the source's size, frame count and fps - the shape
 `ltx2/alpha-matte` and `track_people`'s masks already write, so it needs no
-new content type or writer. dw does not composite it: an editor reads it as
-the source's luma matte.
+new content type or writer. `composite_video` lays the source over a new
+background with it, and an editor reads it as the source's luma matte.
 
 It reuses Stage A's BEN3 session and preprocessing (`ben3_session`,
 `ben3_alpha`) one frame at a time. A file source is streamed

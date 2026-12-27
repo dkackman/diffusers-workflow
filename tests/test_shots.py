@@ -108,6 +108,7 @@ EXPECTED_SITES = {
     ("dw/tasks/face_track.py", "paste_face_track"): ("carries", 1),
     # the generated clip's frames one for one, so its shots hold
     ("dw/tasks/paste_box.py", "paste_into_box"): ("carries", 1),
+    ("dw/tasks/composite_video.py", "composite_video"): ("carries", 1),
     ("dw/tasks/trim.py", "trim_video"): ("trims", 1),
     # the take's own frame count, so its shots hold as they were
     ("dw/tasks/trim.py", "replace_cuts"): ("carries", 1),
@@ -1368,6 +1369,7 @@ def test_carrying_commands_do_not_own_a_name_collision():
 
     assert carries_shots("pair_audio")
     assert carries_shots("interpolate_frames")
+    assert carries_shots("composite_video")
     assert not carries_shots("concat_videos")
     assert not carries_shots("dissolve_videos")
 
