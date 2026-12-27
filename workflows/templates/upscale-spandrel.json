@@ -1,6 +1,6 @@
 {
   "id": "UpscaleImage",
-  "description": "Upscales an input image with a Spandrel super-resolution model. There is no generation step, so any existing image can be upscaled.",
+  "description": "Upscales an input image with a Spandrel super-resolution model. There is no generation step, so any existing image can be upscaled. The default model, Kim2091/UltraSharp, is licensed CC BY-NC-SA 4.0: non-commercial use only. Another model set with 'upscale_model' and 'upscale_filename' has its own licence.",
   "cost": [
     {"device": "cuda", "name": "RTX 3090", "vram_gb": 24, "minutes": 0.2}
   ],

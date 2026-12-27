@@ -177,10 +177,10 @@ def resolve_model_path(model_name, filename=None):
 
 
 def _tiled_inference(descriptor, tensor, tile_size, overlap):
-    """Run model inference on overlapping tiles and blend results.
+    """Run model inference on overlapping tiles and average the overlaps.
 
-    Splits the input into tiles, runs each through the model, then
-    blends overlapping regions with linear interpolation.
+    Splits the input into tiles and runs each through the model. Each
+    overlap is the plain average of the tiles covering it.
     """
     scale = descriptor.scale
     _, c, h, w = tensor.shape
