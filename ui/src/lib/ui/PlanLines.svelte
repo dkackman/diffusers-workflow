@@ -25,12 +25,12 @@
 
 <style>
   .plan {
-    margin-top: var(--space-2);
-    color: var(--muted);
+    margin-top: var(--cds-spacing-03);
+    color: var(--cds-text-secondary);
   }
   .plan p {
     margin: 0;
-    font-family: var(--font-mono);
-    font-size: var(--t-xs);
+    font-family: var(--cds-code-01-font-family);
+    font-size: var(--cds-label-01-font-size);
   }
 </style>

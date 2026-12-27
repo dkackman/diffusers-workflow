@@ -1,15 +1,23 @@
 <script lang="ts">
+  import {
+    Button,
+    FormHelperText,
+    Select,
+    SelectItem,
+    Tag,
+    TextArea,
+    TextInput,
+    Tile,
+  } from 'carbon-components-svelte'
   import { onDestroy } from 'svelte'
   import Suggest from '../ui/Suggest.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import { editorLists } from '../editorLists.svelte'
-  import {
-    ChevronDown,
-    ChevronRight,
-    ChevronUp,
-    Trash2,
-    TriangleAlert,
-  } from '@lucide/svelte'
+  import ChevronDown from 'carbon-icons-svelte/lib/ChevronDown.svelte'
+  import ChevronRight from 'carbon-icons-svelte/lib/ChevronRight.svelte'
+  import ChevronUp from 'carbon-icons-svelte/lib/ChevronUp.svelte'
+  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
+  import WarningAlt from 'carbon-icons-svelte/lib/WarningAlt.svelte'
   import ArgumentsEditor from './ArgumentsEditor.svelte'
   import PipelineOptions from './PipelineOptions.svelte'
   import StepDigestList from './StepDigestList.svelte'
@@ -200,29 +208,31 @@
   }
 </script>
 
-<div class="panel step">
+<Tile class="step">
   <div class="bar">
-    <button
-      class="quiet icon"
-      onclick={toggleCollapsed}
-      title={mode === 'collapsed' ? 'expand this step' : 'collapse this step'}
-      aria-label={mode === 'collapsed'
+    <Button
+      kind="ghost"
+      size="small"
+      icon={mode === 'collapsed' ? ChevronRight : ChevronDown}
+      iconDescription={mode === 'collapsed'
         ? 'expand this step'
         : 'collapse this step'}
-    >
-      {#if mode === 'collapsed'}<ChevronRight size={15} />{:else}<ChevronDown
-          size={15}
-        />{/if}
-    </button>
-    <input
-      class="name"
-      value={step.name}
-      onchange={(e) => rename(e.currentTarget)}
-      oninput={() => (nameProblem = null)}
-      aria-invalid={nameProblem ? true : undefined}
-      aria-describedby={nameProblem ? `stepname-${index}` : undefined}
-      title="step name - how later steps reference this one"
+      onclick={toggleCollapsed}
     />
+    <div class="stepname">
+      <TextInput
+        class="name"
+        hideLabel
+        labelText="step name - how later steps reference this one"
+        title="step name - how later steps reference this one"
+        size="sm"
+        value={step.name}
+        onchange={(e) => rename(e.currentTarget)}
+        oninput={() => (nameProblem = null)}
+        invalid={!!nameProblem}
+        invalidText={nameProblem ?? ''}
+      />
+    </div>
     <span class="kind muted">{kind}</span>
     {#each flow?.inputs ?? [] as producer (producer)}
       <span
@@ -232,7 +242,7 @@
         onmouseleave={() => onhover?.(null)}
         title={`consumes previous_result:${producer}`}
       >
-        ← {producer}
+        <Tag size="sm" type="blue">← {producer}</Tag>
       </span>
     {/each}
     {#each flow?.consumers ?? [] as consumer (consumer)}
@@ -243,7 +253,7 @@
         onmouseleave={() => onhover?.(null)}
         title={`step '${consumer}' consumes this step's result`}
       >
-        → {consumer}
+        <Tag size="sm" type="green">→ {consumer}</Tag>
       </span>
     {/each}
     {#if mode === 'collapsed'}
@@ -266,56 +276,48 @@
         onselect={(picked) => setModeInternal(picked)}
       />
     {/if}
-    <button
-      class="quiet icon"
+    <Button
+      kind="ghost"
+      size="small"
+      icon={ChevronUp}
+      iconDescription="move up"
       disabled={index === 0}
       onclick={() => onmove(-1)}
-      title="move up"
-      aria-label="move up"
-    >
-      <ChevronUp size={15} />
-    </button>
-    <button
-      class="quiet icon"
+    />
+    <Button
+      kind="ghost"
+      size="small"
+      icon={ChevronDown}
+      iconDescription="move down"
       disabled={index === count - 1}
       onclick={() => onmove(1)}
-      title="move down"
-      aria-label="move down"
-    >
-      <ChevronDown size={15} />
-    </button>
-    <button
-      class="quiet icon"
+    />
+    <Button
+      kind="ghost"
+      size="small"
+      icon={TrashCan}
+      iconDescription="remove step"
       onclick={onremove}
-      title="remove step"
-      aria-label="remove step"
-    >
-      <Trash2 size={15} />
-    </button>
+    />
   </div>
 
-  {#if nameProblem}
-    <p id={`stepname-${index}`} class="error nameproblem" role="alert">
-      {nameProblem}
-    </p>
-  {/if}
   {#each problems as problem (problem)}
-    <div class="stepwarn"><TriangleAlert size={13} /> {problem}</div>
+    <p class="stepwarn warn"><WarningAlt /> {problem}</p>
   {/each}
   {#if flow && flow.resolvedRefs > 1}
-    <div class="muted hint cartesian">
+    <FormHelperText class="cartesian">
       {flow.resolvedRefs} previous_result inputs - iterations multiply (every combination
       runs)
-    </div>
+    </FormHelperText>
   {/if}
 
   {#if mode === 'compact'}
     <StepDigestList lines={digest.lines} onopen={openFull} />
   {:else if mode === 'full'}
     {#if step.pipeline}
-      <div class="formgrid grid">
-        <label for={'ct-' + index}>pipeline</label>
+      <div class="grid">
         <Suggest
+          labelText="pipeline"
           id={'ct-' + index}
           suggestions={editorLists.pipelines}
           bind:value={
@@ -325,63 +327,66 @@
           placeholder="e.g. FluxPipeline"
         />
 
-        <label for={'model-' + index}>model</label>
-        <input
+        <TextInput
+          labelText="model"
           id={'model-' + index}
           value={pretrained.model_name ?? ''}
           oninput={(e) => setPretrained('model_name', e.currentTarget.value)}
           placeholder="org/model-name or local path"
         />
 
-        <label for={'dtype-' + index}>dtype</label>
         <!-- value + onchange, not bind:value: binding an unset dtype would
              write the first option back on mount and mark the step unsaved -->
-        <select
+        <Select
+          labelText="dtype"
           id={'dtype-' + index}
-          value={pretrained.torch_dtype ?? ''}
+          selected={pretrained.torch_dtype ?? ''}
           onchange={(e) => {
             const v = e.currentTarget.value
             if (v) setPretrained('torch_dtype', v)
             else delete step.pipeline?.from_pretrained_arguments?.torch_dtype
           }}
         >
-          <option value="">default</option>
-          {#each optionsWith(TORCH_DTYPES, pretrained.torch_dtype) as dtype (dtype)}<option>
-              {dtype}
-            </option>{/each}
-        </select>
+          <SelectItem value="" text="default" />
+          {#each optionsWith(TORCH_DTYPES, pretrained.torch_dtype) as dtype (dtype)}<SelectItem
+              value={dtype}
+              text={dtype}
+            />{/each}
+        </Select>
 
-        <label for={'offload-' + index}>offload</label>
-        <select
+        <Select
+          labelText="offload"
           id={'offload-' + index}
-          value={configuration.offload ?? ''}
+          selected={configuration.offload ?? ''}
           onchange={(e) => {
             const v = e.currentTarget.value
             if (v) setConfiguration('offload', v)
             else delete step.pipeline?.configuration?.offload
           }}
         >
-          <option value="">none (resident)</option>
-          {#each OFFLOAD_MODES as mode (mode)}<option value={mode}>
-              {mode}
-            </option>{/each}
-        </select>
+          <SelectItem value="" text="none (resident)" />
+          {#each OFFLOAD_MODES as mode (mode)}<SelectItem
+              value={mode}
+              text={mode}
+            />{/each}
+        </Select>
 
-        <label for={'result-' + index}>save as</label>
-        <select
+        <Select
+          labelText="save as"
           id={'result-' + index}
-          value={step.result?.content_type ?? ''}
+          selected={step.result?.content_type ?? ''}
           onchange={(e) => {
             const v = e.currentTarget.value
             if (v) step.result = { ...(step.result ?? {}), content_type: v }
             else delete step.result
           }}
         >
-          <option value="">don't save</option>
-          {#each contentTypeOptions(step.result?.content_type) as contentType (contentType)}<option>
-              {contentType}
-            </option>{/each}
-        </select>
+          <SelectItem value="" text="don't save" />
+          {#each contentTypeOptions(step.result?.content_type) as contentType (contentType)}<SelectItem
+              value={contentType}
+              text={contentType}
+            />{/each}
+        </Select>
       </div>
 
       <h3>arguments</h3>
@@ -399,9 +404,9 @@
         {references}
       />
     {:else if step.task}
-      <div class="formgrid grid">
-        <label for={'task-' + index}>command</label>
+      <div class="grid">
         <Suggest
+          labelText="command"
           id={'task-' + index}
           suggestions={editorLists.taskCommands}
           bind:value={
@@ -422,9 +427,9 @@
         earlier={(kind) => earlierResults(workflow, index, kind)}
       />
     {:else if step.workflow}
-      <div class="formgrid grid">
-        <label for={'wfpath-' + index}>path</label>
+      <div class="grid">
         <Suggest
+          labelText="path"
           id={'wfpath-' + index}
           suggestions={workflowPaths}
           bind:value={
@@ -442,98 +447,65 @@
         suggestions={targetVariables}
         valueSuggestions={references}
       />
-      <div class="muted hint">
+      <FormHelperText>
         map the child's variables to values or references, e.g.
         previous_result:gen
-      </div>
+      </FormHelperText>
     {:else}
       <div class="raw">
-        <textarea rows="8" bind:value={rawDraft} onchange={applyRaw}></textarea>
-        {#if rawError}<div class="error">{rawError}</div>{/if}
-        <div class="muted hint">
-          {kind} steps are edited as JSON - changes apply on blur
-        </div>
+        <TextArea
+          labelText={kind}
+          helperText="{kind} steps are edited as JSON - changes apply on blur"
+          rows={8}
+          bind:value={rawDraft}
+          onchange={applyRaw}
+          invalid={!!rawError}
+          invalidText={rawError ?? ''}
+        />
       </div>
     {/if}
   {/if}
-</div>
+</Tile>
 
 <style>
   .bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem 0.5rem;
+    gap: var(--cds-spacing-03);
   }
-  .name {
-    max-width: 480px;
-    font-weight: 600;
+  .stepname {
+    flex: 1 1 8rem;
+    max-width: 16rem;
   }
-  .kind {
-    font-size: 0.75rem;
-  }
-  .grid {
-    margin-top: 0.8rem;
-  }
-  h3 {
-    font-size: 0.8rem;
-    text-transform: none;
-    color: var(--muted);
-    margin: 1rem 0 0.5rem;
-  }
-  .raw {
-    margin-top: 0.8rem;
-  }
-  .raw textarea {
-    font-family: var(--font-mono);
-    font-size: 0.82rem;
-  }
-  .error {
-    font-size: 0.8rem;
-    margin-top: 0.3rem;
-  }
-  .hint {
-    margin-top: 0.3rem;
+  .kind,
+  .summary {
+    font-size: var(--cds-label-01-font-size);
   }
   .summary {
-    font-size: 0.8rem;
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    min-width: 0;
-    flex: 1;
   }
-  .flowchip {
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
-    padding: 0.05rem 0.5rem;
-    border-radius: 999px;
-    border: 1px solid;
-    white-space: nowrap;
-    cursor: default;
+  /* As many columns as the step has room for */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+    gap: var(--cds-spacing-05);
+    margin-top: var(--cds-spacing-05);
   }
-  .flowchip.in {
-    color: var(--accent);
-    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  h3 {
+    margin: var(--cds-spacing-06) 0 var(--cds-spacing-05);
   }
-  .flowchip.out {
-    color: var(--good);
-    border-color: color-mix(in srgb, var(--good) 45%, transparent);
-    background: color-mix(in srgb, var(--good) 12%, transparent);
-  }
-  .nameproblem {
-    margin: var(--space-2) 0 0;
+  .raw {
+    margin-top: var(--cds-spacing-05);
   }
   .stepwarn {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    color: var(--warn);
-    font-size: 0.85rem;
-    margin-top: var(--space-2);
-  }
-  .cartesian {
-    margin-top: var(--space-1);
+    gap: var(--cds-spacing-03);
+    margin-top: var(--cds-spacing-03);
   }
 </style>

@@ -1,9 +1,25 @@
 <script lang="ts">
-  import { ClipboardList } from '@lucide/svelte'
+  import Notice from '../ui/Notice.svelte'
+  import {
+    Button,
+    Link,
+    Loading,
+    Select,
+    SelectItem,
+    Table,
+    TableBody,
+    TableCell,
+    TableContainer,
+    TableHead,
+    TableHeader,
+    TableRow,
+  } from 'carbon-components-svelte'
+  import Task from 'carbon-icons-svelte/lib/Task.svelte'
   import { api } from '../api'
   import { resource } from '../resource.svelte'
   import LoadState from '../ui/LoadState.svelte'
   import PageHeader from '../ui/PageHeader.svelte'
+  import { rowClick } from './rowClick'
   import ItemProof from '../request/ItemProof.svelte'
   import RequestProgress from '../request/RequestProgress.svelte'
   import StateTag from '../request/StateTag.svelte'
@@ -48,14 +64,16 @@
 </script>
 
 <PageHeader title="Requests">
-  {#snippet actions()}<select
-      bind:value={show.value}
+  {#snippet actions()}<Select
+      hideLabel
+      labelText="show"
+      size="sm"
+      bind:selected={show.value}
       title="which requests to list"
-      aria-label="show"
     >
-      <option value="open">open</option>
-      <option value="all">all</option>
-    </select>{/snippet}
+      <SelectItem value="open" text="open" />
+      <SelectItem value="all" text="all" />
+    </Select>{/snippet}
 </PageHeader>
 
 <LoadState
@@ -63,177 +81,188 @@
   label="requests"
   empty={!unreadable && ordered.length === 0}
 >
-  {#snippet emptyIcon()}<ClipboardList size={36} strokeWidth={1.5} />{/snippet}
+  {#snippet emptyIcon()}<Task size={32} />{/snippet}
   {#snippet emptyText()}No requests in this workspace yet. One appears when you
     ask your agent for something and it writes its plan here.{/snippet}
   {#if unreadable}
-    <p class="panel warn-edge" role="alert">
-      This workspace's requests file could not be read: {unreadable}
-    </p>
+    <Notice
+      kind="error"
+      role="alert"
+      title="This workspace's requests file could not be read: {unreadable}"
+    />
   {:else if visible.length === 0}
-    <p class="muted">
+    <p class="none muted">
       No open requests.
-      <button type="button" class="quiet" onclick={() => (show.value = 'all')}>
+      <Button kind="ghost" size="small" onclick={() => (show.value = 'all')}>
         show closed ({closed})
-      </button>
+      </Button>
     </p>
   {:else}
-    <div class="panel list">
-      {#each visible as req (req.id)}
-        {const line = $derived(attention(req))}
-        <a
-          class={[
-            'row plain',
-            { 'row-live': line.live, 'row-changed': list.changed.has(req.id) },
-          ]}
-          data-testid="request-row"
-          href={wsHref(name, 'requests', req.id)}
-        >
-          <span class="cover">
-            {#each req.cover as output, i (i)}
-              <ItemProof
-                {output}
-                state="done"
-                workspace={name}
-                alt=""
-                size="cover"
-              />
-            {/each}
-          </span>
-          <span class="namecol">
-            <span class="title">{req.title}</span>
-            <span class="idline">
-              <code class="muted">{req.id}</code>
-              <StateTag value={req.state} />
-              {#if req.close_proposed}<CloseProposedTag />{/if}
-            </span>
-          </span>
-          <span class="attention {line.kind}">
-            {#if line.kind === 'running'}
-              <span class="pulse-dot" aria-hidden="true"></span>
-            {/if}
-            {line.text}
-          </span>
-          <span class="progress">
-            <RequestProgress bands={summaryBands(req)} mini />
-            <span class="num" title="items done, of those in the plan">
-              {doneFigure(req)}
-            </span>
-          </span>
-          <span class="figures num muted">
-            {#if notesWaiting(req) > 0}
-              <span>
-                {notesWaiting(req)}
-                {notesWaiting(req) === 1 ? 'note' : 'notes'} waiting for the agent
-              </span>
-            {/if}
-            <span>{formatSpent(req.spent_minutes)} spent</span>
-            {#if req.state === 'open' && req.remaining_minutes > 0}
-              <span>{formatMinutes(req.remaining_minutes)} left</span>
-            {/if}
-          </span>
-          <span class="updated num muted" title="last written">
-            {#if req.updated_at}{const at = $derived(
-                Date.parse(req.updated_at) / 1000,
-              )}<Time {at} label="changed" title={writtenTitle(at)} />{/if}
-          </span>
-        </a>
-      {/each}
-    </div>
+    <TableContainer>
+      <Table aria-label="Requests">
+        <TableHead class="stacked">
+          <TableRow>
+            <TableHeader>
+              <span class="bx--visually-hidden">Pictures</span>
+            </TableHeader>
+            <TableHeader style="width: 32%">Request</TableHeader>
+            <TableHeader>Now</TableHeader>
+            <TableHeader>Done</TableHeader>
+            <TableHeader>Time</TableHeader>
+            <TableHeader>Last written</TableHeader>
+          </TableRow>
+        </TableHead>
+        <TableBody onclick={rowClick}>
+          {#each visible as req (req.id)}
+            {const line = $derived(attention(req))}
+            <TableRow
+              class={[
+                'requestrow',
+                line.live && 'row-live',
+                list.changed.has(req.id) && 'row-changed',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              data-testid="request-row"
+            >
+              <TableCell class="c-cover">
+                <div class="cover">
+                  {#each req.cover as output, i (i)}
+                    <ItemProof
+                      {output}
+                      state="done"
+                      workspace={name}
+                      alt=""
+                      size="cover"
+                    />
+                  {/each}
+                </div>
+              </TableCell>
+              <TableCell>
+                <div class="namecol">
+                  <Link class="title" href={wsHref(name, 'requests', req.id)}>
+                    {req.title}
+                  </Link>
+                  <div class="idline">
+                    <code>{req.id}</code>
+                    <StateTag value={req.state} />
+                    {#if req.close_proposed}<CloseProposedTag />{/if}
+                  </div>
+                </div>
+              </TableCell>
+              <TableCell>
+                <span class="attention {line.kind}">
+                  {#if line.kind === 'running'}
+                    <span class="running" aria-hidden="true">
+                      <Loading small withOverlay={false} description="" />
+                    </span>
+                  {/if}
+                  {line.text}
+                </span>
+              </TableCell>
+              <TableCell>
+                <div class="progress">
+                  <RequestProgress bands={summaryBands(req)} mini />
+                  <span class="num" title="items done, of those in the plan">
+                    {doneFigure(req)}
+                  </span>
+                </div>
+              </TableCell>
+              <TableCell>
+                <div class="figures num">
+                  {#if notesWaiting(req) > 0}
+                    <span>
+                      {notesWaiting(req)}
+                      {notesWaiting(req) === 1 ? 'note' : 'notes'} waiting for the
+                      agent
+                    </span>
+                  {/if}
+                  <span>{formatSpent(req.spent_minutes)} spent</span>
+                  {#if req.state === 'open' && req.remaining_minutes > 0}
+                    <span>{formatMinutes(req.remaining_minutes)} left</span>
+                  {/if}
+                </div>
+              </TableCell>
+              <TableCell>
+                <span class="updated num" title="last written">
+                  {#if req.updated_at}{const at = $derived(
+                      Date.parse(req.updated_at) / 1000,
+                    )}<Time
+                      {at}
+                      label="changed"
+                      title={writtenTitle(at)}
+                    />{/if}
+                </span>
+              </TableCell>
+            </TableRow>
+          {/each}
+        </TableBody>
+      </Table>
+    </TableContainer>
   {/if}
 </LoadState>
 
 <style>
-  /* Fixed tracks past the title, so the columns line up down the list */
-  .row {
-    display: grid;
-    grid-template-columns:
-      152px minmax(0, 1.2fr) minmax(0, 1fr)
-      108px 9.5rem 8.5rem;
-    gap: 1rem;
-    align-items: center;
-  }
   .cover {
     display: flex;
-    gap: 4px;
+    gap: var(--cds-spacing-02);
+    margin-block: var(--cds-spacing-03);
   }
-  /* Written for a person, so not in the mono a workflow's name takes */
-  .title {
-    font-weight: 600;
+  .namecol {
+    margin-block: var(--cds-spacing-03);
     overflow-wrap: anywhere;
   }
   .idline {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0 var(--space-2);
-    font-size: var(--t-xs);
+    gap: 0 var(--cds-spacing-03);
+  }
+  .none,
+  .attention,
+  .progress {
+    display: flex;
+    align-items: center;
+    gap: var(--cds-spacing-03);
   }
   .attention {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: var(--t-sm);
-    color: var(--muted);
-    min-width: 0;
+    color: var(--cds-text-primary);
   }
   .attention.failed {
-    color: var(--bad);
-    font-weight: 600;
+    color: var(--cds-text-error);
   }
-  .attention.idle,
-  .attention.needs,
-  .attention.running {
-    color: var(--ink);
-  }
+  .attention.failed,
   .attention.idle,
   .attention.needs {
     font-weight: 600;
   }
-  .progress {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: var(--t-xs);
-  }
   .figures {
     display: flex;
     flex-direction: column;
-    font-size: var(--t-xs);
   }
-  .updated {
-    font-size: var(--t-xs);
-    text-align: right;
-  }
-  /* When it was written is the first thing to go as the row narrows;
-     below that everything drops under the title, beside the pictures */
-  @container (max-width: 860px) {
-    .row {
-      grid-template-columns:
-        152px minmax(0, 1.2fr) minmax(0, 1fr)
-        108px 9.5rem;
-    }
-    .updated {
+  /* A phone has no room for six columns: the row's cells stack beside its
+     pictures */
+  @media (max-width: 671px) {
+    :global(thead.stacked) {
       display: none;
     }
-  }
-  @container (max-width: 640px) {
-    .row {
-      grid-template-columns: 48px minmax(0, 1fr);
-      gap: 0.2rem 0.7rem;
-      align-items: start;
+    :global(tr.requestrow) {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      height: auto;
+      border-bottom: 1px solid var(--cds-border-subtle);
     }
-    .row > * {
+    :global(tr.requestrow > td) {
       grid-column: 2;
+      height: auto;
+      border: 0;
     }
-    .row > .cover {
+    :global(tr.requestrow > .c-cover) {
       grid-column: 1;
-      grid-row: 1 / span 4;
-      flex-direction: column;
+      grid-row: 1 / span 5;
     }
-    .figures {
-      flex-direction: row;
-      gap: var(--space-3);
+    .cover {
+      flex-direction: column;
     }
   }
 </style>

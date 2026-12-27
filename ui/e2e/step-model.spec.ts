@@ -50,7 +50,7 @@ test('step density cycles collapsed / compact / full and persists intent', async
   page,
 }) => {
   await loadTwoStep(page)
-  const firstStep = page.locator('.panel.step').first()
+  const firstStep = page.locator('.step').first()
   // compact digest shows what is set, as text
   await firstStep.getByRole('button', { name: 'compact' }).click()
   await expect(firstStep.locator('.digestline')).toContainText('x = 1')
@@ -77,7 +77,7 @@ test('reordering that breaks a reference warns on the step itself', async ({
   await expect(page.locator('.stepwarn')).toHaveCount(0)
   // move the consumer above its producer
   await page
-    .locator('.panel.step')
+    .locator('.step')
     .nth(1)
     .getByRole('button', { name: 'move up' })
     .click()

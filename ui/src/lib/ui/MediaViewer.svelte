@@ -7,18 +7,17 @@
   // names renders nothing - the page says the file is gone - but a file
   // that leaves `items` while it is shown (deleted, filtered, unstarred
   // under Starred) steps on to whatever now fills its place, or the one
-  // before it; with nothing left the viewer closes. The look is `.ui-sheet-fill` and `.viewer-*` in patterns.css.
+  // before it; with nothing left the viewer closes. The look is `.viewer-sheet` and `.viewer-*` in patterns.css.
   import { tick, untrack, type Snippet } from 'svelte'
-  import {
-    ChevronLeft,
-    ChevronRight,
-    Ellipsis,
-    Expand,
-    Shrink,
-    X,
-    ZoomIn,
-    ZoomOut,
-  } from '@lucide/svelte'
+  import { Button } from 'carbon-components-svelte'
+  import ChevronLeft from 'carbon-icons-svelte/lib/ChevronLeft.svelte'
+  import ChevronRight from 'carbon-icons-svelte/lib/ChevronRight.svelte'
+  import OverflowMenuHorizontal from 'carbon-icons-svelte/lib/OverflowMenuHorizontal.svelte'
+  import Maximize from 'carbon-icons-svelte/lib/Maximize.svelte'
+  import FitToScreen from 'carbon-icons-svelte/lib/FitToScreen.svelte'
+  import Close from 'carbon-icons-svelte/lib/Close.svelte'
+  import ZoomIn from 'carbon-icons-svelte/lib/ZoomIn.svelte'
+  import ZoomOut from 'carbon-icons-svelte/lib/ZoomOut.svelte'
   import { isEditable } from '../editable'
   import type { MediaFile } from '../media'
   import {
@@ -199,7 +198,7 @@
   function toggleFullscreen() {
     if (!canFullscreen) return
     if (document.fullscreenElement) void document.exitFullscreen()
-    else void stage?.closest<HTMLElement>('.ui-sheet')?.requestFullscreen()
+    else void stage?.closest<HTMLElement>('.bx--modal')?.requestFullscreen()
   }
   const fullLabel = $derived(sheetFull ? 'Exit full screen' : 'Full screen')
   // One toggle for the two views a double-click also swaps between
@@ -218,7 +217,7 @@
     return () => window.removeEventListener('resize', sync)
   })
   let moreOpen = $state(false)
-  let moreButton = $state<HTMLButtonElement | null>(null)
+  let moreButton = $state<HTMLButtonElement | HTMLAnchorElement | null>(null)
   let moreList = $state<HTMLElement | null>(null)
   // Any action chosen from More closes it first, so a question or a dialog
   // it asks is not under the menu. A listener, not an attribute: the list
@@ -240,7 +239,7 @@
   })
   // When More shuts, or a dialog from it ends, focus left on <body> or in
   // the menu goes to More, or to Close once the trigger has unmounted
-  let closeButton = $state<HTMLButtonElement | null>(null)
+  let closeButton = $state<HTMLButtonElement | HTMLAnchorElement | null>(null)
   let [wasMore, wasOverlay] = [false, false]
   $effect(() => {
     const more = moreOpen
@@ -257,6 +256,14 @@
     if (at && at !== document.body && !moreList?.contains(at)) return
     ;(moreButton?.isConnected ? moreButton : closeButton)?.focus()
   }
+
+  // A clip that held the focus takes it along when the file changes: back
+  // into the sheet, where the keys are heard
+  $effect(() => {
+    void file?.name
+    if (document.activeElement === document.body)
+      stage?.closest<HTMLElement>('[role="dialog"]')?.focus()
+  })
 
   const ACTS: Record<ViewerKey, () => void> = {
     prev: () => step(prevName),
@@ -352,107 +359,87 @@
       {#if listedAt >= 0}
         <span class="num muted">{listedAt + 1} of {items.length}</span>
       {/if}
-      <button
-        type="button"
-        class="quiet icon"
-        aria-label="Previous file"
-        title="Previous file"
+      <Button
+        kind="ghost"
+        size="field"
+        icon={ChevronLeft}
+        iconDescription="Previous file"
         aria-disabled={!prevName}
         onclick={() => step(prevName)}
-      >
-        <ChevronLeft size={16} />
-      </button>
-      <button
-        type="button"
-        class="quiet icon"
-        aria-label="Next file"
-        title="Next file"
+      />
+      <Button
+        kind="ghost"
+        size="field"
+        icon={ChevronRight}
+        iconDescription="Next file"
         aria-disabled={!nextName}
         onclick={() => step(nextName)}
-      >
-        <ChevronRight size={16} />
-      </button>
+      />
       {#if !narrow}
-        <button
-          type="button"
-          class="quiet icon"
-          aria-label="Zoom out"
-          title="Zoom out"
+        <Button
+          kind="ghost"
+          size="field"
+          icon={ZoomOut}
+          iconDescription="Zoom out"
           aria-disabled={!zoomable || fitted}
           onclick={ACTS.zoomOut}
-        >
-          <ZoomOut size={16} />
-        </button>
-        <button
-          type="button"
-          class="quiet icon"
-          aria-label="Zoom in"
-          title="Zoom in"
+        />
+        <Button
+          kind="ghost"
+          size="field"
+          icon={ZoomIn}
+          iconDescription="Zoom in"
           aria-disabled={!zoomable}
           onclick={ACTS.zoomIn}
-        >
-          <ZoomIn size={16} />
-        </button>
-        <button
-          type="button"
-          class="quiet viewer-size"
+        />
+        <Button
+          kind="ghost"
+          size="field"
           aria-label={sizeLabel}
           title={sizeLabel}
           aria-disabled={!zoomable}
           onclick={fitted ? ACTS.actual : fitToWindow}
         >
           {fitted ? '100%' : 'Fit'}
-        </button>
+        </Button>
         {#if canFullscreen}
-          <button
-            type="button"
-            class="quiet icon"
-            aria-label={fullLabel}
-            title={fullLabel}
+          <Button
+            kind="ghost"
+            size="field"
+            icon={sheetFull ? FitToScreen : Maximize}
+            iconDescription={fullLabel}
             onclick={toggleFullscreen}
-          >
-            {#if sheetFull}<Shrink size={16} />{:else}<Expand size={16} />{/if}
-          </button>
+          />
         {/if}
         {@render actions?.(file)}
       {:else if actions}
-        <button
-          type="button"
-          class="quiet icon"
-          bind:this={moreButton}
-          aria-label="More"
-          title="More"
-          aria-haspopup="dialog"
-          aria-expanded={moreOpen}
-          onclick={() => (moreOpen = !moreOpen)}
-        >
-          <Ellipsis size={16} />
-        </button>
+        <Popover bind:open={moreOpen} label="More" align="end">
+          {#snippet trigger()}
+            <Button
+              kind="ghost"
+              size="field"
+              icon={OverflowMenuHorizontal}
+              iconDescription="More"
+              bind:ref={moreButton}
+              aria-haspopup="dialog"
+              aria-expanded={moreOpen}
+              onclick={() => (moreOpen = !moreOpen)}
+            />
+          {/snippet}
+          <div class="viewer-more" bind:this={moreList}>
+            {@render actions?.(file)}
+          </div>
+        </Popover>
       {/if}
-      <button
-        type="button"
-        class="quiet icon"
-        aria-label="Close"
-        title="Close"
-        bind:this={closeButton}
+      <Button
+        kind="ghost"
+        size="field"
+        icon={Close}
+        iconDescription="Close"
+        bind:ref={closeButton}
         onclick={close}
-      >
-        <X size={16} />
-      </button>
+      />
     </div>
-    {#if narrow && actions}
-      <Popover
-        bind:open={moreOpen}
-        label="More"
-        anchor={moreButton}
-        align="end"
-        menu
-      >
-        <div class="viewer-more" bind:this={moreList}>
-          {@render actions?.(file)}
-        </div>
-      </Popover>
-    {/if}
     <div class={['viewer-body', { 'has-aside': !!aside }]}>
       <!-- The pointer pans and swipes here; every one of its gestures is
            also a button in the bar above -->

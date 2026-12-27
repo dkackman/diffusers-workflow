@@ -3,7 +3,11 @@
   // bar while anything is ticked, and the select-all button above the grid.
   // Shared by the gallery and the assets page, which run the same selection
   // (see picks.svelte.ts) and had two copies of this markup and its CSS.
-  import { Columns2, Download, Star, Trash2 } from '@lucide/svelte'
+  import { Button, Tile } from 'carbon-components-svelte'
+  import SplitScreen from 'carbon-icons-svelte/lib/SplitScreen.svelte'
+  import Download from 'carbon-icons-svelte/lib/Download.svelte'
+  import Star from 'carbon-icons-svelte/lib/Star.svelte'
+  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
   import { COMPARE_MAX } from './compare'
   import type { Picks } from './picks.svelte'
 
@@ -38,83 +42,84 @@
 </script>
 
 {#if picks.size}
-  <div class="picks panel" role="region" aria-label="selected {noun}s">
-    <strong>{picks.size} selected</strong>
-    <span class="flex"></span>
-    {#if oncompare}
-      <button
-        class="quiet icon"
-        onclick={oncompare}
-        disabled={busy || picks.size < 2 || picks.size > COMPARE_MAX}
-        title={picks.size > COMPARE_MAX
-          ? `compare up to ${COMPARE_MAX} at a time`
-          : 'compare the selected side by side'}
-        aria-label="compare the selected {noun}s side by side"
-      >
-        <Columns2 size={14} />
-      </button>
-    {/if}
-    {#if onstar}
-      <button
-        class="quiet withicon"
-        onclick={() => onstar(!allStarred)}
+  <div class="picks" role="region" aria-label="selected {noun}s">
+    <Tile noPadding>
+      <strong>{picks.size} selected</strong>
+      <span class="flex"></span>
+      {#if oncompare}
+        <Button
+          kind="ghost"
+          size="small"
+          icon={SplitScreen}
+          onclick={oncompare}
+          disabled={busy || picks.size < 2 || picks.size > COMPARE_MAX}
+          title={picks.size > COMPARE_MAX
+            ? `compare up to ${COMPARE_MAX} at a time`
+            : undefined}
+          iconDescription="compare the selected {noun}s side by side"
+        />
+      {/if}
+      {#if onstar}
+        <Button
+          kind="ghost"
+          size="small"
+          icon={Star}
+          onclick={() => onstar(!allStarred)}
+          disabled={busy}
+          title="{allStarred ? 'unstar' : 'star'} the selected {noun}s"
+        >
+          {allStarred ? 'Unstar' : 'Star'}
+        </Button>
+      {/if}
+      <Button
+        kind="ghost"
+        size="small"
+        icon={Download}
+        onclick={ondownload}
         disabled={busy}
-        title="{allStarred ? 'unstar' : 'star'} the selected {noun}s"
+        iconDescription="download the selected {noun}s as a .zip"
+      />
+      <Button
+        kind="danger-ghost"
+        size="small"
+        icon={TrashCan}
+        onclick={ondelete}
+        disabled={busy}
+        iconDescription="delete the selected {noun}s"
+      />
+      <Button
+        kind="ghost"
+        size="small"
+        onclick={() => picks.clear()}
+        disabled={busy}
+        title="deselect everything"
       >
-        <Star size={14} />{allStarred ? 'Unstar' : 'Star'}
-      </button>
-    {/if}
-    <button
-      class="quiet icon"
-      onclick={ondownload}
-      disabled={busy}
-      title="download the selected {noun}s as a .zip"
-      aria-label="download the selected {noun}s as a .zip"
-    >
-      <Download size={14} />
-    </button>
-    <button
-      class="quiet icon danger"
-      onclick={ondelete}
-      disabled={busy}
-      title="delete the selected {noun}s"
-      aria-label="delete the selected {noun}s"
-    >
-      <Trash2 size={14} />
-    </button>
-    <button
-      class="quiet"
-      onclick={() => picks.clear()}
-      disabled={busy}
-      title="deselect everything"
-    >
-      Clear selection
-    </button>
+        Clear selection
+      </Button>
+    </Tile>
   </div>
 {/if}
 
-<div class="picktools">
-  <button
-    class="quiet"
-    onclick={() => picks.selectAll()}
-    disabled={visible === 0}
-  >
-    Select all{filterActive ? ' matching' : ''} ({visible})
-  </button>
-</div>
+<Button
+  kind="ghost"
+  size="small"
+  onclick={() => picks.selectAll()}
+  disabled={visible === 0}
+>
+  Select all{filterActive ? ' matching' : ''} ({visible})
+</Button>
 
 <style>
+  /* under Carbon's header, which is fixed */
   .picks {
+    position: sticky;
+    top: 3rem;
+    z-index: 2;
+  }
+  .picks > :global(.bx--tile) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem 0.8rem;
-    margin-bottom: 0.6rem;
-    position: sticky;
-    top: 0;
-    z-index: 2;
-  }
-  .picktools {
-    margin-bottom: 0.6rem;
+    padding-left: var(--cds-spacing-05);
   }
 </style>

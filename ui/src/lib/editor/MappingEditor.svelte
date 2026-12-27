@@ -1,6 +1,13 @@
 <script lang="ts">
+  import {
+    Button,
+    Select,
+    SelectItem,
+    TextInput,
+  } from 'carbon-components-svelte'
   import Suggest from '../ui/Suggest.svelte'
-  import { Plus, Trash2 } from '@lucide/svelte'
+  import Add from 'carbon-icons-svelte/lib/Add.svelte'
+  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
   import { displayValue, isReference } from '../editor'
   import { commitArgument } from './commit'
   import { promptLibrary } from '../promptlib.svelte'
@@ -40,70 +47,80 @@
   }
 </script>
 
-<div class="formgrid withaction mapping">
+<div class="mapping">
   {#each Object.keys(args ?? {}) as key (key)}
-    <label for={`${uid}-${key}`}>{key}</label>
-    <Suggest
-      id={`${uid}-${key}`}
-      class={isReference(args?.[key]) ? 'ref' : ''}
-      suggestions={valueSuggestions}
-      complete={(text) => referenceCompletions(text)}
-      title={promptTooltip(args?.[key], promptLibrary.texts)}
-      value={displayValue(args?.[key])}
-      placeholder={hintFor(key)}
-      onchange={(value) => update(key, value)}
-    />
-    <button
-      class="quiet icon"
-      onclick={() => delete args?.[key]}
-      title="remove this argument"
-      aria-label="remove this argument"
-    >
-      <Trash2 size={14} />
-    </button>
+    <div class="row">
+      <Suggest
+        labelText={key}
+        id={`${uid}-${key}`}
+        class={isReference(args?.[key]) ? 'mono' : undefined}
+        suggestions={valueSuggestions}
+        complete={(text) => referenceCompletions(text)}
+        title={promptTooltip(args?.[key], promptLibrary.texts)}
+        value={displayValue(args?.[key])}
+        placeholder={hintFor(key)}
+        onchange={(value) => update(key, value)}
+      />
+      <Button
+        kind="ghost"
+        size="field"
+        icon={TrashCan}
+        iconDescription="remove this argument"
+        onclick={() => delete args?.[key]}
+      />
+    </div>
   {/each}
 
-  {#if unusedSuggestions.length}
-    <select
-      value=""
-      title="add one of the target's arguments"
-      onchange={(e) => {
-        add(e.currentTarget.value)
-        e.currentTarget.value = ''
-      }}
-    >
-      <option value="">add argument…</option>
-      {#each unusedSuggestions as suggestion (suggestion.name)}
-        <option value={suggestion.name} title={suggestion.hint ?? ''}>
-          {suggestion.name}
-        </option>
-      {/each}
-    </select>
-  {:else}
-    <input placeholder="new argument name…" bind:value={newKey} />
-  {/if}
-  <button
-    class="quiet icon"
-    onclick={() => add(newKey)}
-    disabled={unusedSuggestions.length > 0 || !newKey}
-    title="add this argument"
-    aria-label="add this argument"
-  >
-    <Plus size={14} />
-  </button>
-  <span></span>
+  <div class="row">
+    {#if unusedSuggestions.length}
+      <Select
+        hideLabel
+        labelText="add one of the target's arguments"
+        selected=""
+        title="add one of the target's arguments"
+        onchangecapture={(e) => {
+          // emptied on the way down, so Carbon reads it empty too
+          add(e.currentTarget.value)
+          e.currentTarget.value = ''
+        }}
+      >
+        <SelectItem value="" text="add argument…" />
+        {#each unusedSuggestions as suggestion (suggestion.name)}
+          <SelectItem
+            value={suggestion.name}
+            title={suggestion.hint ?? ''}
+            text={suggestion.name}
+          />
+        {/each}
+      </Select>
+    {:else}
+      <TextInput
+        hideLabel
+        labelText="new argument name…"
+        placeholder="new argument name…"
+        bind:value={newKey}
+      />
+    {/if}
+    <Button
+      kind="ghost"
+      size="field"
+      icon={Add}
+      iconDescription="add this argument"
+      onclick={() => add(newKey)}
+      disabled={unusedSuggestions.length > 0 || !newKey}
+    />
+  </div>
 </div>
 
 <style>
-  .mapping select {
-    grid-column: 1 / span 2;
-    max-width: 300px;
+  .mapping {
+    display: grid;
+    gap: var(--cds-spacing-05);
   }
-  .mapping input[placeholder='new argument name…'] {
-    grid-column: 1 / span 2;
-    max-width: 300px;
-  }
-  .icon {
-    justify-self: start;
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: var(--cds-spacing-03);
   }
 </style>

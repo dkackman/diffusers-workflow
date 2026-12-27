@@ -2,7 +2,7 @@
   // The engine's own text behind one line of plain words: the summary shows,
   // the detail opens on demand, and Copy puts all of it on the clipboard.
   // Detail given as lines keeps each line's tone: a 'warn' one reads as one
-  import CopyButton from '../CopyButton.svelte'
+  import { CodeSnippet, Disclosure } from 'carbon-components-svelte'
 
   let {
     summary,
@@ -23,39 +23,19 @@
 </script>
 
 {#if text}
-  <details class="engine-detail" {open}>
-    <summary>{summary}</summary>
-    <div class="body">
-      <!-- one source line: whitespace inside <pre> is shown -->
+  <div class="details">
+    <Disclosure {summary} {open} align="start">
+      <!-- one source line: whitespace inside the snippet is shown -->
       <!-- prettier-ignore -->
-      <pre>{#each lines as line, i (i)}{i ? '\n' : ''}<span class={{ warn: line.tone === 'warn' }}>{line.text}</span>{/each}</pre>
-      <CopyButton {text} title="copy {summary.toLowerCase()}" />
-    </div>
-  </details>
+      <CodeSnippet type="multi" wrapText fullWidth code={text} copyButtonDescription="copy {summary.toLowerCase()}">{#each lines as line, i (i)}{i ? '\n' : ''}<span class={{ warn: line.tone === 'warn' }}>{line.text}</span>{/each}</CodeSnippet>
+    </Disclosure>
+  </div>
 {/if}
 
 <style>
-  .engine-detail {
-    margin: 0.25rem 0 0;
-    font-size: 0.85em;
-  }
-  summary {
-    cursor: pointer;
-    color: var(--muted);
-  }
-  .body {
-    display: flex;
-    gap: 0.4rem;
-    align-items: flex-start;
-  }
-  pre {
-    flex: 1;
-    min-width: 0;
-    margin: 0.25rem 0 0;
-    font-family: var(--font-mono);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    max-height: 14rem;
-    overflow: auto;
+  /* A fold under one line of text, not a section of a page: a line tall */
+  .details :global(.bx--disclosure__control) {
+    min-height: var(--cds-spacing-07);
+    padding-block: var(--cds-spacing-02);
   }
 </style>

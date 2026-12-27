@@ -3,6 +3,7 @@
   // keeps it, Escape does not. A name it cannot take is said under the
   // field, which stays until it is fixed or left
   import { onMount } from 'svelte'
+  import { TextInput } from 'carbon-components-svelte'
 
   let {
     name,
@@ -20,12 +21,12 @@
   // svelte-ignore state_referenced_locally
   let draft = $state(name)
   let error = $state<string | null>(null)
-  let input: HTMLInputElement
+  let input = $state<HTMLInputElement | null>(null)
   let done = false
 
   onMount(() => {
-    input.focus()
-    input.select()
+    input?.focus()
+    input?.select()
   })
 
   function finish(to: string | null) {
@@ -34,8 +35,11 @@
     ondone(to === name ? null : to)
   }
   function onkeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') finish(null)
-    else if (e.key === 'Enter') {
+    if (e.key === 'Escape') {
+      // the field's, not the nav's around it
+      e.stopPropagation()
+      finish(null)
+    } else if (e.key === 'Enter') {
       e.preventDefault()
       error = refuse(draft.trim())
       if (!error) finish(draft.trim())
@@ -44,31 +48,14 @@
   const onblur = () => finish(refuse(draft.trim()) ? null : draft.trim())
 </script>
 
-<div class="naming">
-  <input
-    bind:this={input}
-    bind:value={draft}
-    aria-label="folder name"
-    aria-invalid={!!error}
-    {onkeydown}
-    {onblur}
-  />
-  {#if error}<span class="muted error" role="alert">{error}</span>{/if}
-</div>
-
-<style>
-  .naming {
-    flex: 1;
-    min-width: 0;
-    padding: var(--space-1) var(--space-3) var(--space-1) 0;
-  }
-  input {
-    width: 100%;
-    font-family: var(--font-mono);
-    font-size: var(--t-sm);
-  }
-  .error {
-    font-family: var(--font-sans);
-    font-size: var(--t-xs);
-  }
-</style>
+<TextInput
+  size="sm"
+  bind:ref={input}
+  bind:value={draft}
+  labelText="folder name"
+  hideLabel
+  invalid={!!error}
+  invalidText={error ?? ''}
+  {onkeydown}
+  {onblur}
+/>

@@ -64,7 +64,7 @@ beforeEach(() => {
 afterEach(cleanup)
 
 async function sidebar() {
-  render(Sidebar, { collapsed: false, onToggle: () => {} })
+  render(Sidebar, { open: true })
   await waitFor(() => expect(screen.getByTitle('alaska')).toBeTruthy())
 }
 const row = (name: string) => screen.getByTitle(name)
@@ -109,7 +109,7 @@ it('a drop on a folder files it there, and out of it again below the list', asyn
   await drag(row('alaska'))
   await fireEvent.drop(folder(/^Films/))
   await waitFor(() => expect(placed.alaska).toBe('Films'))
-  await waitFor(() => expect(row('alaska').closest('.kids')).toBeTruthy())
+  await waitFor(() => expect(row('alaska').closest('[data-kids]')).toBeTruthy())
   await drag(row('alaska'))
   await fireEvent.drop(screen.getByText('Move out of Films'))
   await waitFor(() => expect(placed).toEqual({ alaska: '', bench: 'Films' }))
@@ -167,7 +167,7 @@ it('the menu files, names and ungroups without a drag', async () => {
 
 it('a name another folder has is refused, and the field stays', async () => {
   placed = { alaska: 'Films', bench: 'Tests' }
-  render(Sidebar, { collapsed: false, onToggle: () => {} })
+  render(Sidebar, { open: true })
   const films = await screen.findByRole('button', { name: /^Films/ })
   await fireEvent.keyDown(films, { key: 'F2' })
   const field = await screen.findByLabelText('folder name')
@@ -179,7 +179,7 @@ it('a name another folder has is refused, and the field stays', async () => {
 
 it('the arrows walk the tree: into a folder, back to it, and shut', async () => {
   placed = { alaska: 'Films' }
-  render(Sidebar, { collapsed: false, onToggle: () => {} })
+  render(Sidebar, { open: true })
   const films = await screen.findByRole('button', { name: /^Films/ })
   films.focus()
   const press = (key: string) =>
@@ -198,12 +198,12 @@ it('a folder opens for the workspace in it, and can still be shut', async () => 
   placed = { alaska: 'Films' }
   location.hash = '#/ws/alaska/gallery'
   window.dispatchEvent(new HashChangeEvent('hashchange'))
-  render(Sidebar, { collapsed: false, onToggle: () => {} })
+  render(Sidebar, { open: true })
   const films = await screen.findByRole('button', { name: /^Films/ })
   await waitFor(() => expect(films.getAttribute('aria-expanded')).toBe('true'))
   await fireEvent.click(films)
   expect(films.getAttribute('aria-expanded')).toBe('false')
-  expect(films.classList).toContain('holds')
+  expect(films.closest('li')!.className).toContain('item--active')
 })
 
 it("the open workspace's pages fold away and come back", async () => {

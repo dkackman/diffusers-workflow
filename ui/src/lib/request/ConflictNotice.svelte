@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { TriangleAlert, X } from '@lucide/svelte'
+  import Notice from '../ui/Notice.svelte'
+  import { NotificationActionButton } from 'carbon-components-svelte'
   import type { LedgerHistoryEntry } from '../types'
   import {
     ANSWERS,
@@ -36,94 +37,45 @@
   const answers = $derived(conflict ? ANSWERS[conflict.intent.kind] : undefined)
 </script>
 
-{#if conflict?.kind === 'changed'}
-  <div class="panel warn-edge card" role="alert">
-    <p>
-      <TriangleAlert size={14} aria-hidden="true" />
-      <span>{changedText(conflict)}</span>
-    </p>
-    <div class="answers">
-      {#if onagain}
-        <button type="button" class="quiet danger" onclick={onagain}>
-          {answers?.[0] ?? 'Do it anyway'}
-        </button>
+{#if conflict}
+  <Notice
+    kind="warning"
+    role="alert"
+    title={conflict.kind === 'changed'
+      ? changedText(conflict)
+      : goneText(conflict)}
+  >
+    {#snippet actions()}
+      {#if conflict.kind === 'changed'}
+        {#if onagain}
+          <NotificationActionButton onclick={onagain}>
+            {answers?.[0] ?? 'Do it anyway'}
+          </NotificationActionButton>
+        {/if}
+        <NotificationActionButton onclick={ondismiss}>
+          {answers?.[1] ?? 'Leave it'}
+        </NotificationActionButton>
+      {:else}
+        <NotificationActionButton onclick={ondismiss}>
+          Dismiss
+        </NotificationActionButton>
       {/if}
-      <button type="button" class="quiet" onclick={ondismiss}>
-        {answers?.[1] ?? 'Leave it'}
-      </button>
-    </div>
-  </div>
-{:else if conflict}
-  <div class="panel warn-edge card" role="alert">
-    <p>
-      <TriangleAlert size={14} aria-hidden="true" />
-      <span>{goneText(conflict)}</span>
-    </p>
-    <div class="answers">
-      <button type="button" class="quiet" onclick={ondismiss}>Dismiss</button>
-    </div>
-  </div>
+    {/snippet}
+  </Notice>
 {:else}
-  <div class="panel line" role="status">
-    <span>{appliedText(applied ?? null)}</span>
-    <span class="answers">
+  <Notice
+    kind="info"
+    role="status"
+    title={appliedText(applied ?? null)}
+    closeButtonDescription="Dismiss"
+    onclose={ondismiss}
+  >
+    {#snippet actions()}
       {#if applied && onsee}
-        <button
-          type="button"
-          class="bare see"
-          onclick={() => onsee(applied.revision)}
-        >
+        <NotificationActionButton onclick={() => onsee(applied.revision)}>
           See changes
-        </button>
+        </NotificationActionButton>
       {/if}
-      <button
-        type="button"
-        class="bare icon"
-        aria-label="Dismiss"
-        title="Dismiss"
-        onclick={ondismiss}
-      >
-        <X size={14} aria-hidden="true" />
-      </button>
-    </span>
-  </div>
+    {/snippet}
+  </Notice>
 {/if}
-
-<style>
-  .card,
-  .line {
-    padding: 0.55rem 0.8rem;
-    font-size: var(--t-sm);
-  }
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
-  .line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-4);
-  }
-  p {
-    margin: 0;
-    display: flex;
-    gap: var(--space-2);
-  }
-  p :global(svg) {
-    flex: none;
-    margin-top: 0.25em;
-  }
-  .answers {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .see {
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-</style>

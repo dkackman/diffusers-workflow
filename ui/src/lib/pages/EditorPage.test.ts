@@ -138,7 +138,7 @@ describe('EditorPage header', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
       'e2e-card',
     )
-    expect(screen.getByRole('link', { name: '← e2e-card' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'e2e-card' })).toHaveAttribute(
       'href',
       '#/ws/default/workflows/e2e-card',
     )
@@ -149,7 +149,7 @@ describe('EditorPage header', () => {
     await waitFor(() =>
       expect(document.title).toBe('New workflow · diffusers-workflow'),
     )
-    expect(screen.getByRole('link', { name: '← Workflows' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Workflows' })).toHaveAttribute(
       'href',
       '#/ws/default/workflows',
     )
@@ -216,10 +216,12 @@ describe('EditorPage primary action', () => {
         .closest('.pagehead') as HTMLElement,
     )
       .getAllByRole('button')
-      .filter((b) => b.matches('.withicon:not(.quiet, .bare)'))
+      .filter((b) => b.matches('.bx--btn--primary'))
       .map((b) => b.textContent?.trim())
     expect(primary).toEqual(['Run'])
-    expect(screen.getByRole('button', { name: /^Save/ })).toHaveClass('quiet')
+    expect(screen.getByRole('button', { name: /^Save/ })).toHaveClass(
+      'bx--btn--tertiary',
+    )
   })
 })
 
@@ -231,15 +233,13 @@ describe('EditorPage primary action in every state', () => {
         .closest('.pagehead') as HTMLElement,
     )
       .getAllByRole('button')
-      .filter((b) => b.matches('.withicon:not(.quiet, .bare)'))
+      .filter((b) => b.matches('.bx--btn--primary'))
       .map((b) => b.textContent?.trim())
 
   it('the back link is the full path', async () => {
     render(EditorPage, { name: 'models/z-image' })
     await waitFor(() =>
-      expect(
-        screen.getByRole('link', { name: '← models/z-image' }),
-      ).toBeTruthy(),
+      expect(screen.getByRole('link', { name: 'models/z-image' })).toBeTruthy(),
     )
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
       'models/z-image',
@@ -258,7 +258,9 @@ describe('EditorPage primary action in every state', () => {
       expect(screen.getByText(/This is an example/)).toBeTruthy(),
     )
     expect(primaryNow()).toEqual(['Run'])
-    expect(screen.getByRole('button', { name: /^Save/ })).toHaveClass('quiet')
+    expect(screen.getByRole('button', { name: /^Save/ })).toHaveClass(
+      'bx--btn--tertiary',
+    )
     cleanup()
 
     render(EditorPage, { name: 'e2e-card' })
@@ -278,7 +280,9 @@ describe('EditorPage primary action in every state', () => {
       ).toBe(true),
     )
     expect(primaryNow()).toEqual(['Run'])
-    expect(screen.getByRole('button', { name: /^Save/ })).toHaveClass('quiet')
+    expect(screen.getByRole('button', { name: /^Save/ })).toHaveClass(
+      'bx--btn--tertiary',
+    )
   })
 })
 
@@ -362,7 +366,7 @@ describe('EditorPage validation plan', () => {
     expect(screen.getByRole('status', { name: /loading/ })).toBeTruthy()
     expect(screen.queryByLabelText('workflow id')).toBeNull()
     expect(
-      screen.queryByRole('group', { name: 'step detail level' }),
+      screen.queryByRole('toolbar', { name: 'step detail level' }),
     ).toBeNull()
     arrive({
       definition: { id: 'Late', steps: [{ name: 'gen', pipeline: {} }] },
@@ -376,7 +380,7 @@ describe('EditorPage validation plan', () => {
       ).toBe('Late'),
     )
     expect(
-      screen.getByRole('group', { name: 'step detail level' }),
+      screen.getByRole('toolbar', { name: 'step detail level' }),
     ).toBeTruthy()
   })
 
@@ -496,7 +500,9 @@ describe('EditorPage validation plan', () => {
     await waitFor(() =>
       expect(screen.getByText('What a job will do')).toBeTruthy(),
     )
-    const plan = screen.getByText('What a job will do').closest('details')!
+    const plan = screen
+      .getByText('What a job will do')
+      .closest('.bx--disclosure')!
     expect(plan.textContent).toContain('3 steps (shots: 2)')
     expect(plan.textContent).toContain('about 12 min on cuda')
     expect(plan.textContent).toContain('0 of 3 steps cached')
@@ -507,12 +513,12 @@ describe('EditorPage validation plan', () => {
 describe('EditorPage step list', () => {
   /** The step names the form shows, top to bottom. */
   const formSteps = () =>
-    [
-      ...document.querySelectorAll<HTMLInputElement>('.panel.step input.name'),
-    ].map((input) => input.value)
+    [...document.querySelectorAll<HTMLInputElement>('.step input.name')].map(
+      (input) => input.value,
+    )
   /** The step's own panel, found by the name in its header. */
   const stepPanel = (name: string) =>
-    [...document.querySelectorAll<HTMLElement>('.panel.step')].find(
+    [...document.querySelectorAll<HTMLElement>('.step')].find(
       (panel) =>
         panel.querySelector<HTMLInputElement>('input.name')?.value === name,
     )!
@@ -538,17 +544,17 @@ describe('EditorPage step list', () => {
       expect(formSteps()).toEqual(['generate', 'process', 'generate-2']),
     )
 
-    const moveUp = stepPanel('generate-2').querySelector<HTMLButtonElement>(
-      'button[title="move up"]',
-    )!
+    const moveUp = within(stepPanel('generate-2')).getByRole('button', {
+      name: 'move up',
+    })
     await fireEvent.click(moveUp)
     await waitFor(() =>
       expect(formSteps()).toEqual(['generate', 'generate-2', 'process']),
     )
 
-    const remove = stepPanel('generate').querySelector<HTMLButtonElement>(
-      'button[title="remove step"]',
-    )!
+    const remove = within(stepPanel('generate')).getByRole('button', {
+      name: 'remove step',
+    })
     await fireEvent.click(remove)
     await waitFor(() => expect(formSteps()).toEqual(['generate-2', 'process']))
 
@@ -1097,9 +1103,9 @@ describe('EditorPage keeps up with the server', () => {
     Array.from(document.querySelectorAll<HTMLElement>('.steprow'))
   const stepNames = () => rows().map((row) => row.id.replace(/^step-/, ''))
   const collapsed = (name: string) =>
-    !!document
-      .getElementById(`step-${name}`)
-      ?.querySelector('button[aria-label="expand this step"]')
+    !!within(document.getElementById(`step-${name}`)!).queryByRole('button', {
+      name: 'expand this step',
+    })
   const serve = (etag: string, ...names: string[]) =>
     vi.mocked(api.getWorkflow).mockResolvedValueOnce({
       definition: { id: 'M', steps: names.map((name) => ({ name, task: {} })) },
@@ -1122,11 +1128,9 @@ describe('EditorPage keeps up with the server', () => {
     render(EditorPage, { name: 'modes/kept' })
     await waitFor(() => expect(stepNames()).toEqual(['generate', 'upscale']))
     await fireEvent.click(
-      document
-        .getElementById('step-upscale')!
-        .querySelector<HTMLButtonElement>(
-          'button[aria-label="collapse this step"]',
-        )!,
+      within(document.getElementById('step-upscale')!).getByRole('button', {
+        name: 'collapse this step',
+      }),
     )
     await waitFor(() => expect(collapsed('upscale')).toBe(true))
     // The agent reorders the steps and adds one: each keeps its own mode

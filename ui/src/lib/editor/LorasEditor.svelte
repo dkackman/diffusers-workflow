@@ -1,11 +1,13 @@
 <script lang="ts">
+  import { Button, Tag, TextInput } from 'carbon-components-svelte'
   import { setNumber } from './commit'
   import { catalogFor } from './loraCatalog'
   import { latestOnly } from '../latest'
   import { sleep } from '../poll'
   import { resource } from '../resource.svelte'
   import type { LoraEntry, LoraRow, PipelineBlock } from '../types'
-  import { Plus, Trash2 } from '@lucide/svelte'
+  import Add from 'carbon-icons-svelte/lib/Add.svelte'
+  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
 
   let { pipeline = $bindable() }: { pipeline: PipelineBlock } = $props()
 
@@ -108,7 +110,12 @@
             <div class="text">
               <div class="title">
                 <span class="name">{row.name}</span>
-                <span class="status {row.status}">{row.status}</span>
+                <Tag
+                  size="sm"
+                  type={row.status === 'proven' ? 'green' : 'gray'}
+                >
+                  {row.status}
+                </Tag>
                 {#if describeScale(row)}
                   <span class="meta">{describeScale(row)}</span>
                 {/if}
@@ -122,8 +129,10 @@
                 <div class="meta">Trigger: <code>{row.trigger}</code></div>
               {/if}
             </div>
-            <button
-              class="quiet withicon"
+            <Button
+              kind="ghost"
+              size="small"
+              icon={added ? undefined : Add}
               disabled={added}
               onclick={() => addFromCatalog(row)}
               title={added
@@ -131,8 +140,8 @@
                 : `add ${row.model_name} to this pipeline`}
               aria-label={added ? `${row.name} added` : `add ${row.name}`}
             >
-              {#if added}added{:else}<Plus size={14} />add{/if}
-            </button>
+              {added ? 'added' : 'add'}
+            </Button>
           </li>
         {/each}
       </ul>
@@ -145,15 +154,15 @@
       lora.model_name ? `remove ${lora.model_name}` : 'remove this LoRA',
     )}
     <div class="row">
-      <div class="formgrid">
-        <label for="{rowId}-model">Model</label>
-        <input
+      <div class="fields">
+        <TextInput
+          labelText="Model"
           id="{rowId}-model"
           bind:value={lora.model_name}
           placeholder="org/lora-repo or path"
         />
-        <label for="{rowId}-weight">Weight file</label>
-        <input
+        <TextInput
+          labelText="Weight file"
           id="{rowId}-weight"
           value={lora.weight_name ?? ''}
           placeholder="weight file (optional)"
@@ -163,10 +172,9 @@
             else delete lora.weight_name
           }}
         />
-        <label for="{rowId}-scale">Scale</label>
-        <input
+        <TextInput
+          labelText="Scale"
           id="{rowId}-scale"
-          class="scale"
           value={lora.scale ?? ''}
           placeholder="scale"
           onchange={(e) => {
@@ -175,113 +183,87 @@
           }}
         />
       </div>
-      <button
-        class="quiet icon"
+      <Button
+        kind="ghost"
+        size="field"
+        icon={TrashCan}
+        iconDescription={removeName}
         onclick={() => remove(index)}
-        title={removeName}
-        aria-label={removeName}
-      >
-        <Trash2 size={14} />
-      </button>
+      />
       {#if lora.revision}
         <div class="revision">revision <code>{lora.revision}</code></div>
       {/if}
     </div>
   {/each}
-  <button
-    class="quiet withicon"
+  <Button
+    kind="tertiary"
+    size="small"
+    icon={Add}
     onclick={add}
     title="add a LoRA adapter to load onto this pipeline"
   >
-    <Plus size={14} />add LoRA
-  </button>
+    add LoRA
+  </Button>
 </div>
 
 <style>
   .loras {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    align-items: flex-start;
+    display: grid;
+    justify-items: start;
+    gap: var(--cds-spacing-05);
   }
   .catalog {
     width: 100%;
   }
-  /* Own ink, not inherited: .panel transitions colour (app.css), so text
-     inheriting it lags a theme switch while the muted lines jump (#1480) */
-  .catalog h4,
-  .name,
-  .description {
-    color: var(--ink);
-  }
   .catalog h4 {
-    margin: 0 0 0.25rem;
-    font-size: 0.85rem;
-    font-weight: 600;
+    margin: 0 0 var(--cds-spacing-03);
   }
   .catalog ul {
-    list-style: none;
     margin: 0;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
+    list-style: none;
   }
   .suggestion {
     display: flex;
-    gap: 0.5rem;
+    gap: var(--cds-spacing-05);
     align-items: flex-start;
     justify-content: space-between;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    padding: 0.35rem 0.5rem;
+    border-top: 1px solid var(--cds-border-subtle);
+    padding: var(--cds-spacing-03) 0;
   }
   .text {
     min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.1rem;
   }
   .title {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.2rem 0.5rem;
-    align-items: baseline;
+    align-items: center;
+    gap: var(--cds-spacing-03);
   }
   .name {
     font-weight: 600;
     overflow-wrap: anywhere;
   }
-  .status {
-    font-size: 0.75rem;
-    color: var(--muted);
-  }
-  .status.proven {
-    color: var(--good);
-  }
   .meta,
   .note,
   .revision {
-    font-size: 0.8rem;
-    color: var(--muted);
-  }
-  .note {
     margin: 0;
-  }
-  .description {
-    font-size: 0.85rem;
+    font-size: var(--cds-label-01-font-size);
+    color: var(--cds-text-secondary);
   }
   .row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0.5rem;
+    gap: var(--cds-spacing-03);
     width: 100%;
-    align-items: start;
+    align-items: end;
+  }
+  .fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+    gap: var(--cds-spacing-05);
   }
   .revision {
     grid-column: 1 / -1;
-  }
-  .scale {
-    max-width: 80px;
   }
 </style>

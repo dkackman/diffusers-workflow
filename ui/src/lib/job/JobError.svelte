@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button, Callout } from 'carbon-components-svelte'
   // A failed job's lead: the step that failed, the reason in plain words, the
   // one thing to do about it, and the engine's own text folded behind Details
   import { action } from '../action.svelte'
@@ -32,25 +33,45 @@
   const rerun = action(async () => onrerun(), { doing: 'open the rerun form' })
 </script>
 
-<div class="panel error-edge" role={live ? 'alert' : undefined}>
-  {#if step}<p class="step">Failed in step <code>{step}</code>.</p>{/if}
-  <p class="lead">{explained.title}</p>
-  {#if explained.remedy}<p class="remedy">{explained.remedy}</p>{/if}
-  {#if explained.action === 'rerun' && canRerun}
-    <ActionButton act={rerun}>Run again with changes…</ActionButton>
-  {:else if explained.action === 'models'}
-    <a class="quiet" href={serverHref('models', 'downloaded')}>Open Models</a>
-  {/if}
-  <Details summary="Engine detail" detail={engine} />
-</div>
+<Callout
+  kind="error"
+  lowContrast
+  fullWidth
+  role={live ? 'alert' : undefined}
+  titleText={explained.title}
+>
+  {#snippet subtitleChildren()}
+    {#if step}<p>Failed in step <code>{step}</code>.</p>{/if}
+    {#if explained.remedy}<p>{explained.remedy}</p>{/if}
+  {/snippet}
+  <div class="body">
+    {#if explained.action === 'rerun' && canRerun}
+      <ActionButton act={rerun}>Run again with changes…</ActionButton>
+    {:else if explained.action === 'models'}
+      <Button
+        kind="tertiary"
+        size="small"
+        href={serverHref('models', 'downloaded')}
+      >
+        Open Models
+      </Button>
+    {/if}
+    <Details summary="Engine detail" detail={engine} />
+  </div>
+</Callout>
 
 <style>
-  p {
-    margin: 0 0 0.25rem;
-    overflow-wrap: anywhere;
+  .body {
+    display: grid;
+    justify-items: start;
+    flex-basis: 100%;
+    gap: var(--cds-spacing-03);
+    min-width: 0;
   }
-  .lead {
-    color: var(--bad);
-    font-weight: 600;
+  .body > :global(*) {
+    max-width: 100%;
+  }
+  p {
+    overflow-wrap: anywhere;
   }
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Download } from '@lucide/svelte'
+  import { Button } from 'carbon-components-svelte'
+  import Download from 'carbon-icons-svelte/lib/Download.svelte'
 
   let {
     href,
@@ -10,6 +11,11 @@
   } = $props()
 </script>
 
-<a class="quiet icon" {href} download aria-label={label} title={label}>
-  <Download size={14} />
-</a>
+<Button
+  kind="ghost"
+  size="small"
+  icon={Download}
+  iconDescription={label}
+  {href}
+  download
+/>

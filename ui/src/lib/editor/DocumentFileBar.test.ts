@@ -67,7 +67,7 @@ it('an example says Save makes your own copy', () => {
     ed!.load({}, { writable: false, path: 'models/z-image' })
     render(DocumentFileBar, { ed: ed!, dir: '/lib', folders: [], noun })
     flushSync()
-    expect(screen.getByText(BANNER)).toHaveClass('hint')
+    expect(screen.getByText(BANNER)).toHaveClass('bx--form__helper-text')
     cleanup()
   }
 })

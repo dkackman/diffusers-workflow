@@ -69,7 +69,7 @@ test('below the breakpoint the sidebar becomes a drawer opened from the header',
   // 900px until the header's menu button opens it as a drawer.
   await page.setViewportSize({ width: 700, height: 900 })
   await page.goto('/')
-  const nav = page.getByRole('complementary', { name: 'navigation' })
+  const nav = page.getByRole('navigation', { name: 'navigation' })
   const menu = page.getByRole('button', { name: 'open navigation' })
   await expect(menu).toBeVisible()
   await expect(nav).not.toBeInViewport()
@@ -166,10 +166,10 @@ test("the Overview's long job id is clipped", async ({ page }) => {
 test('a row tile is 32 px', async ({ page }) => {
   // The suggestion rows of an image field, over the fixture's own stills
   await page.goto('/#/ws/default/workflows/templates/image-to-image')
-  const field = page.locator('input.referencefield').first()
+  const field = page.locator('.reference input[role="combobox"]').first()
   await field.fill('')
   await field.pressSequentially('output:')
-  const tile = page.locator('.ui-suggest [role="option"] .tile-row').first()
+  const tile = page.locator('[role="option"] .tile-row').first()
   await expect(tile).toBeVisible()
   expect((await tile.boundingBox())!.width).toBeCloseTo(32, 0)
 })

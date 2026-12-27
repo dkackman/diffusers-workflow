@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { Callout } from 'carbon-components-svelte'
   // A job's warnings: one about an argument the job was given stays in view,
   // the rest are for the workflow's author and fold away
-  import { TriangleAlert } from '@lucide/svelte'
   import { placeFindings } from '../findings'
   import Details from '../ui/Details.svelte'
 
@@ -18,13 +18,15 @@
   )
 </script>
 
-{#if warned.length}
-  <div class="panel warnings warn-edge">
-    {#each warned as text, i (i)}
-      <div class="warnrow"><TriangleAlert size={14} /> {text}</div>
-    {/each}
-  </div>
-{/if}
+{#each warned as text, i (i)}
+  <Callout
+    class="warnrow"
+    kind="warning"
+    lowContrast
+    fullWidth
+    titleText={text}
+  />
+{/each}
 {#if placed.author.length}
   <Details
     summary="{placed.author.length} {placed.author.length === 1
@@ -33,14 +35,3 @@
     detail={placed.author.map((f) => f.text).join('\n')}
   />
 {/if}
-
-<style>
-  .warnings {
-    color: var(--warn);
-  }
-  .warnrow {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-  }
-</style>

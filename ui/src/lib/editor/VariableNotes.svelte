@@ -44,19 +44,14 @@
 {/if}
 
 <style>
-  /* Under the field, in the field's column; spans the row when narrow */
+  /* Under the field, across its row */
   .hints {
-    grid-column: 2 / -1;
-    margin: calc(-1 * var(--space-1)) 0 0;
+    grid-column: 1 / -1;
+    margin: 0;
     padding: 0;
     list-style: none;
-    font-size: 0.85em;
-    color: var(--muted);
+    font-size: var(--cds-label-01-font-size);
+    color: var(--cds-text-secondary);
     overflow-wrap: anywhere;
-  }
-  @container (max-width: 400px) {
-    .hints {
-      grid-column: 1 / -1;
-    }
   }
 </style>

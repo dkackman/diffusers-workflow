@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Select, SelectItem } from 'carbon-components-svelte'
   import Suggest from '../ui/Suggest.svelte'
   import { editorLists } from '../editorLists.svelte'
   import ArgumentsEditor from './ArgumentsEditor.svelte'
@@ -37,23 +38,27 @@
 </script>
 
 <div class="quant">
-  <select
-    value={presetName}
+  <Select
+    labelText="quantization"
+    selected={presetName}
     onchange={(e) => applyPreset(e.currentTarget.value)}
     title="quantization"
   >
-    {#each Object.keys(QUANT_PRESETS) as name (name)}<option value={name}>
-        {name}
-      </option>{/each}
-    {#if presetName === 'custom'}<option value="custom">
-        custom ({configType})
-      </option>{/if}
-  </select>
+    {#each Object.keys(QUANT_PRESETS) as name (name)}<SelectItem
+        value={name}
+        text={name}
+      />{/each}
+    {#if presetName === 'custom'}<SelectItem
+        value="custom"
+        text="custom ({configType})"
+      />{/if}
+  </Select>
 
   {#if current}
     {const quant = $derived(current)}
     <Suggest
-      class="ctype"
+      class="mono"
+      labelText="config_type"
       suggestions={editorLists.quantizationClasses}
       bind:value={
         () => quant.configuration?.config_type ?? '',
@@ -75,12 +80,7 @@
 
 <style>
   .quant {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-  }
-  :global(input.ctype) {
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
+    display: grid;
+    gap: var(--cds-spacing-05);
   }
 </style>

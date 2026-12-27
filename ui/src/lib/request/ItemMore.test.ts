@@ -173,7 +173,7 @@ it('Note this take puts the take on the new note and focuses its box', async () 
   const chips = screen
     .getByRole('list', { name: 'What the note is about' })
     .querySelectorAll('.ref')
-  expect([...chips].map((c) => c.textContent)).toEqual(['take 1'])
+  expect([...chips].map((c) => c.textContent?.trim())).toEqual(['take 1'])
 })
 
 it('the new note’s references are the bound ones, and a read keeps them', async () => {
@@ -186,7 +186,7 @@ it('the new note’s references are the bound ones, and a read keeps them', asyn
       ...screen
         .getByRole('list', { name: 'What the note is about' })
         .querySelectorAll('.ref'),
-    ].map((c) => c.textContent)
+    ].map((c) => c.textContent?.trim())
   expect(chips()).toEqual(['take 1'])
   // a poll hands the half a new, equal row and request
   const again = props([takes()])
@@ -210,22 +210,24 @@ it('what it runs is one fold: the workflow and its arguments, or none', async ()
     ItemMore,
     props([item('a', { workflow: 'h3-shot', arguments: { seed: 7 } })]),
   )
-  const fold = container.querySelector('details.runs') as HTMLDetailsElement
-  expect(fold.open).toBe(false)
-  expect(
-    fold.querySelector('summary')?.textContent?.replace(/\s+/g, ' ').trim(),
-  ).toBe('Runs h3-shot with 1 argument')
+  const runs = (within: Element) =>
+    within.querySelector<HTMLElement>('[data-testid="item-runs"]')
+  const fold = runs(container)!
+  const summary = (of: Element) =>
+    of.querySelector('button')?.textContent?.replace(/\s+/g, ' ').trim()
+  expect(fold.querySelector('button')?.getAttribute('aria-expanded')).toBe(
+    'false',
+  )
+  expect(summary(fold)).toBe('Runs h3-shot with 1 argument')
   expect(
     [...fold.querySelectorAll('.args li')].map((li) => li.textContent),
   ).toEqual(['seed = 7'])
   cleanup()
   const bare = render(ItemMore, props([item('a', { workflow: 'h3-shot' })]))
-  const none = bare.container.querySelector('details.runs') as HTMLElement
-  expect(
-    none.querySelector('summary')?.textContent?.replace(/\s+/g, ' ').trim(),
-  ).toBe('Runs h3-shot')
+  const none = runs(bare.container)!
+  expect(summary(none)).toBe('Runs h3-shot')
   expect(none.textContent).toContain('No arguments.')
   cleanup()
   const agent = render(ItemMore, props([item('a', { workflow: null })]))
-  expect(agent.container.querySelector('details.runs')).toBeNull()
+  expect(runs(agent.container)).toBeNull()
 })

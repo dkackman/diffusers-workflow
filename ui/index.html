@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" theme="system">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,27 +9,23 @@
     />
     <title>diffusers-workflow</title>
     <style>
+      /* Carbon's white and g100 themes, before its stylesheet arrives */
       :root {
-        --bg: #f7f7f7;
-        --ink: #1c1c1c;
-        --muted: #6b6b6b;
+        --bg: #ffffff;
+        --ink: #161616;
+        --muted: #525252;
       }
       @media (prefers-color-scheme: dark) {
-        :root:not([data-theme='light']) {
-          --bg: #131313;
-          --ink: #e8e8e8;
-          --muted: #9a9a9a;
+        :root[theme='system'] {
+          --bg: #161616;
+          --ink: #f4f4f4;
+          --muted: #c6c6c6;
         }
       }
-      :root[data-theme='dark'] {
-        --bg: #131313;
-        --ink: #e8e8e8;
-        --muted: #9a9a9a;
-      }
-      :root[data-theme='light'] {
-        --bg: #f7f7f7;
-        --ink: #1c1c1c;
-        --muted: #6b6b6b;
+      :root[theme='g100'] {
+        --bg: #161616;
+        --ink: #f4f4f4;
+        --muted: #c6c6c6;
       }
       html {
         background: var(--bg);
@@ -99,7 +95,10 @@
         try {
           var theme = localStorage.getItem('dw-theme')
           if (theme === 'light' || theme === 'dark') {
-            document.documentElement.dataset.theme = theme
+            document.documentElement.setAttribute(
+              'theme',
+              theme === 'dark' ? 'g100' : 'white',
+            )
           }
         } catch (e) {
           /* storage unavailable - system theme applies */

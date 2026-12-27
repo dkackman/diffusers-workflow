@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { ChevronDown, ChevronRight } from '@lucide/svelte'
+  import { Button } from 'carbon-components-svelte'
+  import ChevronDown from 'carbon-icons-svelte/lib/ChevronDown.svelte'
+  import ChevronRight from 'carbon-icons-svelte/lib/ChevronRight.svelte'
 
   // The heading of a section that can be shut: a button that says whether
   // it is open. A folder name is a path segment the engine resolves, so it
@@ -26,49 +28,33 @@
   } = $props()
 </script>
 
-<button
-  class="group {size}"
+<Button
+  kind="ghost"
+  size={size === 'library' ? 'field' : 'small'}
+  icon={collapsed ? ChevronRight : ChevronDown}
+  class="groupheading"
   aria-expanded={!collapsed}
   onclick={ontoggle}
   {disabled}
   title={title ?? (collapsed ? 'expand this section' : 'collapse this section')}
 >
-  {#if collapsed}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}
-  {label}
-  {#if count != null}<span class="muted">({count})</span>{/if}
+  <span class={size}>{label}</span>
+  {#if count != null}<span class="muted">&nbsp;({count})</span>{/if}
   {@render children?.()}
-</button>
+</Button>
 
 <style>
-  .group {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    background: none;
-    border: none;
-    color: var(--muted);
-    font-family: var(--font-mono);
-    font-weight: 600;
-    font-size: var(--t-sm);
-    letter-spacing: -0.01em;
-    padding: 0;
-    margin: 0;
-    cursor: pointer;
+  /* Carbon caps a button's width; a folder's path is as long as it is */
+  :global(.bx--btn.groupheading) {
+    justify-content: flex-start;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
-  .group:hover:not(:disabled) {
-    color: var(--ink);
-    filter: none;
+  span {
+    font-family: var(--cds-code-01-font-family);
   }
-  /* Held open while a filter is on: still a heading, so it stays legible */
-  .group:disabled {
-    opacity: 0.75;
-  }
-  .group.library {
-    color: var(--ink);
-    font-size: var(--t-md);
-    letter-spacing: normal;
-  }
-  .group.library:hover {
-    color: var(--accent);
+  .library {
+    font-size: var(--cds-heading-03-font-size);
   }
 </style>

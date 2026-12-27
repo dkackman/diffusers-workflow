@@ -26,7 +26,10 @@ vi.mock('./lib/api', async (original) => {
   const get = (_: object, key: string) => (shell.apiReads.push(key), never)
   return { ...real, api: new Proxy({}, { get }) }
 })
-vi.mock('./lib/toast', () => ({ notify: { error: vi.fn(), success: vi.fn() } }))
+vi.mock('./lib/toast', () => ({
+  notify: { error: vi.fn(), success: vi.fn() },
+  useQueue: vi.fn(),
+}))
 
 import App from './App.svelte'
 import { connection } from './lib/connection.svelte'
@@ -129,22 +132,27 @@ it('a navigation closes the status and token popovers', async () => {
   })
 })
 
-it('the help button opens the shortcuts', async () => {
+const helpPanel = async () => {
   render(App)
+  await fireEvent.click(screen.getByRole('button', { name: 'Help' }))
+}
+
+it('the help menu opens the shortcuts', async () => {
+  await helpPanel()
   await fireEvent.click(
     screen.getByRole('button', { name: 'Keyboard shortcuts' }),
   )
   expect(await screen.findByText("search this page's list")).toBeTruthy()
 })
 
-it('the top bar links the workflow schema beside OpenAPI', async () => {
-  render(App)
-  const link = screen.getByRole('link', { name: 'workflow schema' })
+it('the help menu links the workflow schema beside OpenAPI', async () => {
+  await helpPanel()
+  const link = screen.getByRole('link', { name: 'Workflow schema' })
   expect(link.getAttribute('href')).toBe('#/server/schema')
   expect(link.hasAttribute('target')).toBe(false)
-  expect(link.nextElementSibling).toBe(
-    screen.getByRole('link', { name: 'interactive API reference (OpenAPI)' }),
-  )
+  const api = screen.getByRole('link', { name: 'API reference (OpenAPI)' })
+  expect(link.closest('li')!.nextElementSibling).toBe(api.closest('li'))
+  expect(api.getAttribute('href')).toBe('/docs')
 })
 
 function addSearch() {

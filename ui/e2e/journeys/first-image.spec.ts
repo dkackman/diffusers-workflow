@@ -99,7 +99,7 @@ test('find a workflow, check it, run it and fill a file field', async ({
   const field = page.locator('.reference').filter({ has: image })
   await expect(field.getByRole('button', { name: 'Upload…' })).toBeVisible()
   await field.getByRole('button', { name: 'Choose…' }).click()
-  const picker = page.getByRole('dialog', { name: 'choose a file' })
+  const picker = page.getByRole('dialog', { name: 'Choose an image' })
   await expect(
     picker.getByRole('heading', { name: 'Choose an image' }),
   ).toBeVisible()

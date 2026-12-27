@@ -121,7 +121,7 @@ it('narrows the list to one shape', async () => {
 
   // Shape is a row of buttons rather than a select, so the vocabulary is
   // visible without opening anything
-  const shapes = screen.getByRole('group', { name: 'filter by shape' })
+  const shapes = screen.getByRole('toolbar', { name: 'filter by shape' })
   await fireEvent.click(within(shapes).getByRole('button', { name: 'shot' }))
 
   await waitFor(() => expect(card('tti')).toBeNull())
@@ -233,7 +233,10 @@ it('the examples view lists only read-only workflows and links under shared', as
   expect(card('flux-dev')!.getAttribute('href')).toBe(
     '#/shared/examples/models/flux-dev',
   )
-  expect(screen.queryByTitle('new workflow')).toBeNull()
+  expect(screen.queryByRole('link', { name: 'new workflow' })).toBeNull()
+  cleanup()
+  await renderPage('tti')
+  expect(screen.getByRole('link', { name: 'new workflow' })).toBeTruthy()
 })
 
 it('the examples view counts and offers chips for only the read-only population', async () => {
@@ -247,7 +250,7 @@ it('the examples view counts and offers chips for only the read-only population'
   render(WorkflowsPage, { examples: true })
   await waitFor(() => expect(card('flux-dev')).toBeTruthy())
   expect(screen.getByText('1 example', { selector: '.count' })).toBeTruthy()
-  const shapes = screen.getByRole('group', { name: 'filter by shape' })
+  const shapes = screen.getByRole('toolbar', { name: 'filter by shape' })
   expect(within(shapes).queryByRole('button', { name: 'shot' })).toBeNull()
   expect(within(shapes).getByRole('button', { name: 'image' })).toBeTruthy()
 })
@@ -341,12 +344,12 @@ it('a quiet reload that fails keeps the cards under a refresh line', async () =>
 
 it('filtered to nothing keeps the shape and trait chips, and the library path', async () => {
   await renderPage('tti')
-  const shapes = screen.getByRole('group', { name: 'filter by shape' })
+  const shapes = screen.getByRole('toolbar', { name: 'filter by shape' })
   // image has no workflow that has audio: the grid empties
   await fireEvent.click(within(shapes).getByRole('button', { name: 'image' }))
   await fireEvent.click(screen.getByRole('button', { name: 'has-audio' }))
   await screen.findByText('Nothing matches those filters.')
-  expect(screen.getByRole('group', { name: 'filter by shape' })).toBeTruthy()
+  expect(screen.getByRole('toolbar', { name: 'filter by shape' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'has-audio' })).toBeTruthy()
   expect(screen.getByText('/workspace/workflows')).toBeTruthy()
 })
@@ -433,7 +436,7 @@ it('a card with no inputs says nothing about variables', async () => {
 
 it('a second press on a shape clears it to all', async () => {
   await renderPage('tti')
-  const shapes = screen.getByRole('group', { name: 'filter by shape' })
+  const shapes = screen.getByRole('toolbar', { name: 'filter by shape' })
   await fireEvent.click(within(shapes).getByRole('button', { name: 'shot' }))
   await waitFor(() => expect(card('tti')).toBeNull())
   const pressed = within(shapes).getByRole('button', { name: 'shot' })

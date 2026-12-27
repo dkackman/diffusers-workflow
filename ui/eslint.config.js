@@ -4,12 +4,13 @@ import svelte from 'eslint-plugin-svelte'
 import prettier from 'eslint-config-prettier'
 import globals from 'globals'
 
-// Empty.svelte is imported only by src/lib/ui/LoadState.svelte, so an empty
-// list can never stand in for one still loading or one that failed.
+// Carbon's EmptyState is imported only by src/lib/ui/LoadState.svelte, so an
+// empty list can never stand in for one still loading or one that failed.
 const emptyPattern = {
-  group: ['**/Empty.svelte'],
+  group: ['carbon-components-svelte'],
+  importNames: ['EmptyState'],
   message:
-    'Render an empty state through src/lib/ui/LoadState.svelte, never Empty directly.',
+    'Render an empty state through src/lib/ui/LoadState.svelte, never EmptyState directly.',
 }
 // The change feed has one subscriber: resource(), whose quiet reloads
 // keep edits, focus and selection, and whose latestOnly drops a reply
@@ -23,9 +24,13 @@ const feedPattern = {
   importNames: ['changes', 'ChangeFeed'],
   message: feedMessage,
 }
-const bitsPath = {
-  name: 'bits-ui',
-  message: 'Import a wrapper from src/lib/ui/ - Bits UI stays behind it.',
+// The Carbon components that need something of dw's round them - the overlay
+// count, the full-screen portal, focus after a navigation - are used through
+// their wrapper; every other one is imported where it is wanted
+const wrappedPattern = {
+  group: ['carbon-components-svelte'],
+  importNames: ['ComposedModal', 'Modal', 'Popover', 'PageHeader'],
+  message: 'Use the wrapper in src/lib/ui/ (Modal, Popover, PageHeader).',
 }
 // The whole package carries every language Monaco ships; the JSON view
 // needs one. A part of it (`monaco-editor/basic-languages/...`) is imported
@@ -48,17 +53,18 @@ const MONACO_OWNERS = ['src/lib/monaco.ts', 'src/lib/monacoContribs.ts']
 /** The no-restricted-imports options for a block: flat config replaces a
  * rule's options rather than merging them, so each block lists them all */
 const restricted = ({
-  bits = false,
+  wrapped = false,
   empty = false,
   feed = false,
   parts = true,
 }) => [
   'error',
   {
-    paths: [monacoPath, ...(bits ? [bitsPath] : [])],
+    paths: [monacoPath],
     patterns: [
       ...(parts ? [monacoParts] : []),
       ...(empty ? [emptyPattern] : []),
+      ...(wrapped ? [wrappedPattern] : []),
       ...(feed ? [feedPattern] : []),
     ],
   },
@@ -185,7 +191,7 @@ export default ts.config(
     ignores: ['src/lib/ui/**'],
     rules: {
       'no-restricted-imports': restricted({
-        bits: true,
+        wrapped: true,
         empty: true,
         feed: true,
       }),
@@ -211,7 +217,7 @@ export default ts.config(
     files: MONACO_OWNERS,
     rules: {
       'no-restricted-imports': restricted({
-        bits: true,
+        wrapped: true,
         empty: true,
         feed: true,
         parts: false,

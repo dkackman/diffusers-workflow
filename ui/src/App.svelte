@@ -1,24 +1,37 @@
 <script lang="ts">
   import { fromAction } from 'svelte/attachments'
+  import { MediaQuery } from 'svelte/reactivity'
+  import {
+    Button,
+    Content,
+    Header,
+    HeaderAction,
+    HeaderGlobalAction,
+    HeaderPanelLink,
+    HeaderPanelLinks,
+    HeaderUtilities,
+    InlineLoading,
+    Link,
+    Meter,
+    NotificationQueue,
+    SkipToContent,
+  } from 'carbon-components-svelte'
   import { startStatusPoll } from './lib/statusPoll'
   import { connection, quietWord } from './lib/connection.svelte'
   import ConnectionBanner from './lib/ui/ConnectionBanner.svelte'
   import { cardReadings, meterText, meterTitle } from './lib/cardMemory'
-  import {
-    BookOpen,
-    Braces,
-    ChevronDown,
-    Keyboard,
-    KeyRound,
-    ListTree,
-    Menu,
-    Moon,
-    MonitorCog,
-    Sun,
-  } from '@lucide/svelte'
-  import { Toaster } from 'svelte-sonner'
+  import Book from 'carbon-icons-svelte/lib/Book.svelte'
+  import Json from 'carbon-icons-svelte/lib/Json.svelte'
+  import Keyboard from 'carbon-icons-svelte/lib/Keyboard.svelte'
+  import Password from 'carbon-icons-svelte/lib/Password.svelte'
+  import TreeView from 'carbon-icons-svelte/lib/TreeView.svelte'
+  import Help from 'carbon-icons-svelte/lib/Help.svelte'
+  import Asleep from 'carbon-icons-svelte/lib/Asleep.svelte'
+  import Screen from 'carbon-icons-svelte/lib/Screen.svelte'
+  import Light from 'carbon-icons-svelte/lib/Light.svelte'
   import { followFullscreen } from './lib/confirm.svelte'
   import { tick, untrack } from 'svelte'
+  import { useQueue } from './lib/toast'
   import { placeScroll, route, stopRestore } from './lib/router.svelte'
   import { isEditable } from './lib/editable'
   import { runningIds } from './lib/jobWatch'
@@ -34,40 +47,40 @@
   import { searchOnSlash } from './lib/pageFrame.svelte'
   import { storageGet, storageSet } from './lib/storage'
   import Sidebar from './lib/Sidebar.svelte'
-  import Breadcrumb from './lib/Breadcrumb.svelte'
   import KeyboardHelp from './lib/KeyboardHelp.svelte'
   import StatusPopover from './lib/StatusPopover.svelte'
   import TokenPopover from './lib/TokenPopover.svelte'
   import AlertToggle from './lib/AlertToggle.svelte'
   import ConfirmDialog from './lib/ui/ConfirmDialog.svelte'
   import WorkflowsPage from './lib/pages/WorkflowsPage.svelte'
-  import WorkflowPage from './lib/pages/WorkflowPage.svelte'
+  import LazyPage from './lib/ui/LazyPage.svelte'
   import NotFoundPage from './lib/pages/NotFoundPage.svelte'
   import JobsPage from './lib/pages/JobsPage.svelte'
-  import JobPage from './lib/pages/JobPage.svelte'
   import RequestsPage from './lib/pages/RequestsPage.svelte'
-  import RequestRoute from './lib/pages/RequestRoute.svelte'
-  import EditorPage from './lib/pages/EditorPage.svelte'
   import PromptsPage from './lib/pages/PromptsPage.svelte'
-  import PromptEditorPage from './lib/pages/PromptEditorPage.svelte'
   import GalleryPage from './lib/pages/GalleryPage.svelte'
-  import ComparePage from './lib/pages/ComparePage.svelte'
   import OverviewPage from './lib/pages/OverviewPage.svelte'
   import AssetsPage from './lib/pages/AssetsPage.svelte'
-  import ModelsPage from './lib/pages/ModelsPage.svelte'
-  import ConnectPage from './lib/pages/ConnectPage.svelte'
-  import SystemPage from './lib/pages/SystemPage.svelte'
-  import SchemaPage from './lib/pages/SchemaPage.svelte'
-  import ActivityPage from './lib/pages/ActivityPage.svelte'
+
+  // Fetched when first opened, so a first load carries the pages people land
+  // on and not the editors' or the server's (e2e/performance.spec.ts)
+  const requestPage = () => import('./lib/pages/RequestRoute.svelte')
+  const jobPage = () => import('./lib/pages/JobPage.svelte')
+  const workflowPage = () => import('./lib/pages/WorkflowPage.svelte')
+  const editorPage = () => import('./lib/pages/EditorPage.svelte')
+  const promptEditorPage = () => import('./lib/pages/PromptEditorPage.svelte')
+  const comparePage = () => import('./lib/pages/ComparePage.svelte')
+  const modelsPage = () => import('./lib/pages/ModelsPage.svelte')
+  const connectPage = () => import('./lib/pages/ConnectPage.svelte')
+  const systemPage = () => import('./lib/pages/SystemPage.svelte')
+  const schemaPage = () => import('./lib/pages/SchemaPage.svelte')
+  const activityPage = () => import('./lib/pages/ActivityPage.svelte')
 
   const health = $derived(connection.health)
   let helpOpen = $state(false)
   let statusOpen = $state(false)
   let tokenOpen = $state(false)
-  // The popovers sit against their triggers, and leave a press on them to
-  // the trigger's own toggle
-  let statusTrigger = $state<HTMLElement | null>(null)
-  let tokenTrigger = $state<HTMLElement | null>(null)
+  let linksOpen = $state(false)
   const currentJob = $derived(health?.current_job ?? null)
   // One job per card: with more than one running, the chip cannot link to
   // them all, so it joins the status trigger and the popover lists each
@@ -107,9 +120,6 @@
       helpOpen = true
     } else if (event.key === '/') {
       searchOnSlash(event)
-    } else if (event.key === 'Escape' && drawerOpen) {
-      event.preventDefault()
-      drawerOpen = false
     }
   }
 
@@ -132,466 +142,297 @@
     ),
   )
 
-  // storage.ts namespaces the key: this is localStorage 'dw-sidebar'
-  let sidebarCollapsed = $state(storageGet<boolean>('sidebar', false))
-  function toggleSidebar() {
-    sidebarCollapsed = !sidebarCollapsed
-    storageSet('sidebar', sidebarCollapsed)
-  }
-  // Narrow viewports: the sidebar is an overlay opened from the header.
-  // While it is off screen it is inert, so a keyboard or screen reader
-  // does not walk its links before reaching the menu button
-  let drawerOpen = $state(false)
-  let narrow = $state(false)
+  // The nav stands beside the page on a wide window, as it was last left;
+  // under Carbon's breakpoint it is an overlay that starts shut. Carbon's
+  // Header shuts it as the window crosses that line, before `wide` has
+  // moved: only a press on the menu button finds the two agreeing, and only
+  // that is remembered (storage.ts namespaces the key: 'dw-sidebar')
+  const beside = window.matchMedia('(min-width: 1056px)')
+  let wide = $state(false)
+  const phone = new MediaQuery('max-width: 672px')
+  let navOpen = $state(false)
   $effect(() => {
-    const query = window.matchMedia('(max-width: 900px)')
-    const apply = () => (narrow = query.matches)
+    const apply = () => {
+      wide = beside.matches
+      navOpen = wide && !storageGet<boolean>('sidebar', false)
+    }
     apply()
-    query.addEventListener('change', apply)
-    return () => query.removeEventListener('change', apply)
+    beside.addEventListener('change', apply)
+    return () => beside.removeEventListener('change', apply)
   })
-  // Focus follows the drawer: in to its first link on open, back to the
-  // menu button on close (the scrim, Escape or a navigation)
-  let menuButton = $state<HTMLElement | null>(null)
-  let navShell = $state<HTMLElement | null>(null)
-  let drawerWas = false
+  function setNav(open: boolean) {
+    navOpen = open
+    if (wide && beside.matches) storageSet('sidebar', !open)
+    // laid over the page, it takes the keyboard with it
+    else if (open)
+      void tick().then(() =>
+        document.querySelector<HTMLElement>('#sidebar a[href]')?.focus(),
+      )
+  }
+  // One Escape puts the overlaid nav away. Carbon's would first fold the
+  // workspace the focus is in; a name being typed there keeps its own
+  function shutNav(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !navOpen || wide) return
+    if (isEditable(event.target)) return
+    const nav = document.getElementById('sidebar')
+    if (!nav?.contains(event.target as Node)) return
+    event.stopPropagation()
+    setNav(false)
+    document.querySelector<HTMLElement>('.bx--header__menu-trigger')?.focus()
+  }
+  let queue = $state<NotificationQueue | null>(null)
   $effect(() => {
-    const open = drawerOpen
-    if (open === drawerWas) return
-    drawerWas = open
-    void tick().then(() => {
-      if (!narrow) return
-      if (open) navShell?.querySelector<HTMLElement>('aside a')?.focus()
-      else menuButton?.focus()
-    })
+    useQueue(queue)
+    return () => useQueue(null)
   })
-  function skipToContent(event: Event) {
+  function skipTo(event: Event) {
     // the router reads the hash, so the link must not navigate
     event.preventDefault()
     document.getElementById('main')?.focus()
   }
   $effect(() => {
-    // any navigation closes the drawer and the popovers; the router places
+    // any navigation closes the overlaid nav and the popovers; the router places
     // the page - the top for a new path, where it was left on Back, unmoved by a query
     void route.parts
-    drawerOpen = statusOpen = tokenOpen = helpOpen = false
-    untrack(placeScroll)
+    statusOpen = tokenOpen = helpOpen = linksOpen = false
+    untrack(() => {
+      if (!wide) navOpen = false
+      placeScroll()
+    })
   })
   // a restore still waiting on a slow list ends with the shell
   $effect(() => stopRestore)
-  const wide = $derived(
+  // An editor takes the window's whole width
+  const full = $derived(
     (view.kind === 'ws' && view.section === 'edit') ||
       (view.kind === 'shared' && view.section === 'prompt-edit'),
   )
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydown={onKeydown} onkeydowncapture={shutNav} />
 
-<!-- The sidebar carries navigation; the header carries where you are and what the GPU is doing -->
-<div class={['shell', { drawer: drawerOpen }]} bind:this={navShell}>
-  <a class="skiplink" href="#main" onclick={skipToContent}>Skip to content</a>
-  <Sidebar
-    collapsed={sidebarCollapsed && !drawerOpen}
-    inert={narrow && !drawerOpen}
-    onToggle={toggleSidebar}
-  />
-  {#if drawerOpen}
-    <button
-      class="scrim"
-      aria-label="close navigation"
-      onclick={() => (drawerOpen = false)}
-    ></button>
-  {/if}
-  <div class="column">
-    <header>
-      <div class="navrow">
-        <button
-          class="bare icon menu"
-          bind:this={menuButton}
-          onclick={() => (drawerOpen = !drawerOpen)}
-          aria-label="open navigation"
-          aria-expanded={drawerOpen}
-          title="navigation"
+<!-- The nav carries where you can go; the header what the GPU is doing -->
+<Header
+  persistentHamburgerMenu
+  expandedByDefault={false}
+  bind:isSideNavOpen={() => navOpen, setNav}
+  ariaLabelMenu={navOpen ? 'close navigation' : 'open navigation'}
+  platformName={phone.current ? 'dw' : 'diffusers-workflow'}
+  uiShellAriaLabel="diffusers-workflow"
+  href="#/"
+>
+  {#snippet skipToContent()}
+    <SkipToContent href="#main" onclick={skipTo}>Skip to content</SkipToContent>
+  {/snippet}
+  <HeaderUtilities>
+    {#if running.length === 1}
+      <!-- The one thing worth pinning to every page: what the GPU is doing,
+       and a way straight to it. The legacy '#/jobs/<id>' form is deliberate:
+       health carries no workspace for the job, so the legacy redirect plus
+       JobPage's correction is how it lands under the job's own workspace -->
+      <span class="running">
+        <Link
+          href={jobHref(running[0])}
+          title="go to the job"
+          aria-label="running"
         >
-          <Menu size={15} />
-        </button>
-        <Breadcrumb />
-        <span class="flex"></span>
-        <div class="state">
-          {#if running.length === 1}
-            <!-- The one thing worth pinning to every page: what the GPU is
-             doing, and a way straight to it. The legacy '#/jobs/<id>' form is
-             deliberate: health carries no workspace for the job, so the legacy
-             redirect plus JobPage's correction is how it lands under the job's
-             own workspace -->
-            <a
-              class="plain live"
-              href={jobHref(running[0])}
-              title="go to the job"
-            >
-              <span class="pulse-dot"></span>running
-            </a>
-          {/if}
-          {#snippet busy()}
-            <!-- Inside the trigger rather than beside it: a second button
-             opening the same popover would read as a press outside it -->
-            <span class="live">
-              <span class="pulse-dot"></span>{running.length} running
-              <ChevronDown size={13} />
-            </span>
-          {/snippet}
-          {#if metered.length}
-            <button
-              class="bare vram"
-              bind:this={statusTrigger}
-              onclick={() => (statusOpen = !statusOpen)}
-              title={meterTitle(metered) || 'VRAM allocated'}
-              aria-label="{meterState(
-                running.length,
-              )}, server & worker status, {meterText(metered)}"
-              aria-expanded={statusOpen}
-            >
-              {#if running.length > 1}{@render busy()}{:else if running.length === 0}<span
-                  class="stateword"
-                >
-                  idle
-                </span>{/if}
+          <InlineLoading size="sm" description="running" />
+        </Link>
+      </span>
+    {/if}
+    <StatusPopover bind:open={statusOpen}>
+      {#snippet trigger()}
+        <Button
+          kind="ghost"
+          onclick={() => (statusOpen = !statusOpen)}
+          title={metered.length
+            ? meterTitle(metered) || 'VRAM allocated'
+            : 'server & worker status'}
+          aria-label={metered.length
+            ? `${meterState(running.length)}, server & worker status, ${meterText(metered)}`
+            : statusLabel}
+          aria-expanded={statusOpen}
+        >
+          <span class="status">
+            {#if running.length > 1}
+              <InlineLoading size="sm" description="{running.length} running" />
+            {:else if metered.length}
+              {#if running.length === 0}<span>idle</span>{/if}
+            {:else}
+              {currentJob ? 'status' : quietWord(connection.state)}
+            {/if}
+            {#if metered.length}
               <span class="meters">
                 {#each metered as card, i (card.device ?? i)}
-                  <span class="meter">
-                    <span
-                      class={[
-                        'fill',
-                        { hot: card.pct! > 75, critical: card.pct! > 92 },
-                      ]}
-                      style:width={card.pct + '%'}
-                    ></span>
-                  </span>
+                  <Meter
+                    size="sm"
+                    hideLabel
+                    labelText="VRAM"
+                    value={card.pct!}
+                    thresholds={{ warning: 75, error: 92 }}
+                  />
                 {/each}
               </span>
               <span class="num vramtext">{meterText(metered)}</span>
-            </button>
-          {:else}
-            <button
-              class={['bare', { muted: currentJob === null }]}
-              bind:this={statusTrigger}
-              onclick={() => (statusOpen = !statusOpen)}
-              title="server & worker status"
-              aria-label={statusLabel}
-              aria-expanded={statusOpen}
-            >
-              {#if running.length > 1}{@render busy()}
-              {:else}{currentJob ? 'status' : quietWord(connection.state)}{/if}
-            </button>
-          {/if}
-          <StatusPopover bind:open={statusOpen} anchor={statusTrigger} />
-          <button
-            class="bare icon"
-            bind:this={tokenTrigger}
-            onclick={() => (tokenOpen = !tokenOpen)}
-            title="API token"
-            aria-label="API token"
-            aria-expanded={tokenOpen}
-          >
-            <KeyRound size={15} />
-          </button>
-          <TokenPopover bind:open={tokenOpen} anchor={tokenTrigger} />
-          <AlertToggle />
-          <button
-            class="bare icon"
-            onclick={() => (theme = cycleTheme(theme))}
-            title={themeLabel(theme)}
-            aria-label={themeLabel(theme)}
-          >
-            {#if theme === 'light'}<Sun
-                size={15}
-              />{:else if theme === 'dark'}<Moon size={15} />{:else}<MonitorCog
-                size={15}
-              />{/if}
-          </button>
-          <button
-            class="bare icon"
-            onclick={() => (helpOpen = true)}
-            title="Keyboard shortcuts (?)"
-            aria-label="Keyboard shortcuts"
-          >
-            <Keyboard size={15} />
-          </button>
-          <a
-            class="plain helplink"
-            href="https://github.com/dkackman/diffusers-workflow#documentation"
-            target="_blank"
-            rel="noopener"
-            title="documentation on GitHub"
-            aria-label="documentation on GitHub"
-          >
-            <BookOpen size={15} />
-          </a>
-          <a
-            class="plain helplink"
-            href="#/server/schema"
-            title="workflow schema"
-            aria-label="workflow schema"
-          >
-            <ListTree size={15} />
-          </a>
-          <a
-            class="plain helplink"
-            href="/docs"
-            target="_blank"
-            rel="noopener"
-            title="interactive API reference (OpenAPI)"
-            aria-label="interactive API reference (OpenAPI)"
-          >
-            <Braces size={15} />
-          </a>
-        </div>
-      </div>
-    </header>
-    <ConnectionBanner ontoken={() => (tokenOpen = true)} />
+            {/if}
+          </span>
+        </Button>
+      {/snippet}
+    </StatusPopover>
+    <TokenPopover bind:open={tokenOpen}>
+      {#snippet trigger()}
+        <HeaderGlobalAction
+          icon={Password}
+          iconDescription="API token"
+          aria-expanded={tokenOpen}
+          onclick={() => (tokenOpen = !tokenOpen)}
+        />
+      {/snippet}
+    </TokenPopover>
+    <AlertToggle />
+    <HeaderGlobalAction
+      icon={theme === 'light' ? Light : theme === 'dark' ? Asleep : Screen}
+      iconDescription={themeLabel(theme)}
+      onclick={() => (theme = cycleTheme(theme))}
+    />
+    <HeaderAction
+      bind:isOpen={linksOpen}
+      icon={Help}
+      iconDescription="Help"
+      tooltipAlignment="end"
+    >
+      <HeaderPanelLinks>
+        <HeaderPanelLink icon={Keyboard} onclick={() => (helpOpen = true)}>
+          Keyboard shortcuts
+        </HeaderPanelLink>
+        <HeaderPanelLink
+          icon={Book}
+          href="https://github.com/dkackman/diffusers-workflow#documentation"
+          target="_blank"
+        >
+          Documentation on GitHub
+        </HeaderPanelLink>
+        <HeaderPanelLink icon={TreeView} href="#/server/schema">
+          Workflow schema
+        </HeaderPanelLink>
+        <HeaderPanelLink icon={Json} href="/docs" target="_blank">
+          API reference (OpenAPI)
+        </HeaderPanelLink>
+      </HeaderPanelLinks>
+    </HeaderAction>
+  </HeaderUtilities>
+</Header>
+<Sidebar bind:open={navOpen} />
 
-    <main id="main" tabindex="-1" class={{ wide }}>
-      {#if view.kind === 'missing'}<NotFoundPage />
-      {:else if view.kind === 'server'}
-        {#if view.section === 'schema'}<SchemaPage />
-        {:else if view.section === 'models'}
-          <ModelsPage
-            tab={view.rest[0] === 'downloaded' ? 'downloaded' : 'preferences'}
-          />
-        {:else if view.section === 'activity'}<ActivityPage />
-        {:else if view.section === 'connect'}<ConnectPage />
-        {:else}<SystemPage />{/if}
-      {:else if view.kind === 'shared'}
-        {#if view.section === 'prompts'}<PromptsPage />
-        {:else if view.section === 'prompt-edit'}<PromptEditorPage
-            name={view.rest.join('/')}
-          />
-        {:else if view.section === 'assets'}<AssetsPage shared />
-        {:else if view.rest.length}<WorkflowPage name={view.rest.join('/')} />
-        {:else}<WorkflowsPage examples />{/if}
-      {:else if view.section === 'overview'}<OverviewPage />
-      {:else if view.section === 'gallery'}<GalleryPage />
-      {:else if view.section === 'compare'}<ComparePage names={view.rest} />
-      {:else if view.section === 'assets'}<AssetsPage />
-      {:else if view.section === 'edit'}<EditorPage
-          name={view.rest.join('/')}
+<Content id="main" tabindex={-1}>
+  <ConnectionBanner ontoken={() => (tokenOpen = true)} />
+  <div class={['page', { full }]}>
+    {#if view.kind === 'missing'}<NotFoundPage />
+    {:else if view.kind === 'server'}
+      {#if view.section === 'schema'}<LazyPage load={schemaPage} props={{}} />
+      {:else if view.section === 'models'}
+        <LazyPage
+          load={modelsPage}
+          props={{
+            tab: view.rest[0] === 'downloaded' ? 'downloaded' : 'preferences',
+          }}
         />
-      {:else if view.section === 'jobs' && view.rest[0]}<JobPage
-          jobId={view.rest[0]}
+      {:else if view.section === 'activity'}<LazyPage
+          load={activityPage}
+          props={{}}
         />
-      {:else if view.section === 'jobs'}<JobsPage />
-      {:else if view.section === 'requests' && view.rest[0]}<RequestRoute
-          requestId={view.rest[0]}
+      {:else if view.section === 'connect'}<LazyPage
+          load={connectPage}
+          props={{}}
         />
-      {:else if view.section === 'requests'}<RequestsPage />
-      {:else if view.section === 'workflows' && view.rest.length}<WorkflowPage
-          name={view.rest.join('/')}
+      {:else}<LazyPage load={systemPage} props={{}} />{/if}
+    {:else if view.kind === 'shared'}
+      {#if view.section === 'prompts'}<PromptsPage />
+      {:else if view.section === 'prompt-edit'}<LazyPage
+          load={promptEditorPage}
+          props={{ name: view.rest.join('/') }}
         />
-      {:else}<WorkflowsPage />{/if}
-    </main>
+      {:else if view.section === 'assets'}<AssetsPage shared />
+      {:else if view.rest.length}<LazyPage
+          load={workflowPage}
+          props={{ name: view.rest.join('/') }}
+        />
+      {:else}<WorkflowsPage examples />{/if}
+    {:else if view.section === 'overview'}<OverviewPage />
+    {:else if view.section === 'gallery'}<GalleryPage />
+    {:else if view.section === 'compare'}<LazyPage
+        load={comparePage}
+        props={{ names: view.rest }}
+      />
+    {:else if view.section === 'assets'}<AssetsPage />
+    {:else if view.section === 'edit'}<LazyPage
+        load={editorPage}
+        props={{ name: view.rest.join('/') }}
+      />
+    {:else if view.section === 'jobs' && view.rest[0]}<LazyPage
+        load={jobPage}
+        props={{ jobId: view.rest[0] }}
+      />
+    {:else if view.section === 'jobs'}<JobsPage />
+    {:else if view.section === 'requests' && view.rest[0]}<LazyPage
+        load={requestPage}
+        props={{ requestId: view.rest[0] }}
+      />
+    {:else if view.section === 'requests'}<RequestsPage />
+    {:else if view.section === 'workflows' && view.rest.length}<LazyPage
+        load={workflowPage}
+        props={{ name: view.rest.join('/') }}
+      />
+    {:else}<WorkflowsPage />{/if}
   </div>
-</div>
+</Content>
 
-<div class="toast-host" {@attach fromAction(followFullscreen)}>
-  <Toaster position="bottom-right" closeButton {theme} duration={4000} />
+<div {@attach fromAction(followFullscreen)}>
+  <NotificationQueue
+    bind:this={queue}
+    position="bottom-right"
+    zIndex={9500}
+    maxNotifications={6}
+  />
 </div>
 <ConfirmDialog />
 
 <KeyboardHelp bind:open={helpOpen} />
 
 <style>
-  .shell {
-    display: flex;
-    min-height: 100vh;
-  }
-  .column {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  header {
-    border-bottom: 1px solid var(--line);
-    background: var(--panel);
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    /* header and main are flex items of .column: without this, a flex
-       item's automatic minimum width is its content's min-content size
-       (a wide table, a crowded icon row), which grows the item - and the
-       document - past the viewport instead of letting the item's own
-       overflow handling (a scroller, wrapping) take over */
-    min-width: 0;
-  }
-  .navrow {
+  .running {
     display: flex;
     align-items: center;
-    gap: 0.5rem 1rem;
-    padding: 0.55rem 1.2rem;
+    padding: 0 var(--cds-spacing-03);
   }
-  .skiplink {
-    position: absolute;
-    left: 0.5rem;
-    top: 0.5rem;
-    z-index: 30;
-    padding: 0.4rem 0.7rem;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-1);
-    transform: translateY(-200%);
-  }
-  .skiplink:focus {
-    transform: none;
-  }
-  main:focus {
-    outline: none;
-  }
-  .stateword {
-    font-size: var(--t-xs);
-    color: var(--muted);
-  }
-  .menu {
-    display: none;
-  }
-  .scrim {
-    display: none;
-  }
-  .state {
-    position: relative;
+  .status {
     display: flex;
     align-items: center;
-    gap: 0.3rem;
-    font-size: var(--t-sm);
-  }
-  .state :global(button) {
-    padding: 0.25rem 0.45rem;
-  }
-  .state :global(button.icon) {
-    display: inline-flex;
-  }
-  /* The signal colour, earning its keep: the GPU is busy */
-  .live {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    color: var(--live);
-    font-weight: 600;
-    padding: 0.25rem 0.5rem;
-    border-radius: var(--radius-1);
-    background: color-mix(in srgb, var(--live) 12%, transparent);
-  }
-  .vram {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-  }
-  .vramtext {
-    font-size: var(--t-xs);
+    gap: var(--cds-spacing-03);
     white-space: nowrap;
   }
   .meters {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+    display: grid;
+    gap: var(--cds-spacing-01);
+    width: 4rem;
   }
-  .meter {
-    display: block;
-    width: 54px;
-    height: 5px;
-    border-radius: 3px;
-    background: var(--panel-2);
-    overflow: hidden;
-    flex: none;
-  }
-  .meter .fill {
-    display: block;
-    height: 100%;
-    background: var(--muted);
-    transition: width 0.4s ease;
-  }
-  /* Pressure is machine state, so it takes the signal colour */
-  .meter .fill.hot {
-    background: var(--live);
-  }
-  .meter .fill.critical {
-    background: var(--bad);
-  }
-  .helplink {
-    display: inline-flex;
-    align-items: center;
-    color: var(--muted);
-    padding: 0.25rem;
-    border-radius: var(--radius-1);
-  }
-  .helplink:hover {
-    color: var(--ink);
-    background: var(--panel-2);
-  }
-  main {
-    /* main is a flex item of .column (flex-direction: column); auto
-       cross-axis margins (the `margin: 0 auto` that centers it) opt it
-       out of the default stretch sizing, so without an explicit width it
-       falls back to fit-content and grows to whatever its widest
-       descendant (a wide table, a crowded header row) wants - taking the
-       document past the viewport instead of leaving that descendant's own
-       overflow handling (a scroller, wrapping) to cope */
-    width: 100%;
-    max-width: 1180px;
+  .page {
+    max-width: 82rem;
     margin: 0 auto;
-    padding: 1.6rem 1.2rem 4rem;
-    min-width: 0;
   }
-  main.wide {
-    max-width: 1560px;
+  .page.full {
+    max-width: none;
   }
-
-  /* Below the breakpoint the sidebar is a drawer opened from the header
-     button and closed by the scrim or any navigation */
-  @media (max-width: 900px) {
-    .menu {
-      display: inline-flex;
-      padding: 0.25rem 0.45rem;
+  /* Where the nav lies over the page it takes no room, not even while a
+     window made narrower has yet to shut it */
+  @media (max-width: 1055.98px) {
+    :global(.bx--side-nav.bx--side-nav--expanded.bx--side-nav ~ #main) {
+      margin-inline-start: 0;
     }
-    .shell :global(aside) {
-      position: fixed;
-      inset: 0 auto 0 0;
-      z-index: 20;
-      transform: translateX(-100%);
-      transition: transform 0.15s ease;
-    }
-    .shell.drawer :global(aside) {
-      transform: none;
-    }
-    .shell.drawer .scrim {
-      display: block;
-      position: fixed;
-      inset: 0;
-      z-index: 15;
-      background: rgb(0 0 0 / 0.35);
-      border: 0;
-      border-radius: 0;
-      padding: 0;
-    }
+  }
+  @media (max-width: 672px) {
+    .meters,
     .vramtext {
-      display: none;
-    }
-  }
-  @media (max-width: 640px) {
-    .navrow {
-      padding: 0.5rem 0.8rem;
-      /* the menu button, breadcrumb and state icons no longer fit one row
-         on a phone - wrap rather than overflow the document. Harmless
-         above that width since flex-wrap only engages when the row
-         genuinely does not fit */
-      flex-wrap: wrap;
-    }
-    .state {
-      margin-left: auto;
-    }
-    main {
-      padding: 1rem 0.8rem 3rem;
-    }
-    .meter {
       display: none;
     }
   }

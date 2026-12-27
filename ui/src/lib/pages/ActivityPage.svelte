@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Link, Tile } from 'carbon-components-svelte'
   import { api } from '../api'
   import ActiveDownloads from '../ActiveDownloads.svelte'
   import JobsPage from './JobsPage.svelte'
@@ -37,7 +38,6 @@
   secondary={info
     ? `${info.hostname} · v${info.version} · ${info.device}`
     : undefined}
-  baseline
 />
 
 <!-- No skeleton: each read fills a line, and only its failure is news -->
@@ -46,15 +46,15 @@
 <LoadState of={diffusersRead} label="diffusers status" skeleton={pending} />
 <LoadState of={dwRead} label="dw status" skeleton={pending} />
 
-<div class="panel">
+<Tile>
   <ServerHealthList />
-</div>
+</Tile>
 
 <ActiveDownloads />
 
 {#if updating}
   <p class="muted updating">
-    <a href={serverHref('system')}>dw / diffusers updating…</a>
+    <Link inline href={serverHref('system')}>dw / diffusers updating…</Link>
   </p>
 {/if}
 
@@ -63,16 +63,16 @@
 </div>
 
 <style>
-  .panel {
-    margin-bottom: 0.8rem;
-  }
   .updating {
-    margin: 0 0 0.8rem;
+    margin: 0 0 var(--cds-spacing-04);
     font-size: 0.9rem;
   }
   .alljobs {
-    margin-top: var(--space-5);
-    padding-top: var(--space-5);
-    border-top: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cds-spacing-05);
+    margin-top: var(--cds-spacing-06);
+    padding-top: var(--cds-spacing-06);
+    border-top: 1px solid var(--cds-border-subtle);
   }
 </style>

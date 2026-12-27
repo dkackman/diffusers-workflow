@@ -104,7 +104,9 @@ it('shows each note with its line and what it is about, under one label', () => 
     /^written .+ · changed .+\. The agent isn't connected\. It reads/,
   )
   const gone = second.getByText('take 1')
-  expect(gone.getAttribute('title')).toBe('no longer exists')
+  expect(gone.closest('[title]')?.getAttribute('title')).toBe(
+    'no longer exists',
+  )
   expect(gone.closest('a')).toBeNull()
 })
 
@@ -198,8 +200,11 @@ it("the request's box picks any live item, once each, as a reference", async () 
   const chips = screen
     .getByRole('list', { name: 'What the note is about' })
     .querySelectorAll('.ref')
-  expect([...chips].map((c) => c.textContent)).toEqual(['Shot 5', 'Shot 3'])
-  await fireEvent.click(chips[0])
+  expect([...chips].map((c) => c.textContent?.trim())).toEqual([
+    'Shot 5',
+    'Shot 3',
+  ])
+  await fireEvent.click(chips[0].querySelector('button')!)
   expect(ongo).toHaveBeenCalledWith('s5')
   await fireEvent.input(
     screen.getByLabelText('Note for the agent on this request'),

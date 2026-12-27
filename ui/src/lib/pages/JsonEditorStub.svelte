@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { TextArea } from 'carbon-components-svelte'
   import type { Flusher } from '../editorShell.svelte'
 
   // Test stand-in for the Monaco-backed JsonEditor: renders the value as
@@ -30,7 +31,9 @@
 </script>
 
 <pre data-testid="json-editor">{value}</pre>
-<textarea
+<TextArea
+  hideLabel
+  labelText="JSON"
   data-testid="json-input"
-  aria-label="JSON"
-  oninput={(e) => (pending = e.currentTarget.value)}></textarea>
+  oninput={(e) => (pending = e.currentTarget.value)}
+/>

@@ -65,9 +65,9 @@
   .timing {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
-    margin-left: var(--space-2);
-    font-family: var(--font-mono);
+    gap: var(--cds-spacing-02);
+    margin-left: var(--cds-spacing-03);
+    font-family: var(--cds-code-01-font-family);
     font-weight: normal;
   }
   .bar {
@@ -75,12 +75,13 @@
     width: 6rem;
     height: 0.5rem;
     overflow: hidden;
-    border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent);
+    border: 1px solid
+      color-mix(in srgb, var(--cds-text-primary) 35%, transparent);
   }
   .seg {
     display: block;
     height: 100%;
-    background: var(--ink);
+    background: var(--cds-text-primary);
   }
   .s0 {
     opacity: 0.15;

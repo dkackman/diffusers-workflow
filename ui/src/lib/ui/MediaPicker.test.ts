@@ -137,9 +137,12 @@ it('keeps to the kind a field takes', () => {
 
 it('searches by any part of the name', async () => {
   render(MediaPicker, { open: true, onpick: () => {} })
-  await fireEvent.input(screen.getByLabelText('search the asset library'), {
-    target: { value: 'pri' },
-  })
+  await fireEvent.input(
+    screen.getByRole('searchbox', { name: 'search the asset library' }),
+    {
+      target: { value: 'pri' },
+    },
+  )
   expect(tiles()).toEqual(['choose cast/priya.png'])
 })
 
@@ -221,9 +224,12 @@ it('group toggles are disabled while searching', async () => {
   expect((heading as HTMLButtonElement).disabled).toBe(false)
   await fireEvent.click(heading)
   expect(tiles()).not.toContain('choose cast/priya.png')
-  await fireEvent.input(screen.getByLabelText('search the asset library'), {
-    target: { value: 'pri' },
-  })
+  await fireEvent.input(
+    screen.getByRole('searchbox', { name: 'search the asset library' }),
+    {
+      target: { value: 'pri' },
+    },
+  )
   const searching = toggle(/Shared library/) as HTMLButtonElement
   expect(searching.disabled).toBe(true)
   expect(searching.title).toBe('Showing every match while the search is on')

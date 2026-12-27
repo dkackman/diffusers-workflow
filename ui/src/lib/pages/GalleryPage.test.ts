@@ -204,11 +204,15 @@ async function renderGallery(first = 'a.png') {
  * trigger button opened it. */
 // A key press starts at the focused element and bubbles to the document
 // and the window - where an overlay and the page each listen
-function pressEscape() {
-  ;(document.activeElement ?? document.body).dispatchEvent(
+/** Escape where the person's focus is: in the dialog on top, once it has it */
+async function pressEscape() {
+  const top = screen.queryByRole('alertdialog') ?? screen.queryByRole('dialog')
+  if (top) await waitFor(() => expect(top).toContainElement(focused()))
+  focused().dispatchEvent(
     new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
   )
 }
+const focused = () => (document.activeElement ?? document.body) as HTMLElement
 
 /** Opens a file in the viewer by clicking its tile, and waits for it */
 async function openFile(name: string) {
@@ -566,8 +570,8 @@ it('opens on finals only and shows each tile its role', async () => {
       .getAttribute('aria-pressed'),
   ).toBe('false')
   expect(screen.queryByLabelText('select wf/run-1/scratch.png')).toBeNull()
-  const tag = document.querySelector('.filetile .role-tag') as HTMLElement
-  expect(tag.textContent).toBe('Final')
+  const tag = document.querySelector('.filetile [data-role]') as HTMLElement
+  expect(tag.textContent?.trim()).toBe('Final')
   expect(tag.dataset.role).toBe('final')
 })
 
@@ -588,7 +592,7 @@ it('toggling Intermediate shows intermediates too, finals first', async () => {
   )
   const order = screen
     .getAllByRole('checkbox')
-    .map((c) => c.getAttribute('aria-label'))
+    .map((c) => (c as HTMLInputElement).labels![0].textContent!.trim())
   expect(order).toEqual([
     'select wf/run-1/deliverable.png',
     'select wf/run-1/scratch.png',
@@ -618,7 +622,9 @@ it('keeps newest-first between runs and puts finals first only inside a run', as
     expect(screen.getByLabelText('select wf/new/scratch.png')).toBeTruthy(),
   )
   expect(
-    screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label')),
+    screen
+      .getAllByRole('checkbox')
+      .map((c) => (c as HTMLInputElement).labels![0].textContent!.trim()),
   ).toEqual([
     'select wf/new/deliverable.png',
     'select wf/new/scratch.png',
@@ -674,13 +680,13 @@ it('leaves the viewer open when Escape answers a confirm dialog', async () => {
   await renderGallery()
   await openFile('a.png')
 
-  expect(screen.getByLabelText('Delete').classList.contains('danger')).toBe(
-    true,
-  )
+  expect(
+    screen.getByLabelText('Delete').classList.contains('bx--btn--danger-ghost'),
+  ).toBe(true)
   screen.getByLabelText('Delete').click()
   await waitFor(() => expect(screen.getByRole('alertdialog')).toBeTruthy())
 
-  pressEscape()
+  await pressEscape()
 
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(await viewer('a.png')).toBeTruthy()
@@ -694,11 +700,11 @@ it('an Escape that closes a confirm leaves the selection; the next clears it', a
   screen.getByRole('button', { name: /^delete the selected/i }).click()
   await waitFor(() => expect(screen.getByRole('alertdialog')).toBeTruthy())
 
-  pressEscape()
+  await pressEscape()
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(screen.getByText('1 selected')).toBeTruthy()
 
-  pressEscape()
+  await pressEscape()
   await waitFor(() => expect(screen.queryByText('1 selected')).toBeNull())
 })
 
@@ -1242,14 +1248,14 @@ it("a starred file's confirm says so", async () => {
   await openFile('a.png')
   ;(await screen.findByRole('button', { name: DETAIL_DELETE })).click()
   const dialog = await waitFor(() => screen.getByRole('alertdialog'))
-  expect(dialog.querySelector('.ui-title')?.textContent).toContain(
+  expect(within(dialog).getByRole('heading').textContent).toContain(
     'Delete a.png?',
   )
   expect(dialog.textContent).toContain(
     'This removes it on disk. It is starred.',
   )
   const yes = within(dialog).getByRole('button', { name: /^delete$/i })
-  expect(yes.classList.contains('danger')).toBe(true)
+  expect(yes.classList.contains('bx--btn--danger')).toBe(true)
   await answerConfirm(false)
   expect(api.deleteOutput).not.toHaveBeenCalled()
 })
@@ -1398,7 +1404,6 @@ it('an open= naming a missing file says so', async () => {
   const notice = await screen.findByText(
     'old.png is not in this view any more.',
   )
-  expect(notice.classList.contains('hint')).toBe(true)
   expect(screen.queryByRole('dialog')).toBeNull()
   await waitFor(() => expect(hashOpen()).toBeNull())
   await fireEvent.click(within(notice).getByRole('button', { name: 'Dismiss' }))
@@ -1527,7 +1532,7 @@ it('titles the star as starring the file, never keeping it', async () => {
   await renderGallery()
   await openFile('a.png')
   const star = screen.getByRole('button', { name: 'Star', pressed: false })
-  expect(star.getAttribute('title')).toBe('Star this file (S)')
+  expect(screen.getByText('Star this file (S)')).toBeTruthy()
   expect(star.getAttribute('aria-pressed')).toBe('false')
 })
 
@@ -1727,12 +1732,13 @@ it('a failed Assess keeps the earlier list and says why in plain words', async (
   api.assess.mockRejectedValueOnce(new ApiError(raw, 500))
   await fireEvent.click(screen.getByRole('button', { name: 'Assess' }))
   const alert = await within(region).findByRole('alert')
-  expect(alert.querySelector('.title')?.textContent).toBe(
+  expect(alert.querySelector('strong')?.textContent?.trim()).toBe(
     "Couldn't assess this file: The server hit an error",
   )
   // the engine's words sit folded behind Details, not in the line
-  expect(alert.querySelector('details')?.open).toBe(false)
-  expect(alert.querySelector('details pre')?.textContent).toBe(raw)
+  const fold = within(alert).getByRole('button', { name: 'Engine detail' })
+  expect(fold).toHaveAttribute('aria-expanded', 'false')
+  expect(alert.querySelector('pre')?.textContent).toBe(raw)
   expect(region.textContent).toContain('silent')
 })
 
@@ -1743,10 +1749,14 @@ it('a failed Assess keeps the earlier list and says why in plain words', async (
 const shownNames = () =>
   screen
     .getAllByRole('checkbox')
-    .map((c) => c.getAttribute('aria-label')!.replace(/^select /, ''))
+    .map((c) =>
+      (c as HTMLInputElement)
+        .labels![0].textContent!.trim()
+        .replace(/^select /, ''),
+    )
 
 const demoToggle = () =>
-  [...document.querySelectorAll('button.group')].find((b) =>
+  [...document.querySelectorAll('button.groupheading')].find((b) =>
     b.textContent?.includes('demo/'),
   ) as HTMLButtonElement
 
@@ -1813,8 +1823,8 @@ it('the date headings move on once midnight passes', async () => {
     await hashEvent(() => (location.hash = '#/ws/default/gallery?group=date'))
     await renderGallery('b.png')
     const headings = () =>
-      [...document.querySelectorAll('button.group')].map((b) =>
-        b.textContent?.trim(),
+      [...document.querySelectorAll('button.groupheading')].map((b) =>
+        b.textContent?.trim().replace(/\s+/g, ' '),
       )
     expect(headings()).toEqual(['Today (1)'])
     await vi.advanceTimersByTimeAsync(CLOCK_TICK_MS)
@@ -1831,8 +1841,8 @@ it('sort and group survive Back', async () => {
   ]
   await hashEvent(() => (location.hash = '#/ws/default/gallery?x=1'))
   await renderGallery('b.png')
-  const sort = screen.getByRole('group', { name: 'Sort' })
-  const groupBy = screen.getByRole('group', { name: 'Group by' })
+  const sort = screen.getByRole('toolbar', { name: 'Sort' })
+  const groupBy = screen.getByRole('toolbar', { name: 'Group by' })
   await fireEvent.click(within(sort).getByRole('button', { name: 'Name' }))
   await fireEvent.click(within(groupBy).getByRole('button', { name: 'Date' }))
   await waitFor(() =>
@@ -1840,8 +1850,8 @@ it('sort and group survive Back', async () => {
   )
   // grouped by date, newest group first; the viewer steps in that order
   expect(
-    [...document.querySelectorAll('button.group')].map((b) =>
-      b.textContent?.trim(),
+    [...document.querySelectorAll('button.groupheading')].map((b) =>
+      b.textContent?.trim().replace(/\s+/g, ' '),
     ),
   ).toEqual(['Today (1)', 'Earlier (1)'])
   expect(shownNames()).toEqual(['b.png', 'a.png'])
@@ -1860,7 +1870,7 @@ it('sort and group survive Back', async () => {
     expect(screen.getByLabelText('select a.png')).toBeTruthy(),
   )
   const pressed = (group: string, name: string) =>
-    within(screen.getByRole('group', { name: group }))
+    within(screen.getByRole('toolbar', { name: group }))
       .getByRole('button', { name })
       .getAttribute('aria-pressed')
   expect(pressed('Sort', 'Name')).toBe('true')

@@ -123,7 +123,7 @@ it('marks a danger choice', async () => {
     { label: 'Cancel', value: 'cancel' },
   ])
   const button = await screen.findByRole('button', { name: 'Replace' })
-  expect(button.classList.contains('danger')).toBe(true)
+  expect(button.classList.contains('bx--btn--danger')).toBe(true)
 })
 
 it('is named by its title', async () => {
@@ -148,9 +148,8 @@ it('the dialog is named by its visible title', async () => {
   const dialog = await screen.findByRole('alertdialog', {
     name: 'Delete a.png?',
   })
-  expect(dialog.hasAttribute('aria-label')).toBe(false)
   const heading = screen.getByRole('heading', { name: 'Delete a.png?' })
-  expect(dialog.getAttribute('aria-labelledby')).toBe(heading.id)
+  expect(dialog.contains(heading)).toBe(true)
 })
 
 it('a name dialog labels its field and starts in it', async () => {

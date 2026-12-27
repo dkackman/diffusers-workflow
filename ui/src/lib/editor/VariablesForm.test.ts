@@ -290,7 +290,7 @@ describe('VariablesForm preset selectors', () => {
 describe('VariablesForm removing a variable', () => {
   /** The variable names the form lists, in order */
   const listed = () =>
-    Array.from(document.querySelectorAll('.vars > label')).map((l) =>
+    Array.from(document.querySelectorAll('.vars > .var > label')).map((l) =>
       l.textContent?.trim(),
     )
 
@@ -472,7 +472,7 @@ describe('VariablesForm adding a variable', () => {
       screen.getByText(
         'A variable name starts with a letter or _ and holds letters, numbers, _ and -.',
       ).className,
-    ).toContain('error')
+    ).toBe('bx--form-requirement')
     expect(nameBox().getAttribute('aria-invalid')).toBe('true')
     expect(document.getElementById('v-has space')).toBeNull()
     await enter('existing')
@@ -584,7 +584,7 @@ describe('the new variable name field', () => {
     render(VariablesForm, props({ variables: {} }))
     await fireEvent.input(field(), { target: { value: '9x' } })
     await fireEvent.keyDown(field(), { key: 'Enter' })
-    const id = field().getAttribute('aria-describedby')
+    const id = field().getAttribute('aria-errormessage')
     expect(id).toBeTruthy()
     expect(document.getElementById(id!)?.textContent).toMatch(/starts with/)
   })

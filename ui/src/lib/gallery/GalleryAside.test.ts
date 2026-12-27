@@ -114,7 +114,9 @@ it("a file inheriting its job's note shows that one, and Note this file swaps in
 
 it('says the role, the run and its version', () => {
   aside(meta())
-  expect(document.querySelector('.role-tag')?.textContent).toBe('Final')
+  expect(document.querySelector('[data-role]')?.textContent?.trim()).toBe(
+    'Final',
+  )
   const version = screen.getByTitle('4th job of this workflow in this folder')
   expect(version.textContent).toContain('v4')
   expect(version.querySelector('code')?.textContent).toBe('run-1')
@@ -229,10 +231,9 @@ it("lists the read's findings warn first, and says No findings without", async (
     }),
   )
   const rows = [...findingsRegion().querySelectorAll('li')]
-  expect(rows.map((r) => r.querySelector('.severity')?.textContent)).toEqual([
-    'warn',
-    'info',
-  ])
+  expect(
+    rows.map((r) => r.querySelector('.bx--tag')?.textContent?.trim()),
+  ).toEqual(['warn', 'info'])
   expect(rows[0].textContent).toContain('too loud')
   cleanup()
   aside(meta())

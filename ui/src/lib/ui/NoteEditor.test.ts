@@ -158,7 +158,7 @@ describe('NoteEditor', () => {
     await fireEvent.click(screen.getByRole('button', { name: /edit note/i }))
     await fireEvent.click(screen.getByRole('button', { name: /save/i }))
     expect(await screen.findByText(/at most 4000/)).toBeTruthy()
-    expect(screen.getByRole('textbox')).toBeTruthy()
+    expect(document.querySelector('textarea')?.value).toBe('old')
   })
 
   it('saves in the workspace it was given', async () => {
@@ -231,7 +231,7 @@ describe('NoteEditor', () => {
     it('Use theirs asks before it throws the draft away, then puts the newer note in the box', async () => {
       await overtaken()
       const theirs = screen.getByRole('button', { name: 'Use theirs' })
-      expect(theirs.classList).toContain('danger')
+      expect(theirs.classList).toContain('bx--btn--danger-tertiary')
       vi.mocked(confirmDialog).mockResolvedValue(false)
       await fireEvent.click(theirs)
       expect(confirmDialog).toHaveBeenCalledWith(
@@ -602,9 +602,7 @@ describe('NoteEditor', () => {
         "Couldn't save the note",
       )
       expect(spy).not.toHaveBeenCalled()
-      expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe(
-        'mine',
-      )
+      expect(document.querySelector('textarea')?.value).toBe('mine')
       expect(sessionStorage.getItem('note:studio:t')).toBe('mine')
     })
   })

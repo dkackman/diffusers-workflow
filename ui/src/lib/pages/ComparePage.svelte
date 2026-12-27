@@ -1,9 +1,23 @@
 <script lang="ts">
+  import {
+    Button,
+    Link,
+    SkeletonPlaceholder,
+    Slider,
+    Table,
+    TableBody,
+    TableCell,
+    TableHeader,
+    TableRow,
+  } from 'carbon-components-svelte'
   // Two to four outputs side by side - the seed sweep, the int4 vs int8
   // pair, the 12 vs 30 steps - with the arguments that differ called out
   // and every video on one transport, so a difference in motion is seen at
   // the same frame rather than remembered across two players
-  import { Columns2, Pause, Play, X } from '@lucide/svelte'
+  import SplitScreen from 'carbon-icons-svelte/lib/SplitScreen.svelte'
+  import Pause from 'carbon-icons-svelte/lib/Pause.svelte'
+  import Play from 'carbon-icons-svelte/lib/Play.svelte'
+  import Close from 'carbon-icons-svelte/lib/Close.svelte'
   import { api } from '../api'
   import { untrack } from 'svelte'
   import {
@@ -16,6 +30,7 @@
   import { openInHash } from '../mediaViewer'
   import { hashQuery, replaceRoute } from '../router.svelte'
   import { resource, type Resource } from '../resource.svelte'
+  import Panel from '../Panel.svelte'
   import LoadState from '../ui/LoadState.svelte'
   import PageHeader from '../ui/PageHeader.svelte'
   import {
@@ -34,7 +49,6 @@
   import MediaViewer from '../ui/MediaViewer.svelte'
   import MissingFile from '../ui/MissingFile.svelte'
   import { missingFile } from '../missingFile.svelte'
-  import Skeleton from '../ui/Skeleton.svelte'
 
   let { names }: { names: string[] } = $props()
   // The router hands a new array on every hashchange, the viewer's `?open=`
@@ -182,36 +196,42 @@
     )
 </script>
 
-<PageHeader title="Compare" baseline {back} />
+<PageHeader title="Compare" {back} />
 
 <MissingFile leaf={stray.missing} ondismiss={stray.dismiss} />
 
-<LoadState of={comparison} label="the comparison" empty={names.length < 2}>
-  {#snippet emptyIcon()}<Columns2 size={36} strokeWidth={1.5} />{/snippet}
+<LoadState
+  of={comparison}
+  label="the comparison"
+  quiet={names.length < 2}
+  empty={names.length < 2}
+>
+  {#snippet emptyIcon()}<SplitScreen size={32} />{/snippet}
   {#snippet emptyText()}<span>Nothing to compare yet.</span><br /><span>
       Tick two or more files in the Gallery, then press Compare.
-    </span><br /><a href={galleryHref}>Open the Gallery</a>{/snippet}
-  {#snippet skeleton()}{#if names.length >= 2}<Skeleton
-        tiles={names.length}
-        label="loading the comparison"
-      />{/if}{/snippet}
+    </span><br /><Link href={galleryHref}>Open the Gallery</Link>{/snippet}
+  {#snippet skeleton()}{#if names.length >= 2}<div class="loading">
+        {#each names as name (name)}<SkeletonPlaceholder />{/each}
+      </div>{/if}{/snippet}
   {#if cells.some((c) => c.file?.kind === 'video')}
     <div class="transport">
-      <button
-        class="quiet icon"
+      <Button
+        kind="ghost"
+        size="small"
+        icon={playing ? Pause : Play}
+        iconDescription={playing ? 'pause all' : 'play all'}
         onclick={playPause}
-        aria-label={playing ? 'pause all' : 'play all'}
-      >
-        {#if playing}<Pause size={14} />{:else}<Play size={14} />{/if}
-      </button>
-      <input
-        type="range"
-        min="0"
-        max={length || 0}
-        step="0.01"
+      />
+      <Slider
+        fullWidth
+        hideLabel
+        hideTextInput
+        hideRangeLabels
+        labelText="position in every video"
+        max={length}
+        step={0.01}
         value={time}
-        oninput={(e) => seek(Number(e.currentTarget.value))}
-        aria-label="position in every video"
+        on:input={({ detail }) => seek(detail)}
       />
       <span class="num muted">{time.toFixed(2)} s</span>
     </div>
@@ -242,26 +262,27 @@
         {:else}
           <div class="sound">
             <MediaBody file={tile} fit={false} />
-            <button
-              type="button"
-              class="quiet"
+            <Button
+              kind="tertiary"
+              size="small"
               aria-label="Open {tile.label}"
               title="open this file large"
               onclick={() => (open = cell.name)}
             >
               Open
-            </button>
+            </Button>
           </div>
         {/if}
-        <button
-          type="button"
-          class="quiet icon remove"
-          aria-label="Remove from comparison"
-          title="Remove from comparison"
-          onclick={() => without(cell.name)}
-        >
-          <X size={14} />
-        </button>
+        <span class="remove">
+          <Button
+            kind="ghost"
+            size="small"
+            icon={Close}
+            iconDescription="Remove from comparison"
+            tooltipAlignment="end"
+            onclick={() => without(cell.name)}
+          />
+        </span>
         {#if cell.file}
           <figcaption>
             <span class="mono">{tile?.label}</span>
@@ -286,21 +307,22 @@
   </div>
 
   {#if differing.length}
-    <section class="panel">
-      <h2>What differs</h2>
-      <table class="datatable">
-        <tbody>
+    <Panel title="What differs">
+      <Table size="short">
+        <TableBody>
           {#each differing as key (key)}
-            <tr>
-              <th scope="row">{key}</th>
+            <TableRow>
+              <TableHeader scope="row">{key}</TableHeader>
               {#each cells as cell (cell.name)}
-                <td class="mono">{valueText(argumentOf(cell.meta, key))}</td>
+                <TableCell class="mono">
+                  {valueText(argumentOf(cell.meta, key))}
+                </TableCell>
               {/each}
-            </tr>
+            </TableRow>
           {/each}
-        </tbody>
-      </table>
-    </section>
+        </TableBody>
+      </Table>
+    </Panel>
   {:else if cells.filter((c) => c.meta).length > 1}
     <p class="muted">
       Same model, seed and arguments - the files differ only in what the job
@@ -312,11 +334,16 @@
 <MediaViewer {items} bind:open ongone={stray.gone} />
 
 <style>
+  .loading {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--cds-spacing-05);
+  }
   .grid {
     display: grid;
     grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
-    gap: var(--space-3);
-    margin-bottom: var(--space-4);
+    gap: var(--cds-spacing-04);
+    margin-bottom: var(--cds-spacing-05);
   }
   @media (max-width: 640px) {
     .grid {
@@ -327,20 +354,20 @@
     margin: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-  }
-  .cell {
+    gap: var(--cds-spacing-03);
     position: relative;
   }
+  /* Over the picture's corner, on its own ground */
   .remove {
     position: absolute;
-    top: var(--space-1);
-    right: var(--space-1);
+    top: var(--cds-spacing-02);
+    right: var(--cds-spacing-02);
+    background: var(--cds-layer);
   }
   .sound {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--cds-spacing-03);
     align-items: flex-start;
   }
   .thumb {
@@ -353,17 +380,17 @@
   .cell :global(.media-body) {
     display: block;
     width: 100%;
-    background: var(--panel-2);
-    border: 1px solid var(--line);
+    background: var(--cds-layer-accent);
+    border: 1px solid var(--cds-border-subtle);
   }
   figcaption {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
-    font-size: var(--t-sm);
+    gap: var(--cds-spacing-03);
+    font-size: var(--cds-body-compact-01-font-size);
   }
   .mono {
-    font-family: var(--font-mono);
+    font-family: var(--cds-code-01-font-family);
   }
   .note {
     flex-basis: 100%;
@@ -371,21 +398,7 @@
   .transport {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
-    margin-bottom: var(--space-3);
-  }
-  .transport input {
-    flex: 1;
-  }
-  table {
-    font-size: var(--t-sm);
-  }
-  th {
-    font-family: var(--font-mono);
-    font-size: inherit;
-    white-space: nowrap;
-  }
-  td {
-    overflow-wrap: anywhere;
+    gap: var(--cds-spacing-03);
+    margin-bottom: var(--cds-spacing-04);
   }
 </style>

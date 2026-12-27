@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/svelte'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import RequestsPage from './RequestsPage.svelte'
@@ -48,8 +49,9 @@ beforeEach(() => {
 afterEach(cleanup)
 
 const rows = () =>
-  [...document.querySelectorAll('.list a.row')] as HTMLAnchorElement[]
-const titles = () => rows().map((r) => r.querySelector('.title')?.textContent)
+  screen.queryAllByTestId('request-row') as HTMLTableRowElement[]
+const titleOf = (row: Element) => row.querySelector('a')?.textContent?.trim()
+const titles = () => rows().map(titleOf)
 
 it('lists a request as one row: its pictures, what it wants, how far and what it cost', async () => {
   data.requests = [
@@ -65,18 +67,19 @@ it('lists a request as one row: its pictures, what it wants, how far and what it
   render(RequestsPage)
   const link = await screen.findByRole('link', { name: /Launch posters/ })
   expect(link.getAttribute('href')).toBe('#/ws/studio/requests/r1')
-  expect(link.classList.contains('row')).toBe(true)
+  const row = rows()[0]
+  expect(row.contains(link)).toBe(true)
   expect(
-    [...link.querySelectorAll('.cover img')].map((i) => i.getAttribute('src')),
+    [...row.querySelectorAll('.cover img')].map((i) => i.getAttribute('src')),
   ).toEqual([
     '/api/gallery/run/b.mp4/thumbnail?workspace=studio',
     '/api/gallery/run/a.png/thumbnail?workspace=studio',
   ])
-  expect(link.querySelectorAll('.cover .tile-mini')).toHaveLength(2)
-  expect(link.querySelectorAll('.cover .videobadge')).toHaveLength(1)
+  expect(row.querySelectorAll('.cover .tile-mini')).toHaveLength(2)
+  expect(row.querySelectorAll('.cover .videobadge')).toHaveLength(1)
   expect(screen.getByText('r1')).toBeTruthy()
-  expect(link.querySelector('.tag')?.textContent).toBe('open')
-  const line = link.querySelector('.attention') as HTMLElement
+  expect(within(row).getByTestId('state-tag').textContent?.trim()).toBe('open')
+  const line = row.querySelector('.attention') as HTMLElement
   expect(line.textContent?.trim()).toBe('1 planned, nothing running')
   expect(line.classList.contains('idle')).toBe(true)
   expect(
@@ -86,7 +89,7 @@ it('lists a request as one row: its pictures, what it wants, how far and what it
   // measured minutes carry no tilde; what is left is an estimate
   expect(screen.getByText('4 min spent')).toBeTruthy()
   expect(screen.getByText('about 2 min left')).toBeTruthy()
-  expect(link.querySelector('.updated')?.textContent).not.toBe('')
+  expect(row.querySelector('.updated')?.textContent).not.toBe('')
 })
 
 it('marks a request with a job running as the live row, and a failure in words', async () => {
@@ -103,7 +106,7 @@ it('marks a request with a job running as the live row, and a failure in words',
   )
   expect(bad.classList.contains('row-live')).toBe(false)
   expect(run.classList.contains('row-live')).toBe(true)
-  expect(run.querySelector('.attention .pulse-dot')).toBeTruthy()
+  expect(run.querySelector('.attention .running')).toBeTruthy()
   expect(run.querySelector('.attention')?.textContent?.trim()).toBe('running')
 })
 
@@ -137,7 +140,9 @@ it('shows open requests, and the closed ones when asked, kept in the hash', asyn
   await waitFor(() => expect(titles()).toEqual(['Open ask', 'Old ask']))
   expect(location.hash).toBe('#/ws/studio/requests?show=all')
   // a closed request's line is its state tag: there is nothing it wants
-  expect(rows()[1].querySelector('.tag')?.textContent).toBe('done')
+  expect(within(rows()[1]).getByTestId('state-tag').textContent?.trim()).toBe(
+    'done',
+  )
   expect(rows()[1].querySelector('.attention')?.textContent?.trim()).toBe('')
 })
 
@@ -298,7 +303,7 @@ it('a request an agent edited is marked', async () => {
   ]
   feed.move('studio', 'requests')
   await screen.findByRole('link', { name: /Second launch, recut/ })
-  const marked = [...document.querySelectorAll('.list a.row-changed')]
+  const marked = [...document.querySelectorAll('tr.row-changed a')]
   expect(marked.map((r) => r.getAttribute('href'))).toEqual([
     '#/ws/studio/requests/r2',
   ])
@@ -325,7 +330,7 @@ it('a row names its waiting notes', async () => {
   await screen.findByRole('link', { name: /Noted/ })
   const [noted, plain] = rows()
   expect(noted.querySelector('.figures')?.textContent).toMatch(
-    /2\s+notes waiting for the agent/,
+    /2\s+notes waiting\s+for\s+the\s+agent/,
   )
   expect(noted.querySelector('.attention')?.textContent?.trim()).toBe(
     'Needs you: 1 ready to run.',
@@ -365,8 +370,8 @@ it('a row says close proposed only while the agent proposes a close', async () =
   await waitFor(() => expect(rows()).toHaveLength(2))
   const tagOf = (title: string) =>
     rows()
-      .find((r) => r.querySelector('.title')?.textContent === title)!
+      .find((r) => titleOf(r) === title)!
       .querySelector('[data-testid="close-proposed-tag"]')
-  expect(tagOf('Asked')?.textContent).toBe('close proposed')
+  expect(tagOf('Asked')?.textContent?.trim()).toBe('close proposed')
   expect(tagOf('Plain')).toBeNull()
 })

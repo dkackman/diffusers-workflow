@@ -21,7 +21,7 @@
 
 <style>
   .remotenote {
-    margin: 0.4rem 0;
-    padding-left: 0.6rem;
+    margin: var(--cds-spacing-03) 0;
+    padding-left: var(--cds-spacing-03);
   }
 </style>

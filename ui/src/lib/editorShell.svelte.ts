@@ -24,7 +24,10 @@
 // theirs), so a page can drop what it said about the copy replaced - a
 // validation verdict.
 import { tick, untrack, type Component } from 'svelte'
-import { Braces, Columns2, LayoutList, Workflow } from '@lucide/svelte'
+import Json from 'carbon-icons-svelte/lib/Json.svelte'
+import SplitScreen from 'carbon-icons-svelte/lib/SplitScreen.svelte'
+import List from 'carbon-icons-svelte/lib/List.svelte'
+import Flow from 'carbon-icons-svelte/lib/Flow.svelte'
 import { overlayOpen } from './ui/layers.svelte'
 import type { WritePreconditions } from './apiRequest'
 import type { ChangeKind } from './changes.svelte'
@@ -46,25 +49,25 @@ export const EDITOR_VIEWS: {
   title: string
   icon: Component<{ size?: number }>
 }[] = [
-  { value: 'form', label: 'form', title: 'edit with a form', icon: LayoutList },
+  { value: 'form', label: 'form', title: 'edit with a form', icon: List },
   {
     value: 'split',
     label: 'split',
     title: 'form beside the JSON - both editable, blur applies',
-    icon: Columns2,
+    icon: SplitScreen,
   },
   {
     value: 'json',
     label: 'JSON',
     title: 'edit the raw JSON, schema-aware',
-    icon: Braces,
+    icon: Json,
   },
   {
     value: 'flow',
     label: 'flow',
     title:
       'read-only data-flow diagram: steps as boxes, previous_result as edges',
-    icon: Workflow,
+    icon: Flow,
   },
 ]
 

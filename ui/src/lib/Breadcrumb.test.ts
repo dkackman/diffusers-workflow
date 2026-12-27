@@ -22,7 +22,7 @@ afterEach(cleanup)
 const links = () =>
   screen
     .getAllByRole('link')
-    .map((a) => [a.textContent, a.getAttribute('href')])
+    .map((a) => [a.textContent?.trim(), a.getAttribute('href')])
 
 it('an overview route renders both crumbs even though they share an href', () => {
   at('#/ws/studio/overview')
@@ -80,7 +80,7 @@ it('the not-found crumb is not a link', () => {
   at('#/ws/studio/nope')
   render(Breadcrumb)
   expect(screen.queryAllByRole('link')).toEqual([])
-  expect(screen.getByText('Page not found').tagName).toBe('SPAN')
+  expect(screen.getByText('Page not found').closest('a')).toBeNull()
 })
 
 it("a workspace's page says when it was last used, another page does not", async () => {

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { untrack, type Snippet } from 'svelte'
+  import { Button, PasswordInput } from 'carbon-components-svelte'
   import { getApiToken, setApiToken } from './token'
   import { api } from './api'
   import { describeError } from './apiErrors'
@@ -8,8 +9,8 @@
 
   let {
     open = $bindable(false),
-    anchor = null,
-  }: { open?: boolean; anchor?: HTMLElement | null } = $props()
+    trigger,
+  }: { open?: boolean; trigger: Snippet } = $props()
 
   let value = $state(getApiToken())
   let refused = $state<string | null>(null)
@@ -47,37 +48,23 @@
   }
 </script>
 
-<Popover bind:open label="API token" {anchor} align="end">
-  <p class="muted">
-    Only needed if the server was started with <code>--token</code> or
-    <code>DW_API_TOKEN</code>. Stored in this browser's local storage.
-  </p>
-  <div class="row">
-    <input
-      type="password"
-      placeholder="API token"
-      bind:value
-      onkeydown={(e) => e.key === 'Enter' && !checking && void save()}
-    />
-    <button onclick={save} disabled={checking}>Save</button>
+<Popover bind:open label="API token" {trigger} align="end">
+  <PasswordInput
+    labelText="API token"
+    helperText="Only needed if the server was started with --token or DW_API_TOKEN. Stored in this browser's local storage."
+    bind:value
+    invalid={!!refused}
+    invalidText={refused ?? ''}
+    onkeydown={(e: KeyboardEvent) =>
+      e.key === 'Enter' && !checking && void save()}
+  />
+  <div class="save">
+    <Button size="small" onclick={save} disabled={checking}>Save</Button>
   </div>
-  {#if refused}<p class="refused" role="alert">{refused}</p>{/if}
 </Popover>
 
 <style>
-  p {
-    margin: 0 0 var(--space-3);
-  }
-  .refused {
-    margin: var(--space-2) 0 0;
-    color: var(--bad);
-  }
-  .row {
-    display: flex;
-    gap: var(--space-2);
-  }
-  input {
-    flex: 1;
-    min-width: 0;
+  .save {
+    margin-top: var(--cds-spacing-05);
   }
 </style>

@@ -2,18 +2,23 @@
   // What a resource() shows, so loading never looks like empty. The first
   // that applies: loading with nothing held (a skeleton); an error with
   // nothing held (the failure and Retry); filtered to nothing (Clear
-  // filters); nothing at all (Empty); otherwise the content, under a line
+  // filters); nothing at all (EmptyState); otherwise the content, under a line
   // saying a refresh failed when the data held is the last good read (not
   // for an outage or a lock, which the connection banner says).
   // `quiet` is a secondary panel the page reads fine without: it shows
   // nothing while loading or failed, as the offline banner already speaks.
-  // The one place Empty.svelte is imported (eslint.config.js)
+  // The one place Carbon's EmptyState is imported (eslint.config.js)
+  import Notice from './Notice.svelte'
   import type { Snippet } from 'svelte'
+  import {
+    Button,
+    EmptyState,
+    NotificationActionButton,
+    SkeletonText,
+  } from 'carbon-components-svelte'
   import { describeError } from '../apiErrors'
   import type { Resource } from '../resource.svelte'
-  import Empty from '../Empty.svelte'
   import LoadFailed from './LoadFailed.svelte'
-  import Skeleton from './Skeleton.svelte'
 
   let {
     of,
@@ -57,53 +62,41 @@
   const retry = () => void of.reload()
 </script>
 
-{#snippet nothing()}{/snippet}
-
 {#if quiet && !held && of.status !== 'ready'}
   <!-- nothing: loading or failed, the page reads fine without it -->
 {:else if of.status === 'loading' && !held}
-  {#if skeleton}{@render skeleton()}{:else}<Skeleton
-      label="loading {label}"
-    />{/if}
+  <div role="status" aria-label="loading {label}">
+    {#if skeleton}{@render skeleton()}{:else}<SkeletonText
+        paragraph
+        lines={3}
+      />{/if}
+  </div>
 {:else if of.status === 'error' && !held}
   <LoadFailed verb="load" {label} {what} error={of.error} onretry={retry} />
 {:else if filtered && empty}
-  <div class="filtered muted">
-    <p>Nothing matches those filters.</p>
-    <button class="quiet" onclick={() => onclear?.()}>Clear filters</button>
-  </div>
+  <EmptyState size="sm" subtitleText="Nothing matches those filters.">
+    <Button size="small" kind="tertiary" onclick={() => onclear?.()}>
+      Clear filters
+    </Button>
+  </EmptyState>
 {:else if empty}
-  <Empty icon={emptyIcon ?? nothing}>
-    {#if emptyText}{@render emptyText()}{/if}
-  </Empty>
+  <EmptyState size="sm">
+    {#snippet illustration()}{@render emptyIcon?.()}{/snippet}
+    {#snippet subtitleChildren()}{@render emptyText?.()}{/snippet}
+  </EmptyState>
 {:else}
   {#if !quiet && held && described && !bannerSays && (of.stale || of.status === 'error')}
-    <div class="refresh-failed" role="alert">
-      <span>Couldn't refresh {label}: {described.title}</span>
-      <button class="quiet" onclick={retry}>Retry</button>
-    </div>
+    <Notice
+      kind="warning"
+      role="alert"
+      title="Couldn't refresh {label}: {described.title}"
+    >
+      {#snippet actions()}
+        <NotificationActionButton onclick={retry}>
+          Retry
+        </NotificationActionButton>
+      {/snippet}
+    </Notice>
   {/if}
   {@render children?.(of.data as T)}
 {/if}
-
-<style>
-  .filtered {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-5) 0;
-    text-align: center;
-  }
-  .filtered p {
-    margin: 0;
-  }
-  .refresh-failed {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-    margin-bottom: var(--space-2);
-    overflow-wrap: anywhere;
-  }
-</style>

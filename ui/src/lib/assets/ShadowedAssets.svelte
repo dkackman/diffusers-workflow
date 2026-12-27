@@ -82,12 +82,12 @@
 
 <style>
   .grouprow {
-    margin: 1.2rem 0 var(--space-2);
+    margin: var(--cds-spacing-05) 0 var(--cds-spacing-03);
   }
   .grid {
     display: grid;
     align-items: start;
-    gap: 0.6rem;
+    gap: var(--cds-spacing-04);
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   }
 </style>

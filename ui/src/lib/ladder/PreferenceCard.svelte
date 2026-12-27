@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button, Disclosure, Link, Tag, Tile } from 'carbon-components-svelte'
   import { action } from '../action.svelte'
   import { api } from '../api'
   import { ApiError } from '../apiErrors'
@@ -237,38 +238,38 @@
   }
 </script>
 
-<section class="panel card" data-key={key} aria-label="preference {key}">
+<Tile role="region" data-key={key} aria-label="preference {key}">
   <header>
     <h2>{keyLabel(key)}</h2>
     <code>{key}</code>
     {#if !entry}
-      <span class="chip unsaved">not saved</span>
+      <Tag size="sm" type="magenta">not saved</Tag>
     {:else}
-      <span class="chip" data-source={entry.source}>
+      <Tag size="sm" type="gray" data-source={entry.source}>
         {entry.source === 'server' ? 'changed on this server' : 'as shipped'}
-      </span>
+      </Tag>
     {/if}
     <span class="actions">
       {#if entry && !editing}
-        <button
-          type="button"
-          class="quiet"
+        <Button
+          kind="tertiary"
+          size="small"
           disabled={locked}
           title={locked ? 'Save or discard the open edit first' : undefined}
           onclick={() => (editing = true)}
         >
           Edit
-        </button>
+        </Button>
       {/if}
       {#if entry?.source === 'server'}
-        <button
-          type="button"
-          class="quiet danger"
+        <Button
+          kind="danger-tertiary"
+          size="small"
           disabled={reset.busy}
           onclick={() => reset.run(baseEtag ?? entry.etag)}
         >
           Reset to shipped
-        </button>
+        </Button>
       {/if}
     </span>
   </header>
@@ -279,17 +280,18 @@
   {#if refused}<ErrorLine error={refused} doing="save {key}" />{/if}
 
   {#if used.length}
-    <details class="used">
-      <summary>
-        used by {used.length}
-        {used.length === 1 ? 'workflow' : 'workflows'}
-      </summary>
+    <Disclosure
+      align="start"
+      summary="used by {used.length} {used.length === 1
+        ? 'workflow'
+        : 'workflows'}"
+    >
       <ul>
         {#each used as name (name)}
-          <li><a href={usedHref(name)}>{name}</a></li>
+          <li><Link inline href={usedHref(name)}>{name}</Link></li>
         {/each}
       </ul>
-    </details>
+    </Disclosure>
   {/if}
 
   {#if editing}
@@ -305,21 +307,19 @@
     {#if check.refused}
       <ErrorLine error={check.refused} doing="check {key}" />
     {:else if check.failed}
-      <p class="muted check-failed">
-        Couldn't check this draft; Save still checks it.
-      </p>
+      <p class="note muted">Couldn't check this draft; Save still checks it.</p>
     {/if}
     <footer>
       {#if dirty}
-        <span class="unsaved-note">
+        <span class="note warn">
           Unsaved changes · Jobs already queued keep the model they were given
         </span>
         <span class="actions">
-          <button type="button" class="quiet" onclick={discard}>
+          <Button kind="tertiary" size="small" onclick={discard}>
             Discard
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            size="small"
             disabled={empty ||
               save.busy ||
               targetErrors ||
@@ -327,13 +327,13 @@
             onclick={() => save.run(baseEtag)}
           >
             Save
-          </button>
+          </Button>
         </span>
       {:else}
         <span class="actions">
-          <button type="button" class="quiet" onclick={discard}>
+          <Button kind="tertiary" size="small" onclick={discard}>
             Close editor
-          </button>
+          </Button>
         </span>
       {/if}
     </footer>
@@ -352,54 +352,40 @@
       {/each}
     </div>
   {/if}
-</section>
+</Tile>
 
 <style>
-  .card {
-    margin-bottom: var(--space-3);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-4);
-  }
   header,
   footer {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-2);
+    align-items: center;
+    gap: var(--cds-spacing-03);
   }
-  h2 {
+  h2,
+  .note {
     margin: 0;
-    font-size: var(--t-md);
+  }
+  .note {
+    font-size: var(--cds-label-01-font-size);
+  }
+  footer {
+    margin-top: var(--cds-spacing-05);
   }
   .actions {
     margin-left: auto;
     display: flex;
-    gap: var(--space-2);
+    gap: var(--cds-spacing-03);
   }
-  .unsaved-note {
-    color: var(--warn);
-    font-size: var(--t-sm);
-  }
-  .check-failed {
+  ul {
     margin: 0;
-    font-size: var(--t-sm);
-  }
-  .used {
-    font-size: var(--t-sm);
-  }
-  .used summary {
-    cursor: pointer;
-    color: var(--muted);
-  }
-  .used ul {
-    margin: var(--space-1) 0 0;
-    padding-left: 1.4em;
+    padding: 0;
+    list-style: none;
   }
   .tiers {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-    gap: var(--space-3) var(--space-4);
+    gap: var(--cds-spacing-05);
+    margin-top: var(--cds-spacing-05);
   }
 </style>

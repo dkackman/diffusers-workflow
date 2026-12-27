@@ -1,6 +1,13 @@
 <script lang="ts">
+  import {
+    Button,
+    Disclosure,
+    Callout,
+    NotificationActionButton,
+    Tile,
+  } from 'carbon-components-svelte'
   import { tick } from 'svelte'
-  import { GripVertical } from '@lucide/svelte'
+  import Draggable from 'carbon-icons-svelte/lib/Draggable.svelte'
   import { action } from '../action.svelte'
   import { api } from '../api'
   import { ApiError } from '../apiErrors'
@@ -250,7 +257,7 @@
 {#snippet handle(row: ItemState)}
   <button
     type="button"
-    class="bare grip"
+    class="grip"
     id={handleId(row.item.key)}
     aria-label="Reorder {row.item.title}, position {row.position} of {total}"
     title="Drag to reorder. Ready items run in this order."
@@ -261,34 +268,34 @@
     onpointerup={reorder.pointerup}
     onpointercancel={reorder.cancel}
   >
-    <GripVertical size={16} aria-hidden="true" />
+    <Draggable />
   </button>
 {/snippet}
 
 {#snippet rowAction(row: ItemState)}
   {#if row.item.dropped}
-    <button type="button" class="quiet act" onclick={() => restore(row)}>
+    <Button kind="tertiary" size="small" onclick={() => restore(row)}>
       Restore
-    </button>
+    </Button>
   {:else if onrun && row.runnable && row.display === 'revised'}
-    <button type="button" class="quiet act" onclick={() => onrun(row.item.key)}>
+    <Button kind="tertiary" size="small" onclick={() => onrun(row.item.key)}>
       Run take {nextTake(row.item)}…
-    </button>
+    </Button>
   {:else if onrun && row.runnable}
-    <button type="button" class="quiet act" onclick={() => onrun(row.item.key)}>
+    <Button kind="tertiary" size="small" onclick={() => onrun(row.item.key)}>
       {row.display === 'ready' ? 'Run…' : 'Run again…'}
-    </button>
+    </Button>
   {:else if onrun && row.canRetake}
     <!-- In plain view, not only in the menu: after a note the next take is
       the usual next step -->
-    <button
-      type="button"
-      class="quiet act"
+    <Button
+      kind="tertiary"
+      size="small"
       aria-label="Run another take of {row.item.title}"
       onclick={() => onrun(row.item.key)}
     >
       Another take…
-    </button>
+    </Button>
   {/if}
 {/snippet}
 
@@ -305,7 +312,7 @@
 
 {#snippet notice(row: ItemState)}
   {#if later[row.item.key]}
-    <p class="onrow hint muted">
+    <p class="onrow muted">
       Runs after {titlesOf(later[row.item.key])} whatever its place.
     </p>
   {/if}
@@ -355,61 +362,58 @@
 {/each}
 
 {#if !open}
-  <div class="panel closed">
-    <p role="note">
-      This request is {request.state}. Reopen it to change the plan or leave a
-      note.
-    </p>
-    {#if onreopen}
-      <button type="button" onclick={onreopen} disabled={reopening}>
-        {reopening ? 'Reopening…' : 'Reopen'}
-      </button>
-    {/if}
-  </div>
+  <Callout
+    kind="info"
+    lowContrast
+    fullWidth
+    role="note"
+    titleText="This request is {request.state}. Reopen it to change the plan or leave a note."
+  >
+    {#snippet actions()}
+      {#if onreopen}
+        <NotificationActionButton onclick={onreopen} disabled={reopening}>
+          {reopening ? 'Reopening…' : 'Reopen'}
+        </NotificationActionButton>
+      {/if}
+    {/snippet}
+  </Callout>
 {/if}
 
 {#if plan.items.length === 0}
   <p class="muted">The agent has not planned any items for this request yet.</p>
 {:else}
-  <div class="panel list">
+  <Tile>
     <ol class="items" aria-label="The plan" bind:this={list}>
       {#each plan.live as row (row.item.key)}
         {@render item(row)}
       {/each}
     </ol>
     {#if plan.dropped.length}
-      <details class="droppedgroup" data-testid="dropped-group">
-        <summary>Dropped ({plan.dropped.length})</summary>
+      <Disclosure
+        align="start"
+        data-testid="dropped-group"
+        data-fold
+        summary="Dropped ({plan.dropped.length})"
+      >
         <ul class="items">
           {#each plan.dropped as row (row.item.key)}
             {@render item(row)}
           {/each}
         </ul>
-      </details>
+      </Disclosure>
     {/if}
-  </div>
+  </Tile>
 {/if}
 
 <style>
   .above {
-    margin-bottom: var(--space-3);
+    margin-bottom: var(--cds-spacing-04);
   }
-  .closed {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-3);
-    margin: 0 0 var(--space-3);
-  }
-  .closed p {
-    margin: 0;
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--t-sm);
-  }
+
   .onrow {
-    padding: 0 0.8rem var(--space-3) calc(0.2rem + 24px + var(--space-3));
+    margin: 0;
+    padding: 0 0 var(--cds-spacing-04)
+      calc(var(--cds-spacing-06) + var(--cds-spacing-04));
   }
   .items {
     list-style: none;
@@ -417,39 +421,31 @@
     padding: 0;
   }
   .items > :global(li + li) {
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--cds-border-subtle);
   }
   /* A row being dragged, and where it would land: the reorder sets these
      on the row's <li>. Ink, the pointer's place, as a drop target is */
   .items > :global(li.insert-before) {
-    box-shadow: inset 0 2px 0 var(--ink);
+    box-shadow: inset 0 2px 0 var(--cds-text-primary);
   }
   .items > :global(li.insert-after) {
-    box-shadow: inset 0 -2px 0 var(--ink);
+    box-shadow: inset 0 -2px 0 var(--cds-text-primary);
   }
   .items > :global(li.dragging) {
     position: relative;
     z-index: 1;
     opacity: 0.85;
-    background: var(--panel);
-  }
-  .droppedgroup {
-    border-top: 1px solid var(--line);
-  }
-  summary {
-    cursor: pointer;
-    padding: 0.55rem 0.8rem;
-    font-size: var(--t-sm);
-    font-weight: 600;
-    color: var(--muted);
+    background: var(--cds-layer);
   }
   .grip {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 100%;
-    padding: 0.3rem 0;
-    color: var(--muted);
+    padding: var(--cds-spacing-02) 0;
+    border: 0;
+    background: none;
+    color: var(--cds-text-secondary);
     cursor: grab;
     /* the drag is the page's, not a scroll */
     touch-action: none;
@@ -457,22 +453,10 @@
   .grip:active {
     cursor: grabbing;
   }
-  .act {
-    padding: 0.25rem 0.6rem;
-    font-size: var(--t-sm);
-    white-space: nowrap;
-  }
+
   @media (pointer: coarse) {
     .grip {
       min-height: 44px;
-    }
-    .act {
-      min-height: 44px;
-    }
-  }
-  @container (max-width: 640px) {
-    .act {
-      flex: 1;
     }
   }
 </style>

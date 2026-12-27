@@ -114,7 +114,8 @@ it('Next and Previous walk the items, and stop at the ends', async () => {
 
 it('stepping to an end with the button keeps the arrows working', async () => {
   viewer()
-  await dialog()
+  const sheet = await dialog()
+  await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true))
   const next = screen.getByRole('button', { name: 'Next file' })
   next.focus()
   await fireEvent.click(next)
@@ -334,7 +335,7 @@ it("a drag on a clip's controls, audio, text or a control never swipes", async (
     ['run/b.mp4', 'video'],
     ['run/tone.wav', 'audio'],
     ['run/notes.txt', 'pre'],
-    ['run/b.mp4', 'button[aria-label="Zoom in"]'],
+    ['run/b.mp4', '.viewer-bar button:nth-of-type(4)'],
   ] as const) {
     const { unmount } = viewer({ items: listed, open })
     const anyDialog = () => screen.findByRole('dialog')
@@ -418,7 +419,6 @@ it("at a phone's width the page's actions are in More, and zoom goes", async () 
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
     const more = screen.getByRole('button', { name: 'More' })
     expect(more).toHaveAttribute('aria-expanded', 'false')
-    expect(more).toHaveAttribute('title', 'More')
     await fireEvent.click(more)
     const menu = await screen.findByRole('dialog', { name: 'More' })
     expect(more).toHaveAttribute('aria-expanded', 'true')

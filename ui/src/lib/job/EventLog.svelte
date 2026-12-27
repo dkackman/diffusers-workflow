@@ -1,11 +1,26 @@
 <script lang="ts">
+  import {
+    Button,
+    Select,
+    SelectableTag,
+    SelectItem,
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+    Tile,
+  } from 'carbon-components-svelte'
   import ErrorLine from '../ui/ErrorLine.svelte'
   import Details from '../ui/Details.svelte'
   // A job's event log, read from GET /api/jobs/{id}/event-log rather than
   // the live stream. Its state is its own: the page's `events` - which the
   // Progress list, the flow view and its chips read - never sees these rows.
   // Collapsed by default, and nothing is fetched until it is first opened.
-  import { ChevronDown, ChevronRight, RefreshCw } from '@lucide/svelte'
+  import ChevronDown from 'carbon-icons-svelte/lib/ChevronDown.svelte'
+  import ChevronRight from 'carbon-icons-svelte/lib/ChevronRight.svelte'
+  import Renew from 'carbon-icons-svelte/lib/Renew.svelte'
   import { onDestroy, tick, untrack } from 'svelte'
   import { ApiError } from '../api'
   import { onReconnect } from '../connection.svelte'
@@ -190,49 +205,47 @@
   )
 </script>
 
-<section class="panel eventlog" aria-label="Event log">
+<Tile role="region" class="eventlog" aria-label="Event log">
   <div class="head">
     <h2>
-      <button
-        class="bare toggle"
+      <Button
+        kind="ghost"
+        icon={open ? ChevronDown : ChevronRight}
         onclick={toggle}
         aria-expanded={open}
         aria-controls="event-log-body"
       >
-        {#if open}<ChevronDown size={14} />{:else}<ChevronRight
-            size={14}
-          />{/if}
         Event log
-      </button>
+      </Button>
     </h2>
     {#if open && loaded && !missing && rows.length}
-      <label class="filter">
-        <span class="muted">kind</span>
-        <select bind:value={kind} aria-label="filter by kind">
-          <option value="">all</option>
-          {#each kinds as k (k)}<option value={k}>{k}</option>{/each}
-        </select>
-      </label>
+      <Select
+        inline
+        noLabel
+        labelText="filter by kind"
+        aria-label="filter by kind"
+        size="sm"
+        bind:selected={kind}
+      >
+        <SelectItem value="" text="all kinds" />
+        {#each kinds as k (k)}<SelectItem value={k} text={k} />{/each}
+      </Select>
     {/if}
     {#if open && loaded && !missing}
-      <button
-        class={['togglechip', { on: follow }]}
-        aria-pressed={follow}
-        onclick={toggleFollow}
-      >
+      <SelectableTag bind:selected={() => follow, toggleFollow}>
         Follow new events
-      </button>
+      </SelectableTag>
     {/if}
     {#if open && loaded && !missing && (live || error)}
-      <button
-        class="quiet icon"
+      <Button
+        kind="ghost"
+        size="small"
+        icon={Renew}
+        iconDescription="fetch the events since the last one shown"
         onclick={() => load(lastSeq)}
         disabled={loading}
         aria-label="Refresh event log"
-        title="fetch the events since the last one shown"
-      >
-        <RefreshCw size={14} />
-      </button>
+      />
     {/if}
   </div>
 
@@ -245,41 +258,53 @@
       {:else}
         {#if error}
           <ErrorLine {error} doing="read the log" />
-          <button class="quiet" onclick={() => load(lastSeq)}>Retry</button>
+          <Button kind="tertiary" size="small" onclick={() => load(lastSeq)}>
+            Retry
+          </Button>
         {/if}
         {#if note}<p class="muted note">{note}</p>{/if}
         {#if count}<p class="muted count">{count}</p>{/if}
         {#if loaded && !rows.length && !error}
           <p class="muted">no events</p>
         {:else if shown.length}
-          <table class="datatable dense">
-            <thead>
-              <tr><th>seq</th><th>time</th><th>kind</th><th>event</th></tr>
-            </thead>
-            <tbody>
+          <Table size="compact">
+            <TableHead>
+              <TableRow>
+                <TableHeader>seq</TableHeader><TableHeader>
+                  time
+                </TableHeader><TableHeader>kind</TableHeader><TableHeader>
+                  event
+                </TableHeader>
+              </TableRow>
+            </TableHead>
+            <TableBody>
               {#each shown as event (event.seq)}
                 {const said = $derived(eventSummary(event))}
-                <tr>
-                  <td class="num">{event.seq}</td>
-                  <td class="num">
+                <TableRow>
+                  <TableCell class="num">{event.seq}</TableCell>
+                  <TableCell class="num">
                     {typeof event.at === 'number'
                       ? '+' + formatDuration(event.at)
                       : ''}
-                  </td>
+                  </TableCell>
                   <!-- A row with no sentence of its own already says its event name as its text -->
-                  <td class="kind">
+                  <TableCell class="kind">
                     {said.text === event.event ? '' : eventKind(event)}
-                  </td>
-                  <td class="body">
-                    <span class="text" title={said.text}>{said.text}</span>
-                    {#if said.data}
-                      <Details summary="Event data" detail={said.data} />
-                    {/if}
-                  </td>
-                </tr>
+                  </TableCell>
+                  <TableCell class="body">
+                    <div class="said">
+                      <span class="text" title={said.text}>{said.text}</span>
+                      {#if said.data}
+                        <div class="data">
+                          <Details summary="Event data" detail={said.data} />
+                        </div>
+                      {/if}
+                    </div>
+                  </TableCell>
+                </TableRow>
               {/each}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         {/if}
         {#if capped}
           <p class="muted">
@@ -289,69 +314,50 @@
       {/if}
     </div>
   {/if}
-</section>
+</Tile>
 
 <style>
-  .eventlog {
-    margin-bottom: 1rem;
-  }
   .head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem 1rem;
-  }
-  .toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    padding: 0;
-    font: inherit;
-    color: var(--ink);
+    gap: var(--cds-spacing-03) var(--cds-spacing-05);
   }
   .head h2 {
     margin: 0;
   }
-  .filter {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    font-size: var(--t-xs);
-  }
   .note {
-    margin: var(--space-2) 0;
+    margin: var(--cds-spacing-03) 0;
   }
   #event-log-body {
-    margin-top: var(--space-2);
+    margin-top: var(--cds-spacing-03);
     max-height: 32rem;
     overflow: auto;
   }
-  th {
-    position: sticky;
-    top: 0;
-    background: var(--panel);
-  }
-  .num {
-    text-align: right;
-    white-space: nowrap;
-  }
-  .kind {
-    white-space: nowrap;
-  }
+
   /* A row's text never widens the table, so a long payload (a memory
      reading) does not push the rows after it out of the box; the whole of
      it is in the title */
-  .body {
-    width: 100%;
-    max-width: 0;
+
+  .said {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--cds-spacing-05);
   }
   .text {
+    flex: 1;
+    min-width: 0;
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* Beside its line while shut, under it once open */
+  .data:has(:global([aria-expanded='true'])) {
+    flex-basis: 100%;
+  }
   .count {
-    margin: var(--space-2) 0;
+    margin: var(--cds-spacing-03) 0;
   }
 </style>

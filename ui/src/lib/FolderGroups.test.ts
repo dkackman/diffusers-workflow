@@ -15,7 +15,7 @@ describe('FolderGroups', () => {
       filterActive: false,
       card,
     })
-    const headings = [...container.querySelectorAll('.group')].map(
+    const headings = [...container.querySelectorAll('.groupheading')].map(
       (el) => el.textContent,
     )
     expect(headings.length).toBe(2)
@@ -37,7 +37,7 @@ describe('FolderGroups', () => {
       groupOf: (name: string) => name.split('/')[0],
       card,
     })
-    const headings = [...container.querySelectorAll('.group')]
+    const headings = [...container.querySelectorAll('.groupheading')]
     expect(headings.length).toBe(1)
     expect(headings[0].textContent).toContain('tti/')
     expect(headings[0].textContent).toContain('(2)')
@@ -50,7 +50,7 @@ describe('FolderGroups', () => {
       filterActive: true,
       card,
     })
-    const toggles = [...container.querySelectorAll('button.group')]
+    const toggles = [...container.querySelectorAll('.groupheading')]
     expect(toggles.length).toBe(2)
     for (const toggle of toggles) {
       expect(toggle).toBeDisabled()
@@ -72,8 +72,8 @@ describe('FolderGroups', () => {
       heading: (group: string) => group,
       card,
     })
-    const headings = [...container.querySelectorAll('.group')].map((el) =>
-      el.textContent?.trim(),
+    const headings = [...container.querySelectorAll('.groupheading')].map(
+      (el) => el.textContent?.trim().replace(/\s+/g, ' '),
     )
     expect(headings).toEqual(['Today (1)', 'Earlier (1)'])
   })

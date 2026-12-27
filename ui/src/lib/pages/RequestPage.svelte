@@ -1,10 +1,16 @@
 <script lang="ts">
+  import Notice from '../ui/Notice.svelte'
+  import {
+    Button,
+    Disclosure,
+    NotificationActionButton,
+    SkeletonText,
+  } from 'carbon-components-svelte'
   import { onDestroy, tick, untrack } from 'svelte'
   import { ApiError } from '../api'
   import { describeError } from '../apiErrors'
   import Details from '../ui/Details.svelte'
   import ErrorLine from '../ui/ErrorLine.svelte'
-  import Skeleton from '../ui/Skeleton.svelte'
   import ClampedText from '../ui/ClampedText.svelte'
   import CloseProposal from '../request/CloseProposal.svelte'
   import PlanChanges from '../request/PlanChanges.svelte'
@@ -160,13 +166,20 @@
     })
   }
 
+  /** Open the fold an element is in, by pressing its button */
+  function unfold(inside: Element | null) {
+    inside
+      ?.closest('[data-fold]')
+      ?.querySelector<HTMLElement>(':scope > button[aria-expanded="false"]')
+      ?.click()
+  }
+
   /** Show one write among the plan's changes: the notice's "See changes" */
   function seeChanges(revision: number) {
     const entry = document.getElementById(`plan-change-r${revision}`)
     const target = entry ?? rail
     if (!target) return
-    const fold = target.closest('details')
-    if (fold) fold.open = true
+    unfold(target)
     target.tabIndex = -1
     target.scrollIntoView?.({ block: 'center' })
     target.focus({ preventScroll: true })
@@ -189,8 +202,7 @@
    * press would), out of the dropped fold, and the note in view */
   async function showNote(key: string | null, id: string) {
     const title = key ? document.getElementById(titleId(key)) : null
-    const fold = title?.closest('details')
-    if (fold) fold.open = true
+    unfold(title)
     if (title?.getAttribute('aria-expanded') === 'false') title.click()
     await tick()
     const note = document.getElementById(noteAnchor(id))
@@ -239,7 +251,9 @@
   </section>
 {/snippet}
 
-<p class="sr-only" aria-live="polite" data-testid="request-live">{said}</p>
+<p class="bx--visually-hidden" aria-live="polite" data-testid="request-live">
+  {said}
+</p>
 
 {#if running && plan && request}
   <RunDialog
@@ -268,21 +282,27 @@
     <p>This request no longer exists. The agent may have removed it.</p>
   {:else if error}
     <ErrorLine error={reads.error} doing="load this request" />
-    <button type="button" class="quiet" onclick={load}>Retry</button>
+    <Button kind="tertiary" size="small" onclick={load}>Retry</Button>
   {:else if request === null || plan === null}
-    <Skeleton lines={4} label="loading request" />
+    <div role="status" aria-label="loading request">
+      <SkeletonText paragraph lines={4} />
+    </div>
   {:else}
     {#if stale}
-      <div class="panel warn-edge stale" role="status">
-        <span>
+      <Notice class="stale" kind="warning" role="status">
+        {#snippet heading()}
           Showing the plan as of <Time
             at={readAt}
             mode="exact"
           />{`. Couldn't refresh: ${stale.title}`}
-        </span>
+        {/snippet}
         <Details summary="Engine detail" detail={stale.detail ?? ''} />
-        <button type="button" class="quiet" onclick={load}>Retry</button>
-      </div>
+        {#snippet actions()}
+          <NotificationActionButton onclick={load}>
+            Retry
+          </NotificationActionButton>
+        {/snippet}
+      </Notice>
     {/if}
     <div class="layout">
       <div class="maincol">
@@ -298,13 +318,13 @@
         >
           {#snippet actions()}
             {#if offered}
-              <button
-                type="button"
+              <Button
+                size="small"
                 title="Price and queue what can run now"
                 onclick={() => (running = readyPlan(plan))}
               >
                 Run {offered}…
-              </button>
+              </Button>
             {/if}
           {/snippet}
           {#snippet menu()}
@@ -350,14 +370,20 @@
         aria-label="The ask, the goal and the plan's changes"
       >
         {#if narrow}
-          <details>
-            <summary>What you asked, and the goal</summary>
+          <Disclosure
+            align="start"
+            data-fold
+            summary="What you asked, and the goal"
+          >
             {@render ask(request)}
-          </details>
-          <details>
-            <summary>Plan changes ({request.history.length})</summary>
+          </Disclosure>
+          <Disclosure
+            align="start"
+            data-fold
+            summary="Plan changes ({request.history.length})"
+          >
             {@render changes(request, false)}
-          </details>
+          </Disclosure>
         {:else}
           {@render ask(request)}
           {@render changes(request, true)}
@@ -371,54 +397,23 @@
   .reqpage {
     container-type: inline-size;
   }
-  .stale {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-4);
-    padding: 0.55rem 0.8rem;
-    margin-bottom: var(--space-4);
-    font-size: var(--t-sm);
-  }
+
   .layout {
     display: flex;
     flex-direction: column;
-    gap: var(--space-5);
+    gap: var(--cds-spacing-06);
   }
   .maincol {
     min-width: 0;
   }
-  summary {
-    cursor: pointer;
-    padding: 0.55rem 0.8rem;
-    font-size: var(--t-sm);
-    font-weight: 600;
-  }
   .rail {
     display: flex;
     flex-direction: column;
-    gap: var(--space-5);
+    gap: var(--cds-spacing-06);
     min-width: 0;
   }
-  .rail details {
-    border-top: 1px solid var(--line);
-  }
-  .rail details summary {
-    padding-left: 0;
-  }
-  .rail details section + section {
-    margin-top: var(--space-4);
-  }
-  /* What was asked and the goal are written for a person: sans, at the
-     rail's size, not the mono of a heading that names an engine thing */
   .rail h2 {
-    font-family: var(--font-sans);
-    font-size: var(--t-base);
-    margin: 0 0 var(--space-1);
-  }
-  .rail section {
-    font-size: var(--t-sm);
+    margin: 0 0 var(--cds-spacing-02);
   }
   @container (min-width: 880px) {
     .layout {
@@ -430,7 +425,7 @@
     .rail {
       position: sticky;
       top: 76px;
-      max-height: calc(100vh - 76px - var(--space-4));
+      max-height: calc(100vh - 76px - var(--cds-spacing-05));
       overflow-y: auto;
     }
   }

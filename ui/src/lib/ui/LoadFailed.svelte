@@ -5,6 +5,8 @@
   // page; an editor, whose document is not a resource, shows it itself,
   // with the engine's detail (`detail`) on request: what is wrong with the
   // file being edited
+  import Notice from './Notice.svelte'
+  import { Button } from 'carbon-components-svelte'
   import { describeError } from '../apiErrors'
   import Details from './Details.svelte'
 
@@ -33,33 +35,30 @@
   const described = $derived(describeError(error, what))
 </script>
 
-<div class="panel loadfailed" role="alert">
-  <p>Couldn't {verb} {label}: {described.title}</p>
-  {#if described.remedy}<p>{described.remedy}</p>{/if}
+<Notice
+  kind="error"
+  role="alert"
+  title="Couldn't {verb} {label}: {described.title}"
+  subtitle={described.remedy}
+>
   {#if detail}
     <Details summary="Engine detail" detail={described.detail ?? ''} />
   {/if}
   <div class="actions">
-    <button onclick={onretry}>Retry</button>
+    <Button size="small" kind="tertiary" onclick={onretry}>Retry</Button>
     {#if oncreate && described.kind === 'not_found'}
-      <button class="quiet" onclick={oncreate}>
+      <Button size="small" kind="ghost" onclick={oncreate}>
         Start a new one named {label}
-      </button>
+      </Button>
     {/if}
   </div>
-</div>
+</Notice>
 
 <style>
-  .loadfailed {
-    margin: 1rem 0;
-  }
-  .loadfailed p {
-    margin: 0 0 0.6rem;
-    overflow-wrap: anywhere;
-  }
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: var(--cds-spacing-03);
+    margin-top: var(--cds-spacing-03);
   }
 </style>

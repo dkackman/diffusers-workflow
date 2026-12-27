@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { Button, Tile } from 'carbon-components-svelte'
   import type { WorkflowDefinition } from '../types'
-  import { Braces } from '@lucide/svelte'
+  import Json from 'carbon-icons-svelte/lib/Json.svelte'
   import { TERMINAL_STATUSES, api } from '../api'
   import { untrack } from 'svelte'
   import { CHANGED_MARK_MS, resource } from '../resource.svelte'
@@ -300,7 +301,7 @@
      after its results and the workflow -->
 {#snippet progressPanel()}
   {#if steps.length}
-    <div class="panel">
+    <Tile>
       <JobProgress
         {steps}
         {finishedSteps}
@@ -313,7 +314,7 @@
           ? job.finished_at - job.started_at
           : null}
       />
-    </div>
+    </Tile>
   {/if}
 {/snippet}
 
@@ -351,7 +352,7 @@
     {/if}
 
     {#if fileGroups.length || unsaved.length || (!running && openInHash())}
-      <div class="panel">
+      <Tile>
         {#key job.id}
           <JobResults
             {job}
@@ -365,13 +366,13 @@
               : undefined}
           />
         {/key}
-      </div>
+      </Tile>
     {/if}
 
     <ChainSegments {job} {definition} />
 
     {#if job.run_dir}
-      <div class="panel">
+      <Tile>
         <RemoteNotice shown={noteMoved} />
         <!-- An edit in progress keeps its draft when a newer note lands; the
              page's own save is adopted, so it marks nothing -->
@@ -385,7 +386,7 @@
           onsaved={(note) =>
             job && record.adopt({ ...job, note: note ?? undefined })}
         />
-      </div>
+      </Tile>
     {/if}
 
     <!-- The note for the agent sits with the job's own, under Results:
@@ -412,17 +413,17 @@
           >
             {realized ? 'realized' : 'as submitted'}
           </span>
-          <button
-            class="quiet icon"
+          <Button
+            kind="ghost"
+            size="small"
+            icon={Json}
+            iconDescription={showJson
+              ? 'hide the workflow this job ran'
+              : 'show the workflow this job ran, as JSON'}
             onclick={() => (showJson = !showJson)}
             aria-expanded={showJson}
             aria-label={showJson ? 'hide JSON' : 'show JSON'}
-            title={showJson
-              ? 'hide the workflow this job ran'
-              : 'show the workflow this job ran, as JSON'}
-          >
-            <Braces size={14} />
-          </button>
+          />
           <RemoteNotice shown={definitionMoved} inline />
         </div>
         <FlowView
@@ -455,10 +456,10 @@
     {#if !running}{@render progressPanel()}{/if}
 
     {#if run.logs.length}
-      <div class="panel">
+      <Tile>
         <h2>Log</h2>
         <pre>{run.logs.join('\n')}</pre>
-      </div>
+      </Tile>
     {/if}
 
     <!-- Another job is another log: its rows, filter and Follow start over -->
@@ -469,9 +470,6 @@
 </LoadState>
 
 <style>
-  .panel {
-    margin-bottom: 1rem;
-  }
   .flowsection {
     margin-bottom: 1rem;
   }
@@ -479,15 +477,15 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem 1rem;
-    margin-bottom: var(--space-2);
+    gap: var(--cds-spacing-03) 1rem;
+    margin-bottom: var(--cds-spacing-03);
   }
   .flowhead h2 {
     margin: 0;
   }
   /* Which copy the definition is - what the engine resolves, so mono */
   .jsonmark {
-    font-family: var(--font-mono);
-    font-size: var(--t-xs);
+    font-family: var(--cds-code-01-font-family);
+    font-size: var(--cds-label-01-font-size);
   }
 </style>

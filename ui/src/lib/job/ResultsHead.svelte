@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { Button } from 'carbon-components-svelte'
   // The Results panel's head: Compare, which opens up to four of the job's
   // pictures and clips side by side, finals first, and Download all, every
   // file the job wrote as one archive
-  import { Archive, Columns2 } from '@lucide/svelte'
+  import Archive from 'carbon-icons-svelte/lib/Archive.svelte'
+  import SplitScreen from 'carbon-icons-svelte/lib/SplitScreen.svelte'
   import { action } from '../action.svelte'
   import { api } from '../api'
   import { hasPicture, type MediaFile } from '../media'
@@ -50,25 +52,27 @@
 <div class="resultshead">
   <h2>Results</h2>
   {#if comparable.length >= 2}
-    <button
-      type="button"
-      class="quiet withicon"
+    <Button
+      kind="tertiary"
+      size="small"
+      icon={SplitScreen}
       title={compareTitle}
       onclick={compare}
     >
-      <Columns2 size={14} />Compare
-    </button>
+      Compare
+    </Button>
   {/if}
   {#if files.length}
-    <button
-      type="button"
-      class="quiet withicon"
+    <Button
+      kind="tertiary"
+      size="small"
+      icon={Archive}
       title="download every file this job wrote, as one archive"
       disabled={downloading.busy}
       onclick={() => downloading.run(files)}
     >
-      <Archive size={14} />Download all
-    </button>
+      Download all
+    </Button>
   {/if}
 </div>
 
@@ -77,8 +81,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
-    margin-bottom: var(--space-2);
+    gap: var(--cds-spacing-03);
+    margin-bottom: var(--cds-spacing-03);
   }
   .resultshead h2 {
     margin: 0 auto 0 0;

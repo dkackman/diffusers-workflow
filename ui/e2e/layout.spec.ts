@@ -15,7 +15,7 @@ async function mount(page: Page, html: string): Promise<Locator> {
     const probe = document.createElement('div')
     probe.id = 'probe'
     probe.style.cssText =
-      'position:fixed;left:0;top:0;width:400px;z-index:9999;background:var(--bg)'
+      'position:fixed;left:0;top:0;width:400px;z-index:9999;background:var(--cds-background)'
     probe.innerHTML = markup
     document.body.append(probe)
   }, html)
@@ -130,6 +130,8 @@ async function shutRow(page: Page) {
 }
 
 test("requests: an open row's proof cell takes no room", async ({ page }) => {
+  // wide enough for the row's picture to have a track of its own
+  await page.setViewportSize({ width: 1700, height: 900 })
   const { title, row } = await shutRow(page)
   const proof = row.locator('.proofcell')
   await expect(proof).toBeVisible()
@@ -144,6 +146,7 @@ test("requests: an open row's proof cell takes no room", async ({ page }) => {
 test('requests: in a narrow panel the chip goes under the title', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1700, height: 900 })
   const { row } = await shutRow(page)
   const chip = row.locator('.chipcell')
   await expect(chip).toBeVisible()
@@ -155,9 +158,11 @@ test('requests: in a narrow panel the chip goes under the title', async ({
   }
   // the rule asks about the panel, not the window: set the panel's width
   const panel = (width: number) =>
-    page.locator('.panel.list').evaluate((el: HTMLElement, w) => {
-      el.style.width = el.style.maxWidth = `${w}px`
-    }, width)
+    row
+      .locator('xpath=ancestor::*[contains(@class,"bx--tile")][1]')
+      .evaluate((el: HTMLElement, w) => {
+        el.style.width = el.style.maxWidth = `${w}px`
+      }, width)
   await panel(1000)
   await expect.poll(below).toBe(false)
   await panel(800)
@@ -169,7 +174,7 @@ test("models: the phone rule hides only the table's own wide columns", async ({
 }) => {
   await page.setViewportSize({ width: 400, height: 800 })
   await page.goto('/#/server/models/downloaded')
-  const column = page.locator('.datatable th.wideonly').first()
+  const column = page.locator('.models th.wideonly').first()
   await expect(column).toBeAttached()
   await expect(column).toBeHidden()
   // the page's CSS stays loaded for the rest of the app: it must not reach
@@ -184,11 +189,11 @@ test('sidebar: it scrolls on its own and keeps its place across a navigation', a
   // short enough that the sidebar's list overflows
   await page.setViewportSize({ width: 1200, height: 360 })
   await page.goto('/#/server/activity')
-  const aside = page.locator('aside[aria-label="navigation"]')
-  const nav = aside.locator('nav')
+  const aside = page.locator('#sidebar')
+  const nav = aside.locator('.bx--side-nav__items')
   await expect(nav).toBeVisible()
-  // the aside fills the window and stays put while the page scrolls
-  expect((await box(aside)).height).toBeCloseTo(360, -1)
+  // the sidebar fills the window under the header (48 px) and stays put while the page scrolls
+  expect((await box(aside)).height).toBeCloseTo(312, -1)
   const scrollable = await nav.evaluate(
     (el) => el.scrollHeight > el.clientHeight,
   )

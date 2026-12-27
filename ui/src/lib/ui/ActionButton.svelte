@@ -1,34 +1,39 @@
 <script lang="ts" generics="A extends unknown[], R">
-  import type { Snippet } from 'svelte'
+  import type { ComponentProps, Snippet } from 'svelte'
+  import { Button } from 'carbon-components-svelte'
   import type { Action } from '../action.svelte'
 
-  // A button that runs an action(): disabled and aria-busy while it runs
+  // A Carbon Button that runs an action(): busy, and refusing a second
+  // press, while it runs. With an `icon` and no words it is an icon button,
+  // named by `iconDescription`
   let {
     act,
     args = [] as unknown as A,
     children,
-    danger = false,
+    kind = 'tertiary',
+    size = 'small',
     disabled = false,
-    title,
-    class: cls = 'quiet withicon',
+    ...rest
   }: {
     act: Action<A, R>
     args?: A
-    children: Snippet
-    danger?: boolean
-    disabled?: boolean
-    title?: string
-    class?: string
-  } = $props()
+    children?: Snippet
+  } & Omit<
+    ComponentProps<Button>,
+    'children' | 'loading' | 'onclick'
+  > = $props()
+
+  const shared = $derived({
+    ...rest,
+    kind,
+    size,
+    disabled: disabled || act.busy,
+    'aria-busy': act.busy,
+    onclick: () => void act.run(...args),
+  })
 </script>
 
-<button
-  type="button"
-  class={[cls, danger && 'danger']}
-  {title}
-  disabled={disabled || act.busy}
-  aria-busy={act.busy}
-  onclick={() => void act.run(...args)}
->
-  {@render children()}
-</button>
+<!-- Carbon asks whether a label was written inside it, so one passed on as
+     a prop would leave an icon alone -->
+{#if children}<Button {...shared}>{@render children()}</Button>
+{:else}<Button {...shared} />{/if}

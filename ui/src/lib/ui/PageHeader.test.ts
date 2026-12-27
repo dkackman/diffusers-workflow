@@ -102,16 +102,18 @@ it('renders the count with its noun', () => {
   expect(screen.getByText('2 libraries')).toBeInTheDocument()
 })
 
-it('renders one back-link form', () => {
+it('the way back is one crumb', () => {
   render(PageHeader, {
     props: {
       title: 'Compare',
       back: { href: '#/ws/studio/gallery', label: 'Gallery' },
     },
   })
-  const back = screen.getByRole('link', { name: '← Gallery' })
+  const back = screen.getByRole('link', { name: 'Gallery' })
   expect(back).toHaveAttribute('href', '#/ws/studio/gallery')
-  expect(document.querySelectorAll('.pagehead a').length).toBe(1)
+  expect(
+    document.querySelectorAll('.pagehead a[href="#/ws/studio/gallery"]').length,
+  ).toBe(1)
 })
 
 it('a nested header is an h2 that never names the tab or takes focus', async () => {

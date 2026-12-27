@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { Button, FormHelperText, TextArea } from 'carbon-components-svelte'
   import ErrorLine from './ErrorLine.svelte'
-  import { Pencil } from '@lucide/svelte'
+  import RemoteChanged from './RemoteChanged.svelte'
+  import Edit from 'carbon-icons-svelte/lib/Edit.svelte'
   import { action } from '../action.svelte'
   import { api, setNote } from '../api'
   import { ApiError } from '../apiErrors'
@@ -205,55 +207,52 @@
 <div class="note">
   {#if draft.editing}
     {#if newer}
-      <div class="panel newer" role="status">
-        <p>
-          {label} changed while you were editing, in another tab or by an agent
-        </p>
+      <RemoteChanged
+        {label}
+        when="while you were editing"
+        theirs="Use theirs"
+        ontheirs={useTheirs}
+        onmine={keepMine}
+      >
         {#if shown}
-          <div class="theirs">
-            <ClampedText text={shown} {lines} markdown />
-          </div>
+          <ClampedText text={shown} {lines} markdown />
         {:else}
           <p class="muted">It is empty now.</p>
         {/if}
-        <div class="actions">
-          <button type="button" class="quiet danger" onclick={useTheirs}>
-            Use theirs
-          </button>
-          <button type="button" onclick={keepMine}>Keep mine</button>
-        </div>
-      </div>
+      </RemoteChanged>
     {/if}
-    <textarea
+    <TextArea
+      hideLabel
+      labelText={label}
       bind:value={draft.text}
       maxlength={NOTE_MAX}
-      rows="4"
-      aria-label={label}
+      rows={4}
       {placeholder}
-      onkeydown={(e) => draft.keydown(e)}></textarea>
-    <p class="hint muted">
+      onkeydown={(e) => draft.keydown(e)}
+    />
+    <FormHelperText>
       Markdown: # heading · - list · **bold** · *italic* · `code` ·
       [link](https://…)
       {#if draft.counter}<span class="num">{draft.counter}</span>{/if}
-    </p>
+    </FormHelperText>
     <div class="actions">
-      <button
-        type="button"
-        class="quiet"
+      <Button
+        kind="tertiary"
+        size="small"
         onclick={save}
         disabled={saving || pending}
         title="Ctrl+Enter"
       >
         Save
-      </button>
-      <button
-        type="button"
-        class="bare"
+      </Button>
+      <Button
+        kind="ghost"
+        size="small"
         onclick={() => draft.cancel()}
         disabled={saving || pending}
       >
         Cancel
-      </button>
+      </Button>
     </div>
     {#if error}<ErrorLine {error} doing="save the note" />{/if}
   {:else}
@@ -271,16 +270,17 @@
       {:else}
         <p class="text muted">{placeholder}</p>
       {/if}
-      {#if draft.kept}<p class="hint">You have an unsaved draft.</p>{/if}
-      <button
-        type="button"
-        class="quiet icon"
+      {#if draft.kept}<FormHelperText>
+          You have an unsaved draft.
+        </FormHelperText>{/if}
+      <Button
+        kind="ghost"
+        size="small"
+        icon={Edit}
+        iconDescription="edit this note"
         aria-label="Edit note"
-        title="edit this note"
         onclick={edit}
-      >
-        <Pencil size={13} />
-      </button>
+      />
     </div>
   {/if}
 </div>
@@ -293,38 +293,16 @@
     gap: 0.5rem;
   }
   .label {
-    font-size: var(--t-sm);
+    font-size: var(--cds-body-compact-01-font-size);
   }
   .text {
     min-width: 0;
     margin: 0;
   }
-  .muted {
-    color: var(--muted);
-  }
-  textarea {
-    width: 100%;
-    font: inherit;
-    background: var(--panel-2);
-    color: var(--ink);
-  }
-  .hint {
-    margin: 0.25rem 0 0;
-  }
+
   .actions {
     display: flex;
     gap: 0.5rem;
     margin-top: 0.25rem;
-  }
-  .newer {
-    margin: 0 0 0.5rem;
-    border-color: var(--warn);
-  }
-  .newer p {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-  .theirs {
-    margin: 0.4rem 0;
   }
 </style>

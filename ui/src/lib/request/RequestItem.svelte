@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { tick, untrack, type Snippet } from 'svelte'
-  import {
-    Check,
-    ChevronDown,
-    ChevronRight,
-    MessageSquare,
-  } from '@lucide/svelte'
+  import { Button, Tag } from 'carbon-components-svelte'
+  import { tick, untrack, type ComponentProps, type Snippet } from 'svelte'
+  import Checkmark from 'carbon-icons-svelte/lib/Checkmark.svelte'
+  import ChevronDown from 'carbon-icons-svelte/lib/ChevronDown.svelte'
+  import ChevronRight from 'carbon-icons-svelte/lib/ChevronRight.svelte'
+  import Chat from 'carbon-icons-svelte/lib/Chat.svelte'
   import ItemMore, { deps } from './ItemMore.svelte'
   import ItemProof from './ItemProof.svelte'
   import {
@@ -77,6 +76,14 @@
     changed?: boolean
   } = $props()
 
+  // An item waiting on the user is the outlined tag
+  const TONES: Record<string, ComponentProps<Tag>['type']> = {
+    ready: 'outline',
+    running: 'blue',
+    succeeded: 'green',
+    failed: 'red',
+  }
+
   const item = $derived(row.item)
   const chip = $derived(CHIP[row.display])
   const waitingNote = $derived(
@@ -142,19 +149,21 @@
       <div class="titleline">
         <button
           type="button"
-          class="bare title"
+          class="title"
           data-testid="item-title"
           id={titleId(item.key)}
           aria-expanded={open}
           aria-controls={moreId(item.key)}
           onclick={() => (chosen = !open)}
         >
-          {#if open}<ChevronDown size={14} aria-hidden="true" />{:else}
-            <ChevronRight size={14} aria-hidden="true" />{/if}
+          {#if open}<ChevronDown />{:else}
+            <ChevronRight />{/if}
           <span class="name" data-testid="item-name">{item.title}</span>
         </button>
         <code class="muted key">{item.key}</code>
-        {#if held}<span class="chip idle held">{held}</span>{/if}
+        {#if held}<Tag size="sm" type="magenta" data-testid="item-held">
+            {held}
+          </Tag>{/if}
       </div>
       {#if row.display === 'waiting'}
         <p class="sub">waits on {@render deps(row.blockers, ongo)}</p>
@@ -170,13 +179,9 @@
         <p class="sub revised">
           <span>{revised}</span>
           {#if shown && onkeep && !item.dropped}
-            <button
-              type="button"
-              class="quiet keep"
-              onclick={() => onkeep(shown)}
-            >
+            <Button kind="tertiary" size="small" onclick={() => onkeep(shown)}>
               Keep this take
-            </button>
+            </Button>
           {/if}
         </p>
       {/if}
@@ -185,7 +190,7 @@
           <span class="muted">{takes}</span>
           {#if item.attempts.length > 1 && mark === 'accepted'}
             <span class="mark">
-              <Check size={12} aria-hidden="true" /> accepted
+              <Checkmark /> accepted
             </span>
           {:else if item.attempts.length > 1 && mark === 'latest'}
             <span class="mark">latest, none accepted</span>
@@ -194,7 +199,7 @@
       {/if}
       {#if latestNote && !open}
         <p class="sub peek" title="your latest note for the agent">
-          <MessageSquare size={12} aria-hidden="true" />
+          <Chat />
           <span>{latestNote.text.trim().split('\n')[0]}</span>
           {#if item.notes.length > 1}
             <span class="more-notes">+{item.notes.length - 1}</span>
@@ -215,19 +220,27 @@
       />
     </span>
     <span class="chipcell">
-      <span class="chip {chip.tone}" data-testid="item-chip">{chip.word}</span>
+      <Tag
+        size="sm"
+        type={TONES[chip.tone] ?? 'gray'}
+        data-testid="item-chip"
+        data-tone={chip.tone}
+      >
+        {chip.word}
+      </Tag>
     </span>
     <span class="figure num muted">{figure}</span>
     <span class="tail">
       {#if job || action}
         <span class="action">
           {#if job}
-            <a
-              class="plain quiet openjob"
+            <Button
+              kind="tertiary"
+              size="small"
               href={wsHref(workspace, 'jobs', job)}
             >
               Open job
-            </a>
+            </Button>
           {/if}
           {@render action?.(row)}
         </span>
@@ -271,9 +284,9 @@
       var(--handle) var(--proof, 96px) minmax(0, 1fr)
       90px 7.5rem minmax(5.5rem, auto);
     grid-template-areas: 'handle proof main chip figure tail';
-    gap: var(--space-3);
+    gap: var(--cds-spacing-04);
     align-items: center;
-    padding: 0.55rem 0.8rem 0.55rem 0.2rem;
+    padding-block: var(--cds-spacing-03);
   }
   .handle {
     grid-area: handle;
@@ -297,14 +310,14 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.15rem;
+    gap: var(--cds-spacing-01);
   }
   .chipcell {
     grid-area: chip;
   }
   .figure {
     grid-area: figure;
-    font-size: var(--t-xs);
+    font-size: var(--cds-label-01-font-size);
     text-align: right;
   }
   .tail {
@@ -312,54 +325,47 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: var(--space-2);
+    gap: var(--cds-spacing-03);
   }
   .action,
   .menu {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
-  }
-  .openjob {
-    padding: 0.25rem 0.6rem;
-    font-size: var(--t-sm);
-    white-space: nowrap;
+    gap: var(--cds-spacing-03);
   }
   .titleline {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 var(--space-2);
+    align-items: center;
+    gap: 0 var(--cds-spacing-03);
   }
   .title {
     display: inline-flex;
     align-items: baseline;
-    gap: var(--space-1);
+    gap: var(--cds-spacing-02);
     padding: 0;
-    color: var(--ink);
-    font-size: var(--t-base);
+    border: 0;
+    background: none;
+    color: var(--cds-text-primary);
+    font: inherit;
     font-weight: 600;
+    cursor: pointer;
     text-align: left;
     min-width: 0;
   }
   .title:hover {
-    background: transparent;
     text-decoration: underline;
-    text-underline-offset: 2px;
   }
   .title :global(svg) {
     flex: none;
     align-self: center;
-    color: var(--muted);
+    color: var(--cds-text-secondary);
   }
   .name {
     overflow-wrap: anywhere;
   }
   .key {
-    font-size: var(--t-xs);
-  }
-  .held {
-    white-space: nowrap;
+    font-size: var(--cds-label-01-font-size);
   }
   .dropped {
     opacity: 0.72;
@@ -369,31 +375,26 @@
   }
   .sub {
     margin: 0;
-    font-size: var(--t-sm);
+    font-size: var(--cds-body-compact-01-font-size);
   }
   .revised {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--space-2);
-  }
-  .keep {
-    padding: 0.1rem 0.5rem;
-    font-size: var(--t-sm);
-    white-space: nowrap;
+    gap: var(--cds-spacing-03);
   }
   .mark {
     display: inline-flex;
     align-items: center;
-    gap: 0.2rem;
+    gap: var(--cds-spacing-02);
     font-weight: 600;
-    margin-left: var(--space-2);
+    margin-left: var(--cds-spacing-03);
   }
   .peek {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
-    color: var(--muted);
+    gap: var(--cds-spacing-02);
+    color: var(--cds-text-secondary);
     min-width: 0;
   }
   /* One line on any row; the whole reason is the title */
@@ -416,7 +417,7 @@
       grid-template-areas:
         'handle proof main main tail'
         'handle proof chip figure tail';
-      row-gap: var(--space-1);
+      row-gap: var(--cds-spacing-02);
     }
     .figure {
       text-align: left;
@@ -431,7 +432,7 @@
         'handle chip main menu'
         '. proof figure figure'
         '. action action action';
-      gap: var(--space-2);
+      gap: var(--cds-spacing-03);
       align-items: start;
     }
     .tail {
@@ -446,10 +447,6 @@
     }
     .menu {
       grid-area: menu;
-    }
-    .openjob {
-      flex: 1;
-      text-align: center;
     }
     .figure {
       align-self: center;

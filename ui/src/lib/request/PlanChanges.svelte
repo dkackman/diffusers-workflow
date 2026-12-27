@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button } from 'carbon-components-svelte'
   import ClampedText from '../ui/ClampedText.svelte'
   import Time from '../ui/Time.svelte'
   import { foldChanges, stateChange, who } from './planChanges'
@@ -75,9 +76,9 @@
     <div class="since">
       <p class="head">
         <span>Since you last looked (r{since.from} to r{since.to})</span>
-        <button type="button" class="bare fold" onclick={() => ondismiss?.()}>
+        <Button kind="ghost" size="small" onclick={() => ondismiss?.()}>
           Dismiss
-        </button>
+        </Button>
       </p>
       {@render lines(since.changes)}
     </div>
@@ -93,9 +94,9 @@
           <p class="head">
             <span class="num">r{last.revision}–r{id}</span>
             <span class="by">you, {change.entries.length} edits</span>
-            <button
-              type="button"
-              class="bare fold"
+            <Button
+              kind="ghost"
+              size="small"
               aria-expanded={opened.includes(id)}
               onclick={() =>
                 (opened = opened.includes(id)
@@ -103,7 +104,7 @@
                   : [...opened, id])}
             >
               {opened.includes(id) ? 'hide' : 'show'}
-            </button>
+            </Button>
           </p>
           {#if opened.includes(id)}
             <div class="run">
@@ -117,26 +118,24 @@
     {/each}
   </ol>
   {#if changes.length > FIRST}
-    <button
-      type="button"
-      class="bare fold"
+    <Button
+      kind="ghost"
+      size="small"
       aria-expanded={all}
       onclick={() => (all = !all)}
     >
       {all ? 'show fewer' : `show all ${changes.length}`}
-    </button>
+    </Button>
   {/if}
 </section>
 
 <style>
   h2 {
-    font-family: var(--font-sans);
-    font-size: var(--t-base);
     margin: 0;
   }
   .now {
-    font-size: var(--t-xs);
-    margin: 0 0 var(--space-2);
+    font-size: var(--cds-label-01-font-size);
+    margin: 0 0 var(--cds-spacing-03);
   }
   ol {
     list-style: none;
@@ -144,8 +143,8 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
-    font-size: var(--t-sm);
+    gap: var(--cds-spacing-04);
+    font-size: var(--cds-body-compact-01-font-size);
   }
   p {
     margin: 0;
@@ -153,46 +152,41 @@
   .head {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 var(--space-2);
-    font-size: var(--t-xs);
+    align-items: center;
+    gap: 0 var(--cds-spacing-03);
+    font-size: var(--cds-label-01-font-size);
   }
   .by,
   .state {
-    font-family: var(--font-mono);
+    font-family: var(--cds-code-01-font-family);
   }
   .state {
     font-weight: 600;
   }
   .why {
+    font-size: var(--cds-body-compact-01-font-size);
     overflow-wrap: anywhere;
   }
   .goal {
-    margin-top: var(--space-1);
+    margin-top: var(--cds-spacing-02);
   }
   .diff {
-    margin: var(--space-1) 0 0;
-    padding-left: var(--space-4);
+    margin: var(--cds-spacing-02) 0 0;
+    padding-left: var(--cds-spacing-05);
     overflow-wrap: anywhere;
   }
   .since {
-    margin: 0 0 var(--space-3);
-    padding: var(--space-2) var(--space-3);
-    border-left: 2px solid var(--line);
-    font-size: var(--t-sm);
+    margin: 0 0 var(--cds-spacing-04);
+    padding: var(--cds-spacing-03) var(--cds-spacing-04);
+    border-left: 2px solid var(--cds-border-subtle);
+    font-size: var(--cds-body-compact-01-font-size);
   }
   .run {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-    margin-top: var(--space-2);
-    padding-left: var(--space-3);
-    border-left: 1px solid var(--line);
-  }
-  .fold {
-    padding: 0;
-    font-size: var(--t-xs);
-    text-decoration: underline;
-    text-underline-offset: 2px;
+    gap: var(--cds-spacing-03);
+    margin-top: var(--cds-spacing-03);
+    padding-left: var(--cds-spacing-04);
+    border-left: 1px solid var(--cds-border-subtle);
   }
 </style>

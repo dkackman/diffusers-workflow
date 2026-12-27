@@ -26,7 +26,9 @@
 </script>
 
 <script lang="ts">
-  import { ChevronDown, ChevronRight } from '@lucide/svelte'
+  import { Tag } from 'carbon-components-svelte'
+  import ChevronDown from 'carbon-icons-svelte/lib/ChevronDown.svelte'
+  import ChevronRight from 'carbon-icons-svelte/lib/ChevronRight.svelte'
   import Self from './SchemaNode.svelte'
   import ClampedText from '../ui/ClampedText.svelte'
 
@@ -135,18 +137,16 @@
   >
     <span class="caret">
       {#if expandable}
-        {#if expanded}<ChevronDown size={13} />{:else}<ChevronRight
-            size={13}
-          />{/if}
+        {#if expanded}<ChevronDown />{:else}<ChevronRight />{/if}
       {/if}
     </span>
     <span class="name">{name}</span>
-    {#if required}<span class="req">*</span>{/if}
+    {#if required}<span class="warn">*</span>{/if}
     {#if node.$ref}
       <span
         class="type reflink"
         role="link"
-        tabindex="0"
+        tabindex={0}
         title="jump to definition"
         onclick={(e) => jumpToDef(e, node.$ref)}
         onkeydown={(e) => jumpToDefOnKeydown(e, node.$ref)}
@@ -157,7 +157,9 @@
       <span class="type">{typeLabel(node, root)}</span>
     {/if}
     {#if circular}<span class="muted circ">recursive</span>{/if}
-    {#each facts as fact (fact)}<span class="fact">{fact}</span>{/each}
+    {#each facts as fact (fact)}<Tag size="sm" type="outline">
+        {fact}
+      </Tag>{/each}
   </button>
   {#if description}
     <div class="desc muted"><ClampedText text={description} lines={3} /></div>
@@ -165,7 +167,7 @@
   {#if node.enum ?? effective.enum}
     <div class="enums">
       {#each node.enum ?? effective.enum as value (value)}
-        <code>{JSON.stringify(value)}</code>
+        <Tag size="sm">{JSON.stringify(value)}</Tag>
       {/each}
     </div>
   {/if}
@@ -186,19 +188,19 @@
 
 <style>
   .node {
-    font-size: 0.88rem;
+    font-size: var(--cds-body-compact-01-font-size);
   }
   .row {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     flex-wrap: wrap;
-    gap: 0.45rem;
+    gap: var(--cds-spacing-03);
     width: 100%;
     text-align: left;
     background: none;
     border: 0;
-    padding: 0.15rem 0;
-    color: var(--ink);
+    padding: var(--cds-spacing-01) 0;
+    color: var(--cds-text-primary);
     cursor: default;
     font-size: inherit;
   }
@@ -212,57 +214,40 @@
     width: 13px;
     display: inline-flex;
     align-self: center;
-    color: var(--muted);
+    color: var(--cds-text-secondary);
     flex-shrink: 0;
   }
   .name {
-    font-family: var(--font-mono);
+    font-family: var(--cds-code-01-font-family);
     font-weight: 600;
   }
-  .req {
-    color: var(--warn);
-  }
   .type {
-    color: var(--accent);
-    font-size: 0.78rem;
+    color: var(--cds-interactive);
+    font-size: var(--cds-label-01-font-size);
   }
   .reflink {
     text-decoration: underline dotted;
     cursor: pointer;
   }
   .circ {
-    font-size: 0.75rem;
+    font-size: var(--cds-label-01-font-size);
     font-style: italic;
   }
-  .fact {
-    font-size: 0.72rem;
-    color: var(--muted);
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    padding: 0 0.3rem;
-  }
   .desc {
-    font-size: 0.78rem;
-    margin: 0 0 0.15rem 1.15rem;
+    font-size: var(--cds-label-01-font-size);
+    margin: 0 0 var(--cds-spacing-01) var(--cds-spacing-05);
     max-width: 75ch;
   }
   .enums {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.3rem;
-    margin: 0.1rem 0 0.2rem 1.15rem;
-  }
-  .enums code {
-    font-size: 0.75rem;
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    padding: 0 0.3rem;
-    background: var(--panel-2);
+    gap: var(--cds-spacing-02);
+    margin: var(--cds-spacing-01) 0 var(--cds-spacing-02) var(--cds-spacing-05);
   }
   .children {
-    margin-left: 0.55rem;
+    margin-left: var(--cds-spacing-03);
     padding-left: 0.75rem;
-    border-left: 1px solid var(--line);
+    border-left: 1px solid var(--cds-border-subtle);
   }
   /* The indent compounds per nesting level; a deep schema would walk itself
      off a narrow screen */

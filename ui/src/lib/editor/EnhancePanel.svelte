@@ -1,5 +1,18 @@
 <script lang="ts">
-  import { CircleCheck, Download, Sparkles } from '@lucide/svelte'
+  import {
+    Button,
+    FormHelperText,
+    InlineLoading,
+    Link,
+    Select,
+    SelectItem,
+    Tag,
+    TextArea,
+    Tile,
+  } from 'carbon-components-svelte'
+  import CheckmarkOutline from 'carbon-icons-svelte/lib/CheckmarkOutline.svelte'
+  import Download from 'carbon-icons-svelte/lib/Download.svelte'
+  import MagicWand from 'carbon-icons-svelte/lib/MagicWand.svelte'
   import Details from '../ui/Details.svelte'
   import Suggest from '../ui/Suggest.svelte'
   import type { Enhancer } from '../enhancer.svelte'
@@ -10,32 +23,32 @@
   let { enhancer, onuse }: { enhancer: Enhancer; onuse: () => void } = $props()
 </script>
 
-<div class="panel">
-  <h2><Sparkles size={15} /> Enhance with AI</h2>
-  <p class="muted hint">
+<Tile>
+  <h2><MagicWand /> Enhance with AI</h2>
+  <FormHelperText>
     Expand an idea into a full prompt with a local language model. Runs as an
     ordinary job - it waits its turn behind anything generating.
-  </p>
+  </FormHelperText>
   {#if enhancer.down}
-    <p class="muted hint">
+    <FormHelperText>
       Enhancement is unavailable - the server reported no enhancer presets.
       Editing and saving still work.
-    </p>
+    </FormHelperText>
   {/if}
-  <div class="formgrid metagrid">
-    <label for="enhance-preset">preset</label>
-    <select
+  <div class="fields">
+    <Select
+      labelText="preset"
       id="enhance-preset"
-      value={enhancer.presetKey}
+      selected={enhancer.presetKey}
       onchange={(e) => enhancer.pickPreset(e.currentTarget.value)}
     >
       {#each enhancer.presets as p (p.key)}
-        <option value={p.key}>{p.label}</option>
+        <SelectItem value={p.key} text={p.label} />
       {/each}
-    </select>
-    <label for="enhance-model">model</label>
-    <span class="modelrow">
+    </Select>
+    <div class="modelrow">
       <Suggest
+        labelText="model"
         id="enhance-model"
         suggestions={enhancer.preset?.models ?? []}
         bind:value={enhancer.model}
@@ -43,66 +56,67 @@
       />
       {#if enhancer.model}
         {#if enhancer.modelCached}
-          <span class="chip good" title="already in the local model cache">
-            cached
+          <span title="already in the local model cache">
+            <Tag size="sm" type="green">cached</Tag>
           </span>
         {:else if enhancer.downloading}
-          <span class="chip" title="downloading to the local model cache">
-            downloading…
+          <span title="downloading to the local model cache">
+            <InlineLoading size="sm" description="downloading…" />
           </span>
         {:else}
-          <button
-            class="quiet withicon"
+          <Button
+            kind="tertiary"
+            size="field"
+            icon={Download}
             onclick={() => enhancer.downloadModel()}
             title="download this model to the local cache now - otherwise the first enhancement downloads it"
           >
-            <Download size={14} />Download
-          </button>
+            Download
+          </Button>
         {/if}
       {/if}
-    </span>
-    <label for="enhance-device">device</label>
-    <select
+    </div>
+    <Select
+      labelText="device"
       id="enhance-device"
-      bind:value={enhancer.device}
+      bind:selected={enhancer.device}
       title="where the language model runs - cpu keeps VRAM free for generation"
     >
-      <option value="">preset default (cpu)</option>
-      <option value="cuda">cuda</option>
-      <option value="mps">mps</option>
-      <option value="cpu">cpu</option>
-    </select>
-    <label for="enhance-idea">idea</label>
-    <textarea
+      <SelectItem value="" text="preset default (cpu)" />
+      <SelectItem value="cuda" text="cuda" />
+      <SelectItem value="mps" text="mps" />
+      <SelectItem value="cpu" text="cpu" />
+    </Select>
+    <TextArea
+      labelText="idea"
       id="enhance-idea"
-      rows="3"
+      rows={3}
       spellcheck="true"
       bind:value={enhancer.idea}
       placeholder={enhancer.preset?.placeholder ?? 'describe what to generate'}
-    ></textarea>
+    />
   </div>
   <div class="enhanceactions">
-    <button
-      class="withicon"
+    <Button
+      kind="tertiary"
+      size="small"
+      icon={MagicWand}
       onclick={() => enhancer.generate()}
       disabled={enhancer.busy || !enhancer.presets.length}
       title="expand the idea with the selected model"
     >
-      <Sparkles size={14} />Generate
-    </button>
+      Generate
+    </Button>
     {#if enhancer.busy && enhancer.jobId}
-      <button class="quiet" onclick={() => enhancer.cancel()}>Cancel</button>
-      <a
-        class="muted joblink"
-        href={jobHref(enhancer.jobId, enhancer.jobWorkspace)}
-      >
+      <Button kind="tertiary" size="small" onclick={() => enhancer.cancel()}>
+        Cancel
+      </Button>
+      <Link href={jobHref(enhancer.jobId, enhancer.jobWorkspace)}>
         watch job
-      </a>
+      </Link>
     {/if}
     {#if enhancer.status}
-      <span class="muted enhancestatus">
-        <span class="pulse-dot"></span>{enhancer.status}
-      </span>
+      <InlineLoading size="sm" description={enhancer.status} />
     {/if}
   </div>
   {#if enhancer.error}
@@ -112,67 +126,49 @@
     </div>
   {/if}
   {#if enhancer.result}
-    <textarea class="resultbox" rows="8" readonly value={enhancer.result}
-    ></textarea>
+    <TextArea labelText="result" rows={8} readonly value={enhancer.result} />
     <div class="enhanceactions">
-      <button class="withicon" onclick={onuse}>
-        <CircleCheck size={14} />Use this prompt
-      </button>
-      <button class="quiet" onclick={() => (enhancer.result = '')}>
+      <Button
+        kind="tertiary"
+        size="small"
+        icon={CheckmarkOutline}
+        onclick={onuse}
+      >
+        Use this prompt
+      </Button>
+      <Button kind="ghost" size="small" onclick={() => (enhancer.result = '')}>
         Discard
-      </button>
+      </Button>
     </div>
   {/if}
-</div>
+</Tile>
 
 <style>
-  .panel {
-    margin-bottom: 1rem;
-    min-width: 0;
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: var(--cds-spacing-03);
   }
-  textarea {
-    width: 100%;
-    resize: vertical;
-  }
-  .metagrid {
-    margin-top: 0.6rem;
-  }
-  .metagrid textarea {
-    align-self: stretch;
+  .fields {
+    display: grid;
+    gap: var(--cds-spacing-05);
+    margin-top: var(--cds-spacing-05);
   }
   .modelrow {
     display: flex;
-    align-items: center;
-    gap: 0.4rem;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--cds-spacing-03);
   }
-  .modelrow :global(input) {
-    flex: 1;
-  }
-  .chip.good {
-    color: var(--good);
-    border-color: var(--good);
+  .modelrow > :global(:first-child) {
+    flex: 1 1 10rem;
   }
   .enhanceactions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.6rem;
-    margin-top: 0.7rem;
-  }
-  .enhancestatus {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    font-size: 0.85rem;
-  }
-  .joblink {
-    font-size: 0.85rem;
-  }
-  .resultbox {
-    margin-top: 0.7rem;
-    font-size: 0.9rem;
-  }
-  .error {
-    margin: 0.5rem 0 0;
+    gap: var(--cds-spacing-03);
+    margin: var(--cds-spacing-05) 0;
   }
   .error p {
     margin: 0;

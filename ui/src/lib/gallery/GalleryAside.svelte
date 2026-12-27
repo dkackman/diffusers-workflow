@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button } from 'carbon-components-svelte'
   // What the Gallery adds under a file's recipe in the viewer (RecipePanel's
   // `children`, handed its one read): the file's role, run and size, the
   // note on it or on its job, the findings, and the notes for the agent.
@@ -84,9 +85,9 @@
       label="Your note on this job"
       onsaved={() => noteSaved('run')}
     />
-    <button type="button" class="bare" onclick={() => (ownNote = true)}>
+    <Button kind="ghost" size="small" onclick={() => (ownNote = true)}>
       Note this file
-    </button>
+    </Button>
   {:else}
     <NoteEditor
       note={ownNote ? null : meta.note}
@@ -108,15 +109,15 @@
   .gallery-aside {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-    font-size: var(--t-sm);
+    gap: var(--cds-spacing-03);
+    font-size: var(--cds-body-compact-01-font-size);
     min-width: 0;
   }
   .facts {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-1) var(--space-2);
+    gap: var(--cds-spacing-02) var(--cds-spacing-03);
     margin: 0;
   }
 </style>

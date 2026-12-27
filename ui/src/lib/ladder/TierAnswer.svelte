@@ -1,4 +1,11 @@
 <script lang="ts">
+  import {
+    Button,
+    IconIndicator,
+    InlineLoading,
+    Link,
+    Tag,
+  } from 'carbon-components-svelte'
   import { untrack } from 'svelte'
   import { action } from '../action.svelte'
   import { api } from '../api'
@@ -172,72 +179,86 @@
     },
     { doing: (target) => `download ${target}` },
   )
+
+  const INDICATOR = {
+    good: 'succeeded',
+    warn: 'caution-minor',
+    bad: 'failed',
+  } as const
 </script>
 
 <div class="tier" data-tier={tier}>
   <h3>
-    {tier}{#if isDefault}<span class="default">default</span>{/if}
+    {tier}{#if isDefault}<Tag size="sm" type="blue">default</Tag>{/if}
   </h3>
   {#if rung?.error}
-    <p class="answer">
-      <span class="dot bad" aria-hidden="true"></span>
-      {refusalLead(rung.error, rung.skipped)}
-    </p>
-  {:else if rung?.target}
-    <p class="answer">
-      <span
-        class={[
-          'dot',
-          {
-            good: !download,
-            warn: !!download && !failed,
-            bad: !!download && !!failed,
-          },
-        ]}
+    <div class="answer">
+      <IconIndicator
+        kind="failed"
+        label=""
+        hideLabel
         aria-hidden="true"
-      ></span>
+        data-tone="bad"
+      />
+      {refusalLead(rung.error, rung.skipped)}
+    </div>
+  {:else if rung?.target}
+    <div class="answer">
+      {const tone = $derived(!download ? 'good' : failed ? 'bad' : 'warn')}
+      <IconIndicator
+        kind={INDICATOR[tone]}
+        label=""
+        hideLabel
+        aria-hidden="true"
+        data-tone={tone}
+      />
       <code>{rung.target}</code>
       {#if download && checking}
-        <span class="note">checking…</span>
+        <InlineLoading size="sm" description="checking…" />
       {:else if download && downloading}
-        <a class="note" href={serverHref('activity')}>downloading…</a>
+        <Link inline href={serverHref('activity')}>downloading…</Link>
       {:else if download}
-        <span class="note">{download.text}</span>
+        <span class="muted">{download.text}</span>
         {#if failed}
-          <span class="failure">
+          <span class="bad">
             download failed{failed.error ? `: ${failed.error}` : ''}
           </span>
         {:else if cancelled}
-          <span class="note">download cancelled</span>
+          <span class="muted">download cancelled</span>
         {:else if nothingStarted}
-          <span class="note">
+          <span class="muted">
             {skipLines.length
               ? 'nothing could be downloaded ahead:'
               : 'nothing was left to download'}
           </span>
         {/if}
         {#if offer}
-          <button
-            type="button"
-            class="quiet prefetch"
+          <Button
+            kind="tertiary"
+            size="small"
             disabled={prefetch.busy}
             onclick={() => rung.target && prefetch.run(rung.target)}
           >
             Download now
-          </button>
+          </Button>
         {/if}
       {:else}
-        <span class="note">ready</span>
+        <span class="muted">ready</span>
       {/if}
-    </p>
+    </div>
     {#if download && skipLines.length}
       <ul class="prefetch-skipped">
         {#each skipLines as line, i (i)}
           <li class="muted">
             {#if line.href}
-              <a href={line.href} target="_blank" rel="noopener noreferrer">
+              <Link
+                inline
+                href={line.href}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 {line.text}
-              </a>
+              </Link>
             {:else}
               {line.text}
             {/if}
@@ -268,60 +289,28 @@
 
 <style>
   .tier {
-    font-size: var(--t-sm);
+    font-size: var(--cds-body-compact-01-font-size);
   }
   h3 {
-    margin: 0 0 var(--space-1);
-    font-size: var(--t-sm);
-    font-weight: 600;
-  }
-  .default {
-    margin-left: var(--space-2);
-    padding: 0 0.4em;
-    border: 1px solid var(--select);
-    border-radius: var(--radius-1);
-    color: var(--select);
-    font-weight: 400;
-    font-size: var(--t-xs);
-  }
-  p {
-    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--cds-spacing-03);
+    margin: 0 0 var(--cds-spacing-03);
   }
   .answer {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-1) var(--space-2);
-  }
-  .dot {
-    width: 0.6em;
-    height: 0.6em;
-    border-radius: 50%;
-    background: currentColor;
-    display: inline-block;
-  }
-  .dot.good {
-    color: var(--good);
-  }
-  .dot.warn {
-    color: var(--warn);
-  }
-  .dot.bad {
-    color: var(--bad);
-  }
-  .note {
-    color: var(--muted);
-  }
-  .failure {
-    color: var(--bad);
+    align-items: center;
+    gap: var(--cds-spacing-03);
   }
   .skipped,
-  .prefetch-skipped {
-    margin: var(--space-1) 0 0;
+  .prefetch-skipped,
+  .fallback {
+    margin: var(--cds-spacing-03) 0 0;
     padding: 0;
     list-style: none;
   }
   .fallback {
-    margin-top: var(--space-1);
+    font-size: inherit;
   }
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { MessageSquare } from '@lucide/svelte'
+  import { Select, SelectItem } from 'carbon-components-svelte'
+  import Chat from 'carbon-icons-svelte/lib/Chat.svelte'
   import { api } from '../api'
   import type { LedgerNote, LedgerNoteRef, LedgerRequest } from '../types'
   import ItemNote from './ItemNote.svelte'
@@ -171,16 +172,17 @@
 
 {#snippet picker()}
   {#if unpicked.length}
-    <select
-      class="picker"
-      aria-label="Add an item this note is about"
+    <Select
+      hideLabel
+      labelText="Add an item this note is about"
+      size="sm"
       onchange={pick}
     >
-      <option value="">+ Add an item</option>
+      <SelectItem value="" text="+ Add an item" />
       {#each unpicked as each (each.key)}
-        <option value={each.key}>{each.key} · {each.title}</option>
+        <SelectItem value={each.key} text="{each.key} · {each.title}" />
       {/each}
-    </select>
+    </Select>
   {/if}
 {/snippet}
 
@@ -189,10 +191,11 @@
     <!-- With none saved, the box's button says it: no heading over it -->
     {#if shown.length}
       <p class="label">
-        <MessageSquare size={13} aria-hidden="true" /> Note for the agent
+        <Chat /> Note for the agent
       </p>
       <ul class="list">
         {#each shown as note (note.id)}
+          <!-- The announcement's "Show the note" puts focus here -->
           <li id={noteAnchor(note.id)} tabindex="-1">
             <ItemNote
               {note}
@@ -241,15 +244,14 @@
   .notes {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--cds-spacing-03);
     max-width: 68ch;
   }
   .label {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--cds-spacing-02);
     margin: 0;
-    font-size: var(--t-sm);
     font-weight: 600;
   }
   .list {
@@ -258,17 +260,10 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--cds-spacing-04);
   }
   .list li:focus {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--cds-focus);
     outline-offset: 2px;
-  }
-  .picker {
-    width: auto;
-    max-width: 32ch;
-    margin: 0;
-    padding: 0.05rem 0.4rem;
-    font-size: var(--t-xs);
   }
 </style>

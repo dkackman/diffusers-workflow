@@ -57,7 +57,7 @@ it('an invalid name keeps Save disabled and says why', async () => {
   expect(save().disabled).toBe(true)
   const why = screen.getByText('No spaces in a name')
   expect(field().getAttribute('aria-invalid')).toBe('true')
-  expect(field().getAttribute('aria-describedby')).toBe(why.id)
+  expect(field().getAttribute('aria-errormessage')).toBe(why.id)
   // Enter submits only a valid name
   await fireEvent.keyDown(field(), { key: 'Enter' })
   expect(confirmState.open).toBe(true)

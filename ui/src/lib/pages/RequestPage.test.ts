@@ -103,8 +103,8 @@ const revision = () => document.querySelector('.rail .now')?.textContent
 const atRevision = (n: number) =>
   waitFor(() => expect(revision()).toBe(`now at r${n}`))
 const chips = () =>
-  [...document.querySelectorAll('ol.items .row .chip')].map(
-    (e) => e.textContent,
+  [...document.querySelectorAll('ol.items [data-testid="item-chip"]')].map(
+    (e) => e.textContent?.trim(),
   )
 
 /** Open the note box of the item called `title`, and return it */
@@ -174,7 +174,7 @@ it('sets the tab title to the request, with Requests as its back link', async ()
   await loaded()
   expect(document.title).toBe('Launch posters · diffusers-workflow')
   expect(
-    screen.getByRole('link', { name: '← Requests' }).getAttribute('href'),
+    screen.getByRole('link', { name: 'Requests' }).getAttribute('href'),
   ).toMatch(/\/requests$/)
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
 })
@@ -182,11 +182,10 @@ it('sets the tab title to the request, with Requests as its back link', async ()
 it('keeps dropped items in a closed group under the plan', async () => {
   const { container } = render(RequestPage, { requestId: 'r1' })
   await loaded()
-  const group = container.querySelector(
-    'details.droppedgroup',
-  ) as HTMLDetailsElement
-  expect(group.open).toBe(false)
-  expect(group.querySelector('summary')?.textContent).toBe('Dropped (1)')
+  const group = screen.getByTestId('dropped-group')
+  const summary = group.querySelector('button')!
+  expect(summary.getAttribute('aria-expanded')).toBe('false')
+  expect(summary.textContent?.trim()).toBe('Dropped (1)')
   expect(group.querySelector('.name')?.textContent).toBe('Cut scene')
   expect(container.querySelectorAll('ol.items > li')).toHaveLength(2)
 })
@@ -200,7 +199,7 @@ it('says so when the agent has planned nothing yet', async () => {
       'The agent has not planned any items for this request yet.',
     ),
   ).toBeTruthy()
-  expect(container.querySelector('.list')).toBeNull()
+  expect(container.querySelector('ol.items')).toBeNull()
 })
 
 it('says a missing request no longer exists, with the way back', async () => {
@@ -210,7 +209,7 @@ it('says a missing request no longer exists, with the way back', async () => {
     /This request no longer exists\. The agent may have removed it\./,
   )
   expect(
-    screen.getByRole('link', { name: '← Requests' }).getAttribute('href'),
+    screen.getByRole('link', { name: 'Requests' }).getAttribute('href'),
   ).toBe('#/ws/studio/requests')
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
   expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(
@@ -228,7 +227,7 @@ it('names itself and links back while the request loads', async () => {
   expect(screen.getByLabelText('loading request')).toBeTruthy()
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
   expect(
-    screen.getByRole('link', { name: '← Requests' }).getAttribute('href'),
+    screen.getByRole('link', { name: 'Requests' }).getAttribute('href'),
   ).toBe('#/ws/studio/requests')
   expect(document.title).toBe('Request · diffusers-workflow')
   land(make())
@@ -240,7 +239,7 @@ it('names itself and links back while the request loads', async () => {
 const RAW = 'ledger read failed: sqlite3.OperationalError database is locked'
 const outsideDetails = (el: Element) => {
   const copy = el.cloneNode(true) as Element
-  copy.querySelectorAll('details').forEach((d) => d.remove())
+  copy.querySelectorAll('.bx--disclosure__content').forEach((d) => d.remove())
   return copy.textContent ?? ''
 }
 
@@ -252,10 +251,12 @@ it('a first load that fails says why, and Retry asks again', async () => {
     "Couldn't load this request: The server hit an error",
   )
   expect(outsideDetails(alert)).not.toContain(RAW)
-  expect(alert.querySelector('details pre')?.textContent).toBe(RAW)
+  expect(
+    alert.querySelector('.bx--disclosure__content code')?.textContent,
+  ).toBe(RAW)
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
   expect(
-    screen.getByRole('link', { name: '← Requests' }).getAttribute('href'),
+    screen.getByRole('link', { name: 'Requests' }).getAttribute('href'),
   ).toBe('#/ws/studio/requests')
   expect(document.title).toBe('Request · diffusers-workflow')
   data.getError = null
@@ -633,19 +634,25 @@ it('a refresh that fails keeps the plan and the draft, and says how old it is', 
   await fireEvent.input(box, { target: { value: 'my draft' } })
   data.getError = { status: 503, message: RAW }
   vi.advanceTimersByTime(IDLE_MS)
-  const line = await screen.findByRole('status')
+  const line = (
+    await screen.findByText(/Showing the plan as of/)
+  ).closest<HTMLElement>('[role="status"]')!
   expect(line.textContent).toMatch(
     /Showing the plan as of .+\. Couldn't refresh: The server hit an error/,
   )
   expect(outsideDetails(line)).not.toContain(RAW)
-  expect(line.querySelector('details pre')?.textContent).toBe(RAW)
+  expect(line.querySelector('.bx--disclosure__content code')?.textContent).toBe(
+    RAW,
+  )
   expect(notify.error).not.toHaveBeenCalled()
   expect(box.value).toBe('my draft')
   expect(screen.getByRole('heading', { name: 'Launch posters' })).toBeTruthy()
   // Retry reads again; a read that works takes the line away
   data.getError = null
   await fireEvent.click(within(line).getByRole('button', { name: 'Retry' }))
-  await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+  await waitFor(() =>
+    expect(screen.queryByText(/Showing the plan as of/)).toBeNull(),
+  )
   expect(box.value).toBe('my draft')
 })
 

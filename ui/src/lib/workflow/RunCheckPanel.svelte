@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { InlineLoading, Tile } from 'carbon-components-svelte'
   // What validate says a Run with these values would do, checked as you
   // edit: the verdict in plain words, the plan, what stands in the way, and
   // behind a fold what only the workflow's author can act on. Every finding
@@ -30,13 +31,13 @@
   } = $props()
 </script>
 
-<section class="panel check" aria-label="run check" aria-busy={checking}>
+<Tile role="region" aria-label="run check" aria-busy={checking}>
   <div class="verdict">
     {#if verdict}
       <span class={verdict.tone}>{verdict.text}</span>
       {#if verdict.remedy}<span class="muted">{verdict.remedy}</span>{/if}
     {/if}
-    {#if checking}<span class="muted">Checking…</span>{/if}
+    {#if checking}<InlineLoading size="sm" description="Checking…" />{/if}
   </div>
   {#if plan}<PlanLines {plan} />{/if}
   {#if checkError != null || findings.length}
@@ -59,24 +60,18 @@
       detail={author.map((f) => f.text).join('\n')}
     />
   {/if}
-</section>
+</Tile>
 
 <style>
-  /* The check beside Run: the verdict, then the plan, then what validate
-     said that names no field */
-  .check {
-    margin-bottom: var(--space-4);
-    font-size: var(--t-sm);
-  }
   .verdict {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-3);
-    align-items: baseline;
+    align-items: center;
+    gap: var(--cds-spacing-03);
   }
   .findings {
     list-style: none;
-    margin: var(--space-2) 0 0;
+    margin: var(--cds-spacing-03) 0 0;
     padding: 0;
     overflow-wrap: anywhere;
   }

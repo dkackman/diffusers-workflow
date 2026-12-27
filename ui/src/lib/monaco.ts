@@ -23,31 +23,31 @@ self.MonacoEnvironment = {
 let configured = false
 
 // Quiet JSON matching the pre-Monaco editor: string values in the app
-// ink, property names in the accent, numbers and true/false/null in the
+// ink, property names in the link blue, numbers and true/false/null in the
 // status colours, punctuation muted - enough to read the shape of a
 // document at a glance without a syntax rainbow. The palettes mirror
-// app.css by
-// value rather than reading the live CSS tokens: setup runs once, under
+// Carbon's g100 and white themes by value (its layer, text-primary, link,
+// support and text-secondary) rather than reading the live CSS tokens: setup runs once, under
 // whichever theme is active, and the editor re-themes at runtime - a
 // light theme defined while dark was active would carry dark colours
 const PALETTES = {
   'dw-dark': {
     base: 'vs-dark',
-    ink: 'e4eaed',
-    key: '4cb8cc',
-    number: '63b784',
-    literal: 'd9a84e',
-    muted: '8fa0a8',
-    panel: '1c2226',
+    ink: 'f4f4f4',
+    key: '78a9ff',
+    number: '42be65',
+    literal: 'f1c21b',
+    muted: 'c6c6c6',
+    panel: '262626',
   },
   'dw-light': {
     base: 'vs',
-    ink: '1c2428',
-    key: '0b7285',
-    number: '2b7a4b',
-    literal: '9a6a12',
-    muted: '5b6a72',
-    panel: 'ffffff',
+    ink: '161616',
+    key: '0f62fe',
+    number: '198038',
+    literal: '8e6a00',
+    muted: '525252',
+    panel: 'f4f4f4',
   },
 } as const
 
@@ -119,11 +119,12 @@ export async function setupMonaco() {
 }
 
 export function currentTheme(): string {
-  // The in-app toggle stamps data-theme; only the default "system"
-  // setting falls through to the OS preference
-  const explicit = document.documentElement.dataset.theme
-  const dark = explicit
-    ? explicit === 'dark'
-    : window.matchMedia('(prefers-color-scheme: dark)').matches
+  // The root's `theme` names one of Carbon's; only "system" falls through
+  // to the OS preference
+  const named = document.documentElement.getAttribute('theme')
+  const dark =
+    named === 'g100' ||
+    (named !== 'white' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches)
   return dark ? 'dw-dark' : 'dw-light'
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Tile } from 'carbon-components-svelte'
   import { untrack } from 'svelte'
   import { poll } from '../poll'
   import type { LedgerNote, LedgerNoteRef } from '../types'
@@ -67,28 +68,20 @@
 </script>
 
 {#if request && home && noteListShows(request, item, home.notes.filter(filter).length)}
-  <div class="agentnotes panel" bind:this={box}>
-    <NoteList
-      bind:this={list}
-      notes={home.notes}
-      {request}
-      {item}
-      workspace={linked.workspace}
-      about={home.title}
-      {filter}
-      bind:pendingRefs
-      onadded={added}
-      onchanged={changed}
-    />
+  <div bind:this={box}>
+    <Tile>
+      <NoteList
+        bind:this={list}
+        notes={home.notes}
+        {request}
+        {item}
+        workspace={linked.workspace}
+        about={home.title}
+        {filter}
+        bind:pendingRefs
+        onadded={added}
+        onchanged={changed}
+      />
+    </Tile>
   </div>
 {/if}
-
-<style>
-  /* Set apart from the run's and the file's own note: this one goes to the
-     agent working the request */
-  .agentnotes {
-    border-left: 3px solid var(--ink);
-    scroll-margin-top: 70px;
-    margin-bottom: 1rem;
-  }
-</style>

@@ -1,5 +1,5 @@
 // The loading shell in index.html paints before the bundle arrives, so it
-// repeats app.css's colours and the theme script main.ts used to hold. These
+// repeats Carbon's colours and the theme script main.ts used to hold. These
 // tests keep the copy from drifting.
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 const UI = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p: string) => readFileSync(join(UI, p), 'utf8')
 const html = read('index.html')
-const css = read('src/app.css')
+const css = read('node_modules/carbon-components-svelte/css/all.css')
 
 const inline = (tag: 'style' | 'script'): string => {
   const m = html.match(
@@ -20,42 +20,35 @@ const inline = (tag: 'style' | 'script'): string => {
   return m[1]
 }
 
-// The declarations of the first rule whose selector (whitespace-collapsed)
-// contains `selector`, inside `scope` when given
-const declarations = (source: string, selector: string, scope?: string) => {
-  const body = scope ? source.slice(source.indexOf(scope)) : source
-  const at = body.indexOf(selector)
-  if (at < 0) throw new Error(`no rule for ${selector}`)
-  const open = body.indexOf('{', at)
-  const block = body.slice(open + 1, body.indexOf('}', open))
-  const out: Record<string, string> = {}
-  for (const m of block.matchAll(/(--[a-z-]+)\s*:\s*([^;]+);/g))
-    out[m[1]] = m[2].trim()
-  return out
+/** The value `name` has in the last rule for `selector` in `source` */
+const valueIn = (source: string, selector: RegExp, name: string) => {
+  const rules = [...source.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(
+    ([, on, body]) => selector.test(on) && body.includes(`${name}:`),
+  )
+  if (!rules.length) throw new Error(`no rule for ${selector} with ${name}`)
+  return rules
+    .at(-1)![2]
+    .match(new RegExp(`${name}:\\s*([^;]+)`))![1]
+    .trim()
+    .replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3')
 }
 
-describe('the shell colours', () => {
+it("the shell's colours are Carbon's, in both themes", () => {
   const style = inline('style')
-  const cases: [string, string, string | undefined, string | undefined][] = [
-    ['light :root', ':root {', undefined, undefined],
-    [
-      'dark by preference',
-      ":root:not([data-theme='light'])",
-      '@media (prefers-color-scheme: dark)',
-      '@media (prefers-color-scheme: dark)',
-    ],
-    ['dark by choice', ":root[data-theme='dark']", undefined, undefined],
-    ['light by choice', ":root[data-theme='light']", undefined, undefined],
-  ]
-  it("the shell's colours are app.css's, in both themes", () => {
-    for (const [, selector, cssScope, shellScope] of cases) {
-      const want = declarations(css, selector, cssScope)
-      const got = declarations(style, selector, shellScope)
-      for (const name of ['--bg', '--ink', '--muted']) {
-        expect(got[name], `${selector} ${name}`).toBe(want[name])
-      }
-    }
-  })
+  const names = {
+    '--bg': '--cds-background',
+    '--ink': '--cds-text-primary',
+    '--muted': '--cds-text-secondary',
+  }
+  for (const [shell, carbon] of [
+    [/:root\s*$/, /:root\b(?!\[)/],
+    [/:root\[theme='system'\]/, /:root\[theme=system\]/],
+    [/:root\[theme='g100'\]/, /:root\[theme=g100\]/],
+  ])
+    for (const [ours, theirs] of Object.entries(names))
+      expect(valueIn(style, shell, ours), `${shell} ${ours}`).toBe(
+        valueIn(css, carbon, theirs),
+      )
 })
 
 describe('the theme script', () => {
@@ -64,21 +57,24 @@ describe('the theme script', () => {
     new Function('localStorage', script)(storage)
   }
   beforeEach(() => {
-    delete document.documentElement.dataset.theme
+    document.documentElement.setAttribute('theme', 'system')
   })
 
   it('applies a stored choice', () => {
-    for (const choice of ['light', 'dark']) {
-      delete document.documentElement.dataset.theme
+    for (const [choice, carbon] of [
+      ['light', 'white'],
+      ['dark', 'g100'],
+    ]) {
+      document.documentElement.setAttribute('theme', 'system')
       run({ getItem: () => choice })
-      expect(document.documentElement.dataset.theme).toBe(choice)
+      expect(document.documentElement.getAttribute('theme')).toBe(carbon)
     }
   })
 
   it('ignores anything else', () => {
     for (const value of [null, '', 'system', 'blue']) {
       run({ getItem: () => value })
-      expect(document.documentElement.dataset.theme).toBeUndefined()
+      expect(document.documentElement.getAttribute('theme')).toBe('system')
     }
   })
 
@@ -90,14 +86,14 @@ describe('the theme script', () => {
         },
       }),
     ).not.toThrow()
-    expect(document.documentElement.dataset.theme).toBeUndefined()
+    expect(document.documentElement.getAttribute('theme')).toBe('system')
   })
 
   it('the theme script leaks no global', () => {
     // a script's top-level `var` is a global of the context it runs in
     const context = createContext({
       localStorage: { getItem: () => 'dark' },
-      document: { documentElement: { dataset: {} } },
+      document: { documentElement: { setAttribute: () => {} } },
     })
     const before = Object.keys(context)
     runInContext(script, context)

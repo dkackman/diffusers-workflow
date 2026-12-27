@@ -1,6 +1,13 @@
 <script lang="ts">
+  import Notice from '../ui/Notice.svelte'
+  import {
+    Button,
+    FormHelperText,
+    NotificationActionButton,
+    TextArea,
+  } from 'carbon-components-svelte'
   import { onMount, tick, type Snippet } from 'svelte'
-  import { X } from '@lucide/svelte'
+  import Close from 'carbon-icons-svelte/lib/Close.svelte'
   import { confirmDialog } from '../confirm.svelte'
   import { destroyConfirm } from '../destructive'
   import { notify } from '../toast'
@@ -206,15 +213,14 @@
         <li>
           {@render chip?.(ref)}
           {#if onremoveref}
-            <button
-              type="button"
-              class="bare icon"
+            <Button
+              kind="ghost"
+              size="small"
+              icon={Close}
+              iconDescription="Remove from the note"
               aria-label="Remove {ref.output ?? ref.job ?? ref.item}"
-              title="Remove from the note"
               onclick={() => onremoveref(ref)}
-            >
-              <X size={12} aria-hidden="true" />
-            </button>
+            />
           {/if}
         </li>
       {/each}
@@ -225,19 +231,21 @@
 {#if note || editable}
   <div class="note">
     {#if draft.editing}
-      <textarea
-        bind:this={box}
-        bind:value={draft.text}
-        rows="3"
-        maxlength={NOTE_MAX}
-        aria-label={note
+      <TextArea
+        hideLabel
+        labelText={note
           ? `Edit your note for the agent on ${about}`
           : `Note for the agent on ${about}`}
+        bind:ref={box}
+        bind:value={draft.text}
+        rows={3}
+        maxlength={NOTE_MAX}
         placeholder="What should the agent change?"
-        onkeydown={(e) => draft.keydown(e)}></textarea>
+        onkeydown={(e) => draft.keydown(e)}
+      />
       {#if refs.length || extra}
         <div class="about">
-          <span class="aboutlabel">About</span>
+          <span class="muted">About</span>
           {#if refs.length}
             {@render chips()}
           {:else}
@@ -247,42 +255,42 @@
         </div>
       {/if}
       {#if wordless && refs.length}
-        <p class="hint">{NEEDS_WORDS}</p>
+        <FormHelperText>{NEEDS_WORDS}</FormHelperText>
       {/if}
       {#if stops > 0}
-        <p class="hint" role="alert">
+        <FormHelperText role="alert">
           Saving this note stops {stops === 1 ? '1 item' : `${stops} items`}
           waiting for your OK from starting on their own.
-        </p>
+        </FormHelperText>
       {/if}
-      <p class="hint muted">
+      <FormHelperText>
         {listening ? LISTENING_LINE : NOT_LISTENING_LINE}
         {#if draft.counter}
           <span class="num">{draft.counter}</span>
         {/if}
-      </p>
+      </FormHelperText>
       <div class="actions">
-        <button
-          type="button"
-          class="quiet send"
+        <Button
+          kind="tertiary"
+          size="small"
           onclick={save}
           disabled={saving || wordless}
           title="Ctrl+Enter"
         >
           {saving ? 'Saving…' : listening ? 'Send to agent' : 'Save note'}
-        </button>
-        <button type="button" class="bare" onclick={cancel} disabled={saving}>
+        </Button>
+        <Button kind="ghost" size="small" onclick={cancel} disabled={saving}>
           Cancel
-        </button>
+        </Button>
         {#if onmove && note === null}
-          <button
-            type="button"
-            class="bare"
+          <Button
+            kind="ghost"
+            size="small"
             onclick={move}
             disabled={saving || wordless}
           >
             For the whole request instead
-          </button>
+          </Button>
         {/if}
       </div>
     {:else}
@@ -292,28 +300,30 @@
         <p class="text">{note.text}</p>
         {#if refs.length}
           <div class="about">
-            <span class="aboutlabel">About</span>
+            <span class="muted">About</span>
             {@render chips()}
           </div>
         {/if}
         {#if answer}
-          <p class="hint">
+          <FormHelperText>
             The agent answered in r{answer.revision}: {answer.why}
-          </p>
+          </FormHelperText>
         {/if}
         {#if line}
           <!-- One sentence, kept on one line: a line break here is a space -->
           <!-- prettier-ignore -->
-          <p class="hint muted noteline"><Time at={line.written} label="written" />{#if line.changed !== null}{BETWEEN}<Time at={line.changed} label="changed" />{/if}{`. ${line.standing}`}{#if line.agent}{` (${line.agent.lead}`}<Time at={line.agent.at} label="changed" by="agent" />).{/if}</p>
+          <FormHelperText class="noteline"><Time at={line.written} label="written" />{#if line.changed !== null}{BETWEEN}<Time at={line.changed} label="changed" />{/if}{`. ${line.standing}`}{#if line.agent}{` (${line.agent.lead}`}<Time at={line.agent.at} label="changed" by="agent" />).{/if}</FormHelperText>
         {/if}
       {/if}
-      {#if draft.kept}<p class="hint">You have an unsaved draft.</p>{/if}
+      {#if draft.kept}<FormHelperText>
+          You have an unsaved draft.
+        </FormHelperText>{/if}
       {#if editable}
         <div class="actions">
-          <button
-            type="button"
-            class="quiet"
-            bind:this={opener}
+          <Button
+            kind="tertiary"
+            size="small"
+            bind:ref={opener}
             onclick={() => edit()}
             disabled={saving}
           >
@@ -322,11 +332,11 @@
               : note
                 ? 'Edit note'
                 : 'Add a note for the agent'}
-          </button>
+          </Button>
           {#if note && ondelete}
-            <button
-              type="button"
-              class="bare"
+            <Button
+              kind="ghost"
+              size="small"
               onclick={() => remove(draft.text)}
               disabled={saving}
               title={line?.answered
@@ -334,20 +344,21 @@
                 : undefined}
             >
               {line?.answered ? 'Clear note' : 'Delete note'}
-            </button>
+            </Button>
           {/if}
         </div>
       {/if}
     {/if}
     {#if refused}
-      <p class="refused" role="alert">
-        {refusalText(refused)}
-        {#if refused.reload}
-          <button type="button" class="quiet" onclick={reload}>
-            Reload the plan
-          </button>
-        {/if}
-      </p>
+      <Notice kind="error" role="alert" title={refusalText(refused)}>
+        {#snippet actions()}
+          {#if refused?.reload}
+            <NotificationActionButton onclick={reload}>
+              Reload the plan
+            </NotificationActionButton>
+          {/if}
+        {/snippet}
+      </Notice>
     {/if}
   </div>
 {/if}
@@ -361,58 +372,30 @@
     overflow-wrap: anywhere;
     margin: 0;
   }
-  .hint {
-    margin: var(--space-1) 0 0;
-  }
+
   .about {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-1) var(--space-2);
-    margin: var(--space-1) 0;
-    font-size: var(--t-sm);
-  }
-  .aboutlabel {
-    color: var(--muted);
-    font-size: var(--t-xs);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    gap: var(--cds-spacing-02) var(--cds-spacing-03);
+    margin: var(--cds-spacing-02) 0;
   }
   .refs {
     list-style: none;
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-1) var(--space-2);
+    gap: var(--cds-spacing-02) var(--cds-spacing-03);
     margin: 0;
     padding: 0;
   }
   .refs li {
     display: inline-flex;
     align-items: center;
-    gap: 0.1rem;
   }
-  .icon {
-    padding: 0.1rem;
-    color: var(--muted);
-  }
-  /* Outlined like every button but the page's one filled one, and at full
-     strength once there is something to send, so ready and not-yet differ
-     by more than the disabled fade */
-  .send:not(:disabled) {
-    color: var(--ink);
-    border-color: var(--muted);
-  }
+
   .actions {
     display: flex;
-    gap: var(--space-2);
-    margin-top: var(--space-2);
-  }
-  .refused {
-    color: var(--bad);
-    font-size: var(--t-sm);
-    margin: var(--space-2) 0 0;
-  }
-  .refused button {
-    margin-left: var(--space-2);
+    gap: var(--cds-spacing-03);
+    margin-top: var(--cds-spacing-03);
   }
 </style>

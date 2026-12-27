@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { Plus } from '@lucide/svelte'
+  import {
+    Button,
+    Checkbox,
+    CheckboxGroup,
+    Stack,
+  } from 'carbon-components-svelte'
+  import Add from 'carbon-icons-svelte/lib/Add.svelte'
   import Popover from '../ui/Popover.svelte'
   import Suggest from '../ui/Suggest.svelte'
   import { DEVICES } from './ladderDraft'
@@ -19,12 +25,10 @@
   } = $props()
 
   let open = $state(false)
-  let trigger = $state<HTMLButtonElement | null>(null)
   let name = $state('')
   let devices = $state<string[]>([])
 
-  // each opening starts blank: Bits keeps typed text in a field whose bound
-  // value is cleared, and the content is remade on open
+  // each opening starts blank
   $effect(() => {
     if (!open) {
       name = ''
@@ -40,69 +44,38 @@
   }
 </script>
 
-<button
-  type="button"
-  class="quiet add"
-  bind:this={trigger}
-  aria-label="Add a model to {tier}"
-  aria-haspopup="dialog"
-  aria-expanded={open}
-  onclick={() => (open = !open)}
->
-  <Plus size={14} aria-hidden="true" /> add
-</button>
-<Popover bind:open label="Add a model to {tier}" anchor={trigger}>
-  <form class="adding" onsubmit={add}>
-    <Suggest
-      aria-label="workflow to add to {tier}"
-      placeholder="a workflow…"
-      suggestions={catalog}
-      bind:value={name}
-    />
-    <fieldset>
-      <legend>Only on these devices — leave empty for any</legend>
-      {#each DEVICES as device (device)}
-        <label>
-          <input type="checkbox" value={device} bind:group={devices} />{device}
-        </label>
-      {/each}
-    </fieldset>
-    <button type="submit" disabled={!name.trim()}>Add</button>
+<Popover bind:open label="Add a model to {tier}">
+  {#snippet trigger()}
+    <Button
+      kind="ghost"
+      size="small"
+      icon={Add}
+      aria-label="Add a model to {tier}"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      onclick={() => (open = !open)}
+    >
+      add
+    </Button>
+  {/snippet}
+  <form onsubmit={add}>
+    <Stack gap={5}>
+      <Suggest
+        labelText="Workflow"
+        aria-label="workflow to add to {tier}"
+        placeholder="a workflow…"
+        suggestions={catalog}
+        bind:value={name}
+      />
+      <CheckboxGroup
+        bind:selected={devices}
+        legendText="Only on these devices — leave empty for any"
+      >
+        {#each DEVICES as device (device)}
+          <Checkbox value={device} labelText={device} />
+        {/each}
+      </CheckboxGroup>
+      <Button type="submit" size="small" disabled={!name.trim()}>Add</Button>
+    </Stack>
   </form>
 </Popover>
-
-<style>
-  .add {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.2em;
-    font-size: var(--t-sm);
-  }
-  .adding {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-2);
-    padding: var(--space-2);
-    font-size: var(--t-sm);
-    min-width: 16rem;
-  }
-  fieldset {
-    margin: 0;
-    padding: 0;
-    border: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-3);
-  }
-  legend {
-    padding: 0;
-    margin-bottom: var(--space-1);
-    color: var(--muted);
-  }
-  label {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.2em;
-  }
-</style>

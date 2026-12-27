@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Disclosure, Link } from 'carbon-components-svelte'
   import { untrack } from 'svelte'
   import { api, outputUrl } from '../api'
   import { jobMedia, viewLabels, type MediaFile } from '../media'
@@ -165,24 +166,28 @@
     <h3 class="subhead">Final</h3>
     {@render stepGroups(byRole.final, true)}
     {#if byRole.intermediate.length}
-      <details open={byRole.final.length === 0}>
-        <summary>Intermediate</summary>
+      <Disclosure
+        align="start"
+        summary="Intermediate"
+        open={byRole.final.length === 0}
+      >
         {@render stepGroups(byRole.intermediate, true)}
-      </details>
+      </Disclosure>
     {/if}
     {#if runInputs.length}
       <h3 class="subhead">Made from</h3>
       <ul class="madefrom">
         {#each runInputs as input (input.kind + input.reference)}
           <li>
-            <a
+            <Link
+              inline
               href={input.kind === 'asset'
                 ? wsHref(job.workspace, 'assets')
                 : fileUrl(inputName(input))}
               target={input.kind === 'output' ? '_blank' : undefined}
             >
               {inputName(input)}
-            </a>
+            </Link>
             <RoleTag role="input" />
             <span class="muted">{input.kind}</span>
           </li>
@@ -249,9 +254,7 @@
               {/snippet}
             </OutputTile>
           {:else}
-            <a class="filelink" href={fileUrl(file)} target="_blank">
-              {leafName(file)}
-            </a>
+            <Link href={fileUrl(file)} target="_blank">{leafName(file)}</Link>
           {/if}
           {#if isBundle(file) && isTimeline(fileMedia[file])}
             <TimelineStrip summary={fileMedia[file]} {memberHref} />
@@ -287,26 +290,17 @@
 <JobViewer {items} bind:open {onnote} listed={run.data?.starred} />
 
 <style>
-  .roles details {
-    margin-top: var(--space-3);
-  }
-  .roles summary {
-    cursor: pointer;
-    font-size: var(--t-sm);
-    font-weight: 600;
-    margin-bottom: var(--space-2);
-  }
   .madefrom {
     list-style: none;
     margin: 0;
     padding: 0;
-    font-size: var(--t-sm);
+    font-size: var(--cds-body-compact-01-font-size);
   }
   .madefrom li {
-    padding: 0.15rem 0;
+    padding: var(--cds-spacing-01) 0;
   }
   .reusednote {
-    margin: 0 0 0.6rem;
+    margin: 0 0 var(--cds-spacing-04);
   }
 
   /* A step's outputs as a grid of tiles; a timeline's strip under its
@@ -314,42 +308,33 @@
   .tiles {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
-    gap: var(--space-3);
+    gap: var(--cds-spacing-04);
   }
   .output {
     min-width: 0;
+    overflow-wrap: anywhere;
   }
   .output:has(:global(.timeline)) {
     grid-column: 1 / -1;
-  }
-  .filelink {
-    font-family: var(--font-mono);
-    font-size: var(--t-sm);
-    overflow-wrap: anywhere;
   }
   .recipe {
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-family: var(--font-mono);
+    font-family: var(--cds-code-01-font-family);
   }
   .stephead {
-    font-family: var(--font-mono);
-    font-weight: 600;
-    line-height: 1.15;
-    letter-spacing: -0.01em;
-    font-size: 0.78rem;
-    text-transform: none;
-    margin: var(--space-3) 0 var(--space-2);
+    font-family: var(--cds-code-01-font-family);
+    font-size: var(--cds-label-01-font-size);
+    margin: var(--cds-spacing-04) 0 var(--cds-spacing-03);
   }
   .stephead:first-of-type {
     margin-top: 0;
   }
   .subhead {
-    font-size: var(--t-sm);
-    text-transform: none;
-    margin: var(--space-3) 0 var(--space-1);
+    font-size: var(--cds-body-compact-01-font-size);
+    margin: var(--cds-spacing-04) 0 var(--cds-spacing-02);
   }
   .subhead:first-of-type {
     margin-top: 0;
@@ -363,17 +348,14 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    font-size: var(--t-sm);
+    font-size: var(--cds-body-compact-01-font-size);
   }
   .unsaved li {
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    padding: 0.15rem 0;
-  }
-  .unsaved code {
-    font-size: 0.8rem;
+    gap: var(--cds-spacing-03);
+    padding: var(--cds-spacing-01) 0;
   }
   .unsaved .why {
     min-width: 0;

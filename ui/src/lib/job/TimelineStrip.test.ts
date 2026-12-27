@@ -81,7 +81,7 @@ it('offers a copy button only for a clip that carries a source', () => {
   })
   const buttons = screen.getAllByRole('button')
   expect(buttons).toHaveLength(1)
-  expect(buttons[0].getAttribute('title')).toBe(
+  expect(buttons[0]).toHaveAccessibleName(
     'copy output:w/20261108-101500-a1b2c3d4/j.mp4',
   )
 })
