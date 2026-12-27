@@ -379,15 +379,17 @@ class TestSelectValidation:
         assert found["select"]["description"]
 
 
-@pytest.mark.parametrize("family", ["ltx2", "minimax"])
-def test_the_face_repair_templates_pass_select_through(family):
+@pytest.mark.parametrize(
+    "name",
+    [
+        "ltx2/face-repair.json",
+        "minimax/face-repair.json",
+        "minimax/face-repair-ref.json",
+    ],
+)
+def test_the_face_repair_templates_pass_select_through(name):
     path = os.path.join(
-        os.path.dirname(__file__),
-        "..",
-        "workflows",
-        "templates",
-        family,
-        "face-repair.json",
+        os.path.dirname(__file__), "..", "workflows", "templates", *name.split("/")
     )
     with open(path) as f:
         template = json.load(f)

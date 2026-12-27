@@ -1,0 +1,304 @@
+{
+    "id": "MiniMaxH3FaceRepairRef",
+    "description": "Redraws one person's small, far-off face in a finished H3 take from their cast picture, keeping the take's sound. Choose it over templates/minimax/face-repair when the face is small enough that its features have collapsed and it has to look like a given person: face-repair keeps closer to the face already there, needs no picture, costs less, and stays the general choice. It was passed by eye on faces about 0.02 to 0.05 of the frame's width, where it beat face-repair on likeness; it costs more, about 4.4 minutes against 2.2 for a 7 to 8 s take. 'crop' (crop_face_track) tracks the take's main face and cuts a 'crop_size' square around it on every frame, padded to H3's 17n+5 frame grid; 'refine' redraws those crops with MiniMax-H3 ref2va from 'refine_strength', with 'cast_picture' as <Picture 1> and the take's own sound held; 'source_person' and 'repaired_person' (matte_video) matte the person in both sets of crops, and 'pasted' (paste_face_track) puts back only the person, so the background round the head stays the take's own. 'prompt' has to name <Picture 1>, for example \"Close-up of <Picture 1>, a woman with a dark braid, ...\", and say what the face does and that the mouth stays closed if it does; nothing checks this, and a prompt that leaves it out can ignore the picture. One person: a second person inside the crop is matted and pasted too. The matte can spill onto the background (it took in some night sky beside a shoulder for about 0.7 s in one of the two test takes), and that patch is then the redrawn one; 'grow' and 'soften' are pixels of the crop and set how far past the person the paste reaches. Speech was tried on one made-up take only: the mouth moves with the line and measure_lip_sync scored the redrawn face about as it scored the source (0.28 against 0.30), but nobody has judged the sync by eye and ear. The take must be 24 fps and, padded, 124 to 345 frames (about 5.2 to 14.4 s): the crop step refuses anything else before H3 loads. A take with no face comes back unchanged, with a warning. A face up to 'gate_full' of the frame's width is repaired in full, fading to none at 'gate_zero'. The final picture keeps the take's size, frame count, frame rate and soundtrack; the crops, redrawn crops and mattes are saved to intermediate/. Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
+    "license": "Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
+    "summary": "A small, far-off face in an H3 take redrawn from a cast picture; only the person is pasted back.",
+    "cost": [
+        {
+            "device": "cuda",
+            "name": "RTX 3090",
+            "vram_gb": 24,
+            "minutes": 4.4
+        }
+    ],
+    "cost_drivers": [
+        "crop_size",
+        "num_inference_steps",
+        "weights_dtype",
+        "lora_model_name",
+        "attention_backend",
+        "cache"
+    ],
+    "vram_estimate": {
+        "base_gb": 15.7,
+        "bytes_per_voxel": 9904.95,
+        "gb_per_reference": 1.0,
+        "bytes_per_reference_voxel": 40,
+        "voxel_variables": [
+            "width",
+            "height"
+        ],
+        "reason": "Only the crop's area can be priced before the job runs: the frame count is the take's, read when the crop step runs. The frames are folded into bytes_per_voxel at the 345-frame cap (28.71 * 345 = 9904.95 bytes per crop pixel), so this is an upper bound for a shorter take. base_gb, gb_per_reference, bytes_per_reference_voxel and the 28.71 are templates/minimax/composable-references', the same ref2va denoise. Checked on lem (RTX 3090 24 GB, int4 + ref2v 768p turbo LoRA, 9 steps, 1 picture, 2026-12-27) at a 512 crop: 124 frames peaked at 16.83 GB on the card (17230 MiB, nvidia-smi at 1 s, job 5719d592b8dc) against 17.57 projected for that length and 19.12 at the cap. Longer takes and larger crops were not measured."
+    },
+    "variables": {
+        "source_video": null,
+        "cast_picture": null,
+        "prompt": null,
+        "refine_strength": 0.8,
+        "num_inference_steps": 9,
+        "crop_size": 512,
+        "padding": 1.5,
+        "select": "largest",
+        "gate_full": 0.2,
+        "gate_zero": 0.3,
+        "feather": 0.3,
+        "grow": 8,
+        "soften": 6,
+        "weights_dtype": "{int4}",
+        "lora_model_name": "lightx2v/Minimax-h3-Turbo",
+        "lora_weight_name": "minimax_h3_ref2v_turbo_8step_v1.0_768p_bf16.safetensors",
+        "lora_adapter_name": "turbo",
+        "lora_scale": 1.0,
+        "lora_alpha": null,
+        "video_shift": 12.0,
+        "audio_shift": 3.0,
+        "seed": 1092,
+        "attention_backend": "sparse",
+        "sparse_tau": 0.5,
+        "sparse_topk": 0.15,
+        "cache": null
+    },
+    "variable_constraints": {
+        "source_video": {
+            "required": true,
+            "reason": "the finished H3 take to repair, an 'output:' or 'asset:' video; there is no sensible default take"
+        },
+        "cast_picture": {
+            "required": true,
+            "reason": "the picture the face is redrawn from, an 'output:' or 'asset:' image, sent as <Picture 1>; without one the redraw has no likeness to hold"
+        },
+        "prompt": {
+            "required": true,
+            "reason": "it has to describe this person and name <Picture 1>, which no default can do"
+        },
+        "crop_size": {
+            "modulus": 32,
+            "remainder": 0,
+            "reason": "the crops are H3's frame size, and its pipeline refuses a width or height that is not a multiple of 32 only after the weights have loaded; the crop step declares H3's grid (modulus 17, remainder 5, multiple 32), so the crop count is padded to 17 * n + 5 frames"
+        }
+    },
+    "seed": "variable:seed",
+    "steps": [
+        {
+            "name": "crop",
+            "task": {
+                "command": "crop_face_track",
+                "arguments": {
+                    "clip": "variable:source_video",
+                    "crop_size": "variable:crop_size",
+                    "padding": "variable:padding",
+                    "select": "variable:select",
+                    "gate_full": "variable:gate_full",
+                    "gate_zero": "variable:gate_zero",
+                    "modulus": 17,
+                    "remainder": 5,
+                    "multiple": 32,
+                    "min_frames": 124,
+                    "max_frames": 345,
+                    "fps": 24
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "refine",
+            "release_pipeline": true,
+            "pipeline": {
+                "configuration": {
+                    "component_type": "ModularPipeline",
+                    "pre_load_modules": [
+                        "sdnq"
+                    ],
+                    "load_components": {
+                        "dtype": "torch.bfloat16",
+                        "quantization_config": {
+                            "transformer_ref": {
+                                "configuration": {
+                                    "config_type": "sdnq.SDNQConfig"
+                                },
+                                "arguments": {
+                                    "weights_dtype": "variable:weights_dtype",
+                                    "quantization_device": "cuda",
+                                    "return_device": "cpu",
+                                    "use_quantized_matmul": true,
+                                    "dequantize_fp32": false,
+                                    "modules_to_not_convert": [
+                                        "proj_in",
+                                        "audio_proj_in",
+                                        "context_embedder",
+                                        "time_embedder",
+                                        "time_proj",
+                                        "token_refiner",
+                                        "norm_out",
+                                        "proj_out",
+                                        "audio_proj_out"
+                                    ]
+                                }
+                            },
+                            "text_encoder": {
+                                "configuration": {
+                                    "config_type": "sdnq.SDNQConfig"
+                                },
+                                "arguments": {
+                                    "weights_dtype": "variable:weights_dtype",
+                                    "quantization_device": "cuda",
+                                    "return_device": "cpu",
+                                    "dequantize_fp32": false,
+                                    "modules_to_not_convert": [
+                                        ".model.visual",
+                                        "lm_head"
+                                    ]
+                                }
+                            },
+                            "vae": {
+                                "configuration": {
+                                    "config_type": "sdnq.SDNQConfig"
+                                },
+                                "arguments": {
+                                    "weights_dtype": "{int8}",
+                                    "quant_conv": true,
+                                    "use_quantized_matmul_conv": true,
+                                    "quantization_device": "cuda",
+                                    "return_device": "cpu",
+                                    "dequantize_fp32": false
+                                }
+                            }
+                        }
+                    },
+                    "components": {
+                        "transformer_ref": {
+                            "attention_backend": "variable:attention_backend",
+                            "sparse_tau": "variable:sparse_tau",
+                            "sparse_topk": "variable:sparse_topk",
+                            "group_offload": {
+                                "offload_type": "block_level",
+                                "num_blocks_per_group": 2,
+                                "use_stream": true,
+                                "record_stream": true,
+                                "low_cpu_mem_usage": true
+                            }
+                        },
+                        "text_encoder": {
+                            "remove_modules": [
+                                "lm_head"
+                            ]
+                        },
+                        "text_encoder.model": {
+                            "truncate_layers": {
+                                "language_model.layers": 51
+                            },
+                            "group_offload": {
+                                "offload_type": "leaf_level"
+                            }
+                        },
+                        "vae": {
+                            "device": "cuda",
+                            "residency": "on_demand"
+                        },
+                        "audio_vae": {
+                            "device": "cuda",
+                            "residency": "on_demand"
+                        }
+                    },
+                    "cache": "variable:cache"
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "MiniMaxAI/MiniMax-H3",
+                    "workflow": "ref2va"
+                },
+                "loras": [
+                    {
+                        "model_name": "variable:lora_model_name",
+                        "weight_name": "variable:lora_weight_name",
+                        "adapter_name": "variable:lora_adapter_name",
+                        "scale": "variable:lora_scale",
+                        "alpha": "variable:lora_alpha"
+                    }
+                ],
+                "scheduler": {
+                    "shift": "variable:video_shift"
+                },
+                "audio_scheduler": {
+                    "shift": "variable:audio_shift"
+                },
+                "arguments": {
+                    "prompt": "variable:prompt",
+                    "references": [
+                        {
+                            "reference_type": "diffusers.modular_pipelines.minimax_h3.MiniMaxH3ImageReference",
+                            "from_file": "variable:cast_picture"
+                        }
+                    ],
+                    "source_video": "previous_result:crop.crops",
+                    "hold_audio": "previous_result:crop.crops",
+                    "refine_strength": "variable:refine_strength",
+                    "num_frames": null,
+                    "width": "variable:crop_size",
+                    "height": "variable:crop_size",
+                    "num_inference_steps": "variable:num_inference_steps",
+                    "output": [
+                        "videos",
+                        "audio",
+                        "sampling_rate"
+                    ]
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "source_person",
+            "task": {
+                "command": "matte_video",
+                "arguments": {
+                    "video": "previous_result:crop.crops"
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "repaired_person",
+            "task": {
+                "command": "matte_video",
+                "arguments": {
+                    "video": "previous_result:refine"
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "pasted",
+            "task": {
+                "command": "paste_face_track",
+                "arguments": {
+                    "clip": "variable:source_video",
+                    "repaired": "previous_result:refine",
+                    "track": "previous_result:crop.track",
+                    "feather": "variable:feather",
+                    "source_matte": "previous_result:source_person",
+                    "repaired_matte": "previous_result:repaired_person",
+                    "grow": "variable:grow",
+                    "soften": "variable:soften"
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "final"
+            }
+        }
+    ]
+}
