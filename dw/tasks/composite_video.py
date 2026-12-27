@@ -223,7 +223,8 @@ def composite_video(
             size is scaled to fill and centre-cropped
         background_clip: A clip to put behind the actor, used from its start:
             the foreground's fps, and at least as long. Exactly one of
-            background and background_clip is needed
+            background and background_clip is needed. Another size is scaled
+            to fill and centre-cropped
         shrink: Whole pixels to pull the matte's edge in by, which removes
             the old backdrop's rim (0 leaves it)
         feather: Pixels to blur the matte's edge by, after the shrink (0

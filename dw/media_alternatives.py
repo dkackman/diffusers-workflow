@@ -7,7 +7,9 @@ use instead, as `media_alternatives` on `register_command` or
 `image` refuses a video (use `matte_video`), and `matte_video`'s `video`
 refuses a still (use `remove_background`). An alternative that is another
 argument of the same table is that argument, not a command: `composite_video`
-takes a still as `background` and a clip as `background_clip`. This module finds every such
+takes a still as `background` and a clip as `background_clip`.
+
+This module finds every such
 argument whose kind is knowable before the run:
 
 - a literal path, `asset:` or `output:` name, by its extension;
