@@ -2,10 +2,9 @@
 
 Measured 2026-12-27 by claude-opus-5-6 via anthropic, on lem (RTX 3090, develop @ 147a2ba0).
 
-**Verdict: pending.** The measured parts of the gate pass at every strength. The deciding part,
-whether Don prefers a refined take for skin and cloth, has not been judged yet.
-
-> The key to the unlabelled side-by-sides is at the end of this file. Judge them before reading it.
+**Verdict: the gate fails; no strength fixes the look.** Judged blind, Don had no clear preference on
+clip A, and on clip B he liked the untouched source best. The measured parts of the gate (movement,
+face drift, lip sync) pass at 0.5 and 0.6: the pass keeps the take, it just doesn't improve it.
 
 ## The question
 
@@ -32,7 +31,7 @@ is one refine window. Within a clip the realized workflows (`get_job_workflow`) 
 
 | clip | strength | job | job time | denoise |
 |---|---|---|---|---|
-| A | 0.3 (control) | `6dd049b2fd21` | 309.2 s | not read |
+| A | 0.3 (control) | `6dd049b2fd21` | 309.2 s | 79.0 s |
 | A | 0.5 | `6a99bd5fb0d6` | 301.5 s | 76.5 s |
 | A | 0.6 | `877b96806cdf` | 236.6 s | 76.5 s |
 | B | 0.3 (control) | `fa6c10c1c000` | 306.6 s | 78.6 s |
@@ -118,7 +117,7 @@ Two earlier readings are void, because they scored the listener. Over the whole 
 the largest face, which is the listener's. Job `3cd3df6f7696` cropped a face first, but
 `crop_face_track` stays on the face it starts with, and at frame 0 only the listener is there.
 
-## The look: Don's to judge
+## The look: no gain on A, worse than the source on B
 
 `bench/workflows/refine-strength-sides.json` lays the source and the three arms two by two, shuffled
 and unlabelled: `close` shows a 960x600 cut of each at its own pixel size, `whole` shows all of each.
@@ -128,7 +127,19 @@ and unlabelled: `close` shows a 960x600 cut of each at its own pixel size, `whol
 - Clip A's base re-render, labelled as a different take: job `5c0be42cdf68`.
 - Clip B: job `15b0746298f2`, `clip-b-close` and `clip-b-whole`.
 
-Verdict: pending.
+Don's verdict, 2026-12-27, given before the key was opened, on the five files in the order they were
+listed to him (1 `clip-a-close`, 2 `clip-a-close-with-sound`, 3 `clip-b-close`, 4 `clip-a-whole`,
+5 `clip-b-whole`; TL, TR, BL, BR are the cells):
+
+> 1 all mostly equal. 2 all mostly equal - lips hold. 3 TL blocky TR and BL about the same. BR best 4 all mostly equal 5 same as 3
+
+| clip | verdict by cell | with the key | strength against source |
+|---|---|---|---|
+| A | all mostly equal | source = 0.3 = 0.5 = 0.6 | no clear preference, a fail |
+| B | BR > TR = BL > TL (blocky) | source > 0.3 = 0.6 > 0.5 | every strength loses to the source |
+
+He named no wrong movement and no changed face. The order on clip B doesn't follow the strength: 0.5
+looked blocky and 0.6 did not. One seed can't say why.
 
 ## Gate
 
@@ -136,10 +147,15 @@ One strength has to pass all four on both clips.
 
 | | 0.5 | 0.6 |
 |---|---|---|
-| 1. Don prefers it to the source for skin and cloth | pending | pending |
+| 1. Don prefers it to the source for skin and cloth | **fail** (A: no preference; B: source better) | **fail** (A: no preference; B: source better) |
 | 2. Movement in step with the source | pass | pass |
 | 3. Face drift does not warn | pass | pass |
 | 4. Lip sync holds on the speaking clip | pass | pass |
+
+Neither strength passes, so the claim is refuted for this recipe: int4 with the turbo LoRA, two clips,
+one seed. It says nothing about a second pass on the base model or at int8. For a plastic-looking take
+the skill's advice stands: re-render on the base model at int8, which re-stages the take. Stage 2 of
+#2249 (a second seed, a smaller source) is not approved.
 
 ## Key to the side-by-sides
 
