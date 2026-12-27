@@ -1,0 +1,378 @@
+{
+  "id": "RemoveObjectPerFrame",
+  "summary": "#2284's no-video-model arm: segment and remove_object (LaMa) on every frame of a 124-frame clip.",
+  "description": "Feature #2277 stage 2 (#2284): what dw can already do without a video model. Every frame of 'video' is masked by segment (GroundingDINO + SAM2) for 'target', the mask is grown by 'dilate' pixels and remove_object (LaMa) fills it, one frame at a time with nothing shared between frames, so expect flicker. remove_object takes one still mask per call, which is why the frames are a for_each: 'frames_1' to 'frames_4' hold 31 frame numbers each because a for_each list holds at most 32 entries. For a quick look, give each list one or two frames. The clip comes out silent. 'mask_clip' is the undilated mask. Record: bench/records/vanish-anything.md.",
+  "variables": {
+    "video": "asset:bench/2017/edit-remove-turbines/source-124.mp4",
+    "target": "wind turbine",
+    "threshold": 0.3,
+    "dilate": 12,
+    "seconds_per_frame": 0.0416667,
+    "frames_1": [
+      { "index": 0 },
+      { "index": 1 },
+      { "index": 2 },
+      { "index": 3 },
+      { "index": 4 },
+      { "index": 5 },
+      { "index": 6 },
+      { "index": 7 },
+      { "index": 8 },
+      { "index": 9 },
+      { "index": 10 },
+      { "index": 11 },
+      { "index": 12 },
+      { "index": 13 },
+      { "index": 14 },
+      { "index": 15 },
+      { "index": 16 },
+      { "index": 17 },
+      { "index": 18 },
+      { "index": 19 },
+      { "index": 20 },
+      { "index": 21 },
+      { "index": 22 },
+      { "index": 23 },
+      { "index": 24 },
+      { "index": 25 },
+      { "index": 26 },
+      { "index": 27 },
+      { "index": 28 },
+      { "index": 29 },
+      { "index": 30 }
+    ],
+    "frames_2": [
+      { "index": 31 },
+      { "index": 32 },
+      { "index": 33 },
+      { "index": 34 },
+      { "index": 35 },
+      { "index": 36 },
+      { "index": 37 },
+      { "index": 38 },
+      { "index": 39 },
+      { "index": 40 },
+      { "index": 41 },
+      { "index": 42 },
+      { "index": 43 },
+      { "index": 44 },
+      { "index": 45 },
+      { "index": 46 },
+      { "index": 47 },
+      { "index": 48 },
+      { "index": 49 },
+      { "index": 50 },
+      { "index": 51 },
+      { "index": 52 },
+      { "index": 53 },
+      { "index": 54 },
+      { "index": 55 },
+      { "index": 56 },
+      { "index": 57 },
+      { "index": 58 },
+      { "index": 59 },
+      { "index": 60 },
+      { "index": 61 }
+    ],
+    "frames_3": [
+      { "index": 62 },
+      { "index": 63 },
+      { "index": 64 },
+      { "index": 65 },
+      { "index": 66 },
+      { "index": 67 },
+      { "index": 68 },
+      { "index": 69 },
+      { "index": 70 },
+      { "index": 71 },
+      { "index": 72 },
+      { "index": 73 },
+      { "index": 74 },
+      { "index": 75 },
+      { "index": 76 },
+      { "index": 77 },
+      { "index": 78 },
+      { "index": 79 },
+      { "index": 80 },
+      { "index": 81 },
+      { "index": 82 },
+      { "index": 83 },
+      { "index": 84 },
+      { "index": 85 },
+      { "index": 86 },
+      { "index": 87 },
+      { "index": 88 },
+      { "index": 89 },
+      { "index": 90 },
+      { "index": 91 },
+      { "index": 92 }
+    ],
+    "frames_4": [
+      { "index": 93 },
+      { "index": 94 },
+      { "index": 95 },
+      { "index": 96 },
+      { "index": 97 },
+      { "index": 98 },
+      { "index": 99 },
+      { "index": 100 },
+      { "index": 101 },
+      { "index": 102 },
+      { "index": 103 },
+      { "index": 104 },
+      { "index": 105 },
+      { "index": 106 },
+      { "index": 107 },
+      { "index": 108 },
+      { "index": 109 },
+      { "index": 110 },
+      { "index": 111 },
+      { "index": 112 },
+      { "index": 113 },
+      { "index": 114 },
+      { "index": 115 },
+      { "index": 116 },
+      { "index": 117 },
+      { "index": 118 },
+      { "index": 119 },
+      { "index": 120 },
+      { "index": 121 },
+      { "index": 122 },
+      { "index": 123 }
+    ]
+  },
+  "steps": [
+    {
+      "name": "frame_1",
+      "for_each": "variable:frames_1",
+      "task": {
+        "command": "get_frame",
+        "arguments": {
+          "video": "variable:video",
+          "frame_index": "item:index"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "mask_1",
+      "for_each": "variable:frames_1",
+      "task": {
+        "command": "segment",
+        "arguments": {
+          "image": "previous_result:frame_1",
+          "prompt": "variable:target",
+          "threshold": "variable:threshold"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "clean_1",
+      "for_each": "variable:frames_1",
+      "task": {
+        "command": "remove_object",
+        "arguments": {
+          "image": "previous_result:frame_1",
+          "mask_image": "previous_result:mask_1",
+          "dilate": "variable:dilate"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "frame_2",
+      "for_each": "variable:frames_2",
+      "task": {
+        "command": "get_frame",
+        "arguments": {
+          "video": "variable:video",
+          "frame_index": "item:index"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "mask_2",
+      "for_each": "variable:frames_2",
+      "task": {
+        "command": "segment",
+        "arguments": {
+          "image": "previous_result:frame_2",
+          "prompt": "variable:target",
+          "threshold": "variable:threshold"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "clean_2",
+      "for_each": "variable:frames_2",
+      "task": {
+        "command": "remove_object",
+        "arguments": {
+          "image": "previous_result:frame_2",
+          "mask_image": "previous_result:mask_2",
+          "dilate": "variable:dilate"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "frame_3",
+      "for_each": "variable:frames_3",
+      "task": {
+        "command": "get_frame",
+        "arguments": {
+          "video": "variable:video",
+          "frame_index": "item:index"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "mask_3",
+      "for_each": "variable:frames_3",
+      "task": {
+        "command": "segment",
+        "arguments": {
+          "image": "previous_result:frame_3",
+          "prompt": "variable:target",
+          "threshold": "variable:threshold"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "clean_3",
+      "for_each": "variable:frames_3",
+      "task": {
+        "command": "remove_object",
+        "arguments": {
+          "image": "previous_result:frame_3",
+          "mask_image": "previous_result:mask_3",
+          "dilate": "variable:dilate"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "frame_4",
+      "for_each": "variable:frames_4",
+      "task": {
+        "command": "get_frame",
+        "arguments": {
+          "video": "variable:video",
+          "frame_index": "item:index"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "mask_4",
+      "for_each": "variable:frames_4",
+      "task": {
+        "command": "segment",
+        "arguments": {
+          "image": "previous_result:frame_4",
+          "prompt": "variable:target",
+          "threshold": "variable:threshold"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "clean_4",
+      "for_each": "variable:frames_4",
+      "task": {
+        "command": "remove_object",
+        "arguments": {
+          "image": "previous_result:frame_4",
+          "mask_image": "previous_result:mask_4",
+          "dilate": "variable:dilate"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "mask_clip",
+      "task": {
+        "command": "stills_to_video",
+        "arguments": {
+          "images": [
+            "gather:mask_1",
+            "gather:mask_2",
+            "gather:mask_3",
+            "gather:mask_4"
+          ],
+          "durations": "variable:seconds_per_frame",
+          "fps": 24
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "intermediate",
+        "file_base_name": "turbine-mask"
+      }
+    },
+    {
+      "name": "clean_clip",
+      "task": {
+        "command": "stills_to_video",
+        "arguments": {
+          "images": [
+            "gather:clean_1",
+            "gather:clean_2",
+            "gather:clean_3",
+            "gather:clean_4"
+          ],
+          "durations": "variable:seconds_per_frame",
+          "fps": 24
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "final",
+        "file_base_name": "remove-object"
+      }
+    }
+  ]
+}
