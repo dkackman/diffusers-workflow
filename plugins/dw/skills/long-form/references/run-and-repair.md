@@ -353,7 +353,10 @@ it. The palette and grain values are one grade's entry from
 A title or chapter card is `text_card` at the cut's width and height, then
 `stills_to_video`. A title or lower third over the footage is `text_overlay`
 on the clip or the finished cut, timed with `start_seconds`, `end_seconds` and
-`fade_seconds`.
+`fade_seconds`. Captions are one `text_overlay` on the finished cut, its
+`captions` a list of `{text, start, end}` in seconds or a whole
+`transcribe_audio` result with `timestamps`. Read the transcript first, and pass
+a corrected list when the words matter.
 
 ```json
 {

@@ -273,5 +273,9 @@ them.
   `stills_to_video`; it joins like any other clip.
 - A title or lower third over the footage is `text_overlay` on the clip or the
   finished cut, timed with `start_seconds`, `end_seconds` and `fade_seconds`.
+- Captions are one `text_overlay` on the finished cut, its `captions` a list of
+  `{text, start, end}` in seconds or a whole `transcribe_audio` result with
+  `timestamps`. Read the transcript first, and pass a corrected list when the
+  words matter.
 - These are separate shots, so `concat_videos` is the assembly, not a splice:
   "never splice a re-rolled segment into a chain" still holds for chains.
