@@ -191,6 +191,11 @@ Tell the user these limits before spending on one:
 - **A smudge in one of the six takes** (reverse, seed 1947): a soft blue-grey
   patch on the wall beside the seated woman, cause unknown. Look for one in
   every take (`get_output_frames`) before you keep it.
+- **A ghost figure in a seventh take**, run later (reverse, seed 12345): a
+  blue-grey second figure behind the walking man, moving with him, its head
+  edge, hand and shoes showing. The prompt's "no grey figures" was in place.
+  It is easy to miss in a small frame: `crop` around each walking person, at
+  the start, middle and end.
 - **Run only at 960x544 and 141 frames.** Nothing is known about any other size
   or length.
 - **What 352 does to a face isn't known.** Both kinds of take ran with it.

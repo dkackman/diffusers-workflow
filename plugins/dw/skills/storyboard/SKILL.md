@@ -128,9 +128,10 @@ Blender runs it. No Blender: stay with the place card.
 
 Tested on one room, one pair of people and two seeds, at 960x544 and 141 frames
 only. It takes about 40% more time, arms come out stiff, one wide take had
-weaker faces, and one take in six had an unexplained smudge on a wall. It missed
-its probe's pass mark, and Don accepted it as optional. Settings, JSON, prompt
-and all the limits: `minimax-h3/references/blockout.md`.
+weaker faces, one take in six had an unexplained smudge on a wall, and a later
+take had a blue-grey ghost figure behind the walking man. It missed its probe's
+pass mark, and Don accepted it as optional. Settings, JSON, prompt and all the
+limits: `minimax-h3/references/blockout.md`.
 
 ## 3b. Boards for a match cut
 
