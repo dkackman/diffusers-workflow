@@ -1,0 +1,31 @@
+{
+  "id": "ChangeSpeed",
+  "description": "Plays a clip that is already rendered slower or faster, on the CPU. 'clip' is the video: an 'output:' or 'asset:' ref. 'speed' is how many times as fast: 0.5 is half speed (twice as long), 2 is double, from 0.1 to 10. The sound is stretched with the picture and keeps its pitch; 'keep_pitch' false lowers or raises it like a tape. A slowed clip repeats frames; 'in_between' \"blend\" mixes neighbours instead. For smooth slow motion, run templates/interpolate-frames on the clip first, then this on its result with 'fps' set to the film's rate; interpolating drops the sound, so pair the slowed original's sound back with pair_audio.",
+  "summary": "Slow down or speed up a finished clip, its sound with it, keeping the pitch or not. CPU only.",
+  "variables": {
+    "clip": "asset:clip.mp4",
+    "speed": 0.5,
+    "keep_pitch": true,
+    "in_between": "repeat",
+    "fps": null
+  },
+  "steps": [
+    {
+      "name": "change",
+      "task": {
+        "command": "change_speed",
+        "arguments": {
+          "clip": "variable:clip",
+          "speed": "variable:speed",
+          "keep_pitch": "variable:keep_pitch",
+          "in_between": "variable:in_between",
+          "fps": "variable:fps"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "subfolder": "final"
+      }
+    }
+  ]
+}

@@ -163,6 +163,8 @@ UTILITIES = {
     "workflows/templates/animatic.json",
     "workflows/templates/attribute-lines.json",
     "workflows/templates/audio-trim-fade.json",
+    "workflows/templates/camera-shake.json",
+    "workflows/templates/change-speed.json",
     "workflows/templates/check-script.json",
     "workflows/templates/check-narration.json",
     "workflows/templates/composite-video.json",
@@ -174,8 +176,10 @@ UTILITIES = {
     "workflows/templates/minimax/music-video-cuts.json",
     "workflows/templates/minimax/replace-performer-cuts.json",
     "workflows/templates/mute-region.json",
+    "workflows/templates/punch-in.json",
     "workflows/templates/recenter-crop.json",
     "workflows/templates/relevel-clip.json",
+    "workflows/templates/reverse-clip.json",
     "workflows/templates/segment.json",
     "workflows/templates/transcribe-audio.json",
     "workflows/templates/upscale-spandrel.json",
@@ -353,6 +357,8 @@ QUOTED = re.compile(r"'([a-z_][a-z0-9_]*)'")
 # sub-workflow's argument, a step argument, a chain field or a result field.
 # One line per entry saying what the name actually is.
 LEGITIMATE_MENTIONS = {
+    # the name of its one step, not a variable (reverse-clip has one)
+    "workflows/templates/minimax/add-sound.json": {"sound"},
     # pair_audio's fit value 'video', not a variable; and the per-entry
     # 'start_frame' and 'num_frames' of a shot, which the cut step reads (#2070)
     "workflows/templates/assemble-and-score.json": {
@@ -371,8 +377,9 @@ LEGITIMATE_MENTIONS = {
     "workflows/templates/generate-speech.json": {"sample_rate"},
     # arguments of the image_to_text step, edited into the file rather than passed
     "workflows/templates/image-to-text.json": {"model_name", "prompt"},
-    # recenter_crop's own 'fill' argument, written inline
-    "workflows/templates/recenter-crop.json": {"fill"},
+    # recenter_crop's own arguments, written inline (punch-in declares the
+    # centre as variables)
+    "workflows/templates/recenter-crop.json": {"fill", "center_x", "center_y"},
     # a field of the step's 'chain' block, which this workflow writes inline
     "workflows/templates/minimax/chain-matched-and-aligned.json": {"prompts"},
     # a field of the step's 'chain' block
@@ -403,7 +410,12 @@ LEGITIMATE_MENTIONS = {
     "workflows/templates/minimax/music-long.json": {"audio_duration", "lyrics"},
     # pair_audio's 'fit' argument and its value 'video', and the per-entry
     # 'num_frames' of a shot
-    "workflows/templates/minimax/music-video.json": {"fit", "num_frames", "video"},
+    "workflows/templates/minimax/music-video.json": {
+        "fit",
+        "num_frames",
+        "start_frame",
+        "video",
+    },
     # fields of the plan's entries, which music-video's shots then take; and
     # 'segment', a value of 'timestamps' (repair-segment's variable)
     "workflows/templates/minimax/music-video-cuts.json": {
@@ -781,7 +793,9 @@ def test_image_to_video_validates_its_hold_audio_variable(value, refused):
 # more than its summary.
 # Then to 17_240 (measured 17_215, 2026-12-27) for #2248 S3 (#2269):
 # `composite-video`, one new entry, and cost blocks for it and `matte-video`.
-COMPACT_BUDGET = 17_240
+# Then to 17_580 (measured 17_557, 2026-12-27) for the four clip effects:
+# `change-speed`, `reverse-clip`, `punch-in` and `camera-shake`, unpriced.
+COMPACT_BUDGET = 17_580
 # The shape=sequence listing to 1_650 (measured 1_642) for
 # `minimax/replace-performer` (#1374), the catalog's only sequence that recasts
 # a take.
