@@ -37,27 +37,37 @@ def background_choice_problems(arguments):
     return []
 
 
-def still_problem(argument):
-    """The refusal of a still given as the foreground or the matte."""
-    return f"{COMMAND} needs '{argument}' as a video, not a still"
+def still_problem(argument, command=COMMAND):
+    """The refusal of a still given as the foreground or a matte."""
+    return f"{command} needs '{argument}' as a video, not a still"
 
 
 def _size(size):
     return f"{size[0]}x{size[1]}"
 
 
-def matte_problems(count, size, matte_count, matte_size):
-    """Why this matte does not fit the foreground, as sentences."""
-    remedy = "make the matte from this foreground (matte_video)"
+def matte_problems(
+    count,
+    size,
+    matte_count,
+    matte_size,
+    *,
+    command=COMMAND,
+    argument="matte",
+    subject="'foreground'",
+    remedy="make the matte from this foreground (matte_video)",
+):
+    """Why this matte does not fit the clip it masks, as sentences: the
+    foreground, unless another command names its own clip as `subject`."""
     problems = []
     if None not in (count, matte_count) and count != matte_count:
         problems.append(
-            f"{COMMAND}: 'matte' has {matte_count} frames and 'foreground' has "
+            f"{command}: '{argument}' has {matte_count} frames and {subject} has "
             f"{count} - {remedy}"
         )
     if None not in (size, matte_size) and tuple(size) != tuple(matte_size):
         problems.append(
-            f"{COMMAND}: 'matte' is {_size(matte_size)} and 'foreground' is "
+            f"{command}: '{argument}' is {_size(matte_size)} and {subject} is "
             f"{_size(size)} - {remedy}"
         )
     return problems

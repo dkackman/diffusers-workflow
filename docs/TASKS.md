@@ -1629,18 +1629,36 @@ using the `track` record `crop_face_track` returned:
 | `feather` | No | Fraction of the paste's radius that fades out, `0` to `1`. Default `0.3` |
 | `color_match` | No | Shift each crop's mean colour onto the source's inside the mask before blending. Default `true` |
 | `fps` | No | The output's frame rate: omitted or `"source"` for the clip's own, or a number above zero for that rate. No frames are added or dropped |
+| `source_matte` | No | Person matte of the original crops, white for the person: a video made from the crops `crop_face_track` returned, with the same frame count and size. Needs `repaired_matte` |
+| `repaired_matte` | No | Person matte of the redrawn crops, made from the clip given as `repaired`, with the same frame count and size. Needs `source_matte` |
+| `grow` | No | Whole pixels to widen the person mask by, measured on the crop. Default `8`, with mattes only |
+| `soften` | No | Blur radius of the person mask's edge, in pixels measured on the crop. Default `6`, with mattes only |
 
 The pad frames are dropped: the crop at `pad_before + i` goes back on source
 frame `i`, resized to its square and blended with a radial feathered mask
 (the inscribed circle, its outer `feather` fraction fading on a smoothstep)
 times that frame's strength. A frame with strength 0 passes through exactly.
 
+A redraw changes the background of its crop too. Give both mattes (a
+[`matte_video`](#matte_video) step over the original crops and one over the
+redrawn crops) and only the person is pasted. For each frame the two mattes are
+joined, averaged with the frame before and after, widened by `grow`, blurred by
+`soften` and multiplied into the round mask, which also weighs the colour match.
+The average never crosses a cut or reset in the track, and skips a neighbour
+with no person in it. `grow` and `soften` are pixels of the original crop, so
+they scale with the face. A frame where neither matte shows a person keeps the
+source frame, and the job warns with the number of such frames. Without mattes
+the paste is the round one.
+
 It returns the source clip with its audio and shots, frame for frame, at the
 clip's rate unless `fps` sets another. Refused: a track whose frame count or
 size does not match the clip, a `repaired` with fewer frames than the track's
 `crop_frames`, and a `track` that is not a `crop_face_track` record; at
-validation, a `feather` past `1` and an `fps` that is neither `"source"` nor
-above zero.
+validation, a `feather` past `1`, an `fps` that is neither `"source"` nor
+above zero, one matte without the other, `grow` or `soften` without mattes, and
+a negative `grow` or `soften`. A matte whose frame count or size differs from
+its crops is refused with both numbers: at validation when the files can be
+read then, otherwise when the step runs.
 
 **Example:** [face-repair.json](../workflows/templates/ltx2/face-repair.json) — the repaired crops pasted back over the source, its soundtrack kept.
 

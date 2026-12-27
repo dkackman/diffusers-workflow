@@ -28,6 +28,7 @@ from ..task_domains import (
     restore_to_source_errors,
     window_video_errors,
 )
+from ..face_paste_rules import paste_face_track_errors, paste_matte_problems
 from ..task_problems import (
     FACE_SELECT_CHOICES,
     INGREDIENTS_FITS,
@@ -36,7 +37,6 @@ from ..task_problems import (
     face_drift_errors,
     face_track_errors,
     ingredients_grid_errors,
-    paste_face_track_errors,
     paste_into_box_errors,
     stills_to_video_errors,
 )
@@ -546,7 +546,9 @@ def _handle_analyze_face_drift(task, arguments, previous_pipelines):
     implementation="dw.tasks.face_track.paste_face_track",
     summary=(
         "Blend repaired face crops back into the clip crop_face_track tracked, "
-        "feathered and scaled by each frame's strength, keeping its audio."
+        "feathered and scaled by each frame's strength, keeping its audio. "
+        "Given person mattes of the original and the redrawn crops, only the "
+        "person is pasted."
     ),
     parameter_descriptions={
         "clip": (
@@ -572,10 +574,35 @@ def _handle_analyze_face_drift(task, arguments, previous_pipelines):
             "clip's own; a number above zero is that rate. No frames are "
             "added or dropped."
         ),
+        "source_matte": (
+            "Person matte of the original crops (white is the person), made "
+            "from the crops crop_face_track returned: the same frame count and "
+            "size. Off by default; needs 'repaired_matte'. Given both, only "
+            "the person is pasted, and the background inside the crop stays "
+            "the source's."
+        ),
+        "repaired_matte": (
+            "Person matte of the redrawn crops, made from the clip given as "
+            "'repaired': the same frame count and size. Off by default; needs "
+            "'source_matte'."
+        ),
+        "grow": (
+            "Whole pixels to widen the person mask by, measured on the crop "
+            "(default 8). Only with both mattes."
+        ),
+        "soften": (
+            "Blur radius of the person mask's edge, in pixels measured on the "
+            "crop (default 6). Only with both mattes."
+        ),
     },
-    domains={"feather": NON_NEGATIVE},
+    domains={
+        "feather": NON_NEGATIVE,
+        "grow": NON_NEGATIVE,
+        "soften": NON_NEGATIVE,
+    },
+    whole_numbers=("grow",),
     static_check=paste_face_track_errors,
-    media_arguments=("clip", "repaired", "track"),
+    media_arguments=("clip", "repaired", "track", "source_matte", "repaired_matte"),
     result_content_type="video/mp4",
 )
 def _handle_paste_face_track(task, arguments, previous_pipelines):
@@ -583,6 +610,11 @@ def _handle_paste_face_track(task, arguments, previous_pipelines):
     logger.debug("Pasting a face track")
     from .face_track import paste_face_track
 
+    # A grow or soften given without mattes reaches the function as a value
+    # like its own default, so the pairing is asked of what the step gave
+    problems = paste_matte_problems(arguments)
+    if problems:
+        raise ValueError("; ".join(message for _, message in problems))
     return paste_face_track(**arguments)
 
 
