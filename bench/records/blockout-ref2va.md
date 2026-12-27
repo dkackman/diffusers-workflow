@@ -1,6 +1,6 @@
 # A grey block-out as the camera reference: MiniMax-H3 probe (#2089 stage S5, #2260)
 
-**Status: fixtures being built. The scene script and the prompts are done; the six renders, the place card and the room stills are not made yet, and no arm has run.** The arms are S6's, and the look verdict is Don's.
+**Status: fixtures done, no arm has run.** The arms are S6's, and the look verdict is Don's.
 The record is an agent's (claude-opus-5-6, anthropic).
 
 ## Question
@@ -27,7 +27,16 @@ S6 runs the **reverse** camera at seed 1946, 960x544, 141 frames, `canvas_short_
 
 Clips are 640x352, 141 frames, 24 fps, no sound. An empty still is frame 1 of its clip with the figures hidden.
 
-The script was written for Blender 4.5 LTS and also sets what 5.x asks for. It hadn't been run in Blender when it landed: no agent machine has it. The setting names were checked against Blender's 4.5 and 5.0 source, and the framing with `bench/blockout/preview.py`, which casts rays at the same solids. `tests/test_bench_blockout_room.py` holds the framing to the claims below.
+The script was written for Blender 4.5 LTS and also sets what 5.x asks for. No agent machine has Blender, so Don rendered the six files, in Blender 5.3.1, with the script exactly as it landed in dd8e74d7. Before that, the setting names were checked against Blender's 4.5 and 5.0 source, and the framing with `bench/blockout/preview.py`, which casts rays at the same solids. `tests/test_bench_blockout_room.py` holds the framing to the claims below.
+
+### The renders, as looked at
+
+All three clips read 640x352, 141 frames, 24 fps on the server. Their first and last frames, and the reverse clip's middle one, were checked against the tables below: the furniture, both figures and the slide are where the layout puts them, and the empty stills have no figures.
+
+Two things differ from what the script was meant to give. Neither was worth a second render:
+
+- **They are dark.** Every grey comes out well below the script's value, and the standing figure is close to black. The two figures are still easy to tell apart and the shapes read. If an arm comes out dim, look here first.
+- **The wide view has a shadow edge** running level across the window wall at half the window's height, in the clip and the still. The reverse view, the one S6 runs, has none.
 
 ### Layout
 
@@ -62,18 +71,32 @@ In the reverse view the seated head sits about 30% of the way across. The standi
 |---|---|---|
 | `<Picture 1>`, seated | `asset:cast/dana-face.png` | Dana: a woman, head and shoulders, plain grey backdrop |
 | `<Picture 2>`, standing | `asset:cast/chet-face.png` | Chet: a man, head and shoulders, plain grey backdrop |
-| `<Picture 3>`, A and B | `asset:bench/2089/place-card.jpg` (to be made) | the room, no one in it |
-| `<Picture 3>`, C | `asset:bench/2089/room-reverse.jpg` (to be made) | the room from the reverse camera, no one in it |
-| `<Video 1>`, B and C | `asset:bench/2089/blockout-reverse.mp4` (to be rendered) | the block-out |
+| `<Picture 3>`, A and B | `asset:bench/2089/place-card.jpg` | the room, no one in it |
+| `<Picture 3>`, C | `asset:bench/2089/room-reverse.jpg` | the room from the reverse camera, no one in it |
+| `<Video 1>`, B and C | `asset:bench/2089/blockout-reverse.mp4` | the block-out |
 
 Both people were already in the workspace, so no cast still was needed. Both are 2048x2048 photographs with nothing in hand and nothing behind them. The portraits stop at the chest, so the prompts give the rest of the clothes.
+
+The place card and the room stills, all on Klein at seed 42 in workspace `probe-2089`:
+
+| Asset under `bench/2089/` | Job | Tries | Seen |
+|---|---|---|---|
+| `place-card.jpg` | `b35e4b524da9` | 3 | sofa at an angle, table in front, the door to its right in the wall behind; no window in the picture. The sofa stands nearer that wall than in the block-out |
+| `room-reverse.jpg` | `a8036806e6bc` | 1 | the render's framing; sofa, table edge and door in place |
+| `room-wide.jpg` | `474247831eab` | 1 | the render's framing; sofa back, table and window in place. The shadow edge didn't carry over |
+| `room-side.jpg` | `a899f97f1483` | 3 | the render's framing; door, sofa and table in place. The sofa's back and seat have seams the render doesn't have |
+
+The room stills are 640x352, the size of their renders. The tries that were dropped:
+
+- **Place card**, `f17827460e79` and `ef8905a7a657`: both mirrored the room, with the door to the left of the sofa as you face it. The block-out and the arm prompts have it to the right, so arms A and B would have had a picture that contradicts them. The first prompt asked for a view along the sofa with the door and the window in opposite walls; the second also put the door past the sofa's far end. The one below says which side of the picture each thing is on and leaves the window out.
+- **Side still**, `865b2c9c43bd` added a corner and a strip of window at the right edge, after an instruction that mentioned a window out of frame. `c5605dd6ff84` ruled those out but turned half the sofa's back into a low wall. The instruction below says the whole shape is one sofa.
 
 ### Place card (prompt)
 
 `templates/flux3/text-to-image`, 1344x768, seed 42:
 
 ```text
-A photograph of an empty living room in a modest flat, taken at eye level from one side of the room with a wide lens. In the middle stands a three-seat sofa in sage-green wool with square arms, seen from its end, its back towards the left wall. In front of the sofa is a low rectangular table in dark walnut with four straight legs and nothing on it. In the left wall is a plain oak door with a white frame and a black lever handle, closed. In the right wall is a white-framed window with four panes. The walls are matt cream plaster with white skirting boards, and the floor is pale oak boards. Soft overcast daylight comes in through the window. Nobody is in the room. No pictures on the walls, no rug, no lamps, no plants, no text.
+A photograph of an empty living room in a modest flat, taken at eye level with a wide lens. On the right side of the picture, in the wall behind the sofa, is a plain oak door with a white frame and a black lever handle, closed. To the left of the door stands a three-seat sofa in sage-green wool with square arms, seen at an angle from its right-hand end, its back towards the same wall with open floor between them. In front of the sofa, at the left of the picture, is a low rectangular table in dark walnut with four straight legs and nothing on it. The walls are matt cream plaster with white skirting boards, and the floor is pale oak boards. Soft overcast daylight comes from a window behind the camera, out of the picture. Nobody is in the room. No window in the picture, no pictures on the walls, no rug, no lamps, no plants, no text.
 ```
 
 ### Room stills (edit instructions)
@@ -95,7 +118,7 @@ Turn this plain grey 3D model of a room into a photograph of the finished room. 
 Side, on `asset:bench/2089/blockout-side-empty.png`, saved as `room-side.jpg`:
 
 ```text
-Turn this plain grey 3D model of a room into a photograph of the finished room. Keep the camera, the lens and the framing exactly as they are, and keep every object at its own place, size and angle. The sofa, seen from its end, is sage-green wool with square arms. The low table at the bottom right is dark walnut with nothing on it. The door at the left edge is plain oak with a white frame and a black lever handle, closed. The walls are matt cream plaster with white skirting boards, and the floor is pale oak boards. Soft overcast daylight falls from a window out of frame on the right. Nobody is in the room. Add no other furniture, pictures, rug, lamps, plants or text.
+Turn this plain grey 3D model of a room into a photograph of the finished room. Keep the camera, the lens and the framing exactly as they are, and keep every object at its own place, size and angle. The big shape at the bottom left is one long sofa seen from its end, all of it sage-green wool: its long straight back runs from the bottom left corner of the picture to the middle, its seat is to the right of the back, and its far arm is square. The low table at the bottom right is dark walnut with nothing on it. The door at the left edge is plain oak with a white frame and a black lever handle, closed. The far wall is one bare flat wall that runs unbroken to the right edge of the picture, with no corner and no window. The walls are matt cream plaster with white skirting boards, and the floor is pale oak boards. The light is soft, even overcast daylight from the right. Nobody is in the room. Add no other furniture, pictures, rug, lamps, plants or text.
 ```
 
 ## Prompts (verbatim)
