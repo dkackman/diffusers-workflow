@@ -1641,6 +1641,45 @@ class TestHostRamGate:
         assert any("releasing the warm idle worker on cuda:0" in m for m in messages)
         assert any("released the warm models on cuda:0" in m for m in messages)
 
+    def test_a_released_worker_that_keeps_some_rss_no_longer_holds_the_job(
+        self, pool, host, monkeypatch
+    ):
+        """#2246: clearing a worker empties it without ending it, so it keeps
+        some RSS; with every idle worker released and nothing running, the job
+        starts, since waiting longer cannot free more."""
+        monkeypatch.setattr("dw.server.dispatch.HOST_RAM_RECHECK_SECONDS", 0.02)
+        manager, first_gate, second_gate = self._two_cards(pool)
+        warm = self.submit(manager, "warm", host_gb=10)
+        first_gate.wait_started()
+        first_gate.release.set()
+        wait_for(warm, {"succeeded"})
+        # The real clear_slot runs; the scripted worker only has to answer it
+        idle = manager.slots[0].manager
+        send = idle.send_command
+
+        def answer(command):
+            send(command)
+            if command["type"] == "clear_memory":
+                idle._results.put(
+                    {
+                        "type": "memory_cleared",
+                        "request_id": command["request_id"],
+                        "info": {},
+                    }
+                )
+
+        idle.send_command = answer
+        # The same before and after the clear, and never enough
+        host["rss"] = {"cuda:0": 2 * GB}
+        host["available_mb"] = 118 * GB
+
+        job = self.submit(manager, "big", host_gb=110)
+        second_gate.wait_started()
+        wait_for(job, {"running"})
+
+        messages = [e["message"] for e in self.queue_waits(job)]
+        assert sum("released the warm models on cuda:0" in m for m in messages) == 1
+
     def test_the_event_fires_once_per_hold(self, pool, host, monkeypatch):
         monkeypatch.setattr("dw.server.dispatch.HOST_RAM_RECHECK_SECONDS", 0.02)
         manager, first_gate, second_gate = self._two_cards(pool)
