@@ -97,6 +97,12 @@ def test_every_pointer_in_the_mcp_surface_resolves():
     assert not {name: b for name, b in bad.items() if b}
 
 
+def test_a_refused_local_path_points_at_a_section_that_exists():
+    from dw_mcp.confine import STDIO_HINT
+
+    assert pointers(STDIO_HINT) and not unresolved(STDIO_HINT)
+
+
 def test_the_tools_that_point_at_a_guide_still_do():
     texts = mcp_texts()
     lost = sorted(name for name in TOOLS_THAT_POINT if not pointers(texts[name]))
