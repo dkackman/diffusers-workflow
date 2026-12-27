@@ -1,13 +1,16 @@
 """dw/lora_hub.py against a fake HfApi: exact-base search, safetensors-only,
 format classification from the header, warnings rather than crashes."""
 
+import json
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 import dw.lora_hub as lora_hub
+from dw.lora_catalog import rejection_reasons
 from dw.lora_hub import (
     BUSY_ERROR,
     CARD_TEXT_LIMIT,
@@ -213,6 +216,19 @@ class TestCandidates:
             "model_name": "drozbay/FastH3",
             "reason": ".diff keys",
         }
+
+    def test_the_shipped_hyperflow_rejection_reaches_its_hub_row(self):
+        """The Hub lists a renamed repo under its new id only, so an entry
+        kept under the old one never matched and the repo was offered."""
+        h3 = "MiniMaxAI/MiniMax-H3"
+        path = Path(__file__).parent.parent / "loras/minimax-h3/hyperflow.json"
+        rejected = rejection_reasons({"hyperflow": json.loads(path.read_text())})
+        listing = {
+            (f"base_model:adapter:{h3}", None): [info("VideoRebirthAI/hyperflow")]
+        }
+        [result] = hub_candidates([h3], "", [], 8, rejected, FakeApi(listing))
+        assert result["status"] == "rejected"
+        assert "load_hyperflow_lora" in result["reason"]
 
     def test_a_malformed_repo_id_from_the_hub_is_ignored(self):
         api = FakeApi({(F, None): [info("../evil")]})

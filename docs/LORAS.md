@@ -165,6 +165,8 @@ file per LoRA, under a family folder: `loras/qwen-image-2.1/voxel.json`.
 `model_name`, `weight_name`, `revision` and `scale.default` drop straight into
 a step's `loras` entry. `base_models` holds exact repo ids, and matching is
 exact - an adapter on the wrong base usually loads and is quietly worse.
+`model_name` is the id the Hub lists today: under a renamed repo's old id the
+file still downloads, but a `rejected` entry no longer matches its Hub row.
 `workflow` constrains a MiniMax-H3 entry to a partition (`t2va`, `fl2va`,
 `ref2va`) - a string, or a list of them for an adapter that covers several
 (the turbo keyframe files are `["t2va", "fl2va"]`). `proven` and `rejected` entries need
