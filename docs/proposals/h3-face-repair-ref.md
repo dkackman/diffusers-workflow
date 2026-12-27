@@ -6,9 +6,10 @@ whether pasting back only the person fixes what failed.
 
 **Outcome so far: v1's gate failed (Don, 2026-11-14) and #1320 closed. It was
 reopened under plan v2. In stage 1, arm D passed (Don, 2026-12-27)**: the
-ref2va 0.8 redraw with only the person pasted back, masked by `matte_video`.
-Stage 2 (#2263) tests D on a real take. Nothing ships yet. See *Don's ruling:
-arm D passes*.
+ref2va 0.8 redraw with only the person pasted back, masked by `matte_video`. It
+may have a slight shimmer round the head. A, B and C did not pass: they shimmer
+round the head. Stage 2 (#2263) tests D on a real take and checks for the
+shimmer. Nothing ships yet. See *Don's ruling: arm D passes*.
 
 ## Stage 1: paste back only the person (#2262)
 
@@ -150,18 +151,21 @@ t2va 0.6, on full-frame playback. The synthetic take decides.
 
 | Arm | Ruling |
 |---|---|
-| A | Not ruled on here. It is the paste that failed in v1. |
-| B | **Does not pass.** So the plan's rule that B wins a tie does not apply. |
-| C | Not ruled on separately. |
-| D | **Passes.** |
+| A | **Does not pass**: shimmer round the head. |
+| B | **Does not pass**: shimmer round the head. So the plan's rule that B wins a tie does not apply. |
+| C | **Does not pass**: shimmer round the head. |
+| D | **Passes**, the best of the four, with a possible slight shimmer round the head. |
 
-His words were recorded as "only D passes", with no reasons given for B or C
-and no separate remark on either take.
+In his words: "A B C don't pass with shimmer around the head. D is best with
+maybe a slight shimmer". He made no separate remark on either take. The
+builder's notes above, where C and D look nearly the same, come from stills,
+which cannot show shimmer.
 
 **What stage 2 (#2263) runs:** arm D, settings unchanged: the ref2va 0.8
 redraw above, `matte_video` (BEN3) masks of the original and redrawn crops,
 grow 8 px, soften 6 px, 3-frame average, round fade 0.3. The one retune the
-plan allowed was not used.
+plan allowed was not used. **Stage 2 also checks D for shimmer round the
+head**, as Don asked.
 
 This is one synthetic take and one control. It does not show that D holds on a
 real distant-face take, or on a person who moves or turns much. Any mask
