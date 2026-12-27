@@ -24,7 +24,9 @@ from ..task_domains import (
     POSITIVE,
     SEED,
     UNIT,
+    as_number,
     check_arguments,
+    number_problem,
     real_number,
     whole_number,
 )
@@ -66,6 +68,14 @@ def _window(frame, zoom, center_x, center_y):
     return frame.resize((width, height), Image.LANCZOS, box=box)
 
 
+def _framing(zoom, center_x, center_y):
+    """(zoom, x, y) with the centre as near as a window that size can get, so
+    a move between two framings travels only through places it can show."""
+    reach = 0.5 / zoom
+    centres = np.clip([center_x, center_y], reach, 1 - reach)
+    return np.array([zoom, *centres], dtype=float)
+
+
 def _eased(share):
     """A 0..1 share of a move, slow at both ends."""
     return share * share * (3 - 2 * share)
@@ -80,8 +90,8 @@ def punch_in(
     num_frames=None,
     ramp_frames=0,
     from_zoom=1.0,
-    from_center_x=0.5,
-    from_center_y=0.5,
+    from_center_x=None,
+    from_center_y=None,
 ):
     """Task command: punch in on part of a clip, or push in to it.
 
@@ -102,8 +112,9 @@ def punch_in(
             slow push
         from_zoom: The zoom a ramp starts from, 1 (the whole frame) by
             default. Larger than zoom pulls out
-        from_center_x: Where a ramp starts across the picture
-        from_center_y: Where a ramp starts down the picture
+        from_center_x: Where a ramp starts across the picture. Defaults to
+            center_x, as near as from_zoom lets the framing get to it
+        from_center_y: The same down the picture
 
     Returns:
         The clip reframed, at its own size and length, its sound and recorded
@@ -111,12 +122,12 @@ def punch_in(
     """
     given = {
         "zoom": real_number(zoom, "zoom", PUNCH, required=True),
-        "center_x": real_number(center_x, "center_x", PUNCH),
-        "center_y": real_number(center_y, "center_y", PUNCH),
-        "start_frame": whole_number(start_frame, "start_frame", PUNCH),
+        "center_x": real_number(center_x, "center_x", PUNCH, required=True),
+        "center_y": real_number(center_y, "center_y", PUNCH, required=True),
+        "start_frame": whole_number(start_frame, "start_frame", PUNCH, required=True),
         "num_frames": whole_number(num_frames, "num_frames", PUNCH),
-        "ramp_frames": whole_number(ramp_frames, "ramp_frames", PUNCH),
-        "from_zoom": real_number(from_zoom, "from_zoom", PUNCH),
+        "ramp_frames": whole_number(ramp_frames, "ramp_frames", PUNCH, required=True),
+        "from_zoom": real_number(from_zoom, "from_zoom", PUNCH, required=True),
         "from_center_x": real_number(from_center_x, "from_center_x", PUNCH),
         "from_center_y": real_number(from_center_y, "from_center_y", PUNCH),
     }
@@ -129,9 +140,11 @@ def punch_in(
             f"{PUNCH}: start_frame {first} is past the clip's {total} frames"
         )
     last = total if given["num_frames"] is None else first + given["num_frames"]
-    there = np.array([given["zoom"], given["center_x"], given["center_y"]])
-    begin = np.array(
-        [given["from_zoom"], given["from_center_x"], given["from_center_y"]]
+    there = _framing(given["zoom"], given["center_x"], given["center_y"])
+    begin = _framing(
+        given["from_zoom"],
+        given["center_x"] if from_center_x is None else given["from_center_x"],
+        given["center_y"] if from_center_y is None else given["from_center_y"],
     )
 
     def reframe(frame, index):
@@ -174,9 +187,14 @@ def _strength(count, hits, decay_frames):
 
 
 def _hits_problem(hits):
-    """Why a hits list is not a list of frame numbers, or None."""
+    """Why a hits list is not a list of frame numbers, or None. A numeric
+    string is one, as every task number is ("41,77" on a command line), and a
+    reference in the list is resolved before the run."""
     if isinstance(hits, (list, tuple)) and all(
-        isinstance(hit, int) and not isinstance(hit, bool) and hit >= 0 for hit in hits
+        hit is not None
+        and number_problem(hit, "hits", SHAKE, whole=True) is None
+        and (as_number(hit) is None or as_number(hit) >= 0)
+        for hit in hits
     ):
         return None
     return f"{SHAKE}: hits must be a list of frame numbers from 0, got {hits!r}"
@@ -200,7 +218,7 @@ def shake_video_errors(arguments):
         problem = shake_problem(amount)
         if problem:
             errors.append(("amount", problem))
-    if isinstance(hits, list) and not any(isinstance(hit, str) for hit in hits):
+    if isinstance(hits, list):
         problem = _hits_problem(hits)
         if problem:
             errors.append(("hits", problem))
@@ -232,9 +250,9 @@ def shake_video(
         The clip shaken, at its own size and length, its sound and recorded
         shots untouched
     """
-    amount = real_number(amount, "amount", SHAKE)
-    decay_frames = whole_number(decay_frames, "decay_frames", SHAKE)
-    rate = real_number(rate, "rate", SHAKE)
+    amount = real_number(amount, "amount", SHAKE, required=True)
+    decay_frames = whole_number(decay_frames, "decay_frames", SHAKE, required=True)
+    rate = real_number(rate, "rate", SHAKE, required=True)
     fps = real_number(fps, "fps", SHAKE)
     check_arguments(
         SHAKE, amount=amount, decay_frames=decay_frames, rate=rate, fps=fps, seed=seed
@@ -243,6 +261,7 @@ def shake_video(
     problem = shake_problem(amount) or _hits_problem(hits)
     if problem:
         raise ValueError(problem)
+    hits = [whole_number(hit, "hits", SHAKE, required=True) for hit in hits]
     clip = _read(clip, SHAKE)
     fps = fps or getattr(clip, "fps", None)
     if not fps:

@@ -81,6 +81,15 @@ class TestPunchIn:
         assert span(result.frames[0]) == pytest.approx(0.5, abs=0.02)
         assert same(result.frames[-1])
 
+    def test_a_pull_out_starts_centred_where_the_framing_is(self):
+        result = punch_in(clip(8), 1, center_x=0.3, from_zoom=2, ramp_frames=8)
+        assert centre(result.frames[0]) == pytest.approx((0.3, 0.5), abs=0.02)
+
+    @pytest.mark.parametrize("name", ["center_x", "start_frame", "from_zoom"])
+    def test_a_null_is_refused_by_name(self, name):
+        with pytest.raises(ValueError, match=name):
+            punch_in(clip(4), 2, **{name: None})
+
     def test_refusals(self):
         with pytest.raises(ValueError, match="past the clip"):
             punch_in(clip(4), 2, start_frame=4)
@@ -116,6 +125,18 @@ class TestShake:
         moved = np.hypot(*(np.array(centre(result.frames[6])) - 0.5))
         assert moved == pytest.approx(0.05, abs=0.012)
 
+    def test_hits_read_like_every_other_number(self):
+        def run(hits):
+            result = shake_video(clip(8), 0.05, hits=hits, seed=1)
+            return [np.asarray(f) for f in result.frames]
+
+        assert np.array_equal(run([2, 5]), run(["2", 5.0]))
+
+    @pytest.mark.parametrize("name", ["amount", "rate", "decay_frames"])
+    def test_a_null_is_refused_by_name(self, name):
+        with pytest.raises(ValueError, match=name):
+            shake_video(clip(4), **{name: None})
+
     def test_an_empty_hits_list_is_the_whole_clip(self):
         assert not same(shake_video(clip(2), 0.05, hits=[], seed=1).frames[0])
 
@@ -136,6 +157,8 @@ class TestShake:
         ("shake_video", {"amount": 0.5}, True),
         ("shake_video", {"hits": [-1]}, True),
         ("shake_video", {"hits": ["variable:hit"], "amount": 0.02}, False),
+        ("shake_video", {"hits": ["41", "77"]}, False),
+        ("shake_video", {"hits": ["soon"]}, True),
         ("punch_in", {"zoom": 0.8}, True),
         ("punch_in", {"zoom": 1.8, "center_x": 0.4}, False),
     ],

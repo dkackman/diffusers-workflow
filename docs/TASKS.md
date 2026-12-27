@@ -1017,7 +1017,9 @@ Play a clip faster or slower, its sound with it:
 
 The frame rate stays; the number of frames changes. The track is stretched by
 the same factor and fitted to the new picture's length to the sample. Recorded
-shots move with their frames.
+shots move with their frames. With the pitch kept, a sharp sound on a slowed
+clip can land early: by about a frame at `0.25`, up to 0.14 seconds at `0.1`.
+`keep_pitch: false` has no such lead.
 
 For smooth slow motion, make the missing frames instead of repeating them: run
 [`interpolate_frames`](#frame-interpolation) with `multiplier: 2`, then
@@ -1052,7 +1054,7 @@ hard punch-in from frame 30; the second a slow push over a 96-frame clip:
 | `start_frame` | No | The first frame it applies to (default `0`) |
 | `num_frames` | No | How many frames it lasts, the move included; the clip then goes back to its own framing. Omitted, it runs to the end |
 | `ramp_frames` | No | Frames the move takes to arrive, eased at both ends. `0` (the default) is a hard punch-in |
-| `from_zoom`, `from_center_x`, `from_center_y` | No | The framing a ramp starts from (default: the whole frame). A `from_zoom` above `zoom` pulls out |
+| `from_zoom`, `from_center_x`, `from_center_y` | No | The framing a ramp starts from. `from_zoom` defaults to `1`, the whole frame, and one above `zoom` pulls out. The centre defaults to `center_x`, `center_y` |
 
 The picture is enlarged from the pixels it has, so past about 2x it looks soft.
 Sound, length and recorded shots are untouched. The `punch-in` template runs it

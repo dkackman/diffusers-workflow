@@ -62,9 +62,10 @@ class TestSpeed:
         assert order(result) == order(source)
         assert np.array_equal(result.audio, source.audio)
 
-    @pytest.mark.parametrize("speed", [0.3, 0.5, 2, 5])
+    # 7 aborted the whole process while atempo took it in one pass
+    @pytest.mark.parametrize("speed", [0.1, 0.3, 0.5, 2, 5, 7, 10])
     def test_the_pitch_is_kept_and_the_sound_reaches_the_end(self, speed):
-        track = change_speed(clip(96), speed).audio
+        track = change_speed(clip(240), speed).audio
         assert pitch(track) == pytest.approx(440, rel=0.02)
         assert np.abs(track[:, -RATE // 10 :]).max() > 0.2
 
@@ -128,6 +129,31 @@ class TestSpeed:
         result = change_speed(clip(shots=shots), 8)
         assert sum(s["num_frames"] for s in result.shots) == len(result.frames)
         assert "b" not in [s["name"] for s in result.shots]
+
+    def test_a_dropped_shot_leaves_its_cut_to_the_next(self):
+        shots = [
+            shot_record("a", 0, 24),
+            shot_record("b", 24, 2, hard_cut=True),
+            shot_record("c", 26, 22),
+        ]
+        result = change_speed(clip(shots=shots), 3.3)
+        assert [s["name"] for s in result.shots] == ["a", "c"]
+        assert result.shots[1]["hard_cut"] is True
+
+    @pytest.mark.parametrize("keep_pitch", [True, False])
+    @pytest.mark.parametrize("samples", [1, 100])
+    def test_a_track_of_almost_nothing_is_silence(self, samples, keep_pitch):
+        source = clip()
+        source.audio = np.ones((2, 2400), np.float32) * 0.1
+        source.audio[:, samples:] = 0
+        source.audio = source.audio[:, : max(samples, 2)]
+        track = change_speed(source, 10, keep_pitch=keep_pitch).audio
+        assert track.shape == (2, 10000) and not track.any()
+
+    def test_an_empty_track_is_no_track(self):
+        source = clip()
+        source.audio = source.audio[:, :0]
+        assert change_speed(source, 2).audio is None
 
     def test_a_clip_with_no_track_stays_silent(self):
         assert change_speed(clip(audio=False), 2).audio is None

@@ -226,7 +226,8 @@ def retimed_shots(shots, indices, fps, sample_rate, total_samples):
     """The shots of a video whose output frame i shows source frame
     `indices[i]` (`change_speed`): a non-decreasing list, so each shot starts
     at the first output frame that shows one of its own. A shot sped past
-    entirely is dropped. The track was stretched as a whole, so the sample
+    entirely is dropped, and the shot after it takes over a cut it opened
+    with. The track was stretched as a whole, so the sample
     side is read off the frames (`remeasured_shots`). `segment_file` goes: the
     file it names no longer matches the frames."""
     if not shots:
@@ -236,13 +237,17 @@ def retimed_shots(shots, indices, fps, sample_rate, total_samples):
     def place(frame):
         return bisect.bisect_left(indices, frame)
 
-    moved = []
+    moved, skipped_cut = [], False
     for shot in shots:
         start = place(shot["start_frame"])
         end = place(shot["start_frame"] + shot["num_frames"])
         if end <= start:
+            skipped_cut = skipped_cut or is_cut_shot(shot)
             continue
         entry = {**shot, "start_frame": start, "num_frames": end - start}
+        if skipped_cut and moved and not is_cut_shot(entry):
+            entry["hard_cut"] = True
+        skipped_cut = False
         entry.pop("segment_file", None)
         if shot.get("overlap_frames"):
             blended = place(shot["start_frame"] + shot["overlap_frames"]) - start

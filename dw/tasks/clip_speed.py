@@ -39,9 +39,12 @@ SLOWEST, FASTEST = 0.1, 10.0
 IN_BETWEEN = ("repeat", "blend")
 SOUND = ("reverse", "keep")
 
-# What atempo takes in one pass; a slower speed is chained passes
-_ATEMPO_FLOOR = 0.5
+# The most one atempo pass changes the speed by, either way; more is chained
+# passes. A single pass at 7x aborts the process inside ffmpeg
+_ATEMPO_STEP = 2
 _CHUNK = 8192
+# A track shorter than this is a click: atempo and the resampler both fail on it
+_SHORTEST_TRACK = 256
 
 
 def _read(clip):
@@ -54,7 +57,7 @@ def _track(clip, command):
     be placed against its frames."""
     audio = getattr(clip, "audio", None)
     sample_rate = getattr(clip, "sample_rate", None)
-    if audio is None:
+    if audio is None or 0 in audio.shape:
         return None, None
     if not sample_rate:
         raise ValueError(f"{command}: the clip has audio with no sample rate")
@@ -102,7 +105,7 @@ def stretch_keeping_pitch(waveform, sample_rate, speed):
             time_base=Fraction(1, sample_rate),
         )
     ]
-    passes = max(1, math.ceil(math.log(speed, _ATEMPO_FLOOR))) if speed < 1 else 1
+    passes = max(1, math.ceil(abs(math.log(speed, _ATEMPO_STEP)) - 1e-9))
     for _ in range(passes):
         chain.append(graph.add("atempo", f"{speed ** (1 / passes):.9f}"))
     chain.append(graph.add("aformat", "sample_fmts=fltp"))
@@ -139,10 +142,16 @@ def stretch_keeping_pitch(waveform, sample_rate, speed):
 
 
 def _retimed_track(waveform, sample_rate, speed, keep_pitch, length):
-    if speed == 1 or not waveform.shape[1]:
+    if speed == 1:
         stretched = waveform
+    elif waveform.shape[1] < _SHORTEST_TRACK:
+        stretched = waveform[:, :0]
     elif keep_pitch:
-        stretched = stretch_keeping_pitch(waveform, sample_rate, speed)
+        # atempo gives back its last window short, which at a tenth of the speed
+        # was 0.2 s of silence at the end: mirror the tail on for it to spend
+        tail = min(sample_rate // 10, waveform.shape[1] - 1)
+        padded = np.pad(waveform, ((0, 0), (0, tail)), mode="reflect")
+        stretched = stretch_keeping_pitch(padded, sample_rate, speed)
     else:
         stretched = resample_waveform(
             waveform, max(1, int(round(sample_rate * speed))), sample_rate
