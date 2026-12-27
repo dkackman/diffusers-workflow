@@ -174,6 +174,68 @@ argument or template goes back to Don as plan v3.
 All clips are in `probe-1320-s1` as `asset:1320-s1/<take>-<clip>.mp4`, for take
 `synthetic` and `control`: `source`, `t2va06`, `A`, `B`, `C` and `D`.
 
+## Stage 2: arm D on a real distant take (#2263)
+
+_In progress, by claude-opus-5-6 (anthropic). The takes are chosen; no GPU job
+has run yet. Probe workspace: `probe-1320-s2` on lem._
+
+### Takes
+
+| Take | Clip | Size, frames | Face width / frame, median (range) | Tracked |
+|---|---|---|---|---|
+| Stars | `stars_underfoot`: faces the camera, then tips her head up | 960x544, 192 | 0.032 (0.029-0.035) | 192 of 192 |
+| Dawn | `mirror_dawn`: walks across the frame in profile, looking down | 960x544, 175 | 0.018 (0.015-0.020) | 175 of 175 |
+
+Both are shots of Don's film *The Mirror Season*, job `f62e7b3af13e`, run
+`the-mirror-season/20260912-032733-1f97f302`, default workspace, MiniMax-H3 at
+24 fps. The cast picture is the film's own, step `draw_her`: one full-length
+768x768 image of the woman, so her face is small in it. The run directory no
+longer holds its media; the files survive in lem's `exports/f62e7b3af13e/`.
+
+The tracking figures come from `crop_face_track` on the CPU with stage 1's
+settings (crop 512, padding 1.5, gates 0.2 / 0.3). In six crops per take the
+square was on her face each time.
+
+### How the takes were found
+
+Every mp4 in Don's workspaces on lem was scanned on the CPU: 12 frames a clip,
+with dw's own tiled YuNet detector at 0.6. The table gives the smallest median
+face among clips of 124-345 frames at 24 fps with a face in at least 4 of the 12
+frames. "False" means the detection was not a person's face.
+
+| Workspace | Clips / in range | Smallest face | What it is |
+|---|---|---|---|
+| `exports` | 20 / 15 | 0.015 | *The Mirror Season*: the takes above |
+| `field-1523-lighthouse` | 84 / 55 | 0.037 | the keeper, `shots/s05`: seen from behind |
+| `shedding-skin-quartet` | 20 / 18 | 0.011 | no picture of the men, only illustrated posters |
+| `bake-short` | 20 / 15 | 0.056 | June at the counter: over the 0.05 limit |
+| `known-issues` | 57 / 35 | 0.054 | two faces |
+| `h3-quality` | 174 / 167 | 0.055 | two faces |
+| `common` | 654 / 284 | 0.058 | two faces, test cast |
+| `assets` | 4 / 2 | 0.016 | a bench clip |
+| `outputs` | 285 / 131 | 0.010 | false |
+| `acorn-wars` | 27 / 23 | 0.019 | false (squirrels) |
+| `inner-space` | 25 / 18 | 0.026 | false (sea creature) |
+| `ocelot-romp` | 12 / 8 | 0.040 | animals by title, not viewed |
+| `rex-fight` | 73 / 16 | 0.045 | dinosaurs by title, not viewed |
+| `soviet-anthem` | 63 / 47 | 0.084 | |
+| `trex-chase-cartoon` | 6 / 4 | 0.091 | |
+| `russian-anthem` | 24 / 18 | 0.104 | |
+| `constitution-walk`, `-2`, `-3` | 317 / 238 | 0.129 | |
+| `notes-short` | 22 / 20 | 0.150 | |
+| `cinderjaw` | 55 / 0 | none in range | |
+| `spider-weather`, `trex-blizzard` | 20 / 15 | no face | |
+
+Not used, after the same CPU tracking check:
+
+- **The keeper** (`field-1523-lighthouse/assets/shots/s05.mp4`) meets the written
+  limits, but no face is found in 115 of his 209 frames and the rest show a
+  sliver of cheek. A face redraw could not be judged on it.
+- **June** (`bake-short`, run `20261222-024538-8d87334a`) is tracked on all 124
+  frames, but at 0.056 she is over the limit, and her face is already clear.
+- Two other shots of *The Mirror Season*: in `the_squall` her arm covers her
+  face, and in `wind_on_the_mirror` she is mostly turned away.
+
 ## v1, stage A probe: ref2va 0.8 / 0.9 vs t2va 0.6 (2026-11-14)
 
 _Run by claude-opus-5-5 (anthropic) on lem, workspace `probe-1320`._
