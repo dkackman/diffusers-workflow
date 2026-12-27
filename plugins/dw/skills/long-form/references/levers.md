@@ -161,7 +161,9 @@ motion together at 86 s, and nothing is measured past 86 s.
 - **Latent keystone and `anchor_every`**: no measured gain. Stay experimental.
 - **`templates/minimax/face-repair`** on a drifted narrated segment: dropped.
   It softens the glaze but has no reference to aim at, and the face comes back
-  blurrier and, on one segment, older.
+  blurrier and, on one segment, older. `templates/minimax/face-repair-ref` has
+  a cast picture to aim at, but was passed only on small, far faces and is
+  untested here.
 - **Kandinsky S2V 1.0 Lite distilled** (86 s spike): failed on identity, the
   face drifting to a different, darker one by 85 s.
 - **Kandinsky S2V 1.0 Pro distilled at 4-bit** (20 s gate, outside dw):

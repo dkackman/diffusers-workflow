@@ -11,8 +11,9 @@ ref2va 0.8 redraw with only the person pasted back, masked by `matte_video`. It
 may have a slight shimmer round the head. A, B and C did not pass: they shimmer
 round the head. See *Don's ruling: arm D passes*. **In stage 2 (#2263), D also
 passed on two real takes of Don's (Don, 2026-12-27)**; see *Don's ruling on
-stage 2*. Nothing ships from either stage: the form to ship goes back to Don as
-plan v3 on #1320.
+stage 2*. Don approved plan v3, and arm D ships as
+`workflows/templates/minimax/face-repair-ref.json` (#2288); see *The shipped
+template*.
 
 ## Stage 1: paste back only the person (#2262)
 
@@ -247,8 +248,9 @@ Not used, after the same CPU tracking check:
 
 ### Jobs
 
-All succeeded, about 13 min of GPU time in total. Each job's note names its
-take, mode and strength.
+All succeeded, about 13 min of GPU time in total. Each redraw job's note names
+its take, mode and strength; the notes of the two `matte_video` jobs
+(`300752ede22d`, `0604a4e5f2ff`) name the take and the redraw job.
 
 | Take | What | Job | Wall |
 |---|---|---|---|
@@ -347,8 +349,24 @@ What this does and does not show:
 - D's prompt was written for each shot and t2va 0.6's was not (see *Jobs*), so
   how much of the gain comes from the prompt is not known.
 
-Nothing ships from this stage. The form to ship is plan v3 on #1320, which needs
-Don's approval before anything is built.
+Nothing ships from this stage. The form to ship is plan v3 on #1320.
+
+## The shipped template (#2288, 2026-12-27)
+
+`minimax/face-repair-ref` is arm D as a catalog template, with `paste_face_track`
+taking both mattes (#2287). It was run twice on lem before it landed. These are
+the builder's readings, not a verdict.
+
+| Take | Job | Frames | Time | Read |
+|---|---|---|---|---|
+| Dawn | `9966aaf64c48` | 175 | 262.7 s, cold | size, frame count, rate and sound kept; background matches the source |
+| A made-up speaking take, face 0.018 of the width | `5719d592b8dc` | 124 | 204.8 s | a collapsed face became one like the cast picture; the mouth opens and closes; peak 17230 MiB on the card |
+
+No real speaking take with one face under 0.05 of the width was found: the scan
+under *How the takes were found* covered every workspace, and what fitted was
+quiet. So the speaking take was generated. `measure_lip_sync` on the crops
+(`a5fa08e7370a`) gave a correlation of 0.28 at a lag of -0.042 s after the
+redraw, against 0.30 at 0 before it. Nobody has judged the sync by eye and ear.
 
 ## v1, stage A probe: ref2va 0.8 / 0.9 vs t2va 0.6 (2026-11-14)
 

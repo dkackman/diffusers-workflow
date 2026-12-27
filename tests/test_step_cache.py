@@ -898,6 +898,9 @@ TEMPLATE_PIPELINE_KEYS = {
     "minimax/face-repair.json": {
         "refine": "2a7fdf989a40500620fb03212502bbda8f52827f5fcd872b8fda182fab2fac77"
     },
+    "minimax/face-repair-ref.json": {
+        "refine": "26af47ee4084e9f0b84add510e2e0866249c0680fc1f3898a3115b7093f3528f"
+    },
     "minimax/regional-edit.json": {
         "edit": "2a7fdf989a40500620fb03212502bbda8f52827f5fcd872b8fda182fab2fac77"
     },

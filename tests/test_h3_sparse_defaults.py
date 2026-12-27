@@ -27,13 +27,13 @@ H3 = sorted(
 )
 
 
-def test_twenty_seven_h3_templates():
+def test_twenty_eight_h3_templates():
     # 20 since minimax/regional-edit (#1078), 21 since minimax/face-repair
     # (#1099), 22 since minimax/repair-segment (#1169), 23 since
     # minimax/add-sound (#1192), 24 since minimax/narrated-take, 25 since
     # minimax/replace-performer (#1374), 26 since minimax/h3-seam-pass (#1378), 27 since
-    # minimax/turn-away-reset (#1888)
-    assert len(H3) == 27
+    # minimax/turn-away-reset (#1888), 28 since minimax/face-repair-ref (#2288)
+    assert len(H3) == 28
 
 
 @pytest.mark.parametrize("path", H3)

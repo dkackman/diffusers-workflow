@@ -217,6 +217,8 @@ seed 1; about 18-19 min per segment on dialogue and walk_keyframed; standing too
    place* says: `latent_anchor_mode: contrast`, strength 0.7. A face
    that drifted on its own is not repaired this way:
    `templates/minimax/face-repair` had no reference to aim at and was dropped.
+   `templates/minimax/face-repair-ref` aims at a cast picture, but it was
+   passed only on small, far faces and is untested on a drifted one.
 
 ### Longer than one take: passages joined as cuts
 
