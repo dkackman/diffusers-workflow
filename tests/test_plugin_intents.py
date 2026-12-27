@@ -81,6 +81,7 @@ EXEMPT = {
     "zimage-seed-variety.md": "a Z-Image Turbo look probe, a family with no intents index; Don's verdict settles whether #2183 changes any guidance (stage 1, #2193)",
     "hidden-transitions.md": "a CPU corpus probe with no template; its gate (no kind passes) settles what #2234's stage 2 can ship (stage 1, #2240)",
     "face-performance-ref2va.md": "an MCP probe with no template; its gate settles whether #2203's prompt pattern gets a plan (stage 1, #2214)",
+    "2245-upscale-seams.md": "an upscaler seam measurement with no template change; whether its steps are visible is Don's call, and it feeds #2245's plan v2 (stage 1, #2258)",
 }
 
 
