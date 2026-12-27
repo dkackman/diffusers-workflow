@@ -98,6 +98,8 @@ A new `records/*.md` owes its row in a family's `plugins/dw/skills/<family>/refe
 
 `composite_probe.py composite` lays an actor over a new place, a still or a clip, using the clip's matte video, optionally shrunk and feathered, and copies the clip's own sound across. `levels` measures how far a decoded matte sits from 0 and 255 away from its edge, and `sheet` tiles the same frames of several clips. The mattes and clips are ordinary dw jobs in workspace `probe-2248`; `bench/workflows/composite-probe-swap-audio.json` puts the original sound back on the Ref2VA swap they are compared with. Its record is `records/composite-video.md` (#2248, #2259).
 
+`blender -b -P bench/blockout/room.py` renders the block-out room: one grey scene, three hand-held cameras, a clip and an empty-room still each, into `bench/blockout/outputs/`. Run with plain Python it prints the framing instead, and `bench/blockout/preview.py OUT_DIR` draws the views without Blender. Its record is `records/blockout-ref2va.md` (#2089, #2260).
+
 ## Measures
 
 `python bench/driver.py measure <record>` re-measures a record's succeeded runs; `report` prints them as a table. Each run's `measures`:

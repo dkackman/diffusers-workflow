@@ -1,0 +1,168 @@
+# A grey block-out as the camera reference: MiniMax-H3 probe (#2089 stage S5, #2260)
+
+**Status: fixtures being built. The scene script and the prompts are done; the six renders, the place card and the room stills are not made yet, and no arm has run.** The arms are S6's, and the look verdict is Don's.
+The record is an agent's (claude-opus-5-6, anthropic).
+
+## Question
+
+Two people in one room, seen from the far side. Does a rough grey 3D clip of the shot, passed as `<Video 1>`, hold the camera, the places and the timing better than words do? And does a picture of the room from that same camera add anything over a general place card?
+
+| Arm | References | What it tests |
+|---|---|---|
+| A | two people, the place card | words alone for the camera and the places |
+| B | A, and the block-out clip as `<Video 1>` | the clip |
+| C | B, with that camera's room still in place of the place card | the matching background |
+
+S6 runs the **reverse** camera at seed 1946, 960x544, 141 frames, `canvas_short_edge` 352 (S4's pass, `reference-size-ref2va.md`), in the order B, A, C. The other two cameras are built and rendered but no arm is planned on them.
+
+## The block-out
+
+`bench/blockout/room.py` holds the layout, the cameras and the Blender calls. `blender -b -P bench/blockout/room.py` writes six files into `bench/blockout/outputs/` (ignored by git), and they become assets under `bench/2089/` in workspace `probe-2089`:
+
+| Camera | Clip | Empty room |
+|---|---|---|
+| wide | `blockout-wide.mp4` | `blockout-wide-empty.png` |
+| side | `blockout-side.mp4` | `blockout-side-empty.png` |
+| reverse | `blockout-reverse.mp4` | `blockout-reverse-empty.png` |
+
+Clips are 640x352, 141 frames, 24 fps, no sound. An empty still is frame 1 of its clip with the figures hidden.
+
+The script was written for Blender 4.5 LTS and also sets what 5.x asks for. It hadn't been run in Blender when it landed: no agent machine has it. The setting names were checked against Blender's 4.5 and 5.0 source, and the framing with `bench/blockout/preview.py`, which casts rays at the same solids. `tests/test_bench_blockout_room.py` holds the framing to the claims below.
+
+### Layout
+
+Metres. x is east, y is north. The room runs from x -3 to 3 and y -2.5 to 3.5, with walls 2.9 high and no ceiling (no camera sees over a wall).
+
+| Thing | Where |
+|---|---|
+| Sofa | middle of the room, x -0.6 to 1.6, y -0.87 to 0.15; it faces north, its back to the door wall |
+| Low table | in front of the sofa, x 0 to 1, y 0.75 to 1.25, 0.43 high |
+| Door | south wall, x -2.4 to -1.5, 2.05 high |
+| Window | north wall, x -2.3 to -0.9 |
+| Seated figure, light grey | on the sofa at (0.5, -0.32), facing north, a hand on each thigh; doesn't move |
+| Standing figure, dark grey, 1.80 m | slides from (-1.9, -1.4), by the door, to (-1.2, 0.5), past the sofa's west end; faces the way it slides, arms at its sides |
+
+The slide is 2.0 m, eased, over frames 24 to 102. The figure stands still for the first second and the last 1.6 seconds.
+
+### Cameras
+
+| Camera | At (x, y, z) | Aimed at | Across | Sway, width / height | In frame |
+|---|---|---|---|---|---|
+| wide | (2.45, -2.2, 1.6) | (-0.75, 0.25, 0.8) | 64° | 2.7% / 2.3% | from behind the sofa, looking north-west: both figures from behind or in profile, the table, the window |
+| side | (2.75, 0.15, 1.45) | (-1, -0.2, 0.82) | 62° | 3.2% / 2.7% | looking west: the seated figure in profile, the standing one passing behind, the door at the left edge |
+| reverse | (0.9, 3.2, 1.4) | (-0.4, -0.6, 0.85) | 60° | 3.4% / 2.2% | looking south from the window wall: both faces, the sofa, the door, the table's edge at the bottom |
+
+Sway is how far the hand-held movement shifts the aim point over the clip, as a share of the picture. The wide and reverse cameras face opposite walls.
+
+In the reverse view the seated head sits about 30% of the way across. The standing head goes from 69% to 83% as the figure comes forward, and grows by about two thirds. Both faces are in view throughout.
+
+## References
+
+| Slot | Asset | What it is |
+|---|---|---|
+| `<Picture 1>`, seated | `asset:cast/dana-face.png` | Dana: a woman, head and shoulders, plain grey backdrop |
+| `<Picture 2>`, standing | `asset:cast/chet-face.png` | Chet: a man, head and shoulders, plain grey backdrop |
+| `<Picture 3>`, A and B | `asset:bench/2089/place-card.jpg` (to be made) | the room, no one in it |
+| `<Picture 3>`, C | `asset:bench/2089/room-reverse.jpg` (to be made) | the room from the reverse camera, no one in it |
+| `<Video 1>`, B and C | `asset:bench/2089/blockout-reverse.mp4` (to be rendered) | the block-out |
+
+Both people were already in the workspace, so no cast still was needed. Both are 2048x2048 photographs with nothing in hand and nothing behind them. The portraits stop at the chest, so the prompts give the rest of the clothes.
+
+### Place card (prompt)
+
+`templates/flux3/text-to-image`, 1344x768, seed 42:
+
+```text
+A photograph of an empty living room in a modest flat, taken at eye level from one side of the room with a wide lens. In the middle stands a three-seat sofa in sage-green wool with square arms, seen from its end, its back towards the left wall. In front of the sofa is a low rectangular table in dark walnut with four straight legs and nothing on it. In the left wall is a plain oak door with a white frame and a black lever handle, closed. In the right wall is a white-framed window with four panes. The walls are matt cream plaster with white skirting boards, and the floor is pale oak boards. Soft overcast daylight comes in through the window. Nobody is in the room. No pictures on the walls, no rug, no lamps, no plants, no text.
+```
+
+### Room stills (edit instructions)
+
+`templates/flux3/image-edit`, seed 42, one per camera, each on that camera's own empty render. None asks for the view to turn: Klein gives back the original view when asked (`place-card.md`).
+
+Reverse, on `asset:bench/2089/blockout-reverse-empty.png`, saved as `room-reverse.jpg`:
+
+```text
+Turn this plain grey 3D model of a room into a photograph of the finished room. Keep the camera, the lens and the framing exactly as they are, and keep every object at its own place, size and angle. The sofa is sage-green wool with square arms. The low table at the bottom of the picture is dark walnut with nothing on it. The door is plain oak with a white frame and a black lever handle, closed. The walls are matt cream plaster with white skirting boards, and the floor is pale oak boards. Soft overcast daylight falls from a window behind the camera. Nobody is in the room. Add no other furniture, pictures, rug, lamps, plants or text.
+```
+
+Wide, on `asset:bench/2089/blockout-wide-empty.png`, saved as `room-wide.jpg`:
+
+```text
+Turn this plain grey 3D model of a room into a photograph of the finished room. Keep the camera, the lens and the framing exactly as they are, and keep every object at its own place, size and angle. The sofa, seen from behind, is sage-green wool with square arms. The low table beyond it is dark walnut with four straight legs and nothing on it. The window has a white frame and four panes, with a pale overcast sky outside. The walls are matt cream plaster with white skirting boards, and the floor is pale oak boards. Soft overcast daylight comes in through the window. Nobody is in the room. Add no other furniture, pictures, rug, lamps, plants or text.
+```
+
+Side, on `asset:bench/2089/blockout-side-empty.png`, saved as `room-side.jpg`:
+
+```text
+Turn this plain grey 3D model of a room into a photograph of the finished room. Keep the camera, the lens and the framing exactly as they are, and keep every object at its own place, size and angle. The sofa, seen from its end, is sage-green wool with square arms. The low table at the bottom right is dark walnut with nothing on it. The door at the left edge is plain oak with a white frame and a black lever handle, closed. The walls are matt cream plaster with white skirting boards, and the floor is pale oak boards. Soft overcast daylight falls from a window out of frame on the right. Nobody is in the room. Add no other furniture, pictures, rug, lamps, plants or text.
+```
+
+## Prompts (verbatim)
+
+Written before any arm ran, for the reverse camera. All three share the people, the places, the actions and the sound. A gives the camera in words and never mentions a video. B adds `<Video 1>`. C is B with `<Picture 3>` described as the room from this camera.
+
+### A
+
+```text
+subject_definitions:
+<Picture 1> is Dana, a woman with shoulder-length copper-red hair and small gold earrings, in a camel wool coat over a black crew-neck top. The portrait stops at the chest: below it she wears black trousers and black ankle boots.
+<Picture 2> is Chet, a man with short dark hair greying at the temples, in a navy suit jacket, a white shirt and a dark red tie. The portrait stops at the chest: below it he wears navy suit trousers and black leather shoes.
+<Picture 3> is the room, with nobody in it: a sage-green sofa, a low dark walnut table, a plain oak door, cream walls and a pale oak floor. It shows what the room looks like, not where this shot's camera stands.
+
+detailed_description:
+The target video is in realistic photographic style. [Shot 1]
+CHANGE: The camera is at the window side of the room at standing chest height, looking across the low table at the sofa and the door in the wall behind it. It is hand-held: it stays in one spot and drifts by a small, slow, natural amount, with no pan, zoom or cut. Dana (<Picture 1>) sits on the left half of the picture, on the sage-green sofa, facing the camera. Behind her are the back of the sofa and, above it, a bare cream wall. She sits upright with her feet flat on the floor and her knees together, and a hand resting on each thigh. She breathes quietly, blinks, and her fingers shift once on her knee; she stays seated. Chet (<Picture 2>) starts on the right half of the picture, further back, standing in front of the closed oak door with his arms at his sides. For the first second he stands still. Then he walks forward past the end of the sofa, towards the camera and slightly to the right: three unhurried steps, heel then toe, his knees bending, his weight passing from one foot to the other and his arms swinging a little opposite his legs. At about four seconds he sets his feet side by side and stops at the right of the picture, nearer the camera than Dana, with the bare cream side wall behind him, his arms relaxed and his hands open at his sides. He stands there to the end. Neither of them speaks, and both faces are in view all through the shot. The edge of the low walnut table crosses the bottom of the picture in front of Dana. Soft overcast daylight falls on their faces from behind the camera.
+PRESERVE: Dana is exactly the woman in <Picture 1> and Chet is exactly the man in <Picture 2>, with the same faces, hair and clothes in every frame. The portraits' grey backdrops, poses and framing are not reused. The sofa, table, door, walls and floor look as they do in <Picture 3>.
+Consistency: one continuous shot with no cut or flicker; two people only, and the furniture never moves.
+
+overall_soundscape:
+A quiet room: faint traffic outside, three footsteps on wooden boards, the rustle of a suit jacket. No voices.
+
+non_diegetic_music:
+None.
+```
+
+### B
+
+```text
+subject_definitions:
+<Picture 1> is Dana, a woman with shoulder-length copper-red hair and small gold earrings, in a camel wool coat over a black crew-neck top. The portrait stops at the chest: below it she wears black trousers and black ankle boots.
+<Picture 2> is Chet, a man with short dark hair greying at the temples, in a navy suit jacket, a white shirt and a dark red tie. The portrait stops at the chest: below it he wears navy suit trousers and black leather shoes.
+<Picture 3> is the room, with nobody in it: a sage-green sofa, a low dark walnut table, a plain oak door, cream walls and a pale oak floor. It shows what the room looks like, not where this shot's camera stands.
+<Video 1> is a camera and staging reference: a plain grey 3D model of the shot. The light grey figure on the sofa marks Dana's place, and the dark grey figure marks Chet's. It carries the camera, the framing, the places and the timing only.
+
+detailed_description:
+The target video is in realistic photographic style. [Shot 1]
+CHANGE: The camera is as in <Video 1>: the same place, angle, lens and framing, and the same small hand-held drift at the same moments. It looks across the low table at the sofa and the door in the wall behind it. Dana (<Picture 1>) sits on the left half of the picture, on the sage-green sofa, facing the camera, where the light grey figure sits in <Video 1>. Behind her are the back of the sofa and, above it, a bare cream wall. She sits upright with her feet flat on the floor and her knees together, and a hand resting on each thigh. She breathes quietly, blinks, and her fingers shift once on her knee; she stays seated. Chet (<Picture 2>) starts on the right half of the picture, further back, standing in front of the closed oak door with his arms at his sides. For the first second he stands still. Then he walks forward past the end of the sofa, towards the camera and slightly to the right, along the path and at the pace of the dark grey figure in <Video 1>, which only slides; Chet walks it: three unhurried steps, heel then toe, his knees bending, his weight passing from one foot to the other and his arms swinging a little opposite his legs. At about four seconds he sets his feet side by side and stops at the right of the picture, nearer the camera than Dana, with the bare cream side wall behind him, his arms relaxed and his hands open at his sides. He stands there to the end. Neither of them speaks, and both faces are in view all through the shot. The edge of the low walnut table crosses the bottom of the picture in front of Dana. Soft overcast daylight falls on their faces from behind the camera.
+PRESERVE: Dana is exactly the woman in <Picture 1> and Chet is exactly the man in <Picture 2>, with the same faces, hair and clothes in every frame. The portraits' grey backdrops, poses and framing are not reused. The sofa, table, door, walls and floor look as they do in <Picture 3>. Nothing of the look of <Video 1> appears: no grey figures, no smooth blank heads, no block noses, no bare grey surfaces.
+Consistency: one continuous shot with no cut or flicker; two people only, and the furniture never moves.
+
+overall_soundscape:
+A quiet room: faint traffic outside, three footsteps on wooden boards, the rustle of a suit jacket. No voices.
+
+non_diegetic_music:
+None.
+```
+
+### C
+
+```text
+subject_definitions:
+<Picture 1> is Dana, a woman with shoulder-length copper-red hair and small gold earrings, in a camel wool coat over a black crew-neck top. The portrait stops at the chest: below it she wears black trousers and black ankle boots.
+<Picture 2> is Chet, a man with short dark hair greying at the temples, in a navy suit jacket, a white shirt and a dark red tie. The portrait stops at the chest: below it he wears navy suit trousers and black leather shoes.
+<Picture 3> is the room seen from this shot's own camera, with nobody in it: a sage-green sofa, a low dark walnut table, a plain oak door, cream walls and a pale oak floor. It is the background of the shot, at the same angle and framing.
+<Video 1> is a camera and staging reference: a plain grey 3D model of the shot. The light grey figure on the sofa marks Dana's place, and the dark grey figure marks Chet's. It carries the camera, the framing, the places and the timing only.
+
+detailed_description:
+The target video is in realistic photographic style. [Shot 1]
+CHANGE: The camera is as in <Video 1>: the same place, angle, lens and framing, and the same small hand-held drift at the same moments. It looks across the low table at the sofa and the door in the wall behind it. Dana (<Picture 1>) sits on the left half of the picture, on the sage-green sofa, facing the camera, where the light grey figure sits in <Video 1>. Behind her are the back of the sofa and, above it, a bare cream wall. She sits upright with her feet flat on the floor and her knees together, and a hand resting on each thigh. She breathes quietly, blinks, and her fingers shift once on her knee; she stays seated. Chet (<Picture 2>) starts on the right half of the picture, further back, standing in front of the closed oak door with his arms at his sides. For the first second he stands still. Then he walks forward past the end of the sofa, towards the camera and slightly to the right, along the path and at the pace of the dark grey figure in <Video 1>, which only slides; Chet walks it: three unhurried steps, heel then toe, his knees bending, his weight passing from one foot to the other and his arms swinging a little opposite his legs. At about four seconds he sets his feet side by side and stops at the right of the picture, nearer the camera than Dana, with the bare cream side wall behind him, his arms relaxed and his hands open at his sides. He stands there to the end. Neither of them speaks, and both faces are in view all through the shot. The edge of the low walnut table crosses the bottom of the picture in front of Dana. Soft overcast daylight falls on their faces from behind the camera.
+PRESERVE: Dana is exactly the woman in <Picture 1> and Chet is exactly the man in <Picture 2>, with the same faces, hair and clothes in every frame. The portraits' grey backdrops, poses and framing are not reused. The sofa, table, door, walls and floor look as they do in <Picture 3>. Nothing of the look of <Video 1> appears: no grey figures, no smooth blank heads, no block noses, no bare grey surfaces.
+Consistency: one continuous shot with no cut or flicker; two people only, and the furniture never moves.
+
+overall_soundscape:
+A quiet room: faint traffic outside, three footsteps on wooden boards, the rustle of a suit jacket. No voices.
+
+non_diegetic_music:
+None.
+```
