@@ -3658,7 +3658,9 @@ Lays a matted clip over a new background and keeps the actor's own pixels and
 sound: `matte` says how much of each `foreground` pixel stays, and the
 background shows through the rest. The result has the foreground's size, frame
 count, fps, shots and sound; a silent foreground stays silent. No model runs,
-so it needs no GPU and no download.
+so it needs no GPU and no download. Saving the result re-encodes the sound and
+fits it to the picture's length, as for every clip dw writes: it sounds the
+same and stays in sync, but it is not a bit-for-bit copy of the file's track.
 
 ```json
 {
@@ -3701,6 +3703,10 @@ so it needs no GPU and no download.
   one, before any compositing. Bare frames from a step that made only images
   carry no fps, so they are refused as the `foreground`; as a
   `background_clip` they are taken to play at the foreground's.
+- **Frames without their sound:** [`video_frames`](#video_frames) of a clip
+  with a soundtrack is refused as the `foreground`, since the result would be
+  silent: pass the clip itself. `fit_to_model`'s `.video` is accepted and
+  gives a silent result; put the sound back with [`pair_audio`](#pair_audio).
 - **The camera:** use a foreground shot from a locked camera, or a background
   clip that moves the same way. Nothing tracks the camera, so a moving one
   slides the actor over a still.

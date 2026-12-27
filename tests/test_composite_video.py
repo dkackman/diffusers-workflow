@@ -1,15 +1,19 @@
 """composite_video: a matted clip over a new background (#2268). No GPU, no
 model; the file tests encode and decode real clips."""
 
+import pickle
+
 import numpy as np
 import pytest
 from PIL import Image
 
+from dw.media import decode_soundtrack, probe_metadata
 from dw.media_types import AudioVideo
 from dw.server.catalog_shape import input_kinds
 from dw.tasks import composite_video as module
 from dw.tasks.composite_video import composite_video, refine_matte
 from dw.tasks.task import Task
+from dw.tasks.video_utils import frames_as_array
 from dw.validation import workflow_errors
 from dw.workflow import Workflow
 
@@ -241,6 +245,12 @@ class TestTheRunRefuses:
         for words in named:
             assert words in str(refused.value)
 
+    def test_a_steps_several_results_name_the_clip_to_pass(self):
+        with pytest.raises(ValueError, match=r"not dict.*previous_result:<step>.video"):
+            composite_video(
+                clip([RED]), {"video": mattes(255, 1), "x": 1}, background=picture(BLUE)
+            )
+
 
 @pytest.fixture
 def files(tmp_path, monkeypatch):
@@ -283,6 +293,75 @@ def workflow(variables=None, **arguments):
 
 def refusals(definition):
     return workflow_errors(Workflow(definition, "outputs", None))
+
+
+class TestFramesWithoutTheirSound:
+    """video_frames hands on a clip's picture and rate but not its sound."""
+
+    SOUND = np.zeros((1, 2000), np.float32)
+
+    @pytest.mark.parametrize("as_array", [True, False])
+    def test_they_are_refused_before_compositing(self, monkeypatch, as_array):
+        monkeypatch.setattr(module, "_composited", lambda *a: pytest.fail("composited"))
+        source = clip([RED] * 3, audio=self.SOUND)
+        if as_array:
+            source.frames = np.stack([np.asarray(frame) for frame in source.frames])
+        # The worker pickles a step's results across its queue
+        frames = pickle.loads(pickle.dumps(frames_as_array(source)))
+        with pytest.raises(ValueError, match="video_frames.*pass the clip itself"):
+            composite_video(frames, mattes(255, 3), background=picture(BLUE))
+
+    def test_a_silent_clips_frames_lost_nothing(self):
+        frames = frames_as_array(clip([RED] * 3))
+        out = composite_video(frames, mattes(255, 3), background=picture(BLUE))
+        assert out.fps == 12 and out.audio is None
+
+    def test_pair_audio_puts_the_sound_back(self):
+        frames = frames_as_array(clip([RED] * 3, audio=self.SOUND))
+        paired = Task({"command": "pair_audio"}, "cpu").run(
+            {"video": frames, "audio": self.SOUND, "sample_rate": 8000}
+        )
+        out = composite_video(paired, mattes(255, 3), background=picture(BLUE))
+        assert out.audio is not None
+
+    def test_a_workflow_from_a_file_is_refused(self, files, tmp_path):
+        write_mp4(files / "talking.mp4", [RED] * 6, sound=True)
+        definition = workflow(foreground="previous_result:frames")
+        definition["steps"].insert(
+            0,
+            {
+                "name": "frames",
+                "task": {
+                    "command": "video_frames",
+                    "arguments": {"video": "asset:talking.mp4"},
+                },
+                "result": {"content_type": "video/mp4", "save": False},
+            },
+        )
+        with pytest.raises(Exception, match="left their clip's sound behind"):
+            Workflow(definition, str(tmp_path / "out"), "").run({})
+
+
+class TestTheSavedFile:
+    def test_its_sound_matches_the_foregrounds(self, files, tmp_path):
+        source = write_mp4(files / "talking.mp4", [RED] * 24, sound=True)
+        write_mp4(files / "matte24.mp4", [(255,) * 3] * 24)
+        out = tmp_path / "out"
+        Workflow(
+            workflow(foreground="asset:talking.mp4", matte="asset:matte24.mp4"),
+            str(out),
+            "",
+        ).run({})
+        (saved,) = out.rglob("*.mp4")
+        assert probe_metadata(str(saved))["frame_count"] == 24
+        sound, rate = decode_soundtrack(str(saved))
+        original, original_rate = decode_soundtrack(source)
+        assert rate == original_rate
+        # Re-encoded, so near and in step rather than identical. The coder
+        # pads its last block, so the ends are left out
+        inner = slice(4096, 2 * rate - 4096)
+        gap = sound[0, inner] - original[0, inner]
+        assert np.abs(gap).max() < 0.02 < np.abs(original[0, inner]).max()
 
 
 class TestValidate:

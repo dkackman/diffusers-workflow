@@ -191,15 +191,25 @@ def frames_as_array(video):
 
     if isinstance(frames, numpy.ndarray) and frames.ndim == 4 and frames.shape[-1] == 3:
         if frames.dtype == numpy.uint8:
-            return FittedVideo(frames, fps=fps, dtype=numpy.uint8) if fps else frames
-        # Float frames are [0, 1] - diffusers' np output convention
-        scaled = (numpy.clip(frames, 0.0, 1.0) * 255).round().astype(numpy.uint8)
-        return FittedVideo(scaled, fps=fps, dtype=numpy.uint8) if fps else scaled
-
-    stacked = numpy.stack(
-        [numpy.asarray(_to_pil(frame).convert("RGB")) for frame in frames]
+            array = frames
+        else:
+            # Float frames are [0, 1] - diffusers' np output convention
+            array = (numpy.clip(frames, 0.0, 1.0) * 255).round().astype(numpy.uint8)
+    else:
+        array = numpy.stack(
+            [numpy.asarray(_to_pil(frame).convert("RGB")) for frame in frames]
+        )
+    if not fps:
+        return array
+    return FittedVideo(
+        array,
+        fps=fps,
+        dtype=numpy.uint8,
+        # Nor does its sound, which the array says it had. A file's frames
+        # arrive already parted from theirs, and say so themselves
+        sound_left_behind=getattr(video, "audio", None) is not None
+        or getattr(video, "sound_left_behind", False),
     )
-    return FittedVideo(stacked, fps=fps, dtype=numpy.uint8) if fps else stacked
 
 
 def loop_frames(video, num_frames):

@@ -86,13 +86,33 @@ NO_FRAME_RATE = (
     "file (`output:`), or pass a step that hands on a clip with its rate"
 )
 
+SOUND_LEFT_BEHIND = (
+    f"{COMMAND}: 'foreground' is bare frames that left their clip's sound "
+    "behind, as video_frames does, so the result would be silent - pass the "
+    "clip itself, or put the sound back on the frames with pair_audio"
+)
+
+
+def not_a_video(argument, value):
+    """The refusal of a value that holds no frames, naming the clip inside it
+    when a step returned several results."""
+    message = f"{COMMAND} needs '{argument}' as a video, not {type(value).__name__}"
+    if isinstance(value, dict) and "video" in value:
+        message += (
+            " - that step returned several results; pass its clip as "
+            "`previous_result:<step>.video`"
+        )
+    return message
+
 
 __all__ = [
     "COMMAND",
     "FPS_TOLERANCE",
     "NO_FRAME_RATE",
+    "SOUND_LEFT_BEHIND",
     "background_choice_problems",
     "background_clip_problems",
     "matte_problems",
+    "not_a_video",
     "still_problem",
 ]

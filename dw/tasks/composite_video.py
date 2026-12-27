@@ -23,9 +23,11 @@ from PIL import Image, ImageFilter
 from ..composite_video_rules import (
     COMMAND,
     NO_FRAME_RATE,
+    SOUND_LEFT_BEHIND,
     background_choice_problems,
     background_clip_problems,
     matte_problems,
+    not_a_video,
     still_problem,
 )
 from ..events import emit_log, emit_warning
@@ -76,9 +78,7 @@ class _Clip:
             self.path, self.video = local_path_or_video(value)
             self._frames = None if self.path else frames_of(self.video)
         except TypeError:
-            raise ValueError(
-                f"{COMMAND} needs '{name}' as a video, not {type(value).__name__}"
-            )
+            raise ValueError(not_a_video(name, value))
         self.name = name
         if self.path is None:
             self.count = len(self._frames)
@@ -232,7 +232,8 @@ def composite_video(
 
     Returns:
         An AudioVideo with the foreground's frame count, size, fps, shots and
-        sound; a silent foreground stays silent
+        sound; a silent foreground stays silent. Saving re-encodes the sound
+        and fits it to the picture's length, as for every clip
     """
     check_arguments(COMMAND, shrink=shrink, feather=feather)
     shrink = whole_number(shrink, "shrink", COMMAND, required=True)
@@ -250,6 +251,8 @@ def composite_video(
     actor = _Clip(foreground, "foreground")
     if actor.fps is None:
         raise ValueError(NO_FRAME_RATE)
+    if getattr(actor.video, "sound_left_behind", False):
+        raise ValueError(SOUND_LEFT_BEHIND)
     mask = _Clip(matte, "matte")
     problems = matte_problems(actor.count, actor.size, mask.count, mask.size)
     clip = still = None
