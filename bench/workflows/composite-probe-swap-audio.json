@@ -1,0 +1,27 @@
+{
+    "id": "CompositeProbeSwapAudio",
+    "description": "Bench only (#2248, #2259): puts a performance's own soundtrack back on its environment swap. 'video' is the swap (an 'output:' or 'asset:' video) and 'sound_from' the clip whose soundtrack it takes, cut or padded to the swap's length.",
+    "summary": "A swap's picture under the original performance's sound.",
+    "variables": {
+        "video": "asset:composite/swap.mp4",
+        "sound_from": "asset:bench/1946/performer.mp4"
+    },
+    "steps": [
+        {
+            "name": "swap_with_sound",
+            "task": {
+                "command": "pair_audio",
+                "arguments": {
+                    "video": "variable:video",
+                    "audio": "variable:sound_from",
+                    "fit": "video"
+                }
+            },
+            "result": {
+                "content_type": "video/mp4",
+                "fps": 24,
+                "subfolder": "final"
+            }
+        }
+    ]
+}
