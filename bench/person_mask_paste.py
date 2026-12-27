@@ -25,8 +25,8 @@ person keeps the source, and is counted.
 
 `--grow` and `--soften` are in the crop's own pixels (512 to a side), so they
 scale with the face as the crop does. Each arm prints one `RECORD {json}` line
-for `docs/proposals/h3-face-repair-ref.md`; `composite_probe.py sheet` tiles the
-results.
+for `docs/proposals/complete/h3-face-repair-ref-complete.md`;
+`composite_probe.py sheet` tiles the results.
 """
 
 import argparse

@@ -1,11 +1,16 @@
 # H3 face repair with a cast reference (#1320)
 
+**Status: complete.** Plan v3's two stages, the person-only paste (#2287) and
+the template (#2288), were each verified by the tester on 2026-12-27. The
+design record is a comment on #1320.
+
 Design: the plan comment on #1320. This file records three probes: v1's stage
 A (#1347, 2026-11-14), whose gate failed; v2's stage 1 (#2262), which asks
 whether pasting back only the person fixes what failed; and v2's stage 2
-(#2263), which tries that on real takes.
+(#2263), which tries that on real takes. The probe workspaces it names were
+kept only while those stages were open, so they may be gone.
 
-**Outcome so far: v1's gate failed (Don, 2026-11-14) and #1320 closed. It was
+**Outcome: v1's gate failed (Don, 2026-11-14) and #1320 closed. It was
 reopened under plan v2. In stage 1, arm D passed (Don, 2026-12-27)**: the
 ref2va 0.8 redraw with only the person pasted back, masked by `matte_video`. It
 may have a slight shimmer round the head. A, B and C did not pass: they shimmer
@@ -349,7 +354,8 @@ What this does and does not show:
 - D's prompt was written for each shot and t2va 0.6's was not (see *Jobs*), so
   how much of the gain comes from the prompt is not known.
 
-Nothing ships from this stage. The form to ship is plan v3 on #1320.
+Nothing shipped from this stage. What shipped is plan v3 on #1320; see *The
+shipped template*.
 
 ## The shipped template (#2288, 2026-12-27)
 
