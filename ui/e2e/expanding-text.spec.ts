@@ -27,7 +27,7 @@ async function loadDefinition(page: import('@playwright/test').Page) {
   await page.keyboard.press('Backspace')
   await page.keyboard.insertText(DEFINITION)
   // Monaco applies on blur - focus something else before leaving the view
-  await page.locator('input.wfid').click()
+  await page.locator('.wfid input').click()
   await page.getByRole('button', { name: /form/ }).click()
 }
 

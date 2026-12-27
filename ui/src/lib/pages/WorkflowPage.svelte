@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { Button, FormHelperText, Stack } from 'carbon-components-svelte'
-  import Copy from 'carbon-icons-svelte/lib/Copy.svelte'
-  import Play from 'carbon-icons-svelte/lib/Play.svelte'
-  import Edit from 'carbon-icons-svelte/lib/Edit.svelte'
-  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
+  import { Button } from '../kit/button'
+  import IconButton from '../ui/IconButton.svelte'
+  import Copy from '@lucide/svelte/icons/copy'
+  import Play from '@lucide/svelte/icons/play'
+  import Pencil from '@lucide/svelte/icons/pencil'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
   import DownloadLink from '../DownloadLink.svelte'
   import JsonEditor from '../editor/JsonEditor.svelte'
   import VariablesForm from '../editor/VariablesForm.svelte'
@@ -302,27 +303,26 @@
   {/if}
   {#snippet actions()}
     <Button
-      kind="ghost"
-      size="small"
-      icon={Edit}
+      variant="ghost"
+      size="sm"
       href={wsHref(workspace.current, 'edit', ...name.split('/'))}
       title="open this workflow in the editor"
     >
+      <Pencil />
       Edit
     </Button>
     <Button
-      kind="tertiary"
-      size="small"
-      icon={Copy}
+      variant="outline"
+      size="sm"
       onclick={newFrom}
       disabled={!workflow}
       title="open a copy in the editor to save under a new name"
     >
+      <Copy />
       Duplicate
     </Button>
     <Button
-      size="small"
-      icon={Play}
+      size="sm"
       onclick={() => (fixing ? showFirstIssue() : void running.run())}
       disabled={running.busy || !workflow}
       aria-busy={running.busy}
@@ -330,6 +330,7 @@
         ? 'Shows what would stop this job'
         : 'queue this workflow with the variables below'}
     >
+      <Play />
       {running.busy
         ? 'Submitting…'
         : fixing
@@ -395,16 +396,16 @@
 
     {#if variables.length}
       <Panel title="Variables">
-        <Stack gap={5}>
-          <FormHelperText>
+        <div class="grid gap-4">
+          <p class="hint">
             Leave a field blank to use the workflow's own default.
             {#if restored}
               Restored what you last typed here.
-              <Button kind="ghost" size="small" onclick={resetForm}>
+              <Button variant="ghost" size="sm" onclick={resetForm}>
                 Reset to defaults
               </Button>
             {/if}
-          </FormHelperText>
+          </p>
           <VariablesForm
             mode="override"
             variables={workflow.variables ?? {}}
@@ -421,7 +422,7 @@
             onenhance={(key) => (enhancing = key)}
             {rungs}
           />
-        </Stack>
+        </div>
         {#if enhancing}
           <EnhanceDialog
             bind:open={() => !!enhancing, () => (enhancing = '')}
@@ -438,8 +439,8 @@
        the work, in that order of how often anyone wants them -->
     <div class="foot">
       <Button
-        kind="ghost"
-        size="small"
+        variant="ghost"
+        size="sm"
         onclick={() => (showJson = !showJson)}
         aria-expanded={showJson}
         title={showJson
@@ -449,13 +450,12 @@
         {showJson ? 'hide' : 'show'} JSON
       </Button>
       <DownloadLink href={api.workflowDownloadUrl(name)} />
-      <span class="flex"></span>
+      <span class="flex-1"></span>
       {#if writable}
-        <Button
-          kind="danger-ghost"
-          size="small"
-          icon={TrashCan}
-          iconDescription="delete this workflow file from disk"
+        <IconButton
+          variant="destructive-ghost"
+          icon={Trash2}
+          label="delete this workflow file from disk"
           onclick={remove}
         />
       {/if}
@@ -476,23 +476,23 @@
 <style>
   .stamps,
   .readonly {
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
   }
   .readonly {
-    font-family: var(--cds-code-01-font-family);
+    font-family: var(--font-mono);
   }
   .proofs {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   .foot {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03);
-    padding-top: var(--cds-spacing-05);
-    border-top: 1px solid var(--cds-border-subtle);
+    gap: var(--space-2);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border);
   }
   .costs p {
     margin: 0;

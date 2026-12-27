@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { Button, Link } from 'carbon-components-svelte'
-  import Meter from 'carbon-icons-svelte/lib/Meter.svelte'
-  import NoImage from 'carbon-icons-svelte/lib/NoImage.svelte'
-  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
+  import { Button } from '../kit/button'
+  import IconButton from '../ui/IconButton.svelte'
+  import Gauge from '@lucide/svelte/icons/gauge'
+  import ImageOff from '@lucide/svelte/icons/image-off'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
   import { outputLibrary } from '../outputlib.svelte'
   import { api } from '../api'
   import DownloadLink from '../DownloadLink.svelte'
@@ -362,15 +363,16 @@
   filtered={files.length > 0}
   onclear={clearFilters}
 >
-  {#snippet emptyIcon()}<NoImage size={32} />{/snippet}
+  {#snippet emptyIcon()}<ImageOff size={32} />{/snippet}
   {#snippet emptyText()}
     {#if reqId}
       No outputs for this request{reqItem ? ' item' : ''} yet — remove the request
       filter to see everything.
     {:else}
       Nothing generated yet.
-      <Link href={wsHref(workspace.current, 'workflows')}>Run a workflow</Link> and
-      what it makes lands here.
+      <a class="link" href={wsHref(workspace.current, 'workflows')}>
+        Run a workflow
+      </a> and what it makes lands here.
     {/if}
   {/snippet}
   <!-- Remounted per grouping: FolderGroups reads its shut state once -->
@@ -409,9 +411,8 @@
       onuse={() => useInput?.show(file)}
     />
     <Button
-      kind="tertiary"
-      size="small"
-      icon={Meter}
+      variant="outline"
+      size="sm"
       onclick={() =>
         assessable(file.kind) &&
         !assessed?.running &&
@@ -419,16 +420,16 @@
       aria-disabled={!assessable(file.kind) || !!assessed?.running}
       title={assessTitle(file.kind)}
     >
+      <Gauge />
       {assessed?.running ? 'Assessing…' : 'Assess'}
     </Button>
     <DownloadLink href={api.outputDownloadUrl(file.name)} />
-    <Button
-      kind="danger-ghost"
-      size="small"
-      icon={TrashCan}
-      iconDescription="Delete this file from the output directory"
+    <IconButton
+      variant="destructive-ghost"
+      icon={Trash2}
+      title="Delete this file from the output directory"
       onclick={() => removing.run(listedFile)}
-      aria-label="Delete"
+      label="Delete"
     />
   {/if}
 {/snippet}

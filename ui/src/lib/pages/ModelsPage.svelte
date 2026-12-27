@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Tab, Tabs } from 'carbon-components-svelte'
   import { api } from '../api'
   import { resource } from '../resource.svelte'
   import { serverHref, type ModelsTab } from '../routes'
@@ -36,20 +35,33 @@
   {/snippet}
 </PageHeader>
 
-<!-- The route alone says which is current: a leave guard can refuse the way
-     out, so Carbon is kept from marking a tab at the click itself -->
-<Tabs
-  navigation
+<!-- Links, not kit Tabs: each is a page with its own address, and the route
+     alone says which is current - a leave guard can refuse the way out -->
+<nav
   aria-label="Models"
-  selected={tab === 'preferences' ? 0 : 1}
-  onclickcapture={(e: MouseEvent) => e.stopPropagation()}
+  class="bg-muted inline-flex w-fit items-center gap-0.5 rounded-lg p-0.5"
 >
-  <Tab href={serverHref('models', 'preferences')} label="Preferences" />
-  <Tab
-    href={serverHref('models', 'downloaded')}
-    label={`Downloaded${cache ? ` · ${cache.repos.length}` : ''}`}
-  />
-</Tabs>
+  {@render go('preferences', 'Preferences')}
+  {@render go(
+    'downloaded',
+    `Downloaded${cache ? ` · ${cache.repos.length}` : ''}`,
+  )}
+</nav>
+
+{#snippet go(to: ModelsTab, label: string)}
+  <a
+    href={serverHref('models', to)}
+    aria-current={tab === to ? 'page' : undefined}
+    class={[
+      'rounded-md px-3 py-1 font-medium',
+      tab === to
+        ? 'bg-background text-foreground shadow-sm dark:bg-input/50'
+        : 'text-muted-foreground hover:text-foreground',
+    ]}
+  >
+    {label}
+  </a>
+{/snippet}
 
 {#if tab === 'downloaded'}
   <ModelsDownloaded {cacheRead} />

@@ -20,10 +20,10 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0 var(--cds-spacing-04);
+    gap: 0 var(--space-3);
   }
   .card {
-    font-family: var(--cds-code-01-font-family);
-    font-size: var(--cds-body-compact-01-font-size);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
   }
 </style>

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Select, SelectItem } from 'carbon-components-svelte'
-  import Chat from 'carbon-icons-svelte/lib/Chat.svelte'
+  import SelectField from '../ui/SelectField.svelte'
+  import MessageSquareText from '@lucide/svelte/icons/message-square-text'
   import { api } from '../api'
   import type { LedgerNote, LedgerNoteRef, LedgerRequest } from '../types'
   import ItemNote from './ItemNote.svelte'
@@ -172,17 +172,16 @@
 
 {#snippet picker()}
   {#if unpicked.length}
-    <Select
+    <SelectField
       hideLabel
-      labelText="Add an item this note is about"
-      size="sm"
+      label="Add an item this note is about"
       onchange={pick}
     >
-      <SelectItem value="" text="+ Add an item" />
+      <option value="">+ Add an item</option>
       {#each unpicked as each (each.key)}
-        <SelectItem value={each.key} text="{each.key} · {each.title}" />
+        <option value={each.key}>{each.key} · {each.title}</option>
       {/each}
-    </Select>
+    </SelectField>
   {/if}
 {/snippet}
 
@@ -191,7 +190,7 @@
     <!-- With none saved, the box's button says it: no heading over it -->
     {#if shown.length}
       <p class="label">
-        <Chat /> Note for the agent
+        <MessageSquareText /> Note for the agent
       </p>
       <ul class="list">
         {#each shown as note (note.id)}
@@ -244,13 +243,13 @@
   .notes {
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
     max-width: 68ch;
   }
   .label {
     display: flex;
     align-items: center;
-    gap: var(--cds-spacing-02);
+    gap: var(--space-1);
     margin: 0;
     font-weight: 600;
   }
@@ -260,10 +259,10 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-04);
+    gap: var(--space-3);
   }
   .list li:focus {
-    outline: 2px solid var(--cds-focus);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
 </style>

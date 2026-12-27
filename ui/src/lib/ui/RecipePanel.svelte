@@ -8,15 +8,11 @@
   // workspace, never the one the picker is on (#1600)
   import type { Snippet } from 'svelte'
   import { untrack } from 'svelte'
-  import FolderOpen from 'carbon-icons-svelte/lib/FolderOpen.svelte'
-  import {
-    DescriptionList,
-    DescriptionListItem,
-    Button,
-    CopyButton,
-    FormHelperText,
-    Link,
-  } from 'carbon-components-svelte'
+  import FolderOpen from '@lucide/svelte/icons/folder-open'
+  import { Button } from '../kit/button'
+  import CopyButton from './CopyButton.svelte'
+  import Fact from './Fact.svelte'
+  import Facts from './Facts.svelte'
   import { api } from '../api'
   import { ApiError } from '../apiErrors'
   import { outputUrl } from '../apiUrls'
@@ -174,9 +170,9 @@
       {const head = $derived(rows.filter((r) => r.key !== 'argument'))}
       {const args = $derived(rows.filter((r) => r.key === 'argument'))}
       {#if head.length}
-        <DescriptionList>
+        <Facts>
           {#each head as row (row.key)}
-            <DescriptionListItem term={row.label}>
+            <Fact term={row.label}>
               <div
                 class={[
                   'made',
@@ -184,27 +180,26 @@
                 ]}
               >
                 {#if row.href}
-                  <Link
+                  <a
+                    class="link"
                     href={row.href}
                     title="open the job that made this file"
                   >
                     {row.value}
-                  </Link>
+                  </a>
                 {:else}
                   <span class="value">{row.value}</span>
                 {/if}
                 {#if row.copy}
                   <CopyButton
-                    size="sm"
-                    kind="ghost"
                     text={row.value}
-                    iconDescription={`Copy the ${row.label.toLowerCase()}`}
+                    label={`Copy the ${row.label.toLowerCase()}`}
                   />
                 {/if}
               </div>
-            </DescriptionListItem>
+            </Fact>
           {/each}
-        </DescriptionList>
+        </Facts>
       {/if}
       <!-- An image's (or a tagged clip's) recipe is what it embeds: its job's read is not missed -->
       {#if jobId && job.status === 'error' && !m.metadata}
@@ -212,29 +207,29 @@
       {/if}
       {#if embeddedWorkflow(m)}
         <Button
-          kind="tertiary"
-          size="small"
-          icon={FolderOpen}
+          variant="outline"
+          size="sm"
           onclick={() => openAsWorkflow(m)}
           title="open the embedded workflow definition in the editor"
         >
+          <FolderOpen />
           Open as workflow
         </Button>
       {/if}
       {#if args.length}
         <h4>Arguments</h4>
-        <DescriptionList>
+        <Facts>
           {#each args as row (row.label)}
-            <DescriptionListItem term={row.label}>
+            <Fact term={row.label}>
               <code class="value">{row.value}</code>
-            </DescriptionListItem>
+            </Fact>
           {/each}
-        </DescriptionList>
+        </Facts>
       {/if}
       {#if m.inputs?.length || location}
-        <DescriptionList>
+        <Facts>
           {#if m.inputs?.length}
-            <DescriptionListItem term="Made from">
+            <Fact term="Made from">
               <ul class="inputs">
                 {#each m.inputs as input (input.kind + input.reference)}
                   {const link = $derived(inputLink(input))}
@@ -243,31 +238,31 @@
                       prefix={input.kind === 'asset' ? ASSET : OUTPUT}
                       name={inputName(input)}
                     />
-                    <Link
-                      inline
+                    <a
+                      class="link"
                       href={link.href}
                       target={link.target}
                       title={link.title}
                     >
                       {link.text}
-                    </Link>
+                    </a>
                   </li>
                 {/each}
               </ul>
-            </DescriptionListItem>
+            </Fact>
           {/if}
           {#if location}
-            <DescriptionListItem term="Location">
+            <Fact term="Location">
               <code class="value">{location}/</code>
-            </DescriptionListItem>
+            </Fact>
           {/if}
-        </DescriptionList>
+        </Facts>
       {/if}
       {#if !m.metadata && !m.job}
         <p class="none">No recipe is saved with this file.</p>
-        <FormHelperText>
+        <p class="hint">
           A step saves one when its result sets embed_metadata.
-        </FormHelperText>
+        </p>
       {/if}
       {@render aside?.(m, reread)}
     {/snippet}
@@ -278,8 +273,8 @@
   .recipe {
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-03);
-    font-size: var(--cds-body-compact-01-font-size);
+    gap: var(--space-2);
+    font-size: var(--text-sm);
     min-width: 0;
   }
   h3,
@@ -287,13 +282,13 @@
     margin: 0;
   }
   h4 {
-    color: var(--cds-text-secondary);
-    font-size: var(--cds-body-compact-01-font-size);
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
   }
   .made {
     display: flex;
     align-items: flex-start;
-    gap: var(--cds-spacing-02);
+    gap: var(--space-1);
     min-width: 0;
   }
   .value {
@@ -311,7 +306,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   .none {
     margin: 0;

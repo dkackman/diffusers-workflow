@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { FormHelperText } from 'carbon-components-svelte'
   import type { Snippet } from 'svelte'
   import JsonEditor from './JsonEditor.svelte'
   import type { EditorView, Flusher } from '../editorShell.svelte'
@@ -37,7 +36,7 @@
     height="560px"
     {schema}
   />
-  <FormHelperText>{hint}</FormHelperText>
+  <p class="hint">{hint}</p>
 {:else}
   <div class={['editwrap', { splitcols: view === 'split' }]}>
     <div class="formcol">
@@ -61,12 +60,12 @@
   .formcol {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
   }
   .editwrap.splitcols {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(360px, 44%);
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
     align-items: start;
   }
   .jsoncol {

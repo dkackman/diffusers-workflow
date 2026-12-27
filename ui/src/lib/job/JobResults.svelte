@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Disclosure, Link } from 'carbon-components-svelte'
+  import Fold from '../ui/Fold.svelte'
   import { untrack } from 'svelte'
   import { api, outputUrl } from '../api'
   import { jobMedia, viewLabels, type MediaFile } from '../media'
@@ -166,28 +166,24 @@
     <h3 class="subhead">Final</h3>
     {@render stepGroups(byRole.final, true)}
     {#if byRole.intermediate.length}
-      <Disclosure
-        align="start"
-        summary="Intermediate"
-        open={byRole.final.length === 0}
-      >
+      <Fold summary="Intermediate" open={byRole.final.length === 0}>
         {@render stepGroups(byRole.intermediate, true)}
-      </Disclosure>
+      </Fold>
     {/if}
     {#if runInputs.length}
       <h3 class="subhead">Made from</h3>
       <ul class="madefrom">
         {#each runInputs as input (input.kind + input.reference)}
           <li>
-            <Link
-              inline
+            <a
+              class="link"
               href={input.kind === 'asset'
                 ? wsHref(job.workspace, 'assets')
                 : fileUrl(inputName(input))}
               target={input.kind === 'output' ? '_blank' : undefined}
             >
               {inputName(input)}
-            </Link>
+            </a>
             <RoleTag role="input" />
             <span class="muted">{input.kind}</span>
           </li>
@@ -254,7 +250,9 @@
               {/snippet}
             </OutputTile>
           {:else}
-            <Link href={fileUrl(file)} target="_blank">{leafName(file)}</Link>
+            <a class="link" href={fileUrl(file)} target="_blank">
+              {leafName(file)}
+            </a>
           {/if}
           {#if isBundle(file) && isTimeline(fileMedia[file])}
             <TimelineStrip summary={fileMedia[file]} {memberHref} />
@@ -294,13 +292,13 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    font-size: var(--cds-body-compact-01-font-size);
+    font-size: var(--text-sm);
   }
   .madefrom li {
-    padding: var(--cds-spacing-01) 0;
+    padding: var(--space-0) 0;
   }
   .reusednote {
-    margin: 0 0 var(--cds-spacing-04);
+    margin: 0 0 var(--space-3);
   }
 
   /* A step's outputs as a grid of tiles; a timeline's strip under its
@@ -308,7 +306,7 @@
   .tiles {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
-    gap: var(--cds-spacing-04);
+    gap: var(--space-3);
   }
   .output {
     min-width: 0;
@@ -322,19 +320,19 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-family: var(--cds-code-01-font-family);
+    font-family: var(--font-mono);
   }
   .stephead {
-    font-family: var(--cds-code-01-font-family);
-    font-size: var(--cds-label-01-font-size);
-    margin: var(--cds-spacing-04) 0 var(--cds-spacing-03);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    margin: var(--space-3) 0 var(--space-2);
   }
   .stephead:first-of-type {
     margin-top: 0;
   }
   .subhead {
-    font-size: var(--cds-body-compact-01-font-size);
-    margin: var(--cds-spacing-04) 0 var(--cds-spacing-02);
+    font-size: var(--text-sm);
+    margin: var(--space-3) 0 var(--space-1);
   }
   .subhead:first-of-type {
     margin-top: 0;
@@ -348,14 +346,14 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    font-size: var(--cds-body-compact-01-font-size);
+    font-size: var(--text-sm);
   }
   .unsaved li {
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-03);
-    padding: var(--cds-spacing-01) 0;
+    gap: var(--space-2);
+    padding: var(--space-0) 0;
   }
   .unsaved .why {
     min-width: 0;

@@ -1,7 +1,7 @@
 <script lang="ts">
   // The gallery's role and star chips: which roles the grid shows, and
   // whether only starred files
-  import { SelectableTag } from 'carbon-components-svelte'
+  import { Toggle } from '../kit/toggle'
   import type { OutputRole } from '../types'
 
   let {
@@ -20,23 +20,30 @@
 
 <div class="rolechips" role="group" aria-label="filter by role">
   {#each ['final', 'intermediate'] as const as which (which)}
-    <SelectableTag
-      bind:selected={() => roles.includes(which), () => toggleRole(which)}
+    <Toggle
+      variant="outline"
+      size="sm"
+      bind:pressed={() => roles.includes(which), () => toggleRole(which)}
       title={which === 'final'
         ? 'what the jobs were for'
         : "the steps' working files, kept along the way"}
     >
       {which === 'final' ? 'Final' : 'Intermediate'}
-    </SelectableTag>
+    </Toggle>
   {/each}
-  <SelectableTag bind:selected={starredOnly} title="only the files you starred">
+  <Toggle
+    variant="outline"
+    size="sm"
+    bind:pressed={starredOnly}
+    title="only the files you starred"
+  >
     Starred
-  </SelectableTag>
+  </Toggle>
 </div>
 
 <style>
   .rolechips {
     display: flex;
-    gap: var(--cds-spacing-02);
+    gap: var(--space-1);
   }
 </style>

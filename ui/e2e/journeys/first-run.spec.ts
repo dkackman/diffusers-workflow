@@ -76,9 +76,9 @@ test('a newcomer finds a workflow that runs, makes a workspace and switches to i
 
     // 4. The header's shortcuts list names /, and / finds the Jobs search
     await page.getByRole('button', { name: 'Help' }).click()
-    await page.getByRole('button', { name: 'Keyboard shortcuts' }).click()
+    await page.getByRole('menuitem', { name: 'Keyboard shortcuts' }).click()
     const help = page.getByRole('dialog', { name: 'keyboard shortcuts' })
-    await expect(help.locator('dt', { hasText: /^[\s/]+$/ })).toBeVisible()
+    await expect(help.locator('dd', { hasText: /^[\s/]+$/ })).toBeVisible()
     await help.getByRole('button', { name: 'Close' }).first().click()
     await expect(help).toBeHidden()
     await nav.getByRole('link', { name: 'Jobs', exact: true }).click()
@@ -112,10 +112,15 @@ test('a newcomer finds a workflow that runs, makes a workspace and switches to i
     await nav.getByRole('link', { name: /^default/ }).click()
     await expect(page).toHaveURL(/#\/ws\/default\/gallery$/)
 
-    // 7. The menu button puts the sidebar away and brings it back
+    // 7. The menu button shuts the sidebar to its icons and brings it back
     await page.getByRole('button', { name: 'close navigation' }).click()
-    await expect(nav).toBeHidden()
+    await expect
+      .poll(async () => (await nav.boundingBox())!.width)
+      .toBeLessThan(60)
     await page.getByRole('button', { name: 'open navigation' }).click()
+    await expect
+      .poll(async () => (await nav.boundingBox())!.width)
+      .toBeGreaterThan(200)
     await expect(
       nav.getByRole('button', { name: 'new workspace' }),
     ).toBeVisible()

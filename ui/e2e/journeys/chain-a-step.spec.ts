@@ -32,7 +32,7 @@ async function detailLevels(page: Page) {
   for (let at = 0; at < (await steps.count()); at++) {
     const pressed = steps
       .nth(at)
-      .getByRole('toolbar', { name: 'step detail level' })
+      .getByRole('group', { name: 'step detail level' })
       .locator('button[aria-pressed="true"]')
     levels.push((await pressed.textContent())!.trim())
   }
@@ -53,7 +53,7 @@ test('chain a step, rename what it reads, and fill it from the assets', async ({
     await expect(page).toHaveURL(/\/edit$/)
     const steps = page.locator('.step')
     await expect(steps).toHaveCount(1)
-    await expect(steps.first().locator('input.name')).toHaveValue('main')
+    await expect(steps.first().locator('.name input')).toHaveValue('main')
     await page.getByRole('button', { name: 'pipeline step' }).click()
     await expect(steps).toHaveCount(2)
     const second = steps.nth(1)
@@ -80,7 +80,7 @@ test('chain a step, rename what it reads, and fill it from the assets', async ({
 
     // 2. Renaming the step carries the reference to it, and each step keeps
     // the detail level it had
-    const name = steps.first().locator('input.name')
+    const name = steps.first().locator('.name input')
     await name.fill('still')
     await name.press('Enter')
     await expect(
@@ -113,7 +113,7 @@ test('chain a step, rename what it reads, and fill it from the assets', async ({
     const goTo = finding.getByRole('button', { name: 'Go to step still' })
     await expect(goTo).toBeVisible({ timeout: 2_000 })
     await goTo.click()
-    await expect(page.locator('#step-still input.name')).toBeFocused()
+    await expect(page.locator('#step-still .name input')).toBeFocused()
 
     // 5. A variable added on Enter takes its type from what is typed
     const fresh = page.getByPlaceholder('new variable name…')

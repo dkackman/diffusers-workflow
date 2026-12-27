@@ -26,9 +26,9 @@
 </script>
 
 <script lang="ts">
-  import { Tag } from 'carbon-components-svelte'
-  import ChevronDown from 'carbon-icons-svelte/lib/ChevronDown.svelte'
-  import ChevronRight from 'carbon-icons-svelte/lib/ChevronRight.svelte'
+  import { Badge } from '../kit/badge'
+  import ChevronDown from '@lucide/svelte/icons/chevron-down'
+  import ChevronRight from '@lucide/svelte/icons/chevron-right'
   import Self from './SchemaNode.svelte'
   import ClampedText from '../ui/ClampedText.svelte'
 
@@ -157,9 +157,9 @@
       <span class="type">{typeLabel(node, root)}</span>
     {/if}
     {#if circular}<span class="muted circ">recursive</span>{/if}
-    {#each facts as fact (fact)}<Tag size="sm" type="outline">
+    {#each facts as fact (fact)}<Badge variant="outline">
         {fact}
-      </Tag>{/each}
+      </Badge>{/each}
   </button>
   {#if description}
     <div class="desc muted"><ClampedText text={description} lines={3} /></div>
@@ -167,7 +167,7 @@
   {#if node.enum ?? effective.enum}
     <div class="enums">
       {#each node.enum ?? effective.enum as value (value)}
-        <Tag size="sm">{JSON.stringify(value)}</Tag>
+        <Badge variant="secondary">{JSON.stringify(value)}</Badge>
       {/each}
     </div>
   {/if}
@@ -188,19 +188,19 @@
 
 <style>
   .node {
-    font-size: var(--cds-body-compact-01-font-size);
+    font-size: var(--text-sm);
   }
   .row {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
     width: 100%;
     text-align: left;
     background: none;
     border: 0;
-    padding: var(--cds-spacing-01) 0;
-    color: var(--cds-text-primary);
+    padding: var(--space-0) 0;
+    color: var(--foreground);
     cursor: default;
     font-size: inherit;
   }
@@ -214,40 +214,40 @@
     width: 13px;
     display: inline-flex;
     align-self: center;
-    color: var(--cds-text-secondary);
+    color: var(--muted-foreground);
     flex-shrink: 0;
   }
   .name {
-    font-family: var(--cds-code-01-font-family);
+    font-family: var(--font-mono);
     font-weight: 600;
   }
   .type {
-    color: var(--cds-interactive);
-    font-size: var(--cds-label-01-font-size);
+    color: var(--primary);
+    font-size: var(--text-xs);
   }
   .reflink {
     text-decoration: underline dotted;
     cursor: pointer;
   }
   .circ {
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
     font-style: italic;
   }
   .desc {
-    font-size: var(--cds-label-01-font-size);
-    margin: 0 0 var(--cds-spacing-01) var(--cds-spacing-05);
+    font-size: var(--text-xs);
+    margin: 0 0 var(--space-0) var(--space-4);
     max-width: 75ch;
   }
   .enums {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-02);
-    margin: var(--cds-spacing-01) 0 var(--cds-spacing-02) var(--cds-spacing-05);
+    gap: var(--space-1);
+    margin: var(--space-0) 0 var(--space-1) var(--space-4);
   }
   .children {
-    margin-left: var(--cds-spacing-03);
+    margin-left: var(--space-2);
     padding-left: 0.75rem;
-    border-left: 1px solid var(--cds-border-subtle);
+    border-left: 1px solid var(--border);
   }
   /* The indent compounds per nesting level; a deep schema would walk itself
      off a narrow screen */

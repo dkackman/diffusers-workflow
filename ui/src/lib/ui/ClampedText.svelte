@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
   import { isRemembered, remember } from '../expandedNotes'
   import Markdown from './Markdown.svelte'
 
@@ -68,7 +68,7 @@
     {#if markdown}<Markdown source={text} />{:else}{text}{/if}
   </div>
   {#if overflows || expanded}
-    <Button kind="ghost" size="small" aria-expanded={expanded} onclick={toggle}>
+    <Button variant="ghost" size="sm" aria-expanded={expanded} onclick={toggle}>
       {expanded ? 'Show less' : 'Show more'}
     </Button>
   {/if}

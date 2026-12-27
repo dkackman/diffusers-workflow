@@ -171,5 +171,8 @@ test('a row tile is 32 px', async ({ page }) => {
   await field.pressSequentially('output:')
   const tile = page.locator('[role="option"] .tile-row').first()
   await expect(tile).toBeVisible()
-  expect((await tile.boundingBox())!.width).toBeCloseTo(32, 0)
+  // the list grows into place as it opens
+  await expect
+    .poll(async () => (await tile.boundingBox())!.width)
+    .toBeCloseTo(32, 0)
 })

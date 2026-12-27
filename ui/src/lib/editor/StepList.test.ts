@@ -109,7 +109,7 @@ it('a double click on Undo restores the step once', async () => {
 /** Type `to` into the name field of the step called `from`, as a change */
 async function renameIn(from: string, to: string) {
   const field = document.querySelector(
-    `#step-${from} input.name`,
+    `#step-${from} .name input`,
   ) as HTMLInputElement
   field.value = to
   await fireEvent.change(field)

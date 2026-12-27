@@ -267,7 +267,7 @@ const held = (
     ...over,
   })
 const banner = (container: HTMLElement) =>
-  container.querySelector('.hold p')?.textContent
+  container.querySelector('.hold [data-slot=notice-title]')?.textContent
 
 it('shows one hold banner, worded by its most urgent state, with Run now for the ready rows', async () => {
   const onrunheld = vi.fn()

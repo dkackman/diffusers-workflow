@@ -1,6 +1,9 @@
 <script lang="ts">
   import UnsavedTag from '../ui/UnsavedTag.svelte'
-  import { Button, TextArea, TextInput } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import AreaField from '../ui/AreaField.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import TextField from '../ui/TextField.svelte'
   import type { PromptDefinition } from '../types'
   import { untrack } from 'svelte'
   import Suggest from '../ui/Suggest.svelte'
@@ -17,10 +20,10 @@
   import EnhancePanel from '../editor/EnhancePanel.svelte'
   import { Enhancer } from '../enhancer.svelte'
   import { PROMPT, reference } from '../references'
-  import Copy from 'carbon-icons-svelte/lib/Copy.svelte'
-  import Save from 'carbon-icons-svelte/lib/Save.svelte'
-  import MagicWand from 'carbon-icons-svelte/lib/MagicWand.svelte'
-  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
+  import Copy from '@lucide/svelte/icons/copy'
+  import Save from '@lucide/svelte/icons/save'
+  import Sparkles from '@lucide/svelte/icons/sparkles'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
   import { api } from '../api'
   import { ApiError } from '../apiErrors'
   import {
@@ -280,32 +283,31 @@
       />
       {#if place.current}
         <Button
-          kind="tertiary"
-          size="small"
-          icon={Copy}
+          variant="outline"
+          size="sm"
           onclick={duplicate}
           title="open a copy in the editor to save under a new name"
         >
+          <Copy />
           Duplicate
         </Button>
         <DownloadLink href={api.promptDownloadUrl(place.current)} />
         {#if !readOnly}
-          <Button
-            kind="danger-ghost"
-            size="small"
-            icon={TrashCan}
-            iconDescription="delete this prompt from the library"
+          <IconButton
+            variant="destructive-ghost"
+            icon={Trash2}
+            label="delete this prompt from the library"
             onclick={remove}
           />
         {/if}
       {/if}
       <Button
-        size="small"
-        icon={Save}
+        size="sm"
         onclick={save}
         disabled={shell.busy || !shell.canWrite}
         title="write to the prompt directory under the name below (Ctrl+S)"
       >
+        <Save />
         Save
       </Button>
     {/snippet}
@@ -356,8 +358,8 @@
           <div class="panelgrid">
             <Panel title="Prompt">
               <div class="fields">
-                <TextArea
-                  labelText="text"
+                <AreaField
+                  label="text"
                   id="prompt-text"
                   rows={8}
                   spellcheck="true"
@@ -366,8 +368,8 @@
                     'name'} resolves to"
                   oninput={(e) => (shell.doc.text = e.currentTarget.value)}
                 />
-                <TextArea
-                  labelText="negative prompt"
+                <AreaField
+                  label="negative prompt"
                   id="prompt-negative"
                   rows={2}
                   spellcheck="true"
@@ -377,8 +379,8 @@
                     setField('negative_prompt', e.currentTarget.value)}
                 />
                 <div class="metagrid">
-                  <TextInput
-                    labelText="description"
+                  <TextField
+                    label="description"
                     id="prompt-desc"
                     spellcheck="true"
                     value={shell.doc.description ?? ''}
@@ -387,7 +389,7 @@
                       setField('description', e.currentTarget.value)}
                   />
                   <Suggest
-                    labelText="intended model"
+                    label="intended model"
                     id="prompt-model"
                     suggestions={intendedModels}
                     value={shell.doc.intended_model ?? ''}
@@ -398,8 +400,8 @@
                       enhancer.preselect(shell.doc.intended_model)
                     }}
                   />
-                  <TextInput
-                    labelText="tags"
+                  <TextField
+                    label="tags"
                     id="prompt-tags"
                     value={tagsText ?? (shell.doc.tags ?? []).join(', ')}
                     placeholder="comma-separated, for filtering the library"
@@ -409,7 +411,7 @@
                 </div>
                 {#if shell.doc.enhanced?.model}
                   <p class="muted provenance" title={shell.doc.enhanced.idea}>
-                    <MagicWand /> enhanced by {shell.doc.enhanced.model}
+                    <Sparkles /> enhanced by {shell.doc.enhanced.model}
                   </p>
                 {/if}
               </div>
@@ -430,7 +432,7 @@
   .panelgrid {
     display: grid;
     grid-template-columns: 2fr 1fr;
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
     align-items: start;
   }
   @container (max-width: 900px) {
@@ -440,18 +442,18 @@
   }
   .fields {
     display: grid;
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
   }
   .metagrid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
   }
   .provenance {
     display: flex;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
     margin: 0;
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
   }
 </style>

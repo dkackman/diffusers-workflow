@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { Link, Select, SelectItem, Tag } from 'carbon-components-svelte'
+  import X from '@lucide/svelte/icons/x'
+  import IconButton from '../ui/IconButton.svelte'
+  import SelectField from '../ui/SelectField.svelte'
   import { api } from '../api'
   import { formatRequestFilter, parseRequestFilter } from '../requestFilter'
   import { hashState } from '../router.svelte'
@@ -61,38 +63,38 @@
 </script>
 
 {#if request}
-  <Tag
-    filter
-    size="md"
-    title="remove the request filter"
-    aria-label="remove the request filter"
+  <span
+    class="bg-secondary inline-flex h-8 max-w-full items-center gap-1 rounded-lg pr-0.5 pl-2.5"
     data-testid="req-filter"
-    on:close={() => {
-      request = ''
-      item = ''
-    }}
   >
-    <Link
-      inline
+    <a
+      class="min-w-0 truncate hover:underline"
       href={wsHref(ws, 'requests', request)}
       title={`${request} - open this request`}
     >
       {#if title}request: {title}{:else}request: <code>{request}</code>{/if}
       {#if item}
         › <code>{item}</code>{/if}
-    </Link>
-  </Tag>
+    </a>
+    <IconButton
+      icon={X}
+      label="remove the request filter"
+      onclick={() => {
+        request = ''
+        item = ''
+      }}
+    />
+  </span>
 {:else if pickable && requests.length}
-  <Select
+  <SelectField
     hideLabel
-    labelText="filter by request"
-    size="sm"
-    bind:selected={request}
+    label="filter by request"
+    bind:value={request}
     title="show only the jobs made for one request"
   >
-    <SelectItem value="" text="all requests" />
+    <option value="">all requests</option>
     {#each requests as r (r.id)}
-      <SelectItem value={r.id} text={r.title || r.id} />
+      <option value={r.id}>{r.title || r.id}</option>
     {/each}
-  </Select>
+  </SelectField>
 {/if}

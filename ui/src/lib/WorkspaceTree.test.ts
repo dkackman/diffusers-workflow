@@ -7,7 +7,7 @@ import {
   waitFor,
 } from '@testing-library/svelte'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import Sidebar from './Sidebar.svelte'
+import Sidebar from './test/SidebarHarness.svelte'
 import { workspace } from './workspace.svelte'
 import { api } from './test/apiMock'
 import type { Placed } from './wsGroups'
@@ -203,7 +203,7 @@ it('a folder opens for the workspace in it, and can still be shut', async () => 
   await waitFor(() => expect(films.getAttribute('aria-expanded')).toBe('true'))
   await fireEvent.click(films)
   expect(films.getAttribute('aria-expanded')).toBe('false')
-  expect(films.closest('li')!.className).toContain('item--active')
+  expect(films).toHaveAttribute('data-home')
 })
 
 it("the open workspace's pages fold away and come back", async () => {

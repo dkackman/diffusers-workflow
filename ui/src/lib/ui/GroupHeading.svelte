@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { Button } from 'carbon-components-svelte'
-  import ChevronDown from 'carbon-icons-svelte/lib/ChevronDown.svelte'
-  import ChevronRight from 'carbon-icons-svelte/lib/ChevronRight.svelte'
+  import { Button } from '../kit/button'
+  import ChevronDown from '@lucide/svelte/icons/chevron-down'
+  import ChevronRight from '@lucide/svelte/icons/chevron-right'
 
   // The heading of a section that can be shut: a button that says whether
   // it is open. A folder name is a path segment the engine resolves, so it
@@ -29,32 +29,18 @@
 </script>
 
 <Button
-  kind="ghost"
-  size={size === 'library' ? 'field' : 'small'}
-  icon={collapsed ? ChevronRight : ChevronDown}
-  class="groupheading"
+  variant="ghost"
+  size={size === 'library' ? 'default' : 'sm'}
+  class="groupheading -ml-2 h-auto min-w-0 max-w-full shrink justify-start whitespace-normal wrap-anywhere aria-expanded:bg-transparent"
   aria-expanded={!collapsed}
   onclick={ontoggle}
   {disabled}
   title={title ?? (collapsed ? 'expand this section' : 'collapse this section')}
 >
-  <span class={size}>{label}</span>
-  {#if count != null}<span class="muted">&nbsp;({count})</span>{/if}
+  {#if collapsed}<ChevronRight />{:else}<ChevronDown />{/if}
+  <span class={size === 'library' ? 'library text-base' : 'text-sm'}>
+    {label}
+  </span>
+  {#if count != null}<span class="muted">({count})</span>{/if}
   {@render children?.()}
 </Button>
-
-<style>
-  /* Carbon caps a button's width; a folder's path is as long as it is */
-  :global(.bx--btn.groupheading) {
-    justify-content: flex-start;
-    min-width: 0;
-    max-width: 100%;
-    overflow-wrap: anywhere;
-  }
-  span {
-    font-family: var(--cds-code-01-font-family);
-  }
-  .library {
-    font-size: var(--cds-heading-03-font-size);
-  }
-</style>

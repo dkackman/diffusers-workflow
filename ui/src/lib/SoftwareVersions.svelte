@@ -1,8 +1,10 @@
 <script lang="ts">
-  import Renew from 'carbon-icons-svelte/lib/Renew.svelte'
+  import RefreshCw from '@lucide/svelte/icons/refresh-cw'
   import { api } from './api'
   import { action } from './action.svelte'
-  import { Button, CopyButton, InlineLoading } from 'carbon-components-svelte'
+  import { Button } from './kit/button'
+  import CopyButton from './ui/CopyButton.svelte'
+  import Working from './ui/Working.svelte'
   import { UPDATE_DIFFUSERS_CONFIRM, UPDATE_DW_CONFIRM } from './destructive'
   import { resource } from './resource.svelte'
   import LoadState from './ui/LoadState.svelte'
@@ -62,18 +64,18 @@
         </span>
       {/if}
       {#if updating}
-        <span class="busy">
-          <InlineLoading description="updating from GitHub…" />
+        <span class="inline-flex">
+          <Working label="updating from GitHub…" />
         </span>
       {:else}
         <Button
-          kind="tertiary"
-          size="small"
-          icon={Renew}
+          variant="outline"
+          size="sm"
           onclick={() => update.run()}
           disabled={update.busy}
           title="install the latest diffusers from GitHub - new model pipelines usually land there before a release. The worker restarts when idle so the next job uses it"
         >
+          <RefreshCw />
           Update from GitHub
         </Button>
         {#if diffusers.status === 'failed'}
@@ -94,21 +96,19 @@
       <span class="enginename">dw</span>
       <code>{dw.version}</code>
       {#if dwUpdating}
-        <span class="busy">
-          <InlineLoading
-            description="updating - the server restarts when it is done…"
-          />
+        <span class="inline-flex">
+          <Working label="updating - the server restarts when it is done…" />
         </span>
       {:else if dw.managed}
         {#if dwNewer}
           <Button
-            kind="tertiary"
-            size="small"
-            icon={Renew}
+            variant="outline"
+            size="sm"
             onclick={() => updateDw.run()}
             disabled={updateDw.busy}
             title="upgrade dw to {dw.latest} and move diffusers to GitHub main, then restart the server"
           >
+            <RefreshCw />
             Update dw
           </Button>
           <span class="muted">{dw.latest} is available</span>
@@ -125,12 +125,7 @@
           {dwNewer ? `${dw.latest} is available - update with` : 'update with'}
         </span>
         <code>{dw.command}</code>
-        <CopyButton
-          size="sm"
-          kind="ghost"
-          text={dw.command}
-          iconDescription="copy the update command"
-        />
+        <CopyButton text={dw.command} label="copy the update command" />
       {/if}
     </div>
   {/if}
@@ -141,14 +136,10 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-03);
-    margin-bottom: var(--cds-spacing-03);
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
   }
   .enginename {
-    color: var(--cds-text-secondary);
-  }
-  /* Carbon's loading line fills its box: this one shares the row */
-  .busy {
-    display: inline-flex;
+    color: var(--muted-foreground);
   }
 </style>

@@ -28,7 +28,7 @@ it('a check that failed leads with plain words, the engine text folded behind De
   })
   const title = screen
     .getByRole('alert')
-    .querySelector('.bx--inline-notification__title')
+    .querySelector('[data-slot=notice-title]')
   expect(title?.textContent).toBe(
     "Couldn't check these values: The server hit an error",
   )

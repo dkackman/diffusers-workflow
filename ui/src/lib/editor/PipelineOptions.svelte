@@ -1,21 +1,17 @@
 <script lang="ts">
   import BackendItems from './BackendItems.svelte'
-  import {
-    Accordion,
-    AccordionItem,
-    Button,
-    Checkbox,
-    Select,
-    SelectItem,
-    TextInput,
-  } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import CheckField from '../ui/CheckField.svelte'
+  import SelectField from '../ui/SelectField.svelte'
+  import TextField from '../ui/TextField.svelte'
+  import Fold from '../ui/Fold.svelte'
   import Suggest from '../ui/Suggest.svelte'
   import { editorLists } from '../editorLists.svelte'
   import { attentionBackends } from '../attentionBackends.svelte'
-  import Cube from 'carbon-icons-svelte/lib/Cube.svelte'
-  import Layers from 'carbon-icons-svelte/lib/Layers.svelte'
-  import Timer from 'carbon-icons-svelte/lib/Timer.svelte'
-  import Flash from 'carbon-icons-svelte/lib/Flash.svelte'
+  import Box from '@lucide/svelte/icons/box'
+  import Layers from '@lucide/svelte/icons/layers'
+  import Timer from '@lucide/svelte/icons/timer'
+  import Zap from '@lucide/svelte/icons/zap'
   import ArgumentsEditor from './ArgumentsEditor.svelte'
   import ComponentEditor from './ComponentEditor.svelte'
   import LorasEditor from './LorasEditor.svelte'
@@ -194,20 +190,20 @@
 {#snippet schedulerFields(key: SchedulerKey)}
   {const scheduler = $derived(pipeline[key] ?? {})}
   <Suggest
-    labelText="scheduler_type"
+    label="scheduler_type"
     id={`${key}type-${index}`}
     suggestions={editorLists.schedulerClasses}
     bind:value={
       () => scheduler.configuration?.scheduler_type ?? '',
       (v) => setSchedulerType(key, v)
     }
-    helperText={key === 'scheduler' && compatibles.length
+    hint={key === 'scheduler' && compatibles.length
       ? `interchangeable with: ${compatibles.slice(0, 6).join(', ')}${compatibles.length > 6 ? ', …' : ''}`
       : undefined}
     placeholder="the pipeline's own - e.g. FlowMatchEulerDiscreteScheduler"
   />
-  <TextInput
-    labelText="shift"
+  <TextField
+    label="shift"
     id={`${key}shift-${index}`}
     value={scheduler.shift ?? ''}
     onchange={(e) => setShift(key, e.currentTarget.value)}
@@ -225,211 +221,208 @@
 {/snippet}
 
 <div class="options">
-  <Accordion align="start" size="sm">
-    <AccordionItem
-      open={activeSlots.length > 0 || openSection === 'components'}
-    >
-      <span slot="title" class="fold">
-        <Cube /> components
+  <Fold open={activeSlots.length > 0 || openSection === 'components'}>
+    {#snippet heading()}<span class="fold">
+        <Box /> components
         <span class="muted">({activeSlots.length})</span>
-      </span>
-      <div class="section">
-        {#each activeSlots as slot (slot)}
-          {#if pipelineSlots && !pipelineSlots.includes(slot)}
-            <span class="warn">
-              not a component of {configuration.component_type}
-            </span>
-          {/if}
-          <ComponentEditor
-            {slot}
-            bind:component={
-              () => pipeline[slot] as PipelineComponent,
-              (component) => (pipeline[slot] = component)
-            }
-            suggestions={references}
-            onremove={() => delete pipeline[slot]}
-          />
-        {/each}
-        <div class="addrow">
-          <!-- The loading label is a block of its own: an attribute or a text
+      </span>{/snippet}
+    <div class="section">
+      {#each activeSlots as slot (slot)}
+        {#if pipelineSlots && !pipelineSlots.includes(slot)}
+          <span class="warn">
+            not a component of {configuration.component_type}
+          </span>
+        {/if}
+        <ComponentEditor
+          {slot}
+          bind:component={
+            () => pipeline[slot] as PipelineComponent,
+            (component) => (pipeline[slot] = component)
+          }
+          suggestions={references}
+          onremove={() => delete pipeline[slot]}
+        />
+      {/each}
+      <div class="addrow">
+        <!-- The loading label is a block of its own: an attribute or a text
            bound to the lookup would share the effect that sets each fold's
            `open`, and its answer would shut a fold the person just opened -->
-          <Select labelText="component to add" bind:selected={addSlot}>
-            {#if slotsLoading}
-              <SelectItem value="" text="reading the pipeline…" />
-            {:else}
-              <SelectItem value="" text="add component…" />
-            {/if}
-            {#each offeredSlots as slot (slot)}
-              <SelectItem value={slot} text={slot} />
-            {/each}
-          </Select>
-          <Button
-            kind="tertiary"
-            size="field"
-            onclick={addComponent}
-            disabled={!addSlot}
-            title="declare the selected component on this pipeline"
-          >
-            add
-          </Button>
-        </div>
+        <SelectField label="component to add" bind:value={addSlot}>
+          {#if slotsLoading}
+            <option value="">reading the pipeline…</option>
+          {:else}
+            <option value="">add component…</option>
+          {/if}
+          {#each offeredSlots as slot (slot)}
+            <option value={slot}>{slot}</option>
+          {/each}
+        </SelectField>
+        <Button
+          variant="outline"
+          onclick={addComponent}
+          disabled={!addSlot}
+          title="declare the selected component on this pipeline"
+        >
+          add
+        </Button>
       </div>
-    </AccordionItem>
+    </div>
+  </Fold>
 
-    <AccordionItem
-      open={(pipeline.loras ?? []).length > 0 || openSection === 'loras'}
-    >
-      <span slot="title" class="fold">
+  <Fold open={(pipeline.loras ?? []).length > 0 || openSection === 'loras'}>
+    {#snippet heading()}<span class="fold">
         <Layers /> LoRAs
         <span class="muted">({(pipeline.loras ?? []).length})</span>
-      </span>
-      <div class="section">
-        <LorasEditor bind:pipeline />
-      </div>
-    </AccordionItem>
+      </span>{/snippet}
+    <div class="section">
+      <LorasEditor bind:pipeline />
+    </div>
+  </Fold>
 
-    <AccordionItem
-      open={!!pipeline.scheduler ||
-        !!pipeline.audio_scheduler ||
-        openSection === 'scheduler'}
-    >
-      <span slot="title" class="fold"><Timer /> scheduler</span>
-      <div class="section">
-        <Checkbox
-          labelText="replace scheduler"
-          id={'sched-' + index}
-          bind:checked={() => !!pipeline.scheduler, toggleScheduler}
+  <Fold
+    open={!!pipeline.scheduler ||
+      !!pipeline.audio_scheduler ||
+      openSection === 'scheduler'}
+  >
+    {#snippet heading()}<span class="fold"><Timer /> scheduler</span>{/snippet}
+    <div class="section">
+      <CheckField
+        label="replace scheduler"
+        id={'sched-' + index}
+        bind:checked={() => !!pipeline.scheduler, toggleScheduler}
+      />
+      {#if pipeline.scheduler}
+        {@render schedulerFields('scheduler')}
+      {/if}
+      {#if pipeline.audio_scheduler}
+        <h4>audio scheduler</h4>
+        {@render schedulerFields('audio_scheduler')}
+      {/if}
+    </div>
+  </Fold>
+
+  <Fold
+    open={!!configuration.cache ||
+      !!configuration.attention_backend ||
+      openSection === 'acceleration'}
+  >
+    {#snippet heading()}<span class="fold"><Zap /> acceleration</span>{/snippet}
+    <div class="section">
+      <div class="inline-row">
+        <CheckField
+          label="cache"
+          id={'cache-' + index}
+          bind:checked={() => !!configuration.cache, toggleCache}
         />
-        {#if pipeline.scheduler}
-          {@render schedulerFields('scheduler')}
-        {/if}
-        {#if pipeline.audio_scheduler}
-          <h4>audio scheduler</h4>
-          {@render schedulerFields('audio_scheduler')}
-        {/if}
-      </div>
-    </AccordionItem>
-
-    <AccordionItem
-      open={!!configuration.cache ||
-        !!configuration.attention_backend ||
-        openSection === 'acceleration'}
-    >
-      <span slot="title" class="fold"><Flash /> acceleration</span>
-      <div class="section">
-        <div class="inline-row">
-          <Checkbox
-            labelText="cache"
-            id={'cache-' + index}
-            bind:checked={() => !!configuration.cache, toggleCache}
-          />
-          {#if typeof configuration.cache === 'string'}
-            <TextInput
-              labelText="cache reference"
-              placeholder="a reference, e.g. variable:cache"
-              value={configuration.cache}
-              onchange={(e) => {
-                const v = e.currentTarget.value.trim()
-                if (v) configuration.cache = v
-                else delete configuration.cache
-              }}
-            />
-          {:else if configuration.cache}
-            {const cache = $derived(configuration.cache)}
-            <!-- Not bound: a bound select writes its first option into an
-             absent type on mount, marking the document unsaved -->
-            <Select
-              labelText="cache type"
-              selected={cache.type ?? ''}
-              onchange={(e) => (cache.type = e.currentTarget.value)}
-            >
-              {#if !cache.type}<SelectItem
-                  value=""
-                  disabled
-                  text="choose a type"
-                />{/if}
-              {#each optionsWith(CACHE_TYPES, cache.type) as cacheType (cacheType)}<SelectItem
-                  value={cacheType}
-                  text={cacheType}
-                />{/each}
-            </Select>
-            <TextInput
-              labelText="threshold"
-              placeholder="threshold"
-              value={cache.threshold ?? ''}
-              onchange={(e) => {
-                const input = e.currentTarget
-                input.value = setNumber(cache, 'threshold', input.value)
-              }}
-            />
-          {/if}
-        </div>
-
-        {#if attentionBackends.list.length && typeof (configuration.attention_backend ?? '') === 'string' && !isReference(configuration.attention_backend)}
-          {const current = $derived(configuration.attention_backend ?? '')}
-          <Select
-            labelText="attention backend"
-            id={'attn-' + index}
-            selected={current}
+        {#if typeof configuration.cache === 'string'}
+          <TextField
+            label="cache reference"
+            placeholder="a reference, e.g. variable:cache"
+            value={configuration.cache}
             onchange={(e) => {
-              if (e.currentTarget.value)
-                writable().attention_backend = e.currentTarget.value
-              else delete pipeline.configuration?.attention_backend
+              const v = e.currentTarget.value.trim()
+              if (v) configuration.cache = v
+              else delete configuration.cache
             }}
+          />
+        {:else if configuration.cache}
+          {const cache = $derived(configuration.cache)}
+          <!-- Not bound: a bound select writes its first option into an
+             absent type on mount, marking the document unsaved -->
+          <SelectField
+            label="cache type"
+            value={cache.type ?? ''}
+            onchange={(e) => (cache.type = e.currentTarget.value)}
           >
-            <SelectItem value="" text="pipeline default" />
-            <BackendItems {current} />
-          </Select>
-        {:else}
-          <Suggest
-            labelText="attention backend"
-            id={'attn-' + index}
-            suggestions={ATTENTION_BACKENDS}
-            value={configuration.attention_backend ?? ''}
-            placeholder="pipeline default"
-            onchange={(v) => {
-              if (v) writable().attention_backend = v
-              else delete pipeline.configuration?.attention_backend
+            {#if !cache.type}<option value="" disabled>
+                choose a type
+              </option>{/if}
+            {#each optionsWith(CACHE_TYPES, cache.type) as cacheType (cacheType)}<option
+                value={cacheType}
+              >
+                {cacheType}
+              </option>{/each}
+          </SelectField>
+          <TextField
+            label="threshold"
+            placeholder="threshold"
+            value={cache.threshold ?? ''}
+            onchange={(e) => {
+              const input = e.currentTarget
+              input.value = setNumber(cache, 'threshold', input.value)
             }}
           />
         {/if}
-
-        <Checkbox
-          labelText="prompt weighting"
-          id={'pw-' + index}
-          bind:checked={
-            () => !!configuration.prompt_weighting,
-            (on) => {
-              if (on) writable().prompt_weighting = true
-              else delete pipeline.configuration?.prompt_weighting
-            }
-          }
-        />
       </div>
-    </AccordionItem>
-  </Accordion>
+
+      {#if attentionBackends.list.length && typeof (configuration.attention_backend ?? '') === 'string' && !isReference(configuration.attention_backend)}
+        {const current = $derived(configuration.attention_backend ?? '')}
+        <SelectField
+          label="attention backend"
+          id={'attn-' + index}
+          value={current}
+          onchange={(e) => {
+            if (e.currentTarget.value)
+              writable().attention_backend = e.currentTarget.value
+            else delete pipeline.configuration?.attention_backend
+          }}
+        >
+          <option value="">pipeline default</option>
+          <BackendItems {current} />
+        </SelectField>
+      {:else}
+        <Suggest
+          label="attention backend"
+          id={'attn-' + index}
+          suggestions={ATTENTION_BACKENDS}
+          value={configuration.attention_backend ?? ''}
+          placeholder="pipeline default"
+          onchange={(v) => {
+            if (v) writable().attention_backend = v
+            else delete pipeline.configuration?.attention_backend
+          }}
+        />
+      {/if}
+
+      <CheckField
+        label="prompt weighting"
+        id={'pw-' + index}
+        bind:checked={
+          () => !!configuration.prompt_weighting,
+          (on) => {
+            if (on) writable().prompt_weighting = true
+            else delete pipeline.configuration?.prompt_weighting
+          }
+        }
+      />
+    </div>
+  </Fold>
 </div>
 
 <style>
   .options {
-    margin-top: var(--cds-spacing-06);
+    margin-top: var(--space-4);
+    border-top: 1px solid var(--border);
+  }
+  .options > :global(*) {
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--border);
   }
   .fold {
     display: inline-flex;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   .section {
     display: grid;
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
   }
   .addrow,
   .inline-row {
     display: flex;
     flex-wrap: wrap;
     align-items: end;
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
   }
   .addrow {
     max-width: 24rem;

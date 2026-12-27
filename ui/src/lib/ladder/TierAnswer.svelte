@@ -1,11 +1,10 @@
 <script lang="ts">
-  import {
-    Button,
-    IconIndicator,
-    InlineLoading,
-    Link,
-    Tag,
-  } from 'carbon-components-svelte'
+  import { Badge } from '../kit/badge'
+  import { Button } from '../kit/button'
+  import Working from '../ui/Working.svelte'
+  import CircleCheck from '@lucide/svelte/icons/circle-check'
+  import CircleX from '@lucide/svelte/icons/circle-x'
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
   import { untrack } from 'svelte'
   import { action } from '../action.svelte'
   import { api } from '../api'
@@ -180,43 +179,30 @@
     { doing: (target) => `download ${target}` },
   )
 
-  const INDICATOR = {
-    good: 'succeeded',
-    warn: 'caution-minor',
-    bad: 'failed',
-  } as const
+  const MARK = {
+    good: { icon: CircleCheck, ink: 'good' },
+    warn: { icon: TriangleAlert, ink: 'warn' },
+    bad: { icon: CircleX, ink: 'bad' },
+  }
 </script>
 
 <div class="tier" data-tier={tier}>
   <h3>
-    {tier}{#if isDefault}<Tag size="sm" type="blue">default</Tag>{/if}
+    {tier}{#if isDefault}<Badge variant="running">default</Badge>{/if}
   </h3>
   {#if rung?.error}
     <div class="answer">
-      <IconIndicator
-        kind="failed"
-        label=""
-        hideLabel
-        aria-hidden="true"
-        data-tone="bad"
-      />
+      {@render mark('bad')}
       {refusalLead(rung.error, rung.skipped)}
     </div>
   {:else if rung?.target}
     <div class="answer">
-      {const tone = $derived(!download ? 'good' : failed ? 'bad' : 'warn')}
-      <IconIndicator
-        kind={INDICATOR[tone]}
-        label=""
-        hideLabel
-        aria-hidden="true"
-        data-tone={tone}
-      />
+      {@render mark(!download ? 'good' : failed ? 'bad' : 'warn')}
       <code>{rung.target}</code>
       {#if download && checking}
-        <InlineLoading size="sm" description="checking…" />
+        <Working label="checking…" />
       {:else if download && downloading}
-        <Link inline href={serverHref('activity')}>downloading…</Link>
+        <a class="link" href={serverHref('activity')}>downloading…</a>
       {:else if download}
         <span class="muted">{download.text}</span>
         {#if failed}
@@ -234,8 +220,8 @@
         {/if}
         {#if offer}
           <Button
-            kind="tertiary"
-            size="small"
+            variant="outline"
+            size="sm"
             disabled={prefetch.busy}
             onclick={() => rung.target && prefetch.run(rung.target)}
           >
@@ -251,14 +237,14 @@
         {#each skipLines as line, i (i)}
           <li class="muted">
             {#if line.href}
-              <Link
-                inline
+              <a
+                class="link"
                 href={line.href}
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 {line.text}
-              </Link>
+              </a>
             {:else}
               {line.text}
             {/if}
@@ -287,26 +273,31 @@
   {/if}
 </div>
 
+{#snippet mark(tone: keyof typeof MARK)}
+  {const { icon: Icon, ink } = $derived(MARK[tone])}
+  <Icon size={16} class={ink} aria-hidden="true" data-tone={tone} />
+{/snippet}
+
 <style>
   .tier {
-    font-size: var(--cds-body-compact-01-font-size);
+    font-size: var(--text-sm);
   }
   h3 {
     display: flex;
     align-items: center;
-    gap: var(--cds-spacing-03);
-    margin: 0 0 var(--cds-spacing-03);
+    gap: var(--space-2);
+    margin: 0 0 var(--space-2);
   }
   .answer {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   .skipped,
   .prefetch-skipped,
   .fallback {
-    margin: var(--cds-spacing-03) 0 0;
+    margin: var(--space-2) 0 0;
     padding: 0;
     list-style: none;
   }

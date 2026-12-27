@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
   import ClampedText from '../ui/ClampedText.svelte'
   import Time from '../ui/Time.svelte'
   import { foldChanges, stateChange, who } from './planChanges'
@@ -70,13 +70,17 @@
 {/snippet}
 
 <section class="changes">
-  {#if heading}<h2>Plan changes ({history.length})</h2>{/if}
+  {#if heading}<h2
+      class="text-muted-foreground text-xs font-medium tracking-normal"
+    >
+      Plan changes ({history.length})
+    </h2>{/if}
   <p class="muted now">now at <span class="num">r{revision}</span></p>
   {#if since}
     <div class="since">
       <p class="head">
         <span>Since you last looked (r{since.from} to r{since.to})</span>
-        <Button kind="ghost" size="small" onclick={() => ondismiss?.()}>
+        <Button variant="ghost" size="sm" onclick={() => ondismiss?.()}>
           Dismiss
         </Button>
       </p>
@@ -95,8 +99,8 @@
             <span class="num">r{last.revision}–r{id}</span>
             <span class="by">you, {change.entries.length} edits</span>
             <Button
-              kind="ghost"
-              size="small"
+              variant="ghost"
+              size="sm"
               aria-expanded={opened.includes(id)}
               onclick={() =>
                 (opened = opened.includes(id)
@@ -119,8 +123,8 @@
   </ol>
   {#if changes.length > FIRST}
     <Button
-      kind="ghost"
-      size="small"
+      variant="ghost"
+      size="sm"
       aria-expanded={all}
       onclick={() => (all = !all)}
     >
@@ -130,21 +134,19 @@
 </section>
 
 <style>
-  h2 {
-    margin: 0;
-  }
   .now {
-    font-size: var(--cds-label-01-font-size);
-    margin: 0 0 var(--cds-spacing-03);
+    font-size: var(--text-xs);
+    margin: 0 0 var(--space-2);
   }
   ol {
     list-style: none;
     margin: 0;
-    padding: 0;
+    padding: 0 0 0 var(--space-3);
+    border-left: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-04);
-    font-size: var(--cds-body-compact-01-font-size);
+    gap: var(--space-3);
+    font-size: var(--text-sm);
   }
   p {
     margin: 0;
@@ -153,40 +155,36 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0 var(--cds-spacing-03);
-    font-size: var(--cds-label-01-font-size);
-  }
-  .by,
-  .state {
-    font-family: var(--cds-code-01-font-family);
+    gap: 0 var(--space-2);
+    font-size: var(--text-xs);
   }
   .state {
-    font-weight: 600;
+    font-weight: 500;
   }
   .why {
-    font-size: var(--cds-body-compact-01-font-size);
+    font-size: var(--text-sm);
     overflow-wrap: anywhere;
   }
   .goal {
-    margin-top: var(--cds-spacing-02);
+    margin-top: var(--space-1);
   }
   .diff {
-    margin: var(--cds-spacing-02) 0 0;
-    padding-left: var(--cds-spacing-05);
+    margin: var(--space-1) 0 0;
+    padding-left: var(--space-4);
     overflow-wrap: anywhere;
   }
   .since {
-    margin: 0 0 var(--cds-spacing-04);
-    padding: var(--cds-spacing-03) var(--cds-spacing-04);
-    border-left: 2px solid var(--cds-border-subtle);
-    font-size: var(--cds-body-compact-01-font-size);
+    margin: 0 0 var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-left: 2px solid var(--border);
+    font-size: var(--text-sm);
   }
   .run {
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-03);
-    margin-top: var(--cds-spacing-03);
-    padding-left: var(--cds-spacing-04);
-    border-left: 1px solid var(--cds-border-subtle);
+    gap: var(--space-2);
+    margin-top: var(--space-2);
+    padding-left: var(--space-3);
+    border-left: 1px solid var(--border);
   }
 </style>

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// What a component's own CSS may do beside Carbon's, held mechanically
+// What a component's own CSS may do beside the kit's, held mechanically
 // (ui/CLAUDE.md; app.css's header says what each colour means)
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -9,17 +9,16 @@ import { sourceFiles } from './arch-metrics.mjs'
 
 const UI = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-const CARBON = readFileSync(
-  join(UI, 'node_modules/carbon-components-svelte/css/all.css'),
-  'utf8',
-)
+const APP = readFileSync(join(UI, 'src/app.css'), 'utf8')
 
-// The places the running colour may appear: a running row and the bar a
+// The places the running colour may appear: its Tailwind name (app.css), a
+// running row and the bar a
 // changed tile or card shows (frames.css), the job page's current step, the
 // flow view's active step and segment and its legend's key to them, a model
 // download in flight, and a request's progress. Everything else that runs is
-// a Carbon component's to colour
+// coloured by a variant of the kit's (`text-running`)
 const LIVE_FILES = [
+  'src/app.css',
   'src/frames.css',
   'src/lib/editor/FlowLegend.svelte',
   'src/lib/editor/FlowSegments.svelte',
@@ -29,17 +28,17 @@ const LIVE_FILES = [
 
 it('uses the running colour only where machine state is shown', () => {
   const using = sourceFiles()
-    .filter((f) => styleOf(f).includes('var(--cds-support-info)'))
+    .filter((f) => styleOf(f).includes('var(--running)'))
     .map((f) => f.slice(UI.length + 1).replaceAll('\\', '/'))
   expect(using).toEqual(LIVE_FILES)
 })
 
-// Carbon draws its own components. A page that reached into one would keep a
-// look of dw's own, and break on Carbon's next release; what a component of
-// it needs is set once, in src/lib/ui or the shell
-it('no page or feature restyles what Carbon draws', () => {
+// The kit draws its own parts. A page that reached into one would keep a
+// second look for it; what a part needs is set once, as a variant of it or in
+// src/lib/ui
+it('no page or feature restyles what the kit draws', () => {
   const reaching = sourceFiles()
-    .filter((f) => f.endsWith('.svelte') && /\.bx--/.test(styleOf(f)))
+    .filter((f) => f.endsWith('.svelte') && /data-slot/.test(styleOf(f)))
     .map((f) => f.slice(UI.length + 1).replaceAll('\\', '/'))
     .filter((f) => /^src\/lib\/(?!ui\/)[^/]+\//.test(f))
   expect(reaching).toEqual([])
@@ -47,7 +46,9 @@ it('no page or feature restyles what Carbon draws', () => {
 
 it('no style names a colour that is not a token', () => {
   const LITERAL = /#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|oklch)a?\(/i
+  // app.css is where the tokens get theirs
   const literal = sourceFiles()
+    .filter((f) => !f.endsWith('app.css'))
     .filter((f) => LITERAL.test(styleOf(f).replace(/\/\*[\s\S]*?\*\//g, '')))
     .map((f) => f.slice(UI.length + 1).replaceAll('\\', '/'))
   expect(literal).toEqual([])
@@ -86,8 +87,7 @@ function styleOf(file: string): string {
 // by its own `--x:` or `style:--x`, or by a component that imports it (the
 // parent's value is inherited). A knob with a fallback, `var(--x, 1rem)`, is
 // defined when any file sets it. A templated name (`var(--tone-${t})`) is
-// not a name and is skipped. Carbon's own are read from its stylesheet, so a
-// misspelt or withdrawn `--cds-*` is one that names nothing
+// not a name and is skipped. Tailwind writes the `@theme` ones to `:root`
 const TOKEN = /(?<![\w-])(--[a-zA-Z0-9_-]+)\s*:/g
 const tokensIn = (text: string) => [...text.matchAll(TOKEN)].map((m) => m[1])
 
@@ -99,7 +99,11 @@ const importsOf = (file: string, text: string) =>
 
 /** Each `file: --x` that names no custom property defined for it */
 function undefinedTokens(sources: [string, string][]): string[] {
-  const root = new Set<string>(tokensIn(CARBON))
+  const root = new Set<string>(
+    [...APP.matchAll(/@theme[^{]*\{([^{}]*)\}/g)].flatMap(([, body]) =>
+      tokensIn(body),
+    ),
+  )
   const anywhere = new Set<string>()
   const own = new Map<string, Set<string>>()
   for (const [file, text] of sources) {
@@ -164,18 +168,16 @@ it('a custom property is defined by :root, its own file or its parent', () => {
   ])
 })
 
-// Spacing is Carbon's --cds-spacing-* scale. The literals off it that predate
+// Spacing is the --space-* scale (app.css). The literals off it that predate
 // this rule are counted per file in spacing-baseline.json, which only goes
 // down: a file absent from it has none. `em` is left out, since it follows
 // the type it sits in, and so is a literal equal to a step
 const SPACING =
   /(?<![\w-])(?:(?:padding|margin)(?:-[a-z-]+)?|(?:row-|column-)?gap)\s*:\s*([^;{}]+)/g
 
-/** The --cds-spacing-* steps a stylesheet defines, in rem */
+/** The --space-* steps a stylesheet defines, in rem */
 const spacingSteps = (css: string) =>
-  new Set(
-    [...css.matchAll(/--cds-spacing-\d+:\s*([\d.]+)rem/g)].map((m) => +m[1]),
-  )
+  new Set([...css.matchAll(/--space-\d+:\s*([\d.]+)rem/g)].map((m) => +m[1]))
 
 /** Each rem or px literal in a padding, margin or gap that is no step */
 function offScale(css: string, steps: Set<number>): string[] {
@@ -187,8 +189,8 @@ function offScale(css: string, steps: Set<number>): string[] {
   )
 }
 
-it('no file gains a spacing literal off the --cds-spacing-* scale', () => {
-  const steps = spacingSteps(CARBON)
+it('no file gains a spacing literal off the --space-* scale', () => {
+  const steps = spacingSteps(APP)
   expect(steps.size).toBeGreaterThan(0)
   const baseline: Record<string, number> = JSON.parse(
     readFileSync(join(UI, 'scripts/spacing-baseline.json'), 'utf8'),
@@ -207,7 +209,7 @@ it('no file gains a spacing literal off the --cds-spacing-* scale', () => {
     const allowed = baseline[file] ?? 0
     if (literals.length > allowed)
       problems.push(
-        `${file}: ${literals.length} off-scale, ${allowed} allowed - use var(--cds-spacing-*) (has ${literals.join(', ')})`,
+        `${file}: ${literals.length} off-scale, ${allowed} allowed - use var(--space-*) (has ${literals.join(', ')})`,
       )
     else if (literals.length < allowed)
       problems.push(
@@ -218,12 +220,10 @@ it('no file gains a spacing literal off the --cds-spacing-* scale', () => {
 })
 
 it('offScale() finds the literals that are no step', () => {
-  const steps = spacingSteps(
-    ':root { --cds-spacing-02: .25rem; --cds-spacing-03: .5rem; }',
-  )
+  const steps = spacingSteps(':root { --space-1: .25rem; --space-2: .5rem; }')
   const css = `
-    .a { padding: 0.4rem var(--cds-spacing-02) 0.5rem 0; }
-    .b { margin-top: -3px; row-gap: calc(var(--cds-spacing-03) + .1rem); }
+    .a { padding: 0.4rem var(--space-1) 0.5rem 0; }
+    .b { margin-top: -3px; row-gap: calc(var(--space-2) + .1rem); }
     .c { gap: 0.4em; width: 0.4rem; --card-gap: 0.4rem; }
     /* .d { padding: 0.9rem; } */
   `

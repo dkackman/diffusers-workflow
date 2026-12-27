@@ -36,6 +36,16 @@ if (typeof window !== 'undefined' && !window.matchMedia) {
     }) as MediaQueryList
 }
 
+// jsdom has no ResizeObserver; the kit's slider watches its thumb's size.
+// Nothing is laid out here, so nothing is ever resized.
+if (typeof window !== 'undefined' && !window.ResizeObserver) {
+  window.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}
+
 // jsdom 31.1 added setPointerCapture, but only the mouse's pointer id is ever
 // "active" there: a touch or second finger fired at a component throws
 // NotFoundError, which no browser does for a pointer that is down. A no-op; a

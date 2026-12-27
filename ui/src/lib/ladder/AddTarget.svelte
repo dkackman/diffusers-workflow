@@ -1,11 +1,7 @@
 <script lang="ts">
-  import {
-    Button,
-    Checkbox,
-    CheckboxGroup,
-    Stack,
-  } from 'carbon-components-svelte'
-  import Add from 'carbon-icons-svelte/lib/Add.svelte'
+  import { Button } from '../kit/button'
+  import CheckField from '../ui/CheckField.svelte'
+  import Plus from '@lucide/svelte/icons/plus'
   import Popover from '../ui/Popover.svelte'
   import Suggest from '../ui/Suggest.svelte'
   import { DEVICES } from './ladderDraft'
@@ -47,35 +43,46 @@
 <Popover bind:open label="Add a model to {tier}">
   {#snippet trigger()}
     <Button
-      kind="ghost"
-      size="small"
-      icon={Add}
+      variant="ghost"
+      size="sm"
       aria-label="Add a model to {tier}"
       aria-haspopup="dialog"
       aria-expanded={open}
       onclick={() => (open = !open)}
     >
+      <Plus />
       add
     </Button>
   {/snippet}
   <form onsubmit={add}>
-    <Stack gap={5}>
+    <div class="grid gap-4">
       <Suggest
-        labelText="Workflow"
+        label="Workflow"
         aria-label="workflow to add to {tier}"
         placeholder="a workflow…"
         suggestions={catalog}
         bind:value={name}
       />
-      <CheckboxGroup
-        bind:selected={devices}
-        legendText="Only on these devices — leave empty for any"
-      >
-        {#each DEVICES as device (device)}
-          <Checkbox value={device} labelText={device} />
-        {/each}
-      </CheckboxGroup>
-      <Button type="submit" size="small" disabled={!name.trim()}>Add</Button>
-    </Stack>
+      <fieldset class="grid gap-1.5">
+        <legend class="hint mb-1.5">
+          Only on these devices — leave empty for any
+        </legend>
+        <div class="flex gap-4">
+          {#each DEVICES as device (device)}
+            <CheckField
+              label={device}
+              bind:checked={
+                () => devices.includes(device),
+                (on) =>
+                  (devices = on
+                    ? [...devices, device]
+                    : devices.filter((d) => d !== device))
+              }
+            />
+          {/each}
+        </div>
+      </fieldset>
+      <Button type="submit" size="sm" disabled={!name.trim()}>Add</Button>
+    </div>
   </form>
 </Popover>

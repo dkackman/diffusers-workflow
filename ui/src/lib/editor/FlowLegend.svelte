@@ -82,7 +82,7 @@
   .legend {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-02) var(--cds-spacing-04);
+    gap: var(--space-1) var(--space-3);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -91,7 +91,7 @@
   .legend li {
     display: inline-flex;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
     cursor: help;
   }
   .legend li.tip {
@@ -99,7 +99,7 @@
     margin-left: auto;
   }
   .legend code {
-    font-family: var(--cds-code-01-font-family);
+    font-family: var(--font-mono);
     font-size: 0.75rem;
   }
   /* Each swatch is a miniature of the mark it names, stroked as the
@@ -108,18 +108,18 @@
     display: inline-block;
     width: 18px;
     height: 12px;
-    border: 1.5px solid var(--cds-border-subtle);
-    background: var(--cds-layer);
+    border: 1.5px solid var(--border);
+    background: var(--card);
   }
   .swatch.entry {
     border-style: dashed;
-    border-color: var(--cds-text-secondary);
+    border-color: var(--muted-foreground);
   }
   .swatch.arrow {
     border: none;
     background: none;
     height: 2px;
-    border-top: 1.5px solid var(--cds-text-secondary);
+    border-top: 1.5px solid var(--muted-foreground);
     position: relative;
   }
   .swatch.arrow::after {
@@ -128,25 +128,25 @@
     right: -1px;
     top: -5px;
     border: 4px solid transparent;
-    border-left: 6px solid var(--cds-text-secondary);
+    border-left: 6px solid var(--muted-foreground);
   }
   .fanmark {
     font-weight: 700;
-    color: var(--cds-text-primary);
+    color: var(--foreground);
   }
   .swatch.chip {
     height: 8px;
     border-width: 1px;
-    background: var(--cds-layer-accent);
+    background: var(--muted);
   }
   .swatch.done {
-    border: 2px solid var(--cds-support-success);
+    border: 2px solid var(--success);
   }
   .swatch.active {
-    border: 2.5px solid var(--cds-support-info);
+    border: 2.5px solid var(--running);
   }
   .swatch.failed {
-    border: 2.5px solid var(--cds-text-error);
+    border: 2.5px solid var(--destructive);
   }
   .swatch.pending {
     opacity: 0.45;

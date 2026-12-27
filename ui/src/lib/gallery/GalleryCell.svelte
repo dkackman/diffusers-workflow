@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Tag } from 'carbon-components-svelte'
+  import { Badge } from '../kit/badge'
   // One file in the Gallery's grid: its tick for the bulk actions, and its
   // tile, which opens it in the viewer
   import type { MediaFile } from '../media'
@@ -44,9 +44,9 @@
     {#snippet badges()}
       <RoleTag role={file.role} />
       {#if file.version}
-        <Tag size="sm" type="high-contrast" title={versionTitle(file.version)}>
+        <Badge variant="default" title={versionTitle(file.version)}>
           v{file.version}
-        </Tag>
+        </Badge>
       {/if}
     {/snippet}
     {#snippet meta()}

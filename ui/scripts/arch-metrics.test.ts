@@ -349,10 +349,10 @@ describe('the page-quality metrics', () => {
     expect(m.raw_error_toasts).toBe(2)
   })
 
-  it('counts an EmptyState import outside LoadState only', async () => {
+  it('counts a kit Empty import outside LoadState only', async () => {
     const m = await measured({
-      'a.svelte': `<script lang="ts">\n  import { EmptyState } from 'carbon-components-svelte'\n</script>\n<EmptyState />\n`,
-      'LoadState.svelte': `<script lang="ts">\n  import { EmptyState } from 'carbon-components-svelte'\n</script>\n<EmptyState />\n`,
+      'a.svelte': `<script lang="ts">\n  import * as Empty from '../kit/empty'\n</script>\n<Empty.Root />\n`,
+      'LoadState.svelte': `<script lang="ts">\n  import * as Empty from '../kit/empty'\n</script>\n<Empty.Root />\n`,
     })
     // LoadState is matched by its path, which a probe dir cannot imitate
     expect(m.empty_outside_loadstate).toBe(2)

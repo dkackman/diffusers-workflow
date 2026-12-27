@@ -50,8 +50,8 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    font-size: var(--cds-label-01-font-size);
-    color: var(--cds-text-secondary);
+    font-size: var(--text-xs);
+    color: var(--muted-foreground);
     overflow-wrap: anywhere;
   }
 </style>

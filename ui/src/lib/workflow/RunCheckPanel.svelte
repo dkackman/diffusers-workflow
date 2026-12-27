@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { InlineLoading, Tile } from 'carbon-components-svelte'
+  import Box from '../ui/Box.svelte'
+  import Working from '../ui/Working.svelte'
   // What validate says a Run with these values would do, checked as you
   // edit: the verdict in plain words, the plan, what stands in the way, and
   // behind a fold what only the workflow's author can act on. Every finding
@@ -31,13 +32,13 @@
   } = $props()
 </script>
 
-<Tile role="region" aria-label="run check" aria-busy={checking}>
+<Box role="region" aria-label="run check" aria-busy={checking}>
   <div class="verdict">
     {#if verdict}
       <span class={verdict.tone}>{verdict.text}</span>
       {#if verdict.remedy}<span class="muted">{verdict.remedy}</span>{/if}
     {/if}
-    {#if checking}<InlineLoading size="sm" description="Checking…" />{/if}
+    {#if checking}<Working label="Checking…" />{/if}
   </div>
   {#if plan}<PlanLines {plan} />{/if}
   {#if checkError != null || findings.length}
@@ -60,18 +61,18 @@
       detail={author.map((f) => f.text).join('\n')}
     />
   {/if}
-</Tile>
+</Box>
 
 <style>
   .verdict {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   .findings {
     list-style: none;
-    margin: var(--cds-spacing-03) 0 0;
+    margin: var(--space-2) 0 0;
     padding: 0;
     overflow-wrap: anywhere;
   }

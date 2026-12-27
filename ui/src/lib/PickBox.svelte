@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Checkbox } from 'carbon-components-svelte'
+  import CheckField from './ui/CheckField.svelte'
   // A tile's tick for the bulk actions, over its top corner. A sibling of
   // the tile rather than a child: a checkbox nested in a button is invalid,
   // and keeping them apart is what lets a plain click still open the file.
@@ -9,22 +9,17 @@
   let { picks, name, title }: { picks: Picks; name: string; title: string } =
     $props()
   const on = $derived(picks.has(name))
-
-  // A click on Carbon's label arrives twice, once as the input's own: only
-  // that one counts, and it carries the Shift that extends a range
-  function pick(event: MouseEvent) {
-    if (event.target instanceof HTMLInputElement)
-      picks.toggle(name, event.shiftKey)
-  }
+  // Held with Shift, a tick extends the last one to a range
+  let shift = false
 </script>
 
 <span class={['pickbox', { on }]}>
-  <Checkbox
+  <CheckField
     hideLabel
-    labelText="select {name}"
-    checked={on}
+    label="select {name}"
+    bind:checked={() => on, () => picks.toggle(name, shift)}
     {title}
-    onclick={pick}
+    onclickcapture={(event: MouseEvent) => (shift = event.shiftKey)}
   />
 </span>
 
@@ -33,11 +28,12 @@
      a dark one; out of the way until the tile is hovered or it is wanted */
   .pickbox {
     position: absolute;
-    top: var(--cds-spacing-02);
-    left: var(--cds-spacing-02);
+    top: var(--space-2);
+    left: var(--space-2);
     z-index: 1;
-    padding: 0 var(--cds-spacing-02);
-    background: var(--cds-layer);
+    display: flex;
+    border-radius: var(--radius-sm);
+    background: var(--card);
     opacity: 0;
   }
   .pickbox.on,

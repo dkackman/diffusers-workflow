@@ -1,5 +1,5 @@
 // The loading shell in index.html paints before the bundle arrives, so it
-// repeats Carbon's colours and the theme script main.ts used to hold. These
+// repeats app.css's colours and the theme script main.ts used to hold. These
 // tests keep the copy from drifting.
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 const UI = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p: string) => readFileSync(join(UI, p), 'utf8')
 const html = read('index.html')
-const css = read('node_modules/carbon-components-svelte/css/all.css')
+const css = read('src/app.css')
 
 const inline = (tag: 'style' | 'script'): string => {
   const m = html.match(
@@ -33,67 +33,73 @@ const valueIn = (source: string, selector: RegExp, name: string) => {
     .replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3')
 }
 
-it("the shell's colours are Carbon's, in both themes", () => {
+it("the shell's colours are app.css's, in both themes", () => {
   const style = inline('style')
   const names = {
-    '--bg': '--cds-background',
-    '--ink': '--cds-text-primary',
-    '--muted': '--cds-text-secondary',
+    '--boot-bg': '--background',
+    '--boot-ink': '--foreground',
+    '--boot-muted': '--muted-foreground',
   }
-  for (const [shell, carbon] of [
-    [/:root\s*$/, /:root\b(?!\[)/],
-    [/:root\[theme='system'\]/, /:root\[theme=system\]/],
-    [/:root\[theme='g100'\]/, /:root\[theme=g100\]/],
+  for (const [shell, app] of [
+    [/:root\s*$/, /:root\s*$/],
+    [/:root\.dark\s*$/, /\.dark\s*$/],
   ])
     for (const [ours, theirs] of Object.entries(names))
       expect(valueIn(style, shell, ours), `${shell} ${ours}`).toBe(
-        valueIn(css, carbon, theirs),
+        valueIn(css, app, theirs),
       )
+})
+
+it('the shell names no custom property app.css uses', () => {
+  const named = [...inline('style').matchAll(/(--[\w-]+)\s*:/g)].map(
+    (m) => m[1],
+  )
+  expect(named).not.toEqual([])
+  expect(named.filter((name) => css.includes(name + ':'))).toEqual([])
 })
 
 describe('the theme script', () => {
   const script = inline('script')
-  const run = (storage: unknown) => {
-    new Function('localStorage', script)(storage)
+  const run = (storage: unknown, system: 'light' | 'dark' = 'light') => {
+    new Function('localStorage', 'matchMedia', script)(storage, () => ({
+      matches: system === 'dark',
+    }))
   }
-  beforeEach(() => {
-    document.documentElement.setAttribute('theme', 'system')
+  const dark = () => document.documentElement.classList.contains('dark')
+  beforeEach(() => document.documentElement.classList.remove('dark'))
+
+  it('applies a stored choice, whatever the system says', () => {
+    run({ getItem: () => 'dark' }, 'light')
+    expect(dark()).toBe(true)
+    run({ getItem: () => 'light' }, 'dark')
+    expect(dark()).toBe(false)
   })
 
-  it('applies a stored choice', () => {
-    for (const [choice, carbon] of [
-      ['light', 'white'],
-      ['dark', 'g100'],
-    ]) {
-      document.documentElement.setAttribute('theme', 'system')
-      run({ getItem: () => choice })
-      expect(document.documentElement.getAttribute('theme')).toBe(carbon)
-    }
-  })
-
-  it('ignores anything else', () => {
+  it('follows the system for anything else', () => {
     for (const value of [null, '', 'system', 'blue']) {
-      run({ getItem: () => value })
-      expect(document.documentElement.getAttribute('theme')).toBe('system')
+      run({ getItem: () => value }, 'dark')
+      expect(dark()).toBe(true)
+      run({ getItem: () => value }, 'light')
+      expect(dark()).toBe(false)
     }
   })
 
   it('survives storage that throws', () => {
-    expect(() =>
-      run({
-        getItem: () => {
-          throw new Error('blocked')
-        },
-      }),
-    ).not.toThrow()
-    expect(document.documentElement.getAttribute('theme')).toBe('system')
+    const blocked = {
+      getItem: () => {
+        throw new Error('blocked')
+      },
+    }
+    expect(() => run(blocked, 'dark')).not.toThrow()
+    expect(dark()).toBe(true)
   })
 
   it('the theme script leaks no global', () => {
     // a script's top-level `var` is a global of the context it runs in
     const context = createContext({
       localStorage: { getItem: () => 'dark' },
-      document: { documentElement: { setAttribute: () => {} } },
+      matchMedia: () => ({ matches: false }),
+      document: { documentElement: { classList: { toggle: () => {} } } },
     })
     const before = Object.keys(context)
     runInContext(script, context)

@@ -42,5 +42,5 @@ it('a dialog takes its size', async () => {
   const dialog = await screen.findByRole('dialog', {
     name: 'Keyboard shortcuts',
   })
-  expect(dialog.className).toContain('bx--modal-container--sm')
+  expect(dialog.className).toContain('sm:max-w-md')
 })

@@ -6,7 +6,7 @@
   // with the engine's detail (`detail`) on request: what is wrong with the
   // file being edited
   import Notice from './Notice.svelte'
-  import { Button } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
   import { describeError } from '../apiErrors'
   import Details from './Details.svelte'
 
@@ -45,9 +45,9 @@
     <Details summary="Engine detail" detail={described.detail ?? ''} />
   {/if}
   <div class="actions">
-    <Button size="small" kind="tertiary" onclick={onretry}>Retry</Button>
+    <Button size="sm" variant="outline" onclick={onretry}>Retry</Button>
     {#if oncreate && described.kind === 'not_found'}
-      <Button size="small" kind="ghost" onclick={oncreate}>
+      <Button size="sm" variant="ghost" onclick={oncreate}>
         Start a new one named {label}
       </Button>
     {/if}
@@ -58,7 +58,7 @@
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-03);
-    margin-top: var(--cds-spacing-03);
+    gap: var(--space-2);
+    margin-top: var(--space-2);
   }
 </style>

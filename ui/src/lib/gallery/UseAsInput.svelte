@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, FormHelperText } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
   // The dialog behind Use as input… (GA-10): the workspace's workflows that
   // take the open file's kind, one button each. It sits beside the viewer,
   // not inside its More menu, which closes (and unmounts what it holds)
@@ -53,16 +53,16 @@
   <Modal bind:open label={`Use ${leafName(file.name)} as input`}>
     <LoadState of={catalog} label="the workflows" quiet={false}>
       {#if targets.length}
-        <FormHelperText>
+        <p class="hint">
           Workflows in this workspace that take {article}
           {kind}:
-        </FormHelperText>
+        </p>
         <ul class="targets">
           {#each targets as target (target.workflow)}
             <li>
               <Button
-                kind="tertiary"
-                size="small"
+                variant="outline"
+                size="sm"
                 onclick={() => choose(target)}
                 title={`${target.workflow} fills ${target.variable} with this file`}
               >
@@ -73,14 +73,14 @@
           {/each}
         </ul>
       {:else}
-        <FormHelperText>
+        <p class="hint">
           No workflow in this workspace takes {article}
           {kind}.
-        </FormHelperText>
+        </p>
       {/if}
     </LoadState>
     {#snippet footer()}
-      <Button kind="secondary" onclick={() => (open = false)}>Cancel</Button>
+      <Button variant="secondary" onclick={() => (open = false)}>Cancel</Button>
     {/snippet}
   </Modal>
 {/if}
@@ -88,15 +88,15 @@
 <style>
   .targets {
     list-style: none;
-    margin: var(--cds-spacing-03) 0 0;
+    margin: var(--space-2) 0 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-02);
+    gap: var(--space-1);
   }
   .targets li {
     display: flex;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
 </style>

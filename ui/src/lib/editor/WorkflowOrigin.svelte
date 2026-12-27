@@ -5,7 +5,7 @@
 </script>
 
 <script lang="ts">
-  import { Select, SelectItem, SelectItemGroup } from 'carbon-components-svelte'
+  import SelectField from '../ui/SelectField.svelte'
   import { groupOf } from '../grouping'
 
   // A workflow not yet saved: which workspace it saves into and what it
@@ -36,29 +36,26 @@
   })
 </script>
 
-<Select
-  labelText="workspace"
+<SelectField
+  label="workspace"
   id="wf-workspace"
-  selected={workspace}
+  value={workspace}
   onchangecapture={(e) => {
     const picked = e.currentTarget.value
     // the route change re-renders it; until then show the workspace the
-    // draft is still in - set on the way down, so Carbon reads it too
+    // draft is still in - set on the way down, so the binding reads it too
     e.currentTarget.value = workspace
     onworkspace(picked)
   }}
   title="the workspace this workflow saves into"
 >
-  {#each workspaces as name (name)}<SelectItem
-      value={name}
-      text={name}
-    />{/each}
-</Select>
+  {#each workspaces as name (name)}<option value={name}>{name}</option>{/each}
+</SelectField>
 
-<Select
-  labelText="start from"
+<SelectField
+  label="start from"
   id="wf-startfrom"
-  selected={startFrom}
+  value={startFrom}
   onchangecapture={(e) => {
     const picked = e.currentTarget.value
     // held at the current start until the swap lands - a
@@ -68,22 +65,19 @@
   }}
   title="a blank workflow, or a copy of one of the examples"
 >
-  <SelectItem value="" text="blank" />
+  <option value="">blank</option>
   {#if startFrom && !examples.includes(startFrom)}
     <!-- handed over from elsewhere: an image's metadata, or a copy
            of one of this workspace's own workflows -->
-    <SelectItem
-      value={startFrom}
-      disabled
-      text={startFrom === IMPORTED ? 'image metadata' : `copy of ${startFrom}`}
-    />
+    <option value={startFrom} disabled>
+      {startFrom === IMPORTED ? 'image metadata' : `copy of ${startFrom}`}
+    </option>
   {/if}
   {#each exampleGroups as [group, names] (group)}
-    <SelectItemGroup label={group ? `${group}/` : 'examples'}>
-      {#each names as example (example)}<SelectItem
-          value={example}
-          text={example}
-        />{/each}
-    </SelectItemGroup>
+    <optgroup label={group ? `${group}/` : 'examples'}>
+      {#each names as example (example)}<option value={example}>
+          {example}
+        </option>{/each}
+    </optgroup>
   {/each}
-</Select>
+</SelectField>

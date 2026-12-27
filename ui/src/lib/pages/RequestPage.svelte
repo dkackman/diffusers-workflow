@@ -1,11 +1,8 @@
 <script lang="ts">
   import Notice from '../ui/Notice.svelte'
-  import {
-    Button,
-    Disclosure,
-    NotificationActionButton,
-    SkeletonText,
-  } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import Fold from '../ui/Fold.svelte'
+  import SkeletonLines from '../ui/SkeletonLines.svelte'
   import { onDestroy, tick, untrack } from 'svelte'
   import { ApiError } from '../api'
   import { describeError } from '../apiErrors'
@@ -251,7 +248,7 @@
   </section>
 {/snippet}
 
-<p class="bx--visually-hidden" aria-live="polite" data-testid="request-live">
+<p class="sr-only" aria-live="polite" data-testid="request-live">
   {said}
 </p>
 
@@ -265,7 +262,7 @@
   />
 {/if}
 
-<div class="reqpage" bind:this={page}>
+<div class="reqpage mt-0!" bind:this={page}>
   {#if missing || error || request === null || plan === null}
     <!-- the loaded page's RequestHeader owns the header; until then, and when
          the load fails, this one names the page and goes back -->
@@ -282,10 +279,10 @@
     <p>This request no longer exists. The agent may have removed it.</p>
   {:else if error}
     <ErrorLine error={reads.error} doing="load this request" />
-    <Button kind="tertiary" size="small" onclick={load}>Retry</Button>
+    <Button variant="outline" size="sm" onclick={load}>Retry</Button>
   {:else if request === null || plan === null}
     <div role="status" aria-label="loading request">
-      <SkeletonText paragraph lines={4} />
+      <SkeletonLines lines={4} />
     </div>
   {:else}
     {#if stale}
@@ -298,9 +295,7 @@
         {/snippet}
         <Details summary="Engine detail" detail={stale.detail ?? ''} />
         {#snippet actions()}
-          <NotificationActionButton onclick={load}>
-            Retry
-          </NotificationActionButton>
+          <Button size="sm" variant="outline" onclick={load}>Retry</Button>
         {/snippet}
       </Notice>
     {/if}
@@ -319,7 +314,7 @@
           {#snippet actions()}
             {#if offered}
               <Button
-                size="small"
+                size="sm"
                 title="Price and queue what can run now"
                 onclick={() => (running = readyPlan(plan))}
               >
@@ -370,20 +365,12 @@
         aria-label="The ask, the goal and the plan's changes"
       >
         {#if narrow}
-          <Disclosure
-            align="start"
-            data-fold
-            summary="What you asked, and the goal"
-          >
+          <Fold summary="What you asked, and the goal">
             {@render ask(request)}
-          </Disclosure>
-          <Disclosure
-            align="start"
-            data-fold
-            summary="Plan changes ({request.history.length})"
-          >
+          </Fold>
+          <Fold summary="Plan changes ({request.history.length})">
             {@render changes(request, false)}
-          </Disclosure>
+          </Fold>
         {:else}
           {@render ask(request)}
           {@render changes(request, true)}
@@ -401,31 +388,36 @@
   .layout {
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-06);
+    gap: var(--space-5);
   }
   .maincol {
     min-width: 0;
   }
   .rail {
     display: flex;
+    font-size: var(--text-sm);
     flex-direction: column;
-    gap: var(--cds-spacing-06);
+    gap: var(--space-5);
     min-width: 0;
   }
   .rail h2 {
-    margin: 0 0 var(--cds-spacing-02);
+    margin: 0 0 var(--space-1);
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    letter-spacing: normal;
   }
   @container (min-width: 880px) {
     .layout {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 300px;
+      grid-template-columns: minmax(0, 1fr) 260px;
       align-items: start;
     }
     /* Under the app's own sticky header, as the editor's bar is */
     .rail {
       position: sticky;
-      top: 76px;
-      max-height: calc(100vh - 76px - var(--cds-spacing-05));
+      top: 64px;
+      max-height: calc(100vh - 64px - var(--space-4));
       overflow-y: auto;
     }
   }

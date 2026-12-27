@@ -40,23 +40,23 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    font-size: var(--cds-body-compact-01-font-size);
+    font-size: var(--text-sm);
   }
   /* The tier in its own column, so a long refusal wraps beside it */
   li {
     display: grid;
     grid-template-columns: 5.5em 1fr;
     align-items: baseline;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   .tier {
-    color: var(--cds-text-secondary);
+    color: var(--muted-foreground);
   }
   .pick {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--cds-spacing-02) var(--cds-spacing-03);
+    gap: var(--space-1) var(--space-2);
   }
   .current .tier {
     color: inherit;

@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { Button, Disclosure, Link, Tag, Tile } from 'carbon-components-svelte'
+  import { Badge } from '../kit/badge'
+  import { Button } from '../kit/button'
+  import Box from '../ui/Box.svelte'
+  import Fold from '../ui/Fold.svelte'
   import { action } from '../action.svelte'
   import { api } from '../api'
   import { ApiError } from '../apiErrors'
@@ -238,22 +241,22 @@
   }
 </script>
 
-<Tile role="region" data-key={key} aria-label="preference {key}">
+<Box role="region" data-key={key} aria-label="preference {key}">
   <header>
     <h2>{keyLabel(key)}</h2>
     <code>{key}</code>
     {#if !entry}
-      <Tag size="sm" type="magenta">not saved</Tag>
+      <Badge variant="warning">not saved</Badge>
     {:else}
-      <Tag size="sm" type="gray" data-source={entry.source}>
+      <Badge variant="secondary" data-source={entry.source}>
         {entry.source === 'server' ? 'changed on this server' : 'as shipped'}
-      </Tag>
+      </Badge>
     {/if}
     <span class="actions">
       {#if entry && !editing}
         <Button
-          kind="tertiary"
-          size="small"
+          variant="outline"
+          size="sm"
           disabled={locked}
           title={locked ? 'Save or discard the open edit first' : undefined}
           onclick={() => (editing = true)}
@@ -263,8 +266,8 @@
       {/if}
       {#if entry?.source === 'server'}
         <Button
-          kind="danger-tertiary"
-          size="small"
+          variant="destructive"
+          size="sm"
           disabled={reset.busy}
           onclick={() => reset.run(baseEtag ?? entry.etag)}
         >
@@ -280,18 +283,17 @@
   {#if refused}<ErrorLine error={refused} doing="save {key}" />{/if}
 
   {#if used.length}
-    <Disclosure
-      align="start"
+    <Fold
       summary="used by {used.length} {used.length === 1
         ? 'workflow'
         : 'workflows'}"
     >
       <ul>
         {#each used as name (name)}
-          <li><Link inline href={usedHref(name)}>{name}</Link></li>
+          <li><a class="link" href={usedHref(name)}>{name}</a></li>
         {/each}
       </ul>
-    </Disclosure>
+    </Fold>
   {/if}
 
   {#if editing}
@@ -315,11 +317,9 @@
           Unsaved changes · Jobs already queued keep the model they were given
         </span>
         <span class="actions">
-          <Button kind="tertiary" size="small" onclick={discard}>
-            Discard
-          </Button>
+          <Button variant="outline" size="sm" onclick={discard}>Discard</Button>
           <Button
-            size="small"
+            size="sm"
             disabled={empty ||
               save.busy ||
               targetErrors ||
@@ -331,7 +331,7 @@
         </span>
       {:else}
         <span class="actions">
-          <Button kind="tertiary" size="small" onclick={discard}>
+          <Button variant="outline" size="sm" onclick={discard}>
             Close editor
           </Button>
         </span>
@@ -352,7 +352,7 @@
       {/each}
     </div>
   {/if}
-</Tile>
+</Box>
 
 <style>
   header,
@@ -360,22 +360,22 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   h2,
   .note {
     margin: 0;
   }
   .note {
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
   }
   footer {
-    margin-top: var(--cds-spacing-05);
+    margin-top: var(--space-4);
   }
   .actions {
     margin-left: auto;
     display: flex;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   ul {
     margin: 0;
@@ -385,7 +385,7 @@
   .tiers {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-    gap: var(--cds-spacing-05);
-    margin-top: var(--cds-spacing-05);
+    gap: var(--space-4);
+    margin-top: var(--space-4);
   }
 </style>

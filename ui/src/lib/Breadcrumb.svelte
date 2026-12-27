@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Breadcrumb, BreadcrumbItem } from 'carbon-components-svelte'
+  import * as Breadcrumb from './kit/breadcrumb'
   import { route } from './router.svelte'
   import {
     SECTION_LABELS,
@@ -51,38 +51,33 @@
   )
 </script>
 
-<div class="trail">
-  <Breadcrumb
-    noTrailingSlash
-    labelText="breadcrumb"
-    size="sm"
-    orientation="horizontal"
-  >
-    <!-- keyed by position: on an overview route both crumbs share an href -->
-    {#each trail as crumb, i (i)}
-      <BreadcrumbItem href={crumb.href}>
-        {#if crumb.dot}<span class="dot" style:background={crumb.dot}
-          ></span>{/if}{crumb.label}
-      </BreadcrumbItem>
-    {/each}
-  </Breadcrumb>
+<div class="flex min-w-0 items-center gap-3">
+  <Breadcrumb.Root aria-label="breadcrumb" class="min-w-0">
+    <Breadcrumb.List class="flex-nowrap gap-1.5!">
+      <!-- keyed by position: on an overview route both crumbs share an href -->
+      {#each trail as crumb, i (i)}
+        {#if i}<Breadcrumb.Separator />{/if}
+        <Breadcrumb.Item class="min-w-0">
+          <!-- the workspace's identity dot, as in the sidebar -->
+          {#if crumb.dot}
+            <span
+              class="dot size-2 shrink-0 rounded-full"
+              style:background={crumb.dot}
+            ></span>
+          {/if}
+          {#if crumb.href}
+            <Breadcrumb.Link
+              class={['truncate', i === trail.length - 1 && 'text-foreground']}
+              href={crumb.href}
+            >
+              {crumb.label}
+            </Breadcrumb.Link>
+          {:else}
+            <Breadcrumb.Page class="truncate">{crumb.label}</Breadcrumb.Page>
+          {/if}
+        </Breadcrumb.Item>
+      {/each}
+    </Breadcrumb.List>
+  </Breadcrumb.Root>
   {#if route.view.kind === 'ws'}<LastUsed name={route.view.workspace} />{/if}
 </div>
-
-<style>
-  .trail {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--cds-spacing-05);
-    color: var(--cds-text-helper);
-    font-size: var(--cds-label-01-font-size);
-  }
-  /* the workspace's identity dot, as in the sidebar */
-  .dot {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    margin-right: var(--cds-spacing-02);
-    border-radius: 50%;
-  }
-</style>

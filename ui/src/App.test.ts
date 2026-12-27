@@ -140,18 +140,18 @@ const helpPanel = async () => {
 it('the help menu opens the shortcuts', async () => {
   await helpPanel()
   await fireEvent.click(
-    screen.getByRole('button', { name: 'Keyboard shortcuts' }),
+    await screen.findByRole('menuitem', { name: 'Keyboard shortcuts' }),
   )
   expect(await screen.findByText("search this page's list")).toBeTruthy()
 })
 
 it('the help menu links the workflow schema beside OpenAPI', async () => {
   await helpPanel()
-  const link = screen.getByRole('link', { name: 'Workflow schema' })
+  const link = await screen.findByRole('menuitem', { name: 'Workflow schema' })
   expect(link.getAttribute('href')).toBe('#/server/schema')
   expect(link.hasAttribute('target')).toBe(false)
-  const api = screen.getByRole('link', { name: 'API reference (OpenAPI)' })
-  expect(link.closest('li')!.nextElementSibling).toBe(api.closest('li'))
+  const api = screen.getByRole('menuitem', { name: 'API reference (OpenAPI)' })
+  expect(link.nextElementSibling).toBe(api)
   expect(api.getAttribute('href')).toBe('/docs')
 })
 

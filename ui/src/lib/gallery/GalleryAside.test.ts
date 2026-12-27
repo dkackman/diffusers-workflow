@@ -232,7 +232,7 @@ it("lists the read's findings warn first, and says No findings without", async (
   )
   const rows = [...findingsRegion().querySelectorAll('li')]
   expect(
-    rows.map((r) => r.querySelector('.bx--tag')?.textContent?.trim()),
+    rows.map((r) => r.querySelector('[data-slot=badge]')?.textContent?.trim()),
   ).toEqual(['warn', 'info'])
   expect(rows[0].textContent).toContain('too loud')
   cleanup()

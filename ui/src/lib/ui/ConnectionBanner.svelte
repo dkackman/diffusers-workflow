@@ -2,7 +2,7 @@
   // Under the header while the server cannot be reached or wants a token:
   // the one place either is said, so a page's own failure need not repeat it
   import Notice from './Notice.svelte'
-  import { NotificationActionButton } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
   import { connection } from '../connection.svelte'
   import { checkNow } from '../statusPoll'
 
@@ -12,7 +12,7 @@
 {#snippet banner(title: string, act: string, onclick: () => void)}
   <Notice kind="warning" role="status" {title}>
     {#snippet actions()}
-      <NotificationActionButton {onclick}>{act}</NotificationActionButton>
+      <Button size="sm" variant="outline" {onclick}>{act}</Button>
     {/snippet}
   </Notice>
 {/snippet}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CopyButton } from 'carbon-components-svelte'
+  import CopyButton from '../ui/CopyButton.svelte'
   import DownloadLink from '../DownloadLink.svelte'
   import { label, shares, type TimelineSummary } from '../timeline'
 
@@ -53,12 +53,7 @@
               <div class="block clip" style:flex-basis="{widths[index] * 100}%">
                 <span class="name" title={label(item)}>{label(item)}</span>
                 {#if item.source}
-                  <CopyButton
-                    size="sm"
-                    kind="ghost"
-                    text={item.source}
-                    iconDescription="copy {item.source}"
-                  />
+                  <CopyButton text={item.source} label="copy {item.source}" />
                 {/if}
               </div>
             {/if}
@@ -83,29 +78,29 @@
   .timeline {
     flex-basis: 100%;
     min-width: 0;
-    margin-top: var(--cds-spacing-03);
+    margin-top: var(--space-2);
   }
   .scroll {
     overflow-x: auto;
-    padding-bottom: var(--cds-spacing-02);
+    padding-bottom: var(--space-1);
   }
   .track {
     display: flex;
     align-items: stretch;
-    gap: var(--cds-spacing-03);
-    margin-bottom: var(--cds-spacing-02);
+    gap: var(--space-2);
+    margin-bottom: var(--space-1);
     min-width: max-content;
   }
   .kind {
     width: 3.2rem;
     flex: none;
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
     align-self: center;
   }
   .row {
     display: flex;
     flex: 1;
-    gap: var(--cds-spacing-01);
+    gap: var(--space-0);
     /* Every block holds a readable width; a long timeline scrolls */
     min-width: 100%;
   }
@@ -120,11 +115,11 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--cds-spacing-02);
-    padding: 0 var(--cds-spacing-02) 0 var(--cds-spacing-03);
-    background: var(--cds-layer-accent);
-    border: 1px solid var(--cds-border-subtle);
-    font-size: var(--cds-label-01-font-size);
+    gap: var(--space-1);
+    padding: 0 var(--space-1) 0 var(--space-2);
+    background: var(--muted);
+    border: 1px solid var(--border);
+    font-size: var(--text-xs);
   }
   .name {
     overflow: hidden;
@@ -132,22 +127,22 @@
     white-space: nowrap;
   }
   .gap {
-    border: 1px dashed var(--cds-border-subtle);
+    border: 1px dashed var(--border);
     background: repeating-linear-gradient(
       135deg,
       transparent 0 5px,
-      var(--cds-border-subtle) 5px 6px
+      var(--border) 5px 6px
     );
   }
   .members {
     list-style: none;
-    margin: var(--cds-spacing-03) 0 0;
+    margin: var(--space-2) 0 0;
     padding: 0;
-    font-size: var(--cds-body-compact-01-font-size);
+    font-size: var(--text-sm);
   }
   .members li {
     display: flex;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
 </style>

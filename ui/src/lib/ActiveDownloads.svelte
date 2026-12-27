@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { Button, ProgressBar } from 'carbon-components-svelte'
-  import Close from 'carbon-icons-svelte/lib/Close.svelte'
+  import IconButton from './ui/IconButton.svelte'
+  import X from '@lucide/svelte/icons/x'
   import { api } from './api'
   import { action } from './action.svelte'
   import { downloadLabel } from './downloadLabel'
   import { gbFromBytes as gb } from './format'
   import { resource } from './resource.svelte'
   import LoadState from './ui/LoadState.svelte'
+  import Meter from './ui/Meter.svelte'
   import type { ModelDownload } from './types'
 
   // `onfinished`: called when a download that was running is no longer, so a
@@ -60,27 +61,23 @@
   {#each downloads.filter((d) => d.status === 'downloading' || (d.finished_at && Date.now() / 1000 - d.finished_at < 300)) as download (download.id)}
     <div class="dl">
       {#if download.status === 'downloading' || download.status === 'failed'}
-        <!-- With no total to measure against, Carbon's bar just moves -->
-        <ProgressBar
-          size="sm"
-          labelText={downloadLabel(download)}
-          value={pct(download) ?? undefined}
-          status={download.status === 'failed' ? 'error' : 'active'}
-          helperText={progress(download)}
+        <Meter
+          label={downloadLabel(download)}
+          value={pct(download)}
+          failed={download.status === 'failed'}
+          note={progress(download)}
         />
       {:else}
         <span>{downloadLabel(download)}</span>
         <span class="muted">{download.status}</span>
       {/if}
       {#if download.status === 'downloading'}
-        <Button
-          kind="ghost"
-          size="small"
-          icon={Close}
-          iconDescription="cancel this download - partial files resume on retry"
+        <IconButton
+          icon={X}
+          title="cancel this download - partial files resume on retry"
           onclick={() => cancelDownload.run(download.id)}
           disabled={cancelDownload.busy}
-          aria-label="cancel downloading {downloadLabel(download)}"
+          label="cancel downloading {downloadLabel(download)}"
         />
       {/if}
     </div>
@@ -91,7 +88,7 @@
   .dl {
     display: flex;
     align-items: center;
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
     max-width: 40rem;
   }
 </style>

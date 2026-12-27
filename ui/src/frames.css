@@ -7,16 +7,16 @@
    corner of the nearest positioned ancestor. */
 .videobadge {
   position: absolute;
-  top: var(--cds-spacing-03);
-  left: var(--cds-spacing-03);
+  top: var(--space-2);
+  left: var(--space-2);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--cds-text-primary) 65%, transparent);
-  color: var(--cds-layer);
+  background: var(--scrim);
+  color: var(--on-scrim);
   pointer-events: none;
 }
 
@@ -30,11 +30,11 @@
    the one you came to find; and a row a quiet reload changed (`.row-changed`). The tripled class outranks a page's
    scoped `.row:hover`, which sits at (0,3,0) */
 .row-live {
-  background: color-mix(in srgb, var(--cds-support-info) 10%, transparent);
-  box-shadow: inset 2px 0 0 var(--cds-support-info);
+  background: color-mix(in srgb, var(--running) 10%, transparent);
+  box-shadow: inset 2px 0 0 var(--running);
 }
 a.row-live.row-live.row-live:hover {
-  background: color-mix(in srgb, var(--cds-support-info) 16%, transparent);
+  background: color-mix(in srgb, var(--running) 16%, transparent);
 }
 
 /* A row, tile or card a quiet reload changed (`.row-changed`): the bar is an
@@ -52,8 +52,8 @@ a.row-live.row-live.row-live:hover {
   position: absolute;
   inset: 0 auto 0 0;
   width: 3px;
-  background: var(--cds-support-info);
-  box-shadow: 1px 0 0 var(--cds-background);
+  background: var(--running);
+  box-shadow: 1px 0 0 var(--background);
   pointer-events: none;
   animation: dw-changed-fade 4s ease-in forwards;
 }
