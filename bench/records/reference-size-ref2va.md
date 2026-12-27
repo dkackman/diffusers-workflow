@@ -3,6 +3,7 @@
 The trap: `canvas_short_edge` sizes the references, but Ref2VA, FL2VA and T2VA also fall back to it for the output when a call gives no explicit `width`/`height`, so a smaller value without both shrinks the video too. Nothing range-checks the value either: `get_block_configs` checks only the config's names, so any number gets through. Every arm here passes `width: 960` and `height: 544`, and the outputs are 960x544 at every size.
 
 **Status: done. Gate verdict: none.** 384 keeps the motion (5/5 at both seeds) but costs 1.54x and 1.56x the control. 160 costs 1.15x but scores 3/5 at both seeds. Per plan v2, S2 and S3 are to be closed not planned; this stage notes that and does not act on it.
+A later stage (S4, #2257) tested 352, which passes: see *352* at the end.
 Frame reads and the record are an agent's (claude-opus-5-5, anthropic).
 
 ## Question
@@ -138,3 +139,73 @@ The gate: a smaller size (384 or 160) costs at most 1.5x the control on the same
 | 160 | 1.15x / 1.15x | 3/5 / 3/5 | no: motion |
 
 **Cheapest size that passed: none.** 384 misses on cost by a small margin, and 160 misses on motion. Between them is a size not tested here. Per plan v2, a failed gate means S2 and S3 are closed not planned. That call is the feature's, not this stage's.
+
+## 352 (#2089 stage S4, #2257)
+
+**Status: done. Gate verdict: 352 passes.** It costs 1.46x and 1.44x the control, with motion 5/5 at seed 1946 and 4/5 at seed 1947 on a strict read. The S1 verdicts above stand. Frame reads and this section are an agent's (claude-opus-5-6, anthropic).
+
+The question: 384 missed the cost bar by a small margin with full motion. Does 352 get under 1.5x and keep the motion?
+
+The setup is S1's: the same workflow file, fixtures and prompts (*Prompts* above), workspace `probe-2089`, 960x544, 124 frames, 24 fps. The two controls were run again, so every ratio is within one build. Run ids are dated 2026-12-27. Build: dw 0.29.0-alpha.1 (develop @ 2aece81c, the commit the driver reported deployed), diffusers 0.44.0.dev0, torch 2.14.1+cu130, sdnq 0.2.8. All four generation jobs ran on **cuda:1, NVIDIA GeForce RTX 3090 24 GB**, and all four loaded a fresh pipeline.
+
+### 352: runs
+
+| Arm | Seed | Job | Run id | Wall | Load | Encode | Denoise | Decode | Save | Ratio | Ratio without load |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| control | 1946 | `d5a19997d558` | 20261227-035208-487ca9eb | 271.4 s | 6.9 s | 21.5 s | 219.7 s (27.6) | 20.7 s | 1.1 s | 1.00x | 1.00x |
+| control | 1947 | `f511064a3ada` | 20261227-035843-043e7c11 | 271.4 s | 5.4 s | 22.4 s | 219.7 s (27.6) | 20.8 s | 1.0 s | 1.00x | 1.00x |
+| 352 | 1946 | `12059c459875` | 20261227-034441-500ff824 | 395.5 s | 5.6 s | 38.2 s | 327.5 s (40.9) | 20.8 s | 1.0 s | 1.46x | 1.47x |
+| 352 | 1947 | `edd9634b31b3` | 20261227-041937-8a289510 | 391.0 s | 4.8 s | 37.1 s | 325.2 s (40.9) | 20.3 s | 1.0 s | 1.44x | 1.45x |
+
+Against S1's controls instead (273.9 s and 262.3 s, the second with a cached load), the ratios would be 1.44x and 1.49x, also under the bar.
+
+Another session's jobs ran on cuda:0 during part of two of these: the last 11 s of control/1946, and about 30 s of 352/1947 in two pieces. The phase times of 352/1947 match 352/1946, which had no overlap found, so there is no visible effect. Only workspaces `probe-2248` and `default` were checked for overlaps.
+
+### 352: peak VRAM
+
+Sampled as in S1 (`gpu_memory_reserved_mb` in the `memory` events, so not a true peak). The highest sample falls at the end of denoise in every job.
+
+| Arm | Seed 1946 | Seed 1947 |
+|---|---|---|
+| control | 16392 MB | 16232 MB |
+| 352 | 19112 MB | 19112 MB |
+
+352 leaves about 4.6 GB free.
+
+### 352: motion
+
+| Arm | Seed | f0 | f31 | f62 | f92 | f123 | Motion |
+|---|---|---|---|---|---|---|---|
+| 352 | 1946 | ✓ | ✓ | ✓ arms out low, wide stance | ✓ arms wide at shoulder height, knees bent | ✓ | 5/5 |
+| 352 | 1947 | ✓ | ✓ | ✓ arms coming out low, slightly ahead | ✗ knees bent and feet placed as the performer's, but hands already dropping below shoulder height | ✓ | 4/5 |
+
+The f92 miss at seed 1947 is a close call. The clip runs about 2-3 frames ahead there: its f90 looks like the performer's f92. A lenient read makes it 5/5; the gate passes either way. It isn't the 160 failure, where f92 was already a deep crouch and f62 a T-pose.
+
+Extra frames, viewed about every 8 between f16 and f108 at both seeds, show the performer's moves in the performer's order: arms overhead, side turn (f40-48), wide stance with arms wide, crouch with hands on knees (f100-108).
+
+### 352: identity (SFace)
+
+Measured as in S1: 8 frames sampled, a face found in all 8, threshold 0.363, and every arm warns `face_drift`, the controls included. Not gated. These jobs ran unpinned, on cuda:0.
+
+| Arm | Seed | Median | Min | Off control | Face-drift job | Run id |
+|---|---|---|---|---|---|---|
+| control | 1946 | 0.289 | 0.171 | n/a | `cf2fe7ee89e2` | 20261227-042739-fbfc145f |
+| control | 1947 | 0.243 | 0.096 | n/a | `73b112d4c9d4` | 20261227-042741-f932ab98 |
+| 352 | 1946 | 0.226 | 0.048 | -0.063 | `725b34d8e46a` | 20261227-042736-d1b8a0f4 |
+| 352 | 1947 | 0.210 | -0.064 | -0.033 | `d1b19e967322` | 20261227-042743-a48ee504 |
+
+Both controls score exactly what S1's did, so the two sets compare directly. The minimum at 1947 (-0.064) is the lowest in this record: at least one sampled frame there doesn't match her portrait at all.
+
+### 352: leaks
+
+None in the frames viewed, at either seed: no beard, yellow T-shirt, shorts, sneakers or teal backdrop. Mara's hard hat, jacket and braid hold.
+
+### 352: gate
+
+The gate, on wall time at both seeds: at most 1.5x the control with motion at least 4/5 passes. The same motion at more than 1.5x but at most 1.6x is a narrow miss, and anything else is a clear miss.
+
+| Size | Cost (1946 / 1947) | Motion (1946 / 1947) | Passes |
+|---|---|---|---|
+| 352 | 1.46x / 1.44x | 5/5 / 4/5 | yes |
+
+**352 is the cheapest size tested that passes.** The evidence is one performer clip, one character and two seeds. What follows from it is #2089's call, not this stage's.
