@@ -3,7 +3,7 @@
   // keeps it, Escape does not. A name it cannot take is said under the
   // field, which stays until it is fixed or left
   import { onMount } from 'svelte'
-  import { TextInput } from 'carbon-components-svelte'
+  import TextField from './ui/TextField.svelte'
 
   let {
     name,
@@ -48,14 +48,12 @@
   const onblur = () => finish(refuse(draft.trim()) ? null : draft.trim())
 </script>
 
-<TextInput
-  size="sm"
+<TextField
   bind:ref={input}
   bind:value={draft}
-  labelText="folder name"
+  label="folder name"
   hideLabel
-  invalid={!!error}
-  invalidText={error ?? ''}
+  {error}
   {onkeydown}
   {onblur}
 />

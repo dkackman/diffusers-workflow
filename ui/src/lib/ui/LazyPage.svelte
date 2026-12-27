@@ -10,7 +10,7 @@
   // the first load of every other page does not carry. A failure is a server
   // out of reach, or one updated since this page loaded, whose old files are
   // gone: reloading the page mends both
-  import { SkeletonText } from 'carbon-components-svelte'
+  import SkeletonLines from './SkeletonLines.svelte'
   import LoadFailed from './LoadFailed.svelte'
 
   let {
@@ -34,8 +34,8 @@
 {:else}
   {#await page(load)}
     <div role="status" aria-label="loading the page">
-      <SkeletonText heading />
-      <SkeletonText paragraph lines={3} />
+      <SkeletonLines />
+      <SkeletonLines lines={3} />
     </div>
   {:then Page}
     <Page {...props} />

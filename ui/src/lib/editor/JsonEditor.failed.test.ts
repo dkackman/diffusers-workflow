@@ -39,10 +39,7 @@ describe('JsonEditor without Monaco', () => {
     // a mocked module makes, so only its presence is asserted)
     const details = screen.getByRole('button', { name: 'What failed' })
     expect(
-      details
-        .closest('.bx--disclosure')!
-        .querySelector('pre')!
-        .textContent.trim(),
+      details.closest('[data-fold]')!.querySelector('pre')!.textContent.trim(),
     ).not.toBe('')
     expect(details).toHaveAttribute('aria-expanded', 'false')
 

@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { Button, TextInput, Tile } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import Box from '../ui/Box.svelte'
+  import TextField from '../ui/TextField.svelte'
   import { tick } from 'svelte'
   import { ApiError } from '../api'
   import { action } from '../action.svelte'
@@ -42,7 +44,7 @@
 
   let asking = $state(false)
   let note = $state('')
-  let field = $state<HTMLInputElement>()
+  let field = $state<HTMLInputElement | null>(null)
 
   async function ask() {
     asking = true
@@ -91,7 +93,7 @@
 </script>
 
 {#if pending}
-  <Tile
+  <Box
     role="region"
     aria-label="The agent's proposal to close this request"
     data-testid="close-proposal"
@@ -107,22 +109,21 @@
           decline()
         }}
       >
-        <TextInput
+        <TextField
           hideLabel
-          labelText="Why it stays open, for the agent (optional)"
-          size="sm"
+          label="Why it stays open, for the agent (optional)"
           bind:ref={field}
           bind:value={note}
           {onkeydown}
           maxlength={NOTE_MAX}
           placeholder="Why it stays open (optional)"
         />
-        <Button size="small" type="submit" disabled={declining.busy}>
+        <Button size="sm" type="submit" disabled={declining.busy}>
           Keep open
         </Button>
         <Button
-          kind="tertiary"
-          size="small"
+          variant="outline"
+          size="sm"
           disabled={declining.busy}
           onclick={cancel}
         >
@@ -132,16 +133,16 @@
     {:else}
       <div class="answer">
         <Button
-          size="small"
+          size="sm"
           disabled={closing}
           onclick={() => onclose(pending.state)}
         >
           Close
         </Button>
-        <Button kind="tertiary" size="small" onclick={ask}>Keep open</Button>
+        <Button variant="outline" size="sm" onclick={ask}>Keep open</Button>
       </div>
     {/if}
-  </Tile>
+  </Box>
 {:else if declined}
   <p class="muted kept" data-testid="close-declined">
     {declined.note
@@ -152,7 +153,7 @@
 
 <style>
   .said {
-    margin: 0 0 var(--cds-spacing-04);
+    margin: 0 0 var(--space-3);
     min-width: 0;
     overflow-wrap: anywhere;
   }
@@ -163,7 +164,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
 
   .kept {

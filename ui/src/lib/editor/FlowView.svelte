@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Tile } from 'carbon-components-svelte'
+  import Box from '../ui/Box.svelte'
   import type { WorkflowDefinition } from '../types'
   import { dataFlowGraph, type FlowNode } from '../flow'
   import { formatDuration } from '../format'
@@ -168,7 +168,7 @@
   <p class="muted">No steps yet.</p>
 {:else if lone}
   {const state = $derived(stateOf(lone.name))}
-  <Tile role="region" aria-label="workflow data-flow">
+  <Box role="region" aria-label="workflow data-flow">
     <div
       class={[`loneline ${state ?? ''}`, { clickable: canSelect(lone.name) }]}
       aria-label={`step ${lone.name}, ${kindLabel(lone.kind)}${state ? ', ' + state : ''}`}
@@ -178,16 +178,16 @@
       <strong>{lone.name}</strong>
       <span class="lonekind">{kindLabel(lone.kind)}</span>
       {#if lone.detail}<code class="muted">{lone.detail}</code>{/if}
-      <span class="flex"></span>
+      <span class="flex-1"></span>
       {#if state === 'done' && nodeTimes[lone.name] !== undefined}
         <code class="muted">{formatDuration(nodeTimes[lone.name])}</code>
       {:else if state === 'active' || state === 'failed'}
         <span class="muted">{state === 'active' ? 'running' : 'failed'}</span>
       {/if}
     </div>
-  </Tile>
+  </Box>
 {:else}
-  <Tile role="region" aria-label="workflow data-flow">
+  <Box role="region" aria-label="workflow data-flow">
     <div class="flowwrap">
       <FlowLegend
         edges={graph.edges.length > 0}
@@ -381,14 +381,14 @@
         </svg>
       </div>
     </div>
-  </Tile>
+  </Box>
 {/if}
 
 <style>
   .flowwrap {
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   /* A lone step: one line in place of the canvas, its run state on the
      dot as the diagram puts it on the border */
@@ -396,44 +396,44 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--cds-spacing-02) var(--cds-spacing-04);
-    padding: var(--cds-spacing-03) var(--cds-spacing-04);
-    border: 1px solid var(--cds-border-subtle);
-    background: var(--cds-layer-accent);
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--muted);
   }
   .loneline.clickable {
     cursor: pointer;
   }
   .loneline.clickable:hover,
   .loneline.clickable:focus-visible {
-    border-color: var(--cds-interactive);
+    box-shadow: inset 0 0 0 1px var(--ring);
   }
   .loneline code {
-    font-family: var(--cds-code-01-font-family);
+    font-family: var(--font-mono);
     font-size: 0.78rem;
   }
   .lonekind {
-    font-size: 0.8rem;
-    color: var(--cds-interactive);
+    font-size: var(--text-xs);
+    color: var(--muted-foreground);
   }
   .dot {
     align-self: center;
     width: 9px;
     height: 9px;
     border-radius: 50%;
-    border: 1.5px solid var(--cds-border-subtle);
+    border: 1.5px solid var(--border);
   }
   .loneline.done .dot {
-    background: var(--cds-support-success);
-    border-color: var(--cds-support-success);
+    background: var(--success);
+    border-color: var(--success);
   }
   .loneline.failed .dot {
-    background: var(--cds-text-error);
-    border-color: var(--cds-text-error);
+    background: var(--destructive);
+    border-color: var(--destructive);
   }
   .loneline.active .dot {
-    background: var(--cds-support-info);
-    border-color: var(--cds-support-info);
+    background: var(--running);
+    border-color: var(--running);
     animation: dw-pulse 1.6s ease-in-out infinite;
   }
   /* What is running breathes, wherever machine state is drawn */
@@ -449,28 +449,28 @@
     align-self: flex-start;
     max-width: 100%;
     overflow: auto;
-    border: 1px solid var(--cds-border-subtle);
-    background: var(--cds-layer-accent);
+    border-radius: var(--radius-md);
+    background: var(--muted);
   }
   svg {
     display: block;
   }
   .edge {
     fill: none;
-    stroke: var(--cds-text-secondary);
+    stroke: var(--muted-foreground);
     stroke-width: 1.5;
     opacity: 0.75;
   }
   .arrowhead {
-    fill: var(--cds-text-secondary);
+    fill: var(--muted-foreground);
   }
   .edgelabel {
     font-size: 10px;
-    fill: var(--cds-text-secondary);
+    fill: var(--muted-foreground);
     text-anchor: middle;
-    font-family: var(--cds-code-01-font-family);
+    font-family: var(--font-mono);
     paint-order: stroke;
-    stroke: var(--cds-layer-accent);
+    stroke: var(--muted);
     stroke-width: 3px;
     stroke-linejoin: round;
   }
@@ -478,13 +478,13 @@
     cursor: pointer;
   }
   .box {
-    fill: var(--cds-layer);
-    stroke: var(--cds-border-subtle);
+    fill: var(--card);
+    stroke: var(--border);
     stroke-width: 1.5;
   }
   .node.clickable:hover .box,
   .node.clickable:focus-visible .box {
-    stroke: var(--cds-interactive);
+    stroke: var(--primary);
   }
   .node.entry .box {
     stroke-dasharray: 4 3;
@@ -495,16 +495,16 @@
     opacity: 0.45;
   }
   .node.done .box {
-    stroke: var(--cds-support-success);
+    stroke: var(--success);
     stroke-width: 2;
   }
   .node.failed .box {
-    stroke: var(--cds-text-error);
+    stroke: var(--destructive);
     stroke-width: 2.5;
   }
   /* The step running right now - machine state, so the signal colour */
   .node.active .box {
-    stroke: var(--cds-support-info);
+    stroke: var(--running);
     stroke-width: 2.5;
     animation: dw-pulse 1.6s ease-in-out infinite;
   }
@@ -516,54 +516,54 @@
   .stepname {
     font-size: 12px;
     font-weight: 700;
-    fill: var(--cds-text-primary);
+    fill: var(--foreground);
   }
   .stepkind {
     font-size: 10px;
-    fill: var(--cds-interactive);
+    fill: var(--primary);
     text-transform: none;
   }
   .stepdetail {
     font-size: 10px;
-    fill: var(--cds-text-secondary);
-    font-family: var(--cds-code-01-font-family);
+    fill: var(--muted-foreground);
+    font-family: var(--font-mono);
   }
   /* a finished step's run time, read off the event clocks */
   .steptime {
     font-size: 10px;
-    fill: var(--cds-text-secondary);
-    font-family: var(--cds-code-01-font-family);
+    fill: var(--muted-foreground);
+    font-family: var(--font-mono);
   }
   /* muted, not green: green is "finished" here, and the dashed border
      already says entry */
   .entrytag {
     font-size: 9px;
-    fill: var(--cds-text-secondary);
+    fill: var(--muted-foreground);
     text-transform: none;
   }
   .fanlabel {
     font-size: 10px;
-    fill: var(--cds-text-primary);
+    fill: var(--foreground);
     font-weight: 700;
   }
   /* The entries a for_each step runs, inset beneath its header. Machine
      state on their edges, as on the nodes: done green, running the
      safelight amber. A chained step's segment chips are FlowSegments. */
   .member .chip {
-    fill: var(--cds-layer-accent);
-    stroke: var(--cds-border-subtle);
+    fill: var(--muted);
+    stroke: var(--border);
     stroke-width: 1;
   }
   .member.done .chip {
-    stroke: var(--cds-support-success);
+    stroke: var(--success);
     stroke-width: 1.5;
   }
   .member.failed .chip {
-    stroke: var(--cds-text-error);
+    stroke: var(--destructive);
     stroke-width: 1.5;
   }
   .member.active .chip {
-    stroke: var(--cds-support-info);
+    stroke: var(--running);
     stroke-width: 1.5;
     animation: dw-pulse 1.6s ease-in-out infinite;
   }
@@ -574,12 +574,12 @@
   }
   .chiplabel {
     font-size: 9px;
-    fill: var(--cds-text-primary);
-    font-family: var(--cds-code-01-font-family);
+    fill: var(--foreground);
+    font-family: var(--font-mono);
   }
   .membersunknown {
     font-size: 9px;
-    fill: var(--cds-text-secondary);
-    font-family: var(--cds-code-01-font-family);
+    fill: var(--muted-foreground);
+    font-family: var(--font-mono);
   }
 </style>

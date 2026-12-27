@@ -93,9 +93,7 @@ it('keeps typed edits and New seed when the job refreshes while open', async () 
     declared: { ...declared, extra: 1 },
   })
   expect(field('prompt').value).toBe('a fox')
-  expect((screen.getByLabelText('New seed') as HTMLInputElement).checked).toBe(
-    true,
-  )
+  expect(screen.getByLabelText('New seed')).toBeChecked()
 })
 
 it('sends only what changed, typed', async () => {

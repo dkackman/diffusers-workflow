@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Link } from 'carbon-components-svelte'
   // Renders parseMarkdown's tree as Svelte nodes - never as HTML - so a note
   // that contains markup shows that markup as text. Headings are styled
   // paragraphs with a heading role two levels below the page's own, so a
@@ -19,13 +18,14 @@
         {@render inline(node.children)}
       </strong>{:else if node.kind === 'em'}<em>
         {@render inline(node.children)}
-      </em>{:else}<Link
+      </em>{:else}<a
+        class="link"
         href={node.href}
         target="_blank"
         rel="noopener noreferrer"
       >
         {@render inline(node.children)}
-      </Link>{/if}
+      </a>{/if}
   {/each}
 {/snippet}
 
@@ -76,13 +76,13 @@
     font-size: 1.1em;
   }
   pre {
-    background: var(--cds-layer-accent);
-    padding: var(--cds-spacing-03);
+    background: var(--muted);
+    padding: var(--space-2);
     overflow-x: auto;
     white-space: pre;
   }
   code {
-    font-family: var(--cds-code-01-font-family);
+    font-family: var(--font-mono);
     font-size: 0.92em;
   }
 </style>

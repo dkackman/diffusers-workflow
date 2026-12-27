@@ -485,7 +485,7 @@ export function bareHelperReaders(
   const readsThrough = (k: string, r: Read) =>
     r.valueImports.flatMap(({ from, names }) => {
       const found = reading.get(resolved(k, from, known) ?? '')
-      return found ? names.filter((n) => n === '*' || found.has(n)) : []
+      return found?.size ? names.filter((n) => n === '*' || found.has(n)) : []
     })
   return Object.entries(svelte)
     .map(([k, source]) => [k, read(source)] as const)

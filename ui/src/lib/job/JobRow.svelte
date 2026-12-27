@@ -1,17 +1,13 @@
 <script lang="ts">
-  import {
-    Button,
-    Link,
-    TableCell,
-    TableRow,
-    Tag,
-  } from 'carbon-components-svelte'
+  import * as Table from '../kit/table'
+  import { Badge } from '../kit/badge'
+  import IconButton from '../ui/IconButton.svelte'
   // One job, a row of the Jobs table: its picture, state, workflow, prompt and
   // note, the tags that say where it came from, and under them its id, which
   // never truncates - it is what tells two runs of one workflow apart.
-  import ChevronDown from 'carbon-icons-svelte/lib/ChevronDown.svelte'
-  import ChevronUp from 'carbon-icons-svelte/lib/ChevronUp.svelte'
-  import UpToTop from 'carbon-icons-svelte/lib/UpToTop.svelte'
+  import ChevronDown from '@lucide/svelte/icons/chevron-down'
+  import ChevronUp from '@lucide/svelte/icons/chevron-up'
+  import ChevronsUp from '@lucide/svelte/icons/chevrons-up'
   import { formatDuration, formatExact } from '../format'
   import Time from '../ui/Time.svelte'
   import { holdKind, holdText } from '../progress'
@@ -117,7 +113,7 @@
         ? [
             {
               way: 'front' as const,
-              icon: UpToTop,
+              icon: ChevronsUp,
               tip: 'run this job next',
               words: 'to the front of the queue',
             },
@@ -143,13 +139,13 @@
   })
 </script>
 
-<TableRow
+<Table.Row
   class={job.status === 'running' ? 'jobrow row-live' : 'jobrow'}
   title={job.historical
     ? 'finished before this server started - loaded from history'
     : undefined}
 >
-  <TableCell class="c-proof">
+  <Table.Cell class="c-proof">
     <div class="proof">
       {#if proof !== undefined}
         <ItemProof
@@ -161,56 +157,58 @@
         />
       {/if}
     </div>
-  </TableCell>
-  <TableCell class="c-state">
+  </Table.Cell>
+  <Table.Cell class="c-job">
+    <div class="namecol">
+      <div class="name">
+        <a class="jobname" href={wsHref(job.workspace, 'jobs', job.id)}>
+          {workflowName(job)}
+        </a>
+        {#each tags as tag (tag.title)}
+          <div title={tag.title}>
+            <Badge variant="outline" class="text-muted-foreground font-normal">
+              {tag.text}
+            </Badge>
+          </div>
+        {/each}
+        {#if moves.length}
+          <span class="qmove">
+            {#each moves as { way, icon, tip, words } (way)}
+              <IconButton
+                {icon}
+                title={tip}
+                onclick={() => onmove(job.id, way)}
+                aria-busy={busyId === job.id}
+                aria-disabled={busyId !== null}
+                label="move {job.id} {words}"
+              />
+            {/each}
+          </span>
+        {/if}
+      </div>
+      <div class="details">
+        {#if promptLine}
+          <span class="line prompt" title={prompt}>{promptLine}</span>
+        {/if}
+        {#if noteLine}
+          <span class="line note" title={job.note ?? ''}>{noteLine}</span>
+        {/if}
+        {#if job.reason}
+          <span class="line reason" title={job.reason}>{job.reason}</span>
+        {/if}
+        <code class="jobid">{job.id}</code>
+      </div>
+    </div>
+  </Table.Cell>
+  <Table.Cell class="c-state">
     <div class="state">
       <StatusChip status={job.status} />
       {#if percent !== null}
         <span class="num" title="how far its denoise loop is">{percent}%</span>
       {/if}
     </div>
-  </TableCell>
-  <TableCell class="c-job">
-    <div class="namecol">
-      <div class="name">
-        <Link href={wsHref(job.workspace, 'jobs', job.id)}>
-          {workflowName(job)}
-        </Link>
-        {#each tags as tag (tag.title)}
-          <div title={tag.title}>
-            <Tag type="outline" size="sm">{tag.text}</Tag>
-          </div>
-        {/each}
-        {#if moves.length}
-          <span class="qmove">
-            {#each moves as { way, icon, tip, words } (way)}
-              <Button
-                kind="ghost"
-                size="small"
-                {icon}
-                iconDescription={tip}
-                onclick={() => onmove(job.id, way)}
-                aria-busy={busyId === job.id}
-                aria-disabled={busyId !== null}
-                aria-label="move {job.id} {words}"
-              />
-            {/each}
-          </span>
-        {/if}
-      </div>
-      {#if promptLine}
-        <span class="line prompt" title={prompt}>{promptLine}</span>
-      {/if}
-      {#if noteLine}
-        <span class="line note" title={job.note ?? ''}>{noteLine}</span>
-      {/if}
-      {#if job.reason}
-        <span class="line reason" title={job.reason}>{job.reason}</span>
-      {/if}
-      <code class="jobid">{job.id}</code>
-    </div>
-  </TableCell>
-  <TableCell class="c-started">
+  </Table.Cell>
+  <Table.Cell class="c-started">
     {#if job.status === 'queued'}
       <span
         class="started"
@@ -231,37 +229,53 @@
           />{:else}—{/if}
       </span>
     {/if}
-  </TableCell>
-  <TableCell class="c-took">
+  </Table.Cell>
+  <Table.Cell class="c-took">
     <span class="num">{duration}</span>
-  </TableCell>
-</TableRow>
+  </Table.Cell>
+</Table.Row>
 
 <style>
   .proof {
-    width: 48px;
-    margin-block: var(--cds-spacing-03);
+    width: 36px;
   }
   .state {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
+    gap: var(--space-2);
   }
   .namecol {
-    display: flex;
-    flex-direction: column;
     min-width: 0;
-    margin-block: var(--cds-spacing-03);
   }
   .name {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 0 var(--cds-spacing-02);
+    gap: 0 var(--space-2);
     overflow-wrap: anywhere;
   }
-  /* One line each; the id is the one that is never cut */
+  .jobname {
+    font-weight: 500;
+  }
+  .jobname:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  /* What it was asked, its note and why it stopped share one line, each
+     giving way in turn; the id is the one that is never cut */
+  .details {
+    display: flex;
+    min-width: 0;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+  }
+  .details > :global(* + *)::before {
+    content: '·';
+    padding: 0 var(--space-1);
+  }
   .line {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -271,29 +285,50 @@
   }
   .jobid,
   .started {
+    flex: none;
     white-space: nowrap;
   }
   .qmove {
     display: inline-flex;
   }
-  /* A phone has no room for five columns: the row's cells stack beside
-     its picture (the page hides the headings) */
+  :global(tr.jobrow > :is(.c-started, .c-took)) {
+    color: var(--muted-foreground);
+  }
+  :global(tr.jobrow > :is(.c-started, .c-took)) {
+    white-space: nowrap;
+  }
+  :global(tr.jobrow > .c-took) {
+    text-align: right;
+  }
+  /* Takes what the other columns leave, so the long lines cut */
+  :global(tr.jobrow > .c-job) {
+    width: 100%;
+    max-width: 0;
+  }
+  /* A phone has no room for five columns: when and how long go under the
+     name (the page hides the headings) */
   @media (max-width: 671px) {
     :global(tr.jobrow) {
       display: grid;
-      grid-template-columns: auto auto minmax(0, 1fr);
-      height: auto;
-      border-bottom: 1px solid var(--cds-border-subtle);
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      border-bottom: 1px solid var(--border);
     }
     :global(tr.jobrow > td) {
-      height: auto;
-      border: 0;
+      padding-block: var(--space-1);
     }
     :global(tr.jobrow > .c-proof) {
-      grid-row: 1 / span 3;
+      grid-row: 1 / span 2;
     }
-    :global(tr.jobrow > :is(.c-state, .c-job)) {
-      grid-column: 2 / -1;
+    :global(tr.jobrow > .c-job) {
+      width: auto;
+      max-width: none;
+    }
+    :global(tr.jobrow > .c-started) {
+      grid-column: 2;
+      font-size: var(--text-xs);
+    }
+    :global(tr.jobrow > .c-took) {
+      font-size: var(--text-xs);
     }
   }
 </style>

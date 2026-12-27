@@ -231,7 +231,7 @@ describe('NoteEditor', () => {
     it('Use theirs asks before it throws the draft away, then puts the newer note in the box', async () => {
       await overtaken()
       const theirs = screen.getByRole('button', { name: 'Use theirs' })
-      expect(theirs.classList).toContain('bx--btn--danger-tertiary')
+      expect(theirs.dataset.variant).toBe('destructive')
       vi.mocked(confirmDialog).mockResolvedValue(false)
       await fireEvent.click(theirs)
       expect(confirmDialog).toHaveBeenCalledWith(

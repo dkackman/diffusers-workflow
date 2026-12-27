@@ -1,16 +1,13 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import ChevronUp from 'carbon-icons-svelte/lib/ChevronUp.svelte'
-  import DocumentConfiguration from 'carbon-icons-svelte/lib/DocumentConfiguration.svelte'
+  import ChevronUp from '@lucide/svelte/icons/chevron-up'
+  import FileCog from '@lucide/svelte/icons/file-cog'
   import FolderPicker from './FolderPicker.svelte'
   import RemoteChanged from '../ui/RemoteChanged.svelte'
-  import {
-    Button,
-    CopyButton,
-    FormHelperText,
-    TextInput,
-    Tile,
-  } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import Box from '../ui/Box.svelte'
+  import CopyButton from '../ui/CopyButton.svelte'
+  import TextField from '../ui/TextField.svelte'
   import Time from '../ui/Time.svelte'
   import type { DocumentEditor } from '../editorShell.svelte'
   import { workspace } from '../workspace.svelte'
@@ -68,11 +65,7 @@
     <code class="refhint" title="use the stored {noun} from any workflow">
       {reference}
     </code>
-    <CopyButton
-      kind="ghost"
-      text={reference}
-      iconDescription="copy reference to clipboard"
-    />
+    <CopyButton text={reference} label="copy reference to clipboard" />
   {/if}
 {/snippet}
 
@@ -85,13 +78,13 @@
   />
 {/if}
 {#if ed.loadState === 'loaded' && !ed.writable}
-  <FormHelperText>
+  <p class="hint">
     This is an example, so it can't be changed in place. Save makes your own
     copy in {workspace.current}.
-  </FormHelperText>
+  </p>
 {/if}
 {#if open}
-  <Tile>
+  <Box>
     <div class="filegrid">
       {@render extra?.()}
 
@@ -103,18 +96,18 @@
         newFolderTitle="name for the new folder at the root of the {noun} directory"
       />
 
-      <TextInput
+      <TextField
         class="savename"
-        labelText="file name"
-        helperText="saved as .json"
+        label="file name"
+        hint="saved as .json"
         id="doc-savename"
         bind:value={ed.saveName}
         placeholder={noun === 'prompt' ? 'MyPrompt' : 'MyWorkflow'}
       />
 
       {#if described}
-        <TextInput
-          labelText="description"
+        <TextField
+          label="description"
           id="doc-description"
           spellcheck="true"
           value={ed.doc.description ?? ''}
@@ -134,28 +127,28 @@
       {@render refcopy()}
       {#if fileOpen !== undefined}
         <Button
-          kind="tertiary"
-          size="small"
-          icon={ChevronUp}
+          variant="outline"
+          size="sm"
           onclick={() => (fileOpen = false)}
           disabled={!ed.saveName}
           title="collapse the file settings"
         >
+          <ChevronUp />
           done
         </Button>
       {/if}
     </div>
-  </Tile>
+  </Box>
 {:else}
   <div class="savebar">
     <Button
-      kind="ghost"
-      size="small"
-      icon={DocumentConfiguration}
+      variant="ghost"
+      size="sm"
       onclick={() => (fileOpen = true)}
       title="change the folder, file name or description"
       style="max-width: 100%"
     >
+      <FileCog />
       <span class="path">{savePreview}</span>
     </Button>
     {#if ed.doc.description}
@@ -172,7 +165,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03) var(--cds-spacing-05);
+    gap: var(--space-2) var(--space-4);
     min-width: 0;
   }
   .savebar .desc {
@@ -185,21 +178,21 @@
     text-overflow: ellipsis;
   }
   .path {
-    font-family: var(--cds-code-01-font-family);
-    font-size: var(--cds-label-01-font-size);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
     overflow-wrap: anywhere;
   }
   .stamp {
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
     white-space: nowrap;
   }
   .filegrid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
   }
   .filefoot {
     justify-content: space-between;
-    margin-top: var(--cds-spacing-05);
+    margin-top: var(--space-4);
   }
 </style>

@@ -1,23 +1,19 @@
 <script lang="ts">
-  import {
-    Button,
-    FormHelperText,
-    Select,
-    SelectItem,
-    Tag,
-    TextArea,
-    TextInput,
-    Tile,
-  } from 'carbon-components-svelte'
+  import { Badge } from '../kit/badge'
+  import AreaField from '../ui/AreaField.svelte'
+  import Box from '../ui/Box.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import SelectField from '../ui/SelectField.svelte'
+  import TextField from '../ui/TextField.svelte'
   import { onDestroy } from 'svelte'
   import Suggest from '../ui/Suggest.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import { editorLists } from '../editorLists.svelte'
-  import ChevronDown from 'carbon-icons-svelte/lib/ChevronDown.svelte'
-  import ChevronRight from 'carbon-icons-svelte/lib/ChevronRight.svelte'
-  import ChevronUp from 'carbon-icons-svelte/lib/ChevronUp.svelte'
-  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
-  import WarningAlt from 'carbon-icons-svelte/lib/WarningAlt.svelte'
+  import ChevronDown from '@lucide/svelte/icons/chevron-down'
+  import ChevronRight from '@lucide/svelte/icons/chevron-right'
+  import ChevronUp from '@lucide/svelte/icons/chevron-up'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
   import ArgumentsEditor from './ArgumentsEditor.svelte'
   import PipelineOptions from './PipelineOptions.svelte'
   import StepDigestList from './StepDigestList.svelte'
@@ -208,29 +204,23 @@
   }
 </script>
 
-<Tile class="step">
+<Box class="step">
   <div class="bar">
-    <Button
-      kind="ghost"
-      size="small"
+    <IconButton
       icon={mode === 'collapsed' ? ChevronRight : ChevronDown}
-      iconDescription={mode === 'collapsed'
-        ? 'expand this step'
-        : 'collapse this step'}
+      label={mode === 'collapsed' ? 'expand this step' : 'collapse this step'}
       onclick={toggleCollapsed}
     />
     <div class="stepname">
-      <TextInput
+      <TextField
         class="name"
         hideLabel
-        labelText="step name - how later steps reference this one"
+        label="step name - how later steps reference this one"
         title="step name - how later steps reference this one"
-        size="sm"
         value={step.name}
         onchange={(e) => rename(e.currentTarget)}
         oninput={() => (nameProblem = null)}
-        invalid={!!nameProblem}
-        invalidText={nameProblem ?? ''}
+        error={nameProblem}
       />
     </div>
     <span class="kind muted">{kind}</span>
@@ -242,7 +232,7 @@
         onmouseleave={() => onhover?.(null)}
         title={`consumes previous_result:${producer}`}
       >
-        <Tag size="sm" type="blue">← {producer}</Tag>
+        <Badge variant="running">← {producer}</Badge>
       </span>
     {/each}
     {#each flow?.consumers ?? [] as consumer (consumer)}
@@ -253,16 +243,15 @@
         onmouseleave={() => onhover?.(null)}
         title={`step '${consumer}' consumes this step's result`}
       >
-        <Tag size="sm" type="green">→ {consumer}</Tag>
+        <Badge variant="success">→ {consumer}</Badge>
       </span>
     {/each}
     {#if mode === 'collapsed'}
       <span class="muted summary" title={digest.summary}>{digest.summary}</span>
     {/if}
-    <span class="flex"></span>
+    <span class="flex-1"></span>
     {#if mode !== 'collapsed'}
       <Segmented
-        size="sm"
         label="step detail level"
         value={mode}
         options={[
@@ -276,39 +265,29 @@
         onselect={(picked) => setModeInternal(picked)}
       />
     {/if}
-    <Button
-      kind="ghost"
-      size="small"
+    <IconButton
       icon={ChevronUp}
-      iconDescription="move up"
+      label="move up"
       disabled={index === 0}
       onclick={() => onmove(-1)}
     />
-    <Button
-      kind="ghost"
-      size="small"
+    <IconButton
       icon={ChevronDown}
-      iconDescription="move down"
+      label="move down"
       disabled={index === count - 1}
       onclick={() => onmove(1)}
     />
-    <Button
-      kind="ghost"
-      size="small"
-      icon={TrashCan}
-      iconDescription="remove step"
-      onclick={onremove}
-    />
+    <IconButton icon={Trash2} label="remove step" onclick={onremove} />
   </div>
 
   {#each problems as problem (problem)}
-    <p class="stepwarn warn"><WarningAlt /> {problem}</p>
+    <p class="stepwarn warn"><TriangleAlert /> {problem}</p>
   {/each}
   {#if flow && flow.resolvedRefs > 1}
-    <FormHelperText class="cartesian">
+    <p class="hint cartesian">
       {flow.resolvedRefs} previous_result inputs - iterations multiply (every combination
       runs)
-    </FormHelperText>
+    </p>
   {/if}
 
   {#if mode === 'compact'}
@@ -317,7 +296,7 @@
     {#if step.pipeline}
       <div class="grid">
         <Suggest
-          labelText="pipeline"
+          label="pipeline"
           id={'ct-' + index}
           suggestions={editorLists.pipelines}
           bind:value={
@@ -327,8 +306,8 @@
           placeholder="e.g. FluxPipeline"
         />
 
-        <TextInput
-          labelText="model"
+        <TextField
+          label="model"
           id={'model-' + index}
           value={pretrained.model_name ?? ''}
           oninput={(e) => setPretrained('model_name', e.currentTarget.value)}
@@ -337,56 +316,57 @@
 
         <!-- value + onchange, not bind:value: binding an unset dtype would
              write the first option back on mount and mark the step unsaved -->
-        <Select
-          labelText="dtype"
+        <SelectField
+          label="dtype"
           id={'dtype-' + index}
-          selected={pretrained.torch_dtype ?? ''}
+          value={pretrained.torch_dtype ?? ''}
           onchange={(e) => {
             const v = e.currentTarget.value
             if (v) setPretrained('torch_dtype', v)
             else delete step.pipeline?.from_pretrained_arguments?.torch_dtype
           }}
         >
-          <SelectItem value="" text="default" />
-          {#each optionsWith(TORCH_DTYPES, pretrained.torch_dtype) as dtype (dtype)}<SelectItem
+          <option value="">default</option>
+          {#each optionsWith(TORCH_DTYPES, pretrained.torch_dtype) as dtype (dtype)}<option
               value={dtype}
-              text={dtype}
-            />{/each}
-        </Select>
+            >
+              {dtype}
+            </option>{/each}
+        </SelectField>
 
-        <Select
-          labelText="offload"
+        <SelectField
+          label="offload"
           id={'offload-' + index}
-          selected={configuration.offload ?? ''}
+          value={configuration.offload ?? ''}
           onchange={(e) => {
             const v = e.currentTarget.value
             if (v) setConfiguration('offload', v)
             else delete step.pipeline?.configuration?.offload
           }}
         >
-          <SelectItem value="" text="none (resident)" />
-          {#each OFFLOAD_MODES as mode (mode)}<SelectItem
-              value={mode}
-              text={mode}
-            />{/each}
-        </Select>
+          <option value="">none (resident)</option>
+          {#each OFFLOAD_MODES as mode (mode)}<option value={mode}>
+              {mode}
+            </option>{/each}
+        </SelectField>
 
-        <Select
-          labelText="save as"
+        <SelectField
+          label="save as"
           id={'result-' + index}
-          selected={step.result?.content_type ?? ''}
+          value={step.result?.content_type ?? ''}
           onchange={(e) => {
             const v = e.currentTarget.value
             if (v) step.result = { ...(step.result ?? {}), content_type: v }
             else delete step.result
           }}
         >
-          <SelectItem value="" text="don't save" />
-          {#each contentTypeOptions(step.result?.content_type) as contentType (contentType)}<SelectItem
+          <option value="">don't save</option>
+          {#each contentTypeOptions(step.result?.content_type) as contentType (contentType)}<option
               value={contentType}
-              text={contentType}
-            />{/each}
-        </Select>
+            >
+              {contentType}
+            </option>{/each}
+        </SelectField>
       </div>
 
       <h3>arguments</h3>
@@ -406,7 +386,7 @@
     {:else if step.task}
       <div class="grid">
         <Suggest
-          labelText="command"
+          label="command"
           id={'task-' + index}
           suggestions={editorLists.taskCommands}
           bind:value={
@@ -429,7 +409,7 @@
     {:else if step.workflow}
       <div class="grid">
         <Suggest
-          labelText="path"
+          label="path"
           id={'wfpath-' + index}
           suggestions={workflowPaths}
           bind:value={
@@ -447,32 +427,31 @@
         suggestions={targetVariables}
         valueSuggestions={references}
       />
-      <FormHelperText>
+      <p class="hint">
         map the child's variables to values or references, e.g.
         previous_result:gen
-      </FormHelperText>
+      </p>
     {:else}
       <div class="raw">
-        <TextArea
-          labelText={kind}
-          helperText="{kind} steps are edited as JSON - changes apply on blur"
+        <AreaField
+          label={kind}
+          hint="{kind} steps are edited as JSON - changes apply on blur"
           rows={8}
           bind:value={rawDraft}
           onchange={applyRaw}
-          invalid={!!rawError}
-          invalidText={rawError ?? ''}
+          error={rawError}
         />
       </div>
     {/if}
   {/if}
-</Tile>
+</Box>
 
 <style>
   .bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   .stepname {
     flex: 1 1 8rem;
@@ -480,7 +459,7 @@
   }
   .kind,
   .summary {
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
   }
   .summary {
     flex: 1;
@@ -493,19 +472,19 @@
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
-    gap: var(--cds-spacing-05);
-    margin-top: var(--cds-spacing-05);
+    gap: var(--space-4);
+    margin-top: var(--space-4);
   }
   h3 {
-    margin: var(--cds-spacing-06) 0 var(--cds-spacing-05);
+    margin: var(--space-5) 0 var(--space-4);
   }
   .raw {
-    margin-top: var(--cds-spacing-05);
+    margin-top: var(--space-4);
   }
   .stepwarn {
     display: flex;
     align-items: center;
-    gap: var(--cds-spacing-03);
-    margin-top: var(--cds-spacing-03);
+    gap: var(--space-2);
+    margin-top: var(--space-2);
   }
 </style>

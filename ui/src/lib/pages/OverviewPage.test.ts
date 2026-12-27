@@ -8,7 +8,7 @@ import {
 } from '@testing-library/svelte'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import OverviewPage from './OverviewPage.svelte'
-import Sidebar from '../Sidebar.svelte'
+import Sidebar from '../test/SidebarHarness.svelte'
 import { firstRunSession } from '../firstRun'
 import { formatRelative } from '../format'
 import { api } from '../test/apiMock'
@@ -316,7 +316,7 @@ it('off the default, Manage offers hide and a danger delete', async () => {
   const remove = await screen.findByRole('button', {
     name: /delete workspace/i,
   })
-  expect(remove.classList.contains('bx--btn--danger-tertiary')).toBe(true)
+  expect(remove.dataset.variant).toBe('destructive')
   expect((remove as HTMLButtonElement).disabled).toBe(false)
   expect(
     screen.getByRole('button', { name: /hide from sidebar/i }),

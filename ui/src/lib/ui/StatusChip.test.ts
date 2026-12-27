@@ -7,7 +7,7 @@ afterEach(cleanup)
 it('a cancelled job has one look everywhere, and not the idle one', () => {
   const look = (status: string) => {
     const { container, unmount } = render(StatusChip, { props: { status } })
-    const tag = container.querySelector('.bx--tag')!
+    const tag = container.querySelector('[data-slot=status]')!
     expect(tag.textContent?.trim()).toBe(status)
     const { className } = tag
     unmount()

@@ -14,7 +14,7 @@
 </script>
 
 <script lang="ts">
-  import { TableCell } from 'carbon-components-svelte'
+  import * as Table from './kit/table'
   import Time from './ui/Time.svelte'
 
   let {
@@ -29,13 +29,13 @@
 </script>
 
 {#if lastJobUse != null}
-  <TableCell class="num lastused {extra}" title={DW_USE_TIP}>
+  <Table.Cell class="num lastused {extra}" title={DW_USE_TIP}>
     <Time at={lastJobUse} mode="day" title={DW_USE_TIP} />
-  </TableCell>
+  </Table.Cell>
 {:else if lastAccessed != null}
-  <TableCell class="num muted lastused {extra}" title={DISK_FALLBACK_TIP}>
+  <Table.Cell class="num muted lastused {extra}" title={DISK_FALLBACK_TIP}>
     <Time at={lastAccessed} mode="day" title={DISK_FALLBACK_TIP} /> (disk)
-  </TableCell>
+  </Table.Cell>
 {:else}
-  <TableCell class="num muted lastused {extra}">—</TableCell>
+  <Table.Cell class="num muted lastused {extra}">—</Table.Cell>
 {/if}

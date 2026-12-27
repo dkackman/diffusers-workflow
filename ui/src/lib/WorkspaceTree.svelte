@@ -6,14 +6,11 @@
   // without a drag, for a keyboard or a phone. What a move writes is
   // wsGroups.ts, and the write with its undo wsFolders.svelte.ts
   import { tick, untrack } from 'svelte'
-  import {
-    SideNavLink,
-    SideNavMenu,
-    SideNavMenuItem,
-  } from 'carbon-components-svelte'
-  import View from 'carbon-icons-svelte/lib/View.svelte'
-  import Folder from 'carbon-icons-svelte/lib/Folder.svelte'
-  import FolderOpen from 'carbon-icons-svelte/lib/FolderOpen.svelte'
+  import ChevronRight from '@lucide/svelte/icons/chevron-right'
+  import * as Sidebar from './kit/sidebar'
+  import EyeOff from '@lucide/svelte/icons/eye-off'
+  import Folder from '@lucide/svelte/icons/folder'
+  import FolderOpen from '@lucide/svelte/icons/folder-open'
   import { liveQuery, route } from './router.svelte'
   import { WS_ITEMS } from './navItems'
   import { switchHref, wsHref } from './routes'
@@ -54,6 +51,7 @@
   )
   // The open workspace's sections folded away, until another one opens
   let unfolded = $state(true)
+  let showHidden = $state(false)
   $effect(() => {
     void expanded
     unfolded = true
@@ -169,6 +167,10 @@
     drag.name ? folderOf(tree.entries, drag.name) : undefined,
   )
 
+  /** A row's figure, at its end */
+  const quiet =
+    'text-muted-foreground ml-auto shrink-0 text-xs font-normal group-data-[collapsible=icon]:hidden'
+
   const keys = treeKeys({
     toggle: setOpen,
     rename: (key) => (renaming = key),
@@ -177,15 +179,29 @@
 
 <!-- identity, not state: the workspace's own hue, the same on every page -->
 {#snippet dot(name: string)}
-  <span class="dot" style:--ws-dot={wsColor(name)}></span>
+  <span class="grid size-4 shrink-0 place-items-center">
+    <span
+      class="dot bg-(--ws-dot) size-2 rounded-full"
+      style:--ws-dot={wsColor(name)}
+    ></span>
+  </span>
 {/snippet}
 
 {#snippet size(name: string)}
   {#if workspace.usage[name]}
-    <span class="size" title="{workspace.usage[name].files} files">
+    <span class={['size', quiet]} title="{workspace.usage[name].files} files">
       {formatBytes(workspace.usage[name].bytes)}
     </span>
   {/if}
+{/snippet}
+
+{#snippet arrow(open: boolean)}
+  <ChevronRight
+    class={[
+      'text-muted-foreground size-3.5! transition-transform group-data-[collapsible=icon]:hidden',
+      open && 'rotate-90',
+    ]}
+  />
 {/snippet}
 
 <!-- `loose`: outside every folder, so another workspace dropped on it makes
@@ -206,46 +222,69 @@
     data-drag={movable ? name : undefined}
     data-drop={target}
   >
-    <ul>
-      {#if name === expanded}
-        <SideNavMenu
-          bind:expanded={unfolded}
-          text={own}
-          title={name}
-          aria-label="{name} pages"
-          isActive
-        >
-          {#snippet icon()}{@render dot(name)}{/snippet}
-          {#snippet badge()}{@render size(name)}{/snippet}
-          {#each WS_ITEMS as item (item.section)}
-            <SideNavMenuItem
-              href={wsHref(name, item.section)}
-              text={item.label}
-              title={item.label}
-              isSelected={wsSection === item.section}
-            />
-          {/each}
-        </SideNavMenu>
-      {:else}
-        <SideNavLink
-          href={switchHref(name, route.view, liveQuery.now)}
-          title={name}
-          draggable={movable}
-        >
-          {#snippet icon()}{@render dot(name)}{/snippet}
-          {#snippet badge()}{@render size(name)}{/snippet}
-          {#if said}<span class="bx--visually-hidden">{said}</span>{/if}{own}
-        </SideNavLink>
-      {/if}
-    </ul>
+    {#if name === expanded}
+      <Sidebar.MenuButton
+        size="sm"
+        class="text-sm font-medium"
+        title={name}
+        aria-label="{name} pages"
+        aria-expanded={unfolded}
+        onclick={() => (unfolded = !unfolded)}
+      >
+        {@render dot(name)}
+        <span data-name>{own}</span>
+        {@render size(name)}
+        {@render arrow(unfolded)}
+      </Sidebar.MenuButton>
+    {:else}
+      <Sidebar.MenuButton size="sm" class="text-sm">
+        {#snippet child({ props })}
+          <a
+            {...props}
+            href={switchHref(name, route.view, liveQuery.now)}
+            title={name}
+            draggable={movable}
+          >
+            {@render dot(name)}
+            <span data-name>
+              {#if said}<span class="sr-only">{said}</span>{/if}{own}
+            </span>
+            {@render size(name)}
+          </a>
+        {/snippet}
+      </Sidebar.MenuButton>
+    {/if}
     {#if movable}
       <span class="menu">
         <ItemMenu
+          size="xs"
           label="Move {name}"
           entries={moveMenu(tree.entries, name)}
           onselect={(id) => chooseWs(name, id)}
         />
       </span>
+    {/if}
+    {#if name === expanded && unfolded}
+      <Sidebar.Menu class="mb-1">
+        {#each WS_ITEMS as item (item.section)}
+          {const here = $derived(wsSection === item.section)}
+          <Sidebar.MenuItem>
+            <Sidebar.MenuButton isActive={here} size="sm" class="pl-4 text-sm">
+              {#snippet child({ props })}
+                <a
+                  {...props}
+                  href={wsHref(name, item.section)}
+                  title={item.label}
+                  aria-current={here ? 'page' : undefined}
+                >
+                  <item.icon class={here ? '' : 'text-muted-foreground'} />
+                  <span>{item.label}</span>
+                </a>
+              {/snippet}
+            </Sidebar.MenuButton>
+          </Sidebar.MenuItem>
+        {/each}
+      </Sidebar.Menu>
     {/if}
   </li>
 {/snippet}
@@ -257,37 +296,46 @@
     data-drop={folder.key}
   >
     {#if renaming === folder.key}
-      <FolderName
-        name={folder.name}
-        refuse={(to) => folderNameError(to, folder.name, workspace.placed)}
-        ondone={(to) => rename(folder, to)}
-      />
+      <div class="px-1 py-0.5">
+        <FolderName
+          name={folder.name}
+          refuse={(to) => folderNameError(to, folder.name, workspace.placed)}
+          ondone={(to) => rename(folder, to)}
+        />
+      </div>
     {:else}
-      <ul data-kids={folder.key}>
-        <SideNavMenu
-          bind:expanded={() => isOpen, (open) => setOpen(folder.key, open)}
-          text={shownName(folder)}
-          icon={isOpen ? FolderOpen : Folder}
-          isActive={folder.key === home}
+      <div data-kids={folder.key}>
+        <Sidebar.MenuButton
+          size="sm"
+          class={['text-sm', folder.key === home && 'font-medium']}
           data-folder={folder.key}
+          data-home={folder.key === home ? '' : undefined}
+          aria-expanded={isOpen}
           title="{shownName(folder)}: a folder of {folder.names.length} {folder
             .names.length === 1
             ? 'workspace'
             : 'workspaces'}"
+          onclick={() => setOpen(folder.key, !isOpen)}
         >
-          {#snippet badge()}<span class="size">
-              {folder.names.length}
-            </span>{/snippet}
-          {#if isOpen}
+          {#if isOpen}<FolderOpen />{:else}<Folder />{/if}
+          <span data-name>{shownName(folder)}</span>
+          <span class={['size', quiet]}>{folder.names.length}</span>
+          {@render arrow(isOpen)}
+        </Sidebar.MenuButton>
+        {#if isOpen}
+          <ul
+            class="border-sidebar-border ml-3.5 border-l pl-1.5 group-data-[collapsible=icon]:ml-0 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:pl-0"
+          >
             {#each folder.names as name (name)}
               {@render wsRow(name, { prefix: folder.name })}
             {/each}
-          {/if}
-        </SideNavMenu>
-      </ul>
+          </ul>
+        {/if}
+      </div>
       {#if workspace.root}
         <span class="menu">
           <ItemMenu
+            size="xs"
             label="Folder actions for {shownName(folder)}"
             entries={FOLDER_MENU}
             onselect={(id) => void chooseFolder(folder, id)}
@@ -298,55 +346,63 @@
   </li>
 {/snippet}
 
-<li>
-  <ul class={{ dragging: drag.name }} {@attach drag.attach} {@attach keys}>
-    {#each tree.entries as entry (entry.kind === 'ws' ? entry.name : entry.key)}
-      {#if entry.kind === 'ws'}
-        {@render wsRow(entry.name, { loose: true })}
-      {:else}
-        {@render folderRow(entry)}
-      {/if}
-    {/each}
-    {#if draggedFrom}
-      <li
-        class={['outzone muted', { target: drag.over === 'out' }]}
-        data-drop="out"
-      >
-        Move out of {shownName(draggedFrom)}
-      </li>
+<ul
+  class={['w-full min-w-0', { dragging: drag.name }]}
+  {@attach drag.attach}
+  {@attach keys}
+>
+  {#each tree.entries as entry (entry.kind === 'ws' ? entry.name : entry.key)}
+    {#if entry.kind === 'ws'}
+      {@render wsRow(entry.name, { loose: true })}
+    {:else}
+      {@render folderRow(entry)}
     {/if}
-  </ul>
-</li>
-{#if tree.hidden.length}
-  <SideNavMenu text="{tree.hidden.length} hidden" icon={View}>
-    {#each tree.hidden as name (name)}{@render wsRow(name)}{/each}
-  </SideNavMenu>
-{/if}
+  {/each}
+  {#if draggedFrom}
+    <li
+      class={[
+        'hint m-2 rounded-md border border-dashed p-2 text-center',
+        { target: drag.over === 'out' },
+      ]}
+      data-drop="out"
+    >
+      Move out of {shownName(draggedFrom)}
+    </li>
+  {/if}
+  {#if tree.hidden.length}
+    <li>
+      <Sidebar.MenuButton
+        size="sm"
+        class="text-muted-foreground text-sm"
+        aria-expanded={showHidden}
+        onclick={() => (showHidden = !showHidden)}
+      >
+        <EyeOff />
+        <span>{tree.hidden.length} hidden</span>
+        {@render arrow(showHidden)}
+      </Sidebar.MenuButton>
+      {#if showHidden}
+        <ul>
+          {#each tree.hidden as name (name)}{@render wsRow(name)}{/each}
+        </ul>
+      {/if}
+    </li>
+  {/if}
+</ul>
 
 <style>
   .row {
     position: relative;
   }
-  .dot {
-    display: block;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--ws-dot);
-  }
-  .size {
-    font-size: var(--cds-label-01-font-size);
-    font-weight: 400;
-    color: var(--cds-text-helper);
-  }
   /* The menu sits over the row's own end while the row is pointed at or
      holds focus, so it costs the name no width */
   .menu {
     position: absolute;
-    top: 0;
-    right: 0;
+    top: 2px;
+    right: 2px;
     opacity: 0;
-    background: var(--cds-layer-hover);
+    border-radius: var(--radius-md);
+    background: var(--sidebar-accent);
   }
   .row:hover > .menu,
   .row:focus-within > .menu {
@@ -359,21 +415,19 @@
       background: none;
     }
   }
+  /* The rail has room for the icon alone */
+  :global([data-collapsible='icon']) .menu {
+    display: none;
+  }
   /* Where the dragged workspace would land */
   .target {
-    outline: 2px solid var(--cds-border-interactive);
+    outline: 2px solid var(--ring);
     outline-offset: -2px;
-    background: var(--cds-highlight);
+    border-radius: var(--radius-md);
+    background: var(--accent);
   }
   .dragged {
     opacity: 0.5;
-  }
-  .outzone {
-    margin: var(--cds-spacing-03) var(--cds-spacing-05);
-    padding: var(--cds-spacing-03);
-    border: 1px dashed var(--cds-border-strong);
-    font-size: var(--cds-label-01-font-size);
-    text-align: center;
   }
   /* the row under the pointer is the drop's to mark, not hover's */
   .dragging .menu {

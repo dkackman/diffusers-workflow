@@ -7,15 +7,12 @@
   // for an outage or a lock, which the connection banner says).
   // `quiet` is a secondary panel the page reads fine without: it shows
   // nothing while loading or failed, as the offline banner already speaks.
-  // The one place Carbon's EmptyState is imported (eslint.config.js)
+  // The one place the kit's Empty is imported (eslint.config.js)
   import Notice from './Notice.svelte'
   import type { Snippet } from 'svelte'
-  import {
-    Button,
-    EmptyState,
-    NotificationActionButton,
-    SkeletonText,
-  } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import SkeletonLines from './SkeletonLines.svelte'
+  import * as Empty from '../kit/empty'
   import { describeError } from '../apiErrors'
   import type { Resource } from '../resource.svelte'
   import LoadFailed from './LoadFailed.svelte'
@@ -66,24 +63,26 @@
   <!-- nothing: loading or failed, the page reads fine without it -->
 {:else if of.status === 'loading' && !held}
   <div role="status" aria-label="loading {label}">
-    {#if skeleton}{@render skeleton()}{:else}<SkeletonText
-        paragraph
-        lines={3}
-      />{/if}
+    {#if skeleton}{@render skeleton()}{:else}<SkeletonLines lines={3} />{/if}
   </div>
 {:else if of.status === 'error' && !held}
   <LoadFailed verb="load" {label} {what} error={of.error} onretry={retry} />
 {:else if filtered && empty}
-  <EmptyState size="sm" subtitleText="Nothing matches those filters.">
-    <Button size="small" kind="tertiary" onclick={() => onclear?.()}>
+  <Empty.Root class="border py-10">
+    <Empty.Description>Nothing matches those filters.</Empty.Description>
+    <Button size="sm" variant="outline" onclick={() => onclear?.()}>
       Clear filters
     </Button>
-  </EmptyState>
+  </Empty.Root>
 {:else if empty}
-  <EmptyState size="sm">
-    {#snippet illustration()}{@render emptyIcon?.()}{/snippet}
-    {#snippet subtitleChildren()}{@render emptyText?.()}{/snippet}
-  </EmptyState>
+  <Empty.Root class="border py-10">
+    <Empty.Header>
+      {#if emptyIcon}
+        <Empty.Media variant="icon">{@render emptyIcon()}</Empty.Media>
+      {/if}
+      <Empty.Description>{@render emptyText?.()}</Empty.Description>
+    </Empty.Header>
+  </Empty.Root>
 {:else}
   {#if !quiet && held && described && !bannerSays && (of.stale || of.status === 'error')}
     <Notice
@@ -92,9 +91,7 @@
       title="Couldn't refresh {label}: {described.title}"
     >
       {#snippet actions()}
-        <NotificationActionButton onclick={retry}>
-          Retry
-        </NotificationActionButton>
+        <Button size="sm" variant="outline" onclick={retry}>Retry</Button>
       {/snippet}
     </Notice>
   {/if}

@@ -7,7 +7,7 @@
 </script>
 
 <script lang="ts">
-  import { Disclosure } from 'carbon-components-svelte'
+  import Fold from '../ui/Fold.svelte'
   import AttemptStrip from './AttemptStrip.svelte'
   import NoteList from './NoteList.svelte'
   import { moreId, type ItemState, type Take } from './itemState'
@@ -111,12 +111,12 @@
   />
   <!-- What it runs is detail: after the notes, folded -->
   {#if item.workflow}
-    <Disclosure align="start" data-testid="item-runs">
-      <span slot="summary">
+    <Fold data-testid="item-runs">
+      {#snippet heading()}
         Runs <code>{item.workflow}</code>{args.length
           ? ` with ${args.length} ${args.length === 1 ? 'argument' : 'arguments'}`
           : ''}
-      </span>
+      {/snippet}
       {#if args.length}
         <ul class="args">
           {#each args as [name, value] (name)}
@@ -126,7 +126,7 @@
       {:else}
         <p class="sub muted">No arguments.</p>
       {/if}
-    </Disclosure>
+    </Fold>
   {/if}
 </div>
 
@@ -134,28 +134,27 @@
   .more {
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-04);
+    gap: var(--space-3);
     /* under the main column: past the handle and the proof (--handle is
        the row's) */
-    padding: 0 0 var(--cds-spacing-05)
-      calc(var(--handle) + 96px + 2 * var(--cds-spacing-04));
+    padding: 0 0 var(--space-4) calc(var(--handle) + 56px + 2 * var(--space-3));
   }
   .more.under {
-    padding-left: calc(var(--handle) + var(--cds-spacing-04));
+    padding-left: calc(var(--handle) + var(--space-3));
   }
   .more[hidden] {
     display: none;
   }
   .sub {
     margin: 0;
-    font-size: var(--cds-body-compact-01-font-size);
+    font-size: var(--text-xs);
   }
   .args {
     list-style: none;
-    margin: var(--cds-spacing-02) 0 0;
+    margin: var(--space-1) 0 0;
     padding: 0;
-    font-family: var(--cds-code-01-font-family);
-    font-size: var(--cds-label-01-font-size);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
   }
   .args li {
     overflow: hidden;
@@ -165,7 +164,7 @@
   @container (max-width: 640px) {
     .more,
     .more.under {
-      padding-left: calc(var(--handle) + var(--cds-spacing-03));
+      padding-left: calc(var(--handle) + var(--space-2));
     }
   }
 </style>

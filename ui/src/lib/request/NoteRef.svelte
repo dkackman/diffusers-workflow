@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Tag } from 'carbon-components-svelte'
+  import { Badge, badgeVariants } from '../kit/badge'
   import { outputUrl } from '../apiUrls'
   import { wsHref } from '../routes'
   import type { LedgerNoteRef, LedgerRequest } from '../types'
@@ -34,20 +34,28 @@
 
 <div title={ref.gone ? 'no longer exists' : undefined} class="ref">
   {#if ref.gone}
-    <Tag size="sm" maxWidth="24ch" disabled><s>{label}</s></Tag>
+    <Badge variant="secondary" class="text-muted-foreground max-w-[24ch]">
+      <s>{label}</s>
+    </Badge>
   {:else if !ref.job && ongo}
-    <Tag size="sm" maxWidth="24ch" interactive onclick={() => ongo(ref.item)}>
-      {label}
-    </Tag>
+    <button
+      type="button"
+      class="{badgeVariants({
+        variant: 'secondary',
+      })} hover:bg-accent max-w-[24ch]"
+      onclick={() => ongo(ref.item)}
+    >
+      <span class="truncate">{label}</span>
+    </button>
   {:else}
-    <Tag
-      size="sm"
-      maxWidth="24ch"
+    <Badge
+      variant="secondary"
+      class="max-w-[24ch]"
       {href}
       target={ref.output ? '_blank' : undefined}
     >
-      {label}
-    </Tag>
+      <span class="truncate">{label}</span>
+    </Badge>
   {/if}
 </div>
 

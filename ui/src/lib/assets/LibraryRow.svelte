@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Button } from 'carbon-components-svelte'
-  import Upload from 'carbon-icons-svelte/lib/Upload.svelte'
+  import { Button } from '../kit/button'
+  import Upload from '@lucide/svelte/icons/upload'
   import GroupHeading from '../ui/GroupHeading.svelte'
   import type { AssetLibrary } from '../types'
 
@@ -33,7 +33,7 @@
     title={open ? 'collapse this library' : 'expand this library'}
   />
   <span class="path muted">{section.root}</span>
-  <span class="flex"></span>
+  <span class="flex-1"></span>
   {#if !section.writable}
     <span class="muted" title="read-only: this server cannot write to it">
       read-only
@@ -43,21 +43,17 @@
          shared assets its workflows use, so an upload there would vanish
          from the section it was made in -->
     <Button
-      size="small"
-      icon={Upload}
+      size="sm"
       onclick={() => onupload('shared')}
       disabled={busy}
       title="lands in the shared asset library - visible from every workspace under this root and cannot be moved afterwards"
     >
+      <Upload />
       Upload to shared
     </Button>
   {:else if section.origin === 'workspace'}
-    <Button
-      size="small"
-      icon={Upload}
-      onclick={() => onupload('workspace')}
-      disabled={busy}
-    >
+    <Button size="sm" onclick={() => onupload('workspace')} disabled={busy}>
+      <Upload />
       Upload
     </Button>
   {/if}
@@ -70,13 +66,13 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03);
-    margin: var(--cds-spacing-06) 0 var(--cds-spacing-03);
-    padding-bottom: var(--cds-spacing-02);
-    border-bottom: 1px solid var(--cds-border-subtle);
+    gap: var(--space-2);
+    margin: var(--space-5) 0 var(--space-2);
+    padding-bottom: var(--space-1);
+    border-bottom: 1px solid var(--border);
   }
   .path {
-    font-family: var(--cds-code-01-font-family);
+    font-family: var(--font-mono);
     word-break: break-all;
   }
 </style>

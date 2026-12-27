@@ -16,7 +16,7 @@
 </script>
 
 <script lang="ts">
-  import { Search } from 'carbon-components-svelte'
+  import SearchField from '../ui/SearchField.svelte'
   // The Gallery's header: its search box, and Sort and Group by after the
   // page's own filters (`children`)
   import type { Snippet } from 'svelte'
@@ -37,9 +37,8 @@
 
 <PageHeader title="Gallery" count={{ ...count, noun: 'file' }}>
   {#snippet filter()}
-    <Search
-      labelText="search names, prompts and notes…"
-      size="sm"
+    <SearchField
+      label="search names, prompts and notes…"
       class="filter"
       placeholder="search names, prompts and notes…"
       bind:value={find.text.value}
@@ -49,14 +48,12 @@
     {@render children()}
     <Segmented
       label="Sort"
-      size="sm"
       options={SORT_OPTIONS}
       value={find.sort.value}
       onselect={(v) => (find.sort.value = v)}
     />
     <Segmented
       label="Group by"
-      size="sm"
       options={GROUP_OPTIONS}
       value={find.groupBy.value}
       onselect={(v) => (find.groupBy.value = v)}

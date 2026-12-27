@@ -1,6 +1,5 @@
 <script lang="ts">
   import DeviceRow from './DeviceRow.svelte'
-  import { Link } from 'carbon-components-svelte'
   import { gbFromMb } from './format'
   import { jobHref } from './routes'
   import type { WorkerInfo } from './types'
@@ -34,13 +33,13 @@
         </span>
       {/if}
       {#if w.current_job}
-        <Link
-          inline
+        <a
+          class="link"
           href={jobHref(w.current_job, w.workspace ?? workspace.current)}
           onclick={() => onnavigate?.()}
         >
           {w.current_job} →
-        </Link>
+        </a>
       {/if}
     </DeviceRow>
   {/each}
@@ -52,6 +51,6 @@
     margin: 0;
     padding: 0;
     display: grid;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
 </style>

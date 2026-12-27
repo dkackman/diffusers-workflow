@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Link } from 'carbon-components-svelte'
   import { route } from '../router.svelte'
   import PageHeader from '../ui/PageHeader.svelte'
   import { wsHref } from '../routes'
@@ -11,7 +10,7 @@
 <PageHeader title="Page not found" />
 <p>There is no page at <code>{path}</code>.</p>
 <p>
-  <Link inline href={wsHref(workspace.current, 'overview')}>
+  <a class="link" href={wsHref(workspace.current, 'overview')}>
     Go to the overview
-  </Link>
+  </a>
 </p>

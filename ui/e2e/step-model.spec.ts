@@ -27,7 +27,7 @@ async function loadTwoStep(page: import('@playwright/test').Page) {
   await page.keyboard.insertText(TWO_STEP)
   // changes apply on blur - move focus off the editor before switching views,
   // otherwise the JsonEditor unmounts before its blur handler applies the edit
-  await page.locator('input.wfid').click()
+  await page.locator('.wfid input').click()
   await page.getByRole('button', { name: /form/ }).click()
 }
 

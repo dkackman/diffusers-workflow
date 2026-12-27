@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { Button, Tile } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import Box from '../ui/Box.svelte'
+  import IconButton from '../ui/IconButton.svelte'
   import type { WorkflowDefinition } from '../types'
-  import CheckmarkOutline from 'carbon-icons-svelte/lib/CheckmarkOutline.svelte'
-  import WarningAlt from 'carbon-icons-svelte/lib/WarningAlt.svelte'
-  import Close from 'carbon-icons-svelte/lib/Close.svelte'
+  import CircleCheck from '@lucide/svelte/icons/circle-check'
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
+  import X from '@lucide/svelte/icons/x'
   import { describePlan } from '../plan'
   import { connection } from '../connection.svelte'
   import { placeFindings } from '../findings'
@@ -49,21 +51,19 @@
   )
 </script>
 
-<Tile class="validation">
+<Box class="validation">
   <div class="head">
     {#if verdict}
       <div class="verdict {verdict.tone}">
-        {#if verdict.tone === 'good'}<CheckmarkOutline />{/if}
+        {#if verdict.tone === 'good'}<CircleCheck />{/if}
         {verdict.text}
         {#if verdict.remedy}<span class="muted">{verdict.remedy}</span>{/if}
       </div>
     {/if}
-    <span class="flex"></span>
-    <Button
-      kind="ghost"
-      size="small"
-      icon={Close}
-      iconDescription="dismiss validation results"
+    <span class="flex-1"></span>
+    <IconButton
+      icon={X}
+      label="dismiss validation results"
       onclick={ondismiss}
     />
   </div>
@@ -73,7 +73,7 @@
     <div class="error">
       {finding.text}
       {#if place}
-        <Button kind="ghost" size="small" onclick={() => onjump(place)}>
+        <Button variant="ghost" size="sm" onclick={() => onjump(place)}>
           Go to {place.kind}
           {place.name}
         </Button>
@@ -81,7 +81,7 @@
     </div>
   {/each}
   {#each placed.author as finding, i (i)}
-    <div class="warn"><WarningAlt /> {finding.text}</div>
+    <div class="warn"><TriangleAlert /> {finding.text}</div>
   {/each}
   {#if validation?.plan}
     <!-- What a run of this definition, with these defaults, will do -
@@ -91,7 +91,7 @@
          invalid but keeps its plan, under the error that names it -->
     <PlanLines plan={validation.plan} open={planWarns} />
   {/if}
-</Tile>
+</Box>
 
 <style>
   .head,
@@ -100,7 +100,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   /* A finding leads with an engine path that has no spaces to break at */
   .error,

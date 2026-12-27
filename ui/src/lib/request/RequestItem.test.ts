@@ -225,7 +225,9 @@ it('with several takes and none accepted, opens and marks the latest as the resu
   expect(takes[0].querySelector('.mark')).toBeNull()
   // a take that made nothing is a slot with its status in words
   expect(takes[1].querySelector('.slot')).toBeTruthy()
-  expect(takes[1].querySelector('.bx--tag')?.textContent?.trim()).toBe('failed')
+  expect(
+    takes[1].querySelector('[data-slot=status]')?.textContent?.trim(),
+  ).toBe('failed')
   expect(takes[0].querySelector('.note')?.textContent).toBe('first pass')
   expect(takes[0].querySelector('a')?.getAttribute('href')).toBe(
     '#/ws/studio/jobs/j1',

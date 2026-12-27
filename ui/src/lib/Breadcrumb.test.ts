@@ -94,3 +94,11 @@ it("a workspace's page says when it was last used, another page does not", async
   at('#/server/models')
   expect(render(Breadcrumb).container.querySelector('time')).toBeNull()
 })
+
+it('a page opened from another names it between the two', () => {
+  at('#/ws/studio/compare/a')
+  render(Breadcrumb, {
+    back: { href: '#/ws/studio/jobs/j1', label: 'Job' },
+  })
+  expect(links().map(([label]) => label)).toEqual(['studio', 'Job', 'Compare'])
+})

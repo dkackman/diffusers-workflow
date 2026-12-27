@@ -23,7 +23,7 @@
 
 <style>
   .lastused {
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
     white-space: nowrap;
   }
   /* a phone's top bar has no room beside the breadcrumb */

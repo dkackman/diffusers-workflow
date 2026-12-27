@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack, type Snippet } from 'svelte'
-  import { Button, PasswordInput } from 'carbon-components-svelte'
+  import { Button } from './kit/button'
+  import TextField from './ui/TextField.svelte'
   import { getApiToken, setApiToken } from './token'
   import { api } from './api'
   import { describeError } from './apiErrors'
@@ -49,22 +50,15 @@
 </script>
 
 <Popover bind:open label="API token" {trigger} align="end">
-  <PasswordInput
-    labelText="API token"
-    helperText="Only needed if the server was started with --token or DW_API_TOKEN. Stored in this browser's local storage."
+  <TextField
+    type="password"
+    label="API token"
+    hint="Only needed if the server was started with --token or DW_API_TOKEN. Stored in this browser's local storage."
     bind:value
-    invalid={!!refused}
-    invalidText={refused ?? ''}
-    onkeydown={(e: KeyboardEvent) =>
-      e.key === 'Enter' && !checking && void save()}
+    error={refused}
+    onkeydown={(e) => e.key === 'Enter' && !checking && void save()}
   />
-  <div class="save">
-    <Button size="small" onclick={save} disabled={checking}>Save</Button>
-  </div>
+  <Button size="sm" class="self-start" onclick={save} disabled={checking}>
+    Save
+  </Button>
 </Popover>
-
-<style>
-  .save {
-    margin-top: var(--cds-spacing-05);
-  }
-</style>

@@ -8,13 +8,10 @@
   // started from: one that lands after the field moved on is reported, not
   // written. Choices of what to offer and show are referenceField.ts's.
   import { onDestroy, type Snippet } from 'svelte'
-  import ImageCopy from 'carbon-icons-svelte/lib/ImageCopy.svelte'
-  import Upload from 'carbon-icons-svelte/lib/Upload.svelte'
-  import {
-    Button,
-    FormHelperText,
-    InlineLoading,
-  } from 'carbon-components-svelte'
+  import Images from '@lucide/svelte/icons/images'
+  import Upload from '@lucide/svelte/icons/upload'
+  import { Button } from '../kit/button'
+  import Working from './Working.svelte'
   import MediaPicker from './MediaPicker.svelte'
   import { reportUploads, uploadAll, type UploadResult } from '../uploads'
   import ErrorLine from './ErrorLine.svelte'
@@ -266,22 +263,20 @@
     />
     {#if takesFiles}
       <Button
-        kind="tertiary"
-        size="field"
-        icon={ImageCopy}
+        variant="outline"
         title={`Choose ${named} from the assets or earlier jobs`}
         onclick={() => (browsing = true)}
       >
+        <Images />
         Choose…
       </Button>
       <Button
-        kind="tertiary"
-        size="field"
-        icon={Upload}
+        variant="outline"
         title={`Upload ${named} from this computer, or drop one here`}
         disabled={uploading.busy}
         onclick={() => fileInput?.click()}
       >
+        <Upload />
         Upload…
       </Button>
       <input
@@ -295,12 +290,12 @@
     {@render children?.()}
   </div>
   {#if uploading.busy}
-    <InlineLoading description="uploading…" />
+    <Working label="uploading…" />
   {:else if failure != null}
     <ErrorLine error={failure} doing="upload that file" />
-    <FormHelperText>The path above can still be typed by hand.</FormHelperText>
+    <p class="hint">The path above can still be typed by hand.</p>
   {:else if error}
-    <FormHelperText class="warn">{error}</FormHelperText>
+    <p class="hint warn">{error}</p>
   {/if}
   {#if preview}
     <div class="preview">
@@ -312,7 +307,7 @@
 <style>
   .reference {
     display: grid;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
     min-width: 0;
   }
   .row1 {

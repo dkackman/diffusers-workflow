@@ -1,23 +1,17 @@
 <script lang="ts">
-  import {
-    Button,
-    Link,
-    SkeletonPlaceholder,
-    Slider,
-    Table,
-    TableBody,
-    TableCell,
-    TableHeader,
-    TableRow,
-  } from 'carbon-components-svelte'
+  import { Skeleton } from '../kit/skeleton'
+  import { Button } from '../kit/button'
+  import * as Table from '../kit/table'
+  import IconButton from '../ui/IconButton.svelte'
+  import { Slider } from '../kit/slider'
   // Two to four outputs side by side - the seed sweep, the int4 vs int8
   // pair, the 12 vs 30 steps - with the arguments that differ called out
   // and every video on one transport, so a difference in motion is seen at
   // the same frame rather than remembered across two players
-  import SplitScreen from 'carbon-icons-svelte/lib/SplitScreen.svelte'
-  import Pause from 'carbon-icons-svelte/lib/Pause.svelte'
-  import Play from 'carbon-icons-svelte/lib/Play.svelte'
-  import Close from 'carbon-icons-svelte/lib/Close.svelte'
+  import Columns2 from '@lucide/svelte/icons/columns-2'
+  import Pause from '@lucide/svelte/icons/pause'
+  import Play from '@lucide/svelte/icons/play'
+  import X from '@lucide/svelte/icons/x'
   import { api } from '../api'
   import { untrack } from 'svelte'
   import {
@@ -148,6 +142,12 @@
   const back = $derived(
     from ?? { href: galleryHref, label: SECTION_LABELS.ws.gallery },
   )
+  // The slider holds hundredths, and rounds a clip's own time to one: that
+  // echo is not a person's, and seeking to it would stutter a clip playing
+  const end = $derived(Math.ceil(Math.max(length, time) * 100) / 100)
+  function slide(to: number) {
+    if (Math.abs(to - time) > 0.0051) seek(to)
+  }
   function seek(to: number) {
     time = to
     for (const v of present()) v.currentTime = to
@@ -206,32 +206,30 @@
   quiet={names.length < 2}
   empty={names.length < 2}
 >
-  {#snippet emptyIcon()}<SplitScreen size={32} />{/snippet}
+  {#snippet emptyIcon()}<Columns2 size={32} />{/snippet}
   {#snippet emptyText()}<span>Nothing to compare yet.</span><br /><span>
       Tick two or more files in the Gallery, then press Compare.
-    </span><br /><Link href={galleryHref}>Open the Gallery</Link>{/snippet}
+    </span><br /><a class="link" href={galleryHref}>
+      Open the Gallery
+    </a>{/snippet}
   {#snippet skeleton()}{#if names.length >= 2}<div class="loading">
-        {#each names as name (name)}<SkeletonPlaceholder />{/each}
+        {#each names as name (name)}<Skeleton />{/each}
       </div>{/if}{/snippet}
   {#if cells.some((c) => c.file?.kind === 'video')}
     <div class="transport">
-      <Button
-        kind="ghost"
-        size="small"
+      <IconButton
         icon={playing ? Pause : Play}
-        iconDescription={playing ? 'pause all' : 'play all'}
+        label={playing ? 'pause all' : 'play all'}
         onclick={playPause}
       />
       <Slider
-        fullWidth
-        hideLabel
-        hideTextInput
-        hideRangeLabels
-        labelText="position in every video"
-        max={length}
+        type="single"
+        class="flex-1"
+        aria-label="position in every video"
+        max={end}
         step={0.01}
         value={time}
-        on:input={({ detail }) => seek(detail)}
+        onValueChange={slide}
       />
       <span class="num muted">{time.toFixed(2)} s</span>
     </div>
@@ -263,8 +261,8 @@
           <div class="sound">
             <MediaBody file={tile} fit={false} />
             <Button
-              kind="tertiary"
-              size="small"
+              variant="outline"
+              size="sm"
               aria-label="Open {tile.label}"
               title="open this file large"
               onclick={() => (open = cell.name)}
@@ -274,12 +272,9 @@
           </div>
         {/if}
         <span class="remove">
-          <Button
-            kind="ghost"
-            size="small"
-            icon={Close}
-            iconDescription="Remove from comparison"
-            tooltipAlignment="end"
+          <IconButton
+            icon={X}
+            label="Remove from comparison"
             onclick={() => without(cell.name)}
           />
         </span>
@@ -308,20 +303,20 @@
 
   {#if differing.length}
     <Panel title="What differs">
-      <Table size="short">
-        <TableBody>
+      <Table.Root>
+        <Table.Body>
           {#each differing as key (key)}
-            <TableRow>
-              <TableHeader scope="row">{key}</TableHeader>
+            <Table.Row>
+              <Table.Head scope="row">{key}</Table.Head>
               {#each cells as cell (cell.name)}
-                <TableCell class="mono">
+                <Table.Cell class="mono">
                   {valueText(argumentOf(cell.meta, key))}
-                </TableCell>
+                </Table.Cell>
               {/each}
-            </TableRow>
+            </Table.Row>
           {/each}
-        </TableBody>
-      </Table>
+        </Table.Body>
+      </Table.Root>
     </Panel>
   {:else if cells.filter((c) => c.meta).length > 1}
     <p class="muted">
@@ -337,13 +332,13 @@
   .loading {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
   }
   .grid {
     display: grid;
     grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
-    gap: var(--cds-spacing-04);
-    margin-bottom: var(--cds-spacing-05);
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
   }
   @media (max-width: 640px) {
     .grid {
@@ -354,20 +349,20 @@
     margin: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
     position: relative;
   }
   /* Over the picture's corner, on its own ground */
   .remove {
     position: absolute;
-    top: var(--cds-spacing-02);
-    right: var(--cds-spacing-02);
-    background: var(--cds-layer);
+    top: var(--space-1);
+    right: var(--space-1);
+    background: var(--card);
   }
   .sound {
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
     align-items: flex-start;
   }
   .thumb {
@@ -380,17 +375,17 @@
   .cell :global(.media-body) {
     display: block;
     width: 100%;
-    background: var(--cds-layer-accent);
-    border: 1px solid var(--cds-border-subtle);
+    background: var(--muted);
+    border: 1px solid var(--border);
   }
   figcaption {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-03);
-    font-size: var(--cds-body-compact-01-font-size);
+    gap: var(--space-2);
+    font-size: var(--text-sm);
   }
   .mono {
-    font-family: var(--cds-code-01-font-family);
+    font-family: var(--font-mono);
   }
   .note {
     flex-basis: 100%;
@@ -398,7 +393,7 @@
   .transport {
     display: flex;
     align-items: center;
-    gap: var(--cds-spacing-03);
-    margin-bottom: var(--cds-spacing-04);
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
   }
 </style>

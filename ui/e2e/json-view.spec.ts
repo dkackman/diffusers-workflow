@@ -205,19 +205,19 @@ test('the editor follows the header theme toggle into dw-dark', async ({
     await page.goto(`/#/ws/default/edit/${name}`)
     const editor = await jsonView(page)
     const background = editor.locator('.monaco-editor-background').first()
-    // Playwright's colour scheme is light, so "system" starts on Carbon's
-    // white theme, whose layer the editor is drawn on
-    await expect(background).toHaveCSS('background-color', 'rgb(244, 244, 244)')
+    // Playwright's colour scheme is light, so "system" starts on
+    // the light theme's card colour
+    await expect(background).toHaveCSS('background-color', 'rgb(255, 255, 255)')
     const toggle = page.getByRole('button', { name: /^theme:/i })
     const root = page.locator('html')
     for (let i = 0; i < 3; i++) {
-      if ((await root.getAttribute('theme')) === 'g100') break
+      if (/\bdark\b/.test((await root.getAttribute('class')) ?? '')) break
       await toggle.click()
     }
-    await expect(root).toHaveAttribute('theme', 'g100')
-    // Carbon's g100 layer colour (src/lib/monaco.ts PALETTES)
+    await expect(root).toHaveClass(/\bdark\b/)
+    // the dark theme's card colour (src/lib/monaco.ts PALETTES)
     await expect(editor).toHaveClass(/vs-dark/)
-    await expect(background).toHaveCSS('background-color', 'rgb(38, 38, 38)')
+    await expect(background).toHaveCSS('background-color', 'rgb(23, 23, 23)')
   })
 })
 
@@ -317,6 +317,6 @@ test('a Monaco chunk that cannot load says so, and the form view still works', a
     )
     await expect(page.getByText('What failed')).toBeVisible()
     await page.getByRole('button', { name: 'form', exact: true }).click()
-    await expect(page.locator('input.wfid')).toHaveValue('E2EJsonView')
+    await expect(page.locator('.wfid input')).toHaveValue('E2EJsonView')
   })
 })

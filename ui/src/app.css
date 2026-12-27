@@ -1,95 +1,254 @@
-/* What Carbon does not have.
+/* The look: shadcn-svelte's "Nova" on Tailwind.
  *
- * The look is Carbon's (carbon-components-svelte/css/all.css, loaded first):
- * its components, its `--cds-*` tokens, its white and g100 themes, chosen by
- * the root's `theme` attribute (src/lib/theme.ts). A component's own rules
- * place things; they do not restyle what Carbon draws. Two rules are dw's:
+ * Its components are in src/lib/kit/ and its tokens below, light on `:root`
+ * and dark under `.dark` (src/lib/theme.ts). A page places things with
+ * utilities; a `<style>` block is for what they cannot say (a container
+ * query, a grid with areas, a rule that reaches into a child). Everything
+ * here sits in a layer, so a utility always has the last word. Two rules are
+ * dw's:
  *
  * - Type. Anything the ENGINE reads literally (a workflow name, a `variable:`
- *   reference, a path, a seed, a run id, a measurement) is set in mono,
- *   `--cds-code-01-font-family`; anything written for a PERSON is in sans.
+ *   reference, a path, a seed, a run id, a measurement) is set in mono;
+ *   anything written for a PERSON is in sans, and so is a name standing as
+ *   the title of its row, card or page.
  * - Colour behind a picture. This app's output is pictures, so a surface
- *   around one is always a grey (`--cds-layer*`), never a tint: a tint
+ *   around one is always a grey (`--card`, `--muted`), never a tint: a tint
  *   biases how the colour the model produced is read.
  *
- * What a state looks like: running is `--cds-support-info`, succeeded
- * `--cds-support-success`, failed `--cds-text-error`, and what wants the
- * person (stalled, unsaved, required) `--cds-status-yellow-outline`,
- * Carbon's yellow that is readable as text; a cancelled job is a magenta Tag
- * (StatusChip.svelte). The user's place is `--cds-interactive`, which in the
- * dark theme is the same blue as running. Files, grids and the viewer are in frames.css and
- * patterns.css. */
-* {
-  box-sizing: border-box;
+ * Colour is for state alone: `--running`, `--success`, `--destructive`, and
+ * `--warning` for what wants the person (stalled, unsaved, required,
+ * cancelled). The user's place is ink (`--primary`). Files, grids and the
+ * viewer are in frames.css and patterns.css. */
+@import 'tailwindcss' source(none);
+@source '.';
+@import 'tw-animate-css';
+@import './lib/kit/variants.css';
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --radius: 0.625rem;
+  /* What sits on a picture brings its own ground */
+  --scrim: oklch(0 0 0 / 60%);
+  --on-scrim: oklch(1 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+  /* What a state looks like, wherever it is shown; readable as text */
+  --success: oklch(0.508 0.118 165.612);
+  --warning: oklch(0.555 0.163 48.998);
+  --running: oklch(0.488 0.243 264.376);
+  --destructive: oklch(0.505 0.213 27.518);
+  /* The steps a component's own rules space by */
+  --space-0: 0.125rem;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  color-scheme: light;
 }
-/* No scroll anchoring on the page: content that grows above what the user is
-   reading leaves the page where it is, and a navigation's place is the
-   router's (restoreScroll) */
-html {
-  overflow-anchor: none;
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.922 0 0);
+  --sidebar-primary-foreground: oklch(0.205 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+  --success: oklch(0.765 0.177 163.223);
+  --warning: oklch(0.828 0.189 84.429);
+  --running: oklch(0.707 0.165 254.624);
+  color-scheme: dark;
 }
-body {
-  margin: 0;
+
+@theme inline {
+  --font-sans: 'Geist Variable', sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-running: var(--running);
 }
-/* Carbon sets a bare h1-h6 for a document; an app's sections are quieter */
-h2 {
-  font-size: var(--cds-heading-03-font-size);
+
+/* Written out even when no utility asks for them: component rules do */
+@theme static {
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
 }
-h3,
-h4 {
-  font-size: var(--cds-heading-compact-02-font-size);
-  font-weight: 600;
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  /* No scroll anchoring on the page: content that grows above what the user
+	   is reading leaves the page where it is, and a navigation's place is the
+	   router's (restoreScroll) */
+  html {
+    @apply font-sans;
+    overflow-anchor: none;
+  }
+  body {
+    @apply bg-background text-foreground text-sm;
+  }
+  button:not(:disabled),
+  select:not(:disabled),
+  summary,
+  label:has(input, button, select) {
+    cursor: pointer;
+  }
+  h2 {
+    @apply text-sm font-semibold;
+  }
+  h3,
+  h4 {
+    @apply text-sm font-medium;
+  }
+  b,
+  strong {
+    font-weight: 500;
+  }
+  code,
+  pre {
+    font-family: var(--font-mono);
+    font-size: 0.925em;
+  }
+  /* An icon sits in its line of text */
+  .lucide {
+    display: inline-block;
+    flex: none;
+    vertical-align: -0.125em;
+  }
+  /* An empty picture has no height of its own to keep */
+  video,
+  img {
+    max-width: 100%;
+  }
 }
-/* A row, tile or card that is a link reads as itself, not as link text;
-   a link in words is Carbon's Link */
-a:not([class*='bx--']) {
-  color: inherit;
-  text-decoration: none;
-}
-code,
-pre {
-  font-family: var(--cds-code-01-font-family);
-  font-size: 0.875em;
-}
-.mono {
-  font-family: var(--cds-code-01-font-family);
-}
-/* Machine values line up when they are figures in a column - measurements,
-   sizes, counts, durations. */
-.num {
-  font-family: var(--cds-code-01-font-family);
-  font-variant-numeric: tabular-nums;
-}
-.flex {
-  flex: 1;
-}
-.muted {
-  color: var(--cds-text-secondary);
-}
-/* Colour and nothing else: say what a line means; layout stays with the
-   place that uses it */
-.error,
-.bad {
-  color: var(--cds-text-error);
-}
-.warn {
-  color: var(--cds-status-yellow-outline);
-}
-.good {
-  color: var(--cds-support-success);
-}
-/* A drop target with files hovering over it (dropFiles.ts) */
-.dropping {
-  outline: 2px dashed var(--cds-border-interactive);
-  outline-offset: 4px;
-}
-/* A container query inside a tile answers to the tile's width: an editor
-   panel sits three levels deep and in a half-width split view, where a media
-   query would fire long after it has run out of room */
-.bx--tile {
-  container-type: inline-size;
-}
-/* The page's rhythm: its blocks stand apart, whatever each one is */
-.page > * + * {
-  margin-block-start: var(--cds-spacing-05);
+
+@layer components {
+  .mono {
+    font-family: var(--font-mono);
+  }
+  /* Figures line up when they stand in a column: sizes, counts, durations */
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  .muted {
+    color: var(--muted-foreground);
+  }
+  /* Colour and nothing else: say what a line means; layout stays with the
+	   place that uses it */
+  .error,
+  .bad {
+    color: var(--destructive);
+  }
+  .warn {
+    color: var(--warning);
+  }
+  .good {
+    color: var(--success);
+  }
+  /* A link in words. A row, tile or card that is a link reads as itself */
+  .link {
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklch, currentcolor 40%, transparent);
+    text-underline-offset: 4px;
+  }
+  .link:hover {
+    text-decoration-color: currentcolor;
+  }
+  /* A quiet line that explains the thing above it */
+  .hint {
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+  }
+  /* A drop target with files hovering over it (dropFiles.ts) */
+  .dropping {
+    outline: 2px dashed var(--ring);
+    outline-offset: 4px;
+  }
+  /* The page's rhythm: its blocks stand apart, whatever each one is */
+  .page > * + * {
+    margin-block-start: var(--space-4);
+  }
 }

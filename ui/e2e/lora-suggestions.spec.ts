@@ -29,7 +29,7 @@ async function openLoras(page: Page) {
   await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.press('Backspace')
   await page.keyboard.insertText(WORKFLOW)
-  await page.locator('input.wfid').click()
+  await page.locator('.wfid input').click()
   await page.getByRole('button', { name: /form/ }).click()
 
   const step = page.locator('.step').first()
@@ -56,7 +56,7 @@ test('catalog LoRA suggestions hide rejected entries and add a row', async ({
     await theme.click()
     const [ink, name, description] = await page.evaluate(() => {
       const probe = document.createElement('span')
-      probe.style.color = 'var(--cds-text-primary)'
+      probe.style.color = 'var(--foreground)'
       document.body.append(probe)
       const ink = getComputedStyle(probe).color
       probe.remove()

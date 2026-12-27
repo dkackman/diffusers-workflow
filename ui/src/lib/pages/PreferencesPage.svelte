@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { Button, Stack, TextInput, Tile } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import Box from '../ui/Box.svelte'
+  import TextField from '../ui/TextField.svelte'
   import { action } from '../action.svelte'
   import { api } from '../api'
   import { resource } from '../resource.svelte'
@@ -145,7 +147,7 @@
     the first model in the tier that this machine can run.
   </p>
 
-  <Tile>
+  <Box>
     <div class="top">
       <!-- the control carries the same words as its name -->
       <span class="muted" aria-hidden="true">
@@ -153,7 +155,6 @@
       </span>
       <Segmented
         label="Requests that don't name a tier run at"
-        size="sm"
         options={TIERS.map((t) => ({
           value: t,
           label: t.charAt(0).toUpperCase() + t.slice(1),
@@ -173,7 +174,7 @@
         />
       {/if}
     </div>
-  </Tile>
+  </Box>
 
   {#each shown as key (key)}
     <PreferenceCard
@@ -199,47 +200,46 @@
   {/each}
 
   {#if creating}
-    <Tile>
+    <Box>
       <form
         aria-label="New preference"
         onsubmit={(e) => addKey(e, data.default_tier)}
       >
-        <Stack gap={5}>
-          <TextInput
-            labelText="Name"
+        <div class="grid gap-4">
+          <TextField
+            label="Name"
             id="new-key"
             placeholder="image_edit"
-            helperText="A workflow uses it by naming preference:<name> as a step's workflow path."
+            hint="A workflow uses it by naming preference:<name> as a step's workflow path."
             bind:value={newKey}
             oninput={() => (keyRefused = null)}
-            invalid={!!keyRefused}
-            invalidText={keyRefused ?? ''}
+            error={keyRefused}
           />
           <Suggest
-            labelText="First model for the {data.default_tier} tier"
+            label="First model for the {data.default_tier} tier"
             placeholder="first model for {data.default_tier}…"
             suggestions={names}
             bind:value={firstModel}
           />
           <span class="buttons">
-            <Button kind="tertiary" size="small" onclick={closeNew}>
+            <Button variant="outline" size="sm" onclick={closeNew}>
               Cancel
             </Button>
             <Button
-              size="small"
+              size="sm"
               type="submit"
               disabled={!newKey.trim() || !firstModel.trim()}
             >
               Create
             </Button>
           </span>
-        </Stack>
+        </div>
       </form>
-    </Tile>
+    </Box>
   {:else}
     <Button
-      kind="tertiary"
-      size="small"
+      variant="outline"
+      size="sm"
       disabled={editing !== null}
       title={editing !== null
         ? 'Save or discard the open edit first'
@@ -256,10 +256,10 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
   }
   .buttons {
     display: flex;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
 </style>

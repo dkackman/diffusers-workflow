@@ -130,7 +130,7 @@ it('a failed upload says why in plain words, the server text folded behind Detai
   const { container } = field()
   await pickFile(container, png())
   const alert = await screen.findByRole('alert')
-  expect(alert.querySelector('strong')?.textContent).toBe(
+  expect(alert.querySelector('[data-slot=notice-title]')?.textContent).toBe(
     "Couldn't upload that file: The server hit an error",
   )
   expect(

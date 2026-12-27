@@ -1,18 +1,15 @@
 <script lang="ts">
-  import {
-    Button,
-    FormHelperText,
-    FormLabel,
-    Select,
-    SelectItem,
-    TextArea,
-    TextInput,
-  } from 'carbon-components-svelte'
+  import { Label } from '../kit/label'
+  import { Button } from '../kit/button'
+  import AreaField from '../ui/AreaField.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import SelectField from '../ui/SelectField.svelte'
+  import TextField from '../ui/TextField.svelte'
   import Suggest from '../ui/Suggest.svelte'
   import { SvelteMap } from 'svelte/reactivity'
   import { PROMPT, reference } from '../references'
-  import Add from 'carbon-icons-svelte/lib/Add.svelte'
-  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
+  import Plus from '@lucide/svelte/icons/plus'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
   import ExpandingText from './ExpandingText.svelte'
   import ReferenceField from '../ui/ReferenceField.svelte'
   import type { FieldKind } from '../referenceField'
@@ -181,9 +178,9 @@
       Array.isArray(args?.[key]) ? null : mediaKindFor(parameter, key),
     )}
     <div class="row">
-      <FormLabel for={`${uid}-${key}`} title={parameter?.description ?? ''}>
+      <Label for={`${uid}-${key}`} title={parameter?.description ?? ''}>
         {key}{#if parameter?.required}<span class="req warn">*</span>{/if}
-      </FormLabel>
+      </Label>
       <div class="field">
         {#if mediaKind || isReference(args?.[key])}
           <ReferenceField
@@ -198,20 +195,20 @@
             }}
           />
         {:else if widget === 'boolean'}
-          <Select
+          <SelectField
             hideLabel
-            labelText=""
+            label=""
             id={`${uid}-${key}`}
-            selected={String(args?.[key])}
+            value={String(args?.[key])}
             onchange={(e) => update(key, e.currentTarget.value)}
           >
-            <SelectItem value="true" text="true" />
-            <SelectItem value="false" text="false" />
-          </Select>
+            <option value="true">true</option>
+            <option value="false">false</option>
+          </SelectField>
         {:else if widget === 'json'}
-          <TextArea
+          <AreaField
             hideLabel
-            labelText=""
+            label=""
             id={`${uid}-${key}`}
             spellcheck="false"
             rows={3}
@@ -242,17 +239,16 @@
           />
         {/if}
         {#if parameter?.description}
-          <FormHelperText>
+          <p class="hint">
             <ClampedText text={parameter.description} lines={3} />
-          </FormHelperText>
+          </p>
         {/if}
       </div>
       {#if args && key in args}
-        <Button
-          kind="ghost"
-          size="field"
-          icon={TrashCan}
-          iconDescription="remove this argument"
+        <IconButton
+          size="icon"
+          icon={Trash2}
+          label="remove this argument"
           onclick={() => remove(key)}
         />
       {/if}
@@ -261,8 +257,8 @@
 
   {#if unused.length}
     <Button
-      kind="ghost"
-      size="small"
+      variant="ghost"
+      size="sm"
       aria-expanded={showAll}
       onclick={() => (showAll = !showAll)}
       title="every argument this callable accepts, discovered from its signature"
@@ -273,11 +269,9 @@
       <div class="available">
         {#each unused as parameter (parameter.name)}
           <div class="availrow">
-            <Button
-              kind="ghost"
-              size="small"
-              icon={Add}
-              iconDescription={`add ${parameter.name}`}
+            <IconButton
+              icon={Plus}
+              label={`add ${parameter.name}`}
               onclick={() => {
                 write(parameter.name, addedArgument(parameter.name, parameter))
               }}
@@ -297,9 +291,9 @@
   {/if}
   {#if openEnded && componentType}
     <div class="row add">
-      <TextInput
+      <TextField
         hideLabel
-        labelText={description
+        label={description
           ? 'this command also accepts arguments beyond the named ones'
           : 'no argument schema available - arguments are free-form'}
         placeholder="add custom argument…"
@@ -314,11 +308,10 @@
           ? 'this command also accepts arguments beyond the named ones'
           : 'no argument schema available - arguments are free-form'}
       />
-      <Button
-        kind="ghost"
-        size="field"
-        icon={Add}
-        iconDescription="add this argument"
+      <IconButton
+        size="icon"
+        icon={Plus}
+        label="add this argument"
         onclick={addCustom}
         disabled={!customName.trim()}
       />
@@ -330,12 +323,12 @@
   .args {
     display: grid;
     justify-items: start;
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
   }
   .row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0 var(--cds-spacing-03);
+    gap: 0 var(--space-2);
     width: 100%;
   }
   .row > :global(label) {
@@ -348,20 +341,20 @@
     min-width: 0;
   }
   .available {
-    border-left: 1px solid var(--cds-border-subtle);
-    padding-left: var(--cds-spacing-03);
+    border-left: 1px solid var(--border);
+    padding-left: var(--space-2);
   }
   .availrow {
     display: grid;
     grid-template-columns: auto auto minmax(0, 1fr);
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   .availname {
     font-weight: 600;
   }
   .availdesc {
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
     overflow-wrap: anywhere;
   }
   @container (max-width: 400px) {

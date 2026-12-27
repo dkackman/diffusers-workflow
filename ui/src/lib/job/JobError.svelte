@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Button, Callout } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import Notice from '../ui/Notice.svelte'
   // A failed job's lead: the step that failed, the reason in plain words, the
   // one thing to do about it, and the engine's own text folded behind Details
   import { action } from '../action.svelte'
@@ -33,24 +34,19 @@
   const rerun = action(async () => onrerun(), { doing: 'open the rerun form' })
 </script>
 
-<Callout
-  kind="error"
-  lowContrast
-  fullWidth
-  role={live ? 'alert' : undefined}
-  titleText={explained.title}
->
-  {#snippet subtitleChildren()}
-    {#if step}<p>Failed in step <code>{step}</code>.</p>{/if}
-    {#if explained.remedy}<p>{explained.remedy}</p>{/if}
-  {/snippet}
+<Notice kind="error" role={live ? 'alert' : undefined} title={explained.title}>
+  {#if step}<p>Failed in step <code>{step}</code>.</p>{/if}
+  {#if explained.remedy}<p>{explained.remedy}</p>{/if}
   <div class="body">
     {#if explained.action === 'rerun' && canRerun}
-      <ActionButton act={rerun}>Run again with changes…</ActionButton>
+      <ActionButton act={rerun} class="self-start">
+        Run again with changes…
+      </ActionButton>
     {:else if explained.action === 'models'}
       <Button
-        kind="tertiary"
-        size="small"
+        variant="outline"
+        size="sm"
+        class="self-start"
         href={serverHref('models', 'downloaded')}
       >
         Open Models
@@ -58,18 +54,14 @@
     {/if}
     <Details summary="Engine detail" detail={engine} />
   </div>
-</Callout>
+</Notice>
 
 <style>
   .body {
-    display: grid;
-    justify-items: start;
-    flex-basis: 100%;
-    gap: var(--cds-spacing-03);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
     min-width: 0;
-  }
-  .body > :global(*) {
-    max-width: 100%;
   }
   p {
     overflow-wrap: anywhere;

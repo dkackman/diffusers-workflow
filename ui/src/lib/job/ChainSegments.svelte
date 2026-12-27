@@ -1,15 +1,8 @@
 <script lang="ts">
-  import {
-    Button,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-    Tag,
-    Tile,
-  } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import * as Table from '../kit/table'
+  import { Badge, type BadgeVariant } from '../kit/badge'
+  import Box from '../ui/Box.svelte'
   import { fromAction } from 'svelte/attachments'
   import type { WorkflowDefinition } from '../types'
   /* A chained step's segments, one row each, read-only (#1475): the
@@ -189,10 +182,10 @@
       video.currentTime = video.duration * row.thumb.fraction
   }
 
-  const VERDICTS: Record<string, 'green' | 'magenta' | 'red'> = {
-    pass: 'green',
-    warn: 'magenta',
-    fail: 'red',
+  const VERDICTS: Record<string, BadgeVariant> = {
+    pass: 'success',
+    warn: 'warning',
+    fail: 'destructive',
   }
 
   const measureLabel = (row: ChainRow) =>
@@ -205,7 +198,7 @@
 
 {#each tables as table (table.step)}
   {const more = $derived(continueAction(table, definition))}
-  <Tile
+  <Box
     role="region"
     class="chain-segments"
     aria-label="Chain segments: {table.step}"
@@ -217,8 +210,8 @@
     {#if more}
       <div class="continue">
         <Button
-          kind="tertiary"
-          size="small"
+          variant="outline"
+          size="sm"
           disabled={rerunChain.busy || pricing}
           onclick={() => continueChain(table, more)}
           title="queue this job again, resuming from segment {table.rows
@@ -232,31 +225,31 @@
         </Button>
       </div>
     {/if}
-    <Table size="short">
-      <TableHead>
-        <TableRow>
-          <TableHeader scope="col">#</TableHeader>
-          <TableHeader scope="col">Frame</TableHeader>
-          <TableHeader scope="col">Segment</TableHeader>
-          <TableHeader scope="col">Attempts</TableHeader>
+    <Table.Root>
+      <Table.Header>
+        <Table.Row>
+          <Table.Head scope="col">#</Table.Head>
+          <Table.Head scope="col">Frame</Table.Head>
+          <Table.Head scope="col">Segment</Table.Head>
+          <Table.Head scope="col">Attempts</Table.Head>
           {#if columns(table).length}
             {#each columns(table) as name (name)}
-              <TableHeader scope="col" class="mono">{name}</TableHeader>
+              <Table.Head scope="col" class="mono">{name}</Table.Head>
             {/each}
           {:else if anyChecked(table)}
-            <TableHeader scope="col">Measures</TableHeader>
+            <Table.Head scope="col">Measures</Table.Head>
           {/if}
-          <TableHeader scope="col">
-            <span class="bx--visually-hidden">Actions</span>
-          </TableHeader>
-        </TableRow>
-      </TableHead>
-      <TableBody>
+          <Table.Head scope="col">
+            <span class="sr-only">Actions</span>
+          </Table.Head>
+        </Table.Row>
+      </Table.Header>
+      <Table.Body>
         {#each table.rows as row (row.index)}
           {const action = $derived(repairFor(table, row))}
-          <TableRow data-segment={row.index}>
-            <TableCell>{row.index}</TableCell>
-            <TableCell>
+          <Table.Row data-segment={row.index}>
+            <Table.Cell>{row.index}</Table.Cell>
+            <Table.Cell>
               {#if row.thumb}
                 <video
                   {@attach fromAction(lazy, () =>
@@ -271,52 +264,52 @@
               {:else}
                 <span class="muted">no file</span>
               {/if}
-            </TableCell>
-            <TableCell>
+            </Table.Cell>
+            <Table.Cell>
               <span class="mono">{row.name.replace(' (repaired)', '')}</span>
               {#if row.repaired}<span class="muted">(repaired)</span>{/if}
               {#if row.resumed}<span class="muted">resumed</span>{/if}
               <span class="frames mono">
                 frames {row.startFrame}–{row.startFrame + row.numFrames - 1}
               </span>
-            </TableCell>
-            <TableCell>
+            </Table.Cell>
+            <Table.Cell>
               <span class="mono">{attemptsText(row)}</span>
               {#if row.keptSeed !== null}
                 <span class="seed">
                   kept seed <span class="mono">{row.keptSeed}</span>
                 </span>
               {/if}
-            </TableCell>
+            </Table.Cell>
             {#if row.measureState === 'recorded' && Object.keys(row.measures).length}
               {#each columns(table) as name (name)}
                 {const cell = $derived(row.measures[name])}
-                <TableCell class="measure {cell?.verdict ?? ''}">
+                <Table.Cell class="measure {cell?.verdict ?? ''}">
                   {#if cell}
                     <span class="mono">{measureText(cell)}</span>
-                    <Tag size="sm" type={VERDICTS[cell.verdict] ?? 'gray'}>
+                    <Badge variant={VERDICTS[cell.verdict] ?? 'secondary'}>
                       {cell.verdict}
-                    </Tag>
+                    </Badge>
                   {:else}
                     <span class="muted">-</span>
                   {/if}
-                </TableCell>
+                </Table.Cell>
               {/each}
             {:else if row.measureState !== 'unchecked' && (columns(table).length || anyChecked(table))}
-              <TableCell
+              <Table.Cell
                 class="muted not-recorded"
                 colspan={Math.max(columns(table).length, 1)}
               >
                 {measureLabel(row)}
-              </TableCell>
+              </Table.Cell>
             {:else if columns(table).length || anyChecked(table)}
-              <TableCell colspan={Math.max(columns(table).length, 1)}
-              ></TableCell>
+              <Table.Cell colspan={Math.max(columns(table).length, 1)}
+              ></Table.Cell>
             {/if}
-            <TableCell>
+            <Table.Cell>
               <Button
-                kind="tertiary"
-                size="small"
+                variant="outline"
+                size="sm"
                 disabled={!action.enabled}
                 title={action.enabled
                   ? `open ${action.workflow} with this segment filled in - nothing runs until you press Run`
@@ -328,12 +321,12 @@
               {#if !action.enabled}<span class="reason muted">
                   {action.reason}
                 </span>{/if}
-            </TableCell>
-          </TableRow>
+            </Table.Cell>
+          </Table.Row>
         {/each}
-      </TableBody>
-    </Table>
-  </Tile>
+      </Table.Body>
+    </Table.Root>
+  </Box>
 {/each}
 
 <style>
@@ -341,19 +334,19 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   .step {
     font-weight: normal;
   }
   .planned {
     margin-left: auto;
-    font-size: var(--cds-body-compact-01-font-size);
+    font-size: var(--text-sm);
     font-weight: normal;
-    color: var(--cds-text-secondary);
+    color: var(--muted-foreground);
   }
   .mono {
-    font-family: var(--cds-code-01-font-family);
+    font-family: var(--font-mono);
   }
   video {
     display: block;
@@ -367,6 +360,6 @@
     display: block;
   }
   .continue {
-    margin-block: var(--cds-spacing-03);
+    margin-block: var(--space-2);
   }
 </style>

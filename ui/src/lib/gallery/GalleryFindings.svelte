@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Tag } from 'carbon-components-svelte'
-  import WarningAlt from 'carbon-icons-svelte/lib/WarningAlt.svelte'
+  import { Badge } from '../kit/badge'
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
   import type { LevelFinding } from '../types'
   import ErrorLine from '../ui/ErrorLine.svelte'
   import {
@@ -30,13 +30,10 @@
     <ul>
       {#each rows as row, i (i)}
         <li>
-          <Tag
-            size="sm"
-            type={row.severity === 'warn' ? 'warm-gray' : 'blue'}
-            icon={row.severity === 'warn' ? WarningAlt : undefined}
-          >
+          <Badge variant={row.severity === 'warn' ? 'warning' : 'running'}>
+            {#if row.severity === 'warn'}<TriangleAlert />{/if}
             {row.severity}
-          </Tag>
+          </Badge>
           <span class="says">{row.says}</span>
           {#if formatAt(row.at)}
             <code class="at">{formatAt(row.at)}</code>
@@ -58,27 +55,27 @@
 <style>
   ul {
     list-style: none;
-    margin: var(--cds-spacing-01) 0 0;
+    margin: var(--space-0) 0 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-02);
+    gap: var(--space-1);
   }
   li {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-02);
+    gap: var(--space-1);
   }
   .says {
     flex: 1 1 20ch;
   }
   .at {
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
   }
   .measured {
-    margin-top: var(--cds-spacing-02);
-    font-size: var(--cds-label-01-font-size);
+    margin-top: var(--space-1);
+    font-size: var(--text-xs);
     overflow-wrap: anywhere;
   }
 </style>

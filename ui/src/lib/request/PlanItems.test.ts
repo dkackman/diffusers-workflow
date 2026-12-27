@@ -44,7 +44,7 @@ const items = [
   item('gone', { dropped: true }),
 ]
 
-it('lists the live items in order, the dropped ones apart', () => {
+it('lists the live items in order, the dropped ones apart', async () => {
   show(request(items))
   const plan = screen.getByRole('list', { name: 'The plan' })
   expect(plan.children).toHaveLength(2)
@@ -54,6 +54,7 @@ it('lists the live items in order, the dropped ones apart', () => {
   expect(screen.getByTestId('dropped-group').textContent).toContain(
     'Dropped (1)',
   )
+  await fireEvent.click(screen.getByRole('button', { name: 'Dropped (1)' }))
   expect(screen.getByRole('button', { name: 'Restore' })).toBeTruthy()
 })
 

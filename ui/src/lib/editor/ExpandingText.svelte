@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { Button, TextArea } from 'carbon-components-svelte'
+  import AreaField from '../ui/AreaField.svelte'
+  import IconButton from '../ui/IconButton.svelte'
   import Suggest from '../ui/Suggest.svelte'
-  import Maximize from 'carbon-icons-svelte/lib/Maximize.svelte'
-  import Minimize from 'carbon-icons-svelte/lib/Minimize.svelte'
+  import Maximize from '@lucide/svelte/icons/maximize'
+  import Minimize from '@lucide/svelte/icons/minimize'
   import { isLongText } from '../editor'
   import { promptLibrary } from '../promptlib.svelte'
   import { promptChoices } from '../refcomplete.svelte'
@@ -55,7 +56,7 @@
 <div class={['text', { open: expanded }]}>
   <div class="field">
     {#if expanded}
-      <TextArea
+      <AreaField
         {id}
         class={refStyle ? 'mono' : undefined}
         {title}
@@ -73,7 +74,6 @@
              first line: a long library is found by what it says -->
         <Suggest
           id="{id}-promptpick"
-          size="sm"
           placeholder="use a stored prompt…"
           title="replace this text with a stored prompt from the library"
           aria-label="search the stored prompts"
@@ -101,13 +101,10 @@
     {/if}
   </div>
   {#if expanded || expandable}
-    <Button
-      kind="ghost"
-      size="field"
+    <IconButton
+      size="icon"
       icon={expanded ? Minimize : Maximize}
-      iconDescription={expanded
-        ? 'collapse to one line'
-        : 'expand to edit as a document'}
+      label={expanded ? 'collapse to one line' : 'expand to edit as a document'}
       onclick={() => (expanded = !expanded)}
     />
   {/if}
@@ -116,13 +113,13 @@
 <style>
   .text {
     display: flex;
-    gap: var(--cds-spacing-01);
+    gap: var(--space-0);
     min-width: 0;
   }
   .field {
     flex: 1;
     min-width: 0;
     display: grid;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
 </style>

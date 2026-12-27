@@ -28,23 +28,18 @@ export function overlayOpen(own = 0): boolean {
   return open > own
 }
 
-/** Where one overlay portals: the full-screen element when one is showing
- * (the browser draws nothing outside it, so a dialog on <body> would be open
- * and unseen), else <body>. Read as the overlay opens and held until it next
- * does: a target changed while it closes makes Svelte mount the closing content
- * afresh there, where it stays on screen. */
+/** Where one overlay portals: an element of its own, put as the overlay opens
+ * at the end of the full-screen element when one is showing (the browser draws
+ * nothing outside it, so a dialog on <body> would be open and unseen), else of
+ * <body>. So what opened last is on top, and it stays put while it closes. */
 export function portalTarget(isOpen: () => boolean): {
   readonly to: HTMLElement
 } {
-  let held: HTMLElement | undefined
-  const to = $derived.by(() => {
-    if (isOpen() || !held)
-      held = (document.fullscreenElement as HTMLElement | null) ?? document.body
-    return held
+  const to = document.createElement('div')
+  document.body.append(to)
+  $effect.pre(() => {
+    if (isOpen()) (document.fullscreenElement ?? document.body).append(to)
   })
-  return {
-    get to() {
-      return to
-    },
-  }
+  $effect(() => () => to.remove())
+  return { to }
 }

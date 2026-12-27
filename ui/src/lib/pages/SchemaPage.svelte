@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Link, Search, Tile } from 'carbon-components-svelte'
+  import Box from '../ui/Box.svelte'
+  import SearchField from '../ui/SearchField.svelte'
   import { api } from '../api'
   import { matchWords } from '../matchWords'
   import { resource } from '../resource.svelte'
@@ -44,9 +45,14 @@
 </script>
 
 <PageHeader title="Schema">
-  {#snippet actions()}{#if raw}<Link href={raw} target="_blank" rel="noopener">
+  {#snippet actions()}{#if raw}<a
+        class="link"
+        href={raw}
+        target="_blank"
+        rel="noopener"
+      >
         raw JSON
-      </Link>{/if}{/snippet}
+      </a>{/if}{/snippet}
 </PageHeader>
 
 <LoadState of={read} label="the schema" />
@@ -63,9 +69,8 @@
 
   <div class="defshead">
     <h2>Definitions</h2>
-    <Search
-      labelText="filter…"
-      size="sm"
+    <SearchField
+      label="filter…"
       class="filter"
       placeholder="filter…"
       bind:value={filter}
@@ -73,9 +78,9 @@
   </div>
   {#each shownDefinitions as [name, definition] (name)}
     <div class="def" id={'def-' + name}>
-      <Tile>
+      <Box>
         <SchemaNode {name} node={definition} root={schema} />
-      </Tile>
+      </Box>
     </div>
   {:else}
     <p class="muted">No definition matches "{filter}".</p>
@@ -90,7 +95,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03) var(--cds-spacing-05);
+    gap: var(--space-2) var(--space-4);
   }
   .defshead h2 {
     flex: 1;

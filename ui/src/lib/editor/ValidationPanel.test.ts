@@ -52,9 +52,7 @@ describe('ValidationPanel', () => {
     expect(
       screen.getByText('model_name: org/missing was not found'),
     ).toBeTruthy()
-    const box = screen
-      .getByText('What a job will do')
-      .closest('.bx--disclosure')!
+    const box = screen.getByText('What a job will do').closest('[data-fold]')!
     expect(box.textContent).toContain('needs download: org/missing (not found)')
     // the plan sits under the error list
     const error = screen.getByText('model_name: org/missing was not found')
@@ -82,7 +80,7 @@ describe('ValidationPanel', () => {
       ...quiet,
     })
     expect(
-      screen.getByText('What a job will do').closest('.bx--disclosure')!
+      screen.getByText('What a job will do').closest('[data-fold]')!
         .textContent,
     ).toContain('1 step')
   })

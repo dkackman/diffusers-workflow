@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" theme="system">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,27 +9,21 @@
     />
     <title>diffusers-workflow</title>
     <style>
-      /* Carbon's white and g100 themes, before its stylesheet arrives */
+      /* app.css's page colours in both themes, before it arrives; names of
+         their own, for these rules outrank app.css's */
       :root {
-        --bg: #ffffff;
-        --ink: #161616;
-        --muted: #525252;
+        --boot-bg: oklch(1 0 0);
+        --boot-ink: oklch(0.145 0 0);
+        --boot-muted: oklch(0.556 0 0);
       }
-      @media (prefers-color-scheme: dark) {
-        :root[theme='system'] {
-          --bg: #161616;
-          --ink: #f4f4f4;
-          --muted: #c6c6c6;
-        }
-      }
-      :root[theme='g100'] {
-        --bg: #161616;
-        --ink: #f4f4f4;
-        --muted: #c6c6c6;
+      :root.dark {
+        --boot-bg: oklch(0.145 0 0);
+        --boot-ink: oklch(0.985 0 0);
+        --boot-muted: oklch(0.708 0 0);
       }
       html {
-        background: var(--bg);
-        color: var(--ink);
+        background: var(--boot-bg);
+        color: var(--boot-ink);
       }
       body {
         margin: 0;
@@ -45,8 +39,8 @@
         padding: 0 1rem;
         text-align: center;
         font-family: system-ui, sans-serif;
-        background: var(--bg);
-        color: var(--ink);
+        background: var(--boot-bg);
+        color: var(--boot-ink);
       }
       #boot .brand {
         font-size: 2rem;
@@ -54,7 +48,7 @@
       }
       #boot .loading,
       #boot .failed {
-        color: var(--muted);
+        color: var(--boot-muted);
       }
       /* no script: a delayed animation swaps the two lines (opacity, height
          and visibility animate everywhere; display does not) */
@@ -90,19 +84,20 @@
       </style>
     </noscript>
     <script>
-      // Apply a manual theme choice before first paint; absent = follow the system
+      // Dark or light before first paint: the choice made here before, else
+      // the system's (src/lib/theme.ts)
       ;(function () {
+        var theme = null
         try {
-          var theme = localStorage.getItem('dw-theme')
-          if (theme === 'light' || theme === 'dark') {
-            document.documentElement.setAttribute(
-              'theme',
-              theme === 'dark' ? 'g100' : 'white',
-            )
-          }
+          theme = localStorage.getItem('dw-theme')
         } catch (e) {
           /* storage unavailable - system theme applies */
         }
+        var dark =
+          theme === 'dark' ||
+          (theme !== 'light' &&
+            matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.classList.toggle('dark', dark)
       })()
     </script>
   </head>

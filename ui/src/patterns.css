@@ -1,13 +1,13 @@
-/* The two things Carbon has no component for, that several places share:
+/* The two things the kit has no component for, that several places share:
    a produced file as a tile, and the full-window sheet that shows one
    large. Loaded straight after frames.css (main.ts). */
 
 /* A file as a tile (OutputTile.svelte): the picture on a grey, letterboxed
-   and never cropped, a caption under a rule, the marks in a corner row.
-   Three looks that never pass for each other: hover tints the panel, the
-   open file (`.active`) is an accent outline clear of the edge, a ticked
-   one (`.picked`) keeps its ink edge (an outer ring so the picture cannot
-   cover it). `tile-<size>` sets the frame. */
+   and never cropped, a caption under it, the marks in a corner row.
+   The frame is the picture's, so the caption sits on the page. Three looks
+   that never pass for each other: hover darkens the frame's edge, the open
+   file (`.active`) is an outline clear of it, a ticked one (`.picked`) an
+   ink ring against it. `tile-<size>` sets the frame. */
 .filetile {
   position: relative;
   display: flex;
@@ -15,12 +15,8 @@
   min-width: 0;
   width: 100%;
   padding: 0;
-  background: var(--cds-layer);
-  border: 1px solid var(--cds-border-subtle);
-  overflow: hidden;
-  color: var(--cds-text-secondary);
-  font-size: var(--cds-label-01-font-size);
-  font-weight: 500;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
   text-align: left;
   text-decoration: none;
 }
@@ -28,18 +24,23 @@ a.filetile,
 button.filetile {
   cursor: pointer;
 }
-a.filetile:hover,
-button.filetile:hover {
-  background: color-mix(in srgb, var(--cds-text-primary) 6%, var(--cds-layer));
-  filter: none;
+a.filetile:hover .tile-media,
+button.filetile:hover .tile-media {
+  border-color: var(--ring);
 }
-.filetile.active {
-  outline: 2px solid var(--cds-interactive);
+.filetile:focus-visible {
+  outline: none;
+}
+.filetile:focus-visible .tile-media {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent);
+}
+.filetile.active .tile-media {
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
-.filetile.picked {
-  border-color: var(--cds-text-primary);
-  box-shadow: 0 0 0 1px var(--cds-text-primary);
+.filetile.picked .tile-media {
+  border-color: var(--foreground);
+  box-shadow: 0 0 0 1px var(--foreground);
 }
 .filetile.dim {
   opacity: 0.45;
@@ -69,8 +70,28 @@ button.filetile:hover {
   flex: none;
   width: 32px;
 }
+/* A thing of the library as a card that is a link: its picture, when it has
+   one, is the card's top edge */
+a.card {
+  display: block;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+a.card:hover {
+  border-color: var(--ring);
+}
+.card .tile-media {
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+.tile-row .tile-media,
+.tile-mini .tile-media {
+  border-radius: var(--radius-md);
+}
 .tile-row .tile-glyph {
-  font-size: var(--cds-body-compact-01-font-size);
+  font-size: var(--text-sm);
 }
 .tile-row .tile-sound,
 .tile-row .tile-text {
@@ -88,9 +109,11 @@ button.filetile:hover {
   display: grid;
   place-items: center;
   aspect-ratio: 1;
-  background: var(--cds-layer-accent);
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   overflow: hidden;
-  font-family: var(--cds-code-01-font-family);
+  font-family: var(--font-mono);
 }
 .tile-card .tile-media,
 .tile-take .tile-media {
@@ -108,7 +131,7 @@ button.filetile:hover {
 }
 .tile-glyph {
   display: inline-flex;
-  font-size: var(--cds-heading-04-font-size);
+  font-size: var(--text-lg);
   line-height: 1;
 }
 .tile-sound,
@@ -116,10 +139,10 @@ button.filetile:hover {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--cds-spacing-02);
+  gap: var(--space-1);
   max-width: 100%;
   max-height: 100%;
-  padding: var(--cds-spacing-03);
+  padding: var(--space-2);
   overflow: hidden;
   text-align: center;
 }
@@ -130,12 +153,12 @@ button.filetile:hover {
   white-space: nowrap;
 }
 .tile-length {
-  color: var(--cds-text-primary);
+  color: var(--foreground);
 }
 .tile-excerpt {
   max-width: 100%;
   overflow: hidden;
-  color: var(--cds-text-primary);
+  color: var(--foreground);
   text-align: left;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -144,22 +167,22 @@ button.filetile:hover {
    box in the top corner */
 .tile-media .videobadge {
   top: auto;
-  bottom: var(--cds-spacing-03);
+  bottom: var(--space-2);
 }
 .tile-time {
   position: absolute;
-  right: var(--cds-spacing-03);
-  bottom: var(--cds-spacing-03);
-  padding: 0 var(--cds-spacing-02);
-  background: color-mix(in srgb, var(--cds-text-primary) 65%, transparent);
-  color: var(--cds-layer);
+  right: var(--space-2);
+  bottom: var(--space-2);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--scrim);
+  color: var(--on-scrim);
 }
 .tile-caption {
   display: block;
-  padding: var(--cds-spacing-02) var(--cds-spacing-03);
-  border-top: 1px solid var(--cds-border-subtle);
-  font-family: var(--cds-code-01-font-family);
-  color: var(--cds-text-primary);
+  padding-top: var(--space-1);
+  font-family: var(--font-mono);
+  color: var(--foreground);
   overflow: hidden;
 }
 .caption-line .tile-caption {
@@ -177,29 +200,29 @@ button.filetile:hover {
 }
 .tile-marks {
   position: absolute;
-  top: var(--cds-spacing-02);
-  right: var(--cds-spacing-02);
+  top: var(--space-2);
+  right: var(--space-2);
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--cds-spacing-02);
+  gap: var(--space-1);
   max-width: calc(100% - 2rem);
 }
 .tile-mark {
   display: inline-flex;
-  padding: var(--cds-spacing-01);
-  background: var(--cds-layer);
-  color: var(--cds-text-secondary);
+  padding: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--muted-foreground);
 }
 .tile-mark.here {
-  padding: var(--cds-spacing-01) var(--cds-spacing-02);
-  background: var(--cds-text-primary);
-  color: var(--cds-layer);
-  font-size: var(--cds-label-01-font-size);
+  padding: var(--space-0) var(--space-1);
+  background: var(--foreground);
+  color: var(--card);
+  font-size: var(--text-xs);
 }
 .tile-meta {
   display: block;
-  padding: 0 var(--cds-spacing-03) var(--cds-spacing-02);
 }
 
 /* A flattened list's entry (a search, Newest) keeps its leaf as the name and
@@ -208,8 +231,8 @@ button.filetile:hover {
 .cardfolder {
   display: block;
   font-weight: 400;
-  font-family: var(--cds-code-01-font-family);
-  font-size: var(--cds-label-01-font-size);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -220,8 +243,12 @@ button.filetile:hover {
    the page's aside a 22rem column beside the stage from 900px and below it
    under that. Nothing scrolls at fit: the stage takes what the bar leaves
    and the file is bounded by it (`.media-fit`, MediaBody.svelte). */
-.bx--modal-container.viewer-sheet {
+.viewer-sheet {
   inset: 0;
+  translate: none;
+  gap: 0;
+  padding: 0;
+  border-radius: 0;
   width: 100vw;
   max-width: none;
   height: 100dvh;
@@ -235,9 +262,9 @@ button.filetile:hover {
 .viewer-bar {
   display: flex;
   align-items: center;
-  gap: var(--cds-spacing-03);
-  padding: var(--cds-spacing-03) var(--cds-spacing-04);
-  border-bottom: 1px solid var(--cds-border-subtle);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
 }
 .viewer-bar .viewer-name {
   flex: 1 1 8rem;
@@ -259,21 +286,12 @@ button.filetile:hover {
   display: flex;
   flex-direction: column;
 }
-.viewer-more .bx--btn {
+.viewer-more [data-slot='button'] {
   width: 100%;
-  max-width: none;
+  justify-content: flex-start;
 }
-.viewer-more .bx--btn--icon-only .bx--assistive-text {
-  position: static;
-  clip: auto;
-  width: auto;
-  height: auto;
-  margin: 0;
-  padding: 0;
-  overflow: visible;
-  background: none;
-  color: inherit;
-  opacity: 1;
+.viewer-more [data-slot='button'][aria-label]::after {
+  content: attr(aria-label);
 }
 .viewer-body {
   flex: 1 1 auto;
@@ -312,8 +330,8 @@ button.filetile:hover {
 .viewer-aside {
   max-height: 40dvh;
   overflow-y: auto;
-  padding: var(--cds-spacing-04);
-  border-top: 1px solid var(--cds-border-subtle);
+  padding: var(--space-3);
+  border-top: 1px solid var(--border);
 }
 @media (min-width: 900px) {
   .viewer-body.has-aside {
@@ -323,7 +341,7 @@ button.filetile:hover {
   .viewer-aside {
     max-height: none;
     border-top: none;
-    border-left: 1px solid var(--cds-border-subtle);
+    border-left: 1px solid var(--border);
   }
 }
 .media-fit {
@@ -336,7 +354,7 @@ button.filetile:hover {
   width: 100%;
   max-height: 100%;
   margin: 0;
-  padding: var(--cds-spacing-04);
+  padding: var(--space-3);
   overflow: auto;
   white-space: pre-wrap;
 }

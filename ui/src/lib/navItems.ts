@@ -1,17 +1,17 @@
 // The sidebar's nav rows: each section's route, label and icon
-import Activity from 'carbon-icons-svelte/lib/Activity.svelte'
-import Catalog from 'carbon-icons-svelte/lib/Catalog.svelte'
-import Task from 'carbon-icons-svelte/lib/Task.svelte'
-import DataBase from 'carbon-icons-svelte/lib/DataBase.svelte'
-import FolderOpen from 'carbon-icons-svelte/lib/FolderOpen.svelte'
-import ImageCopy from 'carbon-icons-svelte/lib/ImageCopy.svelte'
-import Dashboard from 'carbon-icons-svelte/lib/Dashboard.svelte'
-import Layers from 'carbon-icons-svelte/lib/Layers.svelte'
-import ListChecked from 'carbon-icons-svelte/lib/ListChecked.svelte'
-import AddComment from 'carbon-icons-svelte/lib/AddComment.svelte'
-import Plug from 'carbon-icons-svelte/lib/Plug.svelte'
-import BareMetalServer from 'carbon-icons-svelte/lib/BareMetalServer.svelte'
-import Edit from 'carbon-icons-svelte/lib/Edit.svelte'
+import Activity from '@lucide/svelte/icons/activity'
+import BookCopy from '@lucide/svelte/icons/book-copy'
+import ClipboardList from '@lucide/svelte/icons/clipboard-list'
+import Database from '@lucide/svelte/icons/database'
+import FolderOpen from '@lucide/svelte/icons/folder-open'
+import Images from '@lucide/svelte/icons/images'
+import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard'
+import Layers from '@lucide/svelte/icons/layers'
+import ListChecks from '@lucide/svelte/icons/list-checks'
+import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus'
+import Plug from '@lucide/svelte/icons/plug'
+import Server from '@lucide/svelte/icons/server'
+import Pencil from '@lucide/svelte/icons/pencil'
 import {
   SECTION_LABELS,
   type ServerSection,
@@ -27,22 +27,22 @@ export const WS_ITEMS: {
   {
     section: 'overview',
     label: SECTION_LABELS.ws.overview,
-    icon: Dashboard,
+    icon: LayoutDashboard,
   },
   {
     section: 'workflows',
     label: SECTION_LABELS.ws.workflows,
     icon: Layers,
   },
-  { section: 'jobs', label: SECTION_LABELS.ws.jobs, icon: ListChecked },
+  { section: 'jobs', label: SECTION_LABELS.ws.jobs, icon: ListChecks },
   {
     section: 'requests',
     label: SECTION_LABELS.ws.requests,
-    icon: Task,
+    icon: ClipboardList,
   },
-  { section: 'gallery', label: SECTION_LABELS.ws.gallery, icon: ImageCopy },
+  { section: 'gallery', label: SECTION_LABELS.ws.gallery, icon: Images },
   { section: 'assets', label: SECTION_LABELS.ws.assets, icon: FolderOpen },
-  { section: 'edit', label: SECTION_LABELS.ws.edit, icon: Edit },
+  { section: 'edit', label: SECTION_LABELS.ws.edit, icon: Pencil },
 ]
 export const SHARED_ITEMS: {
   section: SharedSection
@@ -52,7 +52,7 @@ export const SHARED_ITEMS: {
   {
     section: 'prompts',
     label: SECTION_LABELS.shared.prompts,
-    icon: AddComment,
+    icon: MessageSquarePlus,
   },
   {
     section: 'assets',
@@ -62,7 +62,7 @@ export const SHARED_ITEMS: {
   {
     section: 'examples',
     label: SECTION_LABELS.shared.examples,
-    icon: Catalog,
+    icon: BookCopy,
   },
 ]
 export const SERVER_ITEMS: {
@@ -75,11 +75,11 @@ export const SERVER_ITEMS: {
     label: SECTION_LABELS.server.activity,
     icon: Activity,
   },
-  { section: 'models', label: SECTION_LABELS.server.models, icon: DataBase },
+  { section: 'models', label: SECTION_LABELS.server.models, icon: Database },
   { section: 'connect', label: SECTION_LABELS.server.connect, icon: Plug },
   {
     section: 'system',
     label: SECTION_LABELS.server.system,
-    icon: BareMetalServer,
+    icon: Server,
   },
 ]

@@ -142,7 +142,7 @@ test('review a request: what it needs, why it failed, a note, a price, a choice,
     .getByRole('textbox', { name: 'Note for the agent on this request' })
     .fill('warmer, please')
   await box.getByRole('button', { name: 'Save note' }).click()
-  await expect(head.locator('.hold p')).toHaveText(
+  await expect(head.locator('.hold [data-slot=notice-title]')).toHaveText(
     "You left a note after these were held, so they won't start on their own, and the agent isn't connected. Run them here, or wait for the agent.",
   )
   const runNow = head.getByRole('button', { name: 'Run now…' })
@@ -244,7 +244,7 @@ test('review a request: what it needs, why it failed, a note, a price, a choice,
   await expectEditable(page, false)
   const undone = written(page)
   await page
-    .locator('.bx--toast-notification')
+    .locator('[data-sonner-toast]')
     .filter({ hasText: 'Marked "E2E review" done' })
     .getByRole('button', { name: 'Undo' })
     .click()

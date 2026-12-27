@@ -1,3 +1,4 @@
+import { pageFrame } from '../pageFrame.svelte'
 import {
   cleanup,
   fireEvent,
@@ -160,6 +161,25 @@ describe('ComparePage', () => {
     first.currentTime = 3
     await fireEvent(first, new Event('timeupdate'))
     expect(screen.getByText('3.00 s')).toBeTruthy()
+  })
+
+  it('a time between two of the slider steps seeks no clip', async () => {
+    const { container } = render(ComparePage, {
+      props: { names: ['wf/v1.mp4', 'wf/v2.mp4'] },
+    })
+    await screen.findByRole('slider', { name: 'position in every video' })
+    const [first] = container.querySelectorAll('video')
+    Object.defineProperty(first, 'duration', { value: 8.004 })
+    await fireEvent(first, new Event('loadedmetadata'))
+    const seeks = vi.fn()
+    Object.defineProperty(first, 'currentTime', {
+      get: () => 1.2345,
+      set: seeks,
+    })
+    await fireEvent(first, new Event('timeupdate'))
+    await quiet()
+    expect(screen.getByText('1.23 s')).toBeTruthy()
+    expect(seeks).not.toHaveBeenCalled()
   })
 
   const names = ['wf/20261126-000001-aaaaaaaa/a.png', 'wf/gone.png']
@@ -364,10 +384,10 @@ describe('ComparePage', () => {
       },
     })
     await screen.findByAltText('a.png')
-    expect(screen.getByRole('link', { name: /Job/ })).toHaveAttribute(
-      'href',
-      '#/ws/default/jobs/j1',
-    )
+    expect(pageFrame.back).toEqual({
+      href: '#/ws/default/jobs/j1',
+      label: 'Job',
+    })
     // removing a cell keeps where it came from
     await fireEvent.click(
       screen.getAllByRole('button', { name: 'Remove from comparison' })[0],
@@ -385,10 +405,10 @@ describe('ComparePage', () => {
       },
     })
     await screen.findByAltText('a.png')
-    expect(screen.getByRole('link', { name: /Gallery/ })).toHaveAttribute(
-      'href',
-      '#/ws/default/gallery',
-    )
+    expect(pageFrame.back).toEqual({
+      href: '#/ws/default/gallery',
+      label: 'Gallery',
+    })
   })
   it('an audio cell opens in the viewer', async () => {
     listing.extra = ['wf/20261126-000001-aaaaaaaa/s.wav']

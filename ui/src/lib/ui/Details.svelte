@@ -2,7 +2,8 @@
   // The engine's own text behind one line of plain words: the summary shows,
   // the detail opens on demand, and Copy puts all of it on the clipboard.
   // Detail given as lines keeps each line's tone: a 'warn' one reads as one
-  import { CodeSnippet, Disclosure } from 'carbon-components-svelte'
+  import CodeBox from './CodeBox.svelte'
+  import Fold from './Fold.svelte'
 
   let {
     summary,
@@ -23,19 +24,9 @@
 </script>
 
 {#if text}
-  <div class="details">
-    <Disclosure {summary} {open} align="start">
-      <!-- one source line: whitespace inside the snippet is shown -->
-      <!-- prettier-ignore -->
-      <CodeSnippet type="multi" wrapText fullWidth code={text} copyButtonDescription="copy {summary.toLowerCase()}">{#each lines as line, i (i)}{i ? '\n' : ''}<span class={{ warn: line.tone === 'warn' }}>{line.text}</span>{/each}</CodeSnippet>
-    </Disclosure>
-  </div>
+  <Fold {summary} {open}>
+    <!-- one source line: whitespace inside the snippet is shown -->
+    <!-- prettier-ignore -->
+    <CodeBox wrap code={text} copyLabel="copy {summary.toLowerCase()}">{#each lines as line, i (i)}{i ? '\n' : ''}<span class={{ warn: line.tone === 'warn' }}>{line.text}</span>{/each}</CodeBox>
+  </Fold>
 {/if}
-
-<style>
-  /* A fold under one line of text, not a section of a page: a line tall */
-  .details :global(.bx--disclosure__control) {
-    min-height: var(--cds-spacing-07);
-    padding-block: var(--cds-spacing-02);
-  }
-</style>

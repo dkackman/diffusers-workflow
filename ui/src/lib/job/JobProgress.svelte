@@ -1,10 +1,9 @@
 <script lang="ts">
-  import {
-    Disclosure,
-    ProgressBar,
-    ProgressIndicator,
-    ProgressStep,
-  } from 'carbon-components-svelte'
+  import Fold from '../ui/Fold.svelte'
+  import Check from '@lucide/svelte/icons/check'
+  import Circle from '@lucide/svelte/icons/circle'
+  import { Spinner } from '../kit/spinner'
+  import Meter from '../ui/Meter.svelte'
   import type { StepProgress } from '../progress'
   import { formatApprox, formatDuration } from '../format'
 
@@ -56,11 +55,11 @@
   {@render list()}
   {#if activeStep}
     <!-- Indeterminate while the step counts nothing -->
-    <ProgressBar
-      labelText={activeStep}
-      value={denoise?.total_steps ? denoise.step : undefined}
+    <Meter
+      label={activeStep}
+      value={denoise?.total_steps ? denoise.step : null}
       max={denoise?.total_steps || undefined}
-      helperText={counted}
+      note={counted}
     />
     <!-- The counter tells the generating story on its own; every
          other phase is time the bar cannot account for -->
@@ -77,25 +76,42 @@
     {/if}
   {/if}
 {:else}
-  <Disclosure
-    align="start"
+  <Fold
     data-testid="job-steps"
     summary="{done} of {steps.length} steps{took === null
       ? ''
       : ` · ${formatDuration(took)}`}"
   >
     {@render list()}
-  </Disclosure>
+  </Fold>
 {/if}
 
 {#snippet list()}
-  <ProgressIndicator
-    vertical
-    preventChangeOnClick
-    currentIndex={activeStep ? steps.indexOf(activeStep) : -1}
-  >
+  <ol class="mt-1 space-y-1">
     {#each steps as step (step)}
-      <ProgressStep label={step} complete={finishedSteps.includes(step)} />
+      {const state = $derived(
+        finishedSteps.includes(step)
+          ? 'done'
+          : step === activeStep
+            ? 'now'
+            : 'to come',
+      )}
+      <li
+        class="flex items-center gap-2"
+        data-state={state}
+        aria-current={state === 'now' ? 'step' : undefined}
+      >
+        {#if state === 'done'}<Check size={14} class="text-success" />
+        {:else if state === 'now'}<Spinner
+            class="text-running size-3.5"
+            aria-label="running"
+            role="img"
+          />
+        {:else}<Circle size={14} class="text-muted-foreground/50" />{/if}
+        <span class={['font-mono text-xs', state === 'to come' && 'muted']}>
+          {step}
+        </span>
+      </li>
     {/each}
-  </ProgressIndicator>
+  </ol>
 {/snippet}

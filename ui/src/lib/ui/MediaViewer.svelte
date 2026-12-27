@@ -9,15 +9,16 @@
   // under Starred) steps on to whatever now fills its place, or the one
   // before it; with nothing left the viewer closes. The look is `.viewer-sheet` and `.viewer-*` in patterns.css.
   import { tick, untrack, type Snippet } from 'svelte'
-  import { Button } from 'carbon-components-svelte'
-  import ChevronLeft from 'carbon-icons-svelte/lib/ChevronLeft.svelte'
-  import ChevronRight from 'carbon-icons-svelte/lib/ChevronRight.svelte'
-  import OverflowMenuHorizontal from 'carbon-icons-svelte/lib/OverflowMenuHorizontal.svelte'
-  import Maximize from 'carbon-icons-svelte/lib/Maximize.svelte'
-  import FitToScreen from 'carbon-icons-svelte/lib/FitToScreen.svelte'
-  import Close from 'carbon-icons-svelte/lib/Close.svelte'
-  import ZoomIn from 'carbon-icons-svelte/lib/ZoomIn.svelte'
-  import ZoomOut from 'carbon-icons-svelte/lib/ZoomOut.svelte'
+  import { Button } from '../kit/button'
+  import IconButton from './IconButton.svelte'
+  import ChevronLeft from '@lucide/svelte/icons/chevron-left'
+  import ChevronRight from '@lucide/svelte/icons/chevron-right'
+  import Ellipsis from '@lucide/svelte/icons/ellipsis'
+  import Maximize from '@lucide/svelte/icons/maximize'
+  import Scan from '@lucide/svelte/icons/scan'
+  import X from '@lucide/svelte/icons/x'
+  import ZoomIn from '@lucide/svelte/icons/zoom-in'
+  import ZoomOut from '@lucide/svelte/icons/zoom-out'
   import { isEditable } from '../editable'
   import type { MediaFile } from '../media'
   import {
@@ -198,7 +199,7 @@
   function toggleFullscreen() {
     if (!canFullscreen) return
     if (document.fullscreenElement) void document.exitFullscreen()
-    else void stage?.closest<HTMLElement>('.bx--modal')?.requestFullscreen()
+    else void stage?.closest<HTMLElement>('[role=dialog]')?.requestFullscreen()
   }
   const fullLabel = $derived(sheetFull ? 'Exit full screen' : 'Full screen')
   // One toggle for the two views a double-click also swaps between
@@ -359,42 +360,37 @@
       {#if listedAt >= 0}
         <span class="num muted">{listedAt + 1} of {items.length}</span>
       {/if}
-      <Button
-        kind="ghost"
-        size="field"
+      <IconButton
+        size="icon"
         icon={ChevronLeft}
-        iconDescription="Previous file"
+        label="Previous file"
         aria-disabled={!prevName}
         onclick={() => step(prevName)}
       />
-      <Button
-        kind="ghost"
-        size="field"
+      <IconButton
+        size="icon"
         icon={ChevronRight}
-        iconDescription="Next file"
+        label="Next file"
         aria-disabled={!nextName}
         onclick={() => step(nextName)}
       />
       {#if !narrow}
-        <Button
-          kind="ghost"
-          size="field"
+        <IconButton
+          size="icon"
           icon={ZoomOut}
-          iconDescription="Zoom out"
+          label="Zoom out"
           aria-disabled={!zoomable || fitted}
           onclick={ACTS.zoomOut}
         />
-        <Button
-          kind="ghost"
-          size="field"
+        <IconButton
+          size="icon"
           icon={ZoomIn}
-          iconDescription="Zoom in"
+          label="Zoom in"
           aria-disabled={!zoomable}
           onclick={ACTS.zoomIn}
         />
         <Button
-          kind="ghost"
-          size="field"
+          variant="ghost"
           aria-label={sizeLabel}
           title={sizeLabel}
           aria-disabled={!zoomable}
@@ -403,11 +399,10 @@
           {fitted ? '100%' : 'Fit'}
         </Button>
         {#if canFullscreen}
-          <Button
-            kind="ghost"
-            size="field"
-            icon={sheetFull ? FitToScreen : Maximize}
-            iconDescription={fullLabel}
+          <IconButton
+            size="icon"
+            icon={sheetFull ? Scan : Maximize}
+            label={fullLabel}
             onclick={toggleFullscreen}
           />
         {/if}
@@ -415,11 +410,10 @@
       {:else if actions}
         <Popover bind:open={moreOpen} label="More" align="end">
           {#snippet trigger()}
-            <Button
-              kind="ghost"
-              size="field"
-              icon={OverflowMenuHorizontal}
-              iconDescription="More"
+            <IconButton
+              size="icon"
+              icon={Ellipsis}
+              label="More"
               bind:ref={moreButton}
               aria-haspopup="dialog"
               aria-expanded={moreOpen}
@@ -431,11 +425,10 @@
           </div>
         </Popover>
       {/if}
-      <Button
-        kind="ghost"
-        size="field"
-        icon={Close}
-        iconDescription="Close"
+      <IconButton
+        size="icon"
+        icon={X}
+        label="Close"
         bind:ref={closeButton}
         onclick={close}
       />

@@ -1,7 +1,10 @@
 <script lang="ts">
-  import { Button, Search, SelectableTag, Tile } from 'carbon-components-svelte'
-  import AddComment from 'carbon-icons-svelte/lib/AddComment.svelte'
-  import Add from 'carbon-icons-svelte/lib/Add.svelte'
+  import { Toggle } from '../kit/toggle'
+  import Box from '../ui/Box.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import SearchField from '../ui/SearchField.svelte'
+  import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus'
+  import Plus from '@lucide/svelte/icons/plus'
   import { api } from '../api'
   import { matchWords } from '../matchWords'
   import { resource } from '../resource.svelte'
@@ -54,20 +57,17 @@
 </script>
 
 {#snippet search()}
-  <Search
-    labelText="filter…"
-    size="sm"
+  <SearchField
+    label="filter…"
     placeholder="filter…"
     bind:value={filter.value}
     class="filter"
   />
 {/snippet}
 <PageHeader title="Prompts" filter={search}>
-  {#snippet actions()}<ListSort {sort} /><Button
-      kind="ghost"
-      size="small"
-      icon={Add}
-      iconDescription="new prompt"
+  {#snippet actions()}<ListSort {sort} /><IconButton
+      icon={Plus}
+      label="new prompt"
       href={sharedHref('prompt-edit')}
     />{/snippet}
 </PageHeader>
@@ -84,7 +84,7 @@
   filtered={filter.value !== '' && prompts.length > 0}
   onclear={() => (filter.value = '')}
 >
-  {#snippet emptyIcon()}<AddComment size={32} />{/snippet}
+  {#snippet emptyIcon()}<MessageSquarePlus size={32} />{/snippet}
   {#snippet emptyText()}No prompts yet — the + above creates the first one.{/snippet}
   <FolderGroups
     names={visible}
@@ -100,7 +100,7 @@
       <!-- The link is an overlay rather than a wrapper: buttons may not
          nest inside an anchor, and the chips are real buttons -->
       <div class={['card', { 'row-changed': list.changed.has(name) }]}>
-        <Tile>
+        <Box>
           <a
             class="cardcover"
             href={href(name)}
@@ -136,34 +136,36 @@
           {#if detail?.intended_model || detail?.tags?.length}
             <span class="cardtags">
               {#if detail?.intended_model}
-                <SelectableTag
+                <Toggle
+                  variant="outline"
                   size="sm"
-                  type="blue"
-                  selected={filter.value === detail.intended_model}
-                  onclick={() =>
-                    (filter.value =
-                      filter.value === detail.intended_model
-                        ? ''
-                        : detail.intended_model)}
+                  class="text-muted-foreground h-5 min-w-0 rounded-full px-2 text-xs font-normal"
+                  bind:pressed={
+                    () => filter.value === detail.intended_model,
+                    (on) => (filter.value = on ? detail.intended_model : '')
+                  }
                   title="written for {detail.intended_model} - click to filter, click again to show all"
                 >
                   {detail.intended_model}
-                </SelectableTag>
+                </Toggle>
               {/if}
               {#each detail?.tags ?? [] as tag (tag)}
-                <SelectableTag
+                <Toggle
+                  variant="outline"
                   size="sm"
-                  selected={filter.value === tag}
-                  onclick={() =>
-                    (filter.value = filter.value === tag ? '' : tag)}
+                  class="text-muted-foreground h-5 min-w-0 rounded-full px-2 text-xs font-normal"
+                  bind:pressed={
+                    () => filter.value === tag,
+                    (on) => (filter.value = on ? tag : '')
+                  }
                   title="click to filter by this tag, click again to show all"
                 >
                   {tag}
-                </SelectableTag>
+                </Toggle>
               {/each}
             </span>
           {/if}
-        </Tile>
+        </Box>
       </div>
     {/snippet}
   </FolderGroups>
@@ -190,19 +192,19 @@
   .cardtop {
     display: flex;
     align-items: baseline;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   .cardname {
     flex: 1;
     min-width: 0;
-    font-weight: 600;
+    font-weight: 500;
     overflow-wrap: anywhere;
   }
   .origin,
   .stamp,
   .carddesc,
   .dir {
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
   }
   .cardname,
   .carddesc {
@@ -217,14 +219,14 @@
     position: relative;
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-02);
-    margin-top: var(--cds-spacing-03);
+    gap: var(--space-1);
+    margin-top: var(--space-2);
   }
   .stamp {
     display: block;
   }
   .path {
-    font-family: var(--cds-code-01-font-family);
+    font-family: var(--font-mono);
     word-break: break-all;
   }
 </style>

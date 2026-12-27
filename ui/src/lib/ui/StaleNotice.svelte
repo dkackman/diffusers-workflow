@@ -1,6 +1,6 @@
 <script lang="ts">
   import Notice from './Notice.svelte'
-  import { NotificationActionButton } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
 
   // A write the server refused because what it holds moved since the page
   // read it (a 412 or 409 `stale_write`): Reload drops the edit for the
@@ -18,11 +18,7 @@
   title="{what} changed since you opened it, in another tab or by an agent."
 >
   {#snippet actions()}
-    <NotificationActionButton onclick={onreload}>
-      Reload
-    </NotificationActionButton>
-    <NotificationActionButton onclick={onoverwrite}>
-      Overwrite
-    </NotificationActionButton>
+    <Button size="sm" variant="outline" onclick={onreload}>Reload</Button>
+    <Button size="sm" variant="outline" onclick={onoverwrite}>Overwrite</Button>
   {/snippet}
 </Notice>

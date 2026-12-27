@@ -1,18 +1,16 @@
 <script lang="ts">
-  import {
-    Button,
-    DescriptionList,
-    DescriptionListItem,
-    Link,
-    SkeletonPlaceholder,
-  } from 'carbon-components-svelte'
-  import View from 'carbon-icons-svelte/lib/View.svelte'
-  import ViewOff from 'carbon-icons-svelte/lib/ViewOff.svelte'
-  import ImageCopy from 'carbon-icons-svelte/lib/ImageCopy.svelte'
-  import Email from 'carbon-icons-svelte/lib/Email.svelte'
-  import Layers from 'carbon-icons-svelte/lib/Layers.svelte'
-  import Add from 'carbon-icons-svelte/lib/Add.svelte'
-  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
+  import { Skeleton } from '../kit/skeleton'
+  import { Button } from '../kit/button'
+  import Fact from '../ui/Fact.svelte'
+  import Facts from '../ui/Facts.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import Eye from '@lucide/svelte/icons/eye'
+  import EyeOff from '@lucide/svelte/icons/eye-off'
+  import Images from '@lucide/svelte/icons/images'
+  import MessageSquare from '@lucide/svelte/icons/message-square'
+  import Layers from '@lucide/svelte/icons/layers'
+  import Plus from '@lucide/svelte/icons/plus'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
   import StatusChip from '../ui/StatusChip.svelte'
   import OutputTile from '../ui/OutputTile.svelte'
   import ItemProof from '../request/ItemProof.svelte'
@@ -175,12 +173,12 @@
     empty={gallery.data?.recent.length === 0}
   >
     {#snippet skeleton()}<div class="loading">
-        {#each { length: RECENT }, i (i)}<SkeletonPlaceholder />{/each}
+        {#each { length: RECENT }, i (i)}<Skeleton />{/each}
       </div>{/snippet}
-    {#snippet emptyIcon()}<ImageCopy size={32} />{/snippet}
+    {#snippet emptyIcon()}<Images size={32} />{/snippet}
     {#snippet emptyText()}Nothing generated yet.
-      <Link href={wsHref(name, 'workflows')}>Run a workflow</Link> and what it makes
-      lands here.{/snippet}
+      <a class="link" href={wsHref(name, 'workflows')}>Run a workflow</a> and what
+      it makes lands here.{/snippet}
     {#snippet children({ recent })}
       <div class="strip">
         {#each recent as file (file.name)}
@@ -242,7 +240,7 @@
 {#if openRequests.length}
   <Panel title="Requests" href={wsHref(name, 'requests')}>
     {#snippet actions()}
-      <Link href={wsHref(name, 'requests')}>all requests</Link>
+      <a class="link" href={wsHref(name, 'requests')}>all requests</a>
     {/snippet}
     <ul class="jobs">
       {#each openRequests as req (req.id)}
@@ -273,9 +271,10 @@
         jobs.data.finished.length === 0 &&
         !jobs.data.running}
     >
-      {#snippet emptyIcon()}<Email size={32} />{/snippet}
+      {#snippet emptyIcon()}<MessageSquare size={32} />{/snippet}
       {#snippet emptyText()}No jobs yet.
-        <Link href={wsHref(name, 'workflows')}>Run a workflow</Link> to start one.{/snippet}
+        <a class="link" href={wsHref(name, 'workflows')}>Run a workflow</a> to start
+        one.{/snippet}
       {#snippet children({ running, finished })}
         <ul class="jobs">
           {#if running}{@render jobRow(running, true)}{/if}
@@ -292,12 +291,9 @@
         </span>{/if}
     {/snippet}
     {#snippet actions()}
-      <Button
-        kind="ghost"
-        size="small"
-        icon={Add}
-        iconDescription="new workflow"
-        tooltipAlignment="end"
+      <IconButton
+        icon={Plus}
+        label="new workflow"
         href={wsHref(name, 'edit')}
       />
     {/snippet}
@@ -308,16 +304,15 @@
     >
       {#snippet emptyIcon()}<Layers size={32} />{/snippet}
       {#snippet emptyText()}No workflows yet.
-        <Link href={wsHref(name, 'edit')}>Create one in the editor</Link>, or
-        <Link href={sharedHref('examples')}>
+        <a class="link" href={wsHref(name, 'edit')}>
+          Create one in the editor
+        </a>, or
+        <a class="link" href={sharedHref('examples')}>
           start from an example
-        </Link>.{/snippet}
+        </a>.{/snippet}
       <div class="cards">
         {#each featured as wf (wf)}
-          <a
-            class="plain card"
-            href={wsHref(name, 'workflows', ...wf.split('/'))}
-          >
+          <a class="card" href={wsHref(name, 'workflows', ...wf.split('/'))}>
             {#if proofs[wf]}
               <OutputTile
                 file={outputMedia(proofs[wf], listed)}
@@ -338,18 +333,18 @@
   <Panel title="Assets and disk" href={wsHref(name, 'assets')}>
     <LoadState of={assets} label="the asset count">
       {#snippet children(count)}
-        <DescriptionList layout="horizontal">
-          <DescriptionListItem term="assets">
+        <Facts>
+          <Fact term="assets">
             {`${count} ${count === 1 ? 'asset' : 'assets'}`}
-          </DescriptionListItem>
+          </Fact>
           {#if usage}
-            <DescriptionListItem term="on disk">
+            <Fact term="on disk">
               <span class="num" title="{usage.files} files">
                 {formatBytes(usage.bytes)}
               </span>
-            </DescriptionListItem>
+            </Fact>
           {/if}
-        </DescriptionList>
+        </Facts>
       {/snippet}
     </LoadState>
   </Panel>
@@ -362,21 +357,21 @@
     {:else}
       <div class="manage">
         <Button
-          kind="tertiary"
-          size="small"
-          icon={hidden ? View : ViewOff}
+          variant="outline"
+          size="sm"
           onclick={() => setHidden(name, !hidden)}
           title="a choice for this browser only - the workspace itself is unchanged"
         >
+          {#if hidden}<Eye />{:else}<EyeOff />{/if}
           {hidden ? 'Show in sidebar' : 'Hide from sidebar'}
         </Button>
         <ActionButton
           act={deleting}
           args={[name]}
-          kind="danger-tertiary"
-          icon={TrashCan}
+          variant="destructive"
           title="delete this workspace and everything in it"
         >
+          <Trash2 />
           Delete workspace
         </ActionButton>
       </div>
@@ -388,13 +383,13 @@
   .loading {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
   }
 
   .two {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
   }
   @media (max-width: 640px) {
     .two {
@@ -404,7 +399,7 @@
   .strip {
     display: grid;
     grid-template-columns: repeat(auto-fill, 96px);
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   .jobs {
     list-style: none;
@@ -412,15 +407,13 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   .jobs li,
   .jobrow {
     display: flex;
     align-items: center;
-    gap: var(--cds-spacing-04);
-    font-family: var(--cds-code-01-font-family);
-    font-size: var(--cds-body-compact-01-font-size);
+    gap: var(--space-3);
   }
   .jobrow {
     flex: 1;
@@ -436,12 +429,12 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: var(--cds-spacing-02);
+    gap: var(--space-1);
   }
   .jobs .line1 {
     display: flex;
     align-items: center;
-    gap: var(--cds-spacing-04);
+    gap: var(--space-3);
     min-width: 0;
   }
   /* The title and the figure on a line, what it needs under them: the
@@ -451,12 +444,11 @@
     row-gap: 0;
   }
   .jobs .reqwhen {
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
   }
   .jobs .reqline {
     flex: 1 0 100%;
-    font-family: inherit;
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
     overflow-wrap: anywhere;
   }
   .jobs .wf {
@@ -473,9 +465,9 @@
   .jobs .when {
     display: flex;
     min-width: 0;
-    color: var(--cds-text-secondary);
+    color: var(--muted-foreground);
     white-space: pre;
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
   }
   .jobs .when .sep {
     flex: none;
@@ -499,7 +491,7 @@
     }
   }
   .jobs .row-live {
-    padding-left: var(--cds-spacing-03);
+    padding-left: var(--space-2);
   }
   .jobrow:hover .wf {
     text-decoration: underline;
@@ -508,32 +500,17 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
     align-items: start;
-    gap: var(--cds-spacing-03);
-  }
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--cds-spacing-02);
-    font-family: var(--cds-code-01-font-family);
-    font-size: var(--cds-body-compact-01-font-size);
-    border: 1px solid var(--cds-border-subtle);
-    overflow: hidden;
-    padding-bottom: var(--cds-spacing-03);
-  }
-  .card:hover {
-    border-color: var(--cds-text-primary);
+    gap: var(--space-2);
   }
   .cardname {
-    padding: var(--cds-spacing-02) var(--cds-spacing-03) 0;
-  }
-  /* The proof is a banner across the card's top: the card's border is its
-     frame, so the tile keeps only the rule above the name */
-  .card :global(.filetile) {
-    border-width: 0 0 1px;
+    display: block;
+    padding: var(--space-2) var(--space-3);
+    font-weight: 500;
+    overflow-wrap: anywhere;
   }
   .manage {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
 </style>

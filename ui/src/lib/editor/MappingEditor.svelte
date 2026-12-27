@@ -1,13 +1,10 @@
 <script lang="ts">
-  import {
-    Button,
-    Select,
-    SelectItem,
-    TextInput,
-  } from 'carbon-components-svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import SelectField from '../ui/SelectField.svelte'
+  import TextField from '../ui/TextField.svelte'
   import Suggest from '../ui/Suggest.svelte'
-  import Add from 'carbon-icons-svelte/lib/Add.svelte'
-  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
+  import Plus from '@lucide/svelte/icons/plus'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
   import { displayValue, isReference } from '../editor'
   import { commitArgument } from './commit'
   import { promptLibrary } from '../promptlib.svelte'
@@ -51,7 +48,7 @@
   {#each Object.keys(args ?? {}) as key (key)}
     <div class="row">
       <Suggest
-        labelText={key}
+        label={key}
         id={`${uid}-${key}`}
         class={isReference(args?.[key]) ? 'mono' : undefined}
         suggestions={valueSuggestions}
@@ -61,11 +58,10 @@
         placeholder={hintFor(key)}
         onchange={(value) => update(key, value)}
       />
-      <Button
-        kind="ghost"
-        size="field"
-        icon={TrashCan}
-        iconDescription="remove this argument"
+      <IconButton
+        size="icon"
+        icon={Trash2}
+        label="remove this argument"
         onclick={() => delete args?.[key]}
       />
     </div>
@@ -73,39 +69,36 @@
 
   <div class="row">
     {#if unusedSuggestions.length}
-      <Select
+      <SelectField
         hideLabel
-        labelText="add one of the target's arguments"
-        selected=""
+        label="add one of the target's arguments"
+        value=""
         title="add one of the target's arguments"
-        onchangecapture={(e) => {
-          // emptied on the way down, so Carbon reads it empty too
+        onchange={(e) => {
+          // back to the prompt: each pick adds one
           add(e.currentTarget.value)
           e.currentTarget.value = ''
         }}
       >
-        <SelectItem value="" text="add argument…" />
+        <option value="">add argument…</option>
         {#each unusedSuggestions as suggestion (suggestion.name)}
-          <SelectItem
-            value={suggestion.name}
-            title={suggestion.hint ?? ''}
-            text={suggestion.name}
-          />
+          <option value={suggestion.name} title={suggestion.hint ?? ''}>
+            {suggestion.name}
+          </option>
         {/each}
-      </Select>
+      </SelectField>
     {:else}
-      <TextInput
+      <TextField
         hideLabel
-        labelText="new argument name…"
+        label="new argument name…"
         placeholder="new argument name…"
         bind:value={newKey}
       />
     {/if}
-    <Button
-      kind="ghost"
-      size="field"
-      icon={Add}
-      iconDescription="add this argument"
+    <IconButton
+      size="icon"
+      icon={Plus}
+      label="add this argument"
       onclick={() => add(newKey)}
       disabled={unusedSuggestions.length > 0 || !newKey}
     />
@@ -115,12 +108,12 @@
 <style>
   .mapping {
     display: grid;
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
   }
   .row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: end;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
 </style>

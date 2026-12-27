@@ -12,12 +12,12 @@ test('worker state and docs sit on the nav row, in one header row', async ({
   await expect(state).toContainText(/idle|GB/)
   await state.getByRole('button', { name: 'Help' }).click()
   await expect(
-    state.getByRole('link', { name: 'Documentation on GitHub' }),
+    page.getByRole('menuitem', { name: 'Documentation on GitHub' }),
   ).toBeVisible()
+  await page.keyboard.press('Escape')
   // the breadcrumb names where you are
   await expect(
-    page
-      .getByRole('main')
+    state
       .getByRole('navigation', { name: 'Breadcrumb' })
       .getByRole('link', { name: 'default', exact: true }),
   ).toBeVisible()
@@ -92,21 +92,16 @@ test('the status popover takes focus and returns it to its trigger button', asyn
 
 test('tab order walks the sidebar nav in reading order', async ({ page }) => {
   await page.goto('/')
-  // The header, whose menu button and wordmark come first, then the sidebar
+  // The sidebar, under its wordmark, then the header, whose menu button
+  // comes first
   await page.keyboard.press('Tab')
   await expect(
     page.getByRole('link', { name: 'Skip to content' }),
   ).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(
-    page.getByRole('button', { name: 'close navigation' }),
-  ).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(
     page.getByRole('link', { name: 'diffusers-workflow' }),
   ).toBeFocused()
-  // past the header's own buttons
-  await page.getByRole('button', { name: 'Help' }).focus()
   await page.keyboard.press('Tab')
   const nav = page.getByRole('navigation', { name: 'navigation' })
   await expect(nav.getByRole('button', { name: 'default pages' })).toBeFocused()
@@ -114,6 +109,12 @@ test('tab order walks the sidebar nav in reading order', async ({ page }) => {
   await expect(nav.getByRole('link', { name: 'Overview' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(nav.getByRole('link', { name: 'Workflows' })).toBeFocused()
+  // past the rest of the sidebar
+  await nav.getByRole('link', { name: 'System' }).focus()
+  await page.keyboard.press('Tab')
+  await expect(
+    page.getByRole('button', { name: 'close navigation' }),
+  ).toBeFocused()
 })
 
 test('saving surfaces a toast, not a pinned banner', async ({ page }) => {
@@ -278,4 +279,35 @@ test('a class list that arrives after the typing still opens', async ({
   const list = page.getByRole('listbox')
   await expect(list).toBeVisible()
   await expect(list.getByRole('option').first()).toBeInViewport()
+})
+
+// Overlays once stacked by which was made first, so one opened later could
+// lie behind the one it was opened from
+test('the shortcuts open over an open file, and close back to it', async ({
+  page,
+}) => {
+  await page.goto('/#/ws/default/gallery?open=e2e-one.png')
+  const viewer = page.getByRole('dialog', { name: 'e2e-one.png' })
+  await expect(viewer).toBeVisible()
+  await page.keyboard.press('?')
+  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  await help.getByRole('button', { name: 'Close' }).last().click()
+  await expect(help).toBeHidden()
+  await expect(viewer).toBeVisible()
+})
+
+test('with the sidebar shut to its icons, New workspace opens it on the form', async ({
+  page,
+}) => {
+  await page.goto('/#/ws/default/jobs')
+  await page.getByRole('button', { name: 'close navigation' }).click()
+  const nav = page.getByRole('navigation', { name: 'navigation' })
+  await expect
+    .poll(async () => (await nav.boundingBox())!.width)
+    .toBeLessThan(60)
+  await nav.getByRole('button', { name: 'new workspace' }).click()
+  await expect(nav.getByPlaceholder('name')).toBeVisible()
+  await expect
+    .poll(async () => (await nav.boundingBox())!.width)
+    .toBeGreaterThan(200)
 })

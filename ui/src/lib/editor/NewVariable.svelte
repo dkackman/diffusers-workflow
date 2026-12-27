@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { Button, TextInput } from 'carbon-components-svelte'
-  import Add from 'carbon-icons-svelte/lib/Add.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import TextField from '../ui/TextField.svelte'
+  import Plus from '@lucide/svelte/icons/plus'
   import { variableNameProblem } from './variableTypes'
 
   let {
@@ -25,21 +26,19 @@
 </script>
 
 <div class="add">
-  <TextInput
+  <TextField
     hideLabel
-    labelText="new variable name…"
+    label="new variable name…"
     placeholder="new variable name…"
     bind:value={name}
     oninput={() => (problem = null)}
     onkeydown={(e) => e.key === 'Enter' && !e.isComposing && add()}
-    invalid={!!problem}
-    invalidText={problem ?? ''}
+    error={problem}
   />
-  <Button
-    kind="ghost"
-    size="field"
-    icon={Add}
-    iconDescription="add this variable to the workflow"
+  <IconButton
+    size="icon"
+    icon={Plus}
+    label="add this variable to the workflow"
     onclick={add}
     disabled={!name}
   />
@@ -48,6 +47,6 @@
 <style>
   .add {
     display: flex;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
 </style>

@@ -1,7 +1,11 @@
 <script module lang="ts">
-  import { Tag } from 'carbon-components-svelte'
+  import { Badge } from '../kit/badge'
 
-  const TYPES = { open: 'outline', done: 'green', abandoned: 'gray' } as const
+  const LOOK = {
+    open: 'outline',
+    done: 'success',
+    abandoned: 'secondary',
+  } as const
 </script>
 
 <script lang="ts">
@@ -12,4 +16,4 @@
   let { value }: { value: LedgerRequest['state'] } = $props()
 </script>
 
-<Tag size="sm" type={TYPES[value]} data-testid="state-tag">{value}</Tag>
+<Badge variant={LOOK[value]} data-testid="state-tag">{value}</Badge>

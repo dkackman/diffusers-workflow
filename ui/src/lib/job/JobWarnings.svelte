@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Callout } from 'carbon-components-svelte'
+  import Notice from '../ui/Notice.svelte'
   // A job's warnings: one about an argument the job was given stays in view,
   // the rest are for the workflow's author and fold away
   import { placeFindings } from '../findings'
@@ -19,13 +19,7 @@
 </script>
 
 {#each warned as text, i (i)}
-  <Callout
-    class="warnrow"
-    kind="warning"
-    lowContrast
-    fullWidth
-    titleText={text}
-  />
+  <Notice class="warnrow" kind="warning" title={text} />
 {/each}
 {#if placed.author.length}
   <Details

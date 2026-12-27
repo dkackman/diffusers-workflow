@@ -3,11 +3,13 @@
   // bar while anything is ticked, and the select-all button above the grid.
   // Shared by the gallery and the assets page, which run the same selection
   // (see picks.svelte.ts) and had two copies of this markup and its CSS.
-  import { Button, Tile } from 'carbon-components-svelte'
-  import SplitScreen from 'carbon-icons-svelte/lib/SplitScreen.svelte'
-  import Download from 'carbon-icons-svelte/lib/Download.svelte'
-  import Star from 'carbon-icons-svelte/lib/Star.svelte'
-  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
+  import { Button } from './kit/button'
+  import Box from './ui/Box.svelte'
+  import IconButton from './ui/IconButton.svelte'
+  import Columns2 from '@lucide/svelte/icons/columns-2'
+  import Download from '@lucide/svelte/icons/download'
+  import Star from '@lucide/svelte/icons/star'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
   import { COMPARE_MAX } from './compare'
   import type { Picks } from './picks.svelte'
 
@@ -43,66 +45,61 @@
 
 {#if picks.size}
   <div class="picks" role="region" aria-label="selected {noun}s">
-    <Tile noPadding>
-      <strong>{picks.size} selected</strong>
-      <span class="flex"></span>
+    <Box flush class="shadow-md">
+      <strong class="font-medium">{picks.size} selected</strong>
+      <span class="flex-1"></span>
       {#if oncompare}
-        <Button
-          kind="ghost"
-          size="small"
-          icon={SplitScreen}
+        <IconButton
+          icon={Columns2}
           onclick={oncompare}
           disabled={busy || picks.size < 2 || picks.size > COMPARE_MAX}
           title={picks.size > COMPARE_MAX
             ? `compare up to ${COMPARE_MAX} at a time`
             : undefined}
-          iconDescription="compare the selected {noun}s side by side"
+          label="compare the selected {noun}s side by side"
         />
       {/if}
       {#if onstar}
         <Button
-          kind="ghost"
-          size="small"
-          icon={Star}
+          variant="ghost"
+          size="sm"
           onclick={() => onstar(!allStarred)}
           disabled={busy}
           title="{allStarred ? 'unstar' : 'star'} the selected {noun}s"
         >
+          <Star fill={allStarred ? 'currentColor' : 'none'} />
           {allStarred ? 'Unstar' : 'Star'}
         </Button>
       {/if}
-      <Button
-        kind="ghost"
-        size="small"
+      <IconButton
         icon={Download}
         onclick={ondownload}
         disabled={busy}
-        iconDescription="download the selected {noun}s as a .zip"
+        label="download the selected {noun}s as a .zip"
       />
-      <Button
-        kind="danger-ghost"
-        size="small"
-        icon={TrashCan}
+      <IconButton
+        variant="destructive-ghost"
+        icon={Trash2}
         onclick={ondelete}
         disabled={busy}
-        iconDescription="delete the selected {noun}s"
+        label="delete the selected {noun}s"
       />
       <Button
-        kind="ghost"
-        size="small"
+        variant="ghost"
+        size="sm"
         onclick={() => picks.clear()}
         disabled={busy}
         title="deselect everything"
       >
         Clear selection
       </Button>
-    </Tile>
+    </Box>
   </div>
 {/if}
 
 <Button
-  kind="ghost"
-  size="small"
+  variant="ghost"
+  size="sm"
   onclick={() => picks.selectAll()}
   disabled={visible === 0}
 >
@@ -110,16 +107,16 @@
 </Button>
 
 <style>
-  /* under Carbon's header, which is fixed */
   .picks {
     position: sticky;
-    top: 3rem;
+    top: var(--space-2);
     z-index: 2;
   }
-  .picks > :global(.bx--tile) {
+  .picks > :global([data-slot='box']) {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    padding-left: var(--cds-spacing-05);
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   }
 </style>

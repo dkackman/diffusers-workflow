@@ -1,15 +1,11 @@
 <script lang="ts">
-  import {
-    Button,
-    DescriptionList,
-    DescriptionListItem,
-    Kbd,
-  } from 'carbon-components-svelte'
+  import { Button } from './kit/button'
+  import { Kbd, KbdGroup } from './kit/kbd'
   import Modal from './ui/Modal.svelte'
 
   let { open = $bindable(false) }: { open?: boolean } = $props()
 
-  // Alternatives are separate shortcuts, as Carbon's Kbd writes one
+  // Alternatives are separate shortcuts, each a chord of keys joined by +
   const KEYS: [string[], string][] = [
     [['Mod+S'], 'save (workflow & prompt editors)'],
     [['Mod+Enter'], 'validate & run (workflow editor)'],
@@ -31,22 +27,40 @@
     [['/'], "search this page's list"],
     [['?'], 'show this help'],
   ]
+
+  const apple = /Mac|iP(hone|ad|od)/.test(navigator.platform)
+  const NAMES: Record<string, string> = {
+    Mod: apple ? '⌘' : 'Ctrl',
+    Meta: '⌘',
+    Enter: '↵',
+    Escape: 'Esc',
+    ArrowLeft: '←',
+    ArrowRight: '→',
+    ArrowUp: '↑',
+    ArrowDown: '↓',
+    Backspace: '⌫',
+  }
 </script>
 
 <Modal bind:open label="Keyboard shortcuts" size="sm">
-  <DescriptionList layout="horizontal">
+  <dl class="divide-y">
     {#each KEYS as [shortcuts, does] (does)}
-      <DescriptionListItem>
-        <span slot="term">
-          {#each shortcuts as shortcut, i (shortcut)}{#if i}&nbsp;/&nbsp;{/if}<Kbd
-              {shortcut}
-            />{/each}
-        </span>
-        {does}
-      </DescriptionListItem>
+      <div class="flex items-center justify-between gap-6 py-2">
+        <dt>{does}</dt>
+        <dd class="flex shrink-0 items-center gap-1.5">
+          {#each shortcuts as shortcut, i (shortcut)}
+            {#if i}<span class="muted text-xs">or</span>{/if}
+            <KbdGroup>
+              {#each shortcut.split('+') as key (key)}
+                <Kbd>{NAMES[key] ?? key}</Kbd>
+              {/each}
+            </KbdGroup>
+          {/each}
+        </dd>
+      </div>
     {/each}
-  </DescriptionList>
+  </dl>
   {#snippet footer()}
-    <Button kind="secondary" onclick={() => (open = false)}>Close</Button>
+    <Button variant="secondary" onclick={() => (open = false)}>Close</Button>
   {/snippet}
 </Modal>

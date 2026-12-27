@@ -1,3 +1,4 @@
+import { pageFrame } from '../pageFrame.svelte'
 import {
   cleanup,
   fireEvent,
@@ -173,9 +174,7 @@ it('sets the tab title to the request, with Requests as its back link', async ()
   render(RequestPage, { requestId: 'r1' })
   await loaded()
   expect(document.title).toBe('Launch posters · diffusers-workflow')
-  expect(
-    screen.getByRole('link', { name: 'Requests' }).getAttribute('href'),
-  ).toMatch(/\/requests$/)
+  expect(pageFrame.back?.href).toMatch(/\/requests$/)
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
 })
 
@@ -208,9 +207,10 @@ it('says a missing request no longer exists, with the way back', async () => {
   await screen.findByText(
     /This request no longer exists\. The agent may have removed it\./,
   )
-  expect(
-    screen.getByRole('link', { name: 'Requests' }).getAttribute('href'),
-  ).toBe('#/ws/studio/requests')
+  expect(pageFrame.back).toEqual({
+    href: '#/ws/studio/requests',
+    label: 'Requests',
+  })
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
   expect(screen.getByRole('heading', { level: 1 }).textContent).toContain(
     'Request',
@@ -226,9 +226,10 @@ it('names itself and links back while the request loads', async () => {
   render(RequestPage, { requestId: 'r1' })
   expect(screen.getByLabelText('loading request')).toBeTruthy()
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-  expect(
-    screen.getByRole('link', { name: 'Requests' }).getAttribute('href'),
-  ).toBe('#/ws/studio/requests')
+  expect(pageFrame.back).toEqual({
+    href: '#/ws/studio/requests',
+    label: 'Requests',
+  })
   expect(document.title).toBe('Request · diffusers-workflow')
   land(make())
   await loaded()
@@ -239,7 +240,9 @@ it('names itself and links back while the request loads', async () => {
 const RAW = 'ledger read failed: sqlite3.OperationalError database is locked'
 const outsideDetails = (el: Element) => {
   const copy = el.cloneNode(true) as Element
-  copy.querySelectorAll('.bx--disclosure__content').forEach((d) => d.remove())
+  copy
+    .querySelectorAll('[data-slot="collapsible-content"]')
+    .forEach((d) => d.remove())
   return copy.textContent ?? ''
 }
 
@@ -252,12 +255,13 @@ it('a first load that fails says why, and Retry asks again', async () => {
   )
   expect(outsideDetails(alert)).not.toContain(RAW)
   expect(
-    alert.querySelector('.bx--disclosure__content code')?.textContent,
+    alert.querySelector('[data-slot="collapsible-content"] code')?.textContent,
   ).toBe(RAW)
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-  expect(
-    screen.getByRole('link', { name: 'Requests' }).getAttribute('href'),
-  ).toBe('#/ws/studio/requests')
+  expect(pageFrame.back).toEqual({
+    href: '#/ws/studio/requests',
+    label: 'Requests',
+  })
   expect(document.title).toBe('Request · diffusers-workflow')
   data.getError = null
   await fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
@@ -641,9 +645,9 @@ it('a refresh that fails keeps the plan and the draft, and says how old it is', 
     /Showing the plan as of .+\. Couldn't refresh: The server hit an error/,
   )
   expect(outsideDetails(line)).not.toContain(RAW)
-  expect(line.querySelector('.bx--disclosure__content code')?.textContent).toBe(
-    RAW,
-  )
+  expect(
+    line.querySelector('[data-slot="collapsible-content"] code')?.textContent,
+  ).toBe(RAW)
   expect(notify.error).not.toHaveBeenCalled()
   expect(box.value).toBe('my draft')
   expect(screen.getByRole('heading', { name: 'Launch posters' })).toBeTruthy()

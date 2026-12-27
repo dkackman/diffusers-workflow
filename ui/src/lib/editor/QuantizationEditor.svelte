@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Select, SelectItem } from 'carbon-components-svelte'
+  import SelectField from '../ui/SelectField.svelte'
   import Suggest from '../ui/Suggest.svelte'
   import { editorLists } from '../editorLists.svelte'
   import ArgumentsEditor from './ArgumentsEditor.svelte'
@@ -38,27 +38,25 @@
 </script>
 
 <div class="quant">
-  <Select
-    labelText="quantization"
-    selected={presetName}
+  <SelectField
+    label="quantization"
+    value={presetName}
     onchange={(e) => applyPreset(e.currentTarget.value)}
     title="quantization"
   >
-    {#each Object.keys(QUANT_PRESETS) as name (name)}<SelectItem
-        value={name}
-        text={name}
-      />{/each}
-    {#if presetName === 'custom'}<SelectItem
-        value="custom"
-        text="custom ({configType})"
-      />{/if}
-  </Select>
+    {#each Object.keys(QUANT_PRESETS) as name (name)}<option value={name}>
+        {name}
+      </option>{/each}
+    {#if presetName === 'custom'}<option value="custom">
+        custom ({configType})
+      </option>{/if}
+  </SelectField>
 
   {#if current}
     {const quant = $derived(current)}
     <Suggest
       class="mono"
-      labelText="config_type"
+      label="config_type"
       suggestions={editorLists.quantizationClasses}
       bind:value={
         () => quant.configuration?.config_type ?? '',
@@ -81,6 +79,6 @@
 <style>
   .quant {
     display: grid;
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
   }
 </style>

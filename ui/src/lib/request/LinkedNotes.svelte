@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Tile } from 'carbon-components-svelte'
+  import Box from '../ui/Box.svelte'
   import { untrack } from 'svelte'
   import { poll } from '../poll'
   import type { LedgerNote, LedgerNoteRef } from '../types'
@@ -69,7 +69,7 @@
 
 {#if request && home && noteListShows(request, item, home.notes.filter(filter).length)}
   <div bind:this={box}>
-    <Tile>
+    <Box>
       <NoteList
         bind:this={list}
         notes={home.notes}
@@ -82,6 +82,6 @@
         onadded={added}
         onchanged={changed}
       />
-    </Tile>
+    </Box>
   </div>
 {/if}

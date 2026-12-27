@@ -207,7 +207,7 @@ it('opens on earlier runs for an output: value, latest ticked and marked', () =>
     current: 'output:portrait/latest/out.png',
     onpick: () => {},
   })
-  expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true)
+  expect(screen.getByRole('checkbox')).toBeChecked()
   // latest resolves to the newest run that has the file
   expect(
     screen
