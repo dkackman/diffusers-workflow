@@ -1044,16 +1044,20 @@ gives none). Acknowledgements compare entries by `repo`. An entry takes one of
 four shapes:
 
 - **Repo** - `{repo, gb, gated, access_blocked}`, a whole repo. A step that
-  pins `from_pretrained_arguments.revision` adds `revision`: the entry is
+  pins `from_pretrained_arguments.revision` (or a whole-repo `loras` entry's
+  `revision`) adds `revision`: the entry is
   checked in the cache, sized and prefetched at that revision, not at `main`.
 - **File** - `{repo, filename, revision, gb, gated, access_blocked}`, a task
-  that fetches one file rather than a whole repo. `revision` is a
-  40-character commit pin or `null` for `main`; `gb` is that one file's size,
+  that fetches one file rather than a whole repo, or a `loras` entry with a
+  `weight_name`. `revision` is the
+  pin or `null` for `main`; `gb` is that one file's size,
   from a HEAD of the file; `gated` is `null`, since that HEAD does not say;
   `access_blocked` is `true` when the HEAD is refused by the gate, `false`
   when it succeeds. Listed when that file at that revision is not in the hub
   cache (checked per file, so another cached file of the same repo does not
-  count); a whole-repo entry for the same repo subsumes it.
+  count); a whole-repo entry for the same repo subsumes it. A pinned file
+  held under another commit is not listed when the hub names the same blob at
+  the pin; when it cannot (offline, a deleted commit), it is listed.
 - **Components** - `{repo, components, revision, gb, gated, access_blocked}`,
   a modular step's own `model_name` when its `load_components` loads some
   components from another repo (`pretrained_model_name_or_path`: a repo
