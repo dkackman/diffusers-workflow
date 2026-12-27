@@ -789,7 +789,7 @@ def test_image_to_video_validates_its_hold_audio_variable(value, refused):
 # `composite-video`, one new entry, and cost blocks for it and `matte-video`.
 # Then to 17_465 (measured 17_439, 2026-12-27) for #1320 stage 4 (#2288):
 # `minimax/face-repair-ref`, one new entry with a cost block, whose
-# twenty-five variable names cost more than its summary.
+# twenty-six variable names cost more than its summary.
 COMPACT_BUDGET = 17_465
 # The shape=sequence listing to 1_650 (measured 1_642) for
 # `minimax/replace-performer` (#1374), the catalog's only sequence that recasts
