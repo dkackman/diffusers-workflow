@@ -1,18 +1,12 @@
 <script lang="ts">
-  import { tick, type Snippet } from 'svelte'
-  import {
-    ComposedModal,
-    ModalBody,
-    ModalFooter,
-    ModalHeader,
-    Portal,
-  } from 'carbon-components-svelte'
+  import type { Snippet } from 'svelte'
+  import * as Dialog from '../kit/dialog'
   import { holdLayer, portalTarget } from './layers.svelte'
 
   let {
     open = $bindable(false),
     label,
-    size,
+    size = 'md',
     focus,
     onkeydowncapture,
     footer,
@@ -23,7 +17,7 @@
     label: string
     /** `fill`, the whole window with no heading of its own, is for one file
      * shown large (MediaViewer; its look is `.viewer-sheet`, patterns.css) */
-    size?: 'xs' | 'sm' | 'lg' | 'fill'
+    size?: 'xs' | 'sm' | 'md' | 'lg' | 'fill'
     /** Where focus goes on open, as a selector, when not the first control.
      * A dialog that spends starts on Cancel */
     focus?: string
@@ -38,49 +32,58 @@
     if (open) return holdLayer()
   })
   const portal = portalTarget(() => open)
+  let sheet = $state<HTMLElement | null>(null)
 
-  // Carbon gives focus back as the sheet closes; one unmounted while open (a
-  // viewer whose file went) never closes, so its opener gets it here
-  $effect(() => {
-    if (!open) return
-    const opener = document.activeElement
-    return () =>
-      void tick().then(() => {
-        const at = document.activeElement
-        if ((!at || at === document.body) && opener instanceof HTMLElement)
-          opener.focus()
-      })
-  })
+  const WIDTH = {
+    xs: 'sm:max-w-sm',
+    sm: 'sm:max-w-md',
+    md: 'sm:max-w-xl',
+    lg: 'sm:max-w-5xl',
+    fill: 'viewer-sheet',
+  }
 
-  // What is inside mounts afresh on each opening, and stays until Carbon has
-  // slid the sheet away and given focus back
-  let mounted = $state(false)
-  $effect.pre(() => {
-    if (open) mounted = true
-  })
+  function start(event: Event) {
+    const wanted = focus && sheet?.querySelector<HTMLElement>(focus)
+    if (!wanted) return
+    event.preventDefault()
+    wanted.focus()
+  }
+  // A press on a toast (its Undo, its close) is not a press outside the
+  // sheet: the sheet stays open under it
+  function keepForToast(event: PointerEvent) {
+    const target = event.target
+    if (target instanceof Element && target.closest('[data-sonner-toaster]'))
+      event.preventDefault()
+  }
 </script>
 
-{#if mounted}
-  <Portal target={portal.to}>
-    <ComposedModal
-      bind:open
-      size={size === 'fill' ? undefined : size}
-      containerClass={size === 'fill' ? 'viewer-sheet' : ''}
-      aria-label={size === 'fill' ? label : undefined}
-      preventCloseOnClickOutside={false}
-      selectorPrimaryFocus={focus}
-      {onkeydowncapture}
-      on:transitionend={({ detail }) => {
-        if (!detail.open) mounted = false
-      }}
-    >
-      {#if size === 'fill'}
+<!-- A modal: focus is trapped inside and returns to the trigger on close;
+     Escape and an outside click close it -->
+<Dialog.Root bind:open>
+  <Dialog.Content
+    bind:ref={sheet}
+    portalProps={{ to: portal.to }}
+    class={size === 'fill'
+      ? WIDTH.fill
+      : `flex max-h-[calc(100dvh-2rem)] flex-col ${WIDTH[size]}`}
+    showCloseButton={size !== 'fill'}
+    aria-label={size === 'fill' ? label : undefined}
+    {onkeydowncapture}
+    onOpenAutoFocus={start}
+    onInteractOutside={keepForToast}
+  >
+    {#if size === 'fill'}
+      {@render children()}
+    {:else}
+      <Dialog.Header class="pr-8">
+        <Dialog.Title class="leading-snug wrap-anywhere">{label}</Dialog.Title>
+      </Dialog.Header>
+      <div class="-mx-4 min-h-0 flex-1 overflow-y-auto px-4 pb-1">
         {@render children()}
-      {:else}
-        <ModalHeader title={label} />
-        <ModalBody hasForm>{@render children()}</ModalBody>
-        {#if footer}<ModalFooter>{@render footer()}</ModalFooter>{/if}
+      </div>
+      {#if footer}
+        <Dialog.Footer class="py-3">{@render footer()}</Dialog.Footer>
       {/if}
-    </ComposedModal>
-  </Portal>
-{/if}
+    {/if}
+  </Dialog.Content>
+</Dialog.Root>

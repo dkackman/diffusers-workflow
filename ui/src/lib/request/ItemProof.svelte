@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { Loading } from 'carbon-components-svelte'
-  import Checkmark from 'carbon-icons-svelte/lib/Checkmark.svelte'
-  import CircleDash from 'carbon-icons-svelte/lib/CircleDash.svelte'
-  import TimeIcon from 'carbon-icons-svelte/lib/Time.svelte'
-  import Locked from 'carbon-icons-svelte/lib/Locked.svelte'
-  import Close from 'carbon-icons-svelte/lib/Close.svelte'
+  import { Spinner } from '../kit/spinner'
+  import Check from '@lucide/svelte/icons/check'
+  import CircleDashed from '@lucide/svelte/icons/circle-dashed'
+  import TimeIcon from '@lucide/svelte/icons/clock'
+  import Lock from '@lucide/svelte/icons/lock'
+  import X from '@lucide/svelte/icons/x'
   import { ledgerMedia } from '../media'
   import type { LedgerOutput } from '../types'
   import OutputTile from '../ui/OutputTile.svelte'
@@ -39,15 +39,15 @@
   } = $props()
 
   const ICONS = {
-    waiting: Locked,
+    waiting: Lock,
     queued: TimeIcon,
-    failed: Close,
-    cancelled: Close,
-    done: Checkmark,
-    succeeded: Checkmark,
+    failed: X,
+    cancelled: X,
+    done: Check,
+    succeeded: Check,
   }
   const TILE_SIZES = { row: 'strip', take: 'take', cover: 'mini' } as const
-  const Icon = $derived(ICONS[shown as keyof typeof ICONS] ?? CircleDash)
+  const Icon = $derived(ICONS[shown as keyof typeof ICONS] ?? CircleDashed)
   // A result that arrives while the page is open fades in; the one a row
   // is first drawn with does not
   // svelte-ignore state_referenced_locally
@@ -87,7 +87,7 @@
 {#snippet why()}
   {#if shown === 'running'}
     <span class="running" aria-hidden="true">
-      <Loading small withOverlay={false} description="" />
+      <Spinner aria-label={undefined} role={undefined} />
     </span>
   {:else}
     <Icon size={size === 'cover' ? 14 : 18} aria-hidden="true" />
@@ -103,19 +103,22 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px dashed var(--cds-border-subtle);
-    color: var(--cds-text-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--muted);
+    color: var(--muted-foreground);
   }
   .slot.as-take {
     width: 240px;
     aspect-ratio: 4 / 3;
   }
   .slot.as-cover {
-    width: 48px;
+    width: 36px;
+    border-radius: var(--radius-md);
   }
   a.slot:hover {
-    border-color: var(--cds-text-primary);
-    color: var(--cds-text-primary);
+    border-color: var(--foreground);
+    color: var(--foreground);
   }
   .tilewrap {
     flex: none;

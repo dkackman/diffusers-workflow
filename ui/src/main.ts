@@ -1,9 +1,8 @@
 import { mount } from 'svelte'
-// Carbon first, so dw's own rules win where they say more
-import '@fontsource/ibm-plex-sans/latin-400.css'
-import '@fontsource/ibm-plex-sans/latin-600.css'
-import '@fontsource/ibm-plex-mono/latin-400.css'
-import 'carbon-components-svelte/css/all.css'
+// The fonts come from the bundle: dw may be offline, and never sends a
+// browser elsewhere
+import '@fontsource-variable/geist'
+import '@fontsource-variable/geist-mono'
 import './app.css'
 import './frames.css'
 import './patterns.css'

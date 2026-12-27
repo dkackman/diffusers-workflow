@@ -1,13 +1,10 @@
 <script lang="ts">
   import Notice from '../ui/Notice.svelte'
-  import {
-    Button,
-    FormHelperText,
-    NotificationActionButton,
-    TextArea,
-  } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import AreaField from '../ui/AreaField.svelte'
+  import IconButton from '../ui/IconButton.svelte'
   import { onMount, tick, type Snippet } from 'svelte'
-  import Close from 'carbon-icons-svelte/lib/Close.svelte'
+  import X from '@lucide/svelte/icons/x'
   import { confirmDialog } from '../confirm.svelte'
   import { destroyConfirm } from '../destructive'
   import { notify } from '../toast'
@@ -115,8 +112,8 @@
   let saving = $state(false)
   // The server's answer to the last save, shown until the next one
   let refused = $state<SaveFailure | null>(null)
-  let box = $state<HTMLTextAreaElement>()
-  let opener = $state<HTMLButtonElement>()
+  let box = $state<HTMLTextAreaElement | null>(null)
+  let opener = $state<HTMLButtonElement | null>(null)
 
   /** Open the box: the row's menu and "Note this take" ask for it too. An
    * open box keeps what is in it */
@@ -213,12 +210,10 @@
         <li>
           {@render chip?.(ref)}
           {#if onremoveref}
-            <Button
-              kind="ghost"
-              size="small"
-              icon={Close}
-              iconDescription="Remove from the note"
-              aria-label="Remove {ref.output ?? ref.job ?? ref.item}"
+            <IconButton
+              icon={X}
+              title="Remove from the note"
+              label="Remove {ref.output ?? ref.job ?? ref.item}"
               onclick={() => onremoveref(ref)}
             />
           {/if}
@@ -231,9 +226,9 @@
 {#if note || editable}
   <div class="note">
     {#if draft.editing}
-      <TextArea
+      <AreaField
         hideLabel
-        labelText={note
+        label={note
           ? `Edit your note for the agent on ${about}`
           : `Note for the agent on ${about}`}
         bind:ref={box}
@@ -255,37 +250,37 @@
         </div>
       {/if}
       {#if wordless && refs.length}
-        <FormHelperText>{NEEDS_WORDS}</FormHelperText>
+        <p class="hint">{NEEDS_WORDS}</p>
       {/if}
       {#if stops > 0}
-        <FormHelperText role="alert">
+        <p class="hint" role="alert">
           Saving this note stops {stops === 1 ? '1 item' : `${stops} items`}
           waiting for your OK from starting on their own.
-        </FormHelperText>
+        </p>
       {/if}
-      <FormHelperText>
+      <p class="hint">
         {listening ? LISTENING_LINE : NOT_LISTENING_LINE}
         {#if draft.counter}
           <span class="num">{draft.counter}</span>
         {/if}
-      </FormHelperText>
+      </p>
       <div class="actions">
         <Button
-          kind="tertiary"
-          size="small"
+          variant="outline"
+          size="sm"
           onclick={save}
           disabled={saving || wordless}
           title="Ctrl+Enter"
         >
           {saving ? 'Saving…' : listening ? 'Send to agent' : 'Save note'}
         </Button>
-        <Button kind="ghost" size="small" onclick={cancel} disabled={saving}>
+        <Button variant="ghost" size="sm" onclick={cancel} disabled={saving}>
           Cancel
         </Button>
         {#if onmove && note === null}
           <Button
-            kind="ghost"
-            size="small"
+            variant="ghost"
+            size="sm"
             onclick={move}
             disabled={saving || wordless}
           >
@@ -305,24 +300,23 @@
           </div>
         {/if}
         {#if answer}
-          <FormHelperText>
+          <p class="hint">
             The agent answered in r{answer.revision}: {answer.why}
-          </FormHelperText>
+          </p>
         {/if}
         {#if line}
           <!-- One sentence, kept on one line: a line break here is a space -->
           <!-- prettier-ignore -->
-          <FormHelperText class="noteline"><Time at={line.written} label="written" />{#if line.changed !== null}{BETWEEN}<Time at={line.changed} label="changed" />{/if}{`. ${line.standing}`}{#if line.agent}{` (${line.agent.lead}`}<Time at={line.agent.at} label="changed" by="agent" />).{/if}</FormHelperText>
+          <p class="hint noteline"><Time at={line.written} label="written" />{#if line.changed !== null}{BETWEEN}<Time at={line.changed} label="changed" />{/if}{`. ${line.standing}`}{#if line.agent}{` (${line.agent.lead}`}<Time at={line.agent.at} label="changed" by="agent" />).{/if}</p>
         {/if}
       {/if}
-      {#if draft.kept}<FormHelperText>
-          You have an unsaved draft.
-        </FormHelperText>{/if}
+      {#if draft.kept}<p class="hint">You have an unsaved draft.</p>{/if}
       {#if editable}
         <div class="actions">
           <Button
-            kind="tertiary"
-            size="small"
+            variant={note ? 'outline' : 'ghost'}
+            size="sm"
+            class={note ? '' : 'text-muted-foreground -ml-2'}
             bind:ref={opener}
             onclick={() => edit()}
             disabled={saving}
@@ -335,8 +329,8 @@
           </Button>
           {#if note && ondelete}
             <Button
-              kind="ghost"
-              size="small"
+              variant="ghost"
+              size="sm"
               onclick={() => remove(draft.text)}
               disabled={saving}
               title={line?.answered
@@ -353,9 +347,9 @@
       <Notice kind="error" role="alert" title={refusalText(refused)}>
         {#snippet actions()}
           {#if refused?.reload}
-            <NotificationActionButton onclick={reload}>
+            <Button size="sm" variant="outline" onclick={reload}>
               Reload the plan
-            </NotificationActionButton>
+            </Button>
           {/if}
         {/snippet}
       </Notice>
@@ -377,14 +371,14 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-02) var(--cds-spacing-03);
-    margin: var(--cds-spacing-02) 0;
+    gap: var(--space-1) var(--space-2);
+    margin: var(--space-1) 0;
   }
   .refs {
     list-style: none;
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-02) var(--cds-spacing-03);
+    gap: var(--space-1) var(--space-2);
     margin: 0;
     padding: 0;
   }
@@ -395,7 +389,7 @@
 
   .actions {
     display: flex;
-    gap: var(--cds-spacing-03);
-    margin-top: var(--cds-spacing-03);
+    gap: var(--space-2);
+    margin-top: var(--space-2);
   }
 </style>

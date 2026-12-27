@@ -1,3 +1,4 @@
+import { pageFrame } from '../pageFrame.svelte'
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -138,10 +139,10 @@ describe('EditorPage header', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
       'e2e-card',
     )
-    expect(screen.getByRole('link', { name: 'e2e-card' })).toHaveAttribute(
-      'href',
-      '#/ws/default/workflows/e2e-card',
-    )
+    expect(pageFrame.back).toEqual({
+      href: '#/ws/default/workflows/e2e-card',
+      label: 'e2e-card',
+    })
   })
 
   it('sets the tab title to New workflow, and its back link to Workflows', async () => {
@@ -149,10 +150,10 @@ describe('EditorPage header', () => {
     await waitFor(() =>
       expect(document.title).toBe('New workflow · diffusers-workflow'),
     )
-    expect(screen.getByRole('link', { name: 'Workflows' })).toHaveAttribute(
-      'href',
-      '#/ws/default/workflows',
-    )
+    expect(pageFrame.back).toEqual({
+      href: '#/ws/default/workflows',
+      label: 'Workflows',
+    })
   })
 })
 
@@ -216,11 +217,12 @@ describe('EditorPage primary action', () => {
         .closest('.pagehead') as HTMLElement,
     )
       .getAllByRole('button')
-      .filter((b) => b.matches('.bx--btn--primary'))
+      .filter((b) => b.matches('[data-variant=default]'))
       .map((b) => b.textContent?.trim())
     expect(primary).toEqual(['Run'])
-    expect(screen.getByRole('button', { name: /^Save/ })).toHaveClass(
-      'bx--btn--tertiary',
+    expect(screen.getByRole('button', { name: /^Save/ })).toHaveAttribute(
+      'data-variant',
+      'outline',
     )
   })
 })
@@ -233,14 +235,12 @@ describe('EditorPage primary action in every state', () => {
         .closest('.pagehead') as HTMLElement,
     )
       .getAllByRole('button')
-      .filter((b) => b.matches('.bx--btn--primary'))
+      .filter((b) => b.matches('[data-variant=default]'))
       .map((b) => b.textContent?.trim())
 
   it('the back link is the full path', async () => {
     render(EditorPage, { name: 'models/z-image' })
-    await waitFor(() =>
-      expect(screen.getByRole('link', { name: 'models/z-image' })).toBeTruthy(),
-    )
+    await waitFor(() => expect(pageFrame.back?.label).toBe('models/z-image'))
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
       'models/z-image',
     )
@@ -258,8 +258,9 @@ describe('EditorPage primary action in every state', () => {
       expect(screen.getByText(/This is an example/)).toBeTruthy(),
     )
     expect(primaryNow()).toEqual(['Run'])
-    expect(screen.getByRole('button', { name: /^Save/ })).toHaveClass(
-      'bx--btn--tertiary',
+    expect(screen.getByRole('button', { name: /^Save/ })).toHaveAttribute(
+      'data-variant',
+      'outline',
     )
     cleanup()
 
@@ -280,8 +281,9 @@ describe('EditorPage primary action in every state', () => {
       ).toBe(true),
     )
     expect(primaryNow()).toEqual(['Run'])
-    expect(screen.getByRole('button', { name: /^Save/ })).toHaveClass(
-      'bx--btn--tertiary',
+    expect(screen.getByRole('button', { name: /^Save/ })).toHaveAttribute(
+      'data-variant',
+      'outline',
     )
   })
 })
@@ -366,7 +368,7 @@ describe('EditorPage validation plan', () => {
     expect(screen.getByRole('status', { name: /loading/ })).toBeTruthy()
     expect(screen.queryByLabelText('workflow id')).toBeNull()
     expect(
-      screen.queryByRole('toolbar', { name: 'step detail level' }),
+      screen.queryByRole('group', { name: 'step detail level' }),
     ).toBeNull()
     arrive({
       definition: { id: 'Late', steps: [{ name: 'gen', pipeline: {} }] },
@@ -380,7 +382,7 @@ describe('EditorPage validation plan', () => {
       ).toBe('Late'),
     )
     expect(
-      screen.getByRole('toolbar', { name: 'step detail level' }),
+      screen.getByRole('group', { name: 'step detail level' }),
     ).toBeTruthy()
   })
 
@@ -500,9 +502,7 @@ describe('EditorPage validation plan', () => {
     await waitFor(() =>
       expect(screen.getByText('What a job will do')).toBeTruthy(),
     )
-    const plan = screen
-      .getByText('What a job will do')
-      .closest('.bx--disclosure')!
+    const plan = screen.getByText('What a job will do').closest('[data-fold]')!
     expect(plan.textContent).toContain('3 steps (shots: 2)')
     expect(plan.textContent).toContain('about 12 min on cuda')
     expect(plan.textContent).toContain('0 of 3 steps cached')
@@ -513,14 +513,14 @@ describe('EditorPage validation plan', () => {
 describe('EditorPage step list', () => {
   /** The step names the form shows, top to bottom. */
   const formSteps = () =>
-    [...document.querySelectorAll<HTMLInputElement>('.step input.name')].map(
+    [...document.querySelectorAll<HTMLInputElement>('.step .name input')].map(
       (input) => input.value,
     )
   /** The step's own panel, found by the name in its header. */
   const stepPanel = (name: string) =>
     [...document.querySelectorAll<HTMLElement>('.step')].find(
       (panel) =>
-        panel.querySelector<HTMLInputElement>('input.name')?.value === name,
+        panel.querySelector<HTMLInputElement>('.name input')?.value === name,
     )!
 
   it('keeps the form and the JSON in step with an add, a move and a remove', async () => {

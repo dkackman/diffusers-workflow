@@ -1,11 +1,8 @@
 <script lang="ts">
-  import {
-    Button,
-    Checkbox,
-    Link,
-    SkeletonText,
-  } from 'carbon-components-svelte'
-  import WarningAlt from 'carbon-icons-svelte/lib/WarningAlt.svelte'
+  import { Button } from '../kit/button'
+  import CheckField from '../ui/CheckField.svelte'
+  import SkeletonLines from '../ui/SkeletonLines.svelte'
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
   import StatusChip from '../ui/StatusChip.svelte'
   import { api } from '../api'
   import { formatMinutes } from '../format'
@@ -151,9 +148,9 @@
   <li class="runrow" data-testid="run-row" data-key={item.key}>
     <div class="who">
       {#if !run.single}
-        <Checkbox
+        <CheckField
           hideLabel
-          labelText="Run {item.title}"
+          label="Run {item.title}"
           bind:checked={() => row.ticked && !stale, (on) => (row.ticked = on)}
           disabled={!!stale ||
             row.state !== 'priced' ||
@@ -167,25 +164,25 @@
     </div>
     {#if stale}
       <p class="stale warn" role="status">
-        <WarningAlt />
+        <TriangleAlert />
         <span>{stale}</span>
       </p>
     {/if}
     {#if hold}
       <p class={['held', { warn: hold.tone === 'warn' }]}>
-        {#if hold.tone === 'warn'}<WarningAlt />{/if}
+        {#if hold.tone === 'warn'}<TriangleAlert />{/if}
         <span>{hold.text}</span>
       </p>
     {/if}
     <div class="quote">
       {#if row.state === 'pricing'}
         <div role="status" aria-label="pricing {item.title}">
-          <SkeletonText />
+          <SkeletonLines />
         </div>
       {:else}
         {const line = $derived(quote(row))}
         <p class={{ warn: line.tone === 'warn' }}>
-          {#if line.tone === 'warn'}<WarningAlt />{/if}
+          {#if line.tone === 'warn'}<TriangleAlert />{/if}
           <span>{line.text}</span>
         </p>
         {#if line.detail}<Details
@@ -194,7 +191,7 @@
           />{/if}
         {#if row.verdict}
           <p class={['verdict', { warn: row.verdict.tone === 'warn' }]}>
-            <WarningAlt />
+            <TriangleAlert />
             <span>
               {row.verdict.text}{#if row.verdict.remedy}
                 {row.verdict.remedy}{/if}
@@ -204,7 +201,7 @@
         {#if row.plan}
           {#each planNotes(row.plan) as note (note.text)}
             <p class={{ warn: note.tone === 'warn' }}>
-              {#if note.tone === 'warn'}<WarningAlt />{/if}
+              {#if note.tone === 'warn'}<TriangleAlert />{/if}
               <span>{note.text}</span>
             </p>
           {/each}
@@ -217,14 +214,14 @@
     {:else if row.state === 'queued' && row.job}
       <p class="outcome" role="status">
         <StatusChip status="queued" />
-        <Link inline href={wsHref(workspace, 'jobs', row.job)}>Open job</Link>
+        <a class="link" href={wsHref(workspace, 'jobs', row.job)}>Open job</a>
       </p>
     {:else if row.state === 'repriced'}
       <p class="outcome" role="alert">
         <span>The price moved. {now(row)}</span>
         <Button
-          kind="tertiary"
-          size="small"
+          variant="outline"
+          size="sm"
           disabled={queue.busy || !!stale}
           onclick={() => queue.accept(item.key)}
         >
@@ -288,7 +285,7 @@
     {#if afterwards}<p class="after">Afterwards: {afterwards}</p>{/if}
   </div>
   {#snippet footer()}
-    <Button kind="secondary" data-cancel onclick={() => (open = false)}>
+    <Button variant="secondary" data-cancel onclick={() => (open = false)}>
       {queue.queued.length ? 'Close' : 'Cancel'}
     </Button>
     <Button
@@ -302,12 +299,12 @@
 
 <style>
   h3 {
-    margin: 0 0 var(--cds-spacing-02);
+    margin: 0 0 var(--space-1);
   }
   .body {
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-04);
+    gap: var(--space-3);
   }
   ul {
     list-style: none;
@@ -316,22 +313,22 @@
   }
   p {
     margin: 0;
-    font-size: var(--cds-body-compact-01-font-size);
+    font-size: var(--text-sm);
   }
   .runrow {
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-02);
-    padding: var(--cds-spacing-03) 0;
+    gap: var(--space-1);
+    padding: var(--space-2) 0;
   }
   .runrow + .runrow {
-    border-top: 1px solid var(--cds-border-subtle);
+    border-top: 1px solid var(--border);
   }
   .who {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0 var(--cds-spacing-03);
+    gap: 0 var(--space-2);
   }
 
   .name {
@@ -339,7 +336,7 @@
     overflow-wrap: anywhere;
   }
   .who code {
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
   }
   .flow {
     margin-left: auto;
@@ -347,14 +344,14 @@
   .quote {
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-01);
+    gap: var(--space-0);
   }
   .quote p,
   .outcome {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-02) var(--cds-spacing-03);
+    gap: var(--space-1) var(--space-2);
   }
   .quote :global(svg),
   .stale :global(svg),
@@ -365,7 +362,7 @@
   .stale {
     display: flex;
     align-items: center;
-    gap: var(--cds-spacing-02) var(--cds-spacing-03);
+    gap: var(--space-1) var(--space-2);
   }
   .quote span {
     min-width: 0;
@@ -378,18 +375,18 @@
   .total {
     font-weight: 600;
     text-align: right;
-    border-top: 1px solid var(--cds-border-subtle);
-    padding-top: var(--cds-spacing-03);
+    border-top: 1px solid var(--border);
+    padding-top: var(--space-2);
   }
   .wont li {
-    color: var(--cds-text-secondary);
-    padding: var(--cds-spacing-01) 0;
+    color: var(--muted-foreground);
+    padding: var(--space-0) 0;
   }
   .wont .name {
-    color: var(--cds-text-primary);
+    color: var(--foreground);
     font-weight: 500;
   }
   .after {
-    color: var(--cds-text-secondary);
+    color: var(--muted-foreground);
   }
 </style>

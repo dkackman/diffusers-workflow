@@ -56,7 +56,9 @@ This skill is written for dw `0.29.0-alpha.1`; `get_server_info`'s `plugin` says
 - **A matte of the user's clip**: `templates/ltx2/alpha-matte` - a soft
   grey per-frame alpha, white = foreground, at the source's size and frame
   rate (`frame_rate` overrides the rate, never the frame count), for the
-  user's editor to composite. No prompt: the model picks the foreground and
+  user's editor. To composite in dw use `templates/composite-video`, which
+  makes its own matte: this one stops at `num_frames`, and a matte short of
+  the clip's frames is refused. No prompt: the model picks the foreground and
   a prompt doesn't steer it. `num_frames` caps at 145 (RGB leaks past it).
   A hard cut leaks source texture into the frames after it: matte one shot
   at a time.

@@ -1,0 +1,45 @@
+{
+  "id": "BenchPersonMaskCrops",
+  "summary": "Person masks of a face crop clip and its redraw: segment on every frame of both.",
+  "description": "Stage #2262 of #1320: the masks behind arm C of bench/person_mask_paste.py. 'original' is crop_face_track's crop clip and 'redrawn' the refined one. Each is read as frames and segment (GroundingDINO + SAM2) runs on every frame with the prompt 'person', giving one white-on-black mask frame per crop frame. A frame where the detector misses comes back black.",
+  "variables": {
+    "original": "output:probe-1320-ref2va-face/latest/intermediate/Probe1320H3RefFaceRefine-crop.0-0.0-crops.mp4",
+    "redrawn": "output:probe-1320-ref2va-face/latest/intermediate/Probe1320H3RefFaceRefine-refine80.1-0.0.mp4",
+    "prompt": "person",
+    "threshold": 0.3
+  },
+  "steps": [
+    {
+      "name": "original_frames",
+      "task": {"command": "video_frames", "arguments": {"video": "variable:original"}}
+    },
+    {
+      "name": "redrawn_frames",
+      "task": {"command": "video_frames", "arguments": {"video": "variable:redrawn"}}
+    },
+    {
+      "name": "mask_original",
+      "task": {
+        "command": "segment",
+        "arguments": {
+          "image": "previous_result:original_frames",
+          "prompt": "variable:prompt",
+          "threshold": "variable:threshold"
+        }
+      },
+      "result": {"content_type": "video/mp4", "fps": 24, "subfolder": "final", "file_base_name": "mask-original"}
+    },
+    {
+      "name": "mask_redrawn",
+      "task": {
+        "command": "segment",
+        "arguments": {
+          "image": "previous_result:redrawn_frames",
+          "prompt": "variable:prompt",
+          "threshold": "variable:threshold"
+        }
+      },
+      "result": {"content_type": "video/mp4", "fps": 24, "subfolder": "final", "file_base_name": "mask-redrawn"}
+    }
+  ]
+}

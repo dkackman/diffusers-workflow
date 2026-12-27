@@ -131,8 +131,12 @@ test('a job page whose event stream is aborted leaves running for the recorded s
   await page.route(`**/api/jobs/${id}/events*`, (route) => route.abort())
   await page.goto(`/#/ws/default/jobs/${id}`)
   // the stream drops, the record is read again and says what happened
-  await expect(page.locator('.bx--tag--green')).toBeVisible({ timeout: 20_000 })
-  await expect(page.locator('.bx--tag--blue')).toHaveCount(0)
+  await expect(
+    page.locator('[data-slot=status]', { hasText: 'succeeded' }),
+  ).toBeVisible({ timeout: 20_000 })
+  await expect(
+    page.locator('[data-slot=status]', { hasText: 'running' }),
+  ).toHaveCount(0)
 })
 
 test('a run from its workflow page raises a finish toast whose Open goes to the job', async ({
@@ -146,7 +150,7 @@ test('a run from its workflow page raises a finish toast whose Open goes to the 
   // toast is for a job finishing while the person is elsewhere
   await expect(page).toHaveURL(/\/jobs\/[0-9a-f]+$/)
   await page.goto('/#/ws/default/workflows')
-  const toast = page.locator('.bx--toast-notification', {
+  const toast = page.locator('[data-sonner-toast]', {
     hasText: /succeeded/,
   })
   await expect(toast).toBeVisible({ timeout: 30_000 })

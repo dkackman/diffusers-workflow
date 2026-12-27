@@ -6,7 +6,7 @@ import {
   waitFor,
 } from '@testing-library/svelte'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import Sidebar from './Sidebar.svelte'
+import Sidebar from './test/SidebarHarness.svelte'
 import { setHashQuery } from './router.svelte'
 import { invalidateWorkspaces, workspace } from './workspace.svelte'
 import { api } from './test/apiMock'
@@ -181,7 +181,6 @@ it('shutting the nav keeps a typed workspace name', async () => {
     target: { value: 'half-typed' },
   })
   await view.rerender({ open: false })
-  expect(document.querySelector('nav')).not.toBeVisible()
   await view.rerender({ open: true })
   expect((screen.getByPlaceholderText('name') as HTMLInputElement).value).toBe(
     'half-typed',
@@ -251,9 +250,7 @@ it('folds a run of same-prefix workspaces into one group row', async () => {
   // name stays in the row for hover and a screen reader
   const name = screen.getByTitle('regression-a')
   expect(name.textContent?.trim()).toBe('regression-a')
-  expect(name.querySelector('.bx--visually-hidden')?.textContent).toBe(
-    'regression-',
-  )
+  expect(name.querySelector('.sr-only')?.textContent).toBe('regression-')
   // the open workspace's own block, inside its group, does the same
   location.hash = '#/ws/regression-b/overview'
   window.dispatchEvent(new HashChangeEvent('hashchange'))

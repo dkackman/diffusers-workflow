@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { Button, Checkbox, Search, Tag } from 'carbon-components-svelte'
+  import { Badge } from '../kit/badge'
+  import { Button } from '../kit/button'
+  import CheckField from './CheckField.svelte'
+  import SearchField from './SearchField.svelte'
   // Browse for a file a field can name and pick one by eye: the asset
   // library, or what earlier runs wrote. Typing asset: or output: in a field
   // suits someone who knows the name; this suits picking by what it shows.
@@ -170,20 +173,18 @@
       ]}
       onselect={(picked) => (tab = picked)}
     />
-    <Search
-      size="lg"
+    <SearchField
+      class="min-w-48 flex-1"
       placeholder="search…"
-      labelText="search {what}"
+      label="search {what}"
       bind:value={query}
     />
   </div>
   {#if tab === 'outputs'}
-    <Checkbox bind:checked={followLatest}>
-      <svelte:fragment slot="labelChildren">
-        Follow the newest run that has the file (<code>latest</code>), not the
-        one picked
-      </svelte:fragment>
-    </Checkbox>
+    <CheckField bind:checked={followLatest}>
+      Follow the newest run that has the file (<code>latest</code>), not the one
+      picked
+    </CheckField>
   {/if}
   <div class="body">
     {#if listing.items === undefined || listing.workspace === undefined}
@@ -210,7 +211,7 @@
         <div class="grid">
           {#each section.tiles as tile (tile.key)}
             {#snippet folder()}<span class="folder">{tile.sub}</span>{/snippet}
-            {#snippet here()}<Tag size="sm" type="blue">current</Tag>{/snippet}
+            {#snippet here()}<Badge variant="running">current</Badge>{/snippet}
             <OutputTile
               file={tile.file}
               size="strip"
@@ -229,7 +230,7 @@
     {/each}
   </div>
   {#snippet footer()}
-    <Button kind="secondary" onclick={() => (open = false)}>Cancel</Button>
+    <Button variant="secondary" onclick={() => (open = false)}>Cancel</Button>
   {/snippet}
 </Modal>
 
@@ -237,25 +238,21 @@
   .head {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-05);
-    margin-bottom: var(--cds-spacing-05);
-  }
-  .head > :global(.bx--search) {
-    flex: 1;
-    min-width: 12rem;
+    gap: var(--space-4);
+    margin-bottom: var(--space-4);
   }
   .library {
-    margin: var(--cds-spacing-05) 0 var(--cds-spacing-03);
+    margin: var(--space-4) 0 var(--space-2);
   }
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, 96px);
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   /* Where it is in its library: the folder, or which run */
   .folder {
     display: block;
-    font-family: var(--cds-code-01-font-family);
+    font-family: var(--font-mono);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

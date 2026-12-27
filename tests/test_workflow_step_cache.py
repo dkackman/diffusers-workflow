@@ -1382,3 +1382,30 @@ class TestOutputKeys:
         other = copy.deepcopy(spec)
         other["seed"] = 43
         assert _runs_of(tmp_path, spec, other) == 2
+
+
+def test_a_reused_step_keeps_its_role_on_the_job_manifest(tmp_path):
+    """#2272: a rerun's reused entry names an earlier run's file, which the
+    run manifest records absolute; the job detail must still find its role."""
+    from dw.server.outputs import with_run_state
+
+    step_cache.clear()
+    root = str(tmp_path)
+    served = []
+    with (
+        patch.object(Pipeline, "load", _mock_pipeline_load),
+        patch.object(Step, "run", lambda self, *args, **kwargs: FakeResult()),
+    ):
+        workflow = Workflow(_workflow_def(), root, "test.json")
+        for _ in range(2):
+            workflow.run({})
+            entries = copy.deepcopy(workflow.manifest)
+            run_dir = os.path.relpath(workflow._run_dir, root)
+            served.append(
+                with_run_state({"manifest": entries}, root, run_dir)["manifest"][0]
+            )
+
+    first, second = served
+    assert second["reused"] is True
+    assert second["files"] == first["files"]
+    assert second["role"] == first["role"] == "final"

@@ -24,10 +24,10 @@
 // theirs), so a page can drop what it said about the copy replaced - a
 // validation verdict.
 import { tick, untrack, type Component } from 'svelte'
-import Json from 'carbon-icons-svelte/lib/Json.svelte'
-import SplitScreen from 'carbon-icons-svelte/lib/SplitScreen.svelte'
-import List from 'carbon-icons-svelte/lib/List.svelte'
-import Flow from 'carbon-icons-svelte/lib/Flow.svelte'
+import Braces from '@lucide/svelte/icons/braces'
+import Columns2 from '@lucide/svelte/icons/columns-2'
+import LayoutList from '@lucide/svelte/icons/layout-list'
+import Workflow from '@lucide/svelte/icons/workflow'
 import { overlayOpen } from './ui/layers.svelte'
 import type { WritePreconditions } from './apiRequest'
 import type { ChangeKind } from './changes.svelte'
@@ -49,25 +49,25 @@ export const EDITOR_VIEWS: {
   title: string
   icon: Component<{ size?: number }>
 }[] = [
-  { value: 'form', label: 'form', title: 'edit with a form', icon: List },
+  { value: 'form', label: 'form', title: 'edit with a form', icon: LayoutList },
   {
     value: 'split',
     label: 'split',
     title: 'form beside the JSON - both editable, blur applies',
-    icon: SplitScreen,
+    icon: Columns2,
   },
   {
     value: 'json',
     label: 'JSON',
     title: 'edit the raw JSON, schema-aware',
-    icon: Json,
+    icon: Braces,
   },
   {
     value: 'flow',
     label: 'flow',
     title:
       'read-only data-flow diagram: steps as boxes, previous_result as edges',
-    icon: Flow,
+    icon: Workflow,
   },
 ]
 

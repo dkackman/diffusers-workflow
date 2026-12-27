@@ -1,13 +1,11 @@
 <script lang="ts">
   import BackendItems from './BackendItems.svelte'
-  import {
-    Button,
-    FormLabel,
-    Select,
-    SelectItem,
-  } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import { Label } from '../kit/label'
+  import IconButton from '../ui/IconButton.svelte'
+  import SelectField from '../ui/SelectField.svelte'
   import { PROMPT, reference } from '../references'
-  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
   import { SvelteSet } from 'svelte/reactivity'
   import ExpandingText from './ExpandingText.svelte'
   import VariableNotes from './VariableNotes.svelte'
@@ -281,8 +279,7 @@
 {#snippet enhance(key: string)}
   {#if mode === 'override' && onenhance && isFreeText(variables![key])}
     <Button
-      kind="tertiary"
-      size="field"
+      variant="outline"
       onclick={() => onenhance(key)}
       title="Expand an idea into a full prompt with a language model"
     >
@@ -293,49 +290,47 @@
 
 {#snippet row(key: string)}
   <div class="var">
-    <FormLabel for={idPrefix + key}>
+    <Label for={idPrefix + key}>
       {key}{#if requiredVariables.has(key)}
         <span class="warn">required</span>{/if}
-    </FormLabel>
+    </Label>
     <div class="field">
       <fieldset class="lock" disabled={locked.has(key)}>
         {#if isPresetSelect(key)}
           {const current = $derived(shown(key))}
-          <Select
+          <SelectField
             hideLabel
-            labelText=""
+            label=""
             id={idPrefix + key}
-            selected={current}
+            value={current}
             onchange={(e) => commit(key, e.currentTarget.value)}
           >
-            <SelectItem
-              value=""
-              text="default ({displayValue(variables![key]) || 'none'})"
-            />
+            <option value="">
+              default ({displayValue(variables![key]) || 'none'})
+            </option>
             {#if current && !selectors[key].bundles.includes(current)}
-              <SelectItem value={current} text="{current} (not a preset)" />
+              <option value={current}>{current} (not a preset)</option>
             {/if}
             {#each selectors[key].bundles as bundle (bundle)}
-              <SelectItem value={bundle} text={bundle} />
+              <option value={bundle}>{bundle}</option>
             {/each}
-          </Select>
+          </SelectField>
         {:else if isBackendSelect(key)}
           {const current = $derived(shown(key))}
-          <Select
+          <SelectField
             hideLabel
-            labelText=""
+            label=""
             id={idPrefix + key}
-            selected={current}
+            value={current}
             onchange={(e) => commitBackend(key, e.currentTarget.value)}
           >
-            <SelectItem
-              value=""
-              text={mode === 'override'
+            <option value="">
+              {mode === 'override'
                 ? `default (${displayValue(variables![key]) || 'none'})`
                 : 'default (none)'}
-            />
+            </option>
             <BackendItems {current} />
-          </Select>
+          </SelectField>
         {:else if isFileField(key)}
           <ReferenceField
             id={idPrefix + key}
@@ -365,23 +360,22 @@
         {/if}
         {#if mode === 'define'}
           <div class="typecol">
-            <Select
+            <SelectField
               class="vartype"
               hideLabel
-              labelText="type of {key}"
-              selected={typeOf(variables![key])}
+              label="type of {key}"
+              value={typeOf(variables![key])}
               onchangecapture={(e) => {
                 retype(key, e.currentTarget.value)
                 // text that does not fit stays text: put the select back to
-                // what the value is, on the way down so Carbon reads that too
+                // what the value is, on the way down so the binding reads that too
                 e.currentTarget.value = typeOf(variables![key])
               }}
             >
-              {#each VARIABLE_TYPES as type (type)}<SelectItem
-                  value={type}
-                  text={type}
-                />{/each}
-            </Select>
+              {#each VARIABLE_TYPES as type (type)}<option value={type}>
+                  {type}
+                </option>{/each}
+            </SelectField>
           </div>
           {#if notBoolean[key] && typeOf(variables![key]) !== 'boolean'}
             <span class="muted" role="status">
@@ -392,11 +386,10 @@
       </fieldset>
     </div>
     {#if mode === 'define'}
-      <Button
-        kind="ghost"
-        size="field"
-        icon={TrashCan}
-        iconDescription="remove this variable"
+      <IconButton
+        size="icon"
+        icon={Trash2}
+        label="remove this variable"
         onclick={() => removeVariable(key)}
       />
     {/if}
@@ -442,13 +435,13 @@
 <style>
   .vars {
     display: grid;
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
   }
   /* The label over the field, and a way to remove it beside */
   .var {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0 var(--cds-spacing-03);
+    gap: var(--space-1) var(--space-2);
   }
   .var > :global(label) {
     grid-column: 1 / -1;
@@ -459,7 +452,7 @@
   .field {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
     min-width: 0;
   }
   .lock > :global(:first-child) {

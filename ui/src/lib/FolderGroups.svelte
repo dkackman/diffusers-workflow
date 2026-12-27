@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { Button } from 'carbon-components-svelte'
+  import IconButton from './ui/IconButton.svelte'
   import type { Snippet } from 'svelte'
-  import Add from 'carbon-icons-svelte/lib/Add.svelte'
+  import Plus from '@lucide/svelte/icons/plus'
   import { collapsedState, type Collapsed } from './collapsed.svelte'
   import GroupHeading from './ui/GroupHeading.svelte'
   import { groupNames, groupOf as defaultGroupOf } from './grouping'
@@ -68,11 +68,9 @@
         title={toggleTitle(group)}
       />
       {#if newHref}
-        <Button
-          kind="ghost"
-          size="small"
-          icon={Add}
-          iconDescription="new in {group}/"
+        <IconButton
+          icon={Plus}
+          label="new in {group}/"
           href={newHref}
           onclick={() => onnewingroup?.(group)}
         />
@@ -95,7 +93,7 @@
   .grouprow {
     display: flex;
     align-items: center;
-    margin: var(--cds-spacing-05) 0 var(--cds-spacing-03);
+    margin: var(--space-4) 0 var(--space-2);
   }
 
   /* Cards are deliberately not equal height - one that has produced
@@ -104,6 +102,6 @@
   .grid {
     display: grid;
     align-items: start;
-    gap: var(--cds-spacing-04);
+    gap: var(--space-3);
   }
 </style>

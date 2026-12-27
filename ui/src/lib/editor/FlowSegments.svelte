@@ -95,20 +95,20 @@
   /* Machine state on the chips' edges, as on the nodes: done green, running
      the safelight amber (FlowView.svelte's .member chips match). */
   .segment .chip {
-    fill: var(--cds-layer-accent);
-    stroke: var(--cds-border-subtle);
+    fill: var(--muted);
+    stroke: var(--border);
     stroke-width: 1;
   }
   .segment.done .chip {
-    stroke: var(--cds-support-success);
+    stroke: var(--success);
     stroke-width: 1.5;
   }
   .segment.failed .chip {
-    stroke: var(--cds-text-error);
+    stroke: var(--destructive);
     stroke-width: 1.5;
   }
   .segment.active .chip {
-    stroke: var(--cds-support-info);
+    stroke: var(--running);
     stroke-width: 1.5;
     animation: dw-pulse 1.6s ease-in-out infinite;
   }
@@ -119,14 +119,14 @@
   }
   .chiplabel {
     font-size: 9px;
-    fill: var(--cds-text-primary);
-    font-family: var(--cds-code-01-font-family);
+    fill: var(--foreground);
+    font-family: var(--font-mono);
   }
   .chainsummary,
   .seamlabel,
   .anchortag {
     font-size: 9px;
-    fill: var(--cds-text-secondary);
-    font-family: var(--cds-code-01-font-family);
+    fill: var(--muted-foreground);
+    font-family: var(--font-mono);
   }
 </style>

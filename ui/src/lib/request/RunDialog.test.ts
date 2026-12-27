@@ -218,9 +218,9 @@ it('an item validation refuses moves to "Will not run" with its first error', as
   expect(li.textContent).toContain(
     "Title card: A job would be refused: 1 issue to fix. Ask the agent to fix the item's workflow or arguments.",
   )
-  expect(li.querySelector('.bx--disclosure__content code')?.textContent).toBe(
-    'no variable named sed',
-  )
+  expect(
+    li.querySelector('[data-slot="collapsible-content"] code')?.textContent,
+  ).toBe('no variable named sed')
   expect(runButton().textContent?.trim()).toBe('Run 1 job')
 })
 
@@ -253,7 +253,7 @@ it('a gated model is said on its row in warn tone, and the row stays tickable', 
     'Accept its terms on Hugging Face, then sign in on the server with hf auth login.',
   )
   const box = screen.getByRole('checkbox', { name: 'Run Shot 4' })
-  expect((box as HTMLInputElement).checked).toBe(true)
+  expect(box).toBeChecked()
   expect((box as HTMLInputElement).disabled).toBe(false)
   PLANS.shot = quote(9)
 })
@@ -288,7 +288,7 @@ it('failed items sit under their heading, unticked', async () => {
   const box = screen.getByRole('checkbox', {
     name: 'Run Failed one',
   }) as HTMLInputElement
-  expect(box.checked).toBe(false)
+  expect(box).not.toBeChecked()
   expect(runButton().textContent?.trim()).toBe('Run 1 job')
   await fireEvent.click(box)
   expect(runButton().textContent?.trim()).toBe('Run 2 jobs')
@@ -402,7 +402,7 @@ it('a submit the server failed on leads with plain words, its text folded behind
   const alert = await within(runRow('s4')).findByRole('alert')
   expect(alert.querySelector('p')?.textContent).toBe('The server hit an error')
   expect(
-    alert.querySelector('.bx--disclosure__content code')?.textContent,
+    alert.querySelector('[data-slot="collapsible-content"] code')?.textContent,
   ).toBe(raw)
   expect(
     within(alert)
@@ -559,7 +559,7 @@ it('unticks a row the live plan has moved past, says why, and never sends it', a
   const box = screen.getByRole('checkbox', {
     name: 'Run Shot 4',
   }) as HTMLInputElement
-  expect(box.checked).toBe(false)
+  expect(box).not.toBeChecked()
   expect(box.disabled).toBe(true)
   expect(runRow('s4').querySelector('.stale')?.textContent?.trim()).toBe(
     'A job was queued for it after this opened.',

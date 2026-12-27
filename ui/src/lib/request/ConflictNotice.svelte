@@ -1,6 +1,6 @@
 <script lang="ts">
   import Notice from '../ui/Notice.svelte'
-  import { NotificationActionButton } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
   import type { LedgerHistoryEntry } from '../types'
   import {
     ANSWERS,
@@ -48,17 +48,15 @@
     {#snippet actions()}
       {#if conflict.kind === 'changed'}
         {#if onagain}
-          <NotificationActionButton onclick={onagain}>
+          <Button size="sm" variant="outline" onclick={onagain}>
             {answers?.[0] ?? 'Do it anyway'}
-          </NotificationActionButton>
+          </Button>
         {/if}
-        <NotificationActionButton onclick={ondismiss}>
+        <Button size="sm" variant="outline" onclick={ondismiss}>
           {answers?.[1] ?? 'Leave it'}
-        </NotificationActionButton>
+        </Button>
       {:else}
-        <NotificationActionButton onclick={ondismiss}>
-          Dismiss
-        </NotificationActionButton>
+        <Button size="sm" variant="outline" onclick={ondismiss}>Dismiss</Button>
       {/if}
     {/snippet}
   </Notice>
@@ -67,14 +65,18 @@
     kind="info"
     role="status"
     title={appliedText(applied ?? null)}
-    closeButtonDescription="Dismiss"
+    closeLabel="Dismiss"
     onclose={ondismiss}
   >
     {#snippet actions()}
       {#if applied && onsee}
-        <NotificationActionButton onclick={() => onsee(applied.revision)}>
+        <Button
+          size="sm"
+          variant="outline"
+          onclick={() => onsee(applied.revision)}
+        >
           See changes
-        </NotificationActionButton>
+        </Button>
       {/if}
     {/snippet}
   </Notice>

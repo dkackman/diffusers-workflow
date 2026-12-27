@@ -41,6 +41,7 @@ from ..runs import (
     _read_manifest,
     is_output_reference,
     is_run_id,
+    manifest_relative_files,
     record_run_versions,
     run_lock_path,
     run_versions,
@@ -812,6 +813,8 @@ def with_run_state(detail, root, run_dir, roles=True, note=True):
 
 def _run_relative(root, run_path, name):
     """A job manifest's file name (relative to the output root) as the run
-    directory's manifest names it, '/' separated."""
+    directory's manifest names it, '/' separated: relative inside the run,
+    absolute for an earlier run's file a step cache hit republished
+    (runs.manifest_relative_files)."""
     full = os.path.normpath(os.path.join(root, str(name)))
-    return os.path.relpath(full, run_path).replace(os.sep, "/")
+    return manifest_relative_files([full], run_path)[0].replace(os.sep, "/")

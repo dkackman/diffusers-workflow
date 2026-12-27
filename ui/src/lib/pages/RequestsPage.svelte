@@ -1,20 +1,10 @@
 <script lang="ts">
   import Notice from '../ui/Notice.svelte'
-  import {
-    Button,
-    Link,
-    Loading,
-    Select,
-    SelectItem,
-    Table,
-    TableBody,
-    TableCell,
-    TableContainer,
-    TableHead,
-    TableHeader,
-    TableRow,
-  } from 'carbon-components-svelte'
-  import Task from 'carbon-icons-svelte/lib/Task.svelte'
+  import { Button } from '../kit/button'
+  import * as Table from '../kit/table'
+  import SelectField from '../ui/SelectField.svelte'
+  import { Spinner } from '../kit/spinner'
+  import ClipboardList from '@lucide/svelte/icons/clipboard-list'
   import { api } from '../api'
   import { resource } from '../resource.svelte'
   import LoadState from '../ui/LoadState.svelte'
@@ -64,16 +54,15 @@
 </script>
 
 <PageHeader title="Requests">
-  {#snippet actions()}<Select
+  {#snippet actions()}<SelectField
       hideLabel
-      labelText="show"
-      size="sm"
-      bind:selected={show.value}
+      label="show"
+      bind:value={show.value}
       title="which requests to list"
     >
-      <SelectItem value="open" text="open" />
-      <SelectItem value="all" text="all" />
-    </Select>{/snippet}
+      <option value="open">open</option>
+      <option value="all">all</option>
+    </SelectField>{/snippet}
 </PageHeader>
 
 <LoadState
@@ -81,7 +70,7 @@
   label="requests"
   empty={!unreadable && ordered.length === 0}
 >
-  {#snippet emptyIcon()}<Task size={32} />{/snippet}
+  {#snippet emptyIcon()}<ClipboardList size={32} />{/snippet}
   {#snippet emptyText()}No requests in this workspace yet. One appears when you
     ask your agent for something and it writes its plan here.{/snippet}
   {#if unreadable}
@@ -93,29 +82,29 @@
   {:else if visible.length === 0}
     <p class="none muted">
       No open requests.
-      <Button kind="ghost" size="small" onclick={() => (show.value = 'all')}>
+      <Button variant="ghost" size="sm" onclick={() => (show.value = 'all')}>
         show closed ({closed})
       </Button>
     </p>
   {:else}
-    <TableContainer>
-      <Table aria-label="Requests">
-        <TableHead class="stacked">
-          <TableRow>
-            <TableHeader>
-              <span class="bx--visually-hidden">Pictures</span>
-            </TableHeader>
-            <TableHeader style="width: 32%">Request</TableHeader>
-            <TableHeader>Now</TableHeader>
-            <TableHeader>Done</TableHeader>
-            <TableHeader>Time</TableHeader>
-            <TableHeader>Last written</TableHeader>
-          </TableRow>
-        </TableHead>
-        <TableBody onclick={rowClick}>
+    <div class="overflow-hidden rounded-lg border">
+      <Table.Root aria-label="Requests">
+        <Table.Header class="stacked bg-muted/50">
+          <Table.Row>
+            <Table.Head>
+              <span class="sr-only">Pictures</span>
+            </Table.Head>
+            <Table.Head style="width: 32%">Request</Table.Head>
+            <Table.Head>Now</Table.Head>
+            <Table.Head>Done</Table.Head>
+            <Table.Head>Time</Table.Head>
+            <Table.Head>Last written</Table.Head>
+          </Table.Row>
+        </Table.Header>
+        <Table.Body onclick={rowClick}>
           {#each visible as req (req.id)}
             {const line = $derived(attention(req))}
-            <TableRow
+            <Table.Row
               class={[
                 'requestrow',
                 line.live && 'row-live',
@@ -125,7 +114,7 @@
                 .join(' ')}
               data-testid="request-row"
             >
-              <TableCell class="c-cover">
+              <Table.Cell class="c-cover">
                 <div class="cover">
                   {#each req.cover as output, i (i)}
                     <ItemProof
@@ -137,39 +126,42 @@
                     />
                   {/each}
                 </div>
-              </TableCell>
-              <TableCell>
+              </Table.Cell>
+              <Table.Cell>
                 <div class="namecol">
-                  <Link class="title" href={wsHref(name, 'requests', req.id)}>
+                  <a
+                    class="title font-medium hover:underline"
+                    href={wsHref(name, 'requests', req.id)}
+                  >
                     {req.title}
-                  </Link>
+                  </a>
                   <div class="idline">
                     <code>{req.id}</code>
                     <StateTag value={req.state} />
                     {#if req.close_proposed}<CloseProposedTag />{/if}
                   </div>
                 </div>
-              </TableCell>
-              <TableCell>
+              </Table.Cell>
+              <Table.Cell>
                 <span class="attention {line.kind}">
                   {#if line.kind === 'running'}
                     <span class="running" aria-hidden="true">
-                      <Loading small withOverlay={false} description="" />
+                      <Spinner aria-label={undefined} role={undefined} />
                     </span>
                   {/if}
                   {line.text}
                 </span>
-              </TableCell>
-              <TableCell>
+              </Table.Cell>
+              <Table.Cell>
                 <div class="progress">
                   <RequestProgress bands={summaryBands(req)} mini />
                   <span class="num" title="items done, of those in the plan">
                     {doneFigure(req)}
                   </span>
                 </div>
-              </TableCell>
-              <TableCell>
-                <div class="figures num">
+              </Table.Cell>
+              <Table.Cell>
+                <div class="figures num muted">
                   {#if notesWaiting(req) > 0}
                     <span>
                       {notesWaiting(req)}
@@ -182,9 +174,9 @@
                     <span>{formatMinutes(req.remaining_minutes)} left</span>
                   {/if}
                 </div>
-              </TableCell>
-              <TableCell>
-                <span class="updated num" title="last written">
+              </Table.Cell>
+              <Table.Cell>
+                <span class="updated num muted" title="last written">
                   {#if req.updated_at}{const at = $derived(
                       Date.parse(req.updated_at) / 1000,
                     )}<Time
@@ -193,48 +185,46 @@
                       title={writtenTitle(at)}
                     />{/if}
                 </span>
-              </TableCell>
-            </TableRow>
+              </Table.Cell>
+            </Table.Row>
           {/each}
-        </TableBody>
-      </Table>
-    </TableContainer>
+        </Table.Body>
+      </Table.Root>
+    </div>
   {/if}
 </LoadState>
 
 <style>
   .cover {
     display: flex;
-    gap: var(--cds-spacing-02);
-    margin-block: var(--cds-spacing-03);
+    gap: var(--space-1);
   }
   .namecol {
-    margin-block: var(--cds-spacing-03);
     overflow-wrap: anywhere;
   }
   .idline {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0 var(--cds-spacing-03);
+    gap: 0 var(--space-2);
   }
   .none,
   .attention,
   .progress {
     display: flex;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   .attention {
-    color: var(--cds-text-primary);
+    color: var(--foreground);
   }
   .attention.failed {
-    color: var(--cds-text-error);
+    color: var(--destructive);
   }
   .attention.failed,
   .attention.idle,
   .attention.needs {
-    font-weight: 600;
+    font-weight: 500;
   }
   .figures {
     display: flex;
@@ -250,16 +240,22 @@
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
       height: auto;
-      border-bottom: 1px solid var(--cds-border-subtle);
+      border-bottom: 1px solid var(--border);
     }
     :global(tr.requestrow > td) {
       grid-column: 2;
       height: auto;
       border: 0;
+      padding-block: var(--space-1);
     }
     :global(tr.requestrow > .c-cover) {
       grid-column: 1;
       grid-row: 1 / span 5;
+    }
+    .figures {
+      flex-direction: row;
+      flex-wrap: wrap;
+      gap: 0 var(--space-3);
     }
     .cover {
       flex-direction: column;

@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { Button, Checkbox, FormHelperText } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import CheckField from '../ui/CheckField.svelte'
   import { untrack } from 'svelte'
   import ErrorLine from '../ui/ErrorLine.svelte'
-  import SettingsAdjust from 'carbon-icons-svelte/lib/SettingsAdjust.svelte'
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal'
   import { api } from '../api'
   import { displayValue } from '../editor'
   import { typedArguments } from '../workflow/typedArguments'
@@ -162,19 +163,19 @@
 
 {#if Object.keys(values).length}
   <Button
-    kind="tertiary"
-    size="small"
-    icon={SettingsAdjust}
+    variant="outline"
+    size="sm"
     onclick={() => (open = true)}
     title="queue this job again with some of its variables changed - a blank field clears that value"
   >
+    <SlidersHorizontal />
     Run again with changes…
   </Button>
 {/if}
 {#each promotions as p (p.selector + '\u0000' + p.value)}
   <Button
-    kind="tertiary"
-    size="small"
+    variant="outline"
+    size="sm"
     data-promotion={p.selector}
     disabled={promote.busy}
     aria-busy={promote.busy}
@@ -186,10 +187,10 @@
 {/each}
 
 <Modal bind:open label="Run again with changes" size="lg">
-  <FormHelperText>
+  <p class="hint">
     Each field holds what this job used. Change what should differ; a blank
     field clears its value.
-  </FormHelperText>
+  </p>
   <VariablesForm
     mode="override"
     variables={values}
@@ -198,11 +199,11 @@
     {kinds}
     locked={newSeed && seedVariable ? new Set([seedVariable]) : new Set()}
   />
-  <Checkbox labelText="New seed" bind:checked={newSeed} />
+  <CheckField label="New seed" bind:checked={newSeed} />
   {#if !changedCount && !newSeed}<p class="muted">nothing changed</p>{/if}
   {#if error}<ErrorLine {error} doing="rerun it" />{/if}
   {#snippet footer()}
-    <Button kind="secondary" onclick={() => (open = false)}>Cancel</Button>
+    <Button variant="secondary" onclick={() => (open = false)}>Cancel</Button>
     <Button
       onclick={() => void queueing.run()}
       disabled={(!changedCount && !newSeed) || queueing.busy}

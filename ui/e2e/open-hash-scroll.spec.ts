@@ -9,7 +9,10 @@ async function opensOnItsTile(page: Page, view: string) {
   const picks = page.locator('.pickbox')
   await expect(picks.last()).toBeAttached()
   await expect(picks.last()).not.toBeInViewport()
-  const label = await picks.last().textContent()
+  const label = await picks
+    .last()
+    .getByRole('checkbox')
+    .getAttribute('aria-label')
   const name = label!.trim().replace(/^select /, '')
 
   // a fresh page, as a link from elsewhere arrives

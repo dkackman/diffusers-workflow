@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { Button } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import IconButton from '../ui/IconButton.svelte'
   // The viewer's actions that take an output further, shared by the Gallery
   // and the job page: its star, Save as asset, Use as input… (a picture or
   // a clip) and the reference a workflow argument takes. Each page runs
   // the star and the save through its own action()
-  import Bookmark from 'carbon-icons-svelte/lib/Bookmark.svelte'
-  import ImageReference from 'carbon-icons-svelte/lib/ImageReference.svelte'
-  import Star from 'carbon-icons-svelte/lib/Star.svelte'
-  import StarFilled from 'carbon-icons-svelte/lib/StarFilled.svelte'
+  import Bookmark from '@lucide/svelte/icons/bookmark'
+  import ImagePlus from '@lucide/svelte/icons/image-plus'
+  import Star from '@lucide/svelte/icons/star'
   import type { MediaFile } from '../media'
   import { OUTPUT } from '../references'
   import ReferenceChip from '../ui/ReferenceChip.svelte'
@@ -31,11 +31,9 @@
   } = $props()
 </script>
 
-<Button
-  kind="ghost"
-  size="small"
-  icon={starred ? StarFilled : Star}
-  iconDescription={starred === null
+<IconButton
+  icon={Star}
+  title={starred === null
     ? 'Reading whether this file is starred'
     : starred
       ? 'Starred. Press S to unstar'
@@ -43,26 +41,26 @@
   onclick={() => starred !== null && onstar()}
   aria-disabled={starred === null}
   aria-pressed={starred ?? undefined}
-  aria-label="Star"
+  label="Star"
 />
 <Button
-  kind="tertiary"
-  size="small"
-  icon={Bookmark}
+  variant="outline"
+  size="sm"
   onclick={() => !saving && onsave()}
   aria-disabled={saving}
   title="Save this file to the asset library, under a name later workflows can use"
 >
+  <Bookmark />
   Save as asset
 </Button>
 {#if file.kind === 'image' || file.kind === 'video'}
   <Button
-    kind="tertiary"
-    size="small"
-    icon={ImageReference}
+    variant="outline"
+    size="sm"
     onclick={onuse}
     title="Open a workflow of this workspace with this file filled in"
   >
+    <ImagePlus />
     Use as input…
   </Button>
 {/if}

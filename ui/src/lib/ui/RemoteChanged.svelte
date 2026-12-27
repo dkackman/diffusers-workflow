@@ -1,7 +1,7 @@
 <script lang="ts">
   import Notice from './Notice.svelte'
   import type { Snippet } from 'svelte'
-  import { Button } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
   // Above an editor whose document or note changed on the server under
   // unsaved edits (DocumentEditor.watchRemote, NoteEditor): say so, and offer both ways on.
   // Not a dialog - the edits stay in reach, and Keep mine leaves the
@@ -45,10 +45,10 @@
   {@render children?.()}
   {#if !gone}
     <div class="ways">
-      <Button kind="danger-tertiary" size="small" onclick={ontheirs}>
+      <Button variant="destructive" size="sm" onclick={ontheirs}>
         {theirs}
       </Button>
-      <Button size="small" onclick={onmine}>Keep mine</Button>
+      <Button size="sm" onclick={onmine}>Keep mine</Button>
     </div>
   {/if}
 </Notice>
@@ -57,7 +57,7 @@
   .ways {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-03);
-    margin-top: var(--cds-spacing-03);
+    gap: var(--space-2);
+    margin-top: var(--space-2);
   }
 </style>

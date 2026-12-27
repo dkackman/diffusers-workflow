@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Button } from 'carbon-components-svelte'
-  import Add from 'carbon-icons-svelte/lib/Add.svelte'
+  import { Button } from '../kit/button'
+  import Plus from '@lucide/svelte/icons/plus'
   import { SvelteMap } from 'svelte/reactivity'
   import StepEditor from './StepEditor.svelte'
   import { emptyStep, emptyTaskStep, emptyWorkflowStep } from '../editor'
@@ -140,24 +140,24 @@
 {#if (steps ?? []).length > 1}
   <div class="densityrow">
     <span class="muted">steps</span>
-    <span class="flex"></span>
+    <span class="flex-1"></span>
     <Button
-      kind="ghost"
-      size="small"
+      variant="ghost"
+      size="sm"
       onclick={() => modes.setAll(steps ?? [], 'collapsed')}
     >
       collapse all
     </Button>
     <Button
-      kind="ghost"
-      size="small"
+      variant="ghost"
+      size="sm"
       onclick={() => modes.setAll(steps ?? [], 'compact')}
     >
       compact all
     </Button>
     <Button
-      kind="ghost"
-      size="small"
+      variant="ghost"
+      size="sm"
       onclick={() => modes.setAll(steps ?? [], 'full')}
     >
       expand all
@@ -209,30 +209,30 @@
 
 <div class="addstep">
   <Button
-    kind="tertiary"
-    size="small"
-    icon={Add}
+    variant="outline"
+    size="sm"
     onclick={() => addStep('pipeline')}
     title="add a step that runs a diffusers pipeline"
   >
+    <Plus />
     pipeline step
   </Button>
   <Button
-    kind="tertiary"
-    size="small"
-    icon={Add}
+    variant="outline"
+    size="sm"
     onclick={() => addStep('task')}
     title="add a utility step - upscaling, segmentation, captioning, frame tools"
   >
+    <Plus />
     task step
   </Button>
   <Button
-    kind="tertiary"
-    size="small"
-    icon={Add}
+    variant="outline"
+    size="sm"
     onclick={() => addStep('workflow')}
     title="add a step that runs another workflow file with mapped arguments"
   >
+    <Plus />
     sub-workflow step
   </Button>
 </div>
@@ -241,24 +241,24 @@
   .addstep {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   .densityrow {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
 
   .steps {
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-04);
+    gap: var(--space-3);
   }
   .steprow {
     display: grid;
     grid-template-columns: 28px minmax(0, 1fr);
-    gap: 0 var(--cds-spacing-03);
+    gap: 0 var(--space-2);
   }
   .railcell {
     position: relative;
@@ -270,25 +270,25 @@
     content: '';
     position: absolute;
     top: 26px;
-    bottom: calc(-1 * var(--cds-spacing-04));
+    bottom: calc(-1 * var(--space-3));
     width: 2px;
-    background: color-mix(in srgb, var(--cds-interactive) 35%, transparent);
+    background: color-mix(in srgb, var(--primary) 35%, transparent);
   }
   .ordinal {
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    background: var(--cds-interactive);
-    color: var(--cds-text-on-color);
-    font-size: var(--cds-label-01-font-size);
+    background: var(--primary);
+    color: var(--primary-foreground);
+    font-size: var(--text-xs);
     font-weight: 600;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    margin-top: var(--cds-spacing-03);
+    margin-top: var(--space-2);
     z-index: 1;
   }
   .steprow.flowlit > :global(:last-child) {
-    outline: 2px solid var(--cds-border-interactive);
+    outline: 2px solid var(--ring);
   }
 </style>

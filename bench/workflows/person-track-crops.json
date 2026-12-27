@@ -1,0 +1,21 @@
+{
+  "id": "BenchPersonTrackCrops",
+  "summary": "One person's masks in a face crop clip and its redraw: track_people on both.",
+  "description": "Stage #2262 of #1320: arm C's masks for a take where a second person gets into the crop, which segment would mark too. track_people numbers people by size on each cut's first frame, so person-1 is the person the crop is centred on as long as they are the largest in it: check the contact sheet before using it.",
+  "variables": {
+    "original": "output:probe-1320-ref2va-face/latest/intermediate/Probe1320H3RefFaceRefine-crop.0-0.0-crops.mp4",
+    "redrawn": "output:probe-1320-ref2va-face/latest/intermediate/Probe1320H3RefFaceRefine-refine80.1-0.0.mp4"
+  },
+  "steps": [
+    {
+      "name": "track_original",
+      "task": {"command": "track_people", "arguments": {"video": "variable:original", "device": "cuda"}},
+      "result": {"content_type": "video/mp4", "subfolder": "final", "file_base_name": "track-original"}
+    },
+    {
+      "name": "track_redrawn",
+      "task": {"command": "track_people", "arguments": {"video": "variable:redrawn", "device": "cuda"}},
+      "result": {"content_type": "video/mp4", "subfolder": "final", "file_base_name": "track-redrawn"}
+    }
+  ]
+}

@@ -15,16 +15,13 @@
 </script>
 
 <script lang="ts">
-  // The row a page opens with: the breadcrumb (with the page `back` names
-  // last), the h1 (which names the tab,
-  // and takes focus after a navigation so a screen reader starts at the new
-  // page), the secondary line, the count, the page's own details
-  // (`children`), the filter and the actions. A `nested` header is a
-  // section of a page that has its own: an h2 that neither names the tab
-  // nor takes focus
+  // The row a page opens with: the h1 (which names the tab, and takes focus
+  // after a navigation so a screen reader starts at the new page), the
+  // secondary line, the count, the page's own details (`children`), the
+  // filter and the actions. `back` goes to the app header's breadcrumb. A
+  // `nested` header is a section of a page that has its own: an h2 that
+  // neither names the tab nor takes focus
   import { tick, untrack, type Snippet } from 'svelte'
-  import { PageHeader, Section } from 'carbon-components-svelte'
-  import Breadcrumb from '../Breadcrumb.svelte'
   import { refreshTitle } from '../finishAlert'
   import { pageFrame } from '../pageFrame.svelte'
 
@@ -49,7 +46,7 @@
     nested?: boolean
   } = $props()
 
-  let header = $state<HTMLElement | null>(null)
+  let h1 = $state<HTMLElement | null>(null)
 
   const me = {}
   // Tracks `title` only: the title it writes is read back by refreshTitle
@@ -70,18 +67,26 @@
   })
 
   $effect(() => {
+    if (nested) return
+    const from = back
+    pageFrame.back = from
+    return () => {
+      if (untrack(() => pageFrame.back?.href) === from?.href)
+        pageFrame.back = undefined
+    }
+  })
+
+  $effect(() => {
     const parts = route.parts
     const path = parts.join('/')
     if (nested || path === seen) return
     // After the DOM settles: the page this navigation left may still be
     // mounted when its header sees the new path, and must not take focus
     void tick().then(() => {
-      const h1 = header?.querySelector('h1')
       if (!h1?.isConnected || parts !== route.parts || path === seen) return
       seen = path
       // the page was just placed (a restore may be under way): focus
       // must not scroll it back to the header
-      h1.tabIndex = -1
       h1.focus({ preventScroll: true })
     })
   })
@@ -94,54 +99,32 @@
   })
 </script>
 
-<!-- Carbon's PageHeader, its heading an h2 inside a page's own section. Its
-     slots are written in place: one passed as a prop is not seen as filled -->
-<Section level={nested ? 2 : 1}>
-  <PageHeader
-    bind:ref={header}
-    {title}
-    size={nested ? 'sm' : 'default'}
-    hideDivider
-    class="pagehead"
-  >
-    {#snippet breadcrumb()}{#if !nested}<Breadcrumb {back} />{/if}{/snippet}
-    {#snippet meta()}
-      {#if secondary}<code class="secondary">{secondary}</code>{/if}
-      {#if count}<span class="count num muted">{counted}</span>{/if}
-      {@render children?.()}
-    {/snippet}
-    {#snippet actions()}
+<!-- Side by side but apart, so two groups of toggles do not read as one; more
+     than a phone is wide go to a second line, and a long workflow path wraps
+     rather than pushing it sideways -->
+<div class="pagehead flex flex-wrap items-center gap-x-3 gap-y-2">
+  {#if nested}
+    <h2 class="wrap-anywhere">{title}</h2>
+  {:else}
+    <h1
+      class="min-w-0 text-xl font-semibold tracking-tight wrap-anywhere outline-none"
+      tabindex="-1"
+      bind:this={h1}
+    >
+      {title}
+    </h1>
+  {/if}
+  {#if secondary}
+    <code class="secondary muted text-xs wrap-anywhere">{secondary}</code>
+  {/if}
+  {#if count}<span class="count muted tabular-nums">{counted}</span>{/if}
+  {@render children?.()}
+  {#if filter || controls}
+    <div
+      class="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-2 max-md:ml-0 max-md:w-full max-md:justify-start"
+    >
       {@render filter?.()}
       {@render controls?.()}
-    {/snippet}
-  </PageHeader>
-</Section>
-
-<style>
-  /* The page has its own inset, and the breadcrumb its own height */
-  :global(.bx--page-header.pagehead) {
-    padding: 0;
-    margin-bottom: var(--cds-spacing-06);
-  }
-  :global(.pagehead h1:focus) {
-    outline: none;
-  }
-  /* An empty row takes no gap */
-  :global(.pagehead .bx--page-header__meta:not(:has(*))),
-  :global(.pagehead .bx--page-header__breadcrumb-row:not(:has(*))) {
-    display: none;
-  }
-  /* Side by side but apart, so two groups of toggles do not read as one;
-     more than a phone is wide go to a second line */
-  :global(.pagehead .bx--page-header__actions) {
-    gap: var(--cds-spacing-03);
-    flex-wrap: wrap;
-    max-width: 100%;
-    min-width: 0;
-  }
-  /* A long workflow path wraps rather than pushing a phone sideways */
-  :global(.pagehead .bx--page-header__title),
-  .secondary {
-    overflow-wrap: anywhere;
-  }
-</style>
+    </div>
+  {/if}
+</div>

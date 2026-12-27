@@ -1,22 +1,13 @@
 <script lang="ts">
   import Notice from '../ui/Notice.svelte'
   import { api } from '../api'
-  import {
-    CodeSnippet,
-    CopyButton,
-    DescriptionList,
-    DescriptionListItem,
-    Link,
-    RadioButton,
-    Select,
-    SelectItem,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-  } from 'carbon-components-svelte'
+  import * as RadioGroup from '../kit/radio-group'
+  import * as Table from '../kit/table'
+  import CodeBox from '../ui/CodeBox.svelte'
+  import CopyButton from '../ui/CopyButton.svelte'
+  import Fact from '../ui/Fact.svelte'
+  import Facts from '../ui/Facts.svelte'
+  import SelectField from '../ui/SelectField.svelte'
   import { resource } from '../resource.svelte'
   import { serverAddress } from '../serverAddress.svelte'
   import Panel from '../Panel.svelte'
@@ -50,17 +41,17 @@
 
 {#if info}
   <Panel title="Binding">
-    <DescriptionList layout="horizontal">
-      <DescriptionListItem term="Bind host">
+    <Facts>
+      <Fact term="Bind host">
         <code>{info.bind_host}</code>
-      </DescriptionListItem>
-      <DescriptionListItem term="Port">
+      </Fact>
+      <Fact term="Port">
         <code>{info.port}</code>
-      </DescriptionListItem>
-      <DescriptionListItem term="Wildcard">
+      </Fact>
+      <Fact term="Wildcard">
         {info.wildcard_bind ? 'yes' : 'no'}
-      </DescriptionListItem>
-    </DescriptionList>
+      </Fact>
+    </Facts>
     <p class="muted note">
       {#if info.wildcard_bind}
         A wildcard bind is reachable on every address listed below.
@@ -90,57 +81,57 @@
         No non-loopback address — this machine is reachable only from itself.
       </p>
     {:else}
-      <Table size="short" class="addresses">
-        <TableHead>
-          <TableRow>
-            <TableHeader></TableHeader>
-            <TableHeader>address</TableHeader>
-            <TableHeader>family</TableHeader>
-            <TableHeader>interface</TableHeader>
-            <TableHeader>url</TableHeader>
-            <TableHeader></TableHeader>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {#each addresses as entry (entry.address)}
-            <TableRow class={{ chosen: entry.address === address }}>
-              <TableCell>
-                <RadioButton
-                  hideLabel
-                  labelText="use {addressLabel(entry)} in the snippets below"
-                  name="address"
-                  value={entry.address}
-                  checked={entry.address === address}
-                  on:change={() => (where.selected = entry.address)}
-                />
-              </TableCell>
-              <TableCell><code>{entry.address}</code></TableCell>
-              <TableCell class="muted">{entry.family}</TableCell>
-              <TableCell class="muted">{entry.interface}</TableCell>
-              <TableCell>
-                <code>{browserUrl(entry.address, port)}</code>
-              </TableCell>
-              <TableCell>
-                <CopyButton
-                  size="sm"
-                  kind="ghost"
-                  text={browserUrl(entry.address, port)}
-                  iconDescription="copy {browserUrl(entry.address, port)}"
-                />
-              </TableCell>
-            </TableRow>
-          {/each}
-        </TableBody>
-      </Table>
+      <RadioGroup.Root
+        value={address}
+        aria-label="address the snippets below use"
+        onValueChange={(to) => (where.selected = to)}
+      >
+        <Table.Root class="addresses">
+          <Table.Header>
+            <Table.Row>
+              <Table.Head></Table.Head>
+              <Table.Head>address</Table.Head>
+              <Table.Head>family</Table.Head>
+              <Table.Head>interface</Table.Head>
+              <Table.Head>url</Table.Head>
+              <Table.Head></Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {#each addresses as entry (entry.address)}
+              <Table.Row class={{ chosen: entry.address === address }}>
+                <Table.Cell>
+                  <RadioGroup.Item
+                    value={entry.address}
+                    aria-label="use {addressLabel(entry)} in the snippets below"
+                  />
+                </Table.Cell>
+                <Table.Cell><code>{entry.address}</code></Table.Cell>
+                <Table.Cell class="muted">{entry.family}</Table.Cell>
+                <Table.Cell class="muted">{entry.interface}</Table.Cell>
+                <Table.Cell>
+                  <code>{browserUrl(entry.address, port)}</code>
+                </Table.Cell>
+                <Table.Cell>
+                  <CopyButton
+                    text={browserUrl(entry.address, port)}
+                    label="copy {browserUrl(entry.address, port)}"
+                  />
+                </Table.Cell>
+              </Table.Row>
+            {/each}
+          </Table.Body>
+        </Table.Root>
+      </RadioGroup.Root>
     {/if}
   </Panel>
 
   <Panel title="Authentication">
-    <DescriptionList layout="horizontal">
-      <DescriptionListItem term="Token required">
+    <Facts>
+      <Fact term="Token required">
         {info.auth_required ? 'yes' : 'no'}
-      </DescriptionListItem>
-    </DescriptionList>
+      </Fact>
+    </Facts>
     {#if isUnauthenticatedPublicBind(info)}
       <Notice
         kind="warning"
@@ -157,23 +148,21 @@
 
   <Panel title="MCP">
     {#if info.mcp.mounted}
-      <DescriptionList layout="horizontal">
-        <DescriptionListItem term="Mounted">yes</DescriptionListItem>
-        <DescriptionListItem term="Path">
+      <Facts>
+        <Fact term="Mounted">yes</Fact>
+        <Fact term="Path">
           <code>{info.mcp.path}</code>
-        </DescriptionListItem>
+        </Fact>
         {#if base}
-          <DescriptionListItem term="Endpoint">
+          <Fact term="Endpoint">
             <code>{mcpUrlAt(base, mcpPath)}</code>
             <CopyButton
-              size="sm"
-              kind="ghost"
               text={mcpUrlAt(base, mcpPath)}
-              iconDescription="copy the MCP endpoint URL"
+              label="copy the MCP endpoint URL"
             />
-          </DescriptionListItem>
+          </Fact>
         {/if}
-      </DescriptionList>
+      </Facts>
     {:else}
       <p class="muted">
         Not mounted. Restart the server with --mcp (<code>
@@ -189,22 +178,17 @@
         Only this machine can reach this server. To use it from another, restart
         it bound to the network, with a token:
       </p>
-      <CodeSnippet
-        type="single"
-        fullWidth
-        code={bindSnippet()}
-        copyButtonDescription="copy the restart command"
-      />
+      <CodeBox code={bindSnippet()} copyLabel="copy the restart command" />
       <p class="muted note">
         Reaching it through ssh -L is the safer way: see
-        <Link
-          inline
+        <a
+          class="link"
           href={REMOTE_GUIDE}
           target="_blank"
           rel="noopener noreferrer"
         >
           How to use dw from another machine
-        </Link>
+        </a>
       </p>
     {:else if !base}
       <p class="muted">
@@ -213,24 +197,18 @@
       </p>
     {:else}
       {#if !proxied && addresses.length > 1}
-        <Select
-          labelText="Address"
-          size="sm"
-          bind:selected={() => address, (to) => (where.selected = to)}
+        <SelectField
+          label="Address"
+          bind:value={() => address, (to) => (where.selected = to)}
         >
           {#each addresses as entry (entry.address)}
-            <SelectItem value={entry.address} text={addressLabel(entry)} />
+            <option value={entry.address}>{addressLabel(entry)}</option>
           {/each}
-        </Select>
+        </SelectField>
       {/if}
 
       <h3>Browser</h3>
-      <CodeSnippet
-        type="single"
-        fullWidth
-        code={base}
-        copyButtonDescription="copy the browser URL"
-      />
+      <CodeBox code={base} copyLabel="copy the browser URL" />
       {#if info.auth_required}
         <p class="muted note">
           Paste the token once via the key icon; it is kept in that browser.
@@ -239,11 +217,9 @@
 
       <h3>Claude Code</h3>
       {#if info.mcp.mounted}
-        <CodeSnippet
-          type="single"
-          fullWidth
+        <CodeBox
           code={mcpAddCommandAt(base, mcpPath, info.auth_required)}
-          copyButtonDescription="copy the claude mcp add command"
+          copyLabel="copy the claude mcp add command"
         />
         {#if info.auth_required}
           <p class="muted note">
@@ -266,10 +242,10 @@
     min-width: 40rem;
   }
   h3 {
-    margin: var(--cds-spacing-05) 0 var(--cds-spacing-03);
+    margin: var(--space-4) 0 var(--space-2);
   }
   .note {
-    margin-top: var(--cds-spacing-03);
+    margin-top: var(--space-2);
     max-width: 80ch;
   }
 </style>

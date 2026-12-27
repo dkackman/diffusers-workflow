@@ -35,9 +35,11 @@ it('is a named button that says whether its list is open', async () => {
     name: 'More actions for Shot 3',
   })
   expect(
-    [...list.querySelectorAll('button, a')].map((e) => e.textContent?.trim()),
+    [...list.querySelectorAll('[role=menuitem]')].map((e) =>
+      e.textContent?.trim(),
+    ),
   ).toEqual(['Its jobs', 'Move up', 'Move down', 'Drop from plan'])
-  expect(list.querySelectorAll('[class*="--divider"]')).toHaveLength(2)
+  expect(list.querySelectorAll('[role=separator]')).toHaveLength(2)
 })
 
 it('choosing an action hands its id up and closes the list', async () => {
@@ -53,16 +55,14 @@ it('choosing an action hands its id up and closes the list', async () => {
 it('a move that would go nowhere cannot be chosen, and a link is a link', async () => {
   const { onselect, trigger } = setup()
   await fireEvent.click(trigger)
-  const up = (await screen.findByRole('menuitem', {
-    name: 'Move up',
-  })) as HTMLButtonElement
-  expect(up.disabled).toBe(true)
+  const up = await screen.findByRole('menuitem', { name: 'Move up' })
+  expect(up.getAttribute('aria-disabled')).toBe('true')
+  await fireEvent.click(up)
   expect(
     screen.getByRole('menuitem', { name: 'Its jobs' }).getAttribute('href'),
   ).toBe('#/jobs?req=r1/a')
   expect(
-    screen.getByRole('menuitem', { name: 'Drop from plan' }).closest('li')!
-      .className,
-  ).toContain('danger')
+    screen.getByRole('menuitem', { name: 'Drop from plan' }).dataset.variant,
+  ).toBe('destructive')
   expect(onselect).not.toHaveBeenCalled()
 })

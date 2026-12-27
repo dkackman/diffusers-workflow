@@ -1,8 +1,10 @@
 <script lang="ts">
-  import { Button, FormHelperText, TextArea } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import AreaField from './AreaField.svelte'
+  import IconButton from './IconButton.svelte'
   import ErrorLine from './ErrorLine.svelte'
   import RemoteChanged from './RemoteChanged.svelte'
-  import Edit from 'carbon-icons-svelte/lib/Edit.svelte'
+  import Pencil from '@lucide/svelte/icons/pencil'
   import { action } from '../action.svelte'
   import { api, setNote } from '../api'
   import { ApiError } from '../apiErrors'
@@ -221,24 +223,24 @@
         {/if}
       </RemoteChanged>
     {/if}
-    <TextArea
+    <AreaField
       hideLabel
-      labelText={label}
+      {label}
       bind:value={draft.text}
       maxlength={NOTE_MAX}
       rows={4}
       {placeholder}
       onkeydown={(e) => draft.keydown(e)}
     />
-    <FormHelperText>
+    <p class="hint">
       Markdown: # heading · - list · **bold** · *italic* · `code` ·
       [link](https://…)
       {#if draft.counter}<span class="num">{draft.counter}</span>{/if}
-    </FormHelperText>
+    </p>
     <div class="actions">
       <Button
-        kind="tertiary"
-        size="small"
+        variant="outline"
+        size="sm"
         onclick={save}
         disabled={saving || pending}
         title="Ctrl+Enter"
@@ -246,8 +248,8 @@
         Save
       </Button>
       <Button
-        kind="ghost"
-        size="small"
+        variant="ghost"
+        size="sm"
         onclick={() => draft.cancel()}
         disabled={saving || pending}
       >
@@ -270,15 +272,11 @@
       {:else}
         <p class="text muted">{placeholder}</p>
       {/if}
-      {#if draft.kept}<FormHelperText>
-          You have an unsaved draft.
-        </FormHelperText>{/if}
-      <Button
-        kind="ghost"
-        size="small"
-        icon={Edit}
-        iconDescription="edit this note"
-        aria-label="Edit note"
+      {#if draft.kept}<p class="hint">You have an unsaved draft.</p>{/if}
+      <IconButton
+        icon={Pencil}
+        title="edit this note"
+        label="Edit note"
         onclick={edit}
       />
     </div>
@@ -293,7 +291,7 @@
     gap: 0.5rem;
   }
   .label {
-    font-size: var(--cds-body-compact-01-font-size);
+    font-size: var(--text-sm);
   }
   .text {
     min-width: 0;

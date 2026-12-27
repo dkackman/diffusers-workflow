@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Link, Tile } from 'carbon-components-svelte'
+  import Box from '../ui/Box.svelte'
   import { api } from '../api'
   import ActiveDownloads from '../ActiveDownloads.svelte'
   import JobsPage from './JobsPage.svelte'
@@ -46,15 +46,15 @@
 <LoadState of={diffusersRead} label="diffusers status" skeleton={pending} />
 <LoadState of={dwRead} label="dw status" skeleton={pending} />
 
-<Tile>
+<Box>
   <ServerHealthList />
-</Tile>
+</Box>
 
 <ActiveDownloads />
 
 {#if updating}
   <p class="muted updating">
-    <Link inline href={serverHref('system')}>dw / diffusers updating…</Link>
+    <a class="link" href={serverHref('system')}>dw / diffusers updating…</a>
   </p>
 {/if}
 
@@ -64,15 +64,15 @@
 
 <style>
   .updating {
-    margin: 0 0 var(--cds-spacing-04);
+    margin: 0 0 var(--space-3);
     font-size: 0.9rem;
   }
   .alljobs {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--cds-spacing-05);
-    margin-top: var(--cds-spacing-06);
-    padding-top: var(--cds-spacing-06);
-    border-top: 1px solid var(--cds-border-subtle);
+    gap: var(--space-4);
+    margin-top: var(--space-5);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--border);
   }
 </style>

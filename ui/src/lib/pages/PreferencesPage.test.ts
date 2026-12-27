@@ -93,7 +93,7 @@ it('lists a shipped key, its three tiers and the default tier', async () => {
   expect(tier(el, 'best').textContent).toContain('models/qwen-image-2.1')
   expect(
     screen
-      .getByRole('toolbar', { name: "Requests that don't name a tier run at" })
+      .getByRole('group', { name: "Requests that don't name a tier run at" })
       .querySelector('[aria-pressed="true"]')
       ?.textContent?.trim(),
   ).toBe('Standard')

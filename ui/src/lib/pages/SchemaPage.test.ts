@@ -21,7 +21,7 @@ afterEach(cleanup)
 it('the definitions filter is the field slash finds', async () => {
   const { container } = render(SchemaPage)
   await screen.findByText('Definitions')
-  const field = container.querySelector<HTMLInputElement>('input.filter')
+  const field = container.querySelector<HTMLInputElement>('.filter input')
   expect(field).not.toBeNull()
   document.body.innerHTML = `<main>${document.body.innerHTML}</main>`
   expect(focusPageFilter()).toBe(true)

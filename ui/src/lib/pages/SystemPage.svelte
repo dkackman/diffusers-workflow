@@ -1,11 +1,9 @@
 <script lang="ts">
   import { api } from '../api'
   import CachesPanel from '../CachesPanel.svelte'
-  import {
-    CopyButton,
-    DescriptionList,
-    DescriptionListItem,
-  } from 'carbon-components-svelte'
+  import CopyButton from '../ui/CopyButton.svelte'
+  import Fact from '../ui/Fact.svelte'
+  import Facts from '../ui/Facts.svelte'
   import SoftwareVersions from '../SoftwareVersions.svelte'
   import { resource } from '../resource.svelte'
   import Panel from '../Panel.svelte'
@@ -31,11 +29,11 @@
 
 {#if info}
   <Panel title="Server">
-    <DescriptionList layout="horizontal">
-      <DescriptionListItem term="Hostname">{info.hostname}</DescriptionListItem>
-      <DescriptionListItem term="Version">{info.version}</DescriptionListItem>
-      <DescriptionListItem term="Device">{info.device}</DescriptionListItem>
-    </DescriptionList>
+    <Facts>
+      <Fact term="Hostname">{info.hostname}</Fact>
+      <Fact term="Version">{info.version}</Fact>
+      <Fact term="Device">{info.device}</Fact>
+    </Facts>
   </Panel>
 
   <Panel title="Software">
@@ -44,65 +42,63 @@
 
   <Panel title="Runtime" class="runtime">
     {#snippet aside()}<CopyButton
-        size="sm"
-        kind="ghost"
         text={runtimeText(info)}
-        iconDescription="copy the runtime versions"
+        label="copy the runtime versions"
       />{/snippet}
-    <DescriptionList layout="horizontal">
+    <Facts>
       {#each runtimeRows(info.runtime) as row (row.name)}
-        <DescriptionListItem term={row.name}>
+        <Fact term={row.name}>
           {#if row.value != null}
             <code>{row.value}</code>
           {:else}
             <span class="muted">{row.absent}</span>
           {/if}
-        </DescriptionListItem>
+        </Fact>
       {/each}
-    </DescriptionList>
+    </Facts>
   </Panel>
 
   <Panel title="Directories">
-    <DescriptionList layout="horizontal">
-      <DescriptionListItem term="Workspace">
+    <Facts>
+      <Fact term="Workspace">
         {#if info.directories.workspace}
           <code>{info.directories.workspace}</code>
         {:else}
           <span class="muted">none — directories set individually</span>
         {/if}
-      </DescriptionListItem>
-      <DescriptionListItem term="Workflows">
+      </Fact>
+      <Fact term="Workflows">
         <code>{info.directories.workflows}</code>
-      </DescriptionListItem>
-      <DescriptionListItem term="Outputs">
+      </Fact>
+      <Fact term="Outputs">
         <code>{info.directories.outputs}</code>
-      </DescriptionListItem>
-      <DescriptionListItem term="Prompts">
+      </Fact>
+      <Fact term="Prompts">
         {#if info.directories.prompts}
           <code>{info.directories.prompts}</code>
         {:else}
           <span class="muted">none configured</span>
         {/if}
-      </DescriptionListItem>
-      <DescriptionListItem term="Assets">
+      </Fact>
+      <Fact term="Assets">
         {#if info.directories.assets}
           <code>{info.directories.assets}</code>
         {:else}
           <span class="muted">none configured</span>
         {/if}
-      </DescriptionListItem>
-    </DescriptionList>
+      </Fact>
+    </Facts>
   </Panel>
 
   <Panel title="Storage">
-    <DescriptionList layout="horizontal">
-      <DescriptionListItem term="Job history">
+    <Facts>
+      <Fact term="Job history">
         {jobHistoryLine(info.storage)}
-      </DescriptionListItem>
-      <DescriptionListItem term="Logs">
+      </Fact>
+      <Fact term="Logs">
         {logsLine(info.storage)}
-      </DescriptionListItem>
-    </DescriptionList>
+      </Fact>
+    </Facts>
   </Panel>
 
   <CachesPanel />

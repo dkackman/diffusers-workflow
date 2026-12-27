@@ -1,8 +1,6 @@
 <script lang="ts">
-  import {
-    DescriptionList,
-    DescriptionListItem,
-  } from 'carbon-components-svelte'
+  import Fact from './ui/Fact.svelte'
+  import Facts from './ui/Facts.svelte'
   import { cardReadings } from './cardMemory'
   import CardMemoryList from './CardMemoryList.svelte'
   import { connection } from './connection.svelte'
@@ -20,8 +18,8 @@
   )
 </script>
 
-<DescriptionList layout="horizontal">
-  <DescriptionListItem term="Server">
+<Facts>
+  <Fact term="Server">
     {#if connection.state === 'offline'}
       <span class="bad">unreachable</span>
     {:else if connection.state === 'locked'}
@@ -31,24 +29,22 @@
     {:else}
       <span class="muted">checking…</span>
     {/if}
-  </DescriptionListItem>
+  </Fact>
 
-  <DescriptionListItem
-    term={(health?.workers.length ?? 0) > 1 ? 'Workers' : 'Worker'}
-  >
+  <Fact term={(health?.workers.length ?? 0) > 1 ? 'Workers' : 'Worker'}>
     {#if health?.workers.length}
       <WorkerList workers={health.workers} {onnavigate} />
     {/if}
     {#if health && !health.worker_alive && !silent}
       <span class="muted">not started — spawns with the first job</span>
     {/if}
-  </DescriptionListItem>
+  </Fact>
 
-  <DescriptionListItem term="Queue">
+  <Fact term="Queue">
     {health?.queued ?? 0} queued
-  </DescriptionListItem>
+  </Fact>
 
-  <DescriptionListItem term="Memory">
+  <Fact term="Memory">
     <CardMemoryList {cards} />
-  </DescriptionListItem>
-</DescriptionList>
+  </Fact>
+</Facts>

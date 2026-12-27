@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { Button, Callout, Link } from 'carbon-components-svelte'
-  import Checkmark from 'carbon-icons-svelte/lib/Checkmark.svelte'
+  import { Button } from '../kit/button'
+  import Notice from '../ui/Notice.svelte'
+  import Check from '@lucide/svelte/icons/check'
   import StatusChip from '../ui/StatusChip.svelte'
   import ItemProof from './ItemProof.svelte'
   import { takesOf, type Take } from './itemState'
@@ -91,22 +92,16 @@
 </script>
 
 {#if item.accepted_missing}
-  <Callout
+  <Notice
     class="gone"
     kind="warning"
-    lowContrast
-    fullWidth
-    titleText="The accepted take's files are gone. Showing the latest take instead."
-    subtitleText={onaccept ? 'Accept another to settle it.' : undefined}
+    title="The accepted take's files are gone. Showing the latest take instead."
+    subtitle={onaccept ? 'Accept another to settle it.' : undefined}
   />
 {/if}
 {#if comparable}
   <p class="head">
-    <Button
-      kind="tertiary"
-      size="small"
-      href={compareHref(workspace, compared)}
-    >
+    <Button variant="outline" size="sm" href={compareHref(workspace, compared)}>
       Compare takes
     </Button>
   </p>
@@ -133,9 +128,13 @@
         picked={take.mark === 'accepted'}
       />
       <span class="caption">
-        <Link href={jobHref(attempt.job, workspace)} title="open the job">
+        <a
+          class="link"
+          href={jobHref(attempt.job, workspace)}
+          title="open the job"
+        >
           take {take.n}
-        </Link>
+        </a>
         {#if attempt.status !== 'succeeded'}
           <StatusChip status={attempt.status} />
         {/if}
@@ -145,7 +144,7 @@
         <!-- On the caption line, so every take's buttons sit at one height -->
         {#if take.mark}
           <span class={['mark', { muted: take.mark === 'accepted-gone' }]}>
-            {#if take.mark === 'accepted'}<Checkmark />{/if}
+            {#if take.mark === 'accepted'}<Check />{/if}
             {MARK[take.mark]}
           </span>
         {/if}
@@ -160,9 +159,8 @@
       <div class="buttons">
         {#if onaccept && attempt.status === 'succeeded'}
           <Button
-            kind={chosen(take) ? 'secondary' : 'tertiary'}
-            size="small"
-            icon={chosen(take) ? Checkmark : undefined}
+            variant={chosen(take) ? 'secondary' : 'outline'}
+            size="sm"
             class="accept"
             aria-pressed={chosen(take)}
             aria-label="Accept take {take.n} for {item.title}"
@@ -171,13 +169,14 @@
               : 'Make this take the result'}
             onclick={() => onaccept(take, chosen(take) ? null : attempt.job)}
           >
+            {#if chosen(take)}<Check />{/if}
             {chosen(take) ? 'Accepted' : 'Accept'}
           </Button>
         {/if}
         {#if onnote}
           <Button
-            kind="ghost"
-            size="small"
+            variant="ghost"
+            size="sm"
             aria-label="Note take {take.n} of {item.title} for the agent"
             onclick={() => onnote(take)}
           >
@@ -194,17 +193,17 @@
   {#if take}
     {#if onaccept && take.attempt.status === 'succeeded'}
       <Button
-        size="small"
-        icon={chosen(take) ? Checkmark : undefined}
+        size="sm"
         aria-pressed={chosen(take)}
         onclick={() => onaccept(take, chosen(take) ? null : take.attempt.job)}
       >
+        {#if chosen(take)}<Check />{/if}
         {chosen(take) ? 'Accepted' : 'Accept'}
       </Button>
     {/if}
     <Button
-      kind="tertiary"
-      size="small"
+      variant="outline"
+      size="sm"
       href={jobHref(take.attempt.job, workspace)}
     >
       Open the job
@@ -226,14 +225,14 @@
 
 <style>
   .head {
-    margin: 0 0 var(--cds-spacing-03);
+    margin: 0 0 var(--space-2);
   }
   .strip {
     list-style: none;
     margin: 0;
-    padding: 0 0 var(--cds-spacing-02);
+    padding: 0 0 var(--space-1);
     display: flex;
-    gap: var(--cds-spacing-04);
+    gap: var(--space-3);
     overflow-x: auto;
   }
   .tile {
@@ -241,20 +240,20 @@
     width: 240px;
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-01);
-    font-size: var(--cds-label-01-font-size);
+    gap: var(--space-0);
+    font-size: var(--text-xs);
   }
   .caption {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-01) var(--cds-spacing-03);
+    gap: var(--space-0) var(--space-2);
   }
   .mark {
     display: inline-flex;
     align-items: center;
-    gap: var(--cds-spacing-02);
-    font-weight: 600;
+    gap: var(--space-1);
+    font-weight: 500;
   }
   .reason,
   .note {

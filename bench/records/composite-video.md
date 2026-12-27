@@ -4,8 +4,10 @@
 composites were made outside dw with `bench/composite_probe.py` (commit `9a5b5746`) on an Apple M4 Pro's CPU. Everything
 is in workspace `probe-2248`.
 
-**This record doesn't say whether any edge looks good.** That question is Don's, on #2248. It holds what was made, how, and
-what was measured.
+**Verdict on the edge (Don, by eye, 2026-12-26, on #2248): it holds, long loose hair included, and he would use it.** He
+could still tell that the backgrounds were replaced, and thinks it is their style. The rest of this record is what was made,
+how, and what was measured; it makes no claim of its own about how anything looks. The comparison under "A background made to
+match the shot" is not covered by that verdict.
 
 ## What to look at
 
@@ -115,6 +117,37 @@ All in `probe-2248`, all succeeded, each with a note naming its arm.
 - **Picture:** at frames 0, 20, 62 and 95 each composite shows its foreground's actor in the new place. In the swap the
   poses match foreground 1's at frames 15, 50, 85 and 108. The nearest street lamp's pole, whole at frame 0, is
   mostly gone from frame 15 on.
+
+## A background made to match the shot (#2269)
+
+2026-12-27 (UTC), lem at `23abe482`, `cuda:0`, 960x544, 24 fps, 124 frames. Foreground 3 over a background clip written for
+it, composited twice in dw. **This doesn't say which looks better.** Compare with S1's `asset:uploads/composite/fg3-clip-soft.mp4`,
+the same foreground and matte setting over a river path that wasn't written for it.
+
+| what | file |
+|---|---|
+| background as made | `asset:composite/fg3-matched-as-is.mp4` |
+| background adjusted with `grade` first | `asset:composite/fg3-matched-graded.mp4` |
+| the background alone | `asset:composite/bg-greenhouse-matched.mp4` |
+
+**The background's prompt** repeats foreground 3's style words and asks for its soft neutral daylight from the left, eye level,
+waist-up framing and soft focus, in an empty greenhouse cafe with a locked camera. Take 1, no retry. The full prompt is in the
+job.
+
+**The grade** was set by eye, on the background only: `exposure` -0.2, `contrast` 0.92, `saturation` 0.82, `temperature` 0.12.
+A first try (-0.35, 0.9, 0.8, 0.15, with `highlights` -0.3) was dropped because it greyed the window's whites. Both
+composites use shrink 2 and feather 1, and the graded one reuses the first one's matte.
+
+| job | arm | output |
+|---|---|---|
+| `9312042c7514` | background clip, seed 2250 (`templates/minimax/video-with-audio`) | kept as `asset:composite/bg-greenhouse-matched.mp4` |
+| `3dd1bc14a447` | as made: `templates/composite-video`'s steps, run inline | `CompositeVideo/20261227-073504-7add7663/final/CompositeVideo-composite.1-0.0.mp4` |
+| `6003fcaae2d7` | the dropped grade | not kept |
+| `bdb1862536fc` | graded | `CompositeVideoGraded/20261227-073629-37ae6876/final/CompositeVideoGraded-composite.1-0.0.mp4` |
+| `4cd24c2847a8` | the same steps with only a still, `asset:places/spillway-crest-dawn.png` | `CompositeVideo/20261227-073529-6f50a9ec/` |
+
+**Times for the templates' `cost`:** the matte and composite took 27.6 s with a background clip and 23.9 s with a still, so
+`composite-video` declares 0.5 minutes. The matte alone (`79ed61dd61e0`) took 23.1 s, so `matte-video` declares 0.4.
 
 ## Running it again
 

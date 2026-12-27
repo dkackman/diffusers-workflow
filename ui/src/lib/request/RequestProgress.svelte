@@ -68,21 +68,22 @@
 <style>
   .bar {
     display: flex;
-    gap: var(--cds-spacing-01);
-    width: 100%;
-    max-width: 32rem;
+    gap: var(--space-1);
+    flex: 1 1 12rem;
   }
   .mini {
+    flex: none;
     width: 72px;
-    gap: 1px;
+    gap: var(--space-0);
   }
   .seg {
     flex: 1 1 0;
     min-width: 3px;
-    height: 0.55rem;
+    height: 6px;
     padding: 0;
     border: none;
-    background: var(--cds-border-subtle);
+    border-radius: 3px;
+    background: var(--border);
     position: relative;
   }
   .mini .seg {
@@ -98,15 +99,15 @@
     inset: -0.5rem 0;
   }
   .done {
-    background: var(--cds-support-success);
+    background: var(--success);
   }
   .running {
-    background: var(--cds-support-info);
+    background: var(--running);
   }
   .failed {
-    background: var(--cds-text-error);
+    background: var(--destructive);
   }
   .queued {
-    background: var(--cds-text-secondary);
+    background: var(--muted-foreground);
   }
 </style>

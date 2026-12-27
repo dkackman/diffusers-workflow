@@ -1,6 +1,6 @@
-# A grey block-out as the camera reference: MiniMax-H3 probe (#2089 stage S5, #2260)
+# A grey block-out as the camera reference: MiniMax-H3 probe (#2089 stages S5, #2260, and S6, #2261)
 
-**Status: fixtures done, no arm has run.** The arms are S6's, and the look verdict is Don's.
+**Status: the pilot's three arms have run, one camera at one seed. Don's verdict: pending.** The runs are under *Runs*.
 The record is an agent's (claude-opus-5-6, anthropic).
 
 ## Question
@@ -13,7 +13,7 @@ Two people in one room, seen from the far side. Does a rough grey 3D clip of the
 | B | A, and the block-out clip as `<Video 1>` | the clip |
 | C | B, with that camera's room still in place of the place card | the matching background |
 
-S6 runs the **reverse** camera at seed 1946, 960x544, 141 frames, `canvas_short_edge` 352 (S4's pass, `reference-size-ref2va.md`), in the order B, A, C. The other two cameras are built and rendered but no arm is planned on them.
+S6 ran the **reverse** camera at seed 1946, 960x544, 141 frames, `canvas_short_edge` 352 (S4's pass, `reference-size-ref2va.md`), in the order B, A, C. The other two cameras are built and rendered but no arm is planned on them.
 
 ## The block-out
 
@@ -120,6 +120,67 @@ Side, on `asset:bench/2089/blockout-side-empty.png`, saved as `room-side.jpg`:
 ```text
 Turn this plain grey 3D model of a room into a photograph of the finished room. Keep the camera, the lens and the framing exactly as they are, and keep every object at its own place, size and angle. The big shape at the bottom left is one long sofa seen from its end, all of it sage-green wool: its long straight back runs from the bottom left corner of the picture to the middle, its seat is to the right of the back, and its far arm is square. The low table at the bottom right is dark walnut with nothing on it. The door at the left edge is plain oak with a white frame and a black lever handle, closed. The far wall is one bare flat wall that runs unbroken to the right edge of the picture, with no corner and no window. The walls are matt cream plaster with white skirting boards, and the floor is pale oak boards. The light is soft, even overcast daylight from the right. Nobody is in the room. Add no other furniture, pictures, rug, lamps, plants or text.
 ```
+
+## Runs (S6, #2261)
+
+`bench/workflows/blockout-two.json` runs all three arms, with the prompts below word for word (checked against each job's stored workflow). They ran in the order B, A, C on lem, both cards RTX 3090 24 GB, all three on `cuda:1`: dw 0.29.0-alpha.1, develop eacb7261, workspace `probe-2089`, seed 1946. Seconds:
+
+| Arm | Seed | Job | Run id | Card | Wall | Load | Encode | Denoise | Decode | Peak sampled VRAM |
+|---|---|---|---|---|---|---|---|---|---|---|
+| B | 1946 | `92f123cb6e42` | `20261227-062028-79c966ed` | cuda:1 | 712.9 | 4.7 | 54.6 | 621.0 | 25.4 | 20572 MB |
+| A | 1946 | `956fe5442ccb` | `20261227-063251-a19a65e4` | cuda:1 | 538.8 | cached | 45.0 | 467.3 | 23.0 | 23448 MB |
+| C | 1946 | `5f8f3cbbbcc3` | `20261227-064149-f5e6e672` | cuda:1 | 748.2 | cached | 55.6 | 667.0 | 23.0 | 23548 MB |
+
+- The three arms took 2000 s, about 33 minutes, against the 25 the plan expected.
+- Adding the clip cost 154 s of denoise in B and 200 s in C, over A's 467 s.
+- **Don't rank the arms by VRAM.** The figure is the most the worker had reserved at a memory event. There are few events per job, and between them it isn't seen. A's and C's highest fall at the step into decode, when under 500 MB was in use, so they are memory held over and not what the arm needed. All three fit the card.
+
+### What each arm shows
+
+Read by the agent from sampled frames of each take. "Matches" means against the block-out clip.
+
+| Read | A | B | C |
+|---|---|---|---|
+| Camera angle matches | no | yes | yes |
+| Sofa on the right side | yes, left of the door, but whole and near the middle of the picture | yes | yes |
+| Table on the right side | no: whole, at the lower left, not across the front of Dana | yes | yes |
+| Door on the right side | yes, behind and right of the sofa, but further right than the clip's | yes | yes |
+| Block shapes or grey clay | no | no | no |
+| Stiff mannequin arms | no, a small swing | yes, they hang straight through the walk | yes, they hang straight through the walk |
+| The slide became a walk | no slide to copy; he walks | yes | yes |
+
+- **A** takes the place card's view: the room at an angle, a corner and a strip of ceiling in the picture. Chet ends in front of the door, not the bare side wall, with his feet cut off by the frame.
+- **B and C** keep the clip's framing from the first frame to the last. Chet starts just right of the door and ends right and nearer, as the grey figure does.
+- No arm came out dim, though the clip is dark.
+- Not asked for: a wall socket in all three, the edge of a second door at the right in A, and a small wooden thing behind the sofa's arm in C.
+
+### Faces
+
+`templates/face-drift-check` (task `analyze_face_drift`) against each portrait, 8 samples per clip. Difference is from A's median. The task calls a face a match at 0.363.
+
+| Arm | Person | Job | Frames with a face | Median | Lowest | Difference from A |
+|---|---|---|---|---|---|---|
+| A | Dana | `abdaededc168` | 8 of 8 | 0.166 | 0.034 | |
+| A | Chet | `2d2061fd6ebb` | 8 of 8 | 0.236 | 0.170 | |
+| B | Dana | `15c8964486e5` | 8 of 8 | 0.184 | 0.115 | +0.018 |
+| B | Chet | `0aa371566686` | 8 of 8 | 0.164 | 0.099 | -0.072 |
+| C | Dana | `84c7643f0a54` | 8 of 8 | 0.258 | 0.191 | +0.092 |
+| C | Chet | `e7d393ff72a1` | 8 of 8 | 0.221 | 0.104 | -0.015 |
+
+- Both faces are in view in every sampled frame, so no one is recorded as unseen.
+- **Every score is under the match line, A's included**, so the low scores don't come from the clip alone. The faces are small in this framing.
+- With two people in the picture, the task keeps the best match among the faces it finds in a frame. A score is therefore a ceiling for that person.
+- The task also found a second face in Dana's portrait and used the largest. The portrait shows one woman, so the second is a false find.
+
+### Side by side
+
+`asset:bench/2089/blockout-side-by-side.png` in `probe-2089` (job `91b8dae86b60`): rows are the block-out, A, B, C; columns are frames 0, 70 and 140.
+
+### Limits
+
+One camera, one seed, one take per arm. Nothing here says how often an arm would do the same again, and differences between faces this small could be chance.
+
+**Don's verdict: pending.**
 
 ## Prompts (verbatim)
 

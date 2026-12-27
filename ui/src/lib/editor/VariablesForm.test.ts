@@ -53,7 +53,7 @@ describe('VariablesForm attention backend variables', () => {
     attentionBackends.list = []
     render(VariablesForm, props())
     expect(screen.queryByRole('combobox', { name: '' })).toBeNull()
-    expect(document.querySelector('select:not(.vartype)')).toBeNull()
+    expect(document.querySelector('*:not(.vartype) > * > select')).toBeNull()
   })
 
   it('falls back to the text field for a reference or non-string value', () => {
@@ -65,13 +65,13 @@ describe('VariablesForm attention backend variables', () => {
         backendVariables: new Set(['attn', 'n']),
       }),
     )
-    expect(document.querySelector('select:not(.vartype)')).toBeNull()
+    expect(document.querySelector('*:not(.vartype) > * > select')).toBeNull()
   })
 
   it('does not turn other variables into selects', () => {
     attentionBackends.list = ['native']
     render(VariablesForm, props({ variables: { prompt: 'a cat' } }))
-    expect(document.querySelector('select:not(.vartype)')).toBeNull()
+    expect(document.querySelector('*:not(.vartype) > * > select')).toBeNull()
   })
 
   it('in override mode shows the workflow default and writes the choice', async () => {
@@ -233,7 +233,7 @@ describe('VariablesForm preset selectors', () => {
       idPrefix: 'v-',
       presets,
     })
-    expect(document.querySelector('select:not(.vartype)')).toBeNull()
+    expect(document.querySelector('*:not(.vartype) > * > select')).toBeNull()
     cleanup()
     render(VariablesForm, {
       mode: 'override',
@@ -242,7 +242,7 @@ describe('VariablesForm preset selectors', () => {
       idPrefix: 'v-',
       presets,
     })
-    expect(document.querySelector('select:not(.vartype)')).toBeNull()
+    expect(document.querySelector('*:not(.vartype) > * > select')).toBeNull()
     cleanup()
     render(VariablesForm, {
       mode: 'override',
@@ -251,7 +251,7 @@ describe('VariablesForm preset selectors', () => {
       idPrefix: 'v-',
       presets,
     })
-    expect(document.querySelector('select:not(.vartype)')).toBeNull()
+    expect(document.querySelector('*:not(.vartype) > * > select')).toBeNull()
   })
 
   it('in define mode stays a text field, with what it sets and its bundles', () => {
@@ -261,7 +261,7 @@ describe('VariablesForm preset selectors', () => {
       idPrefix: 'v-',
       presets,
     })
-    expect(document.querySelector('select:not(.vartype)')).toBeNull()
+    expect(document.querySelector('*:not(.vartype) > * > select')).toBeNull()
     expect(document.getElementById('v-resolution')?.tagName).not.toBe('SELECT')
     const lines = Array.from(
       document.querySelectorAll('[data-presets-for="resolution"] li'),
@@ -469,10 +469,12 @@ describe('VariablesForm adding a variable', () => {
     render(VariablesForm, addProps())
     await enter('has space')
     expect(
-      screen.getByText(
-        'A variable name starts with a letter or _ and holds letters, numbers, _ and -.',
-      ).className,
-    ).toBe('bx--form-requirement')
+      screen
+        .getByText(
+          'A variable name starts with a letter or _ and holds letters, numbers, _ and -.',
+        )
+        .getAttribute('data-slot'),
+    ).toBe('field-error')
     expect(nameBox().getAttribute('aria-invalid')).toBe('true')
     expect(document.getElementById('v-has space')).toBeNull()
     await enter('existing')
@@ -584,7 +586,7 @@ describe('the new variable name field', () => {
     render(VariablesForm, props({ variables: {} }))
     await fireEvent.input(field(), { target: { value: '9x' } })
     await fireEvent.keyDown(field(), { key: 'Enter' })
-    const id = field().getAttribute('aria-errormessage')
+    const id = field().getAttribute('aria-describedby')
     expect(id).toBeTruthy()
     expect(document.getElementById(id!)?.textContent).toMatch(/starts with/)
   })

@@ -5,7 +5,8 @@
   // Cancel or Escape (and the parent holds it, so a collapse keeps it). A refused name is said beside the field, the draft
   // kept and focus back in it; Enter twice creates it once
   import { onMount } from 'svelte'
-  import { Button, TextInput } from 'carbon-components-svelte'
+  import { Button } from './kit/button'
+  import TextField from './ui/TextField.svelte'
   import { createWorkspaceAndGo } from './workspaceActions'
   import { action } from './action.svelte'
 
@@ -50,7 +51,7 @@
 </script>
 
 <form
-  class="newws"
+  class="px-2 py-1"
   bind:this={form}
   aria-busy={creating.busy}
   onsubmit={(e) => {
@@ -59,31 +60,19 @@
   }}
   {onfocusout}
 >
-  <TextInput
-    size="sm"
+  <TextField
     bind:ref={input}
     bind:value={name}
-    labelText="new workspace name"
+    label="new workspace name"
     hideLabel
     placeholder="name"
-    invalid={!!error}
-    invalidText={error}
+    {error}
     {onkeydown}
   />
-  <div class="buttons">
-    <Button type="submit" size="small" {onkeydown}>Create</Button>
-    <Button size="small" kind="ghost" onclick={() => onclose?.()} {onkeydown}>
+  <div class="mt-2 flex gap-1">
+    <Button type="submit" size="sm" {onkeydown}>Create</Button>
+    <Button size="sm" variant="ghost" onclick={() => onclose?.()} {onkeydown}>
       Cancel
     </Button>
   </div>
 </form>
-
-<style>
-  .newws {
-    padding: var(--cds-spacing-03) var(--cds-spacing-05);
-  }
-  .buttons {
-    display: flex;
-    margin-top: var(--cds-spacing-03);
-  }
-</style>

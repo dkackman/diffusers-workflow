@@ -42,6 +42,7 @@ BENCH_RECORDS = sorted(glob.glob(os.path.join(REPO_ROOT, "bench", "records", "*.
 # A bench record no index row cites, and why. Each serves neither an H3 nor an
 # LTX-2.5 result, or is the bench's own infrastructure.
 EXEMPT = {
+    "2250-steppe-h3.md": "an engine-question probe with no template: Steppe against today's H3 upscale and refine; its look verdict is Don's and pending on #2250 (#2266)",
     "ltx-image-crf.md": "a start-image compression probe with no template change; its blind verdict is Don's and pending, and #2186's close-out owns any skill change (stage 1, #2197)",
     "cast-lora-klein.md": "an engine-question probe: does a trained Klein character LoRA beat reference-only identity; its verdict feeds #2040's plan v2, which owns any skill change (#2044)",
     "reference-size-ref2va.md": "a ref2va reference-size probe with no template change; its gate (none passed) settles #2089's S2 and S3 (stage S1, #2100)",
@@ -69,7 +70,7 @@ EXEMPT = {
     "texture-growth.md": "a CPU bench probe with no template; its verdict settles #1878's gate (stage 1, #1924)",
     "reference-leak.md": "a CPU corpus probe with no template; its verdict (no pixel margin) settles #1942's plan v2 (stage A, #1944)",
     "h3-effect-embeddings.md": "an out-of-engine probe with no template; its gate settles #1983's build-or-not (stage 1, #1987)",
-    "h3-reference-token-drop.md": "an out-of-engine probe with no template; its gate settles #1989's build-or-not (stage 1, #1990)",
+    "h3-reference-token-drop.md": "an out-of-engine probe with no template; its gate settles #1989's build-or-not (#1990, re-measured by #2264)",
     "temporal-reference-bias.md": "an MCP probe with no template; its stop rule settles #1988's build-or-not (stage A, #1993)",
     "klein-edit-drift.md": "an MCP and CPU probe with no template change; its gate settles #1992's build-or-not (stage A, #1994)",
     "turbo-fusion.md": "a LoRA bench stopped at its load check (0 of 1089 keys loadable); it settles no intent row, only that Fusion isn't adopted (#1951)",
@@ -80,8 +81,7 @@ EXEMPT = {
     "audio8-reference-length.md": "the design and gate of a voice-clone probe, for a model with no intents index; its result (no length won, no guidance change) is in audio.md (#2191, #2192)",
     "zimage-seed-variety.md": "a Z-Image Turbo look probe, a family with no intents index; Don's verdict settles whether #2183 changes any guidance (stage 1, #2193)",
     "hidden-transitions.md": "a CPU corpus probe with no template; its gate (no kind passes) settles what #2234's stage 2 can ship (stage 1, #2240)",
-    "composite-video.md": "a bench probe with no task or template yet; its look verdict is Don's and pending, and #2248's later stages own any skill change (S1, #2259)",
-    "blockout-ref2va.md": "an MCP probe with no template; only its fixtures and prompts are written, its look verdict is Don's, and #2089 owns any skill change (S5, #2260)",
+    "blockout-ref2va.md": "an MCP probe with no template; its three pilot arms have run, its look verdict is Don's and pending, and #2089 owns any skill change (S6, #2261)",
     "face-performance-ref2va.md": "an MCP probe with no template; its gate settles whether #2203's prompt pattern gets a plan (stage 1, #2214)",
     "2245-upscale-seams.md": "an upscaler seam measurement with no template change; whether its steps are visible is Don's call, and it feeds #2245's plan v2 (stage 1, #2258)",
 }

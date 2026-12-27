@@ -34,7 +34,6 @@
 
 <Segmented
   label="Sort"
-  size="sm"
   options={[
     { value: 'name', label: 'Name', title: 'by name, in folders' },
     { value: 'newest', label: 'Newest', title: 'most recently changed first' },

@@ -56,6 +56,7 @@ GitHub generates notes from commits at tag time. The sections below are the hand
 - **Workspace folders.** Drag a workspace in the sidebar onto a folder, or onto another workspace to make one, and out again; each row's menu does the same without a drag. Folders are kept on the server and move nothing on disk (`PATCH /api/workspace-folders`).
 - Folders in the sidebar have their own icon and name colour, the arrow keys walk the tree, and the open workspace's pages can be folded away.
 - Every page of a workspace says when it was last used. A workspace's `mtime` (`GET /api/workspaces?times=true`) now counts its requests ledger.
+- **An actor over a new background.** `templates/composite-video` mattes a clip and lays its subject over a still or another clip (`composite_video`), keeping the actor's own pixels and the clip's sound (#2248).
 
 ### 0.28.0
 

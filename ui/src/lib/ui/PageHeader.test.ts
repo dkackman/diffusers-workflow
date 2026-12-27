@@ -1,3 +1,4 @@
+import { flushSync } from 'svelte'
 import { cleanup, render, screen, waitFor } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -102,18 +103,20 @@ it('renders the count with its noun', () => {
   expect(screen.getByText('2 libraries')).toBeInTheDocument()
 })
 
-it('the way back is one crumb', () => {
-  render(PageHeader, {
+it('the way back goes to the breadcrumb, and leaves with the page', () => {
+  const { unmount } = render(PageHeader, {
     props: {
       title: 'Compare',
       back: { href: '#/ws/studio/gallery', label: 'Gallery' },
     },
   })
-  const back = screen.getByRole('link', { name: 'Gallery' })
-  expect(back).toHaveAttribute('href', '#/ws/studio/gallery')
-  expect(
-    document.querySelectorAll('.pagehead a[href="#/ws/studio/gallery"]').length,
-  ).toBe(1)
+  flushSync()
+  expect(pageFrame.back).toEqual({
+    href: '#/ws/studio/gallery',
+    label: 'Gallery',
+  })
+  unmount()
+  expect(pageFrame.back).toBeUndefined()
 })
 
 it('a nested header is an h2 that never names the tab or takes focus', async () => {

@@ -23,7 +23,7 @@ Every command, by what it is for:
 | --- | --- |
 | Image finishing | `grade`, `sharpen`, `film_grain`, `apply_lut`, `text_card`, `text_overlay`, `ingredients_grid`, `qr_code` |
 | Upscaling and repair | `upscale`, `diffusion_upscale`, `restore_faces`, `upscale_h3_latents`, `encode_h3_latents`, `decode_h3_latents` |
-| Masks, mattes and removal | `segment`, `track_people`, `matte_video`, `remove_object`, `composite_masked` |
+| Masks, mattes and removal | `segment`, `track_people`, `matte_video`, `composite_video`, `remove_object`, `composite_masked` |
 | Cutting and joining video | `concat_videos`, `dissolve_videos`, `trim_video`, `detect_cuts`, `replace_cuts`, `stills_to_video`, `video_frames`, `loop_frames`, `frame_grid`, `export_timeline` |
 | Reframing and repairing video | `fit_to_model`, `restore_to_source`, `stabilize_video`, `interpolate_frames`, `crop_face_track`, `paste_face_track`, `paste_into_box`, `window_video`, `join_windows`, `chain_repair_cut`, `chain_repair_splice` |
 | Sound editing and mixing | `pair_audio`, `slice_audio`, `mix_audio`, `gain_audio`, `fade_audio`, `crossfade_audio`, `normalize_audio`, `compress_audio`, `filter_audio`, `resample_audio`, `loop_audio`, `find_loop_bed`, `join_into_song`, `separate_stems` |
@@ -3646,11 +3646,102 @@ decoded a frame at a time, so a long clip never holds every frame's cutout.
   is not cached. It runs on onnxruntime's CUDA provider on a CUDA server and
   on the CPU elsewhere, with one warning per run on the CPU; see
   `remove_background` for the licence.
-- **Unpriced:** a validate of the template answers with
-  `plan.estimate.unpriced_reason`, as a task that runs a model has no
-  declared cost.
+- **Price:** the templates that use it carry a time measured on a 5 s
+  960x544 clip, and a longer or larger clip takes more. The command itself has
+  no declared rate, since it runs a model, so a workflow of your own answers
+  with `plan.estimate.unpriced_reason` until it has runs here.
 
 **Example:** [matte-video.json](../workflows/templates/matte-video.json)
+
+### composite_video
+
+Lays a matted clip over a new background and keeps the actor's own pixels and
+sound: `matte` says how much of each `foreground` pixel stays, and the
+background shows through the rest. The result has the foreground's size, frame
+count, fps, shots and sound; a silent foreground stays silent. No model runs,
+so it needs no GPU and no download. Saving the result re-encodes the sound and
+fits it to the picture's length, as for every clip dw writes: it sounds the
+same and stays in sync, but it is not a bit-for-bit copy of the file's track.
+
+```json
+{
+    "name": "matte",
+    "task": {
+        "command": "matte_video",
+        "arguments": { "video": "variable:video" }
+    },
+    "result": { "content_type": "video/mp4" }
+},
+{
+    "name": "composite",
+    "task": {
+        "command": "composite_video",
+        "arguments": {
+            "foreground": "variable:video",
+            "matte": "previous_result:matte",
+            "background": "asset:street.png"
+        }
+    },
+    "result": { "content_type": "video/mp4" }
+}
+```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `foreground` | Yes | The actor's clip: an `asset:` or `output:` file, or `previous_result:` of a step that made one |
+| `matte` | Yes | The actor's grey matte from [`matte_video`](#matte_video): white keeps the foreground, black shows the background, and grey blends the two. It needs the foreground's frame count and size |
+| `background` | One of the two | A still, held for the whole clip |
+| `background_clip` | One of the two | A clip, used from its start: the foreground's fps, and at least as long. Its sound is not used |
+| `shrink` | No | Whole pixels to pull the matte's edge in by, which removes the old backdrop's rim (default 2) |
+| `feather` | No | Pixels to blur the matte's edge by, after the shrink (default 1; may be fractional) |
+
+- **Exactly one background:** both, or neither, is refused, and `null` counts
+  as not given. One of another size is scaled to fill the frame and
+  centre-cropped.
+- **When clips are checked:** a matte whose frame count or size differs, and a
+  background clip at another fps or too short, are refused at validate when
+  they are files. From an earlier step they are refused at the start of this
+  one, before any compositing. Bare frames from a step that made only images
+  carry no fps, so they are refused as the `foreground`; as a
+  `background_clip` they are taken to play at the foreground's.
+- **Frames without their sound:** [`video_frames`](#video_frames) of a clip
+  with a soundtrack is refused as the `foreground`, since the result would be
+  silent: pass the clip itself. `fit_to_model`'s `.video` is accepted and
+  gives a silent result; put the sound back with [`pair_audio`](#pair_audio).
+- **The camera:** use a foreground shot from a locked camera, or a background
+  clip that moves the same way. Nothing tracks the camera, so a moving one
+  slides the actor over a still.
+- **The matte is used as it is:** a hole in it stays a hole. If it is black in
+  every frame the result is the background alone, with a warning.
+- **The light:** the actor keeps the light they were filmed in, and casts no
+  shadow on the new background.
+- **The edge:** 2 and 1 were chosen on 960x544 clips
+  (`bench/records/composite-video.md`); a larger clip may need
+  more. Shrinking can thin fine hair, and 0 and 0 keep the matte as it came.
+- **Memory:** files are read a few frames at a time, but the finished frames
+  are all held at once, about 1.6 MB each at 960x544.
+
+**Choosing the background (untested advice).** The matte's edge was judged by
+eye and holds, but the new background could still be told from the shot,
+probably by its style. These steps follow from that; none has been measured.
+
+1. Make the background to match the shot. If a model made the clip, use the
+   same one and repeat its style words. Ask for the same light direction and
+   warmth, camera height, shot size and background blur, in an empty place
+   with a locked camera.
+2. Use a clip rather than a still when the place would really move: leaves,
+   water, traffic.
+3. Adjust by hand with [`grade`](#grade), on the background or on the finished
+   composite; it takes a still or a clip. It changes tone, not style, and it
+   cannot measure one picture and match another to it, so this is a hand
+   adjustment, not a match.
+4. Finish both halves together: [`film_grain`](#film_grain) or
+   [`apply_lut`](#apply_lut) over the composite.
+5. If the light on the actor still gives it away, have a model repaint the
+   whole picture instead: MiniMax H3 with the clip as its video reference
+   (`templates/minimax/composable-references`). That redraws the actor too.
+
+**Example:** [composite-video.json](../workflows/templates/composite-video.json)
 
 ## Object Removal
 
@@ -4826,6 +4917,7 @@ Canny edge detection followed by ControlNet generation:
 - [restore-faces.json](../workflows/templates/restore-faces.json) — Generate portrait + GFPGAN face restoration
 - [segment.json](../workflows/templates/segment.json) — Text-prompted object segmentation
 - [matte-video.json](../workflows/templates/matte-video.json) — BEN3's grey subject matte of a clip, frame by frame
+- [composite-video.json](../workflows/templates/composite-video.json) — A clip's subject over a new background, a still or a clip: BEN3 matte, then a composite with the clip's sound
 - [segment-and-inpaint.json](../workflows/templates/segment-and-inpaint.json) — Segment + inpaint
 - [image-to-text.json](../workflows/templates/image-to-text.json) — image captioning with the SmolVLM default
 - [describe-and-regenerate.json](../workflows/templates/describe-and-regenerate.json) — Describe, expand, then regenerate

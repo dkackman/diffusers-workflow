@@ -5,26 +5,20 @@
   import LoadState from '../ui/LoadState.svelte'
   import { formatBytes, gbFromBytes } from '../format'
   import Time from '../ui/Time.svelte'
-  import ChevronDown from 'carbon-icons-svelte/lib/ChevronDown.svelte'
-  import ChevronRight from 'carbon-icons-svelte/lib/ChevronRight.svelte'
-  import Download from 'carbon-icons-svelte/lib/Download.svelte'
-  import Launch from 'carbon-icons-svelte/lib/Launch.svelte'
-  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
+  import ChevronDown from '@lucide/svelte/icons/chevron-down'
+  import ChevronRight from '@lucide/svelte/icons/chevron-right'
+  import Download from '@lucide/svelte/icons/download'
+  import ExternalLink from '@lucide/svelte/icons/external-link'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
   import { api } from '../api'
   import { action } from '../action.svelte'
   import { modelDeleteConfirm } from '../destructive'
-  import {
-    Button,
-    CopyButton,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-    Tag,
-    TextInput,
-  } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import * as Table from '../kit/table'
+  import { Badge } from '../kit/badge'
+  import CopyButton from '../ui/CopyButton.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import TextField from '../ui/TextField.svelte'
   import LastUsedCell, { LAST_USED_TIP } from '../LastUsedCell.svelte'
   import type { ModelCache, ModelRepo } from '../types'
 
@@ -80,22 +74,20 @@
     if (repo && !repoIdHint(repo)) void startDownload.run(repo)
   }}
 >
-  <TextInput
+  <TextField
     hideLabel
-    labelText="Hugging Face repo to download"
-    size="sm"
+    label="Hugging Face repo to download"
     placeholder="org/name, e.g. black-forest-labs/FLUX.1-dev"
     bind:value={repoInput}
-    invalid={!!repoHint}
-    invalidText={repoHint ?? ''}
+    error={repoHint}
   />
   <Button
-    size="small"
-    icon={Download}
+    size="sm"
     type="submit"
     disabled={!repoInput.trim() || !!repoHint || startDownload.busy}
     title="download this repo into the hub cache"
   >
+    <Download />
     Download
   </Button>
 </form>
@@ -119,59 +111,53 @@
     a workflow downloads them.{/snippet}
   {#if cache}
     <div class="models">
-      <Table size="short">
-        <TableHead>
-          <TableRow>
-            <TableHeader></TableHeader>
-            <TableHeader>repo</TableHeader>
-            <TableHeader>size</TableHeader>
-            <TableHeader class="wideonly">files</TableHeader>
-            <TableHeader class="wideonly" title={LAST_USED_TIP}>
+      <Table.Root>
+        <Table.Header>
+          <Table.Row>
+            <Table.Head></Table.Head>
+            <Table.Head>repo</Table.Head>
+            <Table.Head>size</Table.Head>
+            <Table.Head class="wideonly">files</Table.Head>
+            <Table.Head class="wideonly" title={LAST_USED_TIP}>
               last used
-            </TableHeader>
-            <TableHeader></TableHeader>
-          </TableRow>
-        </TableHead>
-        <TableBody>
+            </Table.Head>
+            <Table.Head></Table.Head>
+          </Table.Row>
+        </Table.Header>
+        <Table.Body>
           {#each cache.repos as repo (repo.repo_id)}
-            <TableRow>
-              <TableCell>
-                <Button
-                  kind="ghost"
-                  size="small"
+            <Table.Row>
+              <Table.Cell>
+                <IconButton
                   icon={expanded[repo.repo_id] ? ChevronDown : ChevronRight}
-                  iconDescription={expanded[repo.repo_id]
+                  title={expanded[repo.repo_id]
                     ? 'hide revisions'
                     : 'show cached revisions'}
                   onclick={() =>
                     (expanded[repo.repo_id] = !expanded[repo.repo_id])}
-                  aria-label="toggle revisions for {repo.repo_id}"
+                  label="toggle revisions for {repo.repo_id}"
                 />
-              </TableCell>
-              <TableCell>
+              </Table.Cell>
+              <Table.Cell>
                 <div class="repo">
                   {repo.repo_id}
                   {#if repo.repo_type !== 'model'}
-                    <Tag size="sm">{repo.repo_type}</Tag>
+                    <Badge variant="secondary">{repo.repo_type}</Badge>
                   {/if}
                   <CopyButton
-                    size="sm"
-                    kind="ghost"
                     text={repo.repo_id}
-                    iconDescription="copy model id to clipboard"
+                    label="copy model id to clipboard"
                   />
-                  <Button
-                    kind="ghost"
-                    size="small"
-                    icon={Launch}
-                    iconDescription="open on huggingface.co"
+                  <IconButton
+                    icon={ExternalLink}
+                    label="open on huggingface.co"
                     href={hubUrl(repo)}
                     target="_blank"
                     rel="noreferrer"
                   />
                 </div>
-              </TableCell>
-              <TableCell class="num">
+              </Table.Cell>
+              <Table.Cell class="num">
                 <div class="size">
                   <span
                     class="sizebar"
@@ -179,50 +165,50 @@
                   ></span>
                   {formatBytes(repo.size_on_disk)}
                 </div>
-              </TableCell>
-              <TableCell class="num muted wideonly">{repo.nb_files}</TableCell>
+              </Table.Cell>
+              <Table.Cell class="num muted wideonly">
+                {repo.nb_files}
+              </Table.Cell>
               <LastUsedCell
                 class="wideonly"
                 lastJobUse={repo.last_job_use}
                 lastAccessed={repo.last_accessed}
               />
-              <TableCell>
-                <Button
-                  kind="ghost"
-                  size="small"
-                  icon={TrashCan}
-                  iconDescription="delete every cached revision of this repo"
+              <Table.Cell>
+                <IconButton
+                  icon={Trash2}
+                  title="delete every cached revision of this repo"
                   onclick={() => remove.run(repo)}
                   disabled={remove.busy}
-                  aria-label="delete {repo.repo_id} from the cache"
+                  label="delete {repo.repo_id} from the cache"
                 />
-              </TableCell>
-            </TableRow>
+              </Table.Cell>
+            </Table.Row>
             {#if expanded[repo.repo_id]}
               {#each repo.revisions as revision (revision.commit_hash)}
-                <TableRow class="revision">
-                  <TableCell></TableCell>
-                  <TableCell class="muted">
+                <Table.Row class="revision">
+                  <Table.Cell></Table.Cell>
+                  <Table.Cell class="muted">
                     <code>{revision.commit_hash.slice(0, 12)}</code>
                     {#if revision.refs.length}({revision.refs.join(', ')}){/if}
-                  </TableCell>
-                  <TableCell class="num muted">
+                  </Table.Cell>
+                  <Table.Cell class="num muted">
                     {formatBytes(revision.size_on_disk)}
-                  </TableCell>
-                  <TableCell class="wideonly"></TableCell>
-                  <TableCell class="num muted lastused wideonly">
+                  </Table.Cell>
+                  <Table.Cell class="wideonly"></Table.Cell>
+                  <Table.Cell class="num muted lastused wideonly">
                     {#if revision.last_modified}<Time
                         at={revision.last_modified}
                         mode="day"
                       />{:else}—{/if}
-                  </TableCell>
-                  <TableCell></TableCell>
-                </TableRow>
+                  </Table.Cell>
+                  <Table.Cell></Table.Cell>
+                </Table.Row>
               {/each}
             {/if}
           {/each}
-        </TableBody>
-      </Table>
+        </Table.Body>
+      </Table.Root>
     </div>
   {/if}
 </LoadState>
@@ -231,27 +217,29 @@
   .dlform {
     display: flex;
     align-items: flex-start;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
     max-width: 40rem;
   }
   .repo {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0 var(--cds-spacing-02);
+    gap: 0 var(--space-1);
     overflow-wrap: anywhere;
   }
   .size {
     position: relative;
+    isolation: isolate;
     min-width: 5rem;
-    padding: var(--cds-spacing-02);
+    padding: var(--space-1);
   }
   .sizebar {
     position: absolute;
+    z-index: -1;
     inset-block: 0;
     left: 0;
-    background: var(--cds-interactive);
-    opacity: 0.12;
+    border-radius: var(--radius-sm);
+    background: var(--muted);
   }
   /* repo and size are what a phone needs; the rest is on a wider screen */
   @media (max-width: 640px) {

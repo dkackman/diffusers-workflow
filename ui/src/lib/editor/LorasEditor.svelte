@@ -1,13 +1,16 @@
 <script lang="ts">
-  import { Button, Tag, TextInput } from 'carbon-components-svelte'
+  import { Badge } from '../kit/badge'
+  import { Button } from '../kit/button'
+  import IconButton from '../ui/IconButton.svelte'
+  import TextField from '../ui/TextField.svelte'
   import { setNumber } from './commit'
   import { catalogFor } from './loraCatalog'
   import { latestOnly } from '../latest'
   import { sleep } from '../poll'
   import { resource } from '../resource.svelte'
   import type { LoraEntry, LoraRow, PipelineBlock } from '../types'
-  import Add from 'carbon-icons-svelte/lib/Add.svelte'
-  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
+  import Plus from '@lucide/svelte/icons/plus'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
 
   let { pipeline = $bindable() }: { pipeline: PipelineBlock } = $props()
 
@@ -110,12 +113,11 @@
             <div class="text">
               <div class="title">
                 <span class="name">{row.name}</span>
-                <Tag
-                  size="sm"
-                  type={row.status === 'proven' ? 'green' : 'gray'}
+                <Badge
+                  variant={row.status === 'proven' ? 'success' : 'secondary'}
                 >
                   {row.status}
-                </Tag>
+                </Badge>
                 {#if describeScale(row)}
                   <span class="meta">{describeScale(row)}</span>
                 {/if}
@@ -130,9 +132,8 @@
               {/if}
             </div>
             <Button
-              kind="ghost"
-              size="small"
-              icon={added ? undefined : Add}
+              variant="ghost"
+              size="sm"
               disabled={added}
               onclick={() => addFromCatalog(row)}
               title={added
@@ -140,6 +141,7 @@
                 : `add ${row.model_name} to this pipeline`}
               aria-label={added ? `${row.name} added` : `add ${row.name}`}
             >
+              {#if !added}<Plus />{/if}
               {added ? 'added' : 'add'}
             </Button>
           </li>
@@ -155,14 +157,14 @@
     )}
     <div class="row">
       <div class="fields">
-        <TextInput
-          labelText="Model"
+        <TextField
+          label="Model"
           id="{rowId}-model"
           bind:value={lora.model_name}
           placeholder="org/lora-repo or path"
         />
-        <TextInput
-          labelText="Weight file"
+        <TextField
+          label="Weight file"
           id="{rowId}-weight"
           value={lora.weight_name ?? ''}
           placeholder="weight file (optional)"
@@ -172,8 +174,8 @@
             else delete lora.weight_name
           }}
         />
-        <TextInput
-          labelText="Scale"
+        <TextField
+          label="Scale"
           id="{rowId}-scale"
           value={lora.scale ?? ''}
           placeholder="scale"
@@ -183,11 +185,10 @@
           }}
         />
       </div>
-      <Button
-        kind="ghost"
-        size="field"
-        icon={TrashCan}
-        iconDescription={removeName}
+      <IconButton
+        size="icon"
+        icon={Trash2}
+        label={removeName}
         onclick={() => remove(index)}
       />
       {#if lora.revision}
@@ -196,12 +197,12 @@
     </div>
   {/each}
   <Button
-    kind="tertiary"
-    size="small"
-    icon={Add}
+    variant="outline"
+    size="sm"
     onclick={add}
     title="add a LoRA adapter to load onto this pipeline"
   >
+    <Plus />
     add LoRA
   </Button>
 </div>
@@ -210,13 +211,13 @@
   .loras {
     display: grid;
     justify-items: start;
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
   }
   .catalog {
     width: 100%;
   }
   .catalog h4 {
-    margin: 0 0 var(--cds-spacing-03);
+    margin: 0 0 var(--space-2);
   }
   .catalog ul {
     margin: 0;
@@ -225,11 +226,11 @@
   }
   .suggestion {
     display: flex;
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
     align-items: flex-start;
     justify-content: space-between;
-    border-top: 1px solid var(--cds-border-subtle);
-    padding: var(--cds-spacing-03) 0;
+    border-top: 1px solid var(--border);
+    padding: var(--space-2) 0;
   }
   .text {
     min-width: 0;
@@ -238,7 +239,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   .name {
     font-weight: 600;
@@ -248,20 +249,20 @@
   .note,
   .revision {
     margin: 0;
-    font-size: var(--cds-label-01-font-size);
-    color: var(--cds-text-secondary);
+    font-size: var(--text-xs);
+    color: var(--muted-foreground);
   }
   .row {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
     width: 100%;
     align-items: end;
   }
   .fields {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
-    gap: var(--cds-spacing-05);
+    gap: var(--space-4);
   }
   .revision {
     grid-column: 1 / -1;

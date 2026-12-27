@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Select, SelectItem } from 'carbon-components-svelte'
+  import SelectField from '../ui/SelectField.svelte'
   import LinkedNotes from '../request/LinkedNotes.svelte'
   import { LinkedRequest } from '../request/linkedRequest.svelte'
   import type { GalleryLinkedJob, LedgerNote } from '../types'
@@ -43,12 +43,12 @@
 </script>
 
 {#if takes.length > 1}
-  <Select labelText="Note for the agent about" size="sm" bind:selected={chosen}>
-    <SelectItem value="" text="Which take?" />
+  <SelectField label="Note for the agent about" bind:value={chosen}>
+    <option value="">Which take?</option>
     {#each takes as job (job.id)}
-      <SelectItem value={job.id} text={takeLabel(job)} />
+      <option value={job.id}>{takeLabel(job)}</option>
     {/each}
-  </Select>
+  </SelectField>
 {/if}
 {#if linked && take?.item}
   {#key take.id}

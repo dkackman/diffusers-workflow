@@ -2,9 +2,9 @@
   import type { Snippet } from 'svelte'
   import type { HTMLButtonAttributes } from 'svelte/elements'
 
-  // A press inside a sentence that goes somewhere on this page: Carbon's
-  // inline Link is an anchor, and a hash here is a route. It wraps with the
-  // line it is in, which a Carbon Button does not
+  // A press inside a sentence that goes somewhere on this page: a
+  // link is an anchor, and a hash here is a route. It wraps with the line it
+  // is in, which a Button does not
   let {
     children,
     class: name,
@@ -22,16 +22,16 @@
     padding: 0;
     border: 0;
     background: none;
-    color: var(--cds-link-primary);
+    color: var(--foreground);
     font: inherit;
     text-align: start;
     text-decoration: underline;
     cursor: pointer;
   }
   .textbutton:hover {
-    color: var(--cds-link-primary-hover);
+    color: var(--foreground);
   }
   .textbutton:focus-visible {
-    outline: 1px solid var(--cds-focus);
+    outline: 1px solid var(--ring);
   }
 </style>

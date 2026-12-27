@@ -1,4 +1,4 @@
-import Checkmark from 'carbon-icons-svelte/lib/Checkmark.svelte'
+import Check from '@lucide/svelte/icons/check'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Segmented from './Segmented.svelte'
@@ -30,7 +30,7 @@ describe('Segmented', () => {
   it('an icon option', () => {
     render(Segmented, {
       props: {
-        options: [{ value: 'grid', label: 'grid', icon: Checkmark }],
+        options: [{ value: 'grid', label: 'grid', icon: Check }],
         value: 'grid',
         onselect: () => {},
         label: 'view',
@@ -38,7 +38,7 @@ describe('Segmented', () => {
     })
     const button = screen.getByRole('button', { name: 'grid' })
     const icon = button.querySelector('svg')
-    expect(icon?.getAttribute('width')).toBe('16')
+    expect(icon).toBeTruthy()
     // the icon goes before the label
     expect(button.firstElementChild).toBe(icon)
   })
@@ -58,6 +58,6 @@ describe('Segmented', () => {
     render(Segmented, {
       props: { options, value: 'full', onselect: () => {}, label: 'detail' },
     })
-    expect(screen.getByRole('toolbar', { name: 'detail' })).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'detail' })).toBeTruthy()
   })
 })

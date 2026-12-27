@@ -1,19 +1,9 @@
 <script lang="ts">
   import Notice from '../ui/Notice.svelte'
-  import {
-    Button,
-    Link,
-    NotificationActionButton,
-    Search,
-    Select,
-    SelectItem,
-    Table,
-    TableBody,
-    TableContainer,
-    TableHead,
-    TableHeader,
-    TableRow,
-  } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import * as Table from '../kit/table'
+  import SearchField from '../ui/SearchField.svelte'
+  import SelectField from '../ui/SelectField.svelte'
   import { proofByRun } from '../proofs'
   import JobRow from '../job/JobRow.svelte'
   import { resource } from '../resource.svelte'
@@ -21,7 +11,7 @@
   import PageHeader from '../ui/PageHeader.svelte'
   import { rowClick } from './rowClick'
   import { onMount } from 'svelte'
-  import Email from 'carbon-icons-svelte/lib/Email.svelte'
+  import MessageSquare from '@lucide/svelte/icons/message-square'
   import { api, TERMINAL_STATUSES } from '../api'
   import { action } from '../action.svelte'
   import { codec, hashState } from '../router.svelte'
@@ -247,45 +237,42 @@
 
 {#snippet filters()}
   <div class="filters">
-    <Select
-      hideLabel
-      labelText="filter by status"
-      size="sm"
-      bind:selected={statusFilter.value}
-      title="filter by status"
-    >
-      <SelectItem value="" text="all statuses" />
-      {#each STATUSES as status (status)}
-        <SelectItem value={status} text={status} />
-      {/each}
-    </Select>
-    {#if scope === 'all' && (workspace.names?.length ?? 0) > 1}
-      <Select
-        hideLabel
-        labelText="filter by workspace"
-        size="sm"
-        bind:selected={workspaceFilter.value}
-        onchange={() => {
-          if (!workspaceFilter.value) requestScope.request = ''
-        }}
-        title="filter by workspace"
-      >
-        <SelectItem value="" text="all workspaces" />
-        {#each workspace.names ?? [] as name (name)}
-          <SelectItem value={name} text={name} />
-        {/each}
-      </Select>
-    {/if}
     <div class="search">
-      <Search
-        labelText="search names, prompts, notes and ids"
-        size="sm"
+      <SearchField
+        label="search names, prompts, notes and ids"
         class="filter"
         placeholder="search names, prompts, notes and ids…"
         title="search names, prompts, notes and ids"
         bind:value={nameFilter.value}
       />
     </div>
+    <SelectField
+      hideLabel
+      label="filter by status"
+      bind:value={statusFilter.value}
+      title="filter by status"
+    >
+      <option value="">all statuses</option>
+      {#each STATUSES as status (status)}
+        <option value={status}>{status}</option>
+      {/each}
+    </SelectField>
+    {#if scope === 'all' && (workspace.names?.length ?? 0) > 1}
+      <SelectField
+        hideLabel
+        label="filter by workspace"
+        bind:value={workspaceFilter.value}
+        onchange={() => {
+          if (!workspaceFilter.value) requestScope.request = ''
+        }}
+        title="filter by workspace"
+      >
+        <option value="">all workspaces</option>
+        {#each workspace.names ?? [] as name (name)}
+          <option value={name}>{name}</option>
+        {/each}
+      </SelectField>
+    {/if}
     <RequestFilter
       bind:request={requestScope.request}
       bind:item={requestScope.item}
@@ -309,14 +296,16 @@
     title={`${banner.count} ${banner.count === 1 ? 'job was' : 'jobs were'} cancelled by a server restart`}
   >
     {#snippet actions()}
-      <NotificationActionButton
+      <Button
+        size="sm"
+        variant="outline"
         onclick={() => void rerunning.run(banner)}
         disabled={rerunning.busy && busyBatch === banner.batch}
         aria-busy={rerunning.busy && busyBatch === banner.batch}
         title="preview what a rerun would queue, with its cost, before anything is queued"
       >
         Rerun…
-      </NotificationActionButton>
+      </Button>
     {/snippet}
   </Notice>
 {/each}
@@ -325,8 +314,8 @@
   <p class="more muted">
     Searching the newest {jobs.length} of {total} jobs.
     <Button
-      kind="ghost"
-      size="small"
+      variant="ghost"
+      size="sm"
       onclick={() => {
         paging = { shown: finished, all: true }
       }}
@@ -343,25 +332,26 @@
   {filtered}
   onclear={clearFilters}
 >
-  {#snippet emptyIcon()}<Email size={32} />{/snippet}
+  {#snippet emptyIcon()}<MessageSquare size={32} />{/snippet}
   {#snippet emptyText()}No jobs yet.
-    <Link href={wsHref(workspace.current, 'workflows')}>Pick a workflow</Link> and
-    run it.{/snippet}
+    <a class="link" href={wsHref(workspace.current, 'workflows')}>
+      Pick a workflow
+    </a> and run it.{/snippet}
   {#if visible.length > 0}
-    <TableContainer>
-      <Table aria-label={scope === 'all' ? 'All jobs' : 'Jobs'}>
-        <TableHead class="stacked">
-          <TableRow>
-            <TableHeader>
-              <span class="bx--visually-hidden">Picture</span>
-            </TableHeader>
-            <TableHeader>Status</TableHeader>
-            <TableHeader>Job</TableHeader>
-            <TableHeader>Started</TableHeader>
-            <TableHeader>Took</TableHeader>
-          </TableRow>
-        </TableHead>
-        <TableBody onclick={rowClick}>
+    <div class="overflow-hidden rounded-lg border">
+      <Table.Root aria-label={scope === 'all' ? 'All jobs' : 'Jobs'}>
+        <Table.Header class="stacked bg-muted/50">
+          <Table.Row>
+            <Table.Head>
+              <span class="sr-only">Picture</span>
+            </Table.Head>
+            <Table.Head>Job</Table.Head>
+            <Table.Head>Status</Table.Head>
+            <Table.Head>Started</Table.Head>
+            <Table.Head class="text-right">Took</Table.Head>
+          </Table.Row>
+        </Table.Header>
+        <Table.Body onclick={rowClick}>
           {#each visible as job (job.id)}
             {const proof = $derived(job.run_id ? runs[job.run_id] : undefined)}
             <JobRow
@@ -378,9 +368,9 @@
               busyId={moving.busy ? movingId : null}
             />
           {/each}
-        </TableBody>
-      </Table>
-    </TableContainer>
+        </Table.Body>
+      </Table.Root>
+    </div>
   {/if}
 </LoadState>
 
@@ -388,8 +378,8 @@
   <p class="more muted">
     Showing the newest {jobs.length} of {total} jobs.
     <Button
-      kind="ghost"
-      size="small"
+      variant="ghost"
+      size="sm"
       onclick={() => (paging = { ...paging, shown: paging.shown + JOBS_PAGE })}
     >
       Show {olderBy} older
@@ -402,7 +392,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   .filters > :global(*) {
     flex: 1 1 8.5rem;
@@ -420,6 +410,6 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
 </style>

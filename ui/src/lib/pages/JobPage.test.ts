@@ -506,7 +506,10 @@ it('keeps the Progress list on the composed step while its child runs', async ()
   await waitFor(() =>
     expect(nodeFor(container, 'shot1').classList.contains('active')).toBe(true),
   )
-  const stepFor = (name: string) => screen.getByRole('button', { name })
+  const stepFor = (name: string) =>
+    [...document.querySelectorAll('li[data-state]')].find(
+      (step) => step.textContent?.trim() === name,
+    )!
   expect(stepFor('shot1').getAttribute('aria-current')).toBe('step')
   expect(stepFor('episode').getAttribute('aria-current')).toBeNull()
 })
@@ -665,7 +668,9 @@ it('a finished job shows Results before the workflow and Progress', async () => 
   )
   expect(order).toEqual(['Results', 'Workflow', 'Progress'])
   // the note sits in a panel of its own, between Results and the workflow
-  const note = screen.getByText('Your note on this job').closest('.bx--tile')
+  const note = screen
+    .getByText('Your note on this job')
+    .closest('[data-slot=box]')
   expect(note).toBeTruthy()
   expect(note?.querySelector('h2')).toBeNull()
   // the JSON toggle sits in the Workflow head
@@ -694,7 +699,7 @@ it('a running job keeps Progress first', async () => {
   )
   expect(order).toEqual(['Progress', 'Results'])
   // the list is open while it runs
-  expect(screen.getByRole('button', { name: /^generate/ })).toBeTruthy()
+  expect(within(screen.getByRole('list')).getByText('generate')).toBeTruthy()
   expect(screen.queryByTestId('job-steps')).toBeNull()
 })
 
@@ -715,6 +720,8 @@ it("a finished job's progress is one line until opened", async () => {
     '1 of 2 steps · 1m 12s',
   )
   // the list is behind the disclosure
+  expect(within(fold).queryAllByRole('listitem')).toHaveLength(0)
+  await fireEvent.click(summary)
   expect(within(fold).getAllByRole('listitem')).toHaveLength(2)
 })
 
@@ -1672,7 +1679,7 @@ it('a failed job leads with what failed and the remedy, the traceback folded', a
   render(JobPage, { jobId: 'j1' })
   const alert = (
     await screen.findByText('Failed in step', { exact: false })
-  ).closest<HTMLElement>('.bx--inline-notification')!
+  ).closest<HTMLElement>('[data-slot=notice]')!
   // A job that loads already failed is no news: no live region
   expect(alert).not.toHaveAttribute('role')
   expect(alert).toHaveTextContent('Failed in step generate.')
@@ -1734,7 +1741,7 @@ it('an error no case knows still shows the engine text behind Details', async ()
   render(JobPage, { jobId: 'j1' })
   const alert = (
     await screen.findByText('The job stopped with an error.')
-  ).closest('.bx--inline-notification')!
+  ).closest('[data-slot=notice]')!
   expect(alert).toHaveTextContent('The job stopped with an error.')
   expect(
     screen.getByRole('button', { name: 'Engine detail' }).parentElement,

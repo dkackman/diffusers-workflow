@@ -290,6 +290,7 @@ it('an item nothing was run for is deleted by the drop, and Restore brings it ba
     's4',
   ])
   // the page still holds it, among the dropped
+  await fireEvent.click(screen.getByRole('button', { name: /^Dropped/ }))
   await fireEvent.click(
     within(row('cut')).getByRole('button', { name: 'Restore' }),
   )
@@ -318,6 +319,7 @@ it('a dropped item restored on a fresh page goes last, and the page says what it
   )
   world.ledger = fakeLedger(held)
   await start()
+  await fireEvent.click(screen.getByRole('button', { name: /^Dropped/ }))
   await fireEvent.click(
     within(row('old')).getByRole('button', { name: 'Restore' }),
   )
@@ -626,7 +628,7 @@ it('the one filled button runs what is ready, through the priced dialog', async 
   await start()
   const run = screen.getByRole('button', { name: 'Run 1…' })
   // the page's only filled button
-  expect(run.className).toContain('bx--btn--primary')
+  expect(run.dataset.variant).toBe('default')
   await fireEvent.click(run)
   const dialog = await screen.findByRole('dialog', {
     name: 'Run what can run now',

@@ -38,6 +38,7 @@ from .argument_warnings import (
     sub_workflow_argument_warnings,
     workflow_argument_warnings,
 )
+from .composite_video_errors import composite_video_errors
 from .content_types import content_type_errors
 from .dissolve_frame_errors import dissolve_frame_errors
 from .for_each import ForEachError, entry_field_warnings, expansion_error
@@ -396,6 +397,18 @@ ERROR_CHECKS = [
         "dissolve_frames",
         lambda c: dissolve_frame_errors(
             c.expanded, c.source_indices, c.base_dir, probe=c.probe
+        ),
+    ),
+    # A composite_video matte or background clip that does not fit the
+    # foreground (dw/composite_video_errors.py, #2268)
+    Check(
+        "composite_video",
+        lambda c: composite_video_errors(
+            c.expanded,
+            c.source_indices,
+            c.base_dir,
+            probe=c.probe,
+            written=c.definition,
         ),
     ),
     # A check_script line naming a shot the take's recorded shot map lacks

@@ -123,7 +123,7 @@ it('marks a danger choice', async () => {
     { label: 'Cancel', value: 'cancel' },
   ])
   const button = await screen.findByRole('button', { name: 'Replace' })
-  expect(button.classList.contains('bx--btn--danger')).toBe(true)
+  expect(button.dataset.variant).toBe('destructive')
 })
 
 it('is named by its title', async () => {

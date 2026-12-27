@@ -8,11 +8,11 @@
   // glyph and first lines, read once when the tile is first seen. The look
   // is `.filetile` in patterns.css; the glyphs are media.ts's.
   import type { Snippet } from 'svelte'
-  import Video from 'carbon-icons-svelte/lib/Video.svelte'
-  import ImageIcon from 'carbon-icons-svelte/lib/Image.svelte'
-  import Edit from 'carbon-icons-svelte/lib/Edit.svelte'
-  import Play from 'carbon-icons-svelte/lib/Play.svelte'
-  import StarFilled from 'carbon-icons-svelte/lib/StarFilled.svelte'
+  import Film from '@lucide/svelte/icons/film'
+  import ImageIcon from '@lucide/svelte/icons/image'
+  import Pencil from '@lucide/svelte/icons/pencil'
+  import Play from '@lucide/svelte/icons/play'
+  import Star from '@lucide/svelte/icons/star'
   import { formatDuration } from '../format'
   import { hasPicture, kindGlyph, type MediaFile } from '../media'
   import TextExcerpt from './TextExcerpt.svelte'
@@ -79,7 +79,7 @@
     {#if kindGlyph(file.kind)}
       {kindGlyph(file.kind)}
     {:else if file.kind === 'video'}
-      <Video size={20} />
+      <Film size={20} />
     {:else}
       <ImageIcon size={20} />
     {/if}
@@ -138,12 +138,12 @@
           title={noteLine}
           aria-label="Has a note"
         >
-          <Edit />
+          <Pencil />
         </span>
       {/if}
       {#if file.starred}
         <span class="tile-mark star-mark" aria-label="Starred">
-          <StarFilled />
+          <Star fill="currentColor" />
         </span>
       {/if}
     </span>

@@ -51,7 +51,7 @@
 //   `.message` or `String(x)` - an error shown raw, not described. An
 //   identifier argument is followed to its const (or single-assignment let)
 //   initializer.
-// - empty_outside_loadstate: imports of Carbon's `EmptyState` anywhere but
+// - empty_outside_loadstate: imports of the kit's `empty` anywhere but
 //   LOAD_STATE; a page states an empty list through LoadState.
 // - unwatched_reads: in a .svelte file or a .svelte.ts store,
 //   `api.<read>(...)` calls with no `resource(` or `poll(` call around them,
@@ -69,7 +69,7 @@
 //   imports a src/lib .ts module calling an `api` read must have a
 //   `resource(` or be a declared exception. A read two or more imports
 //   away is out of reach of both checks.
-// - an `EmptyState` re-exported through a barrel is not counted.
+// - an `Empty` re-exported through a barrel is not counted.
 // - `String(...)` matches a single identifier only.
 // - window_dialogs: calls to `confirm`, `prompt` or `alert`, bare or on
 //   `window`, `globalThis` or `self` (`window.confirm`, `self['alert']`) -
@@ -473,13 +473,17 @@ const isMember = (node, object, property) =>
 
 const SOURCE_SUFFIXES = new Set(['.ts', '.svelte', '.css'])
 
+/** Folders whose files are not measured: `generated` is written from the
+ * server's OpenAPI document and measured on the server side; `kit` is
+ * shadcn-svelte's own source, copied in by its command */
+const NOT_OURS = new Set(['generated', 'kit'])
+
 export function sourceFiles(root = SRC) {
   const found = []
   for (const name of readdirSync(root)) {
     const path = join(root, name)
     if (statSync(path).isDirectory()) {
-      // Generated from the server's OpenAPI document - measured on the server side
-      if (name !== 'generated') found.push(...sourceFiles(path))
+      if (!NOT_OURS.has(name)) found.push(...sourceFiles(path))
     } else if (SOURCE_SUFFIXES.has(extname(name)) && !/\.test\.ts$/.test(name))
       found.push(path)
   }
@@ -568,7 +572,7 @@ export function undeclaredFolders(lib = LIB) {
   return readdirSync(lib)
     .filter(
       (name) =>
-        name !== 'generated' &&
+        !NOT_OURS.has(name) &&
         statSync(join(lib, name)).isDirectory() &&
         !Object.hasOwn(LAYER_ALLOWS, name) &&
         !SHARED_LAYER.has(name) &&
@@ -1330,8 +1334,8 @@ export async function measure(
           return {
             ImportDeclaration(node) {
               if (
-                node.source.value === 'carbon-components-svelte' &&
-                node.specifiers.some((s) => s.imported?.name === 'EmptyState')
+                typeof node.source.value === 'string' &&
+                /(^|\/)kit\/empty$/.test(node.source.value)
               )
                 emptyImports.push(relative(UI, context.filename))
             },

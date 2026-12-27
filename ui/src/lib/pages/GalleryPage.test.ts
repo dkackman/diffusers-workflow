@@ -592,7 +592,7 @@ it('toggling Intermediate shows intermediates too, finals first', async () => {
   )
   const order = screen
     .getAllByRole('checkbox')
-    .map((c) => (c as HTMLInputElement).labels![0].textContent!.trim())
+    .map((c) => c.getAttribute('aria-label'))
   expect(order).toEqual([
     'select wf/run-1/deliverable.png',
     'select wf/run-1/scratch.png',
@@ -622,9 +622,7 @@ it('keeps newest-first between runs and puts finals first only inside a run', as
     expect(screen.getByLabelText('select wf/new/scratch.png')).toBeTruthy(),
   )
   expect(
-    screen
-      .getAllByRole('checkbox')
-      .map((c) => (c as HTMLInputElement).labels![0].textContent!.trim()),
+    screen.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label')),
   ).toEqual([
     'select wf/new/deliverable.png',
     'select wf/new/scratch.png',
@@ -680,9 +678,9 @@ it('leaves the viewer open when Escape answers a confirm dialog', async () => {
   await renderGallery()
   await openFile('a.png')
 
-  expect(
-    screen.getByLabelText('Delete').classList.contains('bx--btn--danger-ghost'),
-  ).toBe(true)
+  expect(screen.getByLabelText('Delete').dataset.variant).toBe(
+    'destructive-ghost',
+  )
   screen.getByLabelText('Delete').click()
   await waitFor(() => expect(screen.getByRole('alertdialog')).toBeTruthy())
 
@@ -1255,7 +1253,7 @@ it("a starred file's confirm says so", async () => {
     'This removes it on disk. It is starred.',
   )
   const yes = within(dialog).getByRole('button', { name: /^delete$/i })
-  expect(yes.classList.contains('bx--btn--danger')).toBe(true)
+  expect(yes.dataset.variant).toBe('destructive')
   await answerConfirm(false)
   expect(api.deleteOutput).not.toHaveBeenCalled()
 })
@@ -1532,7 +1530,7 @@ it('titles the star as starring the file, never keeping it', async () => {
   await renderGallery()
   await openFile('a.png')
   const star = screen.getByRole('button', { name: 'Star', pressed: false })
-  expect(screen.getByText('Star this file (S)')).toBeTruthy()
+  expect(star.title).toBe('Star this file (S)')
   expect(star.getAttribute('aria-pressed')).toBe('false')
 })
 
@@ -1732,9 +1730,9 @@ it('a failed Assess keeps the earlier list and says why in plain words', async (
   api.assess.mockRejectedValueOnce(new ApiError(raw, 500))
   await fireEvent.click(screen.getByRole('button', { name: 'Assess' }))
   const alert = await within(region).findByRole('alert')
-  expect(alert.querySelector('strong')?.textContent?.trim()).toBe(
-    "Couldn't assess this file: The server hit an error",
-  )
+  expect(
+    alert.querySelector('[data-slot=notice-title]')?.textContent?.trim(),
+  ).toBe("Couldn't assess this file: The server hit an error")
   // the engine's words sit folded behind Details, not in the line
   const fold = within(alert).getByRole('button', { name: 'Engine detail' })
   expect(fold).toHaveAttribute('aria-expanded', 'false')
@@ -1749,11 +1747,7 @@ it('a failed Assess keeps the earlier list and says why in plain words', async (
 const shownNames = () =>
   screen
     .getAllByRole('checkbox')
-    .map((c) =>
-      (c as HTMLInputElement)
-        .labels![0].textContent!.trim()
-        .replace(/^select /, ''),
-    )
+    .map((c) => c.getAttribute('aria-label')!.replace(/^select /, ''))
 
 const demoToggle = () =>
   [...document.querySelectorAll('button.groupheading')].find((b) =>
@@ -1841,8 +1835,8 @@ it('sort and group survive Back', async () => {
   ]
   await hashEvent(() => (location.hash = '#/ws/default/gallery?x=1'))
   await renderGallery('b.png')
-  const sort = screen.getByRole('toolbar', { name: 'Sort' })
-  const groupBy = screen.getByRole('toolbar', { name: 'Group by' })
+  const sort = screen.getByRole('group', { name: 'Sort' })
+  const groupBy = screen.getByRole('group', { name: 'Group by' })
   await fireEvent.click(within(sort).getByRole('button', { name: 'Name' }))
   await fireEvent.click(within(groupBy).getByRole('button', { name: 'Date' }))
   await waitFor(() =>
@@ -1870,7 +1864,7 @@ it('sort and group survive Back', async () => {
     expect(screen.getByLabelText('select a.png')).toBeTruthy(),
   )
   const pressed = (group: string, name: string) =>
-    within(screen.getByRole('toolbar', { name: group }))
+    within(screen.getByRole('group', { name: group }))
       .getByRole('button', { name })
       .getAttribute('aria-pressed')
   expect(pressed('Sort', 'Name')).toBe('true')

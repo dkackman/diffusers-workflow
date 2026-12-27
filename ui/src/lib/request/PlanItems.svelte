@@ -1,13 +1,10 @@
 <script lang="ts">
-  import {
-    Button,
-    Disclosure,
-    Callout,
-    NotificationActionButton,
-    Tile,
-  } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import Box from '../ui/Box.svelte'
+  import Fold from '../ui/Fold.svelte'
+  import Notice from '../ui/Notice.svelte'
   import { tick } from 'svelte'
-  import Draggable from 'carbon-icons-svelte/lib/Draggable.svelte'
+  import GripVertical from '@lucide/svelte/icons/grip-vertical'
   import { action } from '../action.svelte'
   import { api } from '../api'
   import { ApiError } from '../apiErrors'
@@ -268,29 +265,29 @@
     onpointerup={reorder.pointerup}
     onpointercancel={reorder.cancel}
   >
-    <Draggable />
+    <GripVertical />
   </button>
 {/snippet}
 
 {#snippet rowAction(row: ItemState)}
   {#if row.item.dropped}
-    <Button kind="tertiary" size="small" onclick={() => restore(row)}>
+    <Button variant="outline" size="sm" onclick={() => restore(row)}>
       Restore
     </Button>
   {:else if onrun && row.runnable && row.display === 'revised'}
-    <Button kind="tertiary" size="small" onclick={() => onrun(row.item.key)}>
+    <Button variant="outline" size="sm" onclick={() => onrun(row.item.key)}>
       Run take {nextTake(row.item)}…
     </Button>
   {:else if onrun && row.runnable}
-    <Button kind="tertiary" size="small" onclick={() => onrun(row.item.key)}>
+    <Button variant="outline" size="sm" onclick={() => onrun(row.item.key)}>
       {row.display === 'ready' ? 'Run…' : 'Run again…'}
     </Button>
   {:else if onrun && row.canRetake}
     <!-- In plain view, not only in the menu: after a note the next take is
       the usual next step -->
     <Button
-      kind="tertiary"
-      size="small"
+      variant="outline"
+      size="sm"
       aria-label="Run another take of {row.item.title}"
       onclick={() => onrun(row.item.key)}
     >
@@ -362,37 +359,39 @@
 {/each}
 
 {#if !open}
-  <Callout
+  <Notice
     kind="info"
-    lowContrast
-    fullWidth
     role="note"
-    titleText="This request is {request.state}. Reopen it to change the plan or leave a note."
+    title="This request is {request.state}. Reopen it to change the plan or leave a note."
   >
     {#snippet actions()}
       {#if onreopen}
-        <NotificationActionButton onclick={onreopen} disabled={reopening}>
+        <Button
+          size="sm"
+          variant="outline"
+          onclick={onreopen}
+          disabled={reopening}
+        >
           {reopening ? 'Reopening…' : 'Reopen'}
-        </NotificationActionButton>
+        </Button>
       {/if}
     {/snippet}
-  </Callout>
+  </Notice>
 {/if}
 
 {#if plan.items.length === 0}
   <p class="muted">The agent has not planned any items for this request yet.</p>
 {:else}
-  <Tile>
+  <Box flush>
     <ol class="items" aria-label="The plan" bind:this={list}>
       {#each plan.live as row (row.item.key)}
         {@render item(row)}
       {/each}
     </ol>
     {#if plan.dropped.length}
-      <Disclosure
-        align="start"
+      <Fold
+        class="border-t p-3"
         data-testid="dropped-group"
-        data-fold
         summary="Dropped ({plan.dropped.length})"
       >
         <ul class="items">
@@ -400,20 +399,19 @@
             {@render item(row)}
           {/each}
         </ul>
-      </Disclosure>
+      </Fold>
     {/if}
-  </Tile>
+  </Box>
 {/if}
 
 <style>
   .above {
-    margin-bottom: var(--cds-spacing-04);
+    margin-bottom: var(--space-3);
   }
 
   .onrow {
     margin: 0;
-    padding: 0 0 var(--cds-spacing-04)
-      calc(var(--cds-spacing-06) + var(--cds-spacing-04));
+    padding: 0 0 var(--space-3) calc(var(--space-5) + var(--space-3));
   }
   .items {
     list-style: none;
@@ -421,31 +419,31 @@
     padding: 0;
   }
   .items > :global(li + li) {
-    border-top: 1px solid var(--cds-border-subtle);
+    border-top: 1px solid var(--border);
   }
   /* A row being dragged, and where it would land: the reorder sets these
      on the row's <li>. Ink, the pointer's place, as a drop target is */
   .items > :global(li.insert-before) {
-    box-shadow: inset 0 2px 0 var(--cds-text-primary);
+    box-shadow: inset 0 2px 0 var(--foreground);
   }
   .items > :global(li.insert-after) {
-    box-shadow: inset 0 -2px 0 var(--cds-text-primary);
+    box-shadow: inset 0 -2px 0 var(--foreground);
   }
   .items > :global(li.dragging) {
     position: relative;
     z-index: 1;
     opacity: 0.85;
-    background: var(--cds-layer);
+    background: var(--card);
   }
   .grip {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 100%;
-    padding: var(--cds-spacing-02) 0;
+    padding: var(--space-1) 0;
     border: 0;
     background: none;
-    color: var(--cds-text-secondary);
+    color: var(--muted-foreground);
     cursor: grab;
     /* the drag is the page's, not a scroll */
     touch-action: none;

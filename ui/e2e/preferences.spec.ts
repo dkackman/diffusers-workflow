@@ -15,7 +15,7 @@ test('the old status link lands on Activity and the sidebar names the Server pag
 test('the top bar schema link opens the schema', async ({ page }) => {
   await page.goto('/#/server/activity')
   await page.getByRole('button', { name: 'Help' }).click()
-  await page.getByRole('link', { name: 'Workflow schema' }).click()
+  await page.getByRole('menuitem', { name: 'Workflow schema' }).click()
   await expect(page).toHaveURL(/#\/server\/schema/)
   await expect(page.getByRole('heading', { name: 'Schema' })).toBeVisible()
 })

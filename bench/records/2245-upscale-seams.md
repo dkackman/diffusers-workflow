@@ -1,6 +1,6 @@
 # Upscale seams: does `upscale-spandrel` leave a step where tiles meet?
 
-Stage 1 of #2245 (#2258). Status: **measured 2026-12-26. Both models leave a small step in brightness at tile edges. Whether it is visible is Don's call from the crop sheets.**
+Stage 1 of #2245 (#2258). Status: **measured 2026-12-26. Both models leave a small step in brightness at tile edges. Don looked at the crop sheets and sees no line.** He ruled "no line, keep UltraSharp" ([ruling](https://github.com/dkackman/diffusers-workflow/issues/2245#issuecomment-8112885919)), so the blending and the default model stay as they were. #2267 corrected the docstring and stated UltraSharp's licence in the template description. The recommendation below was written before the ruling.
 
 `templates/upscale-spandrel` upscales in tiles that overlap by 32 input pixels and averages the overlap flat (`_tiled_inference`, `dw/tasks/upscale.py`). The question: is there a step in the output where a tile starts or ends, and is it there for both models?
 

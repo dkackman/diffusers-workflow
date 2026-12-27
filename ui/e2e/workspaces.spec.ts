@@ -114,7 +114,7 @@ test('a sidebar row shows its whole name beside its size', async ({ page }) => {
     const nav = page.getByRole('navigation', { name: 'navigation' })
     const row = nav.locator(`a[title="${name}"]`)
     await expect(row.locator('.size')).toBeVisible()
-    const label = row.locator('.bx--side-nav__link-text')
+    const label = row.locator('[data-name]')
     await expect(label).toHaveText(name)
     // neither squeezed away nor elided
     expect(
@@ -150,12 +150,10 @@ test('rows inside a group show what tells them apart', async ({ page }) => {
     const nav = page.getByRole('navigation', { name: 'navigation' })
     await nav.getByRole('button', { name: new RegExp(`^${prefix}-`) }).click()
     for (const name of names) {
-      const label = nav.locator(`a[title="${name}"] .bx--side-nav__link-text`)
+      const label = nav.locator(`a[title="${name}"] [data-name]`)
       await expect(label).toHaveText(name)
       // the prefix takes no width, and the rest is not elided
-      expect(
-        (await label.locator('.bx--visually-hidden').boundingBox())!.width,
-      ).toBe(1)
+      expect((await label.locator('.sr-only').boundingBox())!.width).toBe(1)
       expect(
         await label.evaluate((el) => {
           const range = document.createRange()
@@ -199,12 +197,15 @@ test('a group header row is readable in both themes', async ({ page }) => {
         await expect
           .poll(() =>
             row.evaluate((el) => {
+              // painted, for a token may be in any colour space
+              const ctx = document.createElement('canvas').getContext('2d')!
               const luminance = (css: string) => {
-                const [r, g, b] = css
-                  .match(/[\d.]+/g)!
+                ctx.fillStyle = css
+                ctx.fillRect(0, 0, 1, 1)
+                const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data]
                   .slice(0, 3)
                   .map((v) => {
-                    const c = Number(v) / 255
+                    const c = v / 255
                     return c <= 0.04045
                       ? c / 12.92
                       : ((c + 0.055) / 1.055) ** 2.4

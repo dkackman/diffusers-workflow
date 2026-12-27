@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { Button, Link, Tag } from 'carbon-components-svelte'
+  import { Badge } from '../kit/badge'
+  import IconButton from '../ui/IconButton.svelte'
   import { tick } from 'svelte'
-  import ArrowDown from 'carbon-icons-svelte/lib/ArrowDown.svelte'
-  import ArrowUp from 'carbon-icons-svelte/lib/ArrowUp.svelte'
-  import Close from 'carbon-icons-svelte/lib/Close.svelte'
+  import ArrowDown from '@lucide/svelte/icons/arrow-down'
+  import ArrowUp from '@lucide/svelte/icons/arrow-up'
+  import X from '@lucide/svelte/icons/x'
   import { serverHref } from '../routes'
   import type { PreferenceCheck, PreferenceTierCheck } from '../types'
   import AddTarget from './AddTarget.svelte'
@@ -150,7 +151,7 @@
     <div class="tier" data-tier={tier}>
       <h3>
         {keyLabel(tier)}
-        {#if tier === defaultTier}<Tag size="sm" type="blue">default</Tag>
+        {#if tier === defaultTier}<Badge variant="running">default</Badge>
         {:else if HINTS[tier]}<span class="note">{HINTS[tier]}</span>{/if}
       </h3>
       <div class="row">
@@ -201,30 +202,24 @@
                     <code>{name}</code>
                   {/if}
                   <span class="moves">
-                    <Button
-                      kind="ghost"
-                      size="small"
+                    <IconButton
                       icon={ArrowUp}
-                      iconDescription="Try earlier"
-                      aria-label="Move {name} up"
+                      title="Try earlier"
+                      label="Move {name} up"
                       disabled={i === 0}
                       onclick={() => move(tier, i, -1)}
                     />
-                    <Button
-                      kind="ghost"
-                      size="small"
+                    <IconButton
                       icon={ArrowDown}
-                      iconDescription="Try later"
-                      aria-label="Move {name} down"
+                      title="Try later"
+                      label="Move {name} down"
                       disabled={i === draft[tier].length - 1}
                       onclick={() => move(tier, i, 1)}
                     />
-                    <Button
-                      kind="ghost"
-                      size="small"
-                      icon={Close}
-                      iconDescription="Remove"
-                      aria-label="Remove {name}"
+                    <IconButton
+                      icon={X}
+                      title="Remove"
+                      label="Remove {name}"
                       onclick={() => (draft[tier] = removed(draft[tier], i))}
                     />
                   </span>
@@ -241,9 +236,9 @@
                   <span class="note state">{line}</span>
                 {/each}
                 {#if state.download}
-                  <Link inline href={serverHref('models', 'downloaded')}>
+                  <a class="link" href={serverHref('models', 'downloaded')}>
                     {state.download}
-                  </Link>
+                  </a>
                 {/if}
               </li>
               {#if i < draft[tier].length - 1}
@@ -274,32 +269,32 @@
   .chains {
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-04);
-    font-size: var(--cds-body-compact-01-font-size);
+    gap: var(--space-3);
+    font-size: var(--text-sm);
   }
   p {
     margin: 0;
   }
   .order {
-    margin-bottom: calc(-1 * var(--cds-spacing-03));
+    margin-bottom: calc(-1 * var(--space-2));
   }
   h3 {
     display: flex;
     align-items: center;
-    gap: var(--cds-spacing-03);
-    margin: 0 0 var(--cds-spacing-03);
+    gap: var(--space-2);
+    margin: 0 0 var(--space-2);
   }
   .row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
   .chain {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -308,10 +303,10 @@
     display: inline-flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: var(--cds-spacing-01);
-    padding: var(--cds-spacing-02) var(--cds-spacing-03);
-    border: 1px solid var(--cds-border-subtle);
-    background: var(--cds-layer-accent);
+    gap: var(--space-0);
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--border);
+    background: var(--muted);
     cursor: grab;
   }
   .checking .target {
@@ -321,40 +316,40 @@
     opacity: 0.5;
   }
   .target.good {
-    border-color: var(--cds-support-success);
+    border-color: var(--success);
   }
   .target.good .state {
-    color: var(--cds-support-success);
+    color: var(--success);
   }
   .target.warn {
-    border-color: var(--cds-status-yellow-outline);
+    border-color: var(--warning);
   }
   .target.warn .state {
-    color: var(--cds-status-yellow-outline);
+    color: var(--warning);
   }
   .target.bad {
-    border-color: var(--cds-text-error);
+    border-color: var(--destructive);
   }
   .target.bad .state {
-    color: var(--cds-text-error);
+    color: var(--destructive);
   }
   .head {
     display: inline-flex;
     align-items: center;
-    gap: var(--cds-spacing-02);
+    gap: var(--space-1);
   }
   .moves {
     display: inline-flex;
   }
   .note {
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
     font-weight: 400;
-    color: var(--cds-text-secondary);
+    color: var(--muted-foreground);
   }
   .arrow {
-    color: var(--cds-text-secondary);
+    color: var(--muted-foreground);
   }
   .nothing {
-    margin-top: var(--cds-spacing-02);
+    margin-top: var(--space-1);
   }
 </style>

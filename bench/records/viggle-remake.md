@@ -131,7 +131,8 @@ The events log `Regional edit: no mask, re-denoising the whole source_video at r
 ### Settings that differ from `sample.py`
 
 - **#1989 token drop:** it closed without shipping a default (its close-out on #1989: the gate
-  failed). Nothing needs turning off.
+  failed). Nothing needs turning off. That gate result was a script bug, and #2264 measures it
+  again (`h3-reference-token-drop.md`, *v2*); this probe drops nothing either way.
 - **Frame count:** `demo.sh` warns that the demo prompts' timestamps are written for `--frames 226`. Plan v2
   runs 124 frames, which is `sample.py`'s own `--frames` default (`:63`). The second painted reference is
   taken from frames 190 (edit) and 184 (swap), past the end of 124 frames. This is a confounder

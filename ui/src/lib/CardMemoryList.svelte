@@ -48,6 +48,6 @@
     margin: 0;
     padding: 0;
     display: grid;
-    gap: var(--cds-spacing-02);
+    gap: var(--space-1);
   }
 </style>

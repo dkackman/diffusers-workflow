@@ -15,7 +15,7 @@ async function mount(page: Page, html: string): Promise<Locator> {
     const probe = document.createElement('div')
     probe.id = 'probe'
     probe.style.cssText =
-      'position:fixed;left:0;top:0;width:400px;z-index:9999;background:var(--cds-background)'
+      'position:fixed;left:0;top:0;width:400px;z-index:9999;background:var(--background)'
     probe.innerHTML = markup
     document.body.append(probe)
   }, html)
@@ -60,20 +60,20 @@ test('tiles: active, hover and picked look different', async ({ page }) => {
     ['', 'picked', 'active', '']
       .map(
         (state) =>
-          `<button class="filetile ${state}" style="width:60px;height:60px"></button>`,
+          `<button class="filetile ${state}" style="width:60px"><span class="tile-media"></span></button>`,
       )
       .join(''),
   )
   const looks = (n: number) =>
     probe
-      .locator('button')
+      .locator('.tile-media')
       .nth(n)
       .evaluate((el) => {
         const s = getComputedStyle(el)
         return {
           shadow: s.boxShadow,
           outline: `${s.outlineStyle} ${s.outlineWidth}`,
-          background: s.backgroundColor,
+          border: s.borderColor,
         }
       })
   const plain = await looks(0)
@@ -83,11 +83,9 @@ test('tiles: active, hover and picked look different', async ({ page }) => {
   expect(picked.shadow).not.toBe(plain.shadow)
   expect(picked.outline).toBe(plain.outline)
   expect(active.outline).toBe('solid 2px')
-  // hover tints the panel and draws no edge or outline
+  // hover darkens the frame and draws no ring or outline
   await probe.locator('button').nth(3).hover()
-  await expect
-    .poll(async () => (await looks(3)).background)
-    .not.toBe(plain.background)
+  await expect.poll(async () => (await looks(3)).border).not.toBe(plain.border)
   const hover = await looks(3)
   expect(hover.shadow).toBe(plain.shadow)
   expect(hover.outline).toBe(plain.outline)
@@ -159,13 +157,13 @@ test('requests: in a narrow panel the chip goes under the title', async ({
   // the rule asks about the panel, not the window: set the panel's width
   const panel = (width: number) =>
     row
-      .locator('xpath=ancestor::*[contains(@class,"bx--tile")][1]')
+      .locator('xpath=ancestor::*[@data-slot="box"][1]')
       .evaluate((el: HTMLElement, w) => {
         el.style.width = el.style.maxWidth = `${w}px`
       }, width)
   await panel(1000)
   await expect.poll(below).toBe(false)
-  await panel(800)
+  await panel(700)
   await expect.poll(below).toBe(true)
 })
 
@@ -190,10 +188,10 @@ test('sidebar: it scrolls on its own and keeps its place across a navigation', a
   await page.setViewportSize({ width: 1200, height: 360 })
   await page.goto('/#/server/activity')
   const aside = page.locator('#sidebar')
-  const nav = aside.locator('.bx--side-nav__items')
+  const nav = aside.locator('[data-slot=sidebar-content]')
   await expect(nav).toBeVisible()
-  // the sidebar fills the window under the header (48 px) and stays put while the page scrolls
-  expect((await box(aside)).height).toBeCloseTo(312, -1)
+  // the sidebar fills the window's height and stays put while the page scrolls
+  expect((await box(aside)).height).toBeCloseTo(360, -1)
   const scrollable = await nav.evaluate(
     (el) => el.scrollHeight > el.clientHeight,
   )

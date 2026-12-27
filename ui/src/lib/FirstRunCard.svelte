@@ -1,11 +1,7 @@
 <script lang="ts">
-  import {
-    Button,
-    Kbd,
-    ListItem,
-    OrderedList,
-    Tile,
-  } from 'carbon-components-svelte'
+  import { Button } from './kit/button'
+  import Box from './ui/Box.svelte'
+  import { Kbd } from './kit/kbd'
   // The introduction a newcomer sees on the Overview of any workspace, until
   // "Got it" in this browser. Storage that throws just means it shows again
   // next load: firstRun.ts keeps it hidden for the session
@@ -33,54 +29,36 @@
 </script>
 
 {#if !dismissed}
-  <Tile role="region" class="firstrun" aria-labelledby="firstrun-title">
-    <h2 id="firstrun-title">New here? Make your first picture</h2>
+  <Box role="region" class="firstrun" aria-labelledby="firstrun-title">
+    <h2 id="firstrun-title" class="mb-1">New here? Make your first picture</h2>
     <p>
       dw runs image, video and audio workflows on this server's GPU. Pick a
       workflow, press Run, and what it makes lands in the Gallery.
     </p>
-    <div class="steps">
-      <OrderedList>
-        <ListItem>
-          Open text-to-image. It uses a small model that needs no Hugging Face
-          login.
-        </ListItem>
-        <ListItem>Type a prompt and press Run.</ListItem>
-        <ListItem>
-          Watch the job, then find the picture in the Gallery.
-        </ListItem>
-        <ListItem>
-          On the finished job's page, Make a better one opens the same prompt on
-          the model this server prefers.
-        </ListItem>
-      </OrderedList>
-    </div>
-    <div class="actions">
-      <Button kind="primary" size="small" href={link.href}>{link.label}</Button>
+    <ol class="text-muted-foreground my-3 list-decimal space-y-1 pl-5">
+      <li>
+        Open text-to-image. It uses a small model that needs no Hugging Face
+        login.
+      </li>
+      <li>Type a prompt and press Run.</li>
+      <li>Watch the job, then find the picture in the Gallery.</li>
+      <li>
+        On the finished job's page, Make a better one opens the same prompt on
+        the model this server prefers.
+      </li>
+    </ol>
+    <div class="flex flex-wrap items-center gap-2">
+      <Button size="sm" href={link.href}>{link.label}</Button>
       <span class="muted">Press <Kbd>?</Kbd> for keyboard shortcuts.</span>
-      <span class="flex"></span>
+      <span class="flex-1"></span>
       <Button
-        kind="tertiary"
-        size="small"
+        variant="outline"
+        size="sm"
         aria-label="Got it, dismiss this introduction"
         onclick={dismiss}
       >
         Got it
       </Button>
     </div>
-  </Tile>
+  </Box>
 {/if}
-
-<style>
-  .steps {
-    margin: var(--cds-spacing-05) 0;
-    /* Carbon hangs the numbers to the left of the list */
-    padding-left: var(--cds-spacing-06);
-  }
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--cds-spacing-04);
-  }
-</style>

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Select, SelectItem, TextInput } from 'carbon-components-svelte'
+  import SelectField from '../ui/SelectField.svelte'
+  import TextField from '../ui/TextField.svelte'
   import { NEW_FOLDER } from '../editorShell.svelte'
 
   // Which folder a save lands in: the root, an existing folder from the
@@ -19,24 +20,23 @@
   } = $props()
 </script>
 
-<Select
+<SelectField
   class="folderpick"
-  labelText="folder"
+  label="folder"
   {id}
-  bind:selected={folder}
+  bind:value={folder}
   title="folder to save into"
 >
-  <SelectItem value="" text="(root)" />
-  {#each folders as existing (existing)}<SelectItem
-      value={existing}
-      text="{existing}/"
-    />{/each}
-  <SelectItem value={NEW_FOLDER} text="new folder…" />
-</Select>
+  <option value="">(root)</option>
+  {#each folders as existing (existing)}<option value={existing}>
+      {existing}/
+    </option>{/each}
+  <option value={NEW_FOLDER}>new folder…</option>
+</SelectField>
 {#if folder === NEW_FOLDER}
-  <TextInput
+  <TextField
     class="newfolder"
-    labelText="new folder"
+    label="new folder"
     bind:value={newFolder}
     placeholder="folder name"
     title={newFolderTitle}

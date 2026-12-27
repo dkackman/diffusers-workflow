@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { InlineNotification } from 'carbon-components-svelte'
+  import Notice from './ui/Notice.svelte'
   import type { Snippet } from 'svelte'
   import { storageGet, storageSet } from './storage'
 
@@ -18,13 +18,7 @@
 </script>
 
 {#if show}
-  <InlineNotification
-    kind="info"
-    lowContrast
-    fullWidth
-    closeButtonDescription="dismiss this hint"
-    on:close={dismiss}
-  >
-    {#snippet subtitleChildren()}{@render children()}{/snippet}
-  </InlineNotification>
+  <Notice kind="info" closeLabel="dismiss this hint" onclose={dismiss}>
+    {@render children()}
+  </Notice>
 {/if}

@@ -226,7 +226,9 @@ def _with_frame_rate(frames, location):
         return frames
     fps = _declared_fps(location)
     shots = shots_beside(location)
-    return FrameList(frames, fps, shots) if (fps or shots) else frames
+    if not (fps or shots):
+        return frames
+    return FrameList(frames, fps, shots, _declares_sound(location))
 
 
 def _declared_fps(path):
@@ -241,6 +243,18 @@ def _declared_fps(path):
     except Exception as e:
         logger.debug(f"No frame rate for {path}: {e}")
         return None
+
+
+def _declares_sound(path):
+    """Whether a video file has a soundtrack, from its headers; one that
+    cannot be read is not known to, and that is never an error either."""
+    try:
+        from .media import audio_shape
+
+        return audio_shape(path) is not None
+    except Exception as e:
+        logger.debug(f"No soundtrack read from {path}: {e}")
+        return False
 
 
 @contextlib.contextmanager
@@ -278,8 +292,9 @@ def _fetch_remote_video(url):
     with local_media_file(url, "a video argument", default_suffix=".mp4") as path:
         frames = load_video(path)
         fps = _declared_fps(path)
+        sound = _declares_sound(path)
     # A URL has no run beside it, so it carries no shots
-    return FrameList(frames, fps, None) if fps else frames
+    return FrameList(frames, fps, None, sound) if fps else frames
 
 
 def fetch_video(video_spec, base_dir=None):

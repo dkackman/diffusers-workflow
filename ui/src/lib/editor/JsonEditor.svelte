@@ -57,21 +57,15 @@
     return register((options) => apply(options?.quiet === true))
   })
 
-  // Follow the app theme after mount: the header toggle sets <html>'s
-  // `theme`, and "system" tracks the OS preference. Without this the
-  // editor kept whatever theme it was created with
+  // Follow the app theme after mount: <html>'s `dark` class (theme.ts).
+  // Without this the editor kept whatever theme it was created with
   function followTheme(retheme: () => void): () => void {
     const observer = new MutationObserver(retheme)
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['theme'],
+      attributeFilter: ['class'],
     })
-    const media = window.matchMedia('(prefers-color-scheme: dark)')
-    media.addEventListener('change', retheme)
-    return () => {
-      observer.disconnect()
-      media.removeEventListener('change', retheme)
-    }
+    return () => observer.disconnect()
   }
 
   function watchEdits(created: Monaco.editor.IStandaloneCodeEditor) {
@@ -172,16 +166,16 @@
 
 <style>
   .jsoneditor {
-    border: 1px solid var(--cds-border-subtle);
+    border: 1px solid var(--border);
     overflow: hidden;
-    background: var(--cds-layer);
+    background: var(--card);
   }
   .loading {
     display: block;
-    padding: var(--cds-spacing-05);
+    padding: var(--space-4);
   }
   .failed {
-    color: var(--cds-text-error);
+    color: var(--destructive);
   }
   .failed p {
     margin: 0;

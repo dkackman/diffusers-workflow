@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { tick, type Snippet } from 'svelte'
-  import { Popover } from 'carbon-components-svelte'
-  import { holdLayer } from './layers.svelte'
+  import type { Snippet } from 'svelte'
+  import * as Popover from '../kit/popover'
+  import { holdLayer, portalTarget } from './layers.svelte'
 
   let {
     open = $bindable(false),
@@ -19,66 +19,42 @@
     children: Snippet
   } = $props()
 
-  let anchor: HTMLElement
-  let content = $state<HTMLElement | null>(null)
+  let anchor = $state<HTMLElement | null>(null)
 
   $effect(() => {
     if (open) return holdLayer()
   })
-  // Non-modal: the page stays usable, so nothing is trapped. Focus moves in
-  // on open, and back to the trigger when the popover closes over it
-  $effect(() => {
-    const inside = content
-    if (!inside) return
-    // its first control, or with none the panel itself
-    void tick().then(() =>
-      (
-        inside.querySelector<HTMLElement>(
-          'input, button, a[href], [tabindex="0"]',
-        ) ?? inside
-      ).focus({ preventScroll: true }),
-    )
-    return () => {
-      const at = document.activeElement
-      if (!at || at === document.body || inside.contains(at))
-        anchor?.querySelector<HTMLElement>('button')?.focus()
-    }
-  })
-  const ALIGN = {
-    start: 'bottom-left',
-    center: 'bottom',
-    end: 'bottom-right',
-  } as const
+  // Closed from inside, focus goes back to the button that opened it; a press
+  // elsewhere has already put it where it was meant to go
+  function refocus(event: Event) {
+    event.preventDefault()
+    const at = document.activeElement
+    const around = anchor?.closest('[role=dialog]')
+    // the dialog it is in takes focus itself when what held it is gone
+    const lost = !at || at === document.body || at === around
+    if (lost || at.closest('[role=dialog]') !== around)
+      anchor?.querySelector('button')?.focus()
+  }
+  const portal = portalTarget(() => open)
 </script>
 
-<span class="anchor" bind:this={anchor}>
-  {@render trigger()}
-  <Popover
-    bind:open
-    portalPopover
-    closeOnOutsideClick
-    closeOnEscape
-    align={ALIGN[align]}
+<!-- Non-modal: the page stays usable, so there is no aria-modal and no focus
+     trap; focus moves in on open, and Escape or a press outside closes it. A
+     popover holding controls is a non-modal dialog, a role Bits leaves to
+     the caller -->
+<span class="inline-flex" bind:this={anchor}>{@render trigger()}</span>
+<Popover.Root bind:open>
+  <Popover.Content
+    portalProps={{ to: portal.to }}
+    role="dialog"
+    aria-label={label}
+    customAnchor={anchor}
+    side="bottom"
+    {align}
+    trapFocus={false}
+    onCloseAutoFocus={refocus}
+    class="w-80 max-w-[90vw] gap-3 p-3"
   >
-    <div
-      class="content"
-      role="dialog"
-      tabindex="-1"
-      aria-label={label}
-      bind:this={content}
-    >
-      {@render children()}
-    </div>
-  </Popover>
-</span>
-
-<style>
-  .anchor {
-    display: inline-flex;
-  }
-  .content {
-    outline: none;
-    min-width: min(20rem, 90vw);
-    padding: var(--cds-spacing-05);
-  }
-</style>
+    {@render children()}
+  </Popover.Content>
+</Popover.Root>

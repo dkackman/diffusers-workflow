@@ -325,7 +325,7 @@ test('a star is undone, not asked about', async ({ page, request }) => {
     .click()
   await expect.poll(() => isStarred(request, name)).toBe(true)
   const toast = page
-    .locator('.bx--toast-notification')
+    .locator('[data-sonner-toast]')
     .filter({ hasText: 'Starred still.png' })
   await toast.getByRole('button', { name: 'Undo' }).click()
   await expect.poll(() => isStarred(request, name)).toBe(false)
@@ -351,7 +351,7 @@ test('deleting a starred file says it is starred and asks in danger', async ({
   await expect(dialog).toContainText('It is starred.')
   await expect(
     dialog.getByRole('button', { name: 'Delete', exact: true }),
-  ).toHaveClass(/danger/)
+  ).toHaveAttribute('data-variant', 'destructive')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog).toBeHidden()
   expect(await galleryNames(request)).toContain(name)

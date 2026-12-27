@@ -1,9 +1,6 @@
 <script lang="ts">
-  import {
-    Button,
-    Callout,
-    NotificationActionButton,
-  } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import Notice from '../ui/Notice.svelte'
   import type { Snippet } from 'svelte'
   import NoteList from './NoteList.svelte'
   import RequestProgress from './RequestProgress.svelte'
@@ -31,7 +28,7 @@
     workspace,
     onselect,
     onreload,
-    actions,
+    actions: runs,
     menu,
     countdown,
     onrunheld,
@@ -114,24 +111,27 @@
     }}
   >
     <StateTag value={request.state} />
-    {#snippet actions()}{#if menu}<span class="menu">
-          {@render menu()}
-        </span>{/if}{/snippet}
+    {#snippet actions()}
+      {#if runs}<span class="primary">{@render runs()}</span>{/if}
+      {#if menu}<span class="menu">{@render menu()}</span>{/if}
+    {/snippet}
   </PageHeader>
 
-  <p class="standing">{stand.sentence}</p>
-  {#if parts.length}
-    <p class="needs">
-      Needs you: {#each parts as part, i (part.reason)}{i
-          ? ', '
-          : ''}<TextButton
-          title={`Go to ${titleOf(part.key)}`}
-          onclick={() => onselect(part.key)}
-        >
-          {part.text}
-        </TextButton>{/each}.
-    </p>
-  {/if}
+  <div class="status">
+    <p class="standing">{stand.sentence}</p>
+    {#if parts.length}
+      <p class="needs">
+        Needs you: {#each parts as part, i (part.reason)}{i
+            ? ', '
+            : ''}<TextButton
+            title={`Go to ${titleOf(part.key)}`}
+            onclick={() => onselect(part.key)}
+          >
+            {part.text}
+          </TextButton>{/each}.
+      </p>
+    {/if}
+  </div>
   {#if said}
     <p class="said" title={said.why}>
       <span class="who">
@@ -141,31 +141,32 @@
       {said.why}
     </p>
   {/if}
-  {#if segments.length}
-    <RequestProgress {segments} {onselect} />
-  {/if}
-  <p class="figures num">
-    <span>{formatSpent(request.spent_minutes)} spent</span>
-    {#if open && request.remaining_minutes > 0}
-      <span>{formatMinutes(request.remaining_minutes)} left</span>
+  <div class="along">
+    {#if segments.length}
+      <RequestProgress {segments} {onselect} />
     {/if}
-    {#if waiting}
-      <span>{waiting} {waiting === 1 ? 'note' : 'notes'} waiting</span>
-    {/if}
-  </p>
+    <p class="figures num">
+      <span>{formatSpent(request.spent_minutes)} spent</span>
+      {#if open && request.remaining_minutes > 0}
+        <span>{formatMinutes(request.remaining_minutes)} left</span>
+      {/if}
+      {#if waiting}
+        <span>{waiting} {waiting === 1 ? 'note' : 'notes'} waiting</span>
+      {/if}
+    </p>
+  </div>
 
   <div class="actions">
-    {#if actions}<div class="primary">{@render actions()}</div>{/if}
     <Button
-      kind="tertiary"
-      size="small"
+      variant="outline"
+      size="sm"
       href={wsHref(workspace, 'jobs') + requestQuery(request.id)}
     >
       its jobs
     </Button>
     <Button
-      kind="tertiary"
-      size="small"
+      variant="outline"
+      size="sm"
       href={wsHref(workspace, 'gallery') + requestQuery(request.id)}
     >
       its outputs
@@ -173,22 +174,15 @@
   </div>
 
   {#if banner}
-    <Callout
-      class="hold"
-      kind="info"
-      lowContrast
-      fullWidth
-      data-state={hold?.state}
-      titleText={banner}
-    >
+    <Notice class="hold" kind="info" data-state={hold?.state} title={banner}>
       {#snippet actions()}
         {#if runNow.length && onrunheld}
-          <NotificationActionButton onclick={() => onrunheld(runNow)}>
+          <Button size="sm" variant="outline" onclick={() => onrunheld(runNow)}>
             Run now…
-          </NotificationActionButton>
+          </Button>
         {/if}
       {/snippet}
-    </Callout>
+    </Notice>
   {/if}
 
   <div class="notebox" bind:this={box}>
@@ -214,8 +208,8 @@
   .reqhead {
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-03);
-    margin-bottom: var(--cds-spacing-05);
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
   }
   .reqhead :global(.pagehead) {
     margin-bottom: 0;
@@ -226,17 +220,22 @@
   p {
     margin: 0;
   }
-  .standing {
-    font-size: var(--cds-heading-03-font-size);
-    margin-top: var(--cds-spacing-03);
+  /* Where it stands and what it wants from the person, as one paragraph */
+  .status > p {
+    display: inline;
   }
   .needs {
-    font-size: var(--cds-body-compact-01-font-size);
-    font-weight: 600;
+    font-weight: 500;
+  }
+  .along {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
   }
   /* The agent's latest word, three lines at most; Plan changes has it whole */
   .said {
-    font-size: var(--cds-body-compact-01-font-size);
+    font-size: var(--text-xs);
     max-width: 72ch;
     display: -webkit-box;
     -webkit-line-clamp: 3;
@@ -245,36 +244,20 @@
     overflow: hidden;
   }
   .said .who {
-    color: var(--cds-text-secondary);
+    color: var(--muted-foreground);
   }
   .figures {
     display: flex;
     flex-wrap: wrap;
-    gap: 0 var(--cds-spacing-05);
-    font-size: var(--cds-body-compact-01-font-size);
-    color: var(--cds-text-secondary);
+    gap: 0 var(--space-4);
+    font-size: var(--text-xs);
+    color: var(--muted-foreground);
   }
 
   .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cds-spacing-03);
-    margin-bottom: var(--cds-spacing-03);
-  }
-
-  .primary {
-    order: 1;
-    margin-left: auto;
-  }
-  @container (max-width: 640px) {
-    .primary {
-      order: 0;
-      flex-basis: 100%;
-      margin-left: 0;
-    }
-    .primary :global(button) {
-      width: 100%;
-    }
+    gap: var(--space-2);
   }
 </style>

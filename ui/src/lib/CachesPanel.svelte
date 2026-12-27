@@ -4,19 +4,13 @@
   or an entry delete anywhere) - every read walks the cache's tree, so it
   is never polled. -->
 <script lang="ts">
-  import {
-    Button,
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-  } from 'carbon-components-svelte'
-  import ChevronDown from 'carbon-icons-svelte/lib/ChevronDown.svelte'
-  import ChevronRight from 'carbon-icons-svelte/lib/ChevronRight.svelte'
-  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
-  import WarningAlt from 'carbon-icons-svelte/lib/WarningAlt.svelte'
+  import * as Table from './kit/table'
+  import { Button } from './kit/button'
+  import IconButton from './ui/IconButton.svelte'
+  import ChevronDown from '@lucide/svelte/icons/chevron-down'
+  import ChevronRight from '@lucide/svelte/icons/chevron-right'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
   import { api } from './api'
   import { resource } from './resource.svelte'
   import Panel from './Panel.svelte'
@@ -92,34 +86,34 @@
   <LoadState of={read} label="the caches" empty={caches.length === 0}>
     {#snippet emptyText()}No disk caches registered.{/snippet}
     {#if clearError}<ErrorLine error={clearError} doing="clear that" />{/if}
-    <Table size="short" class="cachetable">
-      <TableHead>
-        <TableRow>
-          <TableHeader>cache</TableHeader>
-          <TableHeader>root</TableHeader>
-          <TableHeader>size</TableHeader>
-          <TableHeader>files</TableHeader>
-          <TableHeader>last used</TableHeader>
-          <TableHeader>enabled</TableHeader>
-          <TableHeader>disk</TableHeader>
-          <TableHeader></TableHeader>
-        </TableRow>
-      </TableHead>
-      <TableBody>
+    <Table.Root class="cachetable">
+      <Table.Header>
+        <Table.Row>
+          <Table.Head>cache</Table.Head>
+          <Table.Head>root</Table.Head>
+          <Table.Head>size</Table.Head>
+          <Table.Head>files</Table.Head>
+          <Table.Head>last used</Table.Head>
+          <Table.Head>enabled</Table.Head>
+          <Table.Head>disk</Table.Head>
+          <Table.Head></Table.Head>
+        </Table.Row>
+      </Table.Header>
+      <Table.Body>
         {#each caches as cache (cache.name)}
-          <TableRow>
-            <TableCell>{cache.name}</TableCell>
-            <TableCell><code>{cache.root}</code></TableCell>
-            <TableCell>{formatBytes(cache.bytes)}</TableCell>
-            <TableCell>{cache.files}</TableCell>
-            <TableCell class="muted">
+          <Table.Row>
+            <Table.Cell>{cache.name}</Table.Cell>
+            <Table.Cell><code>{cache.root}</code></Table.Cell>
+            <Table.Cell>{formatBytes(cache.bytes)}</Table.Cell>
+            <Table.Cell>{cache.files}</Table.Cell>
+            <Table.Cell class="muted">
               {#if cache.last_used}<Time
                   at={cache.last_used}
                   mode="exact"
                 />{:else}—{/if}
-            </TableCell>
-            <TableCell>{cache.enabled ? 'yes' : 'no'}</TableCell>
-            <TableCell>
+            </Table.Cell>
+            <Table.Cell>{cache.enabled ? 'yes' : 'no'}</Table.Cell>
+            <Table.Cell>
               {#if cache.disk_total && cache.disk_free != null}
                 <DiskMeter
                   freeBytes={cache.disk_free}
@@ -129,134 +123,130 @@
               {:else}
                 <span class="muted">—</span>
               {/if}
-            </TableCell>
-            <TableCell>
-              <Button
-                kind="ghost"
-                size="small"
-                icon={TrashCan}
-                iconDescription={cache.clearable
+            </Table.Cell>
+            <Table.Cell>
+              <IconButton
+                icon={Trash2}
+                title={cache.clearable
                   ? `clear the ${cache.name} cache`
                   : (cache.not_clearable_reason ?? 'not clearable')}
                 disabled={!cache.clearable || working}
-                aria-label="clear the {cache.name} cache"
+                label="clear the {cache.name} cache"
                 onclick={() => clear.run(cache)}
               />
-            </TableCell>
-          </TableRow>
+            </Table.Cell>
+          </Table.Row>
           {#if cache.enabled && cache.low_disk}
-            <TableRow class="reason">
-              <TableCell></TableCell>
-              <TableCell colspan={7}>
+            <Table.Row class="reason">
+              <Table.Cell></Table.Cell>
+              <Table.Cell colspan={7}>
                 <span class="warn lowdisk">
-                  <WarningAlt />volume under the {cache.name} cache's free-space floor
-                  - new entries are not saved
+                  <TriangleAlert />volume under the {cache.name} cache's free-space
+                  floor - new entries are not saved
                 </span>
-              </TableCell>
-            </TableRow>
+              </Table.Cell>
+            </Table.Row>
           {/if}
           {#if Array.isArray(cache.entries)}
             {const open = $derived(expanded.includes(cache.name))}
-            <TableRow class="reason">
-              <TableCell></TableCell>
-              <TableCell colspan={7}>
+            <Table.Row class="reason">
+              <Table.Cell></Table.Cell>
+              <Table.Cell colspan={7}>
                 <Button
-                  kind="ghost"
-                  size="small"
-                  icon={open ? ChevronDown : ChevronRight}
+                  variant="ghost"
+                  size="sm"
                   class="entrytoggle"
                   aria-expanded={open}
                   onclick={() => toggle(cache.name)}
                 >
+                  {#if open}<ChevronDown />{:else}<ChevronRight />{/if}
                   {cache.entries.length}
                   {cache.entries.length === 1 ? 'entry' : 'entries'}
                 </Button>
-              </TableCell>
-            </TableRow>
+              </Table.Cell>
+            </Table.Row>
             {#if open}
-              <TableRow class="entries">
-                <TableCell></TableCell>
-                <TableCell colspan={7}>
-                  <Table size="short" class="entrytable">
-                    <TableHead>
-                      <TableRow>
-                        <TableHeader>component</TableHeader>
-                        <TableHeader>model</TableHeader>
-                        <TableHeader>subfolder</TableHeader>
-                        <TableHeader>size</TableHeader>
-                        <TableHeader>created</TableHeader>
-                        <TableHeader>last hit</TableHeader>
-                        <TableHeader>id</TableHeader>
-                        <TableHeader></TableHeader>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
+              <Table.Row class="entries">
+                <Table.Cell></Table.Cell>
+                <Table.Cell colspan={7}>
+                  <Table.Root class="entrytable">
+                    <Table.Header>
+                      <Table.Row>
+                        <Table.Head>component</Table.Head>
+                        <Table.Head>model</Table.Head>
+                        <Table.Head>subfolder</Table.Head>
+                        <Table.Head>size</Table.Head>
+                        <Table.Head>created</Table.Head>
+                        <Table.Head>last hit</Table.Head>
+                        <Table.Head>id</Table.Head>
+                        <Table.Head></Table.Head>
+                      </Table.Row>
+                    </Table.Header>
+                    <Table.Body>
                       {#each cache.entries as entry (entry.id)}
-                        <TableRow>
-                          <TableCell class={{ muted: entry.unreadable }}>
+                        <Table.Row>
+                          <Table.Cell class={{ muted: entry.unreadable }}>
                             {entry.unreadable ? 'unreadable' : entry.component}
-                          </TableCell>
-                          <TableCell>{entry.model || '—'}</TableCell>
-                          <TableCell>{entry.subfolder || '—'}</TableCell>
-                          <TableCell>{formatBytes(entry.bytes)}</TableCell>
-                          <TableCell class="muted">
+                          </Table.Cell>
+                          <Table.Cell>{entry.model || '—'}</Table.Cell>
+                          <Table.Cell>{entry.subfolder || '—'}</Table.Cell>
+                          <Table.Cell>{formatBytes(entry.bytes)}</Table.Cell>
+                          <Table.Cell class="muted">
                             {#if entry.created}<Time
                                 at={entry.created}
                                 mode="exact"
                               />{:else}—{/if}
-                          </TableCell>
-                          <TableCell class="muted">
+                          </Table.Cell>
+                          <Table.Cell class="muted">
                             {#if entry.last_hit != null}<Time
                                 at={entry.last_hit}
                                 mode="exact"
                               />{:else}—{/if}
-                          </TableCell>
-                          <TableCell>
+                          </Table.Cell>
+                          <Table.Cell>
                             <code title={entry.id}>
                               {entry.id.slice(0, 12)}
                             </code>
-                          </TableCell>
-                          <TableCell>
-                            <Button
-                              kind="ghost"
-                              size="small"
-                              icon={TrashCan}
-                              iconDescription={cache.clearable
+                          </Table.Cell>
+                          <Table.Cell>
+                            <IconButton
+                              icon={Trash2}
+                              title={cache.clearable
                                 ? `delete ${entryLabel(entry)} from the ${cache.name} cache`
                                 : (cache.not_clearable_reason ??
                                   'not clearable')}
                               disabled={!cache.clearable || working}
-                              aria-label="delete {entryLabel(
+                              label="delete {entryLabel(
                                 entry,
                               )} from the {cache.name} cache"
                               onclick={() => deleteEntry.run(cache, entry)}
                             />
-                          </TableCell>
-                        </TableRow>
+                          </Table.Cell>
+                        </Table.Row>
                       {/each}
-                    </TableBody>
-                  </Table>
-                </TableCell>
-              </TableRow>
+                    </Table.Body>
+                  </Table.Root>
+                </Table.Cell>
+              </Table.Row>
             {/if}
           {/if}
           {#if !cache.clearable && cache.not_clearable_reason}
-            <TableRow class="reason">
-              <TableCell></TableCell>
-              <TableCell colspan={7} class="muted">
+            <Table.Row class="reason">
+              <Table.Cell></Table.Cell>
+              <Table.Cell colspan={7} class="muted">
                 {cache.not_clearable_reason}
-              </TableCell>
-            </TableRow>
+              </Table.Cell>
+            </Table.Row>
           {/if}
         {/each}
-      </TableBody>
-    </Table>
+      </Table.Body>
+    </Table.Root>
   </LoadState>
 </Panel>
 
 <style>
   /* A path in a narrow column breaks letter by letter: past this the table
-     scrolls inside its own frame, as Carbon has it */
+     scrolls inside its own frame */
   :global(.cachetable),
   :global(.entrytable) {
     min-width: 66rem;
@@ -264,6 +254,6 @@
   .lowdisk {
     display: flex;
     align-items: center;
-    gap: var(--cds-spacing-03);
+    gap: var(--space-2);
   }
 </style>

@@ -733,6 +733,10 @@ NO_DRIVERS = {
     # `dilate` grows the mask, not the work, so nothing moves the run (#974).
     "workflows/templates/remove-object.json": "cost follows the input image",
     "workflows/templates/segment-and-remove.json": "cost follows the input image",
+    # What moves these is the length and size of the clip handed over, and a
+    # driver may not be text; `shrink` and `feather` do not move them (#2269).
+    "workflows/templates/composite-video.json": "cost follows the input clip",
+    "workflows/templates/matte-video.json": "cost follows the input clip",
     # Size, steps and batch are fixed in the step; only prompt and seed are
     # variables, and neither moves the run (#1711).
     "workflows/models/krea2.json": "no variable moves the cost",

@@ -26,6 +26,9 @@ const KEYS: Record<string, string> = {
 }
 const item = (page: Page, title: string) =>
   page.locator(`li.item[data-key="${KEYS[title]}"]`)
+/** The jobs a page shows in this state */
+const status = (page: Page, name: string) =>
+  page.locator('[data-slot=status]', { hasText: name })
 const loaded = (img: Locator) =>
   expect
     .poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth))
@@ -146,7 +149,7 @@ test('each item says its state in words: ready apart from waiting, with what it 
   await expect(
     cut.getByRole('list', { name: /^Takes of/ }).locator('.tile'),
   ).toHaveCount(1)
-  await expect(cut.locator('.strip .bx--tag')).toHaveText('failed')
+  await expect(cut.locator('.strip [data-slot=status]')).toHaveText('failed')
   // the ledger keeps a dropped item as stored: no note is offered on one
   await expect(cut.getByRole('button', { name: /note/i })).toHaveCount(0)
   await expect(cut.getByRole('textbox')).toHaveCount(0)
@@ -302,14 +305,14 @@ test("a request's jobs link narrows the Jobs page to it, with a chip", async ({
   )
   // only the three linked jobs: the restart tombstones are another matter
   await expect(
-    page.locator('tbody .bx--tag', { hasText: `${ID} › hero` }),
+    page.locator('tbody [data-slot=badge]', { hasText: `${ID} › hero` }),
   ).toHaveCount(2)
   await expect(
-    page.locator('tbody .bx--tag', { hasText: `${ID} › cut` }),
+    page.locator('tbody [data-slot=badge]', { hasText: `${ID} › cut` }),
   ).toHaveCount(1)
-  await expect(page.locator('.bx--tag--green')).toHaveCount(2)
-  await expect(page.locator('.bx--tag--red')).toHaveCount(1)
-  await expect(page.locator('.bx--tag--magenta')).toHaveCount(0)
+  await expect(status(page, 'succeeded')).toHaveCount(2)
+  await expect(status(page, 'failed')).toHaveCount(1)
+  await expect(status(page, 'cancelled')).toHaveCount(0)
 
   // the chip leads back to the request, and clearing it widens the list
   await expect(chip.getByRole('link')).toHaveAttribute(
@@ -318,7 +321,7 @@ test("a request's jobs link narrows the Jobs page to it, with a chip", async ({
   )
   await chip.getByRole('button').click()
   await expect(chip).toHaveCount(0)
-  await expect(page.locator('.bx--tag--magenta')).toHaveCount(2)
+  await expect(status(page, 'cancelled')).toHaveCount(2)
 })
 
 test("an item's jobs link narrows the Jobs page to that item", async ({
@@ -338,8 +341,8 @@ test("an item's jobs link narrows the Jobs page to that item", async ({
     `${ID} - open this request`,
   )
   await expect(chip).toContainText('› hero')
-  await expect(page.locator('.bx--tag--green')).toHaveCount(2)
-  await expect(page.locator('.bx--tag--red')).toHaveCount(0)
+  await expect(status(page, 'succeeded')).toHaveCount(2)
+  await expect(status(page, 'failed')).toHaveCount(0)
 })
 
 test("the item menu's widest entry fits inside it", async ({ page }) => {
@@ -347,11 +350,12 @@ test("the item menu's widest entry fits inside it", async ({ page }) => {
   const hero = item(page, 'Hero poster')
   await hero.getByRole('button', { name: /^More actions for/ }).click()
   const menu = page.getByRole('menu')
-  const box = await menu.boundingBox()
   const entries = menu.getByRole('menuitem')
   expect(await entries.count()).toBeGreaterThan(1)
   for (const entry of await entries.all()) {
     const own = await entry.boundingBox()
+    // read second, for the menu grows into place as it opens
+    const box = await menu.boundingBox()
     // inside the panel, and its words inside its own box
     expect(own!.x + own!.width).toBeLessThanOrEqual(box!.x + box!.width)
     expect(await entry.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
@@ -462,7 +466,7 @@ test('accepting a take is shown at once, is in the ledger, and the toast takes i
 
   put = written(page)
   await page
-    .locator('.bx--toast-notification')
+    .locator('[data-sonner-toast]')
     .filter({ hasText: 'Accepted take 1 for Board sheet' })
     .getByRole('button', { name: 'Undo' })
     .click()
@@ -755,7 +759,9 @@ test('a held item says so, counts down, runs only when asked, and a note turns i
   })
   await page.goto(BOARD)
   // the fixture holds `title` for an hour, and no session listens here
-  const banner = page.getByTestId('req-head').locator('.hold p')
+  const banner = page
+    .getByTestId('req-head')
+    .locator('.hold [data-slot=notice-title]')
   await expect(banner).toHaveText(
     /^1 item waiting for your OK\. The agent isn't connected, so nothing runs at .+ unless it reconnects\. Run it here, or leave a note\.$/,
   )

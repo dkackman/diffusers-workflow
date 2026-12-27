@@ -165,6 +165,7 @@ UTILITIES = {
     "workflows/templates/audio-trim-fade.json",
     "workflows/templates/check-script.json",
     "workflows/templates/check-narration.json",
+    "workflows/templates/composite-video.json",
     "workflows/templates/split-takes.json",
     "workflows/templates/face-drift-check.json",
     "workflows/templates/image-processors.json",
@@ -778,7 +779,9 @@ def test_image_to_video_validates_its_hold_audio_variable(value, refused):
 # Then to 17_110 (measured 17_087, 2026-12-25) for #2223 stage 1 (#2227):
 # `layer-sounds`, one new entry, unpriced, whose eleven variable names cost
 # more than its summary.
-COMPACT_BUDGET = 17_110
+# Then to 17_240 (measured 17_215, 2026-12-27) for #2248 S3 (#2269):
+# `composite-video`, one new entry, and cost blocks for it and `matte-video`.
+COMPACT_BUDGET = 17_240
 # The shape=sequence listing to 1_650 (measured 1_642) for
 # `minimax/replace-performer` (#1374), the catalog's only sequence that recasts
 # a take.

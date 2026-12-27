@@ -77,7 +77,7 @@ test('split view shows editable JSON beside the form', async ({ page }) => {
     'typed_in_json',
   )
   await page.locator('h2', { hasText: 'Variables' }).click()
-  await expect(page.locator('input.wfid')).toHaveValue('typed_in_json')
+  await expect(page.locator('.wfid input')).toHaveValue('typed_in_json')
   // views are mutually exclusive - form closes the pane
   await page.getByRole('button', { name: /form/ }).click()
   await expect(page.locator('.jsoncol')).toHaveCount(0)
@@ -143,7 +143,7 @@ test('editor validates, saves into a new folder, and deletes', async ({
   // save into a folder that does not exist yet - the "new folder…" flow
   // exercises the {name:path} route and the server's directory creation
   await page.getByRole('button', { name: /\.json$/ }).click()
-  await page.locator('select.folderpick').selectOption('__new__')
+  await page.locator('.folderpick select').selectOption('__new__')
   await page.getByPlaceholder('folder name').fill('e2e-scratch')
   await page.getByPlaceholder('MyWorkflow').fill('E2EScratch')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
@@ -151,7 +151,7 @@ test('editor validates, saves into a new folder, and deletes', async ({
     timeout: 30_000,
   })
   // the picker now offers the folder it just created
-  await expect(page.locator('select.folderpick')).toHaveValue('e2e-scratch')
+  await expect(page.locator('.folderpick select')).toHaveValue('e2e-scratch')
 
   // it lists under its folder and opens, then clean up through the UI
   await page.goto('/#/workflows')
@@ -251,9 +251,8 @@ test('downloads a multi-file gallery selection as one zip', async ({
   await expect(page.getByRole('heading', { name: 'Gallery' })).toBeVisible()
 
   // the fixture seeds these two files into the output directory
-  // Carbon draws the box as the input's label, over it
   for (const name of ['select e2e-one.png', 'select e2e-two.png'])
-    await page.getByRole('checkbox', { name }).check({ force: true })
+    await page.getByRole('checkbox', { name }).check()
   await expect(page.getByText('2 selected')).toBeVisible()
 
   const download = page.waitForEvent('download')

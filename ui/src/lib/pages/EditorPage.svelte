@@ -1,6 +1,8 @@
 <script lang="ts">
   import UnsavedTag from '../ui/UnsavedTag.svelte'
-  import { Button, SkeletonText, TextInput } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import SkeletonLines from '../ui/SkeletonLines.svelte'
+  import TextField from '../ui/TextField.svelte'
   import { untrack } from 'svelte'
   import { editorLists, loadEditorLists } from '../editorLists.svelte'
   import {
@@ -18,9 +20,9 @@
   import { EditorJumps } from '../editor/editorJumps.svelte'
   import DocumentFileBar from '../editor/DocumentFileBar.svelte'
   import WorkflowOrigin, { IMPORTED } from '../editor/WorkflowOrigin.svelte'
-  import CheckmarkOutline from 'carbon-icons-svelte/lib/CheckmarkOutline.svelte'
-  import Play from 'carbon-icons-svelte/lib/Play.svelte'
-  import Save from 'carbon-icons-svelte/lib/Save.svelte'
+  import CircleCheck from '@lucide/svelte/icons/circle-check'
+  import Play from '@lucide/svelte/icons/play'
+  import Save from '@lucide/svelte/icons/save'
   import { api } from '../api'
   import { ApiError } from '../apiErrors'
   import {
@@ -328,11 +330,10 @@
       <!-- While a file is read the document is still the blank starter:
            nothing of it is shown, so no edit lands there and is lost -->
       {#if ed.loadState !== 'loading'}<span class="wfidwrap">
-          <TextInput
+          <TextField
             inline
             class="wfid"
-            labelText="id"
-            size="sm"
+            label="id"
             bind:value={ed.doc.id}
             aria-label="workflow id"
             placeholder="workflow id"
@@ -350,32 +351,32 @@
           onselect={(view) => ed.setView(view)}
         />
         <Button
-          kind="tertiary"
-          size="small"
-          icon={CheckmarkOutline}
+          variant="outline"
+          size="sm"
           onclick={validate}
           disabled={ed.busy || !ed.canWrite}
           title="check against the schema and real pipeline signatures, without running"
         >
+          <CircleCheck />
           Validate
         </Button>
         <Button
-          kind="tertiary"
-          size="small"
-          icon={Save}
+          variant="outline"
+          size="sm"
           onclick={save}
           disabled={ed.busy || !ed.canWrite}
           title="validate, then write to the workflow directory under the name below (Ctrl+S)"
         >
+          <Save />
           Save
         </Button>
         <Button
-          size="small"
-          icon={Play}
+          size="sm"
           onclick={run}
           disabled={ed.busy || !ed.canWrite}
           title="validate, then queue this definition as a job - no save needed (Ctrl+Enter)"
         >
+          <Play />
           Run
         </Button>
       {/snippet}
@@ -394,7 +395,7 @@
     />
   {:else if ed.loadState === 'loading'}
     <div role="status" aria-label="loading {name}">
-      <SkeletonText paragraph lines={6} />
+      <SkeletonLines lines={6} />
     </div>
   {:else}
     <DocumentFileBar
@@ -480,14 +481,12 @@
     position: sticky;
     top: 48px;
     z-index: 5;
-    background: var(--cds-background);
-    border-bottom: 1px solid var(--cds-border-subtle);
+    background: var(--background);
+    border-bottom: 1px solid var(--border);
+    padding-block: var(--space-2);
   }
   .wfidwrap {
-    display: inline-block;
-    vertical-align: middle;
-    margin-right: var(--cds-spacing-03);
-    width: min(24rem, 100%);
+    width: min(16rem, 100%);
   }
   @media (max-width: 1056px) {
     .head {

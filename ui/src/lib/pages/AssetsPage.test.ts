@@ -302,7 +302,7 @@ it('an asset opens in the viewer with its reference and a download', async () =>
   const ref = within(sheet).getByRole('button', {
     name: 'Copy the reference a workflow argument takes',
   })
-  expect(ref).toHaveTextContent('asset:iris.png')
+  expect(ref.parentElement).toHaveTextContent('asset:iris.png')
   const download = within(sheet).getByRole('link', { name: 'Download' })
   expect(download.getAttribute('href')).toBe('/inputs/iris.png')
   expect(download.hasAttribute('download')).toBe(true)
@@ -617,10 +617,8 @@ it('deletes an asset once the confirmation is answered', async () => {
   await renderAssets()
   const sheet = await openAsset('iris.png')
   expect(
-    within(sheet)
-      .getByRole('button', { name: 'Delete' })
-      .classList.contains('bx--btn--danger-ghost'),
-  ).toBe(true)
+    within(sheet).getByRole('button', { name: 'Delete' }).dataset.variant,
+  ).toBe('destructive-ghost')
   within(sheet).getByRole('button', { name: 'Delete' }).click()
 
   await answerConfirm(true)
@@ -802,9 +800,7 @@ it('keeps an asset that would not delete in the selection', async () => {
   expect(detail).toBe('iris.png: Something went wrong')
   expect(notifyError).not.toHaveBeenCalled()
   expect(screen.getByText('1 selected')).toBeTruthy()
-  expect(
-    (screen.getByLabelText('select iris.png') as HTMLInputElement).checked,
-  ).toBe(true)
+  expect(screen.getByLabelText('select iris.png')).toBeChecked()
 })
 
 // The viewer is on top of the grid, so it takes the first Escape; the
@@ -937,10 +933,8 @@ it('counts the shared assets in a bulk delete confirm', async () => {
       'references stops loading.',
   )
   expect(
-    within(dialog)
-      .getByRole('button', { name: /^delete$/i })
-      .classList.contains('bx--btn--danger'),
-  ).toBe(true)
+    within(dialog).getByRole('button', { name: /^delete$/i }).dataset.variant,
+  ).toBe('destructive')
   await answerConfirm(false)
 })
 

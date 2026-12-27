@@ -1,9 +1,9 @@
 <script lang="ts">
-  import Shuffle from 'carbon-icons-svelte/lib/Shuffle.svelte'
-  import Package from 'carbon-icons-svelte/lib/Package.svelte'
-  import Restart from 'carbon-icons-svelte/lib/Restart.svelte'
-  import MagicWand from 'carbon-icons-svelte/lib/MagicWand.svelte'
-  import Close from 'carbon-icons-svelte/lib/Close.svelte'
+  import Dices from '@lucide/svelte/icons/dices'
+  import PackageOpen from '@lucide/svelte/icons/package-open'
+  import RotateCw from '@lucide/svelte/icons/rotate-cw'
+  import Sparkles from '@lucide/svelte/icons/sparkles'
+  import X from '@lucide/svelte/icons/x'
   import StatusChip from '../ui/StatusChip.svelte'
   import { ApiError, api } from '../api'
   import { action } from '../action.svelte'
@@ -15,7 +15,8 @@
   import { BETTER_WORKFLOW, betterOneArguments } from './betterOne'
   import { SECTION_LABELS, wsHref } from '../routes'
   import { workspace } from '../workspace.svelte'
-  import { Button, CopyButton, Link } from 'carbon-components-svelte'
+  import { Button } from '../kit/button'
+  import CopyButton from '../ui/CopyButton.svelte'
   import RerunWithChanges from './RerunWithChanges.svelte'
   import { exportMessage } from './exportMessage'
   import { displayValue } from '../editor'
@@ -197,23 +198,18 @@
 >
   {#if job}
     <StatusChip status={job.status} />
-    <span class="idcopy">
+    <span class="inline-flex items-center">
       <code class="muted" title="this job's id">{job.id}</code>
-      <CopyButton
-        size="sm"
-        kind="ghost"
-        text={job.id}
-        iconDescription="copy job id"
-      />
+      <CopyButton text={job.id} label="copy job id" />
     </span>
     {#if job?.rerun_of}
       <span class="muted">
-        rerun of <Link
-          inline
+        rerun of <a
+          class="link"
           href={wsHref(job.workspace, 'jobs', job.rerun_of)}
         >
           <code>{job.rerun_of}</code>
-        </Link>
+        </a>
       </span>
       {#if overrideKeys.length}
         <!-- Its own element beside "rerun of", so a sibling can be added
@@ -236,13 +232,13 @@
           </span>
           <span>request no longer exists</span>
         {:else}
-          <Link
-            inline
+          <a
+            class="link"
             href={wsHref(job.workspace, 'requests', job.request)}
             title={requestTitle || `request ${job.request}`}
           >
             {job.request}{job.item ? ` › ${job.item}` : ''}
-          </Link>
+          </a>
         {/if}
       </span>
     {/if}
@@ -337,44 +333,44 @@
       {#if running}
         <ActionButton
           act={cancel}
-          icon={Close}
           disabled={cancelPending}
           title={cancelPending
             ? 'cancel already requested - waiting on the current phase'
             : 'stop this job at the next step - models stay cached'}
         >
+          <X />
           {cancelPending ? 'Cancelling…' : 'Cancel'}
         </ActionButton>
       {:else}
         <ActionButton
           act={rerun}
           args={[false]}
-          icon={Restart}
           title={seedVariable
             ? 'queue this job again with the same arguments - with the same seed, the step cache serves the files this job already made'
             : 'queue this job again with the same arguments'}
         >
+          <RotateCw />
           Run again
         </ActionButton>
         {#if seedVariable}
           <ActionButton
             act={rerun}
             args={[true]}
-            icon={Shuffle}
             title="queue it again with a fresh {seedVariable} - a different image, rather than the one this job already made"
           >
+            <Dices />
             New seed
           </ActionButton>
         {/if}
         {#if better}
           <Button
-            kind="tertiary"
-            size="small"
-            icon={MagicWand}
+            variant="outline"
+            size="sm"
             data-promotion="better-one"
             onclick={makeBetter}
             title="open the preferred text-to-image workflow with this prompt and seed - it picks the model this server prefers, larger and slower than this one, and nothing runs until you press Run"
           >
+            <Sparkles />
             Make a better one
           </Button>
         {/if}
@@ -386,19 +382,11 @@
         />
         <ActionButton
           act={exportJob}
-          icon={Package}
           title="bundle this job - its realized workflow, manifest, the media it used and made - into the workspace's exports/ on the server, and download it as a zip"
         >
+          <PackageOpen />
           {exportJob.busy ? 'Exporting…' : 'Export'}
         </ActionButton>
       {/if}
     {/if}{/snippet}
 </PageHeader>
-
-<style>
-  /* Carbon's copy button is a block: keep it on the id's line */
-  .idcopy {
-    display: inline-flex;
-    align-items: center;
-  }
-</style>

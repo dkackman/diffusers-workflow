@@ -272,9 +272,7 @@ it('a reopened add popover starts blank', async () => {
     within(again).getByLabelText<HTMLInputElement>('workflow to add to best')
       .value,
   ).toBe('')
-  expect(within(again).getByLabelText<HTMLInputElement>('cuda').checked).toBe(
-    false,
-  )
+  expect(within(again).getByLabelText('cuda')).not.toBeChecked()
 })
 
 it('marks the chains busy while a check is in flight', async () => {

@@ -1,18 +1,12 @@
 <script lang="ts">
-  import {
-    Button,
-    ClickableTile,
-    Link,
-    Search,
-    SelectableTag,
-    ToggleButton,
-    ToggleButtonGroup,
-  } from 'carbon-components-svelte'
-  import Video from 'carbon-icons-svelte/lib/Video.svelte'
-  import ImageIcon from 'carbon-icons-svelte/lib/Image.svelte'
-  import Layers from 'carbon-icons-svelte/lib/Layers.svelte'
-  import Music from 'carbon-icons-svelte/lib/Music.svelte'
-  import Add from 'carbon-icons-svelte/lib/Add.svelte'
+  import { Toggle } from '../kit/toggle'
+  import IconButton from '../ui/IconButton.svelte'
+  import SearchField from '../ui/SearchField.svelte'
+  import Film from '@lucide/svelte/icons/film'
+  import ImageIcon from '@lucide/svelte/icons/image'
+  import Layers from '@lucide/svelte/icons/layers'
+  import Music from '@lucide/svelte/icons/music'
+  import Plus from '@lucide/svelte/icons/plus'
   import { api } from '../api'
   import { resource } from '../resource.svelte'
   import LoadState from '../ui/LoadState.svelte'
@@ -191,9 +185,8 @@
 </script>
 
 {#snippet search()}
-  <Search
-    labelText="search workflows…"
-    size="sm"
+  <SearchField
+    label="search workflows…"
     placeholder="search workflows…"
     bind:value={filter.value}
     class="filter"
@@ -211,19 +204,18 @@
   {#snippet actions()}
     <ListSort {sort} />
     {#if !examples && exampleCount}
-      <Link
+      <a
+        class="link"
         href={sharedHref('examples')}
         title="the read-only templates every workspace can start from"
       >
         examples <span class="num">{exampleCount}</span>
-      </Link>
+      </a>
     {/if}
     {#if !examples}
-      <Button
-        kind="ghost"
-        size="small"
-        icon={Add}
-        iconDescription="new workflow"
+      <IconButton
+        icon={Plus}
+        label="new workflow"
         href={wsHref(workspace.current, 'edit')}
       />
     {/if}
@@ -235,16 +227,14 @@
 {#if shapesPresent.length}
   <div class="shapes">
     <!-- Not Segmented: a second press here lets go of the choice -->
-    <ToggleButtonGroup
-      selectionMode="single"
-      aria-label="filter by shape"
-      selected={[shape.value]}
-      on:change={({ detail }) =>
-        (shape.value = (detail[0] ?? '') as typeof shape.value)}
-    >
+    <div role="group" aria-label="filter by shape" class="flex w-max gap-1">
       {#each ['', ...shapesPresent] as value (value)}
-        <ToggleButton
-          {value}
+        <Toggle
+          size="sm"
+          bind:pressed={
+            () => shape.value === value,
+            (on) => (shape.value = (on ? value : '') as typeof shape.value)
+          }
           title={!value
             ? undefined
             : value === shape.value
@@ -252,23 +242,25 @@
               : `show only workflows that make ${value}`}
         >
           {value || 'all'}
-        </ToggleButton>
+        </Toggle>
       {/each}
-    </ToggleButtonGroup>
+    </div>
   </div>
 {/if}
 
 {#if traitsPresent.length}
   <div class="chips">
     {#each traitsPresent as trait (trait)}
-      <SelectableTag
+      <Toggle
+        variant="outline"
         size="sm"
-        selected={traits.value.includes(trait)}
-        onclick={() => toggleTrait(trait)}
+        bind:pressed={
+          () => traits.value.includes(trait), () => toggleTrait(trait)
+        }
         title="show only workflows that are {trait}"
       >
         {trait}
-      </SelectableTag>
+      </Toggle>
     {/each}
   </div>
 {/if}
@@ -294,9 +286,9 @@
       </span>
     {:else}
       No workflows yet — the + above creates the first one{#if exampleCount}, or
-        start from one of the <Link href={sharedHref('examples')}>
+        start from one of the <a class="link" href={sharedHref('examples')}>
           {exampleCount} examples
-        </Link>{/if}.
+        </a>{/if}.
     {/if}
   {/snippet}
   <FolderGroups
@@ -311,9 +303,8 @@
     {#snippet card(name)}
       {const detail = $derived(details[name])}
       {const proof = $derived(proofs[name])}
-      <ClickableTile
-        noPadding
-        class={`card ${list.changed.has(name) ? 'row-changed' : ''}`}
+      <a
+        class={['card', { 'row-changed': list.changed.has(name) }]}
         href={href(name)}
         title={cardTitle(name, detail, costBasis)}
       >
@@ -342,9 +333,9 @@
           <span class="cardmeta muted">
             {#if detail?.shape}<span class="shape">{detail.shape}</span>{/if}
             {#if detail?.kinds.includes('image')}<ImageIcon />{/if}
-            {#if detail?.kinds.includes('video')}<Video />{/if}
+            {#if detail?.kinds.includes('video')}<Film />{/if}
             {#if detail?.kinds.includes('audio')}<Music />{/if}
-            <span class="flex"></span>
+            <span class="flex-1"></span>
             {#if (detail?.steps ?? 0) > 1}
               <span class="num">{detail?.steps} steps</span>
             {/if}
@@ -381,7 +372,7 @@
             </span>
           {/if}
         </span>
-      </ClickableTile>
+      </a>
     {/snippet}
   </FolderGroups>
 </LoadState>
@@ -407,19 +398,18 @@
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cds-spacing-02);
+    gap: var(--space-1);
   }
 
   .caption {
     display: flex;
     flex-direction: column;
-    gap: var(--cds-spacing-01);
-    padding: var(--cds-spacing-04);
+    gap: var(--space-0);
+    padding: var(--space-3);
   }
   .cardname {
-    font-family: var(--cds-code-01-font-family);
-    font-size: var(--cds-body-compact-01-font-size);
-    font-weight: 600;
+    font-size: var(--text-sm);
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -427,29 +417,28 @@
   .cardmeta {
     display: flex;
     align-items: center;
-    gap: var(--cds-spacing-02);
-    font-size: var(--cds-label-01-font-size);
+    gap: var(--space-1);
+    font-size: var(--text-xs);
   }
   .needs {
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .shape {
-    font-family: var(--cds-code-01-font-family);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .cost {
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .carddesc {
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
     line-height: 1.4;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -458,16 +447,16 @@
     overflow: hidden;
   }
   .cardfoot {
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .dir {
-    font-size: var(--cds-label-01-font-size);
+    font-size: var(--text-xs);
   }
   .path {
-    font-family: var(--cds-code-01-font-family);
+    font-family: var(--font-mono);
     word-break: break-all;
   }
 </style>

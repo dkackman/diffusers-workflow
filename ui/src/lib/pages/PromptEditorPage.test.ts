@@ -1,3 +1,4 @@
+import { pageFrame } from '../pageFrame.svelte'
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
@@ -111,10 +112,7 @@ function unloadPrevented() {
 it('sets the tab title to the open prompt, with Prompts as its back link', async () => {
   await openHero()
   expect(document.title).toBe('portraits/hero · diffusers-workflow')
-  expect(screen.getByRole('link', { name: 'Prompts' })).toHaveAttribute(
-    'href',
-    '#/shared/prompts',
-  )
+  expect(pageFrame.back).toEqual({ href: '#/shared/prompts', label: 'Prompts' })
   cleanup()
   render(PromptEditorPage, { name: '' })
   await waitFor(() =>
@@ -124,12 +122,12 @@ it('sets the tab title to the open prompt, with Prompts as its back link', async
 
 it('mounts a stored prompt under the folder and name it was saved as', async () => {
   await openHero()
-  expect((document.querySelector('.savename') as HTMLInputElement).value).toBe(
-    'hero',
-  )
+  expect(
+    (document.querySelector('.savename input') as HTMLInputElement).value,
+  ).toBe('hero')
   await waitFor(() =>
     expect(
-      (document.querySelector('.folderpick') as HTMLSelectElement).value,
+      (document.querySelector('.folderpick select') as HTMLSelectElement).value,
     ).toBe('portraits'),
   )
 })
@@ -151,7 +149,7 @@ it('saves to the folder and name shown on Ctrl+S', async () => {
   await openHero()
   await waitFor(() =>
     expect(
-      (document.querySelector('.folderpick') as HTMLSelectElement).value,
+      (document.querySelector('.folderpick select') as HTMLSelectElement).value,
     ).toBe('portraits'),
   )
   await fireEvent.keyDown(window, { key: 's', ctrlKey: true })
@@ -170,7 +168,7 @@ it('a double Ctrl+S writes once', async () => {
   await openHero()
   await waitFor(() =>
     expect(
-      (document.querySelector('.folderpick') as HTMLSelectElement).value,
+      (document.querySelector('.folderpick select') as HTMLSelectElement).value,
     ).toBe('portraits'),
   )
   // Both presses land before the page renders the first one's busy state
@@ -217,7 +215,7 @@ const saveButton = () =>
 async function newNamed(leaf: string) {
   render(PromptEditorPage, { name: '' })
   await waitFor(() => expect(promptText()).toBeTruthy())
-  await fireEvent.input(document.querySelector('.savename')!, {
+  await fireEvent.input(document.querySelector('.savename input')!, {
     target: { value: leaf },
   })
   await fireEvent.input(promptText(), { target: { value: 'a new idea' } })
@@ -457,11 +455,12 @@ it('Save is the one primary button of the prompt editor', async () => {
       .closest('.pagehead') as HTMLElement,
   )
     .getAllByRole('button')
-    .filter((b) => b.matches('.bx--btn--primary'))
+    .filter((b) => b.matches('[data-variant=default]'))
     .map((b) => b.textContent?.trim())
   expect(primary).toEqual(['Save'])
-  expect(screen.getByRole('button', { name: /^Save/ })).toHaveClass(
-    'bx--btn--primary',
+  expect(screen.getByRole('button', { name: /^Save/ })).toHaveAttribute(
+    'data-variant',
+    'default',
   )
 })
 
@@ -551,7 +550,7 @@ it('the delete button is the danger one', async () => {
   const trash = screen.getByRole('button', {
     name: 'delete this prompt from the library',
   })
-  expect(trash.classList.contains('bx--btn--danger-ghost')).toBe(true)
+  expect(trash.dataset.variant).toBe('destructive-ghost')
 })
 
 it('a declined leave takes the duplicate hand-off back', async () => {
