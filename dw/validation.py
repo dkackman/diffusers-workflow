@@ -96,7 +96,6 @@ from .step_value_checks import (
     null_media_errors,
     select_errors,
 )
-from .task_domains import task_argument_errors
 from .trust import pipeline_remote_code_errors, task_remote_code_errors
 from .type_helpers import one_import_at_a_time
 from .type_references import (
@@ -139,6 +138,7 @@ from .validation_findings import (  # noqa: F401 - re-exported
     to_warnings,
 )
 from .step_value_checks import (  # noqa: F401 - re-exported
+    _task_domain_errors,
     _task_errors,
 )
 
@@ -385,12 +385,7 @@ ERROR_CHECKS = [
     # A number outside a task argument's declared domain, and a command's
     # registered cross-argument check - attribute_voices' `voices` among them
     # (dw/task_domains.py, #139, #140, #494)
-    Check(
-        "task_argument_domains",
-        lambda c: task_argument_errors(
-            c.expanded, c.source_indices, written=c.definition
-        ),
-    ),
+    Check("task_argument_domains", _task_domain_errors),
     # A dissolve_videos overlap wider than a statically-resolvable input's
     # real frame count (dw/dissolve_frame_errors.py, #400)
     Check(

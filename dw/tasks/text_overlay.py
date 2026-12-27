@@ -1,4 +1,5 @@
-"""`text_overlay`: one block of text over a still or a clip (#2189, #2190).
+"""`text_overlay`: one block of text over a still or a clip (#2189, #2190), or
+a list of timed captions over a clip (#2282).
 
 The text - and, with `band`, a plain band behind it - is drawn once on a
 transparent layer and blended into the picture, or into every frame of a
@@ -17,13 +18,17 @@ because clipped text is never saved.
 On a clip, `start_seconds` and `end_seconds` bound the frames that carry the
 text and `fade_seconds` ramps its strength at both ends of that window. A
 frame outside the window is passed through as it came, not copied.
+
+`captions` in place of `text` draws a list of timed lines, or a transcript, one
+at a time: which lines, their size and their frames are
+`dw/tasks/text_captions.py`'s, and each is then drawn like any other text.
 """
 
 import logging
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from . import text_layout
+from . import text_captions, text_layout
 from .finish_handlers import MEDIA_DESCRIPTION, load_media
 from .image_ops import per_frame
 from .registry import register_command
@@ -212,16 +217,51 @@ def _timing_errors(arguments):
     return [problem] if problem else []
 
 
+def _source_errors(arguments):
+    """What `text` and `captions` can break: exactly one of them is given, the
+    one given can be read, and `captions` comes without the arguments that
+    time a `text`."""
+    text, captions = arguments.get("text"), arguments.get("captions")
+    if captions is None:
+        if text is None:
+            wanted = "or 'captions' to time over a clip, got neither"
+            return [("text", f"{COMMAND} needs 'text' to draw, as a string, {wanted}")]
+        if isinstance(text, str) and text.strip():
+            return []
+        return [("text", f"{COMMAND} needs 'text' to draw, as a string, got {text!r}")]
+    if text is not None:
+        return [
+            (
+                "captions",
+                f"{COMMAND} takes exactly one of 'text' (one block of text) or "
+                f"'captions' (a list of timed ones), got both",
+            )
+        ]
+    errors = []
+    if _literal(captions):
+        problem = text_captions.captions_problem(COMMAND, captions)
+        if problem:
+            errors.append(("captions", problem))
+    for name in TIMING_DOMAINS:
+        value = arguments.get(name)
+        no_fade = name == "fade_seconds" and as_number(value) == 0
+        if value is not None and _literal(value) and not no_fade:
+            errors.append(
+                (
+                    name,
+                    f"{COMMAND} takes no '{name}' with 'captions': each caption "
+                    f"has its own 'start' and 'end'",
+                )
+            )
+    return errors
+
+
 def text_overlay_errors(arguments):
     """[(argument, message)] for the text_overlay rules a literal workflow
     can break before it runs. A reference is left to the run, which asks
     this again of the values it was handed."""
     errors = choice_errors(COMMAND, arguments)
-    text = arguments.get("text")
-    if "text" in arguments and (not isinstance(text, str) or not text.strip()):
-        errors.append(
-            ("text", f"{COMMAND} needs 'text' to draw, as a string, got {text!r}")
-        )
+    errors.extend(_source_errors(arguments))
     if "color" in arguments and _literal(arguments["color"]):
         problem = text_layout.colour_problem(COMMAND, arguments["color"], "color")
         if problem:
@@ -241,7 +281,8 @@ def text_overlay_errors(arguments):
         problem = _band_problem(band)
         if problem:
             errors.append(("band", problem))
-    errors.extend(_timing_errors(arguments))
+    if arguments.get("captions") is None:
+        errors.extend(_timing_errors(arguments))
     return errors
 
 
@@ -270,7 +311,7 @@ def _region(position, margin, size):
 class _Style:
     """What to draw, read and checked once for a whole clip."""
 
-    text: str
+    text: str | None
     make_font: object
     font_size: int | None
     ink: tuple
@@ -299,9 +340,16 @@ def _read_band(band):
     }
 
 
-def _set_text(style, draw, region, pad):
-    """(font, bbox, spacing) of the block, fitted to the region less the
-    band's padding, or ValueError when it does not fit."""
+def _padding(band, height):
+    """The pixels a band keeps round the text, (across, up and down)."""
+    pad_y = round(band["padding"] * height) if band else 0
+    # An edge-to-edge band has no side of its own to keep the text off
+    return (0 if band and band["width"] == "frame" else pad_y, pad_y)
+
+
+def _room(style, region, pad):
+    """((width, height), how a refusal says it): what the region leaves the
+    text inside the band's padding."""
     room = (
         max(0, region[2] - region[0] - 2 * pad[0]),
         max(0, region[3] - region[1] - 2 * pad[1]),
@@ -311,6 +359,13 @@ def _set_text(style, draw, region, pad):
         f"its {where} has room for {math.floor(room[0])}x{math.floor(room[1])} px"
         + (" inside the band's padding" if style.band else "")
     )
+    return room, has_room
+
+
+def _set_text(style, draw, region, pad):
+    """(font, bbox, spacing) of the block, fitted to the region less the
+    band's padding, or ValueError when it does not fit."""
+    room, has_room = _room(style, region, pad)
     size = style.font_size
     if size is None:
         size = text_layout.fitted_size(
@@ -341,10 +396,8 @@ def _draw_layer(style, size):
 
     width, height = size
     region, where = _region(style.position, style.margin, size)
-    pad_y = round(style.band["padding"] * height) if style.band else 0
+    pad = _padding(style.band, height)
     edge_to_edge = bool(style.band) and style.band["width"] == "frame"
-    # An edge-to-edge band has no side of its own to keep the text off
-    pad = (0 if edge_to_edge else pad_y, pad_y)
 
     # The text is drawn as a mask and filled with its colour after, so an
     # antialiased edge keeps the colour rather than darkening towards the
@@ -417,6 +470,23 @@ class _Window:
         return min(1.0, inside / self.fade)
 
 
+def _clip_rate(media, timing, instead):
+    """(frame rate, frame count) of the clip that `timing` - the arguments, as
+    a refusal names them - needs `media` to be."""
+    if not is_video(media):
+        raise ValueError(
+            f"{COMMAND} takes {timing} only over a clip, and 'media' is a still - "
+            f"{instead}, or make it a clip with stills_to_video first"
+        )
+    fps = getattr(media, "fps", None)
+    if not fps:
+        raise ValueError(
+            f"{COMMAND} cannot time the text: the frames in 'media' carry no "
+            f"frame rate - pass a video file or a step's video, or {instead}"
+        )
+    return float(fps), len(frames_of(media))
+
+
 def _read_window(media, start, end, fade):
     """The `_Window` the timing arguments ask of this clip, or None when none
     was given and the text is on every frame."""
@@ -425,28 +495,14 @@ def _read_window(media, start, end, fade):
     fade = real_number(fade, "fade_seconds", COMMAND) or 0
     if start is None and end is None and not fade:
         return None
-    if not is_video(media):
-        raise ValueError(
-            f"{COMMAND} takes 'start_seconds', 'end_seconds' and 'fade_seconds' "
-            f"only over a clip, and 'media' is a still - leave them out, or make "
-            f"it a clip with stills_to_video first"
-        )
-    fps = getattr(media, "fps", None)
-    if not fps:
-        raise ValueError(
-            f"{COMMAND} cannot time the text: the frames in 'media' carry no "
-            f"frame rate - pass a video file or a step's video, or leave out "
-            f"'start_seconds', 'end_seconds' and 'fade_seconds'"
-        )
-    fps = float(fps)
-    count = len(frames_of(media))
+    timing = "'start_seconds', 'end_seconds' and 'fade_seconds'"
+    fps, count = _clip_rate(media, timing, f"leave out {timing}")
     start = start or 0
     problem = _window_problem(start, end, fade, count / fps)
     if problem:
         raise ValueError(problem[1])
-    # Frame n is on screen from n / fps: the first one at or after each time
-    first = math.ceil(start * fps - _EDGE)
-    stop = count if end is None else min(count, math.ceil(end * fps - _EDGE))
+    first = text_captions.first_frame(start, fps)
+    stop = count if end is None else min(count, text_captions.first_frame(end, fps))
     if first >= stop:
         raise ValueError(
             f"{COMMAND}: no frame of the clip starts between 'start_seconds' "
@@ -454,6 +510,36 @@ def _read_window(media, start, end, fade):
             f"show - at {fps:g} fps a frame lasts {1 / fps:.3g} s"
         )
     return _Window(first, stop, fade * fps)
+
+
+def _caption_styles(style, captions, fps, count, size):
+    """{frame index: the `_Style` to draw on it} for captions over frames of
+    `size`, every one of them at one font size."""
+    from PIL import Image, ImageDraw
+
+    draw = ImageDraw.Draw(Image.new("L", (1, 1)))
+    region, _ = _region(style.position, style.margin, size)
+    room, has_room = _room(style, region, _padding(style.band, size[1]))
+    fonts = {}
+
+    def fits(text, font_size):
+        if font_size not in fonts:
+            fonts[font_size] = style.make_font(font_size)
+        bbox, _ = text_layout.layout(
+            draw, text, fonts[font_size], style.line_spacing, style.align
+        )
+        return text_layout.fits(bbox, room)
+
+    font_size = text_captions.caption_size(
+        COMMAND, fits, captions, style.font_size, size, has_room
+    )
+    frames = text_captions.caption_frames(
+        COMMAND, captions, lambda text: fits(text, font_size), fps, count
+    )
+    return {
+        index: replace(style, text=lines, font_size=font_size)
+        for index, lines in frames.items()
+    }
 
 
 def _faded(layer, strength):
@@ -475,7 +561,7 @@ def _untouched(frame):
 
 def text_overlay(
     media,
-    text,
+    text=None,
     font=None,
     font_size=None,
     color="white",
@@ -487,9 +573,10 @@ def text_overlay(
     start_seconds=None,
     end_seconds=None,
     fade_seconds=0,
+    captions=None,
 ):
-    """Draw one block of text over a still or a clip: a title, a lower third
-    or a label, for the whole clip or part of it.
+    """Draw text over a still or a clip: one block - a title, a lower third or
+    a label, for the whole clip or part of it - or a clip's timed captions.
 
     The result is the same kind and size as `media`; a clip keeps its frame
     count, frame rate and audio. Text that does not fit its place fails the
@@ -497,11 +584,13 @@ def text_overlay(
 
     Args:
         media: The still or clip to draw on
-        text: The words; newlines start new lines. Empty text is refused
+        text: The words of one block; newlines start new lines. Empty text is
+            refused. Exactly one of text and captions is given
         font: A .ttf/.otf file - an asset: reference to an uploaded font, or
             a path. Omitted, Pillow's bundled face. Never a system font name
         font_size: Pixels per em; omitted, the largest size that fits its
-            place. A size whose text overflows fails the run
+            place, or for captions 5% of the frame's shorter side, less if a
+            word needs it. A size whose text overflows fails the run
         color: The text colour - a name such as 'white' or a #hex, with
             alpha as in '#ffffff80'
         position: top, center, bottom or lower_third, or a box {x, y, w, h}
@@ -519,7 +608,13 @@ def text_overlay(
         end_seconds: When the text is gone; omitted or past the clip's end,
             it stays to the end
         fade_seconds: How long the text and its band take to fade in, and
-            again to fade out, inside the window: at most half of it
+            again to fade out, inside the window: at most half of it. This
+            and the two above are for text, and refused with captions
+        captions: Timed captions over a clip, in place of text: a list of
+            {text, start, end} in seconds, or a transcribe_audio result. Each
+            is wrapped to at most two lines, all at one size, and a longer one
+            is split into several in a row. A transcript's suspect chunks are
+            left out, except 'long' ones
 
     Returns:
         The still as a PIL image, or the clip as a video
@@ -537,6 +632,7 @@ def text_overlay(
         "start_seconds": start_seconds,
         "end_seconds": end_seconds,
         "fade_seconds": fade_seconds,
+        "captions": captions,
     }
     # A value from a variable or an earlier step never met the static pass
     real_number(margin, "margin", COMMAND, required=True)
@@ -559,16 +655,31 @@ def text_overlay(
         line_spacing=line_spacing,
         band=_read_band(band),
     )
-    # Drawn once for the clip, not once per frame
+    if captions is not None:
+        fps, count = _clip_rate(media, "'captions'", "use 'text'")
+        shown = text_captions.shown_captions(COMMAND, captions, fps, count)
+    # Each block is drawn once, not once per frame, and only the latest kept:
+    # a caption is done with when the next one starts
     layers = {}
+    styles = {}
+
+    def style_at(index, size):
+        if captions is None:
+            return style
+        if size not in styles:
+            styles[size] = _caption_styles(style, shown, fps, count, size)
+        return styles[size].get(index)
 
     def overlay(frame, index):
         strength = window.strength(index) if window else 1.0
-        if not strength:
+        drawn = style_at(index, frame.size)
+        if not strength or drawn is None:
             return _untouched(frame)
-        if frame.size not in layers:
-            layers[frame.size] = _draw_layer(style, frame.size)
-        layer, corner = layers[frame.size]
+        key = (frame.size, drawn.text)
+        if key not in layers:
+            layers.clear()
+            layers[key] = _draw_layer(drawn, frame.size)
+        layer, corner = layers[key]
         return _blend(frame, _faded(layer, strength), corner)
 
     return per_frame(media, overlay, indexed=True)

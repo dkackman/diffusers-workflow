@@ -4701,7 +4701,7 @@ To draw text over a picture or a clip, use [`text_overlay`](#text-overlays).
 
 ## Text overlays
 
-`text_overlay` draws one block of text over a still or a clip: a title, a lower third, a label. On a clip it can stay for the whole length or for part of it. The result is the same kind and size as `media`. A clip keeps its frame count, frame rate and audio, and a still with transparency keeps it.
+`text_overlay` draws one block of text over a still or a clip: a title, a lower third, a label. On a clip it can stay for the whole length or for part of it, or give way to a list of timed [captions](#captions). The result is the same kind and size as `media`. A clip keeps its frame count, frame rate and audio, and a still with transparency keeps it.
 
 ```json
 {
@@ -4720,18 +4720,19 @@ To draw text over a picture or a clip, use [`text_overlay`](#text-overlays).
 | Argument | Required | Description |
 | -------- | -------- | ----------- |
 | `media` | Yes | The still or clip to draw on: a `previous_result:`, an `asset:` or `output:` reference, or a path |
-| `text` | Yes | The text to draw; a newline breaks a line. Empty text is refused |
+| `text` | One of the two | One block of text to draw; a newline breaks a line. Empty text is refused |
+| `captions` | One of the two | Clips only. A list of `{"text", "start", "end"}` in seconds, or a whole `transcribe_audio` result, as [below](#captions) |
 | `font` | No | A `.ttf` or `.otf` file, under the same rules as `text_card`'s. Omitted, Pillow's built-in face is used |
-| `font_size` | No | Pixels per em. Omitted, the largest size that fits the text's region. A size whose text overflows fails the run, naming the size of the text and the room it had |
+| `font_size` | No | Pixels per em. Omitted, the largest size that fits the text's region; for `captions`, 5% of the frame's shorter side. A size whose text overflows fails the run, naming the size of the text and the room it had |
 | `color` | No | Text colour: a name or `#hex`, with alpha as in `#ffffff80` (default: `white`) |
 | `position` | No | `top`, `center`, `bottom` or `lower_third`, or a box `{"x", "y", "w", "h"}` in fractions of the frame (default: `lower_third`) |
 | `align` | No | `left`, `center` or `right`: lines the lines up with each other and puts the block on that side of its region (default: `center`) |
 | `margin` | No | Fraction of the frame kept clear at its edges, below 1/3 (below 0.5 for `center`). Not applied to a box (default: 0.05) |
 | `line_spacing` | No | Line height as a multiple of the font size (default: 1.2) |
 | `band` | No | A band behind the text, as below. `{}` gives the defaults (default: none) |
-| `start_seconds` | No | Clips only. When the text appears, in seconds into the clip (default: the clip's start) |
-| `end_seconds` | No | Clips only. When the text is gone. A time past the clip's end stops at the end (default: the clip's end) |
-| `fade_seconds` | No | Clips only. How long the text takes to fade in, and again to fade out (default: 0, no fade) |
+| `start_seconds` | No | Clips only, not with `captions`. When the text appears, in seconds into the clip (default: the clip's start) |
+| `end_seconds` | No | Clips only, not with `captions`. When the text is gone. A time past the clip's end stops at the end (default: the clip's end) |
+| `fade_seconds` | No | Clips only, not with `captions`. How long the text takes to fade in, and again to fade out (default: 0, no fade) |
 
 **Where it goes.** `top`, `center` and `bottom` are the three horizontal thirds of the frame, less `margin`. `top` sits at the top of its third and `bottom` at the bottom of its own. `center` and `lower_third` are centred up and down in the middle and bottom thirds. Text in a box is centred up and down in it. A box in pixels, or one that runs off the frame, is refused.
 
@@ -4765,9 +4766,65 @@ To draw text over a picture or a clip, use [`text_overlay`](#text-overlays).
 - The text is on the frames that start at or after `start_seconds` and before `end_seconds`. A time that falls inside a frame counts from the next one. Frames outside that window are not changed.
 - Both fades run inside the window and apply to the text and its band together. With no `start_seconds` or `end_seconds`, they run at the start and end of the clip.
 - The run fails if the text could not show as asked: a start at or past the clip's end, an end at or before the start, a window too short to hold a frame, or two fades longer than the window. It also fails for any of the three on a still, or on frames that carry no frame rate.
-- For two texts at different times, use two `text_overlay` steps, the second taking the first's result as its `media`.
+- For several texts at different times in one place, give them as [captions](#captions). For texts that differ in position, colour or size, or that overlap in time, use a `text_overlay` step for each, the second taking the first's result as its `media`.
 
-An omitted `font_size` fills the region, so short text comes out as tall as its third allows: give a `font_size` for a small label. For a script the built-in face lacks, such as Chinese, Arabic or Devanagari, upload a font that covers it and name it in `font`: a missing glyph draws as a box, and nothing reports it. JPEG blurs the edges of text, so save a still as PNG.
+### Captions
+
+`captions` takes the place of `text`: a list of lines, each with the time it is on screen. The clip shows one at a time, and nothing between them.
+
+```json
+{
+    "task": {
+        "command": "text_overlay",
+        "arguments": {
+            "media": "previous_result:cut",
+            "captions": [
+                { "text": "Did you lock the door?", "start": 0.4, "end": 1.9 },
+                { "text": "I thought you did.", "start": 2.3, "end": 3.6 }
+            ],
+            "position": "bottom",
+            "band": {}
+        }
+    },
+    "result": { "content_type": "video/mp4", "save": true }
+}
+```
+
+To caption a clip from its own speech, transcribe it with `timestamps` and pass the result whole:
+
+```json
+"steps": [
+    {
+        "name": "transcribe",
+        "task": {
+            "command": "transcribe_audio",
+            "arguments": { "audio": "asset:cut.mp4", "timestamps": "segment" }
+        },
+        "result": { "content_type": "application/json", "save": true }
+    },
+    {
+        "name": "captioned",
+        "task": {
+            "command": "text_overlay",
+            "arguments": {
+                "media": "asset:cut.mp4",
+                "captions": "previous_result:transcribe"
+            }
+        },
+        "result": { "content_type": "video/mp4", "save": true }
+    }
+]
+```
+
+A transcript is what the model heard, which is not always what was said. When the words matter, run the transcription alone, read it with `get_output_text`, and pass a corrected list as `captions`.
+
+- **Size.** Every caption is drawn at one size: 5% of the frame's shorter side, or less if a word is too wide for the region or two lines are too tall for it. A `font_size` replaces that, and the run fails, naming the word, if one does not fit.
+- **Lines.** A caption is wrapped between words to at most two lines. A longer one becomes several in a row, which share its time by the length of their words. Line breaks in an entry are read as spaces. Text written without spaces, such as Chinese or Japanese, is one word: put spaces where it may break.
+- **Times.** A caption that runs into the next one ends when the next starts. One that no frame falls in, or that starts after the clip ends, is not drawn. The job's warnings say which.
+- **Suspect transcript chunks.** A chunk `transcribe_audio` marked `suspect` as `no_words`, `repetition`, `stock_phrase` or `silent` is left out, with a warning. One marked `long` is drawn. A chunk with no text is skipped.
+- **Refused.** `text` and `captions` together, or neither; an empty list; an entry with no text or no time, or that ends before it starts, named by its position; captions on a still, or on frames with no frame rate; `start_seconds`, `end_seconds` or `fade_seconds` with `captions`; and captions of which none can be shown.
+
+An omitted `font_size` fills the region with a `text`, so a short one comes out as tall as its third allows: give a `font_size` for a small label. For a script the built-in face lacks, such as Chinese, Arabic or Devanagari, upload a font that covers it and name it in `font`: a missing glyph draws as a box, and nothing reports it. JPEG blurs the edges of text, so save a still as PNG.
 
 ## QR Code Generation
 

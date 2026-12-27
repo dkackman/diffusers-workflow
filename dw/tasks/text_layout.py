@@ -1,6 +1,6 @@
 """Setting a block of text with Pillow, shared by `text_card` and
 `text_overlay`: reading a colour, reading a font file, measuring a block and
-fitting it to the room it has (#2189).
+fitting it to the room it has (#2189), and wrapping a caption (#2282).
 
 Every helper that can refuse takes the `command` it refuses for, so the
 message names what the author wrote.
@@ -155,3 +155,22 @@ def fitted_size(draw, text, make_font, line_spacing, align, room):
         else:
             high = size - 1
     return low
+
+
+def wrapped(text, fits_room, max_lines=2):
+    """The text broken between words into blocks of at most `max_lines` lines,
+    each line as full as `fits_room(block)` allows. A block is a string with
+    its line breaks in it. A word that does not fit by itself still gets a
+    line: whether every word fits is the caller's to check first."""
+    blocks, lines = [], []
+    for word in text.split():
+        longer = [*lines[:-1], f"{lines[-1]} {word}"] if lines else [word]
+        if lines and not fits_room("\n".join(longer)):
+            longer = [*lines, word]
+            if len(longer) > max_lines or not fits_room("\n".join(longer)):
+                blocks.append("\n".join(lines))
+                longer = [word]
+        lines = longer
+    if lines:
+        blocks.append("\n".join(lines))
+    return blocks

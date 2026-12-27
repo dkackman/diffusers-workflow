@@ -17,6 +17,7 @@ from .introspection import (
 )
 from .preferences import TIER_ARGUMENT
 from .presets import effective_variables, selectors
+from .task_domains import task_argument_errors
 from .variables import undeclared_variable_references, variable_references
 
 
@@ -348,7 +349,8 @@ def sub_workflow_argument_warnings(workflow, expanded, source_indices=None):
 
 
 def null_variable_argument_warnings(context):
-    """A required task argument fed by `variable:name` whose value is null.
+    """A task argument the step cannot run without - required, or refused as
+    missing by its command's own check - fed by `variable:name` whose value is null.
     validation_errors drops that case when the document is checked with no
     arguments (#364); here it is said, since a run left as-is would fail.
     Empty once arguments are given - it is a hard error then."""
@@ -356,8 +358,13 @@ def null_variable_argument_warnings(context):
         return []
     return [
         f"{entry['path']}: {entry['message']}"
-        for entry in task_signature_errors(
-            context.expanded, context.source_indices, context.definition
+        for entry in (
+            *task_signature_errors(
+                context.expanded, context.source_indices, context.definition
+            ),
+            *task_argument_errors(
+                context.expanded, context.source_indices, written=context.definition
+            ),
         )
         if "variable" in entry
     ]
