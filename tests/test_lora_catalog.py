@@ -185,6 +185,15 @@ class TestRanking:
         }
         assert rejection_reasons(entries) == {"drozbay/FastH3": ".diff keys"}
 
+    def test_a_repo_with_a_usable_entry_too_is_not_a_rejected_repo(self):
+        rejected = {"status": "rejected", "evidence": [{"note": "no"}]}
+        entries = {
+            "mixed-bad": entry(model_name="a/mixed", **rejected),
+            "mixed-ok": entry(model_name="a/mixed", status="trial"),
+            "only-bad": entry(model_name="b/rejected", **rejected),
+        }
+        assert rejection_reasons(entries) == {"b/rejected": "no"}
+
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHIPPED = sorted(glob.glob(os.path.join(REPO, "loras", "**", "*.json"), recursive=True))

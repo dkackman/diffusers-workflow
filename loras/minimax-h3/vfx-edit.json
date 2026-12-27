@@ -1,27 +1,27 @@
 {
   "model_name": "Alissonerdx/Minimax-H3-ComfyUI",
-  "weight_name": "loras/minimax_h3_vfx_edit_v1.0_r128.safetensors",
-  "revision": "849fb3d4f434f2e9b4a4d4f7253471bf5e6719f9",
+  "weight_name": "loras/minimax_h3_vfx_edit_v1.0_r128_ffp.safetensors",
+  "revision": "b84ce193cd24b95d49bd4b60287492329bc3a773",
   "base_models": [
     "MiniMaxAI/MiniMax-H3"
   ],
-  "workflow": null,
-  "description": "Blocked, not judged: a prompt-directed VFX edit of a video, trigger 'vfx_edit:' (an _ffp variant sits beside it). It conditions on the source video's latents laid over the whole output grid from frame 0 (ComfyUI MiniMaxH3AddGuide); diffusers' H3 keyframe layout takes only single-frame first/last anchors, so no dw workflow can feed it its guide",
-  "use_when": "Do not use under dw until a full-length aligned guide exists (#611)",
+  "workflow": "ref2va",
+  "description": "Prompt-directed VFX edit of a video, trigger 'vfx_edit:', on ref2va with the source clip as one whole-render guide at frame 0 and an edited first frame as <Picture 1>; the prompt must name <Picture 1> and its role, then give the edit and what stays the same. Not run on dw. This is the first-frame-propagation (_ffp) file, trained further on 124-frame clips at the 512 bucket; the plain r128 file beside it can't be used here: it takes no reference, which ref2va refuses, and was trained on 73-frame clips at the 384 bucket. The author's limits: faces can drift, text and logos are rewritten, small details are weak, longer clips come out worse, and first-frame propagation does not always work",
+  "use_when": "Has not been tried on dw, so not offered. The case to try it for: an effect or edit applied to an existing clip, when its first frame can be edited to show the result",
+  "trigger": "vfx_edit:",
   "scale": {
     "default": 1.0
   },
   "status": "rejected",
   "evidence": [
     {
-      "issue": 611,
-      "note": "Blocked on #611: needs a multi-frame source-video guide aligned to the output grid at frame_idx 0, which dw's keyframe layout cannot express. Not tried and not rejected on merit; reopen the entry when #611 lands"
+      "issue": 2279,
+      "note": "Not tried on dw and not judged on merit. No longer blocked by #611: ref2va takes a whole-render source-video guide (#1411). The author documents its inputs as the source clip as the guide plus an edited first frame as <Picture 1>, at strength 1.0. The repo's licence is 'other' (mixed asset licences) and its LICENSES.md names none for this file"
     }
   ],
   "tags": [
-    "blocked",
     "vfx",
     "video-to-video"
   ],
-  "license": "apache-2.0"
+  "license": "other"
 }

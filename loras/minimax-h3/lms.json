@@ -1,21 +1,21 @@
 {
   "model_name": "Alissonerdx/Minimax-H3-ComfyUI",
   "weight_name": "loras/minimax_h3_lms_v1.0_r64.safetensors",
-  "revision": "849fb3d4f434f2e9b4a4d4f7253471bf5e6719f9",
+  "revision": "6121334513f6d8d406f2d36118a3845d602c13e2",
   "base_models": [
     "MiniMaxAI/MiniMax-H3"
   ],
-  "workflow": null,
-  "description": "Blocked, not judged: a fixed-caption sharpening second pass over an existing clip (see the repo's docs/lms.md). It conditions on the source video's latents laid over the whole output grid from frame 0 (ComfyUI MiniMaxH3AddGuide); diffusers' H3 keyframe layout takes only single-frame first/last anchors, so no dw workflow can feed it its guide",
-  "use_when": "Do not use under dw until a full-length aligned guide exists (#611)",
+  "workflow": "ref2va",
+  "description": "Blocked, not judged: a fixed-caption sharpening second pass over an existing clip (see the repo's docs/lms.md). It takes the source clip as one whole-render guide at frame 0 and no reference image, and ref2va needs at least one reference, so no dw workflow can run it as the author documents it. The author calls adding references experimental",
+  "use_when": "Do not use under dw: ref2va refuses a guide with no reference",
   "scale": {
     "default": 1.0
   },
   "status": "rejected",
   "evidence": [
     {
-      "issue": 611,
-      "note": "Blocked on #611: needs a multi-frame source-video guide aligned to the output grid at frame_idx 0, which dw's keyframe layout cannot express. Not tried and not rejected on merit; reopen the entry when #611 lands"
+      "issue": 2279,
+      "note": "Not judged: it uses the clip as a guide with no reference, and `ref2va` needs one. The repo's licence is 'other' (mixed asset licences) and its LICENSES.md names none for this file"
     }
   ],
   "tags": [
@@ -23,5 +23,5 @@
     "sharpen",
     "second-pass"
   ],
-  "license": "apache-2.0"
+  "license": "other"
 }
