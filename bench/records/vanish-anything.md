@@ -147,7 +147,7 @@ Whether it shows at playing speed is for Don to judge.
 
 - Neither Vanish seed keeps the post. Seed 1 is slightly closer.
 - Both Vanish seeds also soften the horizon and distant grass. No turbine, blade or turbine shadow was found in either.
-- remove_object's patch is the turbine's shadow and base, which "wind turbine" does not mask. It also shows one small
+- remove_object's patch looks like the turbine's base and shadow, left outside the mask. It also shows one small
   bright flash in the filled sky at frame 16. Its clip is silent.
 - The no-LoRA run is a near copy of the source. On this clip and seed the LoRA does the removal, not the prompt.
 
