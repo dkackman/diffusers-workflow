@@ -177,13 +177,14 @@ caption spec, verbatim from the pipeline, which the caption must follow.
    where the prompt contradicted the image or softness where the refine pass
    was skipped, and `get_output_audio` for a near-silent soundtrack (text-only client:
    `get_gallery_metadata` with `envelope=true`; speech via `check-script`).
-   "No music" in the caption is no guarantee: one of two clips checked by ear had
-   quiet music under the wind anyway. Listen for it (or ask the user to);
+   "No music" in the caption is no guarantee: listen for it (or ask the user to);
    `templates/video-to-sound-effects` replaces the track. Then
    `get_job` for the manifest and its warnings, `get_gallery_metadata` for
    duration, size and audio presence, and give the user the gallery `url`
    (`list_gallery`, or the manifest's file name).
-6. Save a keeper (`get_job_workflow`, `save_workflow`) to rerun it by name.
+6. Joining or finishing clips: cut, mix, level and title in dw, not local ffmpeg
+   (`get_guide("workflows", section="Finishing in dw")`).
+7. Save a keeper (`get_job_workflow`, `save_workflow`) to rerun it by name.
 
 ## Sources
 

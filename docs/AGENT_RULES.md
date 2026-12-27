@@ -19,6 +19,10 @@ close (`set_request(propose_close={state, reason})`); never re-propose after
 a decline unless the plan or its takes changed. A request's item fields are
 in `get_guide("workspaces", section="Requests")`.
 
+Another holds for every film: the cut you hand over is a dw job. Trim, join,
+mix, level and title it with dw's tasks, not local ffmpeg or Python;
+`get_guide("workflows", section="Finishing in dw")` names the task for each.
+
 ## FLUX 3 Klein
 
 The Claude Code skill `flux3-klein` carries the same rules, with their

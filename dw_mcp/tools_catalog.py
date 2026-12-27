@@ -142,10 +142,10 @@ class CatalogTools:
     def list_tasks(
         self,
     ) -> dict:
-        """List every task command a workflow's task step can name - the
-        non-pipeline work: upscaling, face restoration, ControlNet
-        preprocessors, captioning, frame interpolation, video and audio
-        handling. Check here before assuming something needs a pipeline."""
+        """List every task command a step can name, a line on each: trim,
+        join, dissolve, mix, loudness, titles, captions, colour, upscaling,
+        ControlNet preprocessors. Check before ffmpeg, a script or a pipeline
+        (`get_guide("workflows", section="Finishing in dw")`)."""
         return catalog.list_tasks(self.client)
 
     def get_task(self, command: str) -> dict:

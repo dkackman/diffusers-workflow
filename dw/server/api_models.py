@@ -944,6 +944,7 @@ class TaskList(ApiModel):
     commands: list[str]
     image_processors: list[str]
     video_processors: list[str]
+    summaries: dict[str, str]
     assessment: list[str]
 
 

@@ -59,8 +59,8 @@ class JobTools:
         device: str | None = None,
         ctx: Context | None = None,
     ) -> dict:
-        """Queue a workflow for generation. This costs GPU time: a run
-        occupies a GPU for minutes.
+        """Queue a workflow. Generating costs GPU time: a run occupies a GPU
+        for minutes; a task-only edit takes seconds.
         Tell the user what will run and get their go-ahead, then pass
         acknowledged_cost as below. Returns as soon as the job is queued;
         follow it with `wait_for_job`, then `get_job` for the manifest - or

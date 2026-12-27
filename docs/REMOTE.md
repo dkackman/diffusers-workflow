@@ -117,6 +117,9 @@ What differs from the local stdio setup:
   destination inside the workspace, use `get_output_image` /
   `get_output_text` to see a result, or open
   `http://<box>:8765/outputs/<name>` in the browser.
+- `upload_asset(file_path)` reads on the GPU box too, so a path on your laptop
+  is refused. When the agent should read and write files on the laptop, use
+  the stdio setup below instead.
 - Each tool call is a plain HTTP request; there is no subprocess to restart.
 - The mounted MCP server is one client shared by every agent connected to
   the box, so `use_workspace` (or `create_workspace(use=true)`) moves the
@@ -128,7 +131,8 @@ What differs from the local stdio setup:
 ## Claude Code with a local install (stdio)
 
 If the laptop also has `dw` installed, the stdio server works against a
-remote box too:
+remote box too. It is the better choice when you have it: `upload_asset` and
+`download_output` then read and write the laptop's own files.
 
     claude mcp add dw -- /path/to/venv/bin/dw-mcp \
       --url http://<box>:8765 --token <token>

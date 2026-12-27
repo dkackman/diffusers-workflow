@@ -129,7 +129,7 @@ def _confine_source(path, roots, named, client, workspace=None):
         f"only on your own machine, call upload_asset with content= (its "
         f"bytes, base64-encoded, capped at {MAX_INLINE_UPLOAD_BYTES} bytes) "
         f"instead of file_path, or {_upload_route_hint(client, workspace)} "
-        f"Or promote a generated file with keep_output."
+        f"Or promote a generated file with keep_output. {confine.STDIO_HINT}"
     )
 
 

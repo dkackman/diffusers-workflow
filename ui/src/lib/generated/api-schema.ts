@@ -6019,6 +6019,10 @@ export interface components {
             commands: string[];
             /** Image Processors */
             image_processors: string[];
+            /** Summaries */
+            summaries: {
+                [key: string]: string;
+            };
             /** Video Processors */
             video_processors: string[];
         };

@@ -8106,6 +8106,13 @@
             "title": "Image Processors",
             "type": "array"
           },
+          "summaries": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Summaries",
+            "type": "object"
+          },
           "video_processors": {
             "items": {
               "type": "string"
@@ -8118,6 +8125,7 @@
           "commands",
           "image_processors",
           "video_processors",
+          "summaries",
           "assessment"
         ],
         "title": "TaskList",
