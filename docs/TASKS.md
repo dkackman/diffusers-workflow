@@ -1660,7 +1660,7 @@ a negative `grow` or `soften`. A matte whose frame count or size differs from
 its crops is refused with both numbers: at validation when the files can be
 read then, otherwise when the step runs.
 
-**Example:** [face-repair.json](../workflows/templates/ltx2/face-repair.json) — the repaired crops pasted back over the source, its soundtrack kept.
+**Example:** [face-repair.json](../workflows/templates/ltx2/face-repair.json) — the repaired crops pasted back over the source, its soundtrack kept; [minimax/face-repair-ref.json](../workflows/templates/minimax/face-repair-ref.json) — the same with both mattes, so only the person is pasted.
 
 ### video_frames
 
@@ -5013,3 +5013,4 @@ Canny edge detection followed by ControlNet generation:
 - [dissolve-between-shots.json](../workflows/templates/dissolve-between-shots.json) — Dissolve between supplied shots and mix a score under their own audio
 - [face-repair.json](../workflows/templates/ltx2/face-repair.json) — Track, refine and paste back a wide shot's small face
 - [minimax/face-repair.json](../workflows/templates/minimax/face-repair.json) — The same on an H3 take, its soundtrack held so the mouth stays on the speech
+- [minimax/face-repair-ref.json](../workflows/templates/minimax/face-repair-ref.json) — An H3 take's small face redrawn from a cast picture, and only the person pasted back

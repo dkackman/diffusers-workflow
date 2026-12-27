@@ -10,7 +10,9 @@ and its caps are adapted from open-higgsfield-skills (MIT).
 1. **Edit the region, or repair the face.** When the take is good and one
    part is wrong, change only that part: `templates/minimax/regional-edit`
    for a region of an H3 take (the rest and the audio stay), and
-   `templates/minimax/face-repair` for a soft small face. Read
+   `templates/minimax/face-repair` for a soft small face, or
+   `templates/minimax/face-repair-ref` when a far face has collapsed and has
+   to match its cast picture. Read
    `dw:minimax-h3` first. Other families have no such template: go to rung 2.
 2. **Re-prompt.** Change the words, keep the seed, so a pinned voice and a
    composition that worked survive. Edit the shot object in

@@ -357,8 +357,13 @@ def _numbers(definition):
 # edit, it prices its source and mask clips as guides (regional-edit's
 # bytes_per_guide_voxel), which the ref2va identity's numbers do not (#1374);
 # its base_gb and voxel and reference terms are the identity's (#1796)
+# minimax/face-repair-ref prices crop area alone: its frame count is the take's,
+# read only when the crop step runs, so the frames are folded into the voxel
+# rate at the 345-frame cap (#2288); its base and reference terms are the
+# identity's
 TEMPLATE_SPECIFIC = {
     "templates/ltx2/reference-sheet",
+    "templates/minimax/face-repair-ref",
     "templates/minimax/repair-segment",
     "templates/minimax/replace-performer",
 }
