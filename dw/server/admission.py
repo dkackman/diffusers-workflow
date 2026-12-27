@@ -20,7 +20,6 @@ never from the caller (`acknowledged_record`).
 
 import copy
 import logging
-import mimetypes
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, NamedTuple, Optional, Union
@@ -36,6 +35,7 @@ from ..assets import (
 )
 from .. import get_device_type, references, validation
 from ..security import InvalidInputError, SecurityError, validate_ledger_key
+from ..media_alternatives import extension_kind
 from ..notes import MAX_NOTE_LENGTH, NoteTooLong, clean_note
 from ..plan_pricing import list_entries
 from ..plan_downloads import repos_named
@@ -424,9 +424,8 @@ def _omitted_media_message(path, leaf, miss):
     typed, so lead with what to pass rather than with that name (#2271)."""
     where = path[len("variables.") :]
     name = where.split(".")[0].split("[")[0]
-    major = (mimetypes.guess_type(leaf)[0] or "").split("/")[0]
     kind = {"video": "a video clip", "audio": "an audio file", "image": "an image"}.get(
-        major, "a file"
+        extension_kind(leaf), "a file"
     )
     at = "" if where == name else f" at '{where}'"
     return (

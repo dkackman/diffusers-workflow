@@ -15,12 +15,31 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from dw.server.admission import _omitted_media_message
 from dw.server.app import create_app
 from dw.server.jobs import JobManager
 from dw.variables import argument_errors
 from dw.workspace import Workspace
 
 from .test_server import ScriptedWorkerManager, success_script, valid_workflow
+
+
+@pytest.mark.parametrize(
+    "leaf, kind",
+    [
+        ("asset:clip.mp4", "a video clip"),
+        ("asset:cast/voice.FLAC", "an audio file"),
+        ("asset:iris.webp", "an image"),
+        # Not one of dw's media extensions, whatever mimetypes would call it
+        ("asset:logo.svg", "a file"),
+        ("asset:no-extension", "a file"),
+    ],
+)
+def test_the_omitted_media_message_reads_the_kind_dw_knows(leaf, kind):
+    """The kind comes from dw's own extension lists, the one owner of it
+    (#2271)."""
+    message = _omitted_media_message("variables.media", leaf, "miss")
+    assert f"it takes {kind}." in message
 
 
 def typed_workflow():
