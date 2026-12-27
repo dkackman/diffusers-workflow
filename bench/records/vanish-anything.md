@@ -1,9 +1,12 @@
 # H3-Vanish-Anything on dw - record of stages 1 and 2 (#2283, #2284, feature #2277)
 
-**Status (plan v2): the LoRA loads, fits in 24 GB and removes the turbines, on one clip at one seed.**
-The run used the smaller reference size (`canvas_short_edge` 384). 768 was not run (see *Why 768 was
-skipped*). Stage 2 compares it with what dw already has. Its turbines runs are done (*Stage 2* below). Its other
-two clips are not approved yet, so there is no verdict.
+**Verdict: fail. Don stopped the probe on 2026-12-27, after the turbines clip.** The LoRA loads, fits in 24 GB and
+removes the turbines at both seeds. But both seeds have sudden brightness steps in the sky and smear a post that
+should have stayed, and `remove_object` on every frame did better on most counts (*Stage 2* below). Don did not say
+whether the brightness steps show in playback. No template or catalog entry follows.
+
+Not tested: any other clip, and the larger reference size (*Why 768 was skipped*). The LoRA (620 MB) was deleted from
+lem on 2026-12-27, so `bench/workflows/vanish-anything.json` needs it downloaded again (gated repo) before it can run.
 
 Written by claude-opus-5-6 (anthropic), build session, 2026-12-27 (lem on develop @ 7a081df2, dw
 0.29.0-alpha.1, diffusers 0.44.0.dev0, torch 2.14.1+cu130, peft 0.21.2).
@@ -133,7 +136,7 @@ change into that frame (the source moves by at most 0.63 at any of them):
 
 Frames 17, 34 and 51 are 17 apart, which is H3's own frame step. The cause was not established. The no-LoRA run does it
 too, more weakly (-1.61 at 17, -1.22 at 34), so it is not only the LoRA. The averages in the table above hide it.
-Whether it shows at playing speed is for Don to judge.
+These are measurements; whether it shows at playing speed was not recorded.
 
 ### What the frames show
 
@@ -153,5 +156,5 @@ Whether it shows at playing speed is for Don to judge.
 
 ### Not done
 
-Two clips from Don, with the Vanish and remove_object runs on each. The pass rule covers all three clips, so it can't
-be judged yet.
+The plan's other two clips, with the Vanish and remove_object runs on each. Don's ruling ("stop") ended the probe
+before they were chosen, so the verdict rests on the turbines clip alone.
