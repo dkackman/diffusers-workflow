@@ -5,7 +5,11 @@ A command declares the media kind an argument refuses, and the command to
 use instead, as `media_alternatives` on `register_command` or
 `register_processor_rules` (dw/tasks/registry.py): `remove_background`'s
 `image` refuses a video (use `matte_video`), and `matte_video`'s `video`
-refuses a still (use `remove_background`). This module finds every such
+refuses a still (use `remove_background`). An alternative that is another
+argument of the same table is that argument, not a command: `composite_video`
+takes a still as `background` and a clip as `background_clip`.
+
+This module finds every such
 argument whose kind is knowable before the run:
 
 - a literal path, `asset:` or `output:` name, by its extension;
@@ -71,6 +75,9 @@ def _value_kind(value, step_kinds, step_name):
     if is_media_reference(value):
         kind = value.get("media_type")
         return kind if kind in _ARTICLE else None
+    # A location that names no `media_type` is read by its extension
+    if isinstance(value, dict) and "media_type" not in value:
+        value = value.get("location")
     if not isinstance(value, str):
         return None
     if references.is_ref(references.PREVIOUS_RESULT, value):
@@ -110,12 +117,25 @@ def handed_on_kind(step):
     return TASK_RESULT_KINDS.get(command) if isinstance(command, str) else None
 
 
+def other_argument(command, argument, kind):
+    """The end of a refusal for a kind that `command` takes in another of its
+    arguments ("... - pass it as 'background_clip' instead"), else None."""
+    alternatives = TASK_MEDIA_ALTERNATIVES.get(command) or {}
+    other = alternatives.get(argument, {}).get(kind)
+    if other not in alternatives:
+        return None
+    return f"it is {_ARTICLE[kind]} - pass it as '{other}' instead"
+
+
 def _message(command, argument, value, kind, alternative, variable=None):
     fed = (
         f"'{value}' was passed to variable '{variable}', which feeds "
         if variable
         else f"'{value}' goes to "
     )
+    other = other_argument(command, argument, kind)
+    if other is not None:
+        return f"{fed}{command}'s '{argument}', and {other}"
     return (
         f"{fed}{command}'s '{argument}', and it is {_ARTICLE[kind]} that "
         f"{command} does not take - use {alternative} for {_ARTICLE[kind]}"
@@ -167,5 +187,6 @@ __all__ = [
     "handed_on_kind",
     "knowable_extension",
     "media_alternative_errors",
+    "other_argument",
     "result_kind",
 ]

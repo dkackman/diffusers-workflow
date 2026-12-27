@@ -71,6 +71,16 @@ _MEDIA_ARGUMENT_KINDS = {
     "audio": "audio",
     "reference_audio": "audio",
 }
+# The same for one command's arguments, where the name means something else on
+# another command: `background` is a colour to text_card
+_COMMAND_ARGUMENT_KINDS = {
+    "composite_video": {
+        "foreground": "video",
+        "matte": "video",
+        "background": "image",
+        "background_clip": "video",
+    },
+}
 # A task that cuts shots together, and the argument holding the shots.
 # replace_cuts puts re-rendered cuts back into a take: as much an edit of
 # several shots as a concat of them
@@ -169,12 +179,19 @@ def _filled_inside(name, variables):
     return references.is_ref(references.PREVIOUS_RESULT, default)
 
 
+def _argument_kinds(step):
+    """{argument: kind} for the media arguments this step can take."""
+    command = _block(step)[1].get("command")
+    return _MEDIA_ARGUMENT_KINDS | _COMMAND_ARGUMENT_KINDS.get(command, {})
+
+
 def _needs_input_media(steps, variables=None):
     variables = variables or {}
     for step in steps:
         arguments = _arguments(step)
+        kinds = _argument_kinds(step)
         for name, value in arguments.items():
-            if name not in _MEDIA_ARGUMENT_KINDS:
+            if name not in kinds:
                 continue
             # A list argument (gather_images' `urls`) carries the same fact
             # one level in.
@@ -222,8 +239,9 @@ def input_kinds(steps, variables=None):
             found.setdefault(name, kind)
 
     for step in steps:
+        kinds = _argument_kinds(step)
         for name, value in _arguments(step).items():
-            kind = _MEDIA_ARGUMENT_KINDS.get(name)
+            kind = kinds.get(name)
             for item in value if isinstance(value, list) else [value]:
                 if kind:
                     add(item, kind)

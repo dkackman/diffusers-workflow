@@ -66,6 +66,3 @@ y = 480, 512, 992. Each line is split where the others cross it: 45 segments.
 A sheet holds 100% crops with both models side by side: the strongest segment
 for each model, then the first tile crossing. The red ticks outside each crop
 mark the tile edges.
-
-`tests/test_probe_upscale_seams.py` checks the tile edges against the real
-`_tiled_inference`, and the scorer on planted steps.

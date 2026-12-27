@@ -200,6 +200,7 @@ ERROR_ORDER = [
     "adapters",
     "task_argument_domains",
     "dissolve_frames",
+    "composite_video",
     "script_shot_names",
     "window_count",
     "video_sizes",

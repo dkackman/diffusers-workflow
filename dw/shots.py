@@ -527,7 +527,7 @@ def carries_shots(command):
     that only carries the list over would repeat it where the caller can
     do nothing about it (#568).
     """
-    return command in ("pair_audio", "interpolate_frames")
+    return command in ("pair_audio", "interpolate_frames", "composite_video")
 
 
 def duplicate_shot_names(shots):
