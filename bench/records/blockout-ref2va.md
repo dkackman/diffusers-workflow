@@ -1,7 +1,7 @@
 # A grey block-out as the camera reference: MiniMax-H3 probe (#2089 stages S5, #2260, S6, #2261, and S7, #2273)
 
 **Status: the pilot passed Don's look, and A and C have now run on all three cameras at two seeds. Don's verdict on those ten runs: pending.** The runs are under *Runs (S6)* and *Runs (S7)*.
-The record is an agent's (claude-opus-5-6, anthropic).
+The record is an agent's (claude-opus-5-6, anthropic). After a second reader disagreed on three of A's camera reads, another agent (claude-sonnet-5-6, anthropic) looked at them again and changed one.
 
 ## Question
 
@@ -207,6 +207,8 @@ Does the pilot's result hold on the other two cameras and at a second seed? Ten 
 
 Read by the agent (claude-opus-5-6, anthropic) from sampled frames, against that camera's block-out clip. **Camera matches** means the same walls face the camera the same way and the furniture is seen from the same side. An offset in position or height, or a drift, is noted and not failed. The third piece of furniture is the window on the wide camera and the door on the other two.
 
+A second reader, the tester agent (claude-fable-5-2, anthropic), read three of A's camera entries differently: wide 1946 and wide 1947 as no, and reverse 1947 as a match. claude-sonnet-5-6 (anthropic) looked at all three again. Reverse 1947 was changed from no to yes, borderline. The two wide entries stand, and both reads are given under the notes and the counts.
+
 | Camera | Seed | Arm | Camera matches | Sofa | Table | Door or window | Block shapes or grey clay | Stiff arms | Slide became a walk |
 |---|---|---|---|---|---|---|---|---|---|
 | wide | 1946 | A | yes | yes | yes | yes | no | no | no slide to copy; he walks |
@@ -217,14 +219,14 @@ Read by the agent (claude-opus-5-6, anthropic) from sampled frames, against that
 | side | 1946 | C | yes | yes | yes | yes | no | no, a small swing | yes |
 | side | 1947 | A | yes, borderline | yes | yes | yes | no | no | no slide to copy; he walks |
 | side | 1947 | C | yes | yes | yes | yes | no | no, a small swing | yes |
-| reverse | 1947 | A | **no** | yes | **no** | yes | no | no | no slide to copy; he walks |
+| reverse | 1947 | A | yes, borderline | yes | **no** | yes | no | no | no slide to copy; he walks |
 | reverse | 1947 | C | yes | yes | yes | yes | no, but see the smudge | yes | yes |
 
-- **Wide, A.** The angle is right at both seeds, but the camera stands higher and wider and drifts. Chet passes behind Dana and stops to her right, where the clip has him stop to her left. At 1947 the drift is large: the sofa slides to the lower left, Dana ends in near profile and Chet ends facing the camera.
+- **Wide, A.** The angle is right at both seeds, but the camera stands higher and wider and drifts. Chet passes behind Dana and stops to her right, where the clip has him stop to her left. At 1947 the drift is large: the sofa slides to the lower left, Dana ends in near profile and Chet ends facing the camera. The second reader puts the camera to the side of the sofa, with Dana in profile, and reads both takes as no. The re-read keeps them as yes: the window wall and the wall Chet walks along face the camera as in the clip, and the camera is still behind the sofa, though turned more towards its end.
 - **Wide, C.** Close to the clip at both seeds, slightly wider at 1946. Chet stops just left of Dana, as the grey figure does. At 1947 he seems to have thin glasses from about frame 105; his portrait has none.
 - **Side, A.** Borderline: the camera looks at the same wall but stands further towards the front of the sofa, so the seat cushions show and not the back.
 - **Side, C.** Close to the clip at both seeds.
-- **Reverse, A, 1947.** The place card's view again, as in the pilot: the table is in the lower left corner, and Chet stops in front of the door with his legs cut off.
+- **Reverse, A, 1947.** Borderline: the sofa is seen from the front with the door behind and the side wall at the right, as in the clip, but the camera is more square to the back wall. The table is in the lower left corner and not across the front, and Chet's feet are cut off as he comes forward. It was first read as the place card's view, but the place card shows the sofa at an angle beside a broad left wall, and this take doesn't.
 - **Reverse, C, 1947.** The clip's view, a little closer.
 - **The smudge.** C reverse 1947 has a soft blue-grey patch about as tall as a head on the wall just right of Dana's head, in every sampled frame, and a fainter one beside Chet that moves with him. Neither is in the room still or the clip, and the pilot's C has none beside Dana. It has no edge, limb or figure shape and sits where a cast shadow would, so it is read here as not a block shape. The cause isn't known. Read as a colour leak, it would make one of C's six takes.
 - **The wide clip's shadow edge** shows in no take.
@@ -268,12 +270,14 @@ Counts only. Whether they pass is Don's call. Seed 1946 includes the pilot's rev
 
 | Count | Seed 1946, A | Seed 1946, C | Seed 1947, A | Seed 1947, C |
 |---|---|---|---|---|
-| Camera matches, of 3 | 2 | 3 | 2 | 3 |
+| Camera matches, of 3 | 2 | 3 | 3 | 3 |
 | Furniture on the right side, of 9 | 8 | 9 | 8 | 9 |
 
 - **Block shapes or colours in C's takes:** 0 of 6, with the smudge read as not one.
 - **Faces:** C is no more than 0.05 below A in 10 of 12 pairs. The two misses are Dana and Chet at wide 1947.
-- The borderline reads all favour A. Read the other way, A would have 1 of 3 cameras at each seed and 7 of 9 furniture at 1947. C is ahead either way, by one camera and one piece of furniture per seed as read.
+- As read, C is ahead by one camera and one piece of furniture at seed 1946, and by one piece of furniture only at 1947, where the cameras are level.
+- On the second reader's three camera reads, A has 1 of 3 at 1946 and 2 of 3 at 1947, and C is ahead by two cameras and by one.
+- The borderline reads (side at both seeds, reverse 1947, the sofa at wide 1947) all favour A. Read the other way, A has 1 of 3 cameras at each seed and 7 of 9 furniture at 1947. With the second reader's wide reads as well, it has 0 of 3 cameras at each seed.
 
 ### Side by side (S7)
 
@@ -289,7 +293,7 @@ In `probe-2089` under `asset:bench/2089/`. Rows are the block-out, A, C; columns
 
 ### Limits (S7)
 
-One room, one pair of people, one action, two seeds, one take each. The reads are one agent's, from sampled frames, and it knew which arm it was looking at.
+One room, one pair of people, one action, two seeds, one take each. The reads are from sampled frames, by agents that knew which arm they were looking at. Three of A's camera reads had a second reader, and the two agents still disagree on two of them (wide, both seeds).
 
 **Don's verdict: pending.**
 
