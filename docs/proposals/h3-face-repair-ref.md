@@ -302,7 +302,7 @@ carry the take's sound byte for byte; the server re-encodes the t2va clips'.
 ### What did not go to plan
 
 - **The Stars mask spills onto the sky** beside her shoulder on the right of
-  the picture, about 5.1-5.9 s. `matte_video` marks some sky in the original
+  the picture, about 5.3-6.0 s. `matte_video` marks some sky in the original
   crop there (a fainter patch also shows by her arm near 1.1 s), and joining the
   two masks keeps it, so D takes some of the redrawn sky in that spot. The
   lowest overlap, 0.848, is at 5.83 s. The head's outline is clean in the mask
