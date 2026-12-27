@@ -158,6 +158,7 @@ def test_a_missing_source_does_not_start(tmp_path):
 
 def test_a_busy_or_silent_server_does_not_start(tmp_path, monkeypatch):
     monkeypatch.setattr(probe, "card_check", lambda torch: {"ok": True})
+    monkeypatch.setattr(probe, "check_worker", lambda args, out: {"cards": 1})
     monkeypatch.setattr(probe, "Runner", lambda *a: pytest.fail("it started"))
     only_t1 = ("--arms", "T1-B", "T1-D")
     for answer in ({"idle": False, "running": ["a"]}, {"idle": False, "error": "x"}):
@@ -239,6 +240,144 @@ def test_the_pins_refuse_other_code_a_dirty_tree_and_other_weights(
     (code / "stray.pyc").write_bytes(b"ignored, and importable")
     with pytest.raises(ValueError, match="not clean"):
         probe.verify_pins(code, weights)
+
+
+# --- the latents between the two accounts ----------------------------------------
+
+STEPPE_STUB = {
+    "__init__.py": "",
+    "model.py": """
+class Model:
+    def to(self, device): return self
+    def plan(self, *shape): return None
+
+class Upscaler:
+    model = Model()
+    def upscale(self, latents, settings):
+        return latents.repeat_interleave(2, 3).repeat_interleave(2, 4)
+
+def load_upscaler_file(path): return Upscaler()
+""",
+    "sampling.py": """
+def UpscaleSettings(**settings): return settings
+def pad_to_window_grid(latents, spatial): return latents
+""",
+}
+
+# The worker's own entry point, isolated as in a real run, with the stub's pins
+WORKER = """
+import importlib.util, sys
+script, commit, digest = sys.argv[1:4]
+spec = importlib.util.spec_from_file_location("probe", script)
+probe = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(probe)
+probe.STEPPE_COMMIT, probe.WEIGHTS_SHA256 = commit, digest
+sys.exit(probe.main(sys.argv[4:]))
+"""
+
+
+def mode(path):
+    return path.stat().st_mode & 0o777
+
+
+@pytest.fixture
+def stub_worker(tmp_path, monkeypatch):
+    """Runner arguments whose Steppe process really runs, on the CPU over a stub."""
+    code = tmp_path / "code"
+    (code / "steppe").mkdir(parents=True)
+    for name, text in STEPPE_STUB.items():
+        (code / "steppe" / name).write_text(text)
+    git(code, "init", "-q")
+    git(code, "add", ".")
+    git(code, "commit", "-qm", "stub")
+    weights = tmp_path / "weights"
+    weights.write_bytes(b"weights")
+    worker_out = tmp_path / "worker"
+    worker_out.mkdir()
+    pins = [git(code, "rev-parse", "HEAD"), probe.sha256(weights)]
+    real = probe.worker_command
+
+    def command(*args, **kwargs):
+        built = real(*args, **kwargs)
+        python = built.index(sys.executable)  # drops `timeout`, which macOS lacks
+        script, *flags = built[python + 2 :]
+        environment = ["env", "HF_HUB_OFFLINE=1"]
+        isolated = [sys.executable, "-I", "-c", WORKER]
+        return [*environment, *isolated, script, *pins, *flags, "--device", "cpu"]
+
+    monkeypatch.setattr(probe, "worker_command", command)
+    return argparse.Namespace(
+        worker_prefix="", code_dir=code, weights=weights, worker_out=str(worker_out)
+    )
+
+
+def test_saved_latents_are_readable_by_another_account(tmp_path):
+    import torch
+
+    path = tmp_path / "latents.safetensors"
+    for _ in range(2):  # safetensors resets the mode when it overwrites, too
+        probe.save_latents(torch.zeros(2), path)
+        assert mode(path) == 0o644
+
+
+def test_the_steppe_process_takes_and_returns_readable_latents(tmp_path, stub_worker):
+    import torch
+
+    instance = runner(tmp_path, 5)
+    instance.args = stub_worker
+    sent = tmp_path / "T1-latents.safetensors"
+    probe.save_latents(torch.zeros(1, 24, 2, 4, 6), sent)
+    back = instance.steppe("T1-B", {"path": str(sent), "sha256": probe.sha256(sent)})
+    assert list(back.shape) == [1, 24, 2, 8, 12]
+    worker_out = tmp_path / "worker"
+    assert mode(worker_out / "T1-B-latents.safetensors") == 0o644
+    assert mode(worker_out / "T1-B-report.json") == 0o644
+
+
+def test_a_resume_opens_up_latents_an_earlier_run_left_private(tmp_path):
+    import torch
+
+    path = tmp_path / "T1-latents.safetensors"
+    probe.save_latents(torch.zeros(2), path)
+    path.chmod(0o600)
+    instance = runner(tmp_path, 5)
+    row = {"path": str(path), "sha256": probe.sha256(path)}
+    instance.state = {"latents": {"T1": row}}
+    instance.source_latents("T1")
+    assert mode(path) == 0o644
+
+
+def test_the_check_goes_through_the_steppe_process(tmp_path, stub_worker):
+    import torch
+
+    cards = torch.cuda.device_count()
+    if cards == 1:
+        assert probe.check_worker(stub_worker, tmp_path)["cards"] == 1
+    else:
+        with pytest.raises(RuntimeError, match=f"sees {cards} cards"):
+            probe.check_worker(stub_worker, tmp_path)
+    # Both files crossed before the cards were counted
+    assert mode(tmp_path / "check-latents.safetensors") == 0o644
+    assert mode(tmp_path / "worker" / "check-latents-back.safetensors") == 0o644
+
+
+def test_unreadable_latents_stop_the_run_before_the_card_is_used(
+    tmp_path, stub_worker, monkeypatch, capsys
+):
+    real = probe.save_latents
+
+    def private(latents, path):
+        real(latents, path)
+        path.chmod(0)  # what the other account sees of a 0600 file
+
+    monkeypatch.setattr(probe, "save_latents", private)
+    monkeypatch.setattr(probe, "idle_check", lambda *a: pytest.fail("it went on"))
+    monkeypatch.setattr(probe, "Runner", lambda *a: pytest.fail("it started"))
+    flags = arguments(tmp_path, "--arms", "T1-B")
+    flags[flags.index("--code-dir") + 1] = str(stub_worker.code_dir)
+    flags[flags.index("--weights") + 1] = str(stub_worker.weights)
+    assert probe.main(flags) == 2
+    assert "the Steppe process check exited 1" in capsys.readouterr().out
 
 
 # --- flicker --------------------------------------------------------------------

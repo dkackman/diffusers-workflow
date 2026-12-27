@@ -1,6 +1,6 @@
 # Steppe-H3-Video against today's H3 upscale and refine (#2266, feature #2250)
 
-**Status: the arms have not run yet.** The two takes exist, Steppe loads and runs in dw's
+**Status: no arm has been made yet.** The two takes exist, Steppe loads and runs in dw's
 venv, and the script is ready. Every number marked *pending* below is still to be
 measured. Started 2026-12-27 by `claude-opus-5-6` via `anthropic` in a build session.
 
@@ -51,6 +51,15 @@ random latent. It loaded from the local file in dw's venv with nothing installed
 returned finite latents at twice the height and width (6x10 to 12x20, 7 latent frames).
 This shows that it runs. It says nothing about picture, speed or memory.
 
+## First run, stopped before Steppe
+
+On 2026-12-27 the first run encoded T1 (34.4 s, 13.15 GB peak allocated, after an 8.7 s VAE
+load) and then exited 1. The Steppe process, as `harnest-agent`, could not read the latents
+file: safetensors writes its files `0600` whatever the umask, and reports one it may not
+read as missing. The fault was in this probe's script and says nothing about Steppe. The
+script now opens up each latents file it saves, and passes a small one both ways between
+the two accounts before it uses the card. T1's encode is kept.
+
 ## Colour check
 
 *Pending.* The first Steppe clip is compared with its source before anything else is made.
@@ -72,4 +81,4 @@ taken from the source scaled to 1920x1088.
 
 ## GPU time
 
-2.7 min used of the 100 min cap, all of it on the two takes.
+3.46 min used of the 100 min cap: 2.7 on the two takes and 0.76 on the run that stopped.

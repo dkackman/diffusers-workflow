@@ -14,7 +14,8 @@ Steppe is third-party code. It runs in its own process under `python -I`, offlin
 a code directory and a local weights file passed by flag; that process checks the pinned
 commit and the weights' SHA-256 before it imports anything of Steppe's, and never
 imports dw. Latents cross as safetensors files. `--worker-prefix` runs that process as
-another account.
+another account; before any GPU work, a check passes a small file each way between the
+two accounts through that same command.
 
     export DW_API_TOKEN=...
     CUDA_VISIBLE_DEVICES=0 venv/bin/python bench/h3_steppe_probe.py \\
@@ -24,7 +25,7 @@ another account.
 
 State is saved after every step, so the same command resumes where a run stopped.
 Exit codes: 0 every arm asked for is made; 1 a step failed; 2 not started (server not
-idle, card busy, missing input); 3 the colour check failed; 4 stopped at the minute cap.
+idle, card busy, missing input, Steppe process check failed); 3 the colour check failed; 4 stopped at the minute cap.
 
 `measure` scores still-region flicker on finished clips, CPU only. All clips of a take
 share one mask, taken from the source scaled to their size:
@@ -81,6 +82,15 @@ def sha256(path):
         for block in iter(lambda: handle.read(1 << 20), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def save_latents(latents, path):
+    """Latents the other account can read. safetensors writes 0600 whatever the umask,
+    also over an existing file, and reports an unreadable file as a missing one."""
+    from safetensors.torch import save_file
+
+    save_file({"latents": latents.contiguous()}, str(path))
+    os.chmod(path, 0o644)
 
 
 # ------------------------------------------------------------------ what to run
@@ -273,7 +283,7 @@ def colour_check(source, clip):
 # ------------------------------------------------------------------ the Steppe process
 
 
-def worker_command(args, latents_in, latents_out, report, minutes):
+def worker_command(args, latents_in, latents_out, report, minutes, check=False):
     """The Steppe step's command line. The environment and the time limit travel inside
     it, because a `sudo` prefix resets one and cannot be killed from here for the other."""
     environment = {
@@ -300,7 +310,32 @@ def worker_command(args, latents_in, latents_out, report, minutes):
         str(latents_out),
         "--report",
         str(report),
+        *(["--check"] if check else []),
     ]
+
+
+def check_worker(args, out):
+    """Prove the Steppe step can start and hand its files back, before the card is used:
+    the real command, on a small file, stopping short of the model. Raises if not."""
+    import torch
+    from safetensors.torch import load_file
+
+    sent = torch.arange(8.0)
+    latents_in = Path(out) / "check-latents.safetensors"
+    latents_out = Path(args.worker_out) / "check-latents-back.safetensors"
+    report_path = Path(args.worker_out) / "check-report.json"
+    save_latents(sent, latents_in)
+    command = worker_command(args, latents_in, latents_out, report_path, 5, check=True)
+    log("checking:", shlex.join(command))
+    code = subprocess.run(command, cwd="/").returncode
+    if code:
+        raise RuntimeError(f"the Steppe process check exited {code}")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    if not torch.equal(load_file(str(latents_out))["latents"], sent):
+        raise RuntimeError(f"{latents_out} is not what was sent")
+    if report["cards"] != 1:
+        raise RuntimeError(f"the Steppe process sees {report['cards']} cards, not 1")
+    return report
 
 
 def verify_pins(code_dir, weights):
@@ -334,6 +369,9 @@ def steppe_worker(argv):
     parser.add_argument("--latents-out", required=True)
     parser.add_argument("--report", required=True)
     parser.add_argument("--device", default="cuda")
+    parser.add_argument(
+        "--check", action="store_true", help="return the latents as they came, no model"
+    )
     args = parser.parse_args(argv)
 
     if not sys.flags.isolated or os.environ.get("HF_HUB_OFFLINE") != "1":
@@ -345,7 +383,7 @@ def steppe_worker(argv):
     verify_pins(args.code_dir, args.weights)
 
     import torch
-    from safetensors.torch import load_file, save_file
+    from safetensors.torch import load_file
 
     code_dir = os.path.realpath(args.code_dir)
     sys.path.insert(0, code_dir)
@@ -359,6 +397,11 @@ def steppe_worker(argv):
     device = torch.device(args.device)
     on_card = device.type == "cuda"
     latents = load_file(args.latents_in)["latents"]
+    if args.check:
+        save_latents(latents, args.latents_out)
+        checked = {"cards": torch.cuda.device_count(), "uid": os.getuid()}
+        Path(args.report).write_text(json.dumps(checked), encoding="utf-8")
+        return 0
 
     began = time.perf_counter()
     upscaler = load_upscaler_file(args.weights)
@@ -382,7 +425,7 @@ def steppe_worker(argv):
 
     if not torch.isfinite(result).all():
         raise RuntimeError("Steppe returned non-finite latents")
-    save_file({"latents": result.contiguous()}, args.latents_out)
+    save_latents(result, args.latents_out)
     report = {
         **cost,
         "load_seconds": load_seconds,
@@ -450,13 +493,14 @@ class Runner:
 
     def source_latents(self, take):
         """The take's one encode, kept on disk so a resumed arm starts from it too."""
-        from safetensors.torch import load_file, save_file
+        from safetensors.torch import load_file
 
         from dw.tasks import h3_latent_upscale as h3
         from dw.tasks.video_utils import VideoFileReference
 
         row = self.state.setdefault("latents", {}).get(take)
         if row and os.path.isfile(row["path"]) and sha256(row["path"]) == row["sha256"]:
+            os.chmod(row["path"], 0o644)  # an earlier version left it 0600
             return row, load_file(row["path"])["latents"]
         source = VideoFileReference(self.state["sources"][take]["path"])
         name = f"{take}-source"
@@ -467,9 +511,9 @@ class Runner:
             name, "encode", lambda: h3.encode_h3_latents(source, device="cuda")
         )
         self.release()
-        latents = encoded["latents"].detach().cpu().contiguous()
+        latents = encoded["latents"].detach().cpu()
         path = self.out / f"{take}-latents.safetensors"
-        save_file({"latents": latents}, str(path))
+        save_latents(latents, path)
         row = {
             "path": str(path),
             "sha256": sha256(path),
@@ -646,6 +690,13 @@ def run_arms(argv):
     sys.path.insert(0, str(REPO))
     import torch
 
+    # Ahead of the idle check, which must be fresh: sudo may wait here for a password
+    if any(arm.endswith("-B") for arm in pending):
+        try:
+            record("worker", **check_worker(args, out))
+        except (RuntimeError, OSError, ValueError) as e:
+            log(f"not started: {type(e).__name__}: {e}")
+            return 2
     idle = idle_check(args.server, os.environ.get("DW_API_TOKEN"))
     card = card_check(torch)
     record("ready", idle=idle, card=card)
