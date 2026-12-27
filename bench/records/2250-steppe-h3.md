@@ -152,7 +152,7 @@ could be missed. T1-A's peaks were not measured.
 | **whole job** | **725.3 s** | **724.4 s** | **21.55** |
 
 The final decode takes about 4.5 minutes in every arm and sets every arm's peak. What
-differs is the step between encode and decode: about 6.6 minutes for A's upscale and refine,
+differs is the step between encode and decode: about 400 s for A's upscale and refine,
 9 s for Steppe, and 2.4 s for the upscale alone (B and D without model loads).
 
 ## Face drift
