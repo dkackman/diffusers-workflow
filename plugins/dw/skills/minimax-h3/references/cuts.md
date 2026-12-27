@@ -224,7 +224,9 @@ their colours.
   the middle of a shot (B2) did not replay. Trim a replayed opening off before
   the join.
 
-**The recipe: a short window, not the whole clip.**
+**The recipe: a short window, not the whole clip.** This is about a finished
+take carried across a cut. A silent grey block-out is passed whole on purpose,
+for its camera (`references/blockout.md`).
 - Take the window from the shot that shows the place best, usually the
   establishing wide, from its middle. Not from the frames next to the cut,
   unless you trim the replay.
@@ -277,6 +279,7 @@ makes the new shot copy its mouth motion. The probe did not show a copy
 (S1s, the whole of A′ at 960x544, spoke its own line on its own timing, as
 viewed), but it was one sample, and the whole clip also cost 4.4x a
 pass and pulled the angle back, so the rule holds on those grounds too.
+A silent grey block-out isn't an earlier clip, and the rule doesn't cover it.
 
 ## A place card holds the set
 
@@ -333,11 +336,15 @@ The card holds the lamp, shelf and window; the coat is not in it.
   keep each under its own name (`places/<set>-night`).
 - **Don't ask Klein's edit for a reverse card.** `templates/flux3/image-edit`
   asked to turn the card around returned the card's own view. It wasn't
-  needed: one front card carried the reverse (R1).
+  needed: one front card carried the reverse (R1). Dressing an empty block-out
+  frame that already has the reverse camera is a different edit
+  (`references/blockout.md`).
 
 **Which to try at a cut:** the card first. Use the 22-frame window when the
 card loses what the shot must hold (wardrobe, a prop, a light state the card
-lacks), and when an earlier clip that shows the place exists. A card and a
+lacks), and when an earlier clip that shows the place exists. When the camera
+or the places must be exact and neither holds them, a grey 3D block-out comes
+last; it is optional (`references/blockout.md`). A card and a
 window together were not probed. The card takes one of the 9 image slots
 (12 files in all), the window one of the 3 video slots.
 

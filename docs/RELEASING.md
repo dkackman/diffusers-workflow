@@ -58,6 +58,7 @@ GitHub generates notes from commits at tag time. The sections below are the hand
 - Every page of a workspace says when it was last used. A workspace's `mtime` (`GET /api/workspaces?times=true`) now counts its requests ledger.
 - **An actor over a new background.** `templates/composite-video` mattes a clip and lays its subject over a still or another clip (`composite_video`), keeping the actor's own pixels and the clip's sound (#2248).
 - **Story checks before rendering.** The `script-to-video` skill now takes a story idea as well as a script: it settles the idea in one sentence, asking about gaps, and checks that each shot earns its place. It proposes and you decide. `storyboard` says how to show time passing with one framing (#2274).
+- **A grey 3D block-out for an exact camera (optional).** The `minimax-h3` skill says how to have an H3 shot follow the camera, places and timing of a rough grey clip rendered in your own Blender, and `storyboard` points to it. It is the last thing to try, and its limits are listed (#2089).
 
 ### 0.28.0
 

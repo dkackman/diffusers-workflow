@@ -45,7 +45,7 @@ EXEMPT = {
     "2250-steppe-h3.md": "an engine-question probe with no template: Steppe against today's H3 upscale and refine; its look verdict is Don's and pending on #2250 (#2266)",
     "ltx-image-crf.md": "a start-image compression probe with no template change; its blind verdict is Don's and pending, and #2186's close-out owns any skill change (stage 1, #2197)",
     "cast-lora-klein.md": "an engine-question probe: does a trained Klein character LoRA beat reference-only identity; its verdict feeds #2040's plan v2, which owns any skill change (#2044)",
-    "reference-size-ref2va.md": "a ref2va reference-size probe with no template change; its gate (none passed) settles #2089's S2 and S3 (stage S1, #2100)",
+    "reference-size-ref2va.md": "a ref2va reference-size probe with no template change; no arm passed its gate, so #2089 changed no reference size (stage S1, #2100)",
     "reframe-2087.md": "a LoRA load check with no template yet: it picks S3's configuration, and #2087's later stages own any skill change (S2, #2096)",
     "aitoolkit-lora-load.md": "an engine-question probe across Klein, LTX-2.5 and H3: does an ai-toolkit-saved LoRA load; its verdict settles #2040 stage 2, which owns any skill change (#2042)",
     "h3-gguf.md": "an engine-question probe: GGUF ref2va fails its first forward, so no intent changes; Don closed the probe on it (#2014 Q5 (a), #2031)",
@@ -83,7 +83,7 @@ EXEMPT = {
     "zimage-seed-variety.md": "a Z-Image Turbo look probe, a family with no intents index; Don's verdict settles whether #2183 changes any guidance (stage 1, #2193)",
     "hidden-transitions.md": "a CPU corpus probe with no template; its gate (no kind passes) settles what #2234's stage 2 can ship (stage 1, #2240)",
     "transnet-probe.md": "a CPU corpus probe with no template; its gate (neither dissolves nor wipes pass) settles #2278's build-or-not (stage 1, #2285)",
-    "blockout-ref2va.md": "an MCP probe with no template; its pilot passed Don's look and the ten S7 runs are done, Don's verdict on those is pending, and #2089 owns any skill change (S7, #2273)",
+    "blockout-ref2va.md": "an MCP probe with no template; its counts missed the gate and Don accepted arm C as an optional technique, which minimax-h3's references/blockout.md carries (#2089, S8, #2286)",
     "face-performance-ref2va.md": "an MCP probe with no template; its gate settles whether #2203's prompt pattern gets a plan (stage 1, #2214)",
     "2245-upscale-seams.md": "an upscaler seam measurement with no template change; whether its steps are visible is Don's call, and it feeds #2245's plan v2 (stage 1, #2258)",
 }

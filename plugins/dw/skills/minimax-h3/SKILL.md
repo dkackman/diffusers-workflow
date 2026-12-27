@@ -29,7 +29,7 @@ This skill is written for dw `0.29.0-alpha.1`; `get_server_info`'s `plugin` says
 - **Soft small face**: `templates/minimax/face-repair`.
 - **New setting, same action**: the clip as sole video reference, a CHANGE/PRESERVE prompt; to keep the actor's own pixels, `references/new-background.md`.
 - **Sound for a silent clip**: `templates/minimax/add-sound`; `listen_scale` 0.5 is fastest that keeps lip sync. Never re-voice an on-screen speaker.
-- **Consistent subject**: `templates/minimax/reference-to-video` (image: appearance, audio clip: voice); `templates/minimax/composable-references` adds a video reference for framing and camera, at ~4x (a 22-frame window ~1.4x); `templates/minimax/generated-subject-reference` draws the subject first; `templates/minimax/voice-timbre-reference` fixes a Bark voice.
+- **Consistent subject**: `templates/minimax/reference-to-video` (image: appearance, audio clip: voice); `templates/minimax/composable-references` adds a video reference for framing and camera, at ~4x on its default 768 canvas (a 22-frame window ~1.4x), and a grey 3D block-out (optional, last to try: `references/blockout.md`); `templates/minimax/generated-subject-reference` draws the subject first; `templates/minimax/voice-timbre-reference` fixes a Bark voice.
 - **Several boards, one generation, unbroken score**: `templates/minimax/storyboard`, cuts no concat matches; one beat only.
 - **Longer than one clip (14.4 s)**: read the `long-form` skill first; it picks cuts, a chain or a bridge per scene, the chain's `shot` preset and its check. H3's chains: `templates/minimax/chained-segments` (default `continuity: "guide"`, `guide_frames` 22 or 39 (default 22) holds the last frames and voice as a guide), `templates/minimax/chain-video-continuity` (the previous tail as a video reference), `templates/minimax/chain-matched-to-audio` (a track sets the length), `templates/minimax/chain-matched-and-aligned` (per-segment prompts). What a guide seam trims and carries: `references/chains.md`. A long monologue held to a narration: `long-form`'s narrated take.
 - **A piece with cuts**: fresh shots from shared portraits, then a concat. `templates/minimax/dialogue-short` (draws the cast, one shot per `shots` entry, `concat_videos` splices) and `templates/minimax/music-video` (a song, one slice and one lip-synced shot per entry, padded then trimmed to its cut - `from_file` reuses an existing cast portrait and skips drawing). Render rule: an entry's `num_frames` is `max(124, next 17n+5 ≥ lead_frames + cut_frames)`; past 345, split the span. Before composing one, read `references/cuts.md`: the `shots` list (a music video's six fields), cost per entry, scoring and one voice across cuts.
@@ -44,7 +44,7 @@ Else compose from `list_tasks` (the `workflows` guide's authoring section).
 
 ## Hard rules
 
-- `num_frames` is `17n + 5`, from 124 to 345, at a fixed 24 fps: 5.17 to 14.4 seconds in one clip. Most default to 124 (storyboard 192); `num_frames=345` is the full length, and fits 24 GB at 544p only.
+- `num_frames` is `17n + 5`, from 124 to 345, at a fixed 24 fps: 5.17 to 14.4 seconds in one clip. Most default to 124 (storyboard 192); 345 fits 24 GB at 544p only.
 - Canvas: 768-pixel short edge, at most 768x1344, in multiples of 32, aspect 1:4 to 4:1. Output audio is 32 kHz stereo.
 - A checkpoint comes with a canvas, a sigma shift and an alpha and they move together - change one, change all. Before swapping one or adding a LoRA, read `references/checkpoints-and-loras.md`. Never put an FL2VA LoRA on a reference template: `ref2va` holds `transformer_ref` alone, so anything handed there degrades output. `validate_workflow` refuses it, warns on a `weight_name` naming neither.
 - Smeary faces (int8 base), draft -> final tiers, or sharper than 768p (tiled 1080p latent refine, `refine_sigmas`): `references/quality-and-speed.md`.
@@ -52,7 +52,7 @@ Else compose from `list_tasks` (the `workflows` guide's authoring section).
 - A crowd, two people in frame, or a three-reference shot: read `references/staging.md` before the prompt - who lip-syncs, where the landmark is, and the portrait backdrop that can open a shot.
 - Ref2VA reaches 1344x768 too (`recipes` guide, MiniMax-H3). There the 24 GB ceiling drops with each reference: 243 frames at one, 209 at two, 175 at three, 141 at four. `validate_workflow` refuses the largest `for_each` shot over budget.
 - Steps are the LoRA's passes plus one (5 for the 4-step default, 9 for 8-step): the scheduler counts the terminal zero, so `denoise_total_steps` reports 4. A null `lora_model_name` drops the LoRA; raise steps and shifts too. Not Pika H3 Flex (`pika-h3`, opt-in): single clips, 6 passes, no steps or shift - `references/pika-flex.md`.
-- Dialogue shots (any `<d>` line) drop the turbo LoRA, which digitizes voices (~4 dB more high band): `lora_model_name: null`, `num_inference_steps: 12`, `video_shift: 12.0`, `audio_shift: 3.0`; int4 stays fine without it. Turbo stays the default otherwise.
+- Dialogue shots (any `<d>` line) drop the turbo LoRA, which digitizes voices (~4 dB more high band): `lora_model_name: null`, `num_inference_steps: 12`, `video_shift: 12.0`, `audio_shift: 3.0`; int4 stays fine without it.
 - Nothing carries between generations except a passed reference, a held track or a `guides` clip. Identity rides on a picture, voice timbre on an audio clip, motion/camera on a video tail, score across cuts under concat.
 - Lip sync to supplied audio: an audio reference alone, as the `match_audio` chains pass it, can sing beats off the track; `music-video` holds each slice as well by default, and the chains' `hold_audio` variable adds a hold (`references/cuts.md`).
 - Guidance-distilled: no `guidance_scale`, no negative prompt.
@@ -68,15 +68,14 @@ H3 wants Context-IR, MiniMax's format (`get_prompt` shows it):
 
 1. If the `h3-prompt-writing` skill is installed, use it. If not, say once
    that `npx skills add MiniMax-AI/MiniMax-H3 --skill h3-prompt-writing`
-   installs it and go on without it.
+   installs it.
 2. Else read the model card's guides:
    https://huggingface.co/MiniMaxAI/MiniMax-H3/raw/main/docs/VIDEO_PROMPT_WRITING_GUIDE_base_en.md
    for text and frame conditioning, and
    https://huggingface.co/MiniMaxAI/MiniMax-H3/raw/main/docs/VIDEO_PROMPT_WRITING_GUIDE_ref_en.md
    for reference conditioning.
 3. Else run `templates/minimax/enhance-prompt` (or `-with-image`), whose
-   built-in enhancer writes the format from those guides. Its `idea` is
-   framed as `Task: T2VA. Duration: 5.17 seconds. Idea: ...`.
+   enhancer writes the format. Its `idea` is `Task: T2VA. Duration: 5.17 seconds. Idea: ...`.
 
 Write the whole script first. Repeat a speaker's voice description verbatim across shots.
 Several characters: one cropped reference each, never a group picture (`references/per-character.md`).
@@ -86,7 +85,7 @@ A wanted look (clay, paper): `references/style.md`. Film-term camera or look: th
 ## Run and judge
 
 1. `validate_workflow` first: free, catches rejected arguments.
-2. Quote `plan.estimate` (warm minutes; a first load or `downloads_required` adds). `basis` `unknown`: give the shape: a 124-frame turbo clip is a few minutes on 24 GB, 345 frames three times that, an image reference twice a turbo clip, a video reference ~4x again, a chain times its segments. Once approved, `run_workflow` with `acknowledged_cost` = the plan's `{fingerprint, minutes, downloads}`.
+2. Quote `plan.estimate` (warm minutes; a first load or `downloads_required` adds). `basis` `unknown`: give the shape: a 124-frame turbo clip is a few minutes on 24 GB, 345 frames three times that, an image reference twice a turbo clip, a video reference ~4x again (768 canvas), a chain times its segments. Once approved, `run_workflow` with `acknowledged_cost` = the plan's `{fingerprint, minutes, downloads}`.
 3. `wait_for_job` with `timeout_seconds` = the estimate plus a margin (`timeout_capped`/`timeout_applied_seconds`: the grant). Call again while `still_running` or on a client "timed out", then `get_job`. Silence is no hang (encode ~6 s img, ~50 s video; 1st pass 165-508 s; `references/watching-a-run.md`). `subfolder` `final` is the deliverable (`episode`, `music_video`, `voyage`), `intermediate` the scratch.
 4. Judge: `get_output_frames(count=12)` for a clip's shape, `seams=true` (later shots' start frames) for a cut's joins - a character changing between shots (same portraits), a portrait's framing imposed on every shot - `at` late in a chain for drift sharpening to noise, and `get_output_audio` for a voice-over without affect. To confirm lines, run `templates/check-script` with them as `lines` (each `<d>` block's contents, markup and all, not the unspoken prose between them) and read its `findings` with `get_output_text`. `unscripted_speech` babble: mute `at.regions`; `shot_dead_air`: room tone; per take, `assess_output(name, probe="analyze_held_frames")`. Then `get_gallery_metadata` and hand over the gallery `url`.
 5. Keep a good run with `get_job_workflow` + `save_workflow`; `export_job` it: fetch `open_url` into `exports/` (never a temp dir), or with `auth_required: true` hand it to the person.

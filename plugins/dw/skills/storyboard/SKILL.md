@@ -115,6 +115,23 @@ After the shots exist, `templates/face-drift-check` measures whether the
 character's face held. A scene longer than one clip takes its shape (cuts, a
 chain or a bridge) from the `long-form` skill before its boards are drawn.
 
+### When the camera must be exact: a grey block-out (optional, H3)
+
+A board fixes one frame. A **block-out** is a rough grey 3D clip of the shot
+that H3 follows as a video reference, so it carries the camera, the places and
+the timing for the whole length. It isn't the animatic (step 4): that holds the
+boards as stills to judge the edit, and never goes into a render.
+
+Try it last, after camera words with a place card and after a window of the
+last take. dw doesn't render 3D: you write the script and the user's own
+Blender runs it. No Blender: stay with the place card.
+
+Tested on one room, one pair of people and two seeds, at 960x544 and 141 frames
+only. It takes about 40% more time, arms come out stiff, one wide take had
+weaker faces, and one take in six had an unexplained smudge on a wall. It missed
+its probe's pass mark, and Don accepted it as optional. Settings, JSON, prompt
+and all the limits: `minimax-h3/references/blockout.md`.
+
 ## 3b. Boards for a match cut
 
 Same framing, same person, a new world each cut. Cast and seed hold the

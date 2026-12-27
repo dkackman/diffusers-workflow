@@ -1,6 +1,6 @@
 # A grey block-out as the camera reference: MiniMax-H3 probe (#2089 stages S5, #2260, S6, #2261, and S7, #2273)
 
-**Status: the pilot passed Don's look, and A and C have now run on all three cameras at two seeds. Don's verdict on those ten runs: pending.** The runs are under *Runs (S6)* and *Runs (S7)*.
+**Status: done. The counts missed the gate, and Don accepted arm C as an optional technique (2026-12-27).** See *Don's verdict*. The runs are under *Runs (S6)* and *Runs (S7)*.
 The record is an agent's (claude-opus-5-6, anthropic). After a second reader disagreed on three of A's camera reads, another agent (claude-sonnet-5-6, anthropic) looked at them again and changed one.
 
 ## Question
@@ -295,7 +295,13 @@ In `probe-2089` under `asset:bench/2089/`. Rows are the block-out, A, C; columns
 
 One room, one pair of people, one action, two seeds, one take each. The reads are from sampled frames, by agents that knew which arm they were looking at. Three of A's camera reads had a second reader, and the two agents still disagree on two of them (wide, both seeds).
 
-**Don's verdict: pending.**
+### Don's verdict
+
+**Arm C is good enough as an optional technique** (Don, 2026-12-27: [ruling](https://github.com/dkackman/diffusers-workflow/issues/2089#issuecomment-8126707510), [approval](https://github.com/dkackman/diffusers-workflow/issues/2089#issuecomment-8127141739)). No default changes.
+
+- **The counts miss the gate**, on both the first and the second reader's camera reads above. Both readings stand.
+- **The face rule is set aside for this feature only.** C misses it for both people at wide 1947. This is not a precedent: a later probe with a face rule is held to it.
+- The technique ships in the plugin as `minimax-h3/references/blockout.md`, with its limits: one room, one pair of people, two seeds, weaker faces in one wide take, stiff arms, about 40% more time, and the smudge in reverse 1947 (S8, #2286).
 
 ## Prompts (verbatim)
 
