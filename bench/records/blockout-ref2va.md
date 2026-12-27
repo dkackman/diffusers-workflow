@@ -250,3 +250,93 @@ A quiet room: faint traffic outside, three footsteps on wooden boards, the rustl
 non_diegetic_music:
 None.
 ```
+
+### S7: the wide and side cameras
+
+Written before any S7 run, with the sides read off each camera's clip. The people, clothes, room, actions and sound are the pilot's words; only what the camera sees is new. The reverse camera reuses the pilot's A and C above. In the wide view Dana's face is turned away and Chet's is side on, so the prompts don't ask for both faces. The place card shows a door and no window, so A's wide prompt puts the window in words and says the door is out of the picture.
+
+#### A, wide
+
+```text
+subject_definitions:
+<Picture 1> is Dana, a woman with shoulder-length copper-red hair and small gold earrings, in a camel wool coat over a black crew-neck top. The portrait stops at the chest: below it she wears black trousers and black ankle boots.
+<Picture 2> is Chet, a man with short dark hair greying at the temples, in a navy suit jacket, a white shirt and a dark red tie. The portrait stops at the chest: below it he wears navy suit trousers and black leather shoes.
+<Picture 3> is the room, with nobody in it: a sage-green sofa, a low dark walnut table, a plain oak door, cream walls and a pale oak floor. It shows what the room looks like, not where this shot's camera stands.
+
+detailed_description:
+The target video is in realistic photographic style. [Shot 1]
+CHANGE: The camera is behind the sofa, near its right-hand end, at standing chest height, looking diagonally over the sofa's back towards the far corner of the room, with the window in the wall on the right. It is hand-held: it stays in one spot and drifts by a small, slow, natural amount, with no pan, zoom or cut. The long back of the sage-green sofa crosses the bottom of the picture, from left of the middle to the lower right corner, nearest the camera at the right. Dana (<Picture 1>) sits on the sofa just right of the middle of the picture, facing away from the camera: the back of her head, her hair and her shoulders show above the sofa's back, and her face is turned away. She sits upright with her feet flat on the floor and her knees together, and a hand resting on each thigh. She breathes quietly, blinks, and her fingers shift once on her knee; she stays seated. Chet (<Picture 2>) starts near the left edge of the picture, to the left of the sofa, standing side on in front of the bare cream wall and facing right, with his arms at his sides. For the first second he stands still. Then he walks from left to right across the back of the picture, past the far end of the sofa: three unhurried steps, heel then toe, his knees bending, his weight passing from one foot to the other and his arms swinging a little opposite his legs. At about four seconds he sets his feet side by side and stops just left of Dana in the picture, beyond the far end of the sofa, still side on and facing right, with the bare cream wall behind him, his arms relaxed and his hands open at his sides. He stands there to the end. Neither of them speaks. Chet's face is seen from the side, and Dana's is not seen. The low walnut table stands beyond the sofa at the right of the picture, in front of Dana. Above it, at the upper right, is a window with a white frame and four panes. The door is not in the picture. Soft overcast daylight comes in through the window.
+PRESERVE: Dana is exactly the woman in <Picture 1> and Chet is exactly the man in <Picture 2>, with the same faces, hair and clothes in every frame. The portraits' grey backdrops, poses and framing are not reused. The sofa, table, walls and floor look as they do in <Picture 3>.
+Consistency: one continuous shot with no cut or flicker; two people only, and the furniture never moves.
+
+overall_soundscape:
+A quiet room: faint traffic outside, three footsteps on wooden boards, the rustle of a suit jacket. No voices.
+
+non_diegetic_music:
+None.
+```
+
+#### C, wide
+
+```text
+subject_definitions:
+<Picture 1> is Dana, a woman with shoulder-length copper-red hair and small gold earrings, in a camel wool coat over a black crew-neck top. The portrait stops at the chest: below it she wears black trousers and black ankle boots.
+<Picture 2> is Chet, a man with short dark hair greying at the temples, in a navy suit jacket, a white shirt and a dark red tie. The portrait stops at the chest: below it he wears navy suit trousers and black leather shoes.
+<Picture 3> is the room seen from this shot's own camera, with nobody in it: a sage-green sofa seen from behind, a low dark walnut table, a window with a white frame and four panes, cream walls and a pale oak floor. It is the background of the shot, at the same angle and framing.
+<Video 1> is a camera and staging reference: a plain grey 3D model of the shot. The light grey figure on the sofa marks Dana's place, and the dark grey figure marks Chet's. It carries the camera, the framing, the places and the timing only.
+
+detailed_description:
+The target video is in realistic photographic style. [Shot 1]
+CHANGE: The camera is as in <Video 1>: the same place, angle, lens and framing, and the same small hand-held drift at the same moments. It looks diagonally over the sofa's back towards the far corner of the room, with the window in the wall on the right. The long back of the sage-green sofa crosses the bottom of the picture, from left of the middle to the lower right corner, nearest the camera at the right. Dana (<Picture 1>) sits on the sofa just right of the middle of the picture, facing away from the camera, where the light grey figure sits in <Video 1>: the back of her head, her hair and her shoulders show above the sofa's back, and her face is turned away. She sits upright with her feet flat on the floor and her knees together, and a hand resting on each thigh. She breathes quietly, blinks, and her fingers shift once on her knee; she stays seated. Chet (<Picture 2>) starts near the left edge of the picture, to the left of the sofa, standing side on in front of the bare cream wall and facing right, with his arms at his sides. For the first second he stands still. Then he walks from left to right across the back of the picture, past the far end of the sofa, along the path and at the pace of the dark grey figure in <Video 1>, which only slides; Chet walks it: three unhurried steps, heel then toe, his knees bending, his weight passing from one foot to the other and his arms swinging a little opposite his legs. At about four seconds he sets his feet side by side and stops just left of Dana in the picture, beyond the far end of the sofa, still side on and facing right, with the bare cream wall behind him, his arms relaxed and his hands open at his sides. He stands there to the end. Neither of them speaks. Chet's face is seen from the side, and Dana's is not seen. The low walnut table stands beyond the sofa at the right of the picture, in front of Dana. Above it, at the upper right, is a window with a white frame and four panes. The door is not in the picture. Soft overcast daylight comes in through the window.
+PRESERVE: Dana is exactly the woman in <Picture 1> and Chet is exactly the man in <Picture 2>, with the same faces, hair and clothes in every frame. The portraits' grey backdrops, poses and framing are not reused. The sofa, table, window, walls and floor look as they do in <Picture 3>. Nothing of the look of <Video 1> appears: no grey figures, no smooth blank heads, no block noses, no bare grey surfaces.
+Consistency: one continuous shot with no cut or flicker; two people only, and the furniture never moves.
+
+overall_soundscape:
+A quiet room: faint traffic outside, three footsteps on wooden boards, the rustle of a suit jacket. No voices.
+
+non_diegetic_music:
+None.
+```
+
+#### A, side
+
+```text
+subject_definitions:
+<Picture 1> is Dana, a woman with shoulder-length copper-red hair and small gold earrings, in a camel wool coat over a black crew-neck top. The portrait stops at the chest: below it she wears black trousers and black ankle boots.
+<Picture 2> is Chet, a man with short dark hair greying at the temples, in a navy suit jacket, a white shirt and a dark red tie. The portrait stops at the chest: below it he wears navy suit trousers and black leather shoes.
+<Picture 3> is the room, with nobody in it: a sage-green sofa, a low dark walnut table, a plain oak door, cream walls and a pale oak floor. It shows what the room looks like, not where this shot's camera stands.
+
+detailed_description:
+The target video is in realistic photographic style. [Shot 1]
+CHANGE: The camera is at one end of the sofa at standing chest height, looking along the sofa's length to the bare cream wall at the far side of the room. It is hand-held: it stays in one spot and drifts by a small, slow, natural amount, with no pan, zoom or cut. The sage-green sofa fills the lower left of the picture, its long back running from the bottom left corner towards the middle and its seat to the right of the back. Dana (<Picture 1>) sits on the sofa left of the middle of the picture, in profile, facing right. She sits upright with her feet flat on the floor and her knees together, and a hand resting on each thigh. She breathes quietly, blinks, and her fingers shift once on her knee; she stays seated. Chet (<Picture 2>) starts further back on the left of the picture, behind the sofa and just right of the closed oak door, standing nearly side on and facing right, with his arms at his sides. For the first second he stands still. Then he walks from left to right across the back of the picture, passing behind Dana and the far end of the sofa: three unhurried steps, heel then toe, his knees bending, his weight passing from one foot to the other and his arms swinging a little opposite his legs. At about four seconds he sets his feet side by side and stops right of the middle of the picture, beyond the sofa and to the right of Dana, in profile and facing right, with the bare cream wall behind him, his arms relaxed and his hands open at his sides. He stands there to the end. Neither of them speaks, and both faces are seen from the side. The door is at the left edge of the picture. The end of the low walnut table shows in the bottom right corner, in front of Dana. Soft overcast daylight falls on their faces from the right.
+PRESERVE: Dana is exactly the woman in <Picture 1> and Chet is exactly the man in <Picture 2>, with the same faces, hair and clothes in every frame. The portraits' grey backdrops, poses and framing are not reused. The sofa, table, door, walls and floor look as they do in <Picture 3>.
+Consistency: one continuous shot with no cut or flicker; two people only, and the furniture never moves.
+
+overall_soundscape:
+A quiet room: faint traffic outside, three footsteps on wooden boards, the rustle of a suit jacket. No voices.
+
+non_diegetic_music:
+None.
+```
+
+#### C, side
+
+```text
+subject_definitions:
+<Picture 1> is Dana, a woman with shoulder-length copper-red hair and small gold earrings, in a camel wool coat over a black crew-neck top. The portrait stops at the chest: below it she wears black trousers and black ankle boots.
+<Picture 2> is Chet, a man with short dark hair greying at the temples, in a navy suit jacket, a white shirt and a dark red tie. The portrait stops at the chest: below it he wears navy suit trousers and black leather shoes.
+<Picture 3> is the room seen from this shot's own camera, with nobody in it: a sage-green sofa seen from its end, a low dark walnut table, a plain oak door, cream walls and a pale oak floor. It is the background of the shot, at the same angle and framing.
+<Video 1> is a camera and staging reference: a plain grey 3D model of the shot. The light grey figure on the sofa marks Dana's place, and the dark grey figure marks Chet's. It carries the camera, the framing, the places and the timing only.
+
+detailed_description:
+The target video is in realistic photographic style. [Shot 1]
+CHANGE: The camera is as in <Video 1>: the same place, angle, lens and framing, and the same small hand-held drift at the same moments. It looks along the sofa's length to the bare cream wall at the far side of the room. The sage-green sofa fills the lower left of the picture, its long back running from the bottom left corner towards the middle and its seat to the right of the back. Dana (<Picture 1>) sits on the sofa left of the middle of the picture, in profile, facing right, where the light grey figure sits in <Video 1>. She sits upright with her feet flat on the floor and her knees together, and a hand resting on each thigh. She breathes quietly, blinks, and her fingers shift once on her knee; she stays seated. Chet (<Picture 2>) starts further back on the left of the picture, behind the sofa and just right of the closed oak door, standing nearly side on and facing right, with his arms at his sides. For the first second he stands still. Then he walks from left to right across the back of the picture, passing behind Dana and the far end of the sofa, along the path and at the pace of the dark grey figure in <Video 1>, which only slides; Chet walks it: three unhurried steps, heel then toe, his knees bending, his weight passing from one foot to the other and his arms swinging a little opposite his legs. At about four seconds he sets his feet side by side and stops right of the middle of the picture, beyond the sofa and to the right of Dana, in profile and facing right, with the bare cream wall behind him, his arms relaxed and his hands open at his sides. He stands there to the end. Neither of them speaks, and both faces are seen from the side. The door is at the left edge of the picture. The end of the low walnut table shows in the bottom right corner, in front of Dana. Soft overcast daylight falls on their faces from the right.
+PRESERVE: Dana is exactly the woman in <Picture 1> and Chet is exactly the man in <Picture 2>, with the same faces, hair and clothes in every frame. The portraits' grey backdrops, poses and framing are not reused. The sofa, table, door, walls and floor look as they do in <Picture 3>. Nothing of the look of <Video 1> appears: no grey figures, no smooth blank heads, no block noses, no bare grey surfaces.
+Consistency: one continuous shot with no cut or flicker; two people only, and the furniture never moves.
+
+overall_soundscape:
+A quiet room: faint traffic outside, three footsteps on wooden boards, the rustle of a suit jacket. No voices.
+
+non_diegetic_music:
+None.
+```
