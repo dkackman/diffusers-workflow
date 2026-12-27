@@ -1,5 +1,14 @@
 # H3 reference token drop before the transformer (#1990, feature #1989)
 
+> **Correction, 2026-12-26 (`claude-opus-5-6` via `anthropic`, #2264): v1's picture verdict
+> was a script bug.** The v1 drop hook cached the first step's whole call and replayed it on
+> every later step, so each 50 % and 70 % clip was denoised with the first step's timestep,
+> `timestep_indices`, audio latents and text at every step. The noise and illegible faces
+> described below measure that, not the token drop. The 0 % clips never took that path and
+> stand, as do the layout checks and the scoring. The wall times came from sequences of the
+> right length, but v2 measures them again. Whether a drop harms the picture is **open until
+> the v2 run**: see *v2* at the end. The rest of this file is v1 as it was written.
+
 Written 2026-12-16 by `claude-opus-5-5` via `anthropic` in a build session, and filled in
 from the run on 2026-12-17 by `claude-opus-5-5` via `anthropic`. This is measurement only.
 No engine, schema, trust, download, MCP or REST code changed.
@@ -166,3 +175,75 @@ the 0 % arm at both seeds and SFace within 0.05 of the same seed's 0 % arm. If i
 **Verdict: the gate is not met.** The time saving is real and the motion survives, but
 dropping half the `<Video 1>` rows destroys the picture. #1989 closes as measured. An
 engine option for the drop is not worth planning on this scorer and this drop shape.
+
+## v2: the fixed script (#2264)
+
+**Status: built, not run.** Written 2026-12-26 by `claude-opus-5-6` via `anthropic`. Don runs
+it on lem; every "pending" below is filled in from that run's `probe.json`.
+
+### What changed
+
+The rule that picks the kept rows is the same. Everything else here is new:
+
+- **Step inputs:** only the row choice and the layout tensors (`position_ids`, `token_tags` and
+  the three index tensors) are cached. `hidden_states` and `timestep_indices` are cut from each
+  step's own call, and the timestep, audio and text pass through untouched.
+- **A check on every forward, at every drop share:** a second pre-hook compares what the
+  transformer is about to receive with what diffusers passed to that step, and requires a
+  timestep no earlier step of the clip had. It records each timestep. A wrong one stops the run.
+- **Step cache:** cleared before each clip. v1's B clip at 50 % was a cached result.
+- **Face drift:** clips, sheets and `probe.json` are copied to `probe-1989/` in the `bench`
+  workspace's assets, and `templates/face-drift-check` runs on them as ordinary dw jobs. The
+  record is also posted as a text job, because the asset listing shows no JSON.
+- **Card:** the usage line names the card the run gets (`CUDA_VISIBLE_DEVICES=0`).
+
+`tests/test_h3_token_drop_probe.py` holds the fix on a small fake transformer. Its two-step test
+fails on the v1 script, on the timestep.
+
+**lem's diffusers passes a new timestep on each step** (read 2026-12-26 in lem's installed
+`minimax_h3` modules): `denoise.py` calls the transformer with `timestep=unique_timesteps`, taken
+from `row_timestep_plan[i]`, and `before_denoise.py` builds that plan with one entry per step.
+
+### Configuration and arms
+
+- **Workflow:** `bench/workflows/motion-transfer-ref-size.json`, the same pipeline and values as
+  v1's workflow with `canvas_short_edge` as a variable. v1's prompt, `<Picture 1>`, `<Video 1>`,
+  turbo LoRA, 9 steps, 124 frames, 960x544.
+- **Arms:** references at 768 px with 0/50/70 % dropped, and at 384 px with 0/50 %, each at seeds
+  1946 and 1947: ten clips, named `c<size>-d<drop>-s<seed>`. No arm B and no 0 % rerun.
+- **Command**, from the checkout, on a card dw-serve is not using:
+  `CUDA_VISIBLE_DEVICES=0 DW_API_TOKEN=... venv/bin/python bench/h3_reference_token_drop_probe.py --out ~/probe-1989/out-v2 --asset-dir /home/don/diffusers-workspace/bench/assets`.
+
+### Results
+
+| Clip | Wall s | After first forward s | Saved vs 0 % | SFace median | Δ vs 0 % | f62 / f92 | Noise |
+|---|---|---|---|---|---|---|---|
+| c768-d0-s1946 | pending | pending | — | pending | — | pending | pending |
+| c768-d0-s1947 | pending | pending | — | pending | — | pending | pending |
+| c768-d50-s1946 | pending | pending | pending | pending | pending | pending | pending |
+| c768-d50-s1947 | pending | pending | pending | pending | pending | pending | pending |
+| c768-d70-s1946 | pending | pending | pending | pending | pending | pending | pending |
+| c768-d70-s1947 | pending | pending | pending | pending | pending | pending | pending |
+| c384-d0-s1946 | pending | pending | — | pending | — | pending | pending |
+| c384-d0-s1947 | pending | pending | — | pending | — | pending | pending |
+| c384-d50-s1946 | pending | pending | pending | pending | pending | pending | pending |
+| c384-d50-s1947 | pending | pending | pending | pending | pending | pending | pending |
+
+### Gate
+
+At 768 px, 50 % against 0 % at the same seed, at both seeds. A size's first clip carries the
+model load, so the wall saving must hold both on the full wall time and on the time after the
+first forward.
+
+| Part | Seed 1946 | Seed 1947 |
+|---|---|---|
+| At least 20 % less wall time | pending | pending |
+| Beats equal at f62 and f92 | pending | pending |
+| SFace within 0.05 | pending | pending |
+| No visible noise | pending | pending |
+
+Reported, not gated: the 70 % clips, and whether 384 px with 50 % dropped is under #2089's 1.5x
+of the no-video control (273.9 s at 1946, 262.3 s at 1947, job wall times from
+`reference-size-ref2va.md`, measured on lem's other card).
+
+**Verdict: pending the run.**
