@@ -1,0 +1,21 @@
+{
+  "id": "BenchPersonMatteCrops",
+  "summary": "Person mattes of a face crop clip and its redraw: matte_video on both.",
+  "description": "Stage #2262 of #1320: the masks behind arm D of bench/person_mask_paste.py. 'original' is crop_face_track's crop clip and 'redrawn' the refined one; matte_video (BEN3) gives each a soft grey foreground matte, one frame per crop frame. It takes no prompt: the foreground is whatever the model takes it to be.",
+  "variables": {
+    "original": "output:probe-1320-ref2va-face/latest/intermediate/Probe1320H3RefFaceRefine-crop.0-0.0-crops.mp4",
+    "redrawn": "output:probe-1320-ref2va-face/latest/intermediate/Probe1320H3RefFaceRefine-refine80.1-0.0.mp4"
+  },
+  "steps": [
+    {
+      "name": "matte_original",
+      "task": {"command": "matte_video", "arguments": {"video": "variable:original"}},
+      "result": {"content_type": "video/mp4", "subfolder": "final", "file_base_name": "matte-original"}
+    },
+    {
+      "name": "matte_redrawn",
+      "task": {"command": "matte_video", "arguments": {"video": "variable:redrawn"}},
+      "result": {"content_type": "video/mp4", "subfolder": "final", "file_base_name": "matte-redrawn"}
+    }
+  ]
+}
