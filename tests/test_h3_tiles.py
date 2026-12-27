@@ -108,14 +108,6 @@ class TestNoise:
         assert torch.equal(first[..., :, -1], noise[..., :48, PLAN[0][2] // 16 - 1])
         assert second.shape[-1] == PLAN[1][2] // 16
 
-
-def real_pipelines():
-    graph = minimax.MiniMaxH3Blocks()
-    return [
-        ("whole", graph.init_pipeline()),
-        ("t2va", graph.get_workflow("t2va").init_pipeline()),
-    ]
-
     @pytest.mark.skipif(
         not (torch.cuda.is_available() or torch.backends.mps.is_available()),
         reason="needs a second device",
@@ -145,6 +137,14 @@ def real_pipelines():
         generator = SimpleNamespace(device=torch.device("cuda"))
         noise = canvas_noise(torch.zeros(CANVAS), generator)
         assert asked == [torch.device("cuda")] and noise.device.type == "cpu"
+
+
+def real_pipelines():
+    graph = minimax.MiniMaxH3Blocks()
+    return [
+        ("whole", graph.init_pipeline()),
+        ("t2va", graph.get_workflow("t2va").init_pipeline()),
+    ]
 
 
 class TestDecodeFree:
