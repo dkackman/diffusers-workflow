@@ -22,8 +22,8 @@ only the adapter (~2.8 GB) and Pika's small config files.
 
 Pika is its own block graph, so none of dw's H3 machinery runs on it: no
 chain (`chained-segments`, `chain-*`), no `guides`, no `hold_audio`, no
-`refine_sigmas`, no `regional-edit`, `replace-performer`, `face-repair` or
-`add-sound`, no `turbo_lead_in`, and no `music-video`, `dialogue-short`,
+`refine_sigmas`, no `regional-edit`, `replace-performer`, `face-repair`,
+`face-repair-ref` or `add-sound`, no `turbo_lead_in`, and no `music-video`, `dialogue-short`,
 `storyboard` or `shots-batch`. Anything chained, longer than one clip,
 repaired or edited stays on the `minimax` templates. One 124-345 frame clip is
 the whole of what Pika makes.

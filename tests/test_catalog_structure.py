@@ -111,6 +111,12 @@ EXPECTED_SHAPES = {
     # #1378: the take it smooths is input media (its soundtrack is paired back
     # under 'audio'), though 'source' itself is not a media argument name
     "workflows/templates/minimax/h3-seam-pass.json": ("shot", ["needs-input-media"]),
+    # #2288: the take it repairs and the cast picture are both input media, and
+    # the take's own soundtrack is held
+    "workflows/templates/minimax/face-repair-ref.json": (
+        "shot",
+        ["has-audio", "identity-referenced", "needs-input-media"],
+    ),
     "workflows/templates/minimax/chained-segments.json": (
         "shot",
         ["chained", "has-audio", "image-conditioned", "needs-input-media"],
@@ -793,9 +799,12 @@ def test_image_to_video_validates_its_hold_audio_variable(value, refused):
 # more than its summary.
 # Then to 17_240 (measured 17_215, 2026-12-27) for #2248 S3 (#2269):
 # `composite-video`, one new entry, and cost blocks for it and `matte-video`.
-# Then to 17_580 (measured 17_557, 2026-12-27) for the four clip effects:
-# `change-speed`, `reverse-clip`, `punch-in` and `camera-shake`, unpriced.
-COMPACT_BUDGET = 17_580
+# Then to 17_465 (measured 17_439, 2026-12-27) for #1320 stage 4 (#2288):
+# `minimax/face-repair-ref`, one new entry with a cost block, whose
+# twenty-six variable names cost more than its summary.
+# Then to 17_805 (measured 17_781, 2026-12-27) for the four clip effects: `change-speed`,
+# `reverse-clip`, `punch-in` and `camera-shake`, unpriced.
+COMPACT_BUDGET = 17_805
 # The shape=sequence listing to 1_650 (measured 1_642) for
 # `minimax/replace-performer` (#1374), the catalog's only sequence that recasts
 # a take.

@@ -157,7 +157,21 @@ A ComfyUI node pack for refining faces in MiniMax H3 takes, under the MIT
 licence. Two concepts are reimplemented in `crop_face_track`
 ([dw/tasks/face_track.py](../dw/tasks/face_track.py)): choosing which subject to
 follow when several faces are visible (`select`), and staying lost after a lost
-face track rather than jumping to another face. No code was adapted.
+face track rather than jumping to another face. A third concept, redrawing the
+smallest faces strongly with the character's picture as a Ref2VA reference, is
+what `minimax/face-repair-ref`
+([#1320](https://github.com/dkackman/diffusers-workflow/issues/1320)) does. No
+code was adapted.
+
+### [VRGDG_CustomNodePack](https://github.com/vrgamegirl19/VRGDG_CustomNodePack)
+
+A ComfyUI node pack for music videos, read at `4d65882` (2026-12-26). Its node
+code is under the VRGameDevGirl licence, so only a concept was taken: its face
+pass pastes a strong redraw back through a mask of the person, not a round
+patch. `paste_face_track`'s `source_matte` and `repaired_matte`, and
+`minimax/face-repair-ref`, which uses them, reimplement that
+([#1320](https://github.com/dkackman/diffusers-workflow/issues/1320)). No code
+was adapted.
 
 ### [Alex240z/ComfyUI-H3-ReTime](https://github.com/Alex240z/ComfyUI-H3-ReTime)
 
