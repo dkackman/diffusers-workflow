@@ -82,6 +82,7 @@ EXEMPT = {
     "hidden-transitions.md": "a CPU corpus probe with no template; its gate (no kind passes) settles what #2234's stage 2 can ship (stage 1, #2240)",
     "composite-video.md": "a bench probe with no task or template yet; its look verdict is Don's and pending, and #2248's later stages own any skill change (S1, #2259)",
     "face-performance-ref2va.md": "an MCP probe with no template; its gate settles whether #2203's prompt pattern gets a plan (stage 1, #2214)",
+    "2245-upscale-seams.md": "an upscaler seam measurement with no template change; whether its steps are visible is Don's call, and it feeds #2245's plan v2 (stage 1, #2258)",
 }
 
 
