@@ -3,6 +3,7 @@
 (dw/face_paste_rules.py, dw/face_paste_errors.py)."""
 
 import json
+import os
 
 import numpy as np
 import pytest
@@ -419,3 +420,29 @@ def test_a_workflow_of_files_runs(files, tmp_path):
     out.mkdir()
     results = Workflow(workflow(**BOTH), str(out), None).run({})
     assert list(out.rglob("*.mp4")), results
+
+
+def test_the_h3_template_pastes_the_person_from_both_sets_of_crops():
+    """minimax/face-repair-ref (#2288): each matte is of its own crops, both
+    reach the paste, and the redraw is given the cast picture."""
+    path = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        "workflows/templates/minimax/face-repair-ref.json",
+    )
+    with open(path, encoding="utf-8") as f:
+        steps = {step["name"]: step for step in json.load(f)["steps"]}
+    mattes = {
+        name: step["task"]["arguments"]["video"]
+        for name, step in steps.items()
+        if step.get("task", {}).get("command") == "matte_video"
+    }
+    paste = steps["pasted"]["task"]["arguments"]
+    refine = steps["refine"]["pipeline"]["arguments"]
+
+    def matted(argument):
+        return mattes[paste[argument].removeprefix("previous_result:")]
+
+    assert matted("source_matte") == refine["source_video"]
+    assert matted("repaired_matte") == paste["repaired"] == "previous_result:refine"
+    assert (paste["grow"], paste["soften"]) == ("variable:grow", "variable:soften")
+    assert [r["from_file"] for r in refine["references"]] == ["variable:cast_picture"]
