@@ -117,6 +117,37 @@ def real_pipelines():
     ]
 
 
+    @pytest.mark.skipif(
+        not (torch.cuda.is_available() or torch.backends.mps.is_available()),
+        reason="needs a second device",
+    )
+    def test_cpu_latents_with_an_accelerator_generator(self):
+        """A stored or upscaled latent is on the CPU, the step's generator on
+        the pipeline's device (#2295)."""
+        device = "cuda" if torch.cuda.is_available() else "mps"
+        latents = torch.zeros(CANVAS)
+        noise = canvas_noise(latents, torch.Generator(device).manual_seed(7))
+        drawn = torch.randn(
+            CANVAS, generator=torch.Generator(device).manual_seed(7), device=device
+        )
+        assert noise.device == latents.device
+        assert torch.equal(noise, drawn.cpu())
+
+    def test_the_draw_is_made_on_the_generators_device(self, monkeypatch):
+        from diffusers.utils import torch_utils
+
+        asked = []
+
+        def draw(shape, generator=None, device=None, dtype=None):
+            asked.append(device)
+            return torch.zeros(shape, dtype=dtype)
+
+        monkeypatch.setattr(torch_utils, "randn_tensor", draw)
+        generator = SimpleNamespace(device=torch.device("cuda"))
+        noise = canvas_noise(torch.zeros(CANVAS), generator)
+        assert asked == [torch.device("cuda")] and noise.device.type == "cpu"
+
+
 class TestDecodeFree:
     @pytest.mark.parametrize("which", [0, 1])
     def test_variant_has_no_decode_and_shares_blocks(self, which):
