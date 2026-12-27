@@ -1363,8 +1363,9 @@ The film you hand over is the output of a dw job. Trimming, joining, mixing,
 levelling and titling are steps in a workflow, not a local ffmpeg or Python
 script. A dw cut can be rerun when one shot changes, its run records the shot
 boundaries that `assess_output` reads, and it lands in the gallery beside the
-takes it came from. The tasks below only use the CPU and take seconds, so
-there is no reason to download the takes and cut them locally.
+takes it came from. Most rows below only use the CPU and take seconds, so there
+is no reason to download the takes and cut them locally. The two marked GPU run
+a model: quote their cost like any other run.
 
 Reach for the template first, or the tasks when no template fits. The names
 in the last two columns are `list_workflows` and `get_task` names; pass a take
@@ -1374,16 +1375,16 @@ that is already on the server as `output:<name>` or `asset:<name>`.
 | --- | --- | --- |
 | Trim a clip, or cut a piece of a track | `templates/audio-trim-fade` (sound) | `trim_video`, `slice_audio` |
 | Join shots with hard cuts, under a score | `templates/assemble-and-score` | `concat_videos`, `mix_audio`, `pair_audio` |
-| Dissolve between shots, fade in or out | `templates/dissolve-between-shots` | `dissolve_videos` (`fade_in_frames`, `fade_out_frames`, `fade_color`), `fade_audio` |
+| Dissolve between shots; fade in or out | `templates/dissolve-between-shots` (no fades), `templates/layer-sounds` (end fade) | `dissolve_videos` (`fade_in_frames`, `fade_out_frames`, `fade_color`), `fade_audio` |
 | Put sounds under a clip at given times | `templates/layer-sounds` | `mix_audio` (`offsets`, `gains`) |
 | Set loudness, limit peaks | `templates/relevel-clip` | `normalize_audio` (`target_lufs`, `limit`), `gain_audio` |
 | Silence or duck part of a track | `templates/mute-region` | `gain_audio` |
-| Fill dead air with room tone | `templates/room-bed` | `loop_audio` |
+| Fill dead air with room tone (GPU: generates the bed) | `templates/room-bed` | `loop_audio` |
 | Titles, end cards, captions | | `text_card`, `text_overlay` |
 | Hold stills as a clip | `templates/animatic` | `stills_to_video` |
 | Resize or letterbox a clip; crop a still | `templates/recenter-crop` (still) | `fit_to_model`; `recenter_crop` |
 | Grade, add grain, sharpen, steady | | `grade`, `apply_lut`, `film_grain`, `sharpen`, `stabilize_video` |
-| Replace the background | `templates/composite-video` | `matte_video`, `composite_video` |
+| Replace the background (GPU: mattes the clip) | `templates/composite-video` | `matte_video`, `composite_video` |
 | Hand the cut to an editor | | `export_timeline` |
 
 `list_tasks` has a line on every command, for anything not in the table.
