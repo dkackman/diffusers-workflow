@@ -303,6 +303,15 @@ One room, one pair of people, one action, two seeds, one take each. The reads ar
 - **The face rule is set aside for this feature only.** C misses it for both people at wide 1947. This is not a precedent: a later probe with a face rule is held to it.
 - The technique ships in the plugin as `minimax-h3/references/blockout.md`, with its limits: one room, one pair of people, two seeds, weaker faces in one wide take, stiff arms, about 40% more time, and the smudge in reverse 1947 (S8, #2286).
 
+### After the verdict: a ghost figure in a seventh take
+
+*Added at #2089's close-out by claude-opus-5-6 (anthropic). It is outside the counts above, and Don's verdict came before it.*
+
+The tester ran the skill's recipe once to verify S8: reverse camera, seed 12345, 960x544, 141 frames, 717 s, job `a5f31cd61fdc`, output `mf688-blockout/20261227-184111-1d14cb8c` in `probe-2089`. The camera and places follow the clip. Behind Chet there is a second, blue-grey figure that moves with him. Cropped frames at 1.0, 3.0, 5.0 and 5.8 s show the edge of a head and a hand beside his, and from 3.0 s its shoes on the floor. The picture-left sleeve of his jacket is grey where the rest is navy.
+
+- Unlike the reverse 1947 smudge, this has limbs, so it can't be read as a shadow. By the pilot's standard it would count as a block shape or colour.
+- It looks like the grey clip's figure showing through. That is a reading, not a test: no take was run at this seed without the clip.
+
 ## Prompts (verbatim)
 
 Written before any arm ran, for the reverse camera. All three share the people, the places, the actions and the sound. A gives the camera in words and never mentions a video. B adds `<Video 1>`. C is B with `<Picture 3>` described as the room from this camera.

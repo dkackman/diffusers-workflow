@@ -32,7 +32,6 @@ from .task_domains import (
     choice_errors,
     fit_record_problem,
     number_problem,
-    source_fps_problems,
     whole_box,
 )
 
@@ -467,32 +466,6 @@ def face_track_problems(
             )
         )
     return problems
-
-
-def paste_feather_problems(feather=None):
-    """[(argument, message)] when paste_face_track's feather is past 1 - the
-    fraction of the mask's radius that fades, so more than all of it is none."""
-    number = as_number(feather)
-    if number is not None and number > 1:
-        return [
-            (
-                "feather",
-                f"paste_face_track needs 'feather' from 0 to 1 (the fraction "
-                f"of the paste's radius that fades out), got {feather!r}",
-            )
-        ]
-    return []
-
-
-def paste_face_track_errors(arguments):
-    """[(argument, message)] for the paste_face_track rules a literal
-    workflow can break before it runs: a feather past 1, and an `fps` that
-    is neither "source" nor a positive number."""
-    problems = source_fps_problems(arguments, "paste_face_track")
-    feather = arguments.get("feather")
-    if is_ref(DEFERRED, feather):
-        return problems
-    return paste_feather_problems(feather) + problems
 
 
 _PASTE_BOX_TEXT = (

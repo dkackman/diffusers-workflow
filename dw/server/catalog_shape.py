@@ -80,6 +80,7 @@ _COMMAND_ARGUMENT_KINDS = {
         "background": "image",
         "background_clip": "video",
     },
+    "paste_face_track": {"source_matte": "video", "repaired_matte": "video"},
 }
 # A task that cuts shots together, and the argument holding the shots.
 # replace_cuts puts re-rendered cuts back into a take: as much an edit of

@@ -916,6 +916,8 @@ class TestFaceTrackAndFitArguments:
         ("paste_face_track", "clip"),
         ("paste_face_track", "repaired"),
         ("paste_face_track", "track"),
+        ("paste_face_track", "source_matte"),
+        ("paste_face_track", "repaired_matte"),
         ("crop_face_track", "clip"),
         ("stabilize_video", "clip"),
     ]
