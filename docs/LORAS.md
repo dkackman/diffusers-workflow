@@ -229,10 +229,12 @@ search used - what that family's diffusers loader does was measured for #2040
 | `no_license` | The card declares none |
 | `stale` | Last changed before its base was - trained on an older revision |
 
-A repo holding only pickle `.bin` weights is never offered. A repo the
-catalog marks `rejected` comes back in `hub` as `rejected` with the reason
-only when the Hub search turns it up; rejected entries are left out of
-`catalog` (`list_loras` still shows them). When the
+A repo holding only pickle `.bin` weights is never offered. A repo whose
+catalog entries for this base are all `rejected` comes back in `hub` as
+`rejected` with the reason, only when the Hub search turns it up; a repo that
+also has a `trial` or `proven` entry for the base is not called rejected.
+Rejected entries are left out of `catalog` (`list_loras` still shows them).
+When the
 Hub is unreachable the catalog rows still come back, with `hub_error`.
 
 Limits: the search runs the typed query plus at most 4 of its words;

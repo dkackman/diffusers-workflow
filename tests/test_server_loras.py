@@ -384,6 +384,24 @@ class TestRecommend:
         assert "qwen-image/bad" not in [row["name"] for row in body["catalog"]]
         assert hub["rejected"] == {"bad/one": "noise"}
 
+    @pytest.mark.parametrize("usable_base, called", [(QWEN, False), ("x/other", True)])
+    def test_a_usable_entry_for_this_base_keeps_its_repo_from_being_rejected(
+        self, server, hub, usable_base, called
+    ):
+        bodies = {
+            "bad": entry(
+                model_name="a/mixed", status="rejected", evidence=[{"note": "no"}]
+            ),
+            "good": entry(model_name="a/mixed", base_models=[usable_base]),
+        }
+        for name, body in bodies.items():
+            put = server.put(f"/api/loras/qwen-image/{name}", json={"entry": body})
+            assert put.status_code == 200
+        body = server.get("/api/loras/recommend", params={"model": QWEN}).json()
+        names = [row["name"] for row in body["catalog"]]
+        assert "qwen-image/bad" not in names
+        assert ("a/mixed" in hub["rejected"]) is called
+
     def test_a_hub_failure_still_returns_the_catalog(self, server, hub):
         hub["error"] = "Hub search timed out after 20 s"
         body = server.get(
