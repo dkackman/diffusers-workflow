@@ -4,8 +4,10 @@
 composites were made outside dw with `bench/composite_probe.py` (commit `9a5b5746`) on an Apple M4 Pro's CPU. Everything
 is in workspace `probe-2248`.
 
-**This record doesn't say whether any edge looks good.** That question is Don's, on #2248. It holds what was made, how, and
-what was measured.
+**Verdict on the edge (Don, by eye, 2026-12-26, on #2248): it holds, long loose hair included, and he would use it.** He
+could still tell that the backgrounds were replaced, and thinks it is their style. The rest of this record is what was made,
+how, and what was measured; it makes no claim of its own about how anything looks. The comparison under "A background made to
+match the shot" is not covered by that verdict.
 
 ## What to look at
 
