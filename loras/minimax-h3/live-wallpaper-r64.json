@@ -1,7 +1,7 @@
 {
   "model_name": "Alissonerdx/Minimax-H3-ComfyUI",
   "weight_name": "loras/minimax_h3_live_wallpaper_v1.0_ref2va_r64.safetensors",
-  "revision": "849fb3d4f434f2e9b4a4d4f7253471bf5e6719f9",
+  "revision": "6121334513f6d8d406f2d36118a3845d602c13e2",
   "base_models": [
     "MiniMaxAI/MiniMax-H3"
   ],
@@ -19,5 +19,5 @@
     "reference",
     "image-to-video"
   ],
-  "license": "apache-2.0"
+  "license": "other"
 }

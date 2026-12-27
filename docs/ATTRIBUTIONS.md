@@ -341,6 +341,18 @@ shot passed as a video reference so the place, props and wardrobe hold across an
 angle change, and its rule that a shot with speech never takes a whole earlier
 clip, only the frames before the cut.
 
+### *How to Become an AI Film Director* (Alex Prompter)
+
+A free textbook ("2027 edition"), pages 1-7 of 12 read in December 2026. Ideas
+only, in our own words; no text was copied. It inspired the `script-to-video`
+skill's story checks
+([plugins/dw/skills/script-to-video/references/story-check.md](../plugins/dw/skills/script-to-video/references/story-check.md)):
+a loose idea put in one sentence, and each shot adding something new and
+leaving a question. It also inspired the `storyboard` skill's note on repeating
+a framing to show time passing
+([#2274](https://github.com/dkackman/diffusers-workflow/issues/2274)). The book
+gives these as craft rules without measurements, and dw hasn't measured them.
+
 ### ckinpdx/ComfyUI-MMH3Tools
 
 Its Carry Attention node (concept only; no code used) inspired

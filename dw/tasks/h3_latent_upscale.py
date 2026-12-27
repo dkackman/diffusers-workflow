@@ -65,7 +65,7 @@ KNOWN_UPSCALER_SOURCES = {
     # Sharpness-tuned from the default, same keys and shapes (#612)
     (LMS_UPSCALER_REPO, "h3_upscaler_lms_v0.1.safetensors"): (
         "latent_upscaler",
-        "849fb3d4f434f2e9b4a4d4f7253471bf5e6719f9",
+        "6121334513f6d8d406f2d36118a3845d602c13e2",
     ),
 }
 
