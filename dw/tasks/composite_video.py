@@ -152,15 +152,16 @@ def _filling(frames, size):
 
 
 def refine_matte(matte, shrink, feather):
-    """A grey matte pulled in by `shrink` pixels, then blurred by `feather`;
-    0 and 0 hand it back as it came."""
+    """A grey matte pulled in by `shrink` pixels - or grown by them when it is
+    negative - then blurred by `feather`; 0 and 0 hand it back as it came."""
     image = Image.fromarray(matte)
+    move = ImageFilter.MinFilter if shrink > 0 else ImageFilter.MaxFilter
     # Two 3 px minimums are one 5 px minimum, and the filter's own cost grows
-    # with its area. Past the frame's longer side there is nothing left to cut
-    left = min(shrink, max(image.size))
+    # with its area. Past the frame's longer side there is nothing left to move
+    left = min(abs(shrink), max(image.size))
     while left:
         step = min(left, 2)
-        image = image.filter(ImageFilter.MinFilter(2 * step + 1))
+        image = image.filter(move(2 * step + 1))
         left -= step
     if feather:
         image = image.filter(ImageFilter.GaussianBlur(feather))

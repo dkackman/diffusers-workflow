@@ -39,6 +39,7 @@ from .argument_warnings import (
     workflow_argument_warnings,
 )
 from .composite_video_errors import composite_video_errors
+from .face_paste_errors import face_paste_errors
 from .content_types import content_type_errors
 from .dissolve_frame_errors import dissolve_frame_errors
 from .for_each import ForEachError, entry_field_warnings, expansion_error
@@ -399,6 +400,18 @@ ERROR_CHECKS = [
     Check(
         "composite_video",
         lambda c: composite_video_errors(
+            c.expanded,
+            c.source_indices,
+            c.base_dir,
+            probe=c.probe,
+            written=c.definition,
+        ),
+    ),
+    # A paste_face_track person matte that does not fit its crops
+    # (dw/face_paste_errors.py, #2287)
+    Check(
+        "face_paste_mattes",
+        lambda c: face_paste_errors(
             c.expanded,
             c.source_indices,
             c.base_dir,

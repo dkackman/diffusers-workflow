@@ -14,7 +14,8 @@ A and B are `dw.tasks.face_track.paste_face_track` itself. C and D cut its mask
 down to the person, per frame: join (union) the person in the original crop and
 in the redrawn crop, average over three frames but never across a cut or a
 tracking reset, grow, soften, multiply by the round fade, then blend with the
-colour match weighted by that same mask. A frame where neither crop shows a
+colour match weighted by that same mask. The mask is the engine's own
+(`dw/tasks/person_mask.py`), as `paste_face_track` makes it. A frame where neither crop shows a
 person keeps the source, and is counted.
 
     python bench/person_mask_paste.py paste --take NAME --source TAKE.mp4 \
@@ -35,7 +36,7 @@ import time
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -43,15 +44,16 @@ sys.path.insert(0, str(HERE.parent))
 from composite_probe import HALF, encode_with_sound  # noqa: E402
 from matting_probe import decode, encode_grey, record  # noqa: E402
 
-from dw.tasks.face_track import feather_mask, paste_face_track  # noqa: E402
+from dw.tasks.face_track import paste_crop, paste_face_track  # noqa: E402
+from dw.tasks.person_mask import (  # noqa: E402, F401
+    average_three,
+    is_empty,
+    person_masks,
+    track_starts,
+)
 
 SHIPPED_FADE = 0.3
 WIDE_FADE = 1.0
-
-
-def is_empty(mask):
-    """No pixel is at least half person."""
-    return not (mask >= HALF).any()
 
 
 def overlap(original, redrawn):
@@ -62,72 +64,12 @@ def overlap(original, redrawn):
     return int((a & b).sum()) / union if union else None
 
 
-def average_three(masks, starts):
-    """Each frame's mask averaged with its neighbours', as float32 0-255.
-
-    `starts` are the frames a cut or a tracking reset begins at: a neighbour on
-    the far side of one is left out. So is an empty neighbour, which is a
-    detector miss and would thin a good mask. An empty frame stays empty.
-    """
-    run = np.cumsum([index in starts for index in range(len(masks))])
-    empty = [is_empty(mask) for mask in masks]
-    out = []
-    for index, mask in enumerate(masks):
-        if empty[index]:
-            out.append(np.zeros(mask.shape, np.float32))
-            continue
-        near = [
-            masks[i]
-            for i in range(max(0, index - 1), min(len(masks), index + 2))
-            if run[i] == run[index] and not empty[i]
-        ]
-        out.append(np.mean(near, axis=0, dtype=np.float32))
-    return out
-
-
-def grow_and_soften(mask, grow, soften):
-    """Widen the mask by `grow` px, then blur its edge by a gaussian of radius
-    `soften` px."""
-    image = Image.fromarray(np.rint(mask).astype(np.uint8))
-    if grow:
-        image = image.filter(ImageFilter.MaxFilter(2 * grow + 1))
-    if soften:
-        image = image.filter(ImageFilter.GaussianBlur(soften))
-    return np.asarray(image)
-
-
-def person_masks(original, redrawn, starts, grow, soften):
-    """The crop-sized 0-255 mask of each frame, from both crops' person masks."""
-    joined = [np.maximum(a, b) for a, b in zip(original, redrawn)]
-    averaged = average_three(joined, starts)
-    return [grow_and_soften(mask, grow, soften) for mask in averaged]
-
-
 def paste_masked(source, crop, square, strength, person, fade):
     """`paste_crop` with its round mask cut down to `person`, a crop-sized
     0-255 mask. Where the mask is 0 the source pixel comes through as it was."""
-    x, y, side, _ = (int(v) for v in square)
-    height, width = source.shape[:2]
-    x0, y0, x1, y1 = max(0, x), max(0, y), min(width, x + side), min(height, y + side)
-    if x1 <= x0 or y1 <= y0:
-        return source
-    inside = (slice(y0 - y, y1 - y), slice(x0 - x, x1 - x))
-    size = (side, side)
-    patch = Image.fromarray(crop).resize(size, Image.LANCZOS)
-    patch = np.asarray(patch, np.float32)[inside]
-    shape = Image.fromarray(person).resize(size, Image.BILINEAR)
-    mask = np.asarray(shape, np.float32)[inside] / 255
-    mask = mask * feather_mask(side, fade)[inside]
-    region = source[y0:y1, x0:x1].astype(np.float32)
-    weight = float(mask.sum())
-    if weight <= 0:
-        return source
-    patch = patch + ((region - patch) * mask[..., None]).sum((0, 1)) / weight
-    alpha = (mask * strength)[..., None]
-    out = source.copy()
-    blended = np.rint(region * (1 - alpha) + patch * alpha)
-    out[y0:y1, x0:x1] = np.clip(blended, 0, 255).astype(np.uint8)
-    return out
+    return paste_crop(
+        source, Image.fromarray(crop), square, strength, fade, True, person
+    )
 
 
 def check_lengths(source, redrawn, track, masks=()):
@@ -161,8 +103,7 @@ def paste_person(source, redrawn, track, original_mask, redrawn_mask, grow, soft
     before, count = int(track["pad_before"]), len(source)
     window = slice(before, before + count)
     original, new = original_mask[window], redrawn_mask[window]
-    starts = {int(reset["frame"]) for reset in track.get("resets") or []}
-    masks = person_masks(original, new, starts, grow, soften)
+    masks = person_masks(original, new, track_starts(track), grow, soften)
     out, shares, kept_empty = [], [], 0
     for index, entry in enumerate(track["frames"]):
         strength = min(float(entry.get("strength") or 0.0), 1.0)

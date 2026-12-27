@@ -40,7 +40,8 @@ refuse a clip the model cannot take before the detector loads.
 `paste_face_track` is the other half: given the clip, the crops after a
 face-detail pass, and the track, it puts each repaired crop back over its
 square with a feathered round mask scaled by that frame's strength, so the
-change fades out at the edges and is absent where the strength is 0.
+change fades out at the edges and is absent where the strength is 0. Person
+mattes of the crops cut that mask down to the person (`dw/tasks/person_mask.py`).
 """
 
 import logging
@@ -50,6 +51,12 @@ from PIL import Image
 
 from ..dsp import as_channels_samples
 from ..events import emit_log, emit_warning
+from ..face_paste_rules import (
+    DEFAULT_GROW,
+    DEFAULT_SOFTEN,
+    paste_feather_problems,
+    paste_matte_problems,
+)
 from ..media_types import AudioVideo, JsonRecord
 from ..shots import carried_shots
 from ..task_problems import (
@@ -59,10 +66,16 @@ from ..task_problems import (
     FACE_SELECT_CHOICES,
     check_face_detector_source,
     face_track_problems,
-    paste_feather_problems,
 )
-from ..task_domains import SOURCE_FPS, check_arguments, real_number, source_fps_problem
+from ..task_domains import (
+    SOURCE_FPS,
+    check_arguments,
+    real_number,
+    source_fps_problem,
+    whole_number,
+)
 from ..variable_constraints import aligned
+from .person_mask import paste_masks, warn_unmasked
 from .scene_cuts import content_cuts
 from .video_utils import frames_as_pil_list, load_audio_video
 from .weights import argument_or_default, file_entries
@@ -780,7 +793,7 @@ def feather_mask(side, feather):
     return t * t * (3 - 2 * t)
 
 
-def paste_crop(source_rgb, crop, square, strength, feather, color_match):
+def paste_crop(source_rgb, crop, square, strength, feather, color_match, person=None):
     """One frame with a repaired crop blended back over its square.
 
     Args:
@@ -792,6 +805,9 @@ def paste_crop(source_rgb, crop, square, strength, feather, color_match):
         feather: Fraction of the mask's radius that fades (feather_mask)
         color_match: Shift the crop's mean colour, inside the mask, onto the
             source's before blending
+        person: A square 0-255 mask of any size to cut the round mask down
+            to, or None for the round mask alone. Where it is 0 the source
+            pixel comes through as it was
     """
     x, y, side, _ = (int(v) for v in square)
     height, width = source_rgb.shape[:2]
@@ -804,6 +820,9 @@ def paste_crop(source_rgb, crop, square, strength, feather, color_match):
         crop.convert("RGB").resize((side, side), Image.LANCZOS), dtype=np.float32
     )
     mask = feather_mask(side, feather)
+    if person is not None:
+        shape = Image.fromarray(person).resize((side, side), Image.BILINEAR)
+        mask = np.asarray(shape, np.float32) / 255 * mask
     inside = (slice(y0 - y, y1 - y), slice(x0 - x, x1 - x))
     patch, mask = patch[inside], mask[inside]
     region = source_rgb[y0:y1, x0:x1].astype(np.float32)
@@ -841,7 +860,18 @@ def _read_track(track):
     return track
 
 
-def paste_face_track(clip, repaired, track, feather=0.3, color_match=True, fps=None):
+def paste_face_track(
+    clip,
+    repaired,
+    track,
+    feather=0.3,
+    color_match=True,
+    fps=None,
+    source_matte=None,
+    repaired_matte=None,
+    grow=DEFAULT_GROW,
+    soften=DEFAULT_SOFTEN,
+):
     """Task command: put repaired face crops back into the clip they came from.
 
     Args:
@@ -857,11 +887,19 @@ def paste_face_track(clip, repaired, track, feather=0.3, color_match=True, fps=N
         fps: The output's frame rate - omitted or "source" for the clip's
             own, or a number above zero for that rate (#1090). No frames are
             added or dropped for it
+        source_matte: Person matte of the crops crop_face_track cut - white is
+            the person. With `repaired_matte`, only the person is pasted and
+            the background inside the crop stays the source's
+        repaired_matte: Person matte of the `repaired` crops
+        grow: Pixels of the crop to widen the person mask by
+        soften: Pixels of the crop to blur the person mask's edge by
     Returns:
         An AudioVideo: the source frames with the face pasted back where the
         strength is above 0, and the source frame itself where it is 0
     """
-    problems = paste_feather_problems(feather)
+    problems = paste_feather_problems(feather) + paste_matte_problems(
+        {"source_matte": source_matte, "repaired_matte": repaired_matte}
+    )
     if problems:
         raise ValueError("; ".join(message for _, message in problems))
     feather = float(feather)
@@ -905,12 +943,23 @@ def paste_face_track(clip, repaired, track, feather=0.3, color_match=True, fps=N
             f"{track.get('pad_after')}) - a repair pass must keep every crop"
         )
 
+    people = None
+    if source_matte is not None:
+        check_arguments("paste_face_track", grow=grow, soften=soften)
+        grow = whole_number(grow, "grow", "paste_face_track")
+        soften = real_number(soften, "soften", "paste_face_track")
+        people = paste_masks(source_matte, repaired_matte, crops, track, grow, soften)
+
     before = int(track["pad_before"])
-    out, pasted = [], 0
+    out, pasted, unmasked = [], 0, 0
     for index, (frame, entry) in enumerate(zip(frames, track["frames"])):
         strength = float(entry.get("strength") or 0.0)
         square = entry.get("crop")
         if strength <= 0 or not square:
+            out.append(frame)
+            continue
+        if people and not people[index].any():
+            unmasked += 1
             out.append(frame)
             continue
         rgb = np.asarray(frame.convert("RGB"))
@@ -923,14 +972,19 @@ def paste_face_track(clip, repaired, track, feather=0.3, color_match=True, fps=N
                     min(strength, 1.0),
                     feather,
                     color_match,
+                    people[index] if people else None,
                 )
             )
         )
         pasted += 1
 
+    if unmasked:
+        warn_unmasked(unmasked, unmasked + pasted)
+
     emit_log(
         f"paste_face_track: pasted into {pasted} of {len(frames)} frames "
-        f"(feather {feather}, color_match {bool(color_match)})"
+        f"(feather {feather}, color_match {bool(color_match)}, "
+        f"person mask {'on' if people else 'off'})"
     )
     # Same frames, one for one, so the clip's sound and shots still hold
     return AudioVideo(
