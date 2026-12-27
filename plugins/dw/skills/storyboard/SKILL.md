@@ -130,6 +130,11 @@ first seed. To change one thing only (add a hat), a single-reference edit of
 board 1 ("change only the hat") keeps the rest. Check the boards side by side
 before any video. Each board then becomes a shot's first frame (section 3).
 
+To show time passing, use the same framing twice: a loaf on the step, then the
+step empty. Edit board 1 with an instruction naming only the change ("remove
+only the loaf; the step is empty"). Removing the subject hasn't been tried for
+this, so compare the two boards first. Craft guidance, not measured.
+
 ## 4. Animatic
 
 Boards, a scratch voice and a music bed cut into one timed clip, cheaply, to
@@ -167,4 +172,5 @@ grid, each tile named with its position.
 
 `dw:flux3-klein`, `dw:cinematography`, `dw:script-to-video`; Higgsfield
 Popcorn (concept only) and Shot Board (MIT) for the two shapes;
+*How to Become an AI Film Director* (Alex Prompter) for time passing in 3b;
 `workflows/templates/animatic.json`; `docs/TASKS.md` (`stills_to_video`).

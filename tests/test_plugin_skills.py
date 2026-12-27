@@ -1544,6 +1544,35 @@ class TestScriptToVideoBeatReview:
         )
 
 
+STORY_CHECK = os.path.join(
+    os.path.dirname(SCRIPT_SKILL), "references", "story-check.md"
+)
+
+
+class TestScriptToVideoStoryCheck:
+    """#2275: a loose idea and a drafted shot list are checked as text, before
+    GPU time; the agent proposes and the user decides."""
+
+    def test_step_2_links_the_check_before_the_list_is_saved(self):
+        body = skill_body(SCRIPT_SKILL)
+        step = _flat(body[body.index("## 2.") : body.index("## 3.")])
+        assert "or a story idea" in frontmatter(body)["description"]
+        before_save = step[: step.index("Save the list as")]
+        assert "`references/story-check.md`" in before_save
+        assert "check that each earns its place (`story-check.md`)" in before_save
+        assert "the user decides" in before_save
+        assert "A finished script, or a single picture or clip, skips that" in step
+
+    def test_the_check_leaves_the_decision_with_the_user(self):
+        text = _flat(_read(STORY_CHECK))
+        assert "**The user decides.**" in text
+        assert "change only on their yes" in text
+        assert "**together, once**" in text
+        assert "**Deliberate repetition is not a finding.**" in text
+        assert "Invent nothing" in text
+        assert "`minimax-h3/references/prompt-lint.md`" in text
+
+
 SERIES_SKILL = os.path.join(PLUGIN_DIR, "skills", "series-episodes", "SKILL.md")
 SERIES_LOOK = os.path.join(os.path.dirname(SERIES_SKILL), "references", "look.md")
 
