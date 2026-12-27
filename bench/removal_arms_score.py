@@ -23,6 +23,11 @@ the output. The mask is only a ruler: no arm is pasted or repaired with it.
   pixels the arm had to invent. The source's own number there is the target
   moving, so compare arms with each other and not with the source.
 
+- **brightness steps**: the outside pixels' mean luma, frame to frame, minus the
+  source's own change over the same pixels. `brightness_step` is the largest (with
+  its frame) and `brightness_steps` lists every frame past `STEP` levels. The means
+  above average a one-frame jump of the whole picture away; this one names it.
+
 Read each flicker number against the source's row: that is the clip's own grain
 and codec noise. Writes `scores.json` and `side-by-side.mp4` (source and the arms,
 labelled, two to a row, no audio) in DIR.
@@ -42,6 +47,7 @@ import temporal_flicker as tf  # noqa: E402
 from klein_edit_drift import outside  # noqa: E402
 
 GROW = 24
+STEP = 1.0
 
 
 def fit(frames, width, height):
@@ -96,6 +102,17 @@ def flow_flicker(frames, flows, masks):
     return total / count if count else None
 
 
+def brightness_steps(source, arm, masks):
+    """Per pair: the arm's change in mean luma over `masks` minus the source's."""
+    difference = [a - s for a, s in zip(tf._luma(arm), tf._luma(source))]
+    return np.array(
+        [
+            float((difference[t + 1] - difference[t])[m].mean()) if m.any() else 0.0
+            for t, m in enumerate(masks)
+        ]
+    )
+
+
 def score(source, target, arms, grow=GROW):
     """`target` is the (T, H, W) bool mask; `arms` maps a name to its frames."""
     height, width = source.shape[1:3]
@@ -129,6 +146,12 @@ def score(source, target, arms, grow=GROW):
             pooled, worst = outside_psnr(source, fitted, keep)
             row["outside_psnr"] = round(pooled, 2)
             row["worst_frame"] = round(worst, 2)
+            steps = brightness_steps(source, fitted, pair_keep)
+            at = int(np.abs(steps).argmax())
+            row["brightness_step"] = [at + 1, round(float(steps[at]), 2)]
+            row["brightness_steps"] = [
+                int(t) + 1 for t in np.flatnonzero(np.abs(steps) > STEP)
+            ]
         result["arms"][name] = row
     return result
 

@@ -70,6 +70,16 @@ def test_flicker_is_seen_outside_and_in_the_fill_separately():
     assert arms["filled"]["filled_change"] == pytest.approx(20, abs=0.5)
 
 
+def test_a_one_frame_jump_in_brightness_is_named():
+    source = _source()
+    arm = source.copy()
+    arm[3:] = np.where(_target()[3:, ..., None], 255, source[3:] - 5)
+    rows = score.score(source, _target(), {"same": source, "a": arm}, grow=4)["arms"]
+    assert rows["same"]["brightness_steps"] == []
+    assert rows["a"]["brightness_steps"] == [3]
+    assert rows["a"]["brightness_step"] == [3, pytest.approx(-5, abs=0.1)]
+
+
 def test_an_arm_of_another_size_is_resized_and_a_short_one_refused():
     source = _source()
     big = np.kron(source, np.ones((1, 2, 2, 1), np.uint8))
