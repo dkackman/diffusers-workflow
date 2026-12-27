@@ -20,6 +20,7 @@ never from the caller (`acknowledged_record`).
 
 import copy
 import logging
+import mimetypes
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, NamedTuple, Optional, Union
@@ -410,8 +411,31 @@ def argument_reference_errors(
                 # Every resolver here raises with a message written for
                 # the person who wrote the reference - a traversal
                 # refusal from the security layer included
-                errors.append({"path": path, "message": str(e)})
+                message = str(e)
+                if path.startswith("variables.") and is_asset_reference(leaf):
+                    message = _omitted_media_message(path, leaf, message)
+                errors.append({"path": path, "message": message})
     return errors
+
+
+def _omitted_media_message(path, leaf, miss):
+    """A stored default naming no file is the caller having left the variable
+    out - a template's placeholder ('asset:clip.mp4') is a name they never
+    typed, so lead with what to pass rather than with that name (#2271)."""
+    where = path[len("variables.") :]
+    name = where.split(".")[0].split("[")[0]
+    major = (mimetypes.guess_type(leaf)[0] or "").split("/")[0]
+    kind = {"video": "a video clip", "audio": "an audio file", "image": "an image"}.get(
+        major, "a file"
+    )
+    at = "" if where == name else f" at '{where}'"
+    return (
+        f"'{name}' is required and was not given: it takes {kind}. The "
+        f"workflow's default{at}, '{leaf}', is only a stand-in that names no "
+        f"file here. Pass arguments.{name} with an 'asset:' reference (a file "
+        f"in the asset library) or an 'output:' reference (a finished run's "
+        f"file). {miss}"
+    )
 
 
 def _effective_values(definition, supplied):
