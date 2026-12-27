@@ -802,7 +802,7 @@ def test_image_to_video_validates_its_hold_audio_variable(value, refused):
 # Then to 17_465 (measured 17_439, 2026-12-27) for #1320 stage 4 (#2288):
 # `minimax/face-repair-ref`, one new entry with a cost block, whose
 # twenty-six variable names cost more than its summary.
-# Then to 17_805 (measured 17_781, 2026-12-27) for the four clip effects: `change-speed`,
+# Then to 17_805 (measured 17_782, 2026-12-27) for the four clip effects: `change-speed`,
 # `reverse-clip`, `punch-in` and `camera-shake`, unpriced.
 COMPACT_BUDGET = 17_805
 # The shape=sequence listing to 1_650 (measured 1_642) for
