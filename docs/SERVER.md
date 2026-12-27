@@ -185,7 +185,7 @@ box's default card.
 
 ## The pages
 
-The sidebar lists every workspace on the server (`+ new` creates one), the
+The sidebar lists every workspace on the server (**New workspace** creates one), the
 default first, then folders, then the rest. Drag a workspace onto a folder to
 file it, onto another workspace to put both in a new folder (its name opens to
 be typed over), or onto the zone below the list to take it out; each row's
@@ -203,9 +203,9 @@ Below the workspaces, **Shared** holds what every workspace sees - Prompts,
 the `common` Assets library and the read-only Examples - and **Server**
 holds Activity, Models, Connect and System. The header carries the breadcrumb, a VRAM
 meter per card with a status popover (workers, queue), the API-token key
-icon, a finish-alert toggle, the theme toggle, and links to these docs and
-`/docs`; the workflow schema is a top-bar icon beside the OpenAPI link
-(`#/server/schema`), not a sidebar row. `?` lists the keyboard shortcuts.
+icon, a finish-alert toggle, the theme toggle, and a **Help** menu with these
+docs, the API reference (`/docs`) and the workflow schema
+(`#/server/schema`), which is no sidebar row. `?` lists the keyboard shortcuts.
 
 The text filters on Jobs, Gallery, Assets, Prompts and Schema share one rule:
 every word typed must be somewhere in what the page searches, in any order,

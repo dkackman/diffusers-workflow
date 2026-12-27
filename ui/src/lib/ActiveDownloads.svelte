@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { X } from '@lucide/svelte'
+  import { Button, ProgressBar } from 'carbon-components-svelte'
+  import Close from 'carbon-icons-svelte/lib/Close.svelte'
   import { api } from './api'
   import { action } from './action.svelte'
   import { downloadLabel } from './downloadLabel'
@@ -47,36 +48,40 @@
     download.total
       ? Math.min(100, Math.round((100 * download.downloaded) / download.total))
       : null
+  const progress = (download: ModelDownload) =>
+    download.status === 'failed'
+      ? (download.error ?? 'failed')
+      : download.total
+        ? `${gb(download.downloaded)} / ${gb(download.total)} GB`
+        : `${gb(download.downloaded)} GB…`
 </script>
 
 <LoadState of={downloadsRead} label="downloads" quiet>
   {#each downloads.filter((d) => d.status === 'downloading' || (d.finished_at && Date.now() / 1000 - d.finished_at < 300)) as download (download.id)}
-    <div class={['dl', { failed: download.status === 'failed' }]}>
-      <span class="dlrepo">{downloadLabel(download)}</span>
+    <div class="dl">
+      {#if download.status === 'downloading' || download.status === 'failed'}
+        <!-- With no total to measure against, Carbon's bar just moves -->
+        <ProgressBar
+          size="sm"
+          labelText={downloadLabel(download)}
+          value={pct(download) ?? undefined}
+          status={download.status === 'failed' ? 'error' : 'active'}
+          helperText={progress(download)}
+        />
+      {:else}
+        <span>{downloadLabel(download)}</span>
+        <span class="muted">{download.status}</span>
+      {/if}
       {#if download.status === 'downloading'}
-        {#if pct(download) != null}
-          <span class="dlbar">
-            <span style="width: {pct(download)}%"></span>
-          </span>
-          <span class="muted dlnum">
-            {gb(download.downloaded)} / {gb(download.total ?? 0)} GB
-          </span>
-        {:else}
-          <span class="muted dlnum">{gb(download.downloaded)} GB…</span>
-        {/if}
-        <button
-          class="quiet icon"
+        <Button
+          kind="ghost"
+          size="small"
+          icon={Close}
+          iconDescription="cancel this download - partial files resume on retry"
           onclick={() => cancelDownload.run(download.id)}
           disabled={cancelDownload.busy}
-          title="cancel this download - partial files resume on retry"
           aria-label="cancel downloading {downloadLabel(download)}"
-        >
-          <X size={14} />
-        </button>
-      {:else if download.status === 'failed'}
-        <span class="bad">{download.error}</span>
-      {:else}
-        <span class="muted">{download.status}</span>
+        />
       {/if}
     </div>
   {/each}
@@ -86,35 +91,7 @@
   .dl {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 0.4rem 0.7rem;
-    font-size: 0.88rem;
-    margin-bottom: 0.4rem;
-  }
-  .dl.failed .bad {
-    font-size: 0.82rem;
-  }
-  .dlrepo {
-    font-family: var(--font-mono);
-    font-size: var(--t-sm);
-    font-weight: 500;
-  }
-  .dlbar {
-    width: 180px;
-    height: 7px;
-    border-radius: 4px;
-    background: var(--line);
-    overflow: hidden;
-    display: inline-block;
-  }
-  /* A download in flight - the machine working, so the signal colour, the
-     same as a running job and a filling progress bar */
-  .dlbar > span {
-    display: block;
-    height: 100%;
-    background: var(--live);
-  }
-  .dlnum {
-    font-variant-numeric: tabular-nums;
+    gap: var(--cds-spacing-05);
+    max-width: 40rem;
   }
 </style>

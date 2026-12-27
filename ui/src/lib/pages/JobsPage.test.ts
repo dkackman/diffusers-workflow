@@ -244,7 +244,7 @@ it('titles the version badge with its ordinal', async () => {
   data.jobs = [summary({ id: 'v1', workflow_name: 'e2e-card', run_version: 3 })]
   render(JobsPage)
   await waitFor(() => expect(screen.getByText('v3')).toBeTruthy())
-  expect(screen.getByText('v3').getAttribute('title')).toBe(
+  expect(screen.getByText('v3').closest('[title]')?.getAttribute('title')).toBe(
     '3rd job of this workflow in this folder',
   )
 })
@@ -910,9 +910,9 @@ it('each row shows its picture, prompt and note', async () => {
   expect(screen.queryByText('second line')).toBeNull()
   // The row with a run has its picture; the other keeps the same slot
   await waitFor(() =>
-    expect(container.querySelectorAll('.row .proof img').length).toBe(1),
+    expect(container.querySelectorAll('.jobrow .proof img').length).toBe(1),
   )
-  expect(container.querySelectorAll('.row .proof').length).toBe(2)
+  expect(container.querySelectorAll('.jobrow .proof').length).toBe(2)
   // Each id is on its own line, whole
   expect(screen.getByText('a-1').closest('code')).toBeTruthy()
 })
@@ -1050,10 +1050,13 @@ it("another workspace's job has no proof slot", async () => {
   data.files = [proofFile('run-a')]
   const { container } = render(JobsPage)
   await waitFor(() =>
-    expect(container.querySelectorAll('.row .proof img').length).toBe(1),
+    expect(container.querySelectorAll('.jobrow .proof img').length).toBe(1),
   )
   const slot = (id: string) =>
-    container.querySelector(`.row[href$="${id}"] .proof`)!
+    container
+      .querySelector(`a[href$="${id}"]`)!
+      .closest('tr')!
+      .querySelector('.proof')!
   expect(slot('a-1').querySelector('img')).toBeTruthy()
   // the column stays, so rows line up; nothing is drawn in it
   expect(slot('b-2').children.length).toBe(0)

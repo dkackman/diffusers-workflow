@@ -79,7 +79,7 @@ test('long prose arguments collapse to a line and expand on demand', async ({
   await expect(search).toBeVisible()
   await search.focus()
   await expect(
-    page.locator('.ui-suggest [role="option"]').first(),
+    page.getByRole('listbox').getByRole('option').first(),
   ).toBeVisible()
 })
 

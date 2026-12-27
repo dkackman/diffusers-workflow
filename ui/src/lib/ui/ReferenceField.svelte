@@ -8,7 +8,13 @@
   // started from: one that lands after the field moved on is reported, not
   // written. Choices of what to offer and show are referenceField.ts's.
   import { onDestroy, type Snippet } from 'svelte'
-  import { Images, Upload } from '@lucide/svelte'
+  import ImageCopy from 'carbon-icons-svelte/lib/ImageCopy.svelte'
+  import Upload from 'carbon-icons-svelte/lib/Upload.svelte'
+  import {
+    Button,
+    FormHelperText,
+    InlineLoading,
+  } from 'carbon-components-svelte'
   import MediaPicker from './MediaPicker.svelte'
   import { reportUploads, uploadAll, type UploadResult } from '../uploads'
   import ErrorLine from './ErrorLine.svelte'
@@ -249,7 +255,7 @@
   <div class="row1">
     <Suggest
       {id}
-      class={isReference(value) ? 'referencefield ref' : 'referencefield'}
+      class={isReference(value) ? 'mono' : undefined}
       placeholder={placeholder ?? `type, drop or choose ${named}`}
       {value}
       {suggestions}
@@ -259,26 +265,28 @@
       oninput={typing}
     />
     {#if takesFiles}
-      <button
-        type="button"
-        class="quiet withicon"
+      <Button
+        kind="tertiary"
+        size="field"
+        icon={ImageCopy}
         title={`Choose ${named} from the assets or earlier jobs`}
         onclick={() => (browsing = true)}
       >
-        <Images size={14} /> Choose…
-      </button>
-      <button
-        type="button"
-        class="quiet withicon"
+        Choose…
+      </Button>
+      <Button
+        kind="tertiary"
+        size="field"
+        icon={Upload}
         title={`Upload ${named} from this computer, or drop one here`}
         disabled={uploading.busy}
         onclick={() => fileInput?.click()}
       >
-        <Upload size={14} /> Upload…
-      </button>
+        Upload…
+      </Button>
       <input
         bind:this={fileInput}
-        class="hidden"
+        hidden
         type="file"
         accept={media ? `${media}/*` : undefined}
         onchange={pick}
@@ -287,14 +295,12 @@
     {@render children?.()}
   </div>
   {#if uploading.busy}
-    <div class="muted status">uploading…</div>
+    <InlineLoading description="uploading…" />
   {:else if failure != null}
-    <div class="status">
-      <ErrorLine error={failure} doing="upload that file" />
-      <p class="muted">The path above can still be typed by hand.</p>
-    </div>
+    <ErrorLine error={failure} doing="upload that file" />
+    <FormHelperText>The path above can still be typed by hand.</FormHelperText>
   {:else if error}
-    <div class="warn status">{error}</div>
+    <FormHelperText class="warn">{error}</FormHelperText>
   {/if}
   {#if preview}
     <div class="preview">
@@ -305,34 +311,17 @@
 
 <style>
   .reference {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
+    display: grid;
+    gap: var(--cds-spacing-03);
     min-width: 0;
   }
   .row1 {
     display: flex;
-    gap: 0.35rem;
-    align-items: center;
+    gap: 1px;
     flex-wrap: wrap;
   }
-  .row1 :global(input.referencefield) {
+  .row1 > :global(:first-child) {
     flex: 1;
     min-width: 10rem;
-  }
-  .hidden {
-    display: none;
-  }
-  .withicon {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    flex: none;
-  }
-  .status {
-    font-size: 0.75rem;
-  }
-  .status p {
-    margin: 0;
   }
 </style>

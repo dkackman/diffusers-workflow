@@ -28,6 +28,7 @@
     "@testing-library/svelte": "^5.4.2",
     "@tsconfig/svelte": "^5.0.9",
     "@types/node": "^24.13.3",
+    "carbon-preprocess-svelte": "^0.15.4",
     "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-svelte": "^3.24.1",
@@ -44,12 +45,14 @@
     "vitest": "^5.1.1"
   },
   "dependencies": {
-    "@lucide/svelte": "^1.77.0",
-    "bits-ui": "^2.22.0",
-    "monaco-editor": "^0.58.0",
-    "svelte-sonner": "^1.2.3"
+    "@fontsource/ibm-plex-mono": "^6.0.0",
+    "@fontsource/ibm-plex-sans": "^6.0.0",
+    "carbon-components-svelte": "^0.114.15",
+    "carbon-icons-svelte": "^13.18.2",
+    "monaco-editor": "^0.58.0"
   },
   "allowScripts": {
+    "carbon-components-svelte": false,
     "fsevents@2.3.3": true,
     "fsevents@2.3.2": true
   },

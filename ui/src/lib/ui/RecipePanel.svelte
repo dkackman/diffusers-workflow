@@ -8,8 +8,15 @@
   // workspace, never the one the picker is on (#1600)
   import type { Snippet } from 'svelte'
   import { untrack } from 'svelte'
-  import { FolderOpen } from '@lucide/svelte'
-  import CopyButton from '../CopyButton.svelte'
+  import FolderOpen from 'carbon-icons-svelte/lib/FolderOpen.svelte'
+  import {
+    DescriptionList,
+    DescriptionListItem,
+    Button,
+    CopyButton,
+    FormHelperText,
+    Link,
+  } from 'carbon-components-svelte'
   import { api } from '../api'
   import { ApiError } from '../apiErrors'
   import { outputUrl } from '../apiUrls'
@@ -167,57 +174,67 @@
       {const head = $derived(rows.filter((r) => r.key !== 'argument'))}
       {const args = $derived(rows.filter((r) => r.key === 'argument'))}
       {#if head.length}
-        <dl class="formgrid top">
+        <DescriptionList>
           {#each head as row (row.key)}
-            <dt>{row.label}</dt>
-            <dd
-              class={{ long: row.key === 'prompt' || row.key === 'negative' }}
-            >
-              {#if row.href}
-                <a href={row.href} title="open the job that made this file">
-                  {row.value}
-                </a>
-              {:else}
-                <span class="value">{row.value}</span>
-              {/if}
-              {#if row.copy}
-                <CopyButton
-                  text={row.value}
-                  title={`Copy the ${row.label.toLowerCase()}`}
-                />
-              {/if}
-            </dd>
+            <DescriptionListItem term={row.label}>
+              <div
+                class={[
+                  'made',
+                  { long: row.key === 'prompt' || row.key === 'negative' },
+                ]}
+              >
+                {#if row.href}
+                  <Link
+                    href={row.href}
+                    title="open the job that made this file"
+                  >
+                    {row.value}
+                  </Link>
+                {:else}
+                  <span class="value">{row.value}</span>
+                {/if}
+                {#if row.copy}
+                  <CopyButton
+                    size="sm"
+                    kind="ghost"
+                    text={row.value}
+                    iconDescription={`Copy the ${row.label.toLowerCase()}`}
+                  />
+                {/if}
+              </div>
+            </DescriptionListItem>
           {/each}
-        </dl>
+        </DescriptionList>
       {/if}
       <!-- An image's (or a tagged clip's) recipe is what it embeds: its job's read is not missed -->
       {#if jobId && job.status === 'error' && !m.metadata}
         <ErrorLine error={job.error} doing="load the job that made this file" />
       {/if}
       {#if embeddedWorkflow(m)}
-        <button
-          type="button"
-          class="quiet withicon"
+        <Button
+          kind="tertiary"
+          size="small"
+          icon={FolderOpen}
           onclick={() => openAsWorkflow(m)}
           title="open the embedded workflow definition in the editor"
         >
-          <FolderOpen size={14} />Open as workflow
-        </button>
+          Open as workflow
+        </Button>
       {/if}
       {#if args.length}
         <h4>Arguments</h4>
-        <dl class="formgrid top">
+        <DescriptionList>
           {#each args as row (row.label)}
-            <dt>{row.label}</dt>
-            <dd><code class="value">{row.value}</code></dd>
+            <DescriptionListItem term={row.label}>
+              <code class="value">{row.value}</code>
+            </DescriptionListItem>
           {/each}
-        </dl>
+        </DescriptionList>
       {/if}
       {#if m.inputs?.length || location}
-        <dl class="formgrid top">
+        <DescriptionList>
           {#if m.inputs?.length}
-            <dt>Made from</dt>
-            <dd>
+            <DescriptionListItem term="Made from">
               <ul class="inputs">
                 {#each m.inputs as input (input.kind + input.reference)}
                   {const link = $derived(inputLink(input))}
@@ -226,25 +243,31 @@
                       prefix={input.kind === 'asset' ? ASSET : OUTPUT}
                       name={inputName(input)}
                     />
-                    <a href={link.href} target={link.target} title={link.title}>
+                    <Link
+                      inline
+                      href={link.href}
+                      target={link.target}
+                      title={link.title}
+                    >
                       {link.text}
-                    </a>
+                    </Link>
                   </li>
                 {/each}
               </ul>
-            </dd>
+            </DescriptionListItem>
           {/if}
           {#if location}
-            <dt>Location</dt>
-            <dd><code class="value">{location}/</code></dd>
+            <DescriptionListItem term="Location">
+              <code class="value">{location}/</code>
+            </DescriptionListItem>
           {/if}
-        </dl>
+        </DescriptionList>
       {/if}
       {#if !m.metadata && !m.job}
         <p class="none">No recipe is saved with this file.</p>
-        <p class="hint">
+        <FormHelperText>
           A step saves one when its result sets embed_metadata.
-        </p>
+        </FormHelperText>
       {/if}
       {@render aside?.(m, reread)}
     {/snippet}
@@ -255,8 +278,8 @@
   .recipe {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-    font-size: var(--t-sm);
+    gap: var(--cds-spacing-03);
+    font-size: var(--cds-body-compact-01-font-size);
     min-width: 0;
   }
   h3,
@@ -264,28 +287,19 @@
     margin: 0;
   }
   h4 {
-    color: var(--muted);
-    font-size: var(--t-sm);
+    color: var(--cds-text-secondary);
+    font-size: var(--cds-body-compact-01-font-size);
   }
-  dl {
-    margin: 0;
-  }
-  dt {
-    font-weight: 600;
-    color: var(--muted);
-    overflow-wrap: anywhere;
-  }
-  dd {
-    margin: 0;
+  .made {
     display: flex;
     align-items: flex-start;
-    gap: var(--space-1);
+    gap: var(--cds-spacing-02);
     min-width: 0;
   }
   .value {
     overflow-wrap: anywhere;
   }
-  dd.long .value {
+  .long .value {
     white-space: pre-wrap;
   }
   .inputs {
@@ -297,10 +311,9 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--cds-spacing-03);
   }
-  .none,
-  .hint {
+  .none {
     margin: 0;
   }
 </style>

@@ -6,11 +6,11 @@ async function opensOnItsTile(page: Page, view: string) {
   // short enough that the seeded files run past the fold
   await page.setViewportSize({ width: 1280, height: 300 })
   await page.goto(`/#/ws/default/${view}`)
-  const picks = page.locator('.cellwrap .pick')
+  const picks = page.locator('.pickbox')
   await expect(picks.last()).toBeAttached()
   await expect(picks.last()).not.toBeInViewport()
-  const label = await picks.last().getAttribute('aria-label')
-  const name = label!.replace(/^select /, '')
+  const label = await picks.last().textContent()
+  const name = label!.trim().replace(/^select /, '')
 
   // a fresh page, as a link from elsewhere arrives
   await page.goto('about:blank')

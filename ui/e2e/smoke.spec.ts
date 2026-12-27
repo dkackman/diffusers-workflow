@@ -50,10 +50,10 @@ test('editor opens a workflow with introspected arguments', async ({
   await expect(page.locator('.availdesc').first()).toBeVisible()
   // reference values render as references (accent+mono styling) - the
   // variables grid's prompt: default and a step argument's variable: alike
-  await expect(page.locator('input.ref#wfvar-prompt')).toHaveValue(
+  await expect(page.locator('input#wfvar-prompt')).toHaveValue(
     'prompt:flux/biomechanical_daffodil',
   )
-  await expect(page.locator('.args input.ref').first()).toHaveValue(
+  await expect(page.locator('.args input').first()).toHaveValue(
     'variable:prompt',
   )
 })
@@ -177,9 +177,7 @@ test('the editor back link walks back to the workflow it opened', async ({
   await expect(page).toHaveURL(/#\/ws\/default\/edit\/models\/z-image$/)
   // the way back to the read-only page, which the bare "← workflows"
   // link never offered
-  await page
-    .getByRole('link', { name: '← models/z-image', exact: true })
-    .click()
+  await page.getByRole('link', { name: 'models/z-image', exact: true }).click()
   await expect(page).toHaveURL(/#\/ws\/default\/workflows\/models\/z-image$/)
   await expect(
     page.getByRole('heading', { name: 'models/z-image' }),
@@ -196,7 +194,7 @@ test('prompts page lists, creates at the root, and deletes', async ({
   await expect(
     page.getByRole('link', { name: /scenic_landscape/ }),
   ).toBeVisible()
-  await expect(page.getByText('minimax/')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^minimax\// })).toBeVisible()
 
   // create a scratch prompt through the editor
   await page.goto('/#/prompt-edit')
@@ -235,9 +233,9 @@ test('gallery groups every run of a workflow under one folder', async ({
   await page.goto('/#/gallery')
   // The fixture seeds two runs of the same workflow; a heading per run would
   // show a timestamped folder name. Scoped to the folder headings
-  // (`.group`) rather than every button - a cell's image `alt` is the full
+  // (`.groupheading`) rather than every button - a cell's image `alt` is the full
   // file name and would otherwise also match the run id pattern.
-  const folderHeadings = page.locator('.group')
+  const folderHeadings = page.locator('.groupheading')
   await expect(
     folderHeadings.filter({ hasText: /\d{8}-\d{6}-[0-9a-f]{8}/ }),
   ).toHaveCount(0)
@@ -253,8 +251,9 @@ test('downloads a multi-file gallery selection as one zip', async ({
   await expect(page.getByRole('heading', { name: 'Gallery' })).toBeVisible()
 
   // the fixture seeds these two files into the output directory
-  await page.getByRole('checkbox', { name: 'select e2e-one.png' }).click()
-  await page.getByRole('checkbox', { name: 'select e2e-two.png' }).click()
+  // Carbon draws the box as the input's label, over it
+  for (const name of ['select e2e-one.png', 'select e2e-two.png'])
+    await page.getByRole('checkbox', { name }).check({ force: true })
   await expect(page.getByText('2 selected')).toBeVisible()
 
   const download = page.waitForEvent('download')

@@ -10,37 +10,27 @@ import {
 const success = vi.hoisted(() => vi.fn())
 vi.mock('./toast', () => ({ notify: { success, error: vi.fn() } }))
 
+import { createRawSnippet } from 'svelte'
 import TokenPopover from './TokenPopover.svelte'
 import { overlayOpen } from './ui/layers.svelte'
 import { connection } from './connection.svelte'
 import { quiet, useQuietClock } from './test/quiet'
 
-// jsdom has no layout: Bits never positions the popover, so it stays
-// visibility:hidden, and an accessible-name query cannot see a hidden
-// element. These find it by its content attribute and read its label;
-// the e2e suite (a real browser) covers that it shows and is named, and
-// that a press outside closes it (Bits' dismiss layer does not see a
-// synthetic jsdom press as its own).
 useQuietClock()
 
-const popover = () =>
-  document.querySelector<HTMLElement>('[data-popover-content]')
+const popover = () => document.querySelector<HTMLElement>('[role="dialog"]')
 
 afterEach(() => {
   cleanup()
   document.body.innerHTML = ''
 })
 
-function trigger() {
-  const button = document.createElement('button')
-  button.textContent = 'API token'
-  document.body.appendChild(button)
-  button.focus()
-  return button
-}
+const trigger = createRawSnippet(() => ({
+  render: () => '<button>API token</button>',
+}))
 
 it('is a non-modal dialog with focus inside, holding a layer', async () => {
-  render(TokenPopover, { props: { open: true, anchor: trigger() } })
+  render(TokenPopover, { props: { open: true, trigger } })
   await waitFor(() => expect(popover()).not.toBeNull())
   const pop = popover()!
   expect(pop.getAttribute('role')).toBe('dialog')
@@ -51,7 +41,7 @@ it('is a non-modal dialog with focus inside, holding a layer', async () => {
 })
 
 it('closes on Escape', async () => {
-  render(TokenPopover, { props: { open: true, anchor: trigger() } })
+  render(TokenPopover, { props: { open: true, trigger } })
   await waitFor(() => expect(popover()).not.toBeNull())
   await fireEvent.keyDown(popover()!, { key: 'Escape' })
   await waitFor(() => expect(popover()).toBeNull())
@@ -60,11 +50,12 @@ it('closes on Escape', async () => {
 it('leaves a press on its own trigger to the trigger', async () => {
   // The trigger toggles; were the popover to close itself on that press
   // too, the trigger's toggle would reopen it
-  const button = trigger()
-  render(TokenPopover, { props: { open: true, anchor: button } })
+  render(TokenPopover, { props: { open: true, trigger } })
   await waitFor(() => expect(popover()).not.toBeNull())
+  const button = screen.getByRole('button', { name: 'API token' })
   await fireEvent.pointerDown(button)
-  await fireEvent.pointerUp(button)
+  await fireEvent.mouseDown(button)
+  await fireEvent.click(button)
   await quiet()
   expect(popover()).not.toBeNull()
 })
@@ -90,14 +81,14 @@ describe('saving a token', () => {
   async function enter(token: string) {
     const input = popover()!.querySelector('input')!
     await fireEvent.input(input, { target: { value: token } })
-    await fireEvent.click(screen.getByText('Save'))
+    await fireEvent.click(screen.getByRole('button', { name: 'Save' }))
   }
 
   it('an accepted token raises the epoch and closes', async () => {
     connection.state = 'locked'
     const before = connection.epoch
     answer(200)
-    render(TokenPopover, { props: { open: true, anchor: trigger() } })
+    render(TokenPopover, { props: { open: true, trigger } })
     await waitFor(() => expect(popover()).not.toBeNull())
     await enter('good')
     await waitFor(() => expect(popover()).toBeNull())
@@ -110,7 +101,7 @@ describe('saving a token', () => {
     connection.state = 'locked'
     const before = connection.epoch
     answer(401)
-    render(TokenPopover, { props: { open: true, anchor: trigger() } })
+    render(TokenPopover, { props: { open: true, trigger } })
     await waitFor(() => expect(popover()).not.toBeNull())
     await enter('bad')
     await waitFor(() =>
@@ -129,7 +120,7 @@ describe('saving a token', () => {
       calls += 1
       return new Promise((r) => (reply = r))
     })
-    render(TokenPopover, { props: { open: true, anchor: trigger() } })
+    render(TokenPopover, { props: { open: true, trigger } })
     await waitFor(() => expect(popover()).not.toBeNull())
     const input = popover()!.querySelector('input')!
     await fireEvent.input(input, { target: { value: 'tok' } })
@@ -143,7 +134,7 @@ describe('saving a token', () => {
   it('a reopened popover forgets the last refusal', async () => {
     answer(401)
     const view = render(TokenPopover, {
-      props: { open: true, anchor: trigger() },
+      props: { open: true, trigger },
     })
     await waitFor(() => expect(popover()).not.toBeNull())
     await enter('bad')
@@ -159,7 +150,7 @@ describe('saving a token', () => {
 
   it('an unreachable server says so inline', async () => {
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed')))
-    render(TokenPopover, { props: { open: true, anchor: trigger() } })
+    render(TokenPopover, { props: { open: true, trigger } })
     await waitFor(() => expect(popover()).not.toBeNull())
     await enter('any')
     await waitFor(() =>

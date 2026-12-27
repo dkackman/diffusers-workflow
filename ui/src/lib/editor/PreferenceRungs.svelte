@@ -34,29 +34,29 @@
 </ul>
 
 <style>
-  /* Under the field, in the field's column, as VariableNotes' hints */
+  /* Under the field, across its row */
   .rungs {
-    grid-column: 2 / -1;
+    grid-column: 1 / -1;
     list-style: none;
-    margin: calc(-1 * var(--space-1)) 0 0;
+    margin: 0;
     padding: 0;
-    font-size: var(--t-sm);
+    font-size: var(--cds-body-compact-01-font-size);
   }
   /* The tier in its own column, so a long refusal wraps beside it */
   li {
     display: grid;
     grid-template-columns: 5.5em 1fr;
     align-items: baseline;
-    gap: var(--space-2);
+    gap: var(--cds-spacing-03);
   }
   .tier {
-    color: var(--muted);
+    color: var(--cds-text-secondary);
   }
   .pick {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--space-1) var(--space-2);
+    gap: var(--cds-spacing-02) var(--cds-spacing-03);
   }
   .current .tier {
     color: inherit;
@@ -64,8 +64,5 @@
   }
   .skip code {
     text-decoration: line-through;
-  }
-  .warn {
-    color: var(--warn);
   }
 </style>

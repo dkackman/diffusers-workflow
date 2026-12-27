@@ -43,7 +43,7 @@ test('the requests list says what the request wants and shows its latest results
   page,
 }) => {
   await page.goto('/#/ws/default/overview')
-  const nav = page.getByRole('complementary', { name: 'navigation' })
+  const nav = page.getByRole('navigation', { name: 'navigation' })
   await nav.getByRole('link', { name: 'Requests' }).click()
   await expect(page).toHaveURL(/#\/ws\/default\/requests$/)
   await expect(page.getByRole('heading', { name: 'Requests' })).toBeVisible()
@@ -137,16 +137,16 @@ test('each item says its state in words: ready apart from waiting, with what it 
 
   // dropped: out of the plan, in its own closed group, with its failed take
   const group = page.getByTestId('dropped-group')
-  await expect(group.locator(':scope > summary')).toHaveText('Dropped (1)')
+  await expect(group.locator(':scope > button')).toHaveText('Dropped (1)')
   const cut = item(page, 'Cut scene')
   await expect(cut).toBeHidden()
-  await group.locator(':scope > summary').click()
+  await group.locator(':scope > button').click()
   await expect(cut.getByTestId('item-chip')).toHaveText('dropped')
   await expand(cut, 'Cut scene')
   await expect(
     cut.getByRole('list', { name: /^Takes of/ }).locator('.tile'),
   ).toHaveCount(1)
-  await expect(cut.locator('.strip .chip')).toHaveText('failed')
+  await expect(cut.locator('.strip .bx--tag')).toHaveText('failed')
   // the ledger keeps a dropped item as stored: no note is offered on one
   await expect(cut.getByRole('button', { name: /note/i })).toHaveCount(0)
   await expect(cut.getByRole('textbox')).toHaveCount(0)
@@ -249,7 +249,7 @@ test('a note for the agent says whether the agent is connected, and is in the le
   await expect(again.getByText(text)).toBeVisible()
   // the other items came back as they were: the dropped one still dropped
   await expect(
-    page.locator('[data-testid="dropped-group"] > summary'),
+    page.locator('[data-testid="dropped-group"] > button'),
   ).toHaveText('Dropped (1)')
   await expect(item(page, 'Hero poster').getByTestId('item-chip')).toHaveText(
     'done',
@@ -302,14 +302,14 @@ test("a request's jobs link narrows the Jobs page to it, with a chip", async ({
   )
   // only the three linked jobs: the restart tombstones are another matter
   await expect(
-    page.locator('.wschip', { hasText: `${ID} › hero` }),
+    page.locator('tbody .bx--tag', { hasText: `${ID} › hero` }),
   ).toHaveCount(2)
-  await expect(page.locator('.wschip', { hasText: `${ID} › cut` })).toHaveCount(
-    1,
-  )
-  await expect(page.locator('.chip.succeeded')).toHaveCount(2)
-  await expect(page.locator('.chip.failed')).toHaveCount(1)
-  await expect(page.locator('.chip.cancelled')).toHaveCount(0)
+  await expect(
+    page.locator('tbody .bx--tag', { hasText: `${ID} › cut` }),
+  ).toHaveCount(1)
+  await expect(page.locator('.bx--tag--green')).toHaveCount(2)
+  await expect(page.locator('.bx--tag--red')).toHaveCount(1)
+  await expect(page.locator('.bx--tag--magenta')).toHaveCount(0)
 
   // the chip leads back to the request, and clearing it widens the list
   await expect(chip.getByRole('link')).toHaveAttribute(
@@ -318,7 +318,7 @@ test("a request's jobs link narrows the Jobs page to it, with a chip", async ({
   )
   await chip.getByRole('button').click()
   await expect(chip).toHaveCount(0)
-  await expect(page.locator('.chip.cancelled')).toHaveCount(2)
+  await expect(page.locator('.bx--tag--magenta')).toHaveCount(2)
 })
 
 test("an item's jobs link narrows the Jobs page to that item", async ({
@@ -328,29 +328,32 @@ test("an item's jobs link narrows the Jobs page to that item", async ({
   const hero = item(page, 'Hero poster')
   // the item's menu holds its jobs and outputs, not the take strip
   await hero.getByRole('button', { name: /^More actions for/ }).click()
-  await page.getByRole('dialog').getByRole('link', { name: 'Its jobs' }).click()
+  await page
+    .getByRole('menu')
+    .getByRole('menuitem', { name: 'Its jobs' })
+    .click()
   const chip = page.getByTestId('req-filter')
   await expect(chip.getByRole('link')).toHaveAttribute(
     'title',
     `${ID} - open this request`,
   )
   await expect(chip).toContainText('› hero')
-  await expect(page.locator('.chip.succeeded')).toHaveCount(2)
-  await expect(page.locator('.chip.failed')).toHaveCount(0)
+  await expect(page.locator('.bx--tag--green')).toHaveCount(2)
+  await expect(page.locator('.bx--tag--red')).toHaveCount(0)
 })
 
 test("the item menu's widest entry fits inside it", async ({ page }) => {
   await page.goto(REQUEST)
   const hero = item(page, 'Hero poster')
   await hero.getByRole('button', { name: /^More actions for/ }).click()
-  const menu = page.getByRole('dialog')
+  const menu = page.getByRole('menu')
   const box = await menu.boundingBox()
-  const entries = menu.locator('.entries > li > :is(a, button)')
+  const entries = menu.getByRole('menuitem')
   expect(await entries.count()).toBeGreaterThan(1)
   for (const entry of await entries.all()) {
     const own = await entry.boundingBox()
-    // inside the panel's padding, and its words inside its own box
-    expect(own!.x + own!.width).toBeLessThan(box!.x + box!.width - 1)
+    // inside the panel, and its words inside its own box
+    expect(own!.x + own!.width).toBeLessThanOrEqual(box!.x + box!.width)
     expect(await entry.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
       true,
     )
@@ -422,7 +425,7 @@ async function asAgent(
 }
 async function choose(page: Page, row: Locator, entry: string) {
   await row.getByRole('button', { name: /^More actions for/ }).click()
-  await page.getByRole('dialog').getByRole('button', { name: entry }).click()
+  await page.getByRole('menu').getByRole('menuitem', { name: entry }).click()
 }
 
 test('accepting a take is shown at once, is in the ledger, and the toast takes it back', async ({
@@ -459,7 +462,7 @@ test('accepting a take is shown at once, is in the ledger, and the toast takes i
 
   put = written(page)
   await page
-    .getByRole('listitem')
+    .locator('.bx--toast-notification')
     .filter({ hasText: 'Accepted take 1 for Board sheet' })
     .getByRole('button', { name: 'Undo' })
     .click()
@@ -525,8 +528,8 @@ test('dropping an item others wait on says what it does to them, and Restore put
 
   // out of the plan, in the dropped group, with the way back
   const group = page.getByTestId('dropped-group')
-  await expect(group.locator(':scope > summary')).toHaveText('Dropped (1)')
-  await group.locator(':scope > summary').click()
+  await expect(group.locator(':scope > button')).toHaveText('Dropped (1)')
+  await group.locator(':scope > button').click()
   put = written(page)
   await shot.getByRole('button', { name: 'Restore' }).click()
   expect((await put).status()).toBe(200)
@@ -707,7 +710,7 @@ test('the run dialog prices what is ready, says what will not run, and spends no
   await expect(row.locator('.quote')).toContainText(
     'No time estimate for this workflow.',
   )
-  await expect(row.locator('.quote details summary')).toHaveText(
+  await expect(row.locator('.quote button[aria-expanded]')).toHaveText(
     "Why there's no estimate",
   )
   await expect(dialog.locator('.total')).toHaveText('total: no figure')
@@ -757,8 +760,8 @@ test('a held item says so, counts down, runs only when asked, and a note turns i
     /^1 item waiting for your OK\. The agent isn't connected, so nothing runs at .+ unless it reconnects\. Run it here, or leave a note\.$/,
   )
   const title = boardRow(page, 'title')
-  const chip = title.locator('.chip.held')
-  await expect(chip).toHaveText(/^waiting for your OK · \d\d:\d\d$/)
+  const chip = title.getByTestId('item-held')
+  await expect(chip).toHaveText(/^\s*waiting for your OK · \d\d:\d\d\s*$/)
   const first = await chip.textContent()
   await expect(chip).not.toHaveText(first ?? '', { timeout: 5000 })
 
@@ -866,7 +869,7 @@ test('running a ready item queues a job bound to its quote, and the job appears 
   // a done item can take another run, from its menu
   await title.getByRole('button', { name: /^More actions for/ }).click()
   await expect(
-    page.getByRole('dialog').getByRole('button', { name: 'Run another take…' }),
+    page.getByRole('menu').getByRole('menuitem', { name: 'Run another take…' }),
   ).toBeVisible()
 })
 
@@ -996,11 +999,11 @@ test('the request can be marked done and reopened from its menu, and deleted onc
   await menu.click()
   // an open request has no Delete
   await expect(
-    page.getByRole('dialog').getByRole('button', { name: 'Delete…' }),
+    page.getByRole('menu').getByRole('menuitem', { name: 'Delete…' }),
   ).toHaveCount(0)
   await page
-    .getByRole('dialog')
-    .getByRole('button', { name: 'Mark done' })
+    .getByRole('menu')
+    .getByRole('menuitem', { name: 'Mark done' })
     .click()
   expect((await put).status()).toBe(200)
   await expect(head.getByTestId('state-tag')).toHaveText('done')
@@ -1012,11 +1015,11 @@ test('the request can be marked done and reopened from its menu, and deleted onc
     state: 'done',
   })
   // closed: nothing here runs
-  await expect(page.getByRole('button', { name: /^Run/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Run\b/ })).toHaveCount(0)
 
   put = written(page)
   await menu.click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Reopen' }).click()
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Reopen' }).click()
   expect((await put).status()).toBe(200)
   await expect(head.getByTestId('state-tag')).toHaveText('open')
   stored = await ledger(request)
@@ -1032,15 +1035,15 @@ test('the request can be marked done and reopened from its menu, and deleted onc
   put = written(page)
   await menu.click()
   await page
-    .getByRole('dialog')
-    .getByRole('button', { name: 'Abandon' })
+    .getByRole('menu')
+    .getByRole('menuitem', { name: 'Abandon' })
     .click()
   expect((await put).status()).toBe(200)
   await expect(head.getByTestId('state-tag')).toHaveText('abandoned')
   await menu.click()
   await page
-    .getByRole('dialog')
-    .getByRole('button', { name: 'Delete…' })
+    .getByRole('menu')
+    .getByRole('menuitem', { name: 'Delete…' })
     .click()
   const confirm = page.getByRole('alertdialog')
   await expect(confirm).toContainText('Delete "E2E storyboard"?')
@@ -1056,6 +1059,8 @@ test('the request can be marked done and reopened from its menu, and deleted onc
   await expect(
     page.getByTestId('request-row').filter({ hasText: ID }),
   ).toBeVisible()
-  await expect(page.locator('a.row', { hasText: BOARD_ID })).toHaveCount(0)
+  await expect(
+    page.locator('[data-testid="request-row"]', { hasText: BOARD_ID }),
+  ).toHaveCount(0)
   expect((await request.get(BOARD_API)).status()).toBe(404)
 })

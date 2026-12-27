@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { TriangleAlert } from '@lucide/svelte'
+  import {
+    Button,
+    Checkbox,
+    Link,
+    SkeletonText,
+  } from 'carbon-components-svelte'
+  import WarningAlt from 'carbon-icons-svelte/lib/WarningAlt.svelte'
   import StatusChip from '../ui/StatusChip.svelte'
   import { api } from '../api'
   import { formatMinutes } from '../format'
@@ -8,7 +14,6 @@
   import { notify } from '../toast'
   import Details from '../ui/Details.svelte'
   import Modal from '../ui/Modal.svelte'
-  import Skeleton from '../ui/Skeleton.svelte'
   import type { PlanState } from './itemState'
   import { listening } from './listening.svelte'
   import {
@@ -56,7 +61,6 @@
   void queue.price()
 
   let open = $state(true)
-  let cancel = $state<HTMLButtonElement>()
   let told = false
   function closed() {
     if (told) return
@@ -147,15 +151,14 @@
   <li class="runrow" data-testid="run-row" data-key={item.key}>
     <div class="who">
       {#if !run.single}
-        <input
-          type="checkbox"
-          checked={row.ticked && !stale}
-          onchange={(event) => (row.ticked = event.currentTarget.checked)}
+        <Checkbox
+          hideLabel
+          labelText="Run {item.title}"
+          bind:checked={() => row.ticked && !stale, (on) => (row.ticked = on)}
           disabled={!!stale ||
             row.state !== 'priced' ||
             queue.started ||
             queue.busy}
-          aria-label="Run {item.title}"
         />
       {/if}
       <span class="name">{item.title}</span>
@@ -164,29 +167,25 @@
     </div>
     {#if stale}
       <p class="stale warn" role="status">
-        <TriangleAlert size={13} aria-hidden="true" />
+        <WarningAlt />
         <span>{stale}</span>
       </p>
     {/if}
     {#if hold}
       <p class={['held', { warn: hold.tone === 'warn' }]}>
-        {#if hold.tone === 'warn'}<TriangleAlert
-            size={13}
-            aria-hidden="true"
-          />{/if}
+        {#if hold.tone === 'warn'}<WarningAlt />{/if}
         <span>{hold.text}</span>
       </p>
     {/if}
     <div class="quote">
       {#if row.state === 'pricing'}
-        <Skeleton lines={1} label="pricing {item.title}" />
+        <div role="status" aria-label="pricing {item.title}">
+          <SkeletonText />
+        </div>
       {:else}
         {const line = $derived(quote(row))}
         <p class={{ warn: line.tone === 'warn' }}>
-          {#if line.tone === 'warn'}<TriangleAlert
-              size={13}
-              aria-hidden="true"
-            />{/if}
+          {#if line.tone === 'warn'}<WarningAlt />{/if}
           <span>{line.text}</span>
         </p>
         {#if line.detail}<Details
@@ -195,7 +194,7 @@
           />{/if}
         {#if row.verdict}
           <p class={['verdict', { warn: row.verdict.tone === 'warn' }]}>
-            <TriangleAlert size={13} aria-hidden="true" />
+            <WarningAlt />
             <span>
               {row.verdict.text}{#if row.verdict.remedy}
                 {row.verdict.remedy}{/if}
@@ -205,10 +204,7 @@
         {#if row.plan}
           {#each planNotes(row.plan) as note (note.text)}
             <p class={{ warn: note.tone === 'warn' }}>
-              {#if note.tone === 'warn'}<TriangleAlert
-                  size={13}
-                  aria-hidden="true"
-                />{/if}
+              {#if note.tone === 'warn'}<WarningAlt />{/if}
               <span>{note.text}</span>
             </p>
           {/each}
@@ -221,19 +217,19 @@
     {:else if row.state === 'queued' && row.job}
       <p class="outcome" role="status">
         <StatusChip status="queued" />
-        <a href={wsHref(workspace, 'jobs', row.job)}>Open job</a>
+        <Link inline href={wsHref(workspace, 'jobs', row.job)}>Open job</Link>
       </p>
     {:else if row.state === 'repriced'}
       <p class="outcome" role="alert">
         <span>The price moved. {now(row)}</span>
-        <button
-          type="button"
-          class="quiet"
+        <Button
+          kind="tertiary"
+          size="small"
           disabled={queue.busy || !!stale}
           onclick={() => queue.accept(item.key)}
         >
           Run at this price
-        </button>
+        </Button>
       </p>
     {:else if row.state === 'failed'}
       <div class="outcome bad" role="alert">
@@ -244,16 +240,7 @@
   </li>
 {/snippet}
 
-<Modal
-  bind:open
-  label={heading}
-  size="large"
-  onopenfocus={(event) => {
-    event.preventDefault()
-    cancel?.focus()
-  }}
->
-  <h2>{heading}</h2>
+<Modal bind:open label={heading} size="lg" focus="[data-cancel]">
   <div class="body">
     {#if rows.length}
       {#if firstRows.length}
@@ -300,45 +287,27 @@
     {#if run.retake}<p class="after">{run.retake}</p>{/if}
     {#if afterwards}<p class="after">Afterwards: {afterwards}</p>{/if}
   </div>
-  <div class="ui-actions">
-    <button
-      type="button"
-      class="bare"
-      bind:this={cancel}
-      onclick={() => (open = false)}
-    >
+  {#snippet footer()}
+    <Button kind="secondary" data-cancel onclick={() => (open = false)}>
       {queue.queued.length ? 'Close' : 'Cancel'}
-    </button>
-    <button
-      type="button"
+    </Button>
+    <Button
       disabled={!queue.settled || queue.busy || n === 0}
       onclick={() => queue.submit()}
     >
       {queue.busy ? 'Queuing…' : `Run ${n} ${n === 1 ? 'job' : 'jobs'}`}
-    </button>
-  </div>
+    </Button>
+  {/snippet}
 </Modal>
 
 <style>
-  h2 {
-    font-family: var(--font-sans);
-    font-size: var(--t-md);
-    margin: 0 0 var(--space-3);
-    overflow-wrap: anywhere;
-  }
   h3 {
-    font-family: var(--font-sans);
-    font-size: var(--t-sm);
-    margin: 0 0 var(--space-1);
+    margin: 0 0 var(--cds-spacing-02);
   }
   .body {
-    overflow-y: auto;
-    min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
-    margin-bottom: var(--space-4);
-    font-size: var(--t-sm);
+    gap: var(--cds-spacing-04);
   }
   ul {
     list-style: none;
@@ -347,34 +316,30 @@
   }
   p {
     margin: 0;
+    font-size: var(--cds-body-compact-01-font-size);
   }
   .runrow {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
-    padding: var(--space-2) 0;
+    gap: var(--cds-spacing-02);
+    padding: var(--cds-spacing-03) 0;
   }
   .runrow + .runrow {
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--cds-border-subtle);
   }
   .who {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 var(--space-2);
+    align-items: center;
+    gap: 0 var(--cds-spacing-03);
   }
-  .who input {
-    align-self: center;
-    flex: none;
-    width: auto;
-    margin: 0;
-  }
+
   .name {
     font-weight: 600;
     overflow-wrap: anywhere;
   }
   .who code {
-    font-size: var(--t-xs);
+    font-size: var(--cds-label-01-font-size);
   }
   .flow {
     margin-left: auto;
@@ -382,14 +347,14 @@
   .quote {
     display: flex;
     flex-direction: column;
-    gap: 0.1rem;
+    gap: var(--cds-spacing-01);
   }
   .quote p,
   .outcome {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-1) var(--space-2);
+    gap: var(--cds-spacing-02) var(--cds-spacing-03);
   }
   .quote :global(svg),
   .stale :global(svg),
@@ -400,7 +365,7 @@
   .stale {
     display: flex;
     align-items: center;
-    gap: var(--space-1) var(--space-2);
+    gap: var(--cds-spacing-02) var(--cds-spacing-03);
   }
   .quote span {
     min-width: 0;
@@ -409,30 +374,22 @@
   .outcome p {
     margin: 0;
   }
-  .outcome button {
-    padding: 0.2rem 0.6rem;
-  }
+
   .total {
     font-weight: 600;
     text-align: right;
-    border-top: 1px solid var(--line);
-    padding-top: var(--space-2);
+    border-top: 1px solid var(--cds-border-subtle);
+    padding-top: var(--cds-spacing-03);
   }
   .wont li {
-    color: var(--muted);
-    padding: 0.1rem 0;
+    color: var(--cds-text-secondary);
+    padding: var(--cds-spacing-01) 0;
   }
   .wont .name {
-    color: var(--ink);
+    color: var(--cds-text-primary);
     font-weight: 500;
   }
   .after {
-    color: var(--muted);
-  }
-  @media (pointer: coarse) {
-    .who input {
-      width: 24px;
-      height: 24px;
-    }
+    color: var(--cds-text-secondary);
   }
 </style>

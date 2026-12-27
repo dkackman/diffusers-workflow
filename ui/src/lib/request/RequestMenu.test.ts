@@ -45,7 +45,7 @@ it('a refused state change is a failure toast, not the raw message', async () =>
     screen.getByRole('button', { name: 'More actions for this request' }),
   )
   await fireEvent.click(
-    await screen.findByRole('button', { name: 'Mark done' }),
+    await screen.findByRole('menuitem', { name: 'Mark done' }),
   )
   await vi.waitFor(() => expect(notify.failure).toHaveBeenCalled())
   expect(notify.failure).toHaveBeenCalledWith('save that', refused)
@@ -67,7 +67,9 @@ it('a delete refused for an unnamed reason is a failure toast, not the raw messa
   await fireEvent.click(
     screen.getByRole('button', { name: 'More actions for this request' }),
   )
-  await fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }))
+  await fireEvent.click(
+    await screen.findByRole('menuitem', { name: 'Delete…' }),
+  )
   await vi.waitFor(() => expect(notify.failure).toHaveBeenCalled())
   expect(notify.failure).toHaveBeenCalledWith('delete that', refused)
   expect(notify.error).not.toHaveBeenCalled()
@@ -97,7 +99,7 @@ async function pick(name: string) {
   await fireEvent.click(
     screen.getByRole('button', { name: 'More actions for this request' }),
   )
-  await fireEvent.click(await screen.findByRole('button', { name }))
+  await fireEvent.click(await screen.findByRole('menuitem', { name }))
 }
 
 it('Mark done acts at once and Undo reopens', async () => {
@@ -286,7 +288,9 @@ it('deleting a request says the ledger', async () => {
   await fireEvent.click(
     screen.getByRole('button', { name: 'More actions for this request' }),
   )
-  await fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }))
+  await fireEvent.click(
+    await screen.findByRole('menuitem', { name: 'Delete…' }),
+  )
   await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalled())
   expect(vi.mocked(confirmDialog).mock.calls[0][0]).toBe(
     'This removes it from the ledger. Its plan, notes and history are ' +

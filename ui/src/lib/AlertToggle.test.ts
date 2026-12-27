@@ -30,7 +30,7 @@ it('turns alerts on once the browser allows them, and remembers it', async () =>
   await fireEvent.click(button())
   await waitFor(() => expect(alerts.on).toBe(true))
   expect(button().getAttribute('aria-pressed')).toBe('true')
-  expect(button().getAttribute('aria-label')).toBe('stop job-finished alerts')
+  expect(button()).toHaveAccessibleName('stop job-finished alerts')
   expect(storageGet('alert-finished', null)).toBe(true)
 })
 

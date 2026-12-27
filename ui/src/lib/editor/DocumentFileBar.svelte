@@ -1,9 +1,16 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { ChevronUp, FileCog } from '@lucide/svelte'
+  import ChevronUp from 'carbon-icons-svelte/lib/ChevronUp.svelte'
+  import DocumentConfiguration from 'carbon-icons-svelte/lib/DocumentConfiguration.svelte'
   import FolderPicker from './FolderPicker.svelte'
   import RemoteChanged from '../ui/RemoteChanged.svelte'
-  import CopyButton from '../CopyButton.svelte'
+  import {
+    Button,
+    CopyButton,
+    FormHelperText,
+    TextInput,
+    Tile,
+  } from 'carbon-components-svelte'
   import Time from '../ui/Time.svelte'
   import type { DocumentEditor } from '../editorShell.svelte'
   import { workspace } from '../workspace.svelte'
@@ -61,7 +68,11 @@
     <code class="refhint" title="use the stored {noun} from any workflow">
       {reference}
     </code>
-    <CopyButton text={reference} title="copy reference to clipboard" />
+    <CopyButton
+      kind="ghost"
+      text={reference}
+      iconDescription="copy reference to clipboard"
+    />
   {/if}
 {/snippet}
 
@@ -74,41 +85,36 @@
   />
 {/if}
 {#if ed.loadState === 'loaded' && !ed.writable}
-  <p class="hint">
+  <FormHelperText>
     This is an example, so it can't be changed in place. Save makes your own
     copy in {workspace.current}.
-  </p>
+  </FormHelperText>
 {/if}
 {#if open}
-  <div class="filebar panel">
-    <div class="formgrid filegrid">
+  <Tile>
+    <div class="filegrid">
       {@render extra?.()}
 
-      <label for="doc-folder">folder</label>
-      <div class="folderrow">
-        <FolderPicker
-          id="doc-folder"
-          bind:folder={ed.folder}
-          bind:newFolder={ed.newFolder}
-          {folders}
-          newFolderTitle="name for the new folder at the root of the {noun} directory"
-        />
-      </div>
+      <FolderPicker
+        id="doc-folder"
+        bind:folder={ed.folder}
+        bind:newFolder={ed.newFolder}
+        {folders}
+        newFolderTitle="name for the new folder at the root of the {noun} directory"
+      />
 
-      <label for="doc-savename">file name</label>
-      <div class="namerow">
-        <input
-          id="doc-savename"
-          class="savename"
-          bind:value={ed.saveName}
-          placeholder={noun === 'prompt' ? 'MyPrompt' : 'MyWorkflow'}
-        />
-        <span class="muted">.json</span>
-      </div>
+      <TextInput
+        class="savename"
+        labelText="file name"
+        helperText="saved as .json"
+        id="doc-savename"
+        bind:value={ed.saveName}
+        placeholder={noun === 'prompt' ? 'MyPrompt' : 'MyWorkflow'}
+      />
 
       {#if described}
-        <label for="doc-description">description</label>
-        <input
+        <TextInput
+          labelText="description"
           id="doc-description"
           spellcheck="true"
           value={ed.doc.description ?? ''}
@@ -127,26 +133,31 @@
       {@render stamp()}
       {@render refcopy()}
       {#if fileOpen !== undefined}
-        <button
-          class="quiet withicon"
+        <Button
+          kind="tertiary"
+          size="small"
+          icon={ChevronUp}
           onclick={() => (fileOpen = false)}
           disabled={!ed.saveName}
           title="collapse the file settings"
         >
-          <ChevronUp size={14} />done
-        </button>
+          done
+        </Button>
       {/if}
     </div>
-  </div>
+  </Tile>
 {:else}
   <div class="savebar">
-    <button
-      class="quiet withicon pathchip"
+    <Button
+      kind="ghost"
+      size="small"
+      icon={DocumentConfiguration}
       onclick={() => (fileOpen = true)}
       title="change the folder, file name or description"
+      style="max-width: 100%"
     >
-      <FileCog size={14} /><span class="path">{savePreview}</span>
-    </button>
+      <span class="path">{savePreview}</span>
+    </Button>
     {#if ed.doc.description}
       <span class="muted desc">{ed.doc.description}</span>
     {/if}
@@ -156,72 +167,39 @@
 {/if}
 
 <style>
-  .savebar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem 0.6rem;
-    margin-bottom: 1rem;
-    font-size: 0.85rem;
-    min-width: 0;
-  }
-  .pathchip {
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
-    padding: 0.25rem 0.6rem;
-    max-width: 100%;
-  }
-  .pathchip:hover {
-    color: var(--ink);
-    border-color: var(--accent);
-  }
-  .path {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .savebar .desc {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .filebar {
-    margin-bottom: 1rem;
-  }
-  .stamp {
-    font-size: var(--t-xs);
-    white-space: nowrap;
-  }
-  .filegrid {
-    --label-w: auto;
-  }
-  .folderrow,
-  .namerow {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem;
-  }
+  .savebar,
   .filefoot {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.4rem 0.8rem;
-    margin-top: 0.8rem;
-  }
-  .filefoot .path {
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
+    gap: var(--cds-spacing-03) var(--cds-spacing-05);
     min-width: 0;
   }
-  .savename {
-    max-width: 200px;
+  .savebar .desc {
+    flex: 1;
   }
-  .refhint {
-    font-size: 0.8rem;
-    color: var(--accent);
+  .path,
+  .savebar .desc {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .path {
+    font-family: var(--cds-code-01-font-family);
+    font-size: var(--cds-label-01-font-size);
+    overflow-wrap: anywhere;
+  }
+  .stamp {
+    font-size: var(--cds-label-01-font-size);
+    white-space: nowrap;
+  }
+  .filegrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+    gap: var(--cds-spacing-05);
+  }
+  .filefoot {
+    justify-content: space-between;
+    margin-top: var(--cds-spacing-05);
   }
 </style>

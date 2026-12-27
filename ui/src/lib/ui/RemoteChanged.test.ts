@@ -13,15 +13,12 @@ it('says what changed, in the spec copy', () => {
   ).toBeTruthy()
 })
 
-it('Keep mine is the filled button; Load theirs, which discards the edits, is quiet', () => {
+it('Keep mine is the filled button; Load theirs, which discards the edits, is outlined', () => {
   render(RemoteChanged, { label: 'hero', ontheirs: vi.fn(), onmine: vi.fn() })
   const mine = screen.getByRole('button', { name: 'Keep mine' })
   const theirs = screen.getByRole('button', { name: 'Load theirs' })
-  expect(mine.classList.contains('quiet')).toBe(false)
-  expect(mine.classList.contains('bare')).toBe(false)
-  expect([...theirs.classList]).toEqual(
-    expect.arrayContaining(['quiet', 'danger']),
-  )
+  expect(mine.classList).toContain('bx--btn--primary')
+  expect(theirs.classList).toContain('bx--btn--danger-tertiary')
 })
 
 it('each button answers its own way', async () => {

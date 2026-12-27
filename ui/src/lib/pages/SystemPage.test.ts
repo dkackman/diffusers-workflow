@@ -309,7 +309,9 @@ it('disables Clear with the reason when a cache is not clearable', async () => {
   const container = await showCaches(list)
   const button = clearButton(container, 'inductor')
   expect(button.disabled).toBe(true)
-  expect(button.title).toBe('root not created by dw (no .dw-cache marker)')
+  expect(button.textContent?.trim()).toBe(
+    'root not created by dw (no .dw-cache marker)',
+  )
   expect(flat(container)).toContain(
     'root not created by dw (no .dw-cache marker)',
   )

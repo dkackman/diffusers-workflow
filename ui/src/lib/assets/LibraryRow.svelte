@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Upload } from '@lucide/svelte'
+  import { Button } from 'carbon-components-svelte'
+  import Upload from 'carbon-icons-svelte/lib/Upload.svelte'
   import GroupHeading from '../ui/GroupHeading.svelte'
   import type { AssetLibrary } from '../types'
 
@@ -41,22 +42,24 @@
     <!-- Only on the Shared assets page: a workspace's page shows just the
          shared assets its workflows use, so an upload there would vanish
          from the section it was made in -->
-    <button
-      class="withicon"
+    <Button
+      size="small"
+      icon={Upload}
       onclick={() => onupload('shared')}
       disabled={busy}
       title="lands in the shared asset library - visible from every workspace under this root and cannot be moved afterwards"
     >
-      <Upload size={14} />Upload to shared
-    </button>
+      Upload to shared
+    </Button>
   {:else if section.origin === 'workspace'}
-    <button
-      class="withicon"
+    <Button
+      size="small"
+      icon={Upload}
       onclick={() => onupload('workspace')}
       disabled={busy}
     >
-      <Upload size={14} />Upload
-    </button>
+      Upload
+    </Button>
   {/if}
 </div>
 
@@ -67,13 +70,13 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
-    margin: 1.6rem 0 var(--space-2);
-    padding-bottom: 0.3rem;
-    border-bottom: 1px solid var(--line);
+    gap: var(--cds-spacing-03);
+    margin: var(--cds-spacing-06) 0 var(--cds-spacing-03);
+    padding-bottom: var(--cds-spacing-02);
+    border-bottom: 1px solid var(--cds-border-subtle);
   }
   .path {
-    font-family: var(--font-mono);
+    font-family: var(--cds-code-01-font-family);
     word-break: break-all;
   }
 </style>

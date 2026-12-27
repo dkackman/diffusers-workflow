@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { Link, Search, Tile } from 'carbon-components-svelte'
   import { api } from '../api'
   import { matchWords } from '../matchWords'
   import { resource } from '../resource.svelte'
   import LoadState from '../ui/LoadState.svelte'
+  import Panel from '../Panel.svelte'
   import PageHeader from '../ui/PageHeader.svelte'
   import SchemaNode, { type SchemaValue } from '../schema/SchemaNode.svelte'
 
@@ -42,14 +44,9 @@
 </script>
 
 <PageHeader title="Schema">
-  {#snippet actions()}{#if raw}<a
-        class="muted"
-        href={raw}
-        target="_blank"
-        rel="noopener"
-      >
+  {#snippet actions()}{#if raw}<Link href={raw} target="_blank" rel="noopener">
         raw JSON
-      </a>{/if}{/snippet}
+      </Link>{/if}{/snippet}
 </PageHeader>
 
 <LoadState of={read} label="the schema" />
@@ -60,18 +57,25 @@
     it also powers completion and hover documentation in the JSON editor views.
   </p>
 
-  <div class="panel">
-    <h2>Document root</h2>
+  <Panel title="Document root">
     <SchemaNode name="workflow" node={schema} root={schema} open />
-  </div>
+  </Panel>
 
   <div class="defshead">
     <h2>Definitions</h2>
-    <input class="filter" placeholder="filter…" bind:value={filter} />
+    <Search
+      labelText="filter…"
+      size="sm"
+      class="filter"
+      placeholder="filter…"
+      bind:value={filter}
+    />
   </div>
   {#each shownDefinitions as [name, definition] (name)}
-    <div class="panel def" id={'def-' + name}>
-      <SchemaNode {name} node={definition} root={schema} />
+    <div class="def" id={'def-' + name}>
+      <Tile>
+        <SchemaNode {name} node={definition} root={schema} />
+      </Tile>
     </div>
   {:else}
     <p class="muted">No definition matches "{filter}".</p>
@@ -86,14 +90,16 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem 0.8rem;
-    margin-top: 1.2rem;
+    gap: var(--cds-spacing-03) var(--cds-spacing-05);
   }
-  .defshead input {
-    max-width: 200px;
+  .defshead h2 {
+    flex: 1;
   }
-  .panel.def {
-    scroll-margin-top: 70px;
-    margin-bottom: 0.6rem;
+  .defshead > :global(.filter) {
+    flex: 0 1 20rem;
+  }
+  /* A jump lands clear of the header */
+  .def {
+    scroll-margin-top: 4rem;
   }
 </style>

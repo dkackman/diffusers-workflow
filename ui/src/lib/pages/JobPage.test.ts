@@ -506,15 +506,9 @@ it('keeps the Progress list on the composed step while its child runs', async ()
   await waitFor(() =>
     expect(nodeFor(container, 'shot1').classList.contains('active')).toBe(true),
   )
-  const dotFor = (name: string) =>
-    [...container.querySelectorAll('.step')]
-      .find(
-        (row) =>
-          row.querySelector('span:nth-child(2)')?.textContent?.trim() === name,
-      )!
-      .querySelector('.dot')!
-  expect(dotFor('shot1').classList.contains('active')).toBe(true)
-  expect(dotFor('episode').classList.contains('active')).toBe(false)
+  const stepFor = (name: string) => screen.getByRole('button', { name })
+  expect(stepFor('shot1').getAttribute('aria-current')).toBe('step')
+  expect(stepFor('episode').getAttribute('aria-current')).toBeNull()
 })
 
 it('says why a step wrote nothing, so a deliberate non-output is not a missing one', async () => {
@@ -671,7 +665,8 @@ it('a finished job shows Results before the workflow and Progress', async () => 
   )
   expect(order).toEqual(['Results', 'Workflow', 'Progress'])
   // the note sits in a panel of its own, between Results and the workflow
-  const note = screen.getByText('Your note on this job').closest('.panel')
+  const note = screen.getByText('Your note on this job').closest('.bx--tile')
+  expect(note).toBeTruthy()
   expect(note?.querySelector('h2')).toBeNull()
   // the JSON toggle sits in the Workflow head
   const head = screen.getByRole('heading', {
@@ -699,8 +694,8 @@ it('a running job keeps Progress first', async () => {
   )
   expect(order).toEqual(['Progress', 'Results'])
   // the list is open while it runs
-  expect(screen.getByText('generate', { selector: '.step span' })).toBeTruthy()
-  expect(document.querySelector('details.progress')).toBeNull()
+  expect(screen.getByRole('button', { name: /^generate/ })).toBeTruthy()
+  expect(screen.queryByTestId('job-steps')).toBeNull()
 })
 
 it("a finished job's progress is one line until opened", async () => {
@@ -713,18 +708,14 @@ it("a finished job's progress is one line until opened", async () => {
     steps: ['base', 'upscale'],
   })
   stream.onEvent!({ seq: 2, event: 'step_end', step: 'base', files: [] })
-  const details = await waitFor(() => {
-    const found = document.querySelector('details.progress')
-    expect(found).toBeTruthy()
-    return found as HTMLDetailsElement
-  })
-  expect(details.open).toBe(false)
-  const summary = details.querySelector('summary')!
+  const fold = await screen.findByTestId('job-steps')
+  const summary = fold.querySelector('button')!
+  expect(summary.getAttribute('aria-expanded')).toBe('false')
   expect(summary.textContent?.replace(/\s+/g, ' ').trim()).toBe(
     '1 of 2 steps · 1m 12s',
   )
   // the list is behind the disclosure
-  expect(details.querySelectorAll('.step')).toHaveLength(2)
+  expect(within(fold).getAllByRole('listitem')).toHaveLength(2)
 })
 
 it('shows the card the job ran on', async () => {
@@ -779,17 +770,16 @@ it('groups results Final, then a collapsed Intermediate, then Made from', async 
   await waitFor(() => expect(screen.getByText('face.png')).toBeTruthy())
 
   const order = [
-    ...container.querySelectorAll('.roles > h3, .roles > details > summary'),
+    ...container.querySelectorAll('.roles > h3, .roles > div > button'),
   ].map((el) => el.textContent?.trim())
   expect(order).toEqual(['Final', 'Intermediate', 'Made from'])
-  expect(container.querySelector('.madefrom .role-tag')?.textContent).toBe(
-    'Input',
-  )
-  // Final's file is on show; the intermediate's sits in a closed <details>
-  const intermediate = container.querySelector(
-    '.roles > details',
-  ) as HTMLDetailsElement
-  expect(intermediate.open).toBe(false)
+  expect(
+    container.querySelector('.madefrom [data-role]')?.textContent?.trim(),
+  ).toBe('Input')
+  // Final's file is on show; the intermediate's sits in a closed fold
+  const button = screen.getByRole('button', { name: 'Intermediate' })
+  expect(button.getAttribute('aria-expanded')).toBe('false')
+  const intermediate = button.parentElement!
   expect(intermediate.textContent).toContain('draft.png')
   expect(intermediate.textContent).not.toContain('film.mp4')
 })
@@ -802,8 +792,10 @@ it('opens Intermediate when the run has no finals', async () => {
   const { container } = render(JobPage, { jobId: 'j1' })
   await waitFor(() => expect(container.querySelector('.roles')).toBeTruthy())
   expect(
-    (container.querySelector('.roles > details') as HTMLDetailsElement).open,
-  ).toBe(true)
+    screen
+      .getByRole('button', { name: 'Intermediate' })
+      .getAttribute('aria-expanded'),
+  ).toBe('true')
 })
 
 it('leaves the subfolder layout alone when no step has a role', async () => {
@@ -823,9 +815,9 @@ it('reads Made from off the first output of a video-only run, asking each video'
   }
   const { container } = render(JobPage, { jobId: 'j1' })
   await waitFor(() => expect(screen.getByText('face.png')).toBeTruthy())
-  expect(container.querySelector('.madefrom .role-tag')?.textContent).toBe(
-    'Input',
-  )
+  expect(
+    container.querySelector('.madefrom [data-role]')?.textContent?.trim(),
+  ).toBe('Input')
   expect(api.galleryMetadata.mock.calls.map((c) => c[0])).toEqual([
     'a.mp4',
     'b.mp4',
@@ -905,7 +897,10 @@ describe('data changed underneath the page', () => {
       ).toBeTruthy(),
     )
     expect(notice()).toBeNull()
-    expect(screen.getAllByRole('status')).toHaveLength(1)
+    // A copy button's own status is empty until it is pressed
+    expect(
+      screen.getAllByRole('status').filter((e) => e.textContent?.trim()),
+    ).toHaveLength(1)
     const box = screen.getByRole('textbox') as HTMLTextAreaElement
     expect(box.value).toBe('my third pass')
   })
@@ -1071,9 +1066,8 @@ it("the seed warning is folded under the author's notes", async () => {
   }
   const { container } = render(JobPage, { jobId: 'j1' })
   const summary = await screen.findByText("1 note for the workflow's author")
-  expect(summary.closest('details')!.open).toBe(false)
+  expect(summary.closest('button')!.getAttribute('aria-expanded')).toBe('false')
   expect(container.querySelector('.warnrow')).toBeNull()
-  expect(container.querySelector('.warn-edge')).toBeNull()
 })
 
 it('a warning about an argument this job was given stays in view', async () => {
@@ -1338,7 +1332,7 @@ describe('event log (#1478)', () => {
     await fireEvent.click(logToggle())
     await waitFor(() => expect(logRows(container).length).toBe(2))
     expect(logRows(container)[0]).toEqual(['0', '', 'log', 'loading the model'])
-    expect(container.querySelector('.eventlog details')).toBeNull()
+    expect(container.querySelector('.eventlog td button')).toBeNull()
   })
 
   it('a finished job starts with Follow off', async () => {
@@ -1675,9 +1669,10 @@ const failedJob = (): JobDetail => ({
 it('a failed job leads with what failed and the remedy, the traceback folded', async () => {
   ran.definition = { steps: [{ name: 'generate', pipeline: {} }] }
   detail.job = failedJob()
-  const { container } = render(JobPage, { jobId: 'j1' })
-  const alert = (await screen.findByText('Failed in step', { exact: false }))
-    .parentElement!
+  render(JobPage, { jobId: 'j1' })
+  const alert = (
+    await screen.findByText('Failed in step', { exact: false })
+  ).closest<HTMLElement>('.bx--inline-notification')!
   // A job that loads already failed is no news: no live region
   expect(alert).not.toHaveAttribute('role')
   expect(alert).toHaveTextContent('Failed in step generate.')
@@ -1688,8 +1683,9 @@ it('a failed job leads with what failed and the remedy, the traceback folded', a
   expect(
     within(alert).getByRole('button', { name: 'Run again with changes…' }),
   ).toBeInTheDocument()
-  const folded = container.querySelector('details.engine-detail')!
-  expect((folded as HTMLDetailsElement).open).toBe(false)
+  const summary = within(alert).getByRole('button', { name: 'Engine detail' })
+  expect(summary).toHaveAttribute('aria-expanded', 'false')
+  const folded = summary.parentElement!
   expect(folded.textContent).toContain('CUDA out of memory')
   expect(folded.textContent).toContain('boom')
 })
@@ -1735,13 +1731,14 @@ it('announces a failure that happens while the page is open', async () => {
 
 it('an error no case knows still shows the engine text behind Details', async () => {
   detail.job = { ...failedJob(), error: 'KeyError: weird' }
-  const { container } = render(JobPage, { jobId: 'j1' })
-  const alert = (await screen.findByText('The job stopped with an error.'))
-    .parentElement!
+  render(JobPage, { jobId: 'j1' })
+  const alert = (
+    await screen.findByText('The job stopped with an error.')
+  ).closest('.bx--inline-notification')!
   expect(alert).toHaveTextContent('The job stopped with an error.')
-  expect(container.querySelector('details.engine-detail')).toHaveTextContent(
-    'KeyError: weird',
-  )
+  expect(
+    screen.getByRole('button', { name: 'Engine detail' }).parentElement,
+  ).toHaveTextContent('KeyError: weird')
 })
 
 it('the failed step is red on a job read from history', async () => {

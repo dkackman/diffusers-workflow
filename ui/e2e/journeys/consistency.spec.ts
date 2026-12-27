@@ -145,13 +145,13 @@ test("each sidebar section's tab title and h1 are its sidebar label", async ({
   }
   await page.goto('/#/ws/default/jobs')
   const items = await page
-    .locator('aside a[title]')
+    .locator('#sidebar a[title]')
     .evaluateAll((links) =>
       links.map((a) => [a.getAttribute('href')!, a.getAttribute('title')!]),
     )
   expect(items.length).toBe(14)
   for (const [href, label] of items) {
-    await page.locator(`aside a[title][href="${href}"]`).click()
+    await page.locator(`#sidebar a[title][href="${href}"]`).click()
     await expect(page).toHaveURL(
       new RegExp(`${href.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$`),
     )
@@ -325,7 +325,7 @@ test('a star is undone, not asked about', async ({ page, request }) => {
     .click()
   await expect.poll(() => isStarred(request, name)).toBe(true)
   const toast = page
-    .locator('[data-sonner-toast]')
+    .locator('.bx--toast-notification')
     .filter({ hasText: 'Starred still.png' })
   await toast.getByRole('button', { name: 'Undo' }).click()
   await expect.poll(() => isStarred(request, name)).toBe(false)

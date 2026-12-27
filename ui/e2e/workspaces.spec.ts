@@ -11,7 +11,7 @@ test('the root lands on the overview and the sidebar marks it', async ({
 }) => {
   await page.goto('/')
   await expect(page).toHaveURL(/#\/ws\/default\/overview$/)
-  const nav = page.getByRole('complementary', { name: 'navigation' })
+  const nav = page.getByRole('navigation', { name: 'navigation' })
   await expect(nav.getByRole('link', { name: 'Overview' })).toHaveAttribute(
     'aria-current',
     'page',
@@ -20,7 +20,7 @@ test('the root lands on the overview and the sidebar marks it', async ({
 
 test('create a workspace, work in it, delete it', async ({ page }) => {
   await page.goto('/')
-  const nav = page.getByRole('complementary', { name: 'navigation' })
+  const nav = page.getByRole('navigation', { name: 'navigation' })
   await nav.getByRole('button', { name: 'new workspace' }).click()
   await nav.getByPlaceholder('name').fill('e2e-ws')
   await nav.getByPlaceholder('name').press('Enter')
@@ -56,7 +56,7 @@ test('switching workspace from the gallery lands on the other gallery', async ({
   page,
 }) => {
   const name = `e2e-switch-${Date.now().toString(36)}`
-  const nav = page.getByRole('complementary', { name: 'navigation' })
+  const nav = page.getByRole('navigation', { name: 'navigation' })
   await page.goto('/')
   try {
     await nav.getByRole('button', { name: 'new workspace' }).click()
@@ -94,7 +94,7 @@ test('shared prompts and server models are reachable from the sidebar', async ({
   page,
 }) => {
   await page.goto('/')
-  const nav = page.getByRole('complementary', { name: 'navigation' })
+  const nav = page.getByRole('navigation', { name: 'navigation' })
   await nav.getByRole('link', { name: 'Prompts' }).click()
   await expect(page).toHaveURL(/#\/shared\/prompts$/)
   await nav.getByRole('link', { name: 'Models' }).click()
@@ -111,10 +111,10 @@ test('a sidebar row shows its whole name beside its size', async ({ page }) => {
   expect(created.ok()).toBe(true)
   try {
     await page.goto('/')
-    const nav = page.getByRole('complementary', { name: 'navigation' })
+    const nav = page.getByRole('navigation', { name: 'navigation' })
     const row = nav.locator(`a[title="${name}"]`)
     await expect(row.locator('.size')).toBeVisible()
-    const label = row.locator('.name')
+    const label = row.locator('.bx--side-nav__link-text')
     await expect(label).toHaveText(name)
     // neither squeezed away nor elided
     expect(
@@ -147,13 +147,15 @@ test('rows inside a group show what tells them apart', async ({ page }) => {
       expect(created.ok()).toBe(true)
     }
     await page.goto('/')
-    const nav = page.getByRole('complementary', { name: 'navigation' })
+    const nav = page.getByRole('navigation', { name: 'navigation' })
     await nav.getByRole('button', { name: new RegExp(`^${prefix}-`) }).click()
     for (const name of names) {
-      const label = nav.locator(`a[title="${name}"] .name`)
+      const label = nav.locator(`a[title="${name}"] .bx--side-nav__link-text`)
       await expect(label).toHaveText(name)
       // the prefix takes no width, and the rest is not elided
-      expect((await label.locator('.sr-only').boundingBox())!.width).toBe(1)
+      expect(
+        (await label.locator('.bx--visually-hidden').boundingBox())!.width,
+      ).toBe(1)
       expect(
         await label.evaluate((el) => {
           const range = document.createRange()
@@ -188,7 +190,7 @@ test('a group header row is readable in both themes', async ({ page }) => {
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
       await page.goto('/')
-      const nav = page.getByRole('complementary', { name: 'navigation' })
+      const nav = page.getByRole('navigation', { name: 'navigation' })
       const row = nav.getByRole('button', { name: new RegExp(`^${prefix}-`) })
       for (const hover of [false, true]) {
         if (hover) await row.hover()
@@ -242,7 +244,7 @@ test('workspaces drag into a folder and out, and the server keeps it', async ({
   for (const name of names)
     await request.post('/api/workspaces', { data: { name } })
   await page.goto('/')
-  const nav = page.getByRole('complementary', { name: 'navigation' })
+  const nav = page.getByRole('navigation', { name: 'navigation' })
   const row = (name: string) => nav.getByTitle(name, { exact: true })
   try {
     await row('e2edrag').dragTo(row('e2edrop'))
@@ -259,7 +261,7 @@ test('workspaces drag into a folder and out, and the server keeps it', async ({
     await expect(folder).toContainText('3')
 
     // the default workspace takes nothing and goes nowhere
-    await nav.locator('.wsname[title="default"]').dragTo(folder)
+    await row('default').first().dragTo(folder)
     await expect(folder).toContainText('3')
 
     // out again: the zone shows only while something in a folder is dragged

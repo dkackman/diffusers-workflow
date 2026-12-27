@@ -32,7 +32,7 @@ test('a newcomer finds a workflow that runs, makes a workspace and switches to i
     'the default workspace holds no templates/text-to-image workflow',
   )
   const name = `e2e-first-${Math.random().toString(36).slice(2, 8)}`
-  const nav = page.getByRole('complementary', { name: 'navigation' })
+  const nav = page.getByRole('navigation', { name: 'navigation' })
   const card = page.getByRole('region', {
     name: 'New here? Make your first picture',
   })
@@ -75,10 +75,11 @@ test('a newcomer finds a workflow that runs, makes a workspace and switches to i
     await expect(card).toHaveCount(0)
 
     // 4. The header's shortcuts list names /, and / finds the Jobs search
+    await page.getByRole('button', { name: 'Help' }).click()
     await page.getByRole('button', { name: 'Keyboard shortcuts' }).click()
     const help = page.getByRole('dialog', { name: 'keyboard shortcuts' })
-    await expect(help.locator('dt', { hasText: /^\/$/ })).toBeVisible()
-    await help.getByRole('button', { name: 'Close' }).click()
+    await expect(help.locator('dt', { hasText: /^[\s/]+$/ })).toBeVisible()
+    await help.getByRole('button', { name: 'Close' }).first().click()
     await expect(help).toBeHidden()
     await nav.getByRole('link', { name: 'Jobs', exact: true }).click()
     await expect(page).toHaveURL(/#\/ws\/default\/jobs$/)
@@ -96,7 +97,7 @@ test('a newcomer finds a workflow that runs, makes a workspace and switches to i
     await nav.getByRole('button', { name: 'Create' }).click()
     await expect(page).toHaveURL(new RegExp(`#/ws/${name}/overview$`))
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
-    const recent = page.locator('section.panel', {
+    const recent = page.getByRole('region').filter({
       has: page.getByRole('heading', { name: 'Recent outputs' }),
     })
     await expect(recent).toContainText('Nothing generated yet.')
@@ -111,12 +112,10 @@ test('a newcomer finds a workflow that runs, makes a workspace and switches to i
     await nav.getByRole('link', { name: /^default/ }).click()
     await expect(page).toHaveURL(/#\/ws\/default\/gallery$/)
 
-    // 7. Collapsed, a workspace is a dot named for it, and switches the same
-    await nav.getByRole('button', { name: 'collapse sidebar' }).click()
-    await nav.getByRole('link', { name: `${name} workspace` }).click()
-    await expect(page).toHaveURL(new RegExp(`#/ws/${name}/gallery$`))
-    await expect(page.getByRole('heading', { name: 'Gallery' })).toBeVisible()
-    await nav.getByRole('button', { name: 'expand sidebar' }).click()
+    // 7. The menu button puts the sidebar away and brings it back
+    await page.getByRole('button', { name: 'close navigation' }).click()
+    await expect(nav).toBeHidden()
+    await page.getByRole('button', { name: 'open navigation' }).click()
     await expect(
       nav.getByRole('button', { name: 'new workspace' }),
     ).toBeVisible()
@@ -125,14 +124,14 @@ test('a newcomer finds a workflow that runs, makes a workspace and switches to i
     // mounted names the flag that mounts it
     await nav.getByRole('link', { name: 'Connect', exact: true }).click()
     await expect(page).toHaveURL(/#\/server\/connect$/)
-    const connect = page.locator('.panel', {
+    const connect = page.getByRole('region').filter({
       has: page.getByRole('heading', { name: 'Connect from another machine' }),
     })
     await expect(connect).toContainText(
       'Only this machine can reach this server.',
     )
     expect(await page.locator('body').innerText()).not.toMatch(REMOTE_URL)
-    const mcp = page.locator('.panel', {
+    const mcp = page.getByRole('region').filter({
       has: page.getByRole('heading', { name: 'MCP', exact: true }),
     })
     await expect(mcp).toContainText('python -m dw.serve --mcp')

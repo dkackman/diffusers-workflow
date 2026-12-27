@@ -111,7 +111,7 @@ function unloadPrevented() {
 it('sets the tab title to the open prompt, with Prompts as its back link', async () => {
   await openHero()
   expect(document.title).toBe('portraits/hero · diffusers-workflow')
-  expect(screen.getByRole('link', { name: '← Prompts' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Prompts' })).toHaveAttribute(
     'href',
     '#/shared/prompts',
   )
@@ -457,10 +457,12 @@ it('Save is the one primary button of the prompt editor', async () => {
       .closest('.pagehead') as HTMLElement,
   )
     .getAllByRole('button')
-    .filter((b) => b.matches('.withicon:not(.quiet, .bare)'))
+    .filter((b) => b.matches('.bx--btn--primary'))
     .map((b) => b.textContent?.trim())
   expect(primary).toEqual(['Save'])
-  expect(screen.getByRole('button', { name: /^Save/ })).not.toHaveClass('quiet')
+  expect(screen.getByRole('button', { name: /^Save/ })).toHaveClass(
+    'bx--btn--primary',
+  )
 })
 
 it('an example prompt says so', async () => {
@@ -549,7 +551,7 @@ it('the delete button is the danger one', async () => {
   const trash = screen.getByRole('button', {
     name: 'delete this prompt from the library',
   })
-  expect(trash.classList.contains('danger')).toBe(true)
+  expect(trash.classList.contains('bx--btn--danger-ghost')).toBe(true)
 })
 
 it('a declined leave takes the duplicate hand-off back', async () => {

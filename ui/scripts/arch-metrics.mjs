@@ -51,7 +51,7 @@
 //   `.message` or `String(x)` - an error shown raw, not described. An
 //   identifier argument is followed to its const (or single-assignment let)
 //   initializer.
-// - empty_outside_loadstate: imports of `*/Empty.svelte` anywhere but
+// - empty_outside_loadstate: imports of Carbon's `EmptyState` anywhere but
 //   LOAD_STATE; a page states an empty list through LoadState.
 // - unwatched_reads: in a .svelte file or a .svelte.ts store,
 //   `api.<read>(...)` calls with no `resource(` or `poll(` call around them,
@@ -69,7 +69,7 @@
 //   imports a src/lib .ts module calling an `api` read must have a
 //   `resource(` or be a declared exception. A read two or more imports
 //   away is out of reach of both checks.
-// - an `Empty` re-exported through a barrel is not counted.
+// - an `EmptyState` re-exported through a barrel is not counted.
 // - `String(...)` matches a single identifier only.
 // - window_dialogs: calls to `confirm`, `prompt` or `alert`, bare or on
 //   `window`, `globalThis` or `self` (`window.confirm`, `self['alert']`) -
@@ -1329,7 +1329,10 @@ export async function measure(
           if (isLoadState(context.filename)) return {}
           return {
             ImportDeclaration(node) {
-              if (String(node.source.value).endsWith('/Empty.svelte'))
+              if (
+                node.source.value === 'carbon-components-svelte' &&
+                node.specifiers.some((s) => s.imported?.name === 'EmptyState')
+              )
                 emptyImports.push(relative(UI, context.filename))
             },
           }

@@ -68,7 +68,7 @@
 <style>
   .bar {
     display: flex;
-    gap: 2px;
+    gap: var(--cds-spacing-01);
     width: 100%;
     max-width: 32rem;
   }
@@ -82,13 +82,14 @@
     height: 0.55rem;
     padding: 0;
     border: none;
-    border-radius: 2px;
-    background: var(--line);
+    background: var(--cds-border-subtle);
     position: relative;
   }
   .mini .seg {
     height: 4px;
-    border-radius: 1px;
+  }
+  button.seg {
+    cursor: pointer;
   }
   /* A segment is thin; its target is not */
   button.seg::before {
@@ -97,15 +98,15 @@
     inset: -0.5rem 0;
   }
   .done {
-    background: var(--good);
+    background: var(--cds-support-success);
   }
   .running {
-    background: var(--live);
+    background: var(--cds-support-info);
   }
   .failed {
-    background: var(--bad);
+    background: var(--cds-text-error);
   }
   .queued {
-    background: var(--muted);
+    background: var(--cds-text-secondary);
   }
 </style>

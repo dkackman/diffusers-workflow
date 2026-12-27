@@ -68,7 +68,7 @@
       muted
       loop
       playsinline
-      tabindex="-1"
+      tabindex={-1}
     ></video>
   {:else}
     <!-- svelte-ignore a11y_media_has_caption -->
@@ -79,7 +79,7 @@
       {controls}
       loop
       playsinline
-      tabindex="-1"
+      tabindex={-1}
     ></video>
   {/if}
 {:else if file.kind === 'audio'}

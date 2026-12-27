@@ -154,8 +154,8 @@ it('lists each worker with its card, VRAM and a link to its job', async () => {
   expect(text).toContain('cuda:0 NVIDIA GeForce RTX 3090')
   expect(text).toContain('cuda:1 NVIDIA GeForce RTX 3090')
   expect(text).toContain('2.0 GB RSS')
-  const hrefs = [...container.querySelectorAll('li a')].map((a) =>
-    a.getAttribute('href'),
+  const hrefs = [...container.querySelectorAll('a[href*="/jobs/job-"]')].map(
+    (a) => a.getAttribute('href'),
   )
   expect(hrefs).toEqual(['#/ws/default/jobs/job-a', '#/ws/default/jobs/job-b'])
 })

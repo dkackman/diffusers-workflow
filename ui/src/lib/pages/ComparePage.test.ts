@@ -149,14 +149,14 @@ describe('ComparePage', () => {
         names: ['wf/20261126-000001-aaaaaaaa/a.png', 'wf/v1.mp4', 'wf/v2.mp4'],
       },
     })
-    await screen.findByLabelText('position in every video')
+    await screen.findByRole('slider', { name: 'position in every video' })
     const [first, second] = container.querySelectorAll('video')
-    const slider = screen.getByLabelText(
-      'position in every video',
-    ) as HTMLInputElement
+    const slider = screen.getByRole('slider', {
+      name: 'position in every video',
+    })
     second.currentTime = 7
     await fireEvent(second, new Event('timeupdate'))
-    expect(slider.value).toBe('0')
+    expect(slider).toHaveAttribute('aria-valuenow', '0')
     first.currentTime = 3
     await fireEvent(first, new Event('timeupdate'))
     expect(screen.getByText('3.00 s')).toBeTruthy()
@@ -416,7 +416,7 @@ describe('ComparePage', () => {
     const { container } = render(ComparePage, {
       props: { names: ['wf/v1.mp4', 'wf/v2.mp4'] },
     })
-    await screen.findByLabelText('position in every video')
+    await screen.findByRole('slider', { name: 'position in every video' })
     const clips = [...container.querySelectorAll('video')]
     for (const clip of clips) {
       clip.play = vi.fn(() => Promise.resolve())
@@ -433,7 +433,7 @@ describe('ComparePage', () => {
     const { container } = render(ComparePage, {
       props: { names: ['wf/v1.mp4', 'wf/v2.mp4'] },
     })
-    await screen.findByLabelText('position in every video')
+    await screen.findByRole('slider', { name: 'position in every video' })
     const clips = [...container.querySelectorAll('video')]
     expect(clips).toHaveLength(2)
     for (const clip of clips) {
@@ -449,7 +449,7 @@ describe('ComparePage', () => {
     const { container } = render(ComparePage, {
       props: { names: ['wf/v1.mp4', 'wf/v2.mp4'] },
     })
-    await screen.findByLabelText('position in every video')
+    await screen.findByRole('slider', { name: 'position in every video' })
     const [first] = container.querySelectorAll('video')
     const mine = () =>
       add.mock.calls.filter(
@@ -473,7 +473,7 @@ describe('ComparePage', () => {
     location.hash = '#/ws/default/compare/x'
     const props = () => ({ names: ['wf/v1.mp4', 'wf/v2.mp4'] })
     const view = render(ComparePage, { props: props() })
-    await screen.findByLabelText('position in every video')
+    await screen.findByRole('slider', { name: 'position in every video' })
     const clips = [...view.container.querySelectorAll('video')]
     for (const clip of clips) {
       clip.play = vi.fn(() => Promise.resolve())
@@ -484,9 +484,9 @@ describe('ComparePage', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'play all' }))
     clips[0].currentTime = 3
     await fireEvent(clips[0], new Event('timeupdate'))
-    const slider = screen.getByLabelText(
-      'position in every video',
-    ) as HTMLInputElement
+    const slider = screen.getByRole('slider', {
+      name: 'position in every video',
+    })
     return { ...view, props, clips, slider }
   }
 
@@ -496,8 +496,8 @@ describe('ComparePage', () => {
     await rerender(props())
     await settle()
     expect(screen.getByRole('button', { name: 'pause all' })).toBeTruthy()
-    expect(slider.max).toBe('8')
-    expect(slider.value).toBe('3')
+    expect(slider).toHaveAttribute('aria-valuemax', '8')
+    expect(slider).toHaveAttribute('aria-valuenow', '3')
     for (const clip of clips) expect(clip.pause).not.toHaveBeenCalled()
     expect(api.gallery.mock.calls.length).toBe(reads)
   })

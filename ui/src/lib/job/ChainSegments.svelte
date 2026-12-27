@@ -1,4 +1,15 @@
 <script lang="ts">
+  import {
+    Button,
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+    Tag,
+    Tile,
+  } from 'carbon-components-svelte'
   import { fromAction } from 'svelte/attachments'
   import type { WorkflowDefinition } from '../types'
   /* A chained step's segments, one row each, read-only (#1475): the
@@ -178,6 +189,12 @@
       video.currentTime = video.duration * row.thumb.fraction
   }
 
+  const VERDICTS: Record<string, 'green' | 'magenta' | 'red'> = {
+    pass: 'green',
+    warn: 'magenta',
+    fail: 'red',
+  }
+
   const measureLabel = (row: ChainRow) =>
     row.measureState === 'resumed'
       ? 'not recorded - resumed from an earlier job'
@@ -188,8 +205,9 @@
 
 {#each tables as table (table.step)}
   {const more = $derived(continueAction(table, definition))}
-  <section
-    class="panel chain-segments"
+  <Tile
+    role="region"
+    class="chain-segments"
     aria-label="Chain segments: {table.step}"
   >
     <h2>
@@ -198,8 +216,9 @@
     </h2>
     {#if more}
       <div class="continue">
-        <button
-          class="quiet"
+        <Button
+          kind="tertiary"
+          size="small"
           disabled={rerunChain.busy || pricing}
           onclick={() => continueChain(table, more)}
           title="queue this job again, resuming from segment {table.rows
@@ -210,200 +229,144 @@
             : pricing
               ? 'Pricing…'
               : 'Continue the chain'}
-        </button>
+        </Button>
       </div>
     {/if}
-    <div class="tablewrap">
-      <table class="datatable">
-        <thead>
-          <tr>
-            <th scope="col">#</th>
-            <th scope="col">Frame</th>
-            <th scope="col">Segment</th>
-            <th scope="col">Attempts</th>
-            {#if columns(table).length}
-              {#each columns(table) as name (name)}
-                <th scope="col" class="mono">{name}</th>
-              {/each}
-            {:else if anyChecked(table)}
-              <th scope="col">Measures</th>
-            {/if}
-            <th scope="col"><span class="sr-only">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each table.rows as row (row.index)}
-            {const action = $derived(repairFor(table, row))}
-            <tr data-segment={row.index}>
-              <td class="index mono">{row.index}</td>
-              <td class="thumb">
-                {#if row.thumb}
-                  <video
-                    {@attach fromAction(lazy, () =>
-                      thumbSrc(fileUrl(row.thumb!.file), row.thumb!),
-                    )}
-                    preload="metadata"
-                    muted
-                    playsinline
-                    onloadedmetadata={(e) => seekByFraction(e, row)}
-                    title="{row.name} - frame {row.startFrame}"
-                  ></video>
-                {:else}
-                  <span class="muted">no file</span>
-                {/if}
-              </td>
-              <td class="name">
-                <span class="mono">{row.name.replace(' (repaired)', '')}</span>
-                {#if row.repaired}<span class="mark">(repaired)</span>{/if}
-                {#if row.resumed}<span class="mark">resumed</span>{/if}
-                <span class="frames mono">
-                  frames {row.startFrame}–{row.startFrame + row.numFrames - 1}
-                </span>
-              </td>
-              <td class="attempts">
-                <span class="mono">{attemptsText(row)}</span>
-                {#if row.keptSeed !== null}
-                  <span class="seed">
-                    kept seed <span class="mono">{row.keptSeed}</span>
-                  </span>
-                {/if}
-              </td>
-              {#if row.measureState === 'recorded' && Object.keys(row.measures).length}
-                {#each columns(table) as name (name)}
-                  {const cell = $derived(row.measures[name])}
-                  <td class="measure {cell?.verdict ?? ''}">
-                    {#if cell}
-                      <span class="mono">{measureText(cell)}</span>
-                      <span class="verdict">{cell.verdict}</span>
-                    {:else}
-                      <span class="muted">-</span>
-                    {/if}
-                  </td>
-                {/each}
-              {:else if row.measureState !== 'unchecked' && (columns(table).length || anyChecked(table))}
-                <td
-                  class="muted not-recorded"
-                  colspan={Math.max(columns(table).length, 1)}
-                >
-                  {measureLabel(row)}
-                </td>
-              {:else if columns(table).length || anyChecked(table)}
-                <td colspan={Math.max(columns(table).length, 1)}></td>
+    <Table size="short">
+      <TableHead>
+        <TableRow>
+          <TableHeader scope="col">#</TableHeader>
+          <TableHeader scope="col">Frame</TableHeader>
+          <TableHeader scope="col">Segment</TableHeader>
+          <TableHeader scope="col">Attempts</TableHeader>
+          {#if columns(table).length}
+            {#each columns(table) as name (name)}
+              <TableHeader scope="col" class="mono">{name}</TableHeader>
+            {/each}
+          {:else if anyChecked(table)}
+            <TableHeader scope="col">Measures</TableHeader>
+          {/if}
+          <TableHeader scope="col">
+            <span class="bx--visually-hidden">Actions</span>
+          </TableHeader>
+        </TableRow>
+      </TableHead>
+      <TableBody>
+        {#each table.rows as row (row.index)}
+          {const action = $derived(repairFor(table, row))}
+          <TableRow data-segment={row.index}>
+            <TableCell>{row.index}</TableCell>
+            <TableCell>
+              {#if row.thumb}
+                <video
+                  {@attach fromAction(lazy, () =>
+                    thumbSrc(fileUrl(row.thumb!.file), row.thumb!),
+                  )}
+                  preload="metadata"
+                  muted
+                  playsinline
+                  onloadedmetadata={(e) => seekByFraction(e, row)}
+                  title="{row.name} - frame {row.startFrame}"
+                ></video>
+              {:else}
+                <span class="muted">no file</span>
               {/if}
-              <td class="repair">
-                <button
-                  class="quiet"
-                  disabled={!action.enabled}
-                  title={action.enabled
-                    ? `open ${action.workflow} with this segment filled in - nothing runs until you press Run`
-                    : action.reason}
-                  onclick={() => repair(table, row)}
-                >
-                  Repair this segment
-                </button>
-                {#if !action.enabled}<span class="reason muted">
-                    {action.reason}
-                  </span>{/if}
-              </td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
-  </section>
+            </TableCell>
+            <TableCell>
+              <span class="mono">{row.name.replace(' (repaired)', '')}</span>
+              {#if row.repaired}<span class="muted">(repaired)</span>{/if}
+              {#if row.resumed}<span class="muted">resumed</span>{/if}
+              <span class="frames mono">
+                frames {row.startFrame}–{row.startFrame + row.numFrames - 1}
+              </span>
+            </TableCell>
+            <TableCell>
+              <span class="mono">{attemptsText(row)}</span>
+              {#if row.keptSeed !== null}
+                <span class="seed">
+                  kept seed <span class="mono">{row.keptSeed}</span>
+                </span>
+              {/if}
+            </TableCell>
+            {#if row.measureState === 'recorded' && Object.keys(row.measures).length}
+              {#each columns(table) as name (name)}
+                {const cell = $derived(row.measures[name])}
+                <TableCell class="measure {cell?.verdict ?? ''}">
+                  {#if cell}
+                    <span class="mono">{measureText(cell)}</span>
+                    <Tag size="sm" type={VERDICTS[cell.verdict] ?? 'gray'}>
+                      {cell.verdict}
+                    </Tag>
+                  {:else}
+                    <span class="muted">-</span>
+                  {/if}
+                </TableCell>
+              {/each}
+            {:else if row.measureState !== 'unchecked' && (columns(table).length || anyChecked(table))}
+              <TableCell
+                class="muted not-recorded"
+                colspan={Math.max(columns(table).length, 1)}
+              >
+                {measureLabel(row)}
+              </TableCell>
+            {:else if columns(table).length || anyChecked(table)}
+              <TableCell colspan={Math.max(columns(table).length, 1)}
+              ></TableCell>
+            {/if}
+            <TableCell>
+              <Button
+                kind="tertiary"
+                size="small"
+                disabled={!action.enabled}
+                title={action.enabled
+                  ? `open ${action.workflow} with this segment filled in - nothing runs until you press Run`
+                  : action.reason}
+                onclick={() => repair(table, row)}
+              >
+                Repair this segment
+              </Button>
+              {#if !action.enabled}<span class="reason muted">
+                  {action.reason}
+                </span>{/if}
+            </TableCell>
+          </TableRow>
+        {/each}
+      </TableBody>
+    </Table>
+  </Tile>
 {/each}
 
 <style>
   h2 {
+    display: flex;
     flex-wrap: wrap;
     align-items: baseline;
+    gap: var(--cds-spacing-03);
   }
   .step {
-    font-size: 0.85em;
     font-weight: normal;
   }
   .planned {
     margin-left: auto;
-    font-size: 0.85rem;
+    font-size: var(--cds-body-compact-01-font-size);
     font-weight: normal;
-    color: var(--muted);
+    color: var(--cds-text-secondary);
   }
   .mono {
-    font-family: var(--font-mono);
+    font-family: var(--cds-code-01-font-family);
   }
-  table {
-    font-size: 0.85rem;
-  }
-  th,
-  td {
-    vertical-align: top;
-  }
-  th {
-    white-space: nowrap;
-  }
-  .thumb video {
+  video {
     display: block;
     width: 112px;
     aspect-ratio: 16 / 9;
     object-fit: cover;
-    background: var(--panel-2);
-    border-radius: 3px;
-  }
-  .name,
-  .attempts {
-    white-space: nowrap;
-  }
-  .name > span,
-  .attempts > span {
-    display: block;
   }
   .frames,
-  .seed {
-    color: var(--muted);
-    font-size: 0.8rem;
-  }
-  .mark {
-    font-size: 0.8rem;
-    color: var(--muted);
-    font-style: italic;
-  }
-  .measure {
-    white-space: nowrap;
-  }
-  .measure .verdict {
+  .seed,
+  .reason {
     display: block;
-    font-size: 0.8rem;
-    font-weight: 600;
-  }
-  .measure.pass .verdict {
-    color: var(--good);
-  }
-  .measure.warn .verdict {
-    color: var(--warn);
-  }
-  .measure.fail .verdict {
-    color: var(--bad);
-  }
-  .measure.fail {
-    box-shadow: inset 3px 0 0 var(--bad);
-  }
-  .measure.warn {
-    color: inherit;
-    box-shadow: inset 3px 0 0 var(--warn);
-  }
-  .muted {
-    color: var(--muted);
   }
   .continue {
-    margin-bottom: 0.5rem;
-  }
-  .repair button {
-    white-space: nowrap;
-    font-size: 0.8rem;
-  }
-  .repair .reason {
-    display: block;
-    max-width: 16rem;
-    font-size: 0.75rem;
+    margin-block: var(--cds-spacing-03);
   }
 </style>

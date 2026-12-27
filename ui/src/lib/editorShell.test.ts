@@ -652,7 +652,8 @@ describe('watchRemote', () => {
       onmine: vi.fn(),
     })
     expect(
-      document.querySelector('.remotechanged[role="status"]')?.textContent,
+      document.querySelector('.bx--inline-notification[role="status"]')
+        ?.textContent,
     ).toContain(
       'hero was deleted on the server. Save to write it back, or leave to discard your edits.',
     )

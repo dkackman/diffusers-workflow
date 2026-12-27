@@ -150,13 +150,13 @@ it('keeps a fold the person opened when the class lookup answers', async () => {
   })
   await vi.waitFor(() => expect(describe).toHaveBeenCalled())
   expect(screen.getByText('reading the pipeline…')).toBeInTheDocument()
-  const fold = screen
-    .getByText('LoRAs')
-    .closest('details') as HTMLDetailsElement
-  fold.open = true
+  const fold = screen.getByText('LoRAs').closest('button')!
+  await fireEvent.click(fold)
+  expect(fold.getAttribute('aria-expanded')).toBe('true')
   answer(sdDescription)
   expect(await screen.findByText('add component…')).toBeInTheDocument()
-  expect(fold.open).toBe(true)
+  expect(fold.isConnected).toBe(true)
+  expect(fold.getAttribute('aria-expanded')).toBe('true')
 })
 
 const cacheType = () => screen.getByLabelText('cache type') as HTMLSelectElement

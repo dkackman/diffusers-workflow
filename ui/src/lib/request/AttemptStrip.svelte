@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Check, TriangleAlert } from '@lucide/svelte'
+  import { Button, Callout, Link } from 'carbon-components-svelte'
+  import Checkmark from 'carbon-icons-svelte/lib/Checkmark.svelte'
   import StatusChip from '../ui/StatusChip.svelte'
   import ItemProof from './ItemProof.svelte'
   import { takesOf, type Take } from './itemState'
@@ -90,17 +91,24 @@
 </script>
 
 {#if item.accepted_missing}
-  <p class="gone">
-    <TriangleAlert size={14} aria-hidden="true" />
-    The accepted take's files are gone. Showing the latest take instead.
-    {#if onaccept}Accept another to settle it.{/if}
-  </p>
+  <Callout
+    class="gone"
+    kind="warning"
+    lowContrast
+    fullWidth
+    titleText="The accepted take's files are gone. Showing the latest take instead."
+    subtitleText={onaccept ? 'Accept another to settle it.' : undefined}
+  />
 {/if}
 {#if comparable}
   <p class="head">
-    <a class="quiet compare" href={compareHref(workspace, compared)}>
+    <Button
+      kind="tertiary"
+      size="small"
+      href={compareHref(workspace, compared)}
+    >
       Compare takes
-    </a>
+    </Button>
   </p>
 {/if}
 <ul class="strip" bind:this={strip} aria-label="Takes of {item.title}">
@@ -125,13 +133,9 @@
         picked={take.mark === 'accepted'}
       />
       <span class="caption">
-        <a
-          class="n plain"
-          href={jobHref(attempt.job, workspace)}
-          title="open the job"
-        >
+        <Link href={jobHref(attempt.job, workspace)} title="open the job">
           take {take.n}
-        </a>
+        </Link>
         {#if attempt.status !== 'succeeded'}
           <StatusChip status={attempt.status} />
         {/if}
@@ -141,10 +145,7 @@
         <!-- On the caption line, so every take's buttons sit at one height -->
         {#if take.mark}
           <span class={['mark', { muted: take.mark === 'accepted-gone' }]}>
-            {#if take.mark === 'accepted'}<Check
-                size={12}
-                aria-hidden="true"
-              />{/if}
+            {#if take.mark === 'accepted'}<Checkmark />{/if}
             {MARK[take.mark]}
           </span>
         {/if}
@@ -155,34 +156,35 @@
       {#if attempt.note}
         <span class="note muted" title={attempt.note}>{attempt.note}</span>
       {/if}
-      {#if onaccept && attempt.status === 'succeeded'}
-        <button
-          type="button"
-          class={['accept', { chosen: chosen(take) }]}
-          aria-pressed={chosen(take)}
-          aria-label="Accept take {take.n} for {item.title}"
-          title={chosen(take)
-            ? 'Accepted as the result. Press to clear the choice'
-            : 'Make this take the result'}
-          onclick={() => onaccept(take, chosen(take) ? null : attempt.job)}
-        >
-          {#if chosen(take)}<Check size={12} aria-hidden="true" />{/if}{chosen(
-            take,
-          )
-            ? 'Accepted'
-            : 'Accept'}
-        </button>
-      {/if}
-      {#if onnote}
-        <button
-          type="button"
-          class="bare notetake"
-          aria-label="Note take {take.n} of {item.title} for the agent"
-          onclick={() => onnote(take)}
-        >
-          Note this take
-        </button>
-      {/if}
+      <!-- At the foot of the tile, so they line up along the strip -->
+      <div class="buttons">
+        {#if onaccept && attempt.status === 'succeeded'}
+          <Button
+            kind={chosen(take) ? 'secondary' : 'tertiary'}
+            size="small"
+            icon={chosen(take) ? Checkmark : undefined}
+            class="accept"
+            aria-pressed={chosen(take)}
+            aria-label="Accept take {take.n} for {item.title}"
+            title={chosen(take)
+              ? 'Accepted as the result. Press to clear the choice'
+              : 'Make this take the result'}
+            onclick={() => onaccept(take, chosen(take) ? null : attempt.job)}
+          >
+            {chosen(take) ? 'Accepted' : 'Accept'}
+          </Button>
+        {/if}
+        {#if onnote}
+          <Button
+            kind="ghost"
+            size="small"
+            aria-label="Note take {take.n} of {item.title} for the agent"
+            onclick={() => onnote(take)}
+          >
+            Note this take
+          </Button>
+        {/if}
+      </div>
     </li>
   {/each}
 </ul>
@@ -191,21 +193,22 @@
   {const take = $derived(fileOf(file)?.take)}
   {#if take}
     {#if onaccept && take.attempt.status === 'succeeded'}
-      <button
-        type="button"
+      <Button
+        size="small"
+        icon={chosen(take) ? Checkmark : undefined}
         aria-pressed={chosen(take)}
         onclick={() => onaccept(take, chosen(take) ? null : take.attempt.job)}
       >
-        {#if chosen(take)}<Check size={12} aria-hidden="true" />{/if}{chosen(
-          take,
-        )
-          ? 'Accepted'
-          : 'Accept'}
-      </button>
+        {chosen(take) ? 'Accepted' : 'Accept'}
+      </Button>
     {/if}
-    <a class="quiet" href={jobHref(take.attempt.job, workspace)}>
+    <Button
+      kind="tertiary"
+      size="small"
+      href={jobHref(take.attempt.job, workspace)}
+    >
       Open the job
-    </a>
+    </Button>
   {/if}
 {/snippet}
 
@@ -223,15 +226,14 @@
 
 <style>
   .head {
-    margin: 0 0 var(--space-2);
-    font-size: var(--t-sm);
+    margin: 0 0 var(--cds-spacing-03);
   }
   .strip {
     list-style: none;
     margin: 0;
-    padding: 0 0 var(--space-1);
+    padding: 0 0 var(--cds-spacing-02);
     display: flex;
-    gap: var(--space-3);
+    gap: var(--cds-spacing-04);
     overflow-x: auto;
   }
   .tile {
@@ -239,22 +241,19 @@
     width: 240px;
     display: flex;
     flex-direction: column;
-    gap: 0.15rem;
-    font-size: var(--t-xs);
+    gap: var(--cds-spacing-01);
+    font-size: var(--cds-label-01-font-size);
   }
   .caption {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.15rem var(--space-2);
-  }
-  .n {
-    font-weight: 600;
+    gap: var(--cds-spacing-01) var(--cds-spacing-03);
   }
   .mark {
     display: inline-flex;
     align-items: center;
-    gap: 0.2rem;
+    gap: var(--cds-spacing-02);
     font-weight: 600;
   }
   .reason,
@@ -263,40 +262,9 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* The strip's tiles are one height: the buttons go to the bottom, so
-     they line up whether or not a take carries the result mark */
-  .accept {
-    margin-top: auto;
-    padding: 0.2rem 0.5rem;
-    font-size: var(--t-xs);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.25rem;
-  }
-  .notetake {
-    align-self: flex-start;
-    padding: 0.1rem 0;
-    font-size: var(--t-xs);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-  .accept.chosen {
-    color: var(--ink);
-    border-color: var(--ink);
-    font-weight: 600;
-  }
-  @media (pointer: coarse) {
-    .accept,
-    .notetake {
-      min-height: 44px;
-    }
-  }
-  .gone {
+  .buttons {
     display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin: 0 0 var(--space-2);
-    font-size: var(--t-sm);
+    flex-wrap: wrap;
+    margin-top: auto;
   }
 </style>

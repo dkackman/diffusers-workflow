@@ -1,4 +1,4 @@
-import { Check } from '@lucide/svelte'
+import Checkmark from 'carbon-icons-svelte/lib/Checkmark.svelte'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Segmented from './Segmented.svelte'
@@ -30,7 +30,7 @@ describe('Segmented', () => {
   it('an icon option', () => {
     render(Segmented, {
       props: {
-        options: [{ value: 'grid', label: 'grid', icon: Check }],
+        options: [{ value: 'grid', label: 'grid', icon: Checkmark }],
         value: 'grid',
         onselect: () => {},
         label: 'view',
@@ -38,24 +38,26 @@ describe('Segmented', () => {
     })
     const button = screen.getByRole('button', { name: 'grid' })
     const icon = button.querySelector('svg')
-    expect(icon?.getAttribute('width')).toBe('14')
+    expect(icon?.getAttribute('width')).toBe('16')
     // the icon goes before the label
     expect(button.firstElementChild).toBe(icon)
   })
 
-  it('size sm', () => {
-    const props = { options, value: 'full', onselect: () => {}, label: 'd' }
-    render(Segmented, { props })
-    expect(screen.getByRole('group').classList.contains('sm')).toBe(false)
-    cleanup()
-    render(Segmented, { props: { ...props, size: 'sm' as const } })
-    expect(screen.getByRole('group').classList.contains('sm')).toBe(true)
+  it('a press on the chosen option keeps it chosen', async () => {
+    const onselect = vi.fn()
+    render(Segmented, {
+      props: { options, value: 'full', onselect, label: 'd' },
+    })
+    const full = screen.getByRole('button', { name: 'full' })
+    await fireEvent.click(full)
+    expect(full.getAttribute('aria-pressed')).toBe('true')
+    expect(onselect).not.toHaveBeenCalled()
   })
 
   it('is a named group', () => {
     render(Segmented, {
       props: { options, value: 'full', onselect: () => {}, label: 'detail' },
     })
-    expect(screen.getByRole('group', { name: 'detail' })).toBeTruthy()
+    expect(screen.getByRole('toolbar', { name: 'detail' })).toBeTruthy()
   })
 })

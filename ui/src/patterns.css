@@ -1,168 +1,8 @@
-/* The shared component classes: the toggle chip, the form grid, data
-   tables, panel lists, file tiles and grids, the status text tones
-   (.bad/.warn/.good/.hint) and the full-window sheet - what several
-   components share that is not a token, a base element or an overlay
-   frame (app.css). Loaded straight after frames.css (main.ts),
-   whose tokens they read. The one multi-select filter chip is here; a
-   choice of one from a few is Segmented.svelte. */
+/* The two things Carbon has no component for, that several places share:
+   a produced file as a tile, and the full-window sheet that shows one
+   large. Loaded straight after frames.css (main.ts). */
 
-/* A chip that is on or off: a trait, a role, Starred, a prompt's tag. The
-   pill outline; `.on` (set with aria-pressed) fills it with ink. */
-button.togglechip {
-  background: none;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--muted);
-  font-size: var(--t-xs);
-  font-weight: 500;
-  padding: 0.05rem 0.55rem;
-  cursor: pointer;
-}
-button.togglechip:hover {
-  color: var(--ink);
-  border-color: var(--muted);
-  filter: none;
-}
-button.togglechip.on {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--panel);
-}
-
-/* A label/field form grid: the label in a track, the field beside it.
-   `--label-w` sets the track (default minmax(140px, 40%)); `.withaction`
-   adds a trailing auto track for a row's button; `.top` aligns a row to its
-   field's first line (a tall field, a field with hints) rather than its
-   middle. Collapses to one column, the label above its field, on the width
-   its panel gets (every `.panel` is a container, app.css). */
-.formgrid {
-  display: grid;
-  grid-template-columns: var(--label-w, minmax(140px, 40%)) minmax(0, 1fr);
-  gap: var(--space-2) var(--space-3);
-  align-items: center;
-}
-.formgrid.withaction {
-  grid-template-columns: var(--label-w, minmax(140px, 40%)) minmax(0, 1fr) auto;
-}
-.formgrid.top {
-  align-items: start;
-}
-.formgrid > label {
-  font-weight: 600;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-.formgrid.top > label {
-  padding-top: 0.4rem;
-}
-@container (max-width: 400px) {
-  .formgrid,
-  .formgrid.withaction {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1) var(--space-2);
-  }
-  .formgrid.withaction {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .formgrid.withaction > label {
-    grid-column: 1 / -1;
-  }
-  .formgrid.top > label {
-    padding-top: 0;
-  }
-}
-
-/* A table of records: a row rule, a quiet header. `.tablewrap` scrolls it
-   on its own rather than the page; `.dense` is the mono, tight one the
-   event log is. */
-.tablewrap {
-  overflow-x: auto;
-}
-table.datatable {
-  width: 100%;
-  border-collapse: collapse;
-}
-table.datatable th {
-  text-align: left;
-  font-size: var(--t-xs);
-  font-weight: 600;
-  color: var(--muted);
-  padding: 0.2rem var(--space-2) 0.2rem 0;
-  border-bottom: 1px solid var(--line);
-}
-table.datatable td {
-  padding: var(--space-1) var(--space-2) var(--space-1) 0;
-  border-bottom: 1px solid var(--line);
-}
-table.datatable > tbody > tr:last-child > td {
-  border-bottom: none;
-}
-table.datatable.dense {
-  font-family: var(--font-mono);
-  font-size: var(--t-xs);
-}
-table.datatable.dense th,
-table.datatable.dense td {
-  padding: 0.15rem 0.6rem 0.15rem 0;
-  vertical-align: top;
-}
-table.datatable.dense th,
-table.datatable.dense td {
-  border-bottom: none;
-}
-
-/* Colour and nothing else: say what a line means; layout stays with the
-   place that uses it */
-.error,
-.bad {
-  color: var(--bad);
-}
-.warn {
-  color: var(--warn);
-}
-.good {
-  color: var(--good);
-}
-.hint {
-  color: var(--muted);
-  font-size: var(--t-sm);
-}
-
-/* A panel's heading with an icon beside it */
-.panel > h2 {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-/* A list of rows on a panel (Jobs, Requests): the row's padding, radius and
-   hover, and the name column's stack. Each page sets its own tracks and the
-   width it collapses at. */
-.panel.list {
-  padding: 0.3rem;
-}
-.panel.list > .row {
-  padding: 0.55rem 0.8rem;
-  border-radius: var(--radius-1);
-  color: var(--ink);
-}
-.panel.list > .row:hover {
-  background: var(--panel-2);
-}
-.panel.list .namecol {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
-}
-
-/* The editors' "unsaved" marker, beside the Save button's dirty dot */
-.chip.unsaved {
-  background: color-mix(in srgb, var(--warn) 22%, transparent);
-  color: var(--warn);
-}
-
-/* A file as a tile (OutputTile.svelte): the picture on --panel-2, letterboxed
+/* A file as a tile (OutputTile.svelte): the picture on a grey, letterboxed
    and never cropped, a caption under a rule, the marks in a corner row.
    Three looks that never pass for each other: hover tints the panel, the
    open file (`.active`) is an accent outline clear of the edge, a ticked
@@ -175,12 +15,11 @@ table.datatable.dense td {
   min-width: 0;
   width: 100%;
   padding: 0;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-frame);
+  background: var(--cds-layer);
+  border: 1px solid var(--cds-border-subtle);
   overflow: hidden;
-  color: var(--muted);
-  font-size: var(--t-xs);
+  color: var(--cds-text-secondary);
+  font-size: var(--cds-label-01-font-size);
   font-weight: 500;
   text-align: left;
   text-decoration: none;
@@ -191,16 +30,16 @@ button.filetile {
 }
 a.filetile:hover,
 button.filetile:hover {
-  background: color-mix(in srgb, var(--ink) 6%, var(--panel));
+  background: color-mix(in srgb, var(--cds-text-primary) 6%, var(--cds-layer));
   filter: none;
 }
 .filetile.active {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--cds-interactive);
   outline-offset: 2px;
 }
 .filetile.picked {
-  border-color: var(--ink);
-  box-shadow: 0 0 0 1px var(--ink);
+  border-color: var(--cds-text-primary);
+  box-shadow: 0 0 0 1px var(--cds-text-primary);
 }
 .filetile.dim {
   opacity: 0.45;
@@ -231,7 +70,7 @@ button.filetile:hover {
   width: 32px;
 }
 .tile-row .tile-glyph {
-  font-size: var(--t-sm);
+  font-size: var(--cds-body-compact-01-font-size);
 }
 .tile-row .tile-sound,
 .tile-row .tile-text {
@@ -249,9 +88,9 @@ button.filetile:hover {
   display: grid;
   place-items: center;
   aspect-ratio: 1;
-  background: var(--panel-2);
+  background: var(--cds-layer-accent);
   overflow: hidden;
-  font-family: var(--font-mono);
+  font-family: var(--cds-code-01-font-family);
 }
 .tile-card .tile-media,
 .tile-take .tile-media {
@@ -269,7 +108,7 @@ button.filetile:hover {
 }
 .tile-glyph {
   display: inline-flex;
-  font-size: var(--t-lg);
+  font-size: var(--cds-heading-04-font-size);
   line-height: 1;
 }
 .tile-sound,
@@ -277,10 +116,10 @@ button.filetile:hover {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--cds-spacing-02);
   max-width: 100%;
   max-height: 100%;
-  padding: var(--space-2);
+  padding: var(--cds-spacing-03);
   overflow: hidden;
   text-align: center;
 }
@@ -291,12 +130,12 @@ button.filetile:hover {
   white-space: nowrap;
 }
 .tile-length {
-  color: var(--ink);
+  color: var(--cds-text-primary);
 }
 .tile-excerpt {
   max-width: 100%;
   overflow: hidden;
-  color: var(--ink);
+  color: var(--cds-text-primary);
   text-align: left;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -305,23 +144,22 @@ button.filetile:hover {
    box in the top corner */
 .tile-media .videobadge {
   top: auto;
-  bottom: var(--space-2);
+  bottom: var(--cds-spacing-03);
 }
 .tile-time {
   position: absolute;
-  right: var(--space-2);
-  bottom: var(--space-2);
-  padding: 0 0.3rem;
-  border-radius: 0.2rem;
-  background: color-mix(in srgb, var(--ink) 65%, transparent);
-  color: var(--panel);
+  right: var(--cds-spacing-03);
+  bottom: var(--cds-spacing-03);
+  padding: 0 var(--cds-spacing-02);
+  background: color-mix(in srgb, var(--cds-text-primary) 65%, transparent);
+  color: var(--cds-layer);
 }
 .tile-caption {
   display: block;
-  padding: 0.3rem 0.45rem;
-  border-top: 1px solid var(--line);
-  font-family: var(--font-mono);
-  color: var(--ink);
+  padding: var(--cds-spacing-02) var(--cds-spacing-03);
+  border-top: 1px solid var(--cds-border-subtle);
+  font-family: var(--cds-code-01-font-family);
+  color: var(--cds-text-primary);
   overflow: hidden;
 }
 .caption-line .tile-caption {
@@ -339,30 +177,29 @@ button.filetile:hover {
 }
 .tile-marks {
   position: absolute;
-  top: var(--space-1);
-  right: var(--space-1);
+  top: var(--cds-spacing-02);
+  right: var(--cds-spacing-02);
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.2rem;
+  gap: var(--cds-spacing-02);
   max-width: calc(100% - 2rem);
 }
 .tile-mark {
   display: inline-flex;
-  padding: 0.15rem;
-  border-radius: 0.2rem;
-  background: var(--panel);
-  color: var(--muted);
+  padding: var(--cds-spacing-01);
+  background: var(--cds-layer);
+  color: var(--cds-text-secondary);
 }
 .tile-mark.here {
-  padding: 0.1rem 0.35rem;
-  background: var(--ink);
-  color: var(--panel);
-  font-size: var(--t-xs);
+  padding: var(--cds-spacing-01) var(--cds-spacing-02);
+  background: var(--cds-text-primary);
+  color: var(--cds-layer);
+  font-size: var(--cds-label-01-font-size);
 }
 .tile-meta {
   display: block;
-  padding: 0 0.45rem 0.3rem;
+  padding: 0 var(--cds-spacing-03) var(--cds-spacing-02);
 }
 
 /* A flattened list's entry (a search, Newest) keeps its leaf as the name and
@@ -371,24 +208,11 @@ button.filetile:hover {
 .cardfolder {
   display: block;
   font-weight: 400;
-  font-family: var(--font-mono);
-  font-size: var(--t-xs);
+  font-family: var(--cds-code-01-font-family);
+  font-size: var(--cds-label-01-font-size);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* A question (ConfirmDialog) is asked over the sheet that asked it: the
-   viewer's delete and Save as asset. Its portal can sit before that
-   sheet's on <body>, where one layer would leave it underneath */
-.ui-ask {
-  z-index: var(--layer-ask);
-}
-/* A toast stays pressable over a modal sheet (an Undo for a star made in
-   the viewer): Bits makes <body> inert to the pointer while one is open,
-   and Modal does not take a press on a toast for one outside it */
-[data-sonner-toaster] {
-  pointer-events: auto;
 }
 
 /* One file shown large (MediaViewer.svelte, through Modal's `fill`): the
@@ -396,17 +220,12 @@ button.filetile:hover {
    the page's aside a 22rem column beside the stage from 900px and below it
    under that. Nothing scrolls at fit: the stage takes what the bar leaves
    and the file is bounded by it (`.media-fit`, MediaBody.svelte). */
-.ui-sheet-fill {
+.bx--modal-container.viewer-sheet {
   inset: 0;
-  top: 0;
-  left: 0;
-  transform: none;
   width: 100vw;
-  height: 100dvh;
-  min-width: 0;
   max-width: none;
-  border-radius: 0;
-  padding: 0;
+  height: 100dvh;
+  max-height: none;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -416,9 +235,9 @@ button.filetile:hover {
 .viewer-bar {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--line);
+  gap: var(--cds-spacing-03);
+  padding: var(--cds-spacing-03) var(--cds-spacing-04);
+  border-bottom: 1px solid var(--cds-border-subtle);
 }
 .viewer-bar .viewer-name {
   flex: 1 1 8rem;
@@ -430,48 +249,31 @@ button.filetile:hover {
 .viewer-bar > * {
   flex-shrink: 0;
 }
-.viewer-bar > .viewer-name,
-.viewer-bar > .refchip {
+.viewer-bar > .viewer-name {
   flex-shrink: 1;
   min-width: 0;
 }
-.viewer-bar .refchip code {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.viewer-size {
-  min-width: 3.2rem;
-  font-variant-numeric: tabular-nums;
-}
-/* The page's actions in the phone bar's More menu (portalled, so here): one
-   per line, an icon button showing its aria-label beside its icon */
-.ui-popover:has(> .viewer-more) {
-  width: min(17rem, 80vw);
-}
+/* The page's actions in the phone bar's More menu: one per line, an icon
+   button showing its name beside its icon */
 .viewer-more {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 0.15rem;
 }
-.viewer-more > button,
-.viewer-more > a {
-  justify-content: flex-start;
-  gap: 0.45rem;
-  text-align: left;
+.viewer-more .bx--btn {
+  width: 100%;
+  max-width: none;
 }
-.viewer-more svg {
-  flex-shrink: 0;
-}
-.viewer-more > .icon[aria-label]::after {
-  content: attr(aria-label);
-}
-.viewer-more > .refchip {
-  padding: 0.3rem 0.45rem;
-}
-.viewer-more .refchip code {
-  overflow-wrap: anywhere;
+.viewer-more .bx--btn--icon-only .bx--assistive-text {
+  position: static;
+  clip: auto;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  color: inherit;
+  opacity: 1;
 }
 .viewer-body {
   flex: 1 1 auto;
@@ -510,8 +312,8 @@ button.filetile:hover {
 .viewer-aside {
   max-height: 40dvh;
   overflow-y: auto;
-  padding: var(--space-3);
-  border-top: 1px solid var(--line);
+  padding: var(--cds-spacing-04);
+  border-top: 1px solid var(--cds-border-subtle);
 }
 @media (min-width: 900px) {
   .viewer-body.has-aside {
@@ -521,7 +323,7 @@ button.filetile:hover {
   .viewer-aside {
     max-height: none;
     border-top: none;
-    border-left: 1px solid var(--line);
+    border-left: 1px solid var(--cds-border-subtle);
   }
 }
 .media-fit {
@@ -534,38 +336,9 @@ button.filetile:hover {
   width: 100%;
   max-height: 100%;
   margin: 0;
-  padding: var(--space-3);
+  padding: var(--cds-spacing-04);
   overflow: auto;
   white-space: pre-wrap;
-}
-
-/* A menu is as wide as its words (Popover's `menu`): a .panel is a size
-   container, whose width never follows its content */
-.ui-popover-menu {
-  container-type: normal;
-}
-
-/* The row a list page opens with: title, count and controls */
-.pagehead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.8rem;
-  margin-bottom: var(--space-4);
-}
-.pagehead.baseline {
-  align-items: baseline;
-}
-
-/* Words for a screen reader only: a live region's announcement, the name
-   of a column of icons */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 
 /* Prose stays inside a comfortable measure wherever it runs long. */

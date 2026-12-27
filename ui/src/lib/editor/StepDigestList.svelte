@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { FormHelperText } from 'carbon-components-svelte'
   import type { DigestLine } from '../digest'
 
   // A step's compact view: one line per area it sets, each a jump to that
@@ -19,48 +20,36 @@
       onclick={() => onopen(line.section)}
       title="edit in full view"
     >
-      <span class="digestsection muted">{line.section}</span>
+      <span class="muted">{line.section}</span>
       <span class="digesttext">{line.text}</span>
     </button>
   {:else}
-    <div class="muted hint">nothing set yet - switch to full to edit</div>
+    <FormHelperText>nothing set yet - switch to full to edit</FormHelperText>
   {/each}
 </div>
 
 <style>
   .digest {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    margin-top: var(--space-2);
+    margin-top: var(--cds-spacing-03);
   }
+  /* A row that is a button: the area's name, then what it holds */
   .digestline {
-    display: flex;
-    gap: var(--space-2);
-    align-items: baseline;
-    background: transparent;
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: var(--cds-spacing-03);
+    width: 100%;
+    padding: var(--cds-spacing-02) var(--cds-spacing-03);
     border: 0;
-    color: var(--ink);
-    font-weight: 400;
+    background: none;
+    color: inherit;
+    font: inherit;
     text-align: left;
-    padding: 0.2rem 0.3rem;
-    border-radius: var(--radius-1);
-    font-size: 0.85rem;
+    cursor: pointer;
   }
   .digestline:hover {
-    background: var(--panel-2);
-    filter: none;
-  }
-  .digestsection {
-    font-size: 0.7rem;
-    text-transform: none;
-    flex: none;
-    width: 90px;
+    background: var(--cds-layer-hover);
   }
   .digesttext {
     overflow-wrap: anywhere;
-  }
-  .hint {
-    margin-top: 0.3rem;
   }
 </style>

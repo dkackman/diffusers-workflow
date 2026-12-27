@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Tile } from 'carbon-components-svelte'
   import type { WorkflowDefinition } from '../types'
   import { dataFlowGraph, type FlowNode } from '../flow'
   import { formatDuration } from '../format'
@@ -167,7 +168,7 @@
   <p class="muted">No steps yet.</p>
 {:else if lone}
   {const state = $derived(stateOf(lone.name))}
-  <section class="flowwrap panel" aria-label="workflow data-flow">
+  <Tile role="region" aria-label="workflow data-flow">
     <div
       class={[`loneline ${state ?? ''}`, { clickable: canSelect(lone.name) }]}
       aria-label={`step ${lone.name}, ${kindLabel(lone.kind)}${state ? ', ' + state : ''}`}
@@ -184,206 +185,210 @@
         <span class="muted">{state === 'active' ? 'running' : 'failed'}</span>
       {/if}
     </div>
-  </section>
+  </Tile>
 {:else}
-  <section class="flowwrap panel" aria-label="workflow data-flow">
-    <FlowLegend
-      edges={graph.edges.length > 0}
-      fanIn={graph.fanIn.size > 0}
-      forEach={hasForEach}
-      chain={hasChain}
-      done={doneSteps.length > 0}
-      active={activeStep !== undefined}
-      failed={failedStep !== undefined}
-      pending={hasPending}
-      hint={onselect ? selectHint : undefined}
-    />
-    <div class="scrollarea">
-      <svg
-        width={layout.width}
-        height={layout.height}
-        viewBox={`0 0 ${layout.width} ${layout.height}`}
-        role="img"
-        aria-label="workflow data-flow diagram"
-      >
-        <defs>
-          <marker
-            id="flow-arrow"
-            viewBox="0 0 10 10"
-            refX="9"
-            refY="5"
-            markerWidth="7"
-            markerHeight="7"
-            orient="auto-start-reverse"
-          >
-            <path d="M 0 0 L 10 5 L 0 10 z" class="arrowhead" />
-          </marker>
-          <clipPath id="flow-nodebox">
-            <rect width={BOX_W} height={BOX_H} rx="8" />
-          </clipPath>
-          {#each layout.tallHeights as h (h)}
-            <clipPath id={`flow-nodebox-${h}`}>
-              <rect width={BOX_W} height={h} rx="8" />
-            </clipPath>
-          {/each}
-        </defs>
-
-        {#each layout.edgeLines ?? [] as edge, i (i)}
-          {#if edge}
-            <path d={edge.path} class="edge" marker-end="url(#flow-arrow)" />
-          {/if}
-        {/each}
-        <!-- Labels after every line, so a label's halo masks a line that
-             crosses it rather than the line striking the label through -->
-        {#each layout.edgeLines ?? [] as edge, i (i)}
-          {#if edge}
-            <text x={edge.labelX} y={edge.labelY} class="edgelabel">
-              {#if edge.label !== edge.title}<title>
-                  {edge.title}
-                </title>{/if}{edge.label}
-            </text>
-          {/if}
-        {/each}
-
-        {#each graph.nodes as node (node.name)}
-          {const pos = $derived(layout.positions[node.name])}
-          {#if pos}
-            {const fanIn = $derived(graph.fanIn.get(node.name))}
-            {const boxH = $derived(heightOf(node))}
-            <g
-              class={[
-                'node',
-                {
-                  entry: node.isEntryPoint,
-                  fanin: !!fanIn,
-                  clickable: canSelect(node.name),
-                  active: node.name === activeStep,
-                  failed: stateOf(node.name) === 'failed',
-                  pending: stateOf(node.name) === 'pending',
-                  done: stateOf(node.name) === 'done',
-                },
-              ]}
-              transform={`translate(${pos.x}, ${pos.y})`}
-              clip-path={boxH > BOX_H
-                ? `url(#flow-nodebox-${boxH})`
-                : 'url(#flow-nodebox)'}
-              aria-label={`step ${node.name}, ${kindLabel(node.kind)}${stateOf(node.name) ? ', ' + stateOf(node.name) : ''}${node.isEntryPoint ? ', entry point' : ''}${fanIn ? ', fan-in: ' + fanIn.label : ''}${node.forEach ? (node.members?.length ? `, for_each with ${node.members.length} entries` : ', for_each') : ''}${node.chain && !node.forEach ? (node.chain.segments ? `, chain of ${node.chain.segments} segments` : ', chain') : ''}`}
-              {...nodeAttributes(node.name)}
+  <Tile role="region" aria-label="workflow data-flow">
+    <div class="flowwrap">
+      <FlowLegend
+        edges={graph.edges.length > 0}
+        fanIn={graph.fanIn.size > 0}
+        forEach={hasForEach}
+        chain={hasChain}
+        done={doneSteps.length > 0}
+        active={activeStep !== undefined}
+        failed={failedStep !== undefined}
+        pending={hasPending}
+        hint={onselect ? selectHint : undefined}
+      />
+      <div class="scrollarea">
+        <svg
+          width={layout.width}
+          height={layout.height}
+          viewBox={`0 0 ${layout.width} ${layout.height}`}
+          role="img"
+          aria-label="workflow data-flow diagram"
+        >
+          <defs>
+            <marker
+              id="flow-arrow"
+              viewBox="0 0 10 10"
+              refX="9"
+              refY="5"
+              markerWidth="7"
+              markerHeight="7"
+              orient="auto-start-reverse"
             >
-              {#if overflowTitle(node)}
-                <title>{overflowTitle(node)}</title>
-              {/if}
-              <rect width={BOX_W} height={boxH} rx="8" class="box" />
-              <text x="10" y="20" class="stepname">
-                {fit(
-                  node.name,
-                  node.isEntryPoint ? NAME_CHARS_WITH_TAG : NAME_CHARS,
-                  'head',
-                )}
-              </text>
-              <text x="10" y="37" class="stepkind">{kindLabel(node.kind)}</text>
-              {#if stateOf(node.name) === 'done' && nodeTimes[node.name] !== undefined}
-                <text x={BOX_W - 8} y="37" class="steptime" text-anchor="end">
-                  {formatDuration(nodeTimes[node.name])}
-                </text>
-              {/if}
-              {#if node.detail}
-                <text x="10" y="52" class="stepdetail">
-                  {fit(node.detail, DETAIL_CHARS, 'tail')}
-                </text>
-              {/if}
-              {#if node.isEntryPoint}
-                <text x={BOX_W - 8} y="14" class="entrytag" text-anchor="end">
-                  entry
-                </text>
-              {/if}
-              {#if node.members?.length}
-                <!-- The run's entries, in the order the engine expands them:
-                     each chip named as the workflow wrote it, the engine's
-                     own name for it on hover -->
-                {#each node.members as key, i (i)}
-                  {const full = $derived(`${node.name}@${key}`)}
-                  {const state = $derived(memberStateOf(full))}
-                  {const took = $derived(
-                    state === 'done' ? memberTimes[full] : undefined,
-                  )}
-                  <g
-                    class={[
-                      'member',
-                      {
-                        done: state === 'done',
-                        active: state === 'active',
-                        failed: state === 'failed',
-                      },
-                    ]}
-                    aria-label={`member ${full}${state ? ', ' + state : ''}`}
-                  >
-                    <title>{full}</title>
-                    <rect
-                      x="10"
-                      y={CHIP_TOP + i * CHIP_STEP}
-                      width={BOX_W - 20}
-                      height={CHIP_H}
-                      rx="4"
-                      class="chip"
-                    />
-                    <text
-                      x="15"
-                      y={CHIP_TOP + i * CHIP_STEP + 11}
-                      class="chiplabel"
-                    >
-                      {fit(
-                        key,
-                        took === undefined ? CHIP_CHARS : CHIP_CHARS_TIMED,
-                        'head',
-                      )}
-                    </text>
-                    {#if took !== undefined}
-                      <text
-                        x={BOX_W - 15}
-                        y={CHIP_TOP + i * CHIP_STEP + 11}
-                        class="steptime"
-                        text-anchor="end"
-                      >
-                        {formatDuration(took)}
-                      </text>
-                    {/if}
-                  </g>
-                {/each}
-              {:else if node.forEach}
-                <text x="11" y={CHIP_TOP + 12} class="membersunknown">
-                  for_each
-                </text>
-              {:else if node.chain}
-                <FlowSegments
-                  {node}
-                  stepState={stateOf(node.name)}
-                  activeSegment={activeSegments[node.name]}
-                />
-              {/if}
-            </g>
-            {#if fanIn}
-              <text
-                x={pos.x + BOX_W / 2}
-                y={pos.y + boxH + 14}
-                class="fanlabel"
-                text-anchor="middle"
-              >
-                × {fanIn.label}
+              <path d="M 0 0 L 10 5 L 0 10 z" class="arrowhead" />
+            </marker>
+            <clipPath id="flow-nodebox">
+              <rect width={BOX_W} height={BOX_H} rx="8" />
+            </clipPath>
+            {#each layout.tallHeights as h (h)}
+              <clipPath id={`flow-nodebox-${h}`}>
+                <rect width={BOX_W} height={h} rx="8" />
+              </clipPath>
+            {/each}
+          </defs>
+
+          {#each layout.edgeLines ?? [] as edge, i (i)}
+            {#if edge}
+              <path d={edge.path} class="edge" marker-end="url(#flow-arrow)" />
+            {/if}
+          {/each}
+          <!-- Labels after every line, so a label's halo masks a line that
+             crosses it rather than the line striking the label through -->
+          {#each layout.edgeLines ?? [] as edge, i (i)}
+            {#if edge}
+              <text x={edge.labelX} y={edge.labelY} class="edgelabel">
+                {#if edge.label !== edge.title}<title>
+                    {edge.title}
+                  </title>{/if}{edge.label}
               </text>
             {/if}
-          {/if}
-        {/each}
-      </svg>
+          {/each}
+
+          {#each graph.nodes as node (node.name)}
+            {const pos = $derived(layout.positions[node.name])}
+            {#if pos}
+              {const fanIn = $derived(graph.fanIn.get(node.name))}
+              {const boxH = $derived(heightOf(node))}
+              <g
+                class={[
+                  'node',
+                  {
+                    entry: node.isEntryPoint,
+                    fanin: !!fanIn,
+                    clickable: canSelect(node.name),
+                    active: node.name === activeStep,
+                    failed: stateOf(node.name) === 'failed',
+                    pending: stateOf(node.name) === 'pending',
+                    done: stateOf(node.name) === 'done',
+                  },
+                ]}
+                transform={`translate(${pos.x}, ${pos.y})`}
+                clip-path={boxH > BOX_H
+                  ? `url(#flow-nodebox-${boxH})`
+                  : 'url(#flow-nodebox)'}
+                aria-label={`step ${node.name}, ${kindLabel(node.kind)}${stateOf(node.name) ? ', ' + stateOf(node.name) : ''}${node.isEntryPoint ? ', entry point' : ''}${fanIn ? ', fan-in: ' + fanIn.label : ''}${node.forEach ? (node.members?.length ? `, for_each with ${node.members.length} entries` : ', for_each') : ''}${node.chain && !node.forEach ? (node.chain.segments ? `, chain of ${node.chain.segments} segments` : ', chain') : ''}`}
+                {...nodeAttributes(node.name)}
+              >
+                {#if overflowTitle(node)}
+                  <title>{overflowTitle(node)}</title>
+                {/if}
+                <rect width={BOX_W} height={boxH} rx="8" class="box" />
+                <text x="10" y="20" class="stepname">
+                  {fit(
+                    node.name,
+                    node.isEntryPoint ? NAME_CHARS_WITH_TAG : NAME_CHARS,
+                    'head',
+                  )}
+                </text>
+                <text x="10" y="37" class="stepkind">
+                  {kindLabel(node.kind)}
+                </text>
+                {#if stateOf(node.name) === 'done' && nodeTimes[node.name] !== undefined}
+                  <text x={BOX_W - 8} y="37" class="steptime" text-anchor="end">
+                    {formatDuration(nodeTimes[node.name])}
+                  </text>
+                {/if}
+                {#if node.detail}
+                  <text x="10" y="52" class="stepdetail">
+                    {fit(node.detail, DETAIL_CHARS, 'tail')}
+                  </text>
+                {/if}
+                {#if node.isEntryPoint}
+                  <text x={BOX_W - 8} y="14" class="entrytag" text-anchor="end">
+                    entry
+                  </text>
+                {/if}
+                {#if node.members?.length}
+                  <!-- The run's entries, in the order the engine expands them:
+                     each chip named as the workflow wrote it, the engine's
+                     own name for it on hover -->
+                  {#each node.members as key, i (i)}
+                    {const full = $derived(`${node.name}@${key}`)}
+                    {const state = $derived(memberStateOf(full))}
+                    {const took = $derived(
+                      state === 'done' ? memberTimes[full] : undefined,
+                    )}
+                    <g
+                      class={[
+                        'member',
+                        {
+                          done: state === 'done',
+                          active: state === 'active',
+                          failed: state === 'failed',
+                        },
+                      ]}
+                      aria-label={`member ${full}${state ? ', ' + state : ''}`}
+                    >
+                      <title>{full}</title>
+                      <rect
+                        x="10"
+                        y={CHIP_TOP + i * CHIP_STEP}
+                        width={BOX_W - 20}
+                        height={CHIP_H}
+                        rx="4"
+                        class="chip"
+                      />
+                      <text
+                        x="15"
+                        y={CHIP_TOP + i * CHIP_STEP + 11}
+                        class="chiplabel"
+                      >
+                        {fit(
+                          key,
+                          took === undefined ? CHIP_CHARS : CHIP_CHARS_TIMED,
+                          'head',
+                        )}
+                      </text>
+                      {#if took !== undefined}
+                        <text
+                          x={BOX_W - 15}
+                          y={CHIP_TOP + i * CHIP_STEP + 11}
+                          class="steptime"
+                          text-anchor="end"
+                        >
+                          {formatDuration(took)}
+                        </text>
+                      {/if}
+                    </g>
+                  {/each}
+                {:else if node.forEach}
+                  <text x="11" y={CHIP_TOP + 12} class="membersunknown">
+                    for_each
+                  </text>
+                {:else if node.chain}
+                  <FlowSegments
+                    {node}
+                    stepState={stateOf(node.name)}
+                    activeSegment={activeSegments[node.name]}
+                  />
+                {/if}
+              </g>
+              {#if fanIn}
+                <text
+                  x={pos.x + BOX_W / 2}
+                  y={pos.y + boxH + 14}
+                  class="fanlabel"
+                  text-anchor="middle"
+                >
+                  × {fanIn.label}
+                </text>
+              {/if}
+            {/if}
+          {/each}
+        </svg>
+      </div>
     </div>
-  </section>
+  </Tile>
 {/if}
 
 <style>
   .flowwrap {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--cds-spacing-03);
   }
   /* A lone step: one line in place of the canvas, its run state on the
      dot as the diagram puts it on the border */
@@ -391,50 +396,47 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--space-1) var(--space-3);
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--panel-2);
+    gap: var(--cds-spacing-02) var(--cds-spacing-04);
+    padding: var(--cds-spacing-03) var(--cds-spacing-04);
+    border: 1px solid var(--cds-border-subtle);
+    background: var(--cds-layer-accent);
   }
   .loneline.clickable {
     cursor: pointer;
   }
   .loneline.clickable:hover,
   .loneline.clickable:focus-visible {
-    border-color: var(--accent);
+    border-color: var(--cds-interactive);
   }
   .loneline code {
-    font-family: var(--font-mono);
+    font-family: var(--cds-code-01-font-family);
     font-size: 0.78rem;
   }
   .lonekind {
     font-size: 0.8rem;
-    color: var(--accent);
-  }
-  .loneline .flex {
-    flex: 1;
+    color: var(--cds-interactive);
   }
   .dot {
     align-self: center;
     width: 9px;
     height: 9px;
     border-radius: 50%;
-    border: 1.5px solid var(--line);
+    border: 1.5px solid var(--cds-border-subtle);
   }
   .loneline.done .dot {
-    background: var(--good);
-    border-color: var(--good);
+    background: var(--cds-support-success);
+    border-color: var(--cds-support-success);
   }
   .loneline.failed .dot {
-    background: var(--bad);
-    border-color: var(--bad);
+    background: var(--cds-text-error);
+    border-color: var(--cds-text-error);
   }
   .loneline.active .dot {
-    background: var(--live);
-    border-color: var(--live);
+    background: var(--cds-support-info);
+    border-color: var(--cds-support-info);
     animation: dw-pulse 1.6s ease-in-out infinite;
   }
+  /* What is running breathes, wherever machine state is drawn */
   @media (prefers-reduced-motion: reduce) {
     .loneline.active .dot {
       animation: none;
@@ -447,29 +449,28 @@
     align-self: flex-start;
     max-width: 100%;
     overflow: auto;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--panel-2);
+    border: 1px solid var(--cds-border-subtle);
+    background: var(--cds-layer-accent);
   }
   svg {
     display: block;
   }
   .edge {
     fill: none;
-    stroke: var(--muted);
+    stroke: var(--cds-text-secondary);
     stroke-width: 1.5;
     opacity: 0.75;
   }
   .arrowhead {
-    fill: var(--muted);
+    fill: var(--cds-text-secondary);
   }
   .edgelabel {
     font-size: 10px;
-    fill: var(--muted);
+    fill: var(--cds-text-secondary);
     text-anchor: middle;
-    font-family: var(--font-mono);
+    font-family: var(--cds-code-01-font-family);
     paint-order: stroke;
-    stroke: var(--panel-2);
+    stroke: var(--cds-layer-accent);
     stroke-width: 3px;
     stroke-linejoin: round;
   }
@@ -477,13 +478,13 @@
     cursor: pointer;
   }
   .box {
-    fill: var(--panel);
-    stroke: var(--line);
+    fill: var(--cds-layer);
+    stroke: var(--cds-border-subtle);
     stroke-width: 1.5;
   }
   .node.clickable:hover .box,
   .node.clickable:focus-visible .box {
-    stroke: var(--accent);
+    stroke: var(--cds-interactive);
   }
   .node.entry .box {
     stroke-dasharray: 4 3;
@@ -494,16 +495,16 @@
     opacity: 0.45;
   }
   .node.done .box {
-    stroke: var(--good);
+    stroke: var(--cds-support-success);
     stroke-width: 2;
   }
   .node.failed .box {
-    stroke: var(--bad);
+    stroke: var(--cds-text-error);
     stroke-width: 2.5;
   }
   /* The step running right now - machine state, so the signal colour */
   .node.active .box {
-    stroke: var(--live);
+    stroke: var(--cds-support-info);
     stroke-width: 2.5;
     animation: dw-pulse 1.6s ease-in-out infinite;
   }
@@ -515,54 +516,54 @@
   .stepname {
     font-size: 12px;
     font-weight: 700;
-    fill: var(--ink);
+    fill: var(--cds-text-primary);
   }
   .stepkind {
     font-size: 10px;
-    fill: var(--accent);
+    fill: var(--cds-interactive);
     text-transform: none;
   }
   .stepdetail {
     font-size: 10px;
-    fill: var(--muted);
-    font-family: var(--font-mono);
+    fill: var(--cds-text-secondary);
+    font-family: var(--cds-code-01-font-family);
   }
   /* a finished step's run time, read off the event clocks */
   .steptime {
     font-size: 10px;
-    fill: var(--muted);
-    font-family: var(--font-mono);
+    fill: var(--cds-text-secondary);
+    font-family: var(--cds-code-01-font-family);
   }
   /* muted, not green: green is "finished" here, and the dashed border
      already says entry */
   .entrytag {
     font-size: 9px;
-    fill: var(--muted);
+    fill: var(--cds-text-secondary);
     text-transform: none;
   }
   .fanlabel {
     font-size: 10px;
-    fill: var(--ink);
+    fill: var(--cds-text-primary);
     font-weight: 700;
   }
   /* The entries a for_each step runs, inset beneath its header. Machine
      state on their edges, as on the nodes: done green, running the
      safelight amber. A chained step's segment chips are FlowSegments. */
   .member .chip {
-    fill: var(--panel-2);
-    stroke: var(--line);
+    fill: var(--cds-layer-accent);
+    stroke: var(--cds-border-subtle);
     stroke-width: 1;
   }
   .member.done .chip {
-    stroke: var(--good);
+    stroke: var(--cds-support-success);
     stroke-width: 1.5;
   }
   .member.failed .chip {
-    stroke: var(--bad);
+    stroke: var(--cds-text-error);
     stroke-width: 1.5;
   }
   .member.active .chip {
-    stroke: var(--live);
+    stroke: var(--cds-support-info);
     stroke-width: 1.5;
     animation: dw-pulse 1.6s ease-in-out infinite;
   }
@@ -573,12 +574,12 @@
   }
   .chiplabel {
     font-size: 9px;
-    fill: var(--ink);
-    font-family: var(--font-mono);
+    fill: var(--cds-text-primary);
+    font-family: var(--cds-code-01-font-family);
   }
   .membersunknown {
     font-size: 9px;
-    fill: var(--muted);
-    font-family: var(--font-mono);
+    fill: var(--cds-text-secondary);
+    font-family: var(--cds-code-01-font-family);
   }
 </style>

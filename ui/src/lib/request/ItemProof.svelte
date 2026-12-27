@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { Check, CircleDashed, Clock, Lock, X } from '@lucide/svelte'
+  import { Loading } from 'carbon-components-svelte'
+  import Checkmark from 'carbon-icons-svelte/lib/Checkmark.svelte'
+  import CircleDash from 'carbon-icons-svelte/lib/CircleDash.svelte'
+  import TimeIcon from 'carbon-icons-svelte/lib/Time.svelte'
+  import Locked from 'carbon-icons-svelte/lib/Locked.svelte'
+  import Close from 'carbon-icons-svelte/lib/Close.svelte'
   import { ledgerMedia } from '../media'
   import type { LedgerOutput } from '../types'
   import OutputTile from '../ui/OutputTile.svelte'
@@ -34,15 +39,15 @@
   } = $props()
 
   const ICONS = {
-    waiting: Lock,
-    queued: Clock,
-    failed: X,
-    cancelled: X,
-    done: Check,
-    succeeded: Check,
+    waiting: Locked,
+    queued: TimeIcon,
+    failed: Close,
+    cancelled: Close,
+    done: Checkmark,
+    succeeded: Checkmark,
   }
   const TILE_SIZES = { row: 'strip', take: 'take', cover: 'mini' } as const
-  const Icon = $derived(ICONS[shown as keyof typeof ICONS] ?? CircleDashed)
+  const Icon = $derived(ICONS[shown as keyof typeof ICONS] ?? CircleDash)
   // A result that arrives while the page is open fades in; the one a row
   // is first drawn with does not
   // svelte-ignore state_referenced_locally
@@ -81,7 +86,9 @@
 
 {#snippet why()}
   {#if shown === 'running'}
-    <span class="pulse-dot" aria-hidden="true"></span>
+    <span class="running" aria-hidden="true">
+      <Loading small withOverlay={false} description="" />
+    </span>
   {:else}
     <Icon size={size === 'cover' ? 14 : 18} aria-hidden="true" />
   {/if}
@@ -96,9 +103,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px dashed var(--line);
-    border-radius: var(--radius-frame);
-    color: var(--muted);
+    border: 1px dashed var(--cds-border-subtle);
+    color: var(--cds-text-secondary);
   }
   .slot.as-take {
     width: 240px;
@@ -108,8 +114,8 @@
     width: 48px;
   }
   a.slot:hover {
-    border-color: var(--ink);
-    color: var(--ink);
+    border-color: var(--cds-text-primary);
+    color: var(--cds-text-primary);
   }
   .tilewrap {
     flex: none;

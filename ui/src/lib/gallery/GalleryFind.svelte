@@ -16,6 +16,7 @@
 </script>
 
 <script lang="ts">
+  import { Search } from 'carbon-components-svelte'
   // The Gallery's header: its search box, and Sort and Group by after the
   // page's own filters (`children`)
   import type { Snippet } from 'svelte'
@@ -34,9 +35,11 @@
   } = $props()
 </script>
 
-<PageHeader title="Gallery" baseline count={{ ...count, noun: 'file' }}>
+<PageHeader title="Gallery" count={{ ...count, noun: 'file' }}>
   {#snippet filter()}
-    <input
+    <Search
+      labelText="search names, prompts and notes…"
+      size="sm"
       class="filter"
       placeholder="search names, prompts and notes…"
       bind:value={find.text.value}

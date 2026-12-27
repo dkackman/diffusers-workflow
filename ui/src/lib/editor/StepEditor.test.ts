@@ -275,6 +275,8 @@ it("creates a sub-workflow's arguments block with the first argument added", asy
   full(s)
   const name = screen.getByPlaceholderText('new argument name…')
   await fireEvent.input(name, { target: { value: 'prompt' } })
-  await fireEvent.click(screen.getByLabelText('add this argument'))
+  await fireEvent.click(
+    screen.getByRole('button', { name: 'add this argument' }),
+  )
   expect(s.workflow?.arguments).toEqual({ prompt: '' })
 })

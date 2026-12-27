@@ -1,8 +1,18 @@
 <script lang="ts">
+  import {
+    Button,
+    FormHelperText,
+    FormLabel,
+    Select,
+    SelectItem,
+    TextArea,
+    TextInput,
+  } from 'carbon-components-svelte'
   import Suggest from '../ui/Suggest.svelte'
   import { SvelteMap } from 'svelte/reactivity'
   import { PROMPT, reference } from '../references'
-  import { Plus, Trash2 } from '@lucide/svelte'
+  import Add from 'carbon-icons-svelte/lib/Add.svelte'
+  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
   import ExpandingText from './ExpandingText.svelte'
   import ReferenceField from '../ui/ReferenceField.svelte'
   import type { FieldKind } from '../referenceField'
@@ -170,10 +180,10 @@
     {const mediaKind = $derived(
       Array.isArray(args?.[key]) ? null : mediaKindFor(parameter, key),
     )}
-    <div class="formgrid withaction top row">
-      <label for={`${uid}-${key}`} title={parameter?.description ?? ''}>
-        {key}{#if parameter?.required}<span class="req">*</span>{/if}
-      </label>
+    <div class="row">
+      <FormLabel for={`${uid}-${key}`} title={parameter?.description ?? ''}>
+        {key}{#if parameter?.required}<span class="req warn">*</span>{/if}
+      </FormLabel>
       <div class="field">
         {#if mediaKind || isReference(args?.[key])}
           <ReferenceField
@@ -188,21 +198,26 @@
             }}
           />
         {:else if widget === 'boolean'}
-          <select
+          <Select
+            hideLabel
+            labelText=""
             id={`${uid}-${key}`}
-            value={String(args?.[key])}
+            selected={String(args?.[key])}
             onchange={(e) => update(key, e.currentTarget.value)}
           >
-            <option value="true">true</option>
-            <option value="false">false</option>
-          </select>
+            <SelectItem value="true" text="true" />
+            <SelectItem value="false" text="false" />
+          </Select>
         {:else if widget === 'json'}
-          <textarea
+          <TextArea
+            hideLabel
+            labelText=""
             id={`${uid}-${key}`}
             spellcheck="false"
-            rows="3"
+            rows={3}
             value={displayValue(args?.[key], true)}
-            onchange={(e) => update(key, e.currentTarget.value)}></textarea>
+            onchange={(e) => update(key, e.currentTarget.value)}
+          />
         {:else if widget === 'textarea'}
           <!-- Prose fields collapse to one line until asked to be a
                document; the picker can swap in a stored prompt. -->
@@ -227,46 +242,46 @@
           />
         {/if}
         {#if parameter?.description}
-          <div class="hint muted">
+          <FormHelperText>
             <ClampedText text={parameter.description} lines={3} />
-          </div>
+          </FormHelperText>
         {/if}
       </div>
       {#if args && key in args}
-        <button
-          class="quiet icon"
+        <Button
+          kind="ghost"
+          size="field"
+          icon={TrashCan}
+          iconDescription="remove this argument"
           onclick={() => remove(key)}
-          title="remove this argument"
-          aria-label="remove this argument"
-        >
-          <Trash2 size={14} />
-        </button>
+        />
       {/if}
     </div>
   {/each}
 
   {#if unused.length}
-    <button
-      class="quiet discover"
+    <Button
+      kind="ghost"
+      size="small"
+      aria-expanded={showAll}
       onclick={() => (showAll = !showAll)}
       title="every argument this callable accepts, discovered from its signature"
     >
       {showAll ? 'hide' : 'show'} available arguments ({unused.length})
-    </button>
+    </Button>
     {#if showAll}
       <div class="available">
         {#each unused as parameter (parameter.name)}
           <div class="availrow">
-            <button
-              class="quiet icon"
+            <Button
+              kind="ghost"
+              size="small"
+              icon={Add}
+              iconDescription={`add ${parameter.name}`}
               onclick={() => {
                 write(parameter.name, addedArgument(parameter.name, parameter))
               }}
-              title={`add ${parameter.name}`}
-              aria-label={`add ${parameter.name}`}
-            >
-              <Plus size={14} />
-            </button>
+            />
             <span class="availname">
               {parameter.name}{parameter.required ? ' *' : ''}
             </span>
@@ -282,7 +297,11 @@
   {/if}
   {#if openEnded && componentType}
     <div class="row add">
-      <input
+      <TextInput
+        hideLabel
+        labelText={description
+          ? 'this command also accepts arguments beyond the named ones'
+          : 'no argument schema available - arguments are free-form'}
         placeholder="add custom argument…"
         bind:value={customName}
         onkeydown={(e) => {
@@ -295,68 +314,59 @@
           ? 'this command also accepts arguments beyond the named ones'
           : 'no argument schema available - arguments are free-form'}
       />
-      <button
-        class="quiet icon"
+      <Button
+        kind="ghost"
+        size="field"
+        icon={Add}
+        iconDescription="add this argument"
         onclick={addCustom}
         disabled={!customName.trim()}
-        title="add this argument"
-        aria-label="add this argument"
-      >
-        <Plus size={14} />
-      </button>
+      />
     </div>
   {/if}
 </div>
 
 <style>
   .args {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
+    display: grid;
+    justify-items: start;
+    gap: var(--cds-spacing-05);
+  }
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 var(--cds-spacing-03);
+    width: 100%;
+  }
+  .row > :global(label) {
+    grid-column: 1 / -1;
   }
   .row.add {
-    grid-template-columns: 1fr auto;
-    max-width: 340px;
+    max-width: 24rem;
   }
-  .req {
-    color: var(--warn);
-    margin-left: 2px;
-  }
-  .hint {
-    margin-top: 0.15rem;
-    max-width: 60ch;
-  }
-  .icon {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.4rem 0.5rem;
-  }
-  .discover {
-    align-self: start;
-    font-size: 0.8rem;
+  .field {
+    min-width: 0;
   }
   .available {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    border-left: 2px solid var(--line);
-    padding-left: var(--space-2);
+    border-left: 1px solid var(--cds-border-subtle);
+    padding-left: var(--cds-spacing-03);
   }
   .availrow {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-2);
-  }
-  .availrow .icon {
-    align-self: center;
-    flex: none;
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--cds-spacing-03);
   }
   .availname {
     font-weight: 600;
-    flex: none;
   }
   .availdesc {
-    font-size: 0.75rem;
+    font-size: var(--cds-label-01-font-size);
     overflow-wrap: anywhere;
+  }
+  @container (max-width: 400px) {
+    .availdesc {
+      grid-column: 2 / -1;
+    }
   }
 </style>

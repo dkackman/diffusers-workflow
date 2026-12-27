@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Link } from 'carbon-components-svelte'
   // What the Assets page adds beside an asset's recipe in the viewer: its
   // kind, size and date, the workflows that use it, and the note on it.
   // None of it needs the recipe read, so it shows while that loads or
@@ -30,11 +31,12 @@
   {#if asset.used_by?.length}
     <p class="muted">
       Used by
-      {#each asset.used_by as name, i (name)}{i ? ', ' : ''}<a
+      {#each asset.used_by as name, i (name)}{i ? ', ' : ''}<Link
+          inline
           href={wsHref(workspace.current, 'workflows', ...name.split('/'))}
         >
           {name}
-        </a>{/each}
+        </Link>{/each}
     </p>
   {/if}
   <NoteEditor
@@ -49,7 +51,7 @@
   .asset-aside {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--cds-spacing-03);
     min-width: 0;
   }
   p {

@@ -183,11 +183,15 @@ async function renderAssets(first = 'iris.png', shared = false) {
 
 // A key press starts at the focused element and bubbles to the document
 // and the window - where an overlay and the page each listen
-function pressEscape() {
-  ;(document.activeElement ?? document.body).dispatchEvent(
+/** Escape where the person's focus is: in the dialog on top, once it has it */
+async function pressEscape() {
+  const top = screen.queryByRole('alertdialog') ?? screen.queryByRole('dialog')
+  if (top) await waitFor(() => expect(top).toContainElement(focused()))
+  focused().dispatchEvent(
     new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
   )
 }
+const focused = () => (document.activeElement ?? document.body) as HTMLElement
 
 /** The viewer, open on `name` */
 const viewer = (name: string) =>
@@ -295,11 +299,10 @@ it('an asset opens in the viewer with its reference and a download', async () =>
 
   expect(sheet).toHaveTextContent('1 of 2')
   expect(hashOpen()).toBe('iris.png')
-  const ref = within(sheet).getByText('asset:iris.png')
-  expect(ref.closest('.refchip')).not.toBeNull()
-  expect(
-    within(sheet).getByTitle('Copy the reference a workflow argument takes'),
-  ).toBeTruthy()
+  const ref = within(sheet).getByRole('button', {
+    name: 'Copy the reference a workflow argument takes',
+  })
+  expect(ref).toHaveTextContent('asset:iris.png')
   const download = within(sheet).getByRole('link', { name: 'Download' })
   expect(download.getAttribute('href')).toBe('/inputs/iris.png')
   expect(download.hasAttribute('download')).toBe(true)
@@ -616,7 +619,7 @@ it('deletes an asset once the confirmation is answered', async () => {
   expect(
     within(sheet)
       .getByRole('button', { name: 'Delete' })
-      .classList.contains('danger'),
+      .classList.contains('bx--btn--danger-ghost'),
   ).toBe(true)
   within(sheet).getByRole('button', { name: 'Delete' }).click()
 
@@ -690,7 +693,7 @@ it('leaves the viewer open when Escape answers a confirm dialog', async () => {
   within(sheet).getByRole('button', { name: 'Delete' }).click()
   await waitFor(() => expect(screen.getByRole('alertdialog')).toBeTruthy())
 
-  pressEscape()
+  await pressEscape()
 
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
   expect(screen.getByRole('dialog', { name: 'iris.png' })).toBeTruthy()
@@ -813,11 +816,11 @@ it('Escape closes the viewer, then clears the selection', async () => {
   await openAsset('iris.png')
 
   // the viewer pushed its entry, so Escape goes Back
-  await hashEvent(pressEscape)
+  await hashEvent(() => void pressEscape())
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(screen.getByText('1 selected')).toBeTruthy()
 
-  pressEscape()
+  await pressEscape()
   await waitFor(() => expect(screen.queryByText('1 selected')).toBeNull())
 })
 
@@ -936,7 +939,7 @@ it('counts the shared assets in a bulk delete confirm', async () => {
   expect(
     within(dialog)
       .getByRole('button', { name: /^delete$/i })
-      .classList.contains('danger'),
+      .classList.contains('bx--btn--danger'),
   ).toBe(true)
   await answerConfirm(false)
 })

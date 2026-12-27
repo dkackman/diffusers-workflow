@@ -1,10 +1,21 @@
 <script lang="ts">
-  import { Combobox } from 'bits-ui'
-  import { portalTarget } from './layers.svelte'
+  import type { ComponentProps } from 'svelte'
+  import {
+    ListBoxMenu,
+    ListBoxMenuItem,
+    Tag,
+    TextInput,
+  } from 'carbon-components-svelte'
   import OutputTile from './OutputTile.svelte'
   import type { SuggestItem } from './suggest'
   import { matchWords } from '../matchWords'
 
+  // Free text with suggestions, as a <datalist> offered: what is typed is
+  // the value, and a suggestion is an offer that replaces it when chosen.
+  // Nothing matching, nothing shown. Carbon's field and list, not its
+  // ComboBox: that one is a select, which keeps Ctrl+Enter and Ctrl+S from
+  // the page and clears the text on Escape
+  const uid = $props.id()
   let {
     value = $bindable(''),
     suggestions = [],
@@ -12,6 +23,8 @@
     openOnFocus = false,
     onchange = undefined,
     oninput = undefined,
+    id = uid,
+    labelText,
     ...rest
   }: {
     value?: string
@@ -28,9 +41,11 @@
     onchange?: (value: string) => void
     /** Each keystroke's text, for a caller that drafts as it goes */
     oninput?: (value: string) => void
+    id?: string
+    labelText?: string
   } & Omit<
-    Combobox.InputProps,
-    'value' | 'defaultValue' | 'onchange' | 'oninput'
+    ComponentProps<TextInput>,
+    'value' | 'onchange' | 'oninput' | 'id' | 'labelText'
   > = $props()
 
   // A long class list is offered a page at a time; typing narrows it
@@ -47,169 +62,122 @@
     return [...completed, ...plain].slice(0, MAX_SHOWN)
   }
 
-  let open = $state(false)
-  const portal = portalTarget(() => open)
+  let field = $state<HTMLInputElement | null>(null)
+  let wanted = $state(false)
   const shown = $derived(matching(value ?? ''))
-  // Bits is a select: it keeps the row it last took, so taking that row
-  // again would deselect it, and it takes its highlighted row on Enter.
-  // Here a suggestion is an offer - each pick is fresh, and Enter takes a
-  // row only when the user arrowed to it; otherwise the typed text stands
-  let picked = $state('')
-  let navigated = false
-  // Typed text whose rows had not arrived yet - a library or class list
-  // still loading as it was typed. When they land, the list opens for it
-  // rather than waiting for the next keystroke
-  let awaiting = $state(false)
-  $effect(() => {
-    if (awaiting && shown.length) {
-      open = true
-      awaiting = false
-    }
-  })
-</script>
+  const open = $derived(wanted && shown.length > 0)
+  // The row the arrows are on; none until one is pressed, so Enter keeps
+  // the typed text unless the user went to a row
+  let at = $state(-1)
+  const optionId = (i: number) => `${id}-option-${i}`
 
-<!-- Free text with suggestions, as a <datalist> offered: what is typed is
-     the value, and a suggestion is an offer that replaces it when chosen.
-     Nothing matching, nothing shown. -->
-<Combobox.Root
-  type="single"
-  bind:open
-  bind:value={picked}
-  inputValue={value ?? ''}
-  onValueChange={(chosen) => {
-    if (!chosen) return
-    // Read before the value changes, which recomputes the rows
-    const continues = shown.find((item) => item.value === chosen)?.continues
-    picked = ''
-    value = chosen
-    if (continues) {
+  function show(next: boolean) {
+    wanted = next
+    at = -1
+  }
+  function take(item: SuggestItem) {
+    value = item.value
+    at = -1
+    if (item.continues) {
       // A prefix: still typing, so a draft rather than a commit, and the
-      // list reopens on what that prefix offers once Bits has closed it
-      oninput?.(chosen)
-      navigated = false
-      setTimeout(() => {
-        if (shown.length) open = true
-        else awaiting = true
-      })
+      // list carries on with what that prefix offers
+      oninput?.(item.value)
       return
     }
-    onchange?.(chosen)
+    wanted = false
+    onchange?.(item.value)
+  }
+
+  function onkeydown(e: KeyboardEvent) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      // An empty field lists what it can start - the reference prefixes -
+      // when asked, rather than on focus
+      if (!shown.length) return
+      e.preventDefault()
+      const step = e.key === 'ArrowDown' ? 1 : -1
+      const from = open ? at : -1
+      wanted = true
+      at =
+        from < 0 && step < 0
+          ? shown.length - 1
+          : (from + step + shown.length) % shown.length
+    } else if (e.key === 'Escape') {
+      if (open) e.stopPropagation()
+      show(false)
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      const row = open ? shown[at] : undefined
+      if (row && !e.ctrlKey && !e.metaKey) return take(row)
+      // Ctrl/Cmd+Enter (validate & run) still reaches the page, with the
+      // typed text
+      show(false)
+      onchange?.(field?.value ?? value)
+    }
+  }
+</script>
+
+<TextInput
+  {...rest}
+  {id}
+  {labelText}
+  hideLabel={!labelText}
+  bind:ref={field}
+  bind:value
+  role="combobox"
+  autocomplete="off"
+  aria-autocomplete="list"
+  aria-haspopup="listbox"
+  aria-expanded={open}
+  aria-controls={open ? `menu-${id}` : undefined}
+  aria-activedescendant={open && at >= 0 ? optionId(at) : undefined}
+  oninput={(e: Event) => {
+    show(true)
+    oninput?.((e.currentTarget as HTMLInputElement).value)
   }}
->
-  <Combobox.Input
-    {...rest}
-    autocomplete="off"
-    oninput={(e) => {
-      value = e.currentTarget.value
-      navigated = false
-      oninput?.(value)
-      open = matching(value).length > 0
-      awaiting = !open && (!suggestions.length || !!complete?.(value))
-    }}
-    onblur={() => (awaiting = false)}
-    onfocus={() => {
-      if (openOnFocus && shown.length) open = true
-    }}
-    onkeydown={(e) => {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        navigated = true
-        // An empty field lists what it can start - the reference prefixes -
-        // when asked, rather than on focus
-        if (!open && shown.length) open = true
-      } else if (e.key === 'Escape') {
-        awaiting = false
-      } else if (e.key === 'Enter' && (!navigated || e.ctrlKey || e.metaKey)) {
-        awaiting = false
-        // Prevented here, Bits' own Enter handling is skipped; Ctrl/Cmd+Enter
-        // (validate & run) still reaches the page, with the typed text
-        e.preventDefault()
-        open = false
-        onchange?.(e.currentTarget.value)
-      }
-    }}
-    onchange={(e) => onchange?.(e.currentTarget.value)}
-  />
-  <!-- Only while open: Bits still counts the content as present after an
-       open that had no rows, and a shut list mounted into it is drawn but
-       never positioned, off the top of the window -->
-  {#if open && shown.length}
-    <Combobox.Portal to={portal.to}>
-      <Combobox.Content class="ui-suggest panel">
-        {#each shown as item (item.value)}
-          <Combobox.Item
-            value={item.value}
-            label={item.value}
-            class={item.media || item.detail ? 'rich' : ''}
-          >
-            {#if item.media}
-              <OutputTile file={item.media} size="row" caption="none" alt="" />
-            {/if}
-            <span class="text">
-              <span class="name">{item.label ?? item.value}</span>
-              {#if item.detail}<span class="detail">{item.detail}</span>{/if}
-            </span>
-            {#if item.badge}<span class="badge">{item.badge}</span>{/if}
-          </Combobox.Item>
-        {/each}
-      </Combobox.Content>
-    </Combobox.Portal>
-  {/if}
-</Combobox.Root>
+  onfocus={() => openOnFocus && show(true)}
+  onblur={() => show(false)}
+  {onkeydown}
+  onchange={(e: Event) =>
+    onchange?.((e.currentTarget as HTMLInputElement).value)}
+/>
+{#if open}
+  <ListBoxMenu
+    {id}
+    portal
+    open
+    anchor={field}
+    style="max-height: 13.75rem"
+    highlightedId={at >= 0 ? optionId(at) : undefined}
+    aria-label="suggestions"
+  >
+    {#each shown as item, i (item.value)}
+      <!-- the press must not take focus from the field, or its blur would
+           shut the list before the click lands -->
+      <ListBoxMenuItem
+        id={optionId(i)}
+        on:mousedown={(e: MouseEvent) => e.preventDefault()}
+        on:click={() => take(item)}
+      >
+        <span class="row">
+          {#if item.media}
+            <OutputTile file={item.media} size="row" caption="none" alt="" />
+          {/if}
+          <span class="name">{item.label ?? item.value}</span>
+          {#if item.detail}<span class="muted">{item.detail}</span>{/if}
+          {#if item.badge}<Tag size="sm">{item.badge}</Tag>{/if}
+        </span>
+      </ListBoxMenuItem>
+    {/each}
+  </ListBoxMenu>
+{/if}
 
 <style>
-  /* The list is portalled to the body, outside this component's scope, so
-     its rules are global - kept here beside the markup they style */
-  :global(.ui-suggest) {
-    position: relative;
-    z-index: var(--layer-popover);
-    /* as wide as the field it suggests for, which Bits exposes */
-    width: var(--bits-combobox-anchor-width);
-    min-width: 12rem;
-    max-height: min(320px, 50vh);
-    overflow-y: auto;
-    padding: var(--space-1) 0;
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
-  }
-  :global(.ui-suggest [data-combobox-item]) {
-    /* Bits lays the list out as a flex column: rows keep their height and
-       the list scrolls, rather than every row shrinking to fit */
-    flex-shrink: 0;
-    padding: var(--space-1) var(--space-3);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    cursor: pointer;
-  }
-  :global(.ui-suggest [data-combobox-item][data-highlighted]) {
-    background: var(--panel-2);
-  }
-  /* A row with more than its value: a row tile, the name over a
-     quieter line of what it stands for, and which library it came from */
-  :global(.ui-suggest [data-combobox-item].rich) {
+  .row {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--cds-spacing-03);
   }
-  :global(.ui-suggest .text) {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    flex: 1;
-  }
-  :global(.ui-suggest .name),
-  :global(.ui-suggest .detail) {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  :global(.ui-suggest .detail) {
-    font-family: var(--font-sans);
-    color: var(--muted);
-    font-size: 0.75rem;
-  }
-  :global(.ui-suggest .badge) {
-    flex: none;
-    color: var(--muted);
-    font-size: 0.7rem;
+  .name {
+    font-family: var(--cds-code-01-font-family);
   }
 </style>

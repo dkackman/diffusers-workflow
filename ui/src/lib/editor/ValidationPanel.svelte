@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { Button, Tile } from 'carbon-components-svelte'
   import type { WorkflowDefinition } from '../types'
-  import { CircleCheck, TriangleAlert, X } from '@lucide/svelte'
+  import CheckmarkOutline from 'carbon-icons-svelte/lib/CheckmarkOutline.svelte'
+  import WarningAlt from 'carbon-icons-svelte/lib/WarningAlt.svelte'
+  import Close from 'carbon-icons-svelte/lib/Close.svelte'
   import { describePlan } from '../plan'
   import { connection } from '../connection.svelte'
   import { placeFindings } from '../findings'
@@ -46,46 +49,39 @@
   )
 </script>
 
-<div
-  class={[
-    'panel validation',
-    {
-      'error-edge': !validation || !validation.valid,
-      'warn-edge': validation?.valid && validation.warnings.length > 0,
-      'good-edge': validation?.valid && validation.warnings.length === 0,
-    },
-  ]}
->
-  <button
-    class="quiet icon dismiss"
-    onclick={ondismiss}
-    title="dismiss"
-    aria-label="dismiss validation results"
-  >
-    <X size={13} />
-  </button>
-  {#if verdict}
-    <div class="verdict {verdict.tone}">
-      {#if verdict.tone === 'good'}<CircleCheck size={14} />{/if}
-      {verdict.text}
-      {#if verdict.remedy}<span class="muted">{verdict.remedy}</span>{/if}
-    </div>
-  {/if}
+<Tile class="validation">
+  <div class="head">
+    {#if verdict}
+      <div class="verdict {verdict.tone}">
+        {#if verdict.tone === 'good'}<CheckmarkOutline />{/if}
+        {verdict.text}
+        {#if verdict.remedy}<span class="muted">{verdict.remedy}</span>{/if}
+      </div>
+    {/if}
+    <span class="flex"></span>
+    <Button
+      kind="ghost"
+      size="small"
+      icon={Close}
+      iconDescription="dismiss validation results"
+      onclick={ondismiss}
+    />
+  </div>
   {#if error !== null && error !== undefined}<ErrorLine {error} />{/if}
   {#each placed.general as finding, i (i)}
     {const place = $derived(findingPlace(finding.path ?? null, doc))}
     <div class="error">
       {finding.text}
       {#if place}
-        <button class="quiet goto" onclick={() => onjump(place)}>
+        <Button kind="ghost" size="small" onclick={() => onjump(place)}>
           Go to {place.kind}
           {place.name}
-        </button>
+        </Button>
       {/if}
     </div>
   {/each}
   {#each placed.author as finding, i (i)}
-    <div class="warn"><TriangleAlert size={14} /> {finding.text}</div>
+    <div class="warn"><WarningAlt /> {finding.text}</div>
   {/each}
   {#if validation?.plan}
     <!-- What a run of this definition, with these defaults, will do -
@@ -95,41 +91,16 @@
          invalid but keeps its plan, under the error that names it -->
     <PlanLines plan={validation.plan} open={planWarns} />
   {/if}
-</div>
+</Tile>
 
 <style>
-  .panel {
-    margin-bottom: 1rem;
-  }
-  .validation {
-    position: relative;
-    padding-right: 2.2rem;
-  }
-  .dismiss {
-    position: absolute;
-    top: var(--space-2);
-    right: var(--space-2);
-    border: 0;
-    padding: 0.2rem 0.3rem;
-  }
-  .verdict {
+  .head,
+  .verdict,
+  .warn {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
-  }
-  .verdict.good {
-    color: var(--good);
-  }
-  .goto {
-    margin-left: 0.4rem;
-    padding: 0.05rem 0.45rem;
-    font-size: 0.8rem;
-  }
-  .warn {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
+    gap: var(--cds-spacing-03);
   }
   /* A finding leads with an engine path that has no spaces to break at */
   .error,

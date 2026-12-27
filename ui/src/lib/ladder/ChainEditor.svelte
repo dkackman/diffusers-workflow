@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { Button, Link, Tag } from 'carbon-components-svelte'
   import { tick } from 'svelte'
-  import { ArrowDown, ArrowUp, X } from '@lucide/svelte'
+  import ArrowDown from 'carbon-icons-svelte/lib/ArrowDown.svelte'
+  import ArrowUp from 'carbon-icons-svelte/lib/ArrowUp.svelte'
+  import Close from 'carbon-icons-svelte/lib/Close.svelte'
   import { serverHref } from '../routes'
   import type { PreferenceCheck, PreferenceTierCheck } from '../types'
   import AddTarget from './AddTarget.svelte'
@@ -147,8 +150,8 @@
     <div class="tier" data-tier={tier}>
       <h3>
         {keyLabel(tier)}
-        {#if tier === defaultTier}<span class="tag">default</span>
-        {:else if HINTS[tier]}<span class="tag">{HINTS[tier]}</span>{/if}
+        {#if tier === defaultTier}<Tag size="sm" type="blue">default</Tag>
+        {:else if HINTS[tier]}<span class="note">{HINTS[tier]}</span>{/if}
       </h3>
       <div class="row">
         {#if draft[tier].length}
@@ -177,7 +180,7 @@
                     dragging: dragging?.tier === tier && dragging.i === i,
                   },
                 ]}
-                tabindex="0"
+                tabindex={0}
                 draggable="true"
                 aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
                 onkeydown={(e) => keydown(e, tier, i)}
@@ -198,35 +201,32 @@
                     <code>{name}</code>
                   {/if}
                   <span class="moves">
-                    <button
-                      type="button"
-                      class="bare icon"
+                    <Button
+                      kind="ghost"
+                      size="small"
+                      icon={ArrowUp}
+                      iconDescription="Try earlier"
                       aria-label="Move {name} up"
-                      title="Try earlier"
                       disabled={i === 0}
                       onclick={() => move(tier, i, -1)}
-                    >
-                      <ArrowUp size={12} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      class="bare icon"
+                    />
+                    <Button
+                      kind="ghost"
+                      size="small"
+                      icon={ArrowDown}
+                      iconDescription="Try later"
                       aria-label="Move {name} down"
-                      title="Try later"
                       disabled={i === draft[tier].length - 1}
                       onclick={() => move(tier, i, 1)}
-                    >
-                      <ArrowDown size={12} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      class="bare icon"
+                    />
+                    <Button
+                      kind="ghost"
+                      size="small"
+                      icon={Close}
+                      iconDescription="Remove"
                       aria-label="Remove {name}"
-                      title="Remove"
                       onclick={() => (draft[tier] = removed(draft[tier], i))}
-                    >
-                      <X size={12} aria-hidden="true" />
-                    </button>
+                    />
                   </span>
                 </span>
                 {#each targetDevices(target) as device (device)}
@@ -241,12 +241,9 @@
                   <span class="note state">{line}</span>
                 {/each}
                 {#if state.download}
-                  <a
-                    class="note state"
-                    href={serverHref('models', 'downloaded')}
-                  >
+                  <Link inline href={serverHref('models', 'downloaded')}>
                     {state.download}
-                  </a>
+                  </Link>
                 {/if}
               </li>
               {#if i < draft[tier].length - 1}
@@ -265,7 +262,9 @@
         />
       </div>
       {#if check?.error && draft[tier].length}
-        <p class="nothing">{refusalLead(check.error, check.skipped ?? [])}</p>
+        <p class="nothing bad">
+          {refusalLead(check.error, check.skipped ?? [])}
+        </p>
       {/if}
     </div>
   {/each}
@@ -275,37 +274,32 @@
   .chains {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
-    font-size: var(--t-sm);
+    gap: var(--cds-spacing-04);
+    font-size: var(--cds-body-compact-01-font-size);
   }
   p {
     margin: 0;
   }
   .order {
-    margin-bottom: calc(-1 * var(--space-2));
+    margin-bottom: calc(-1 * var(--cds-spacing-03));
   }
   h3 {
-    margin: 0 0 var(--space-1);
-    font-size: var(--t-sm);
-    font-weight: 600;
-  }
-  .tag {
-    margin-left: var(--space-2);
-    color: var(--muted);
-    font-weight: 400;
-    font-size: var(--t-xs);
+    display: flex;
+    align-items: center;
+    gap: var(--cds-spacing-03);
+    margin: 0 0 var(--cds-spacing-03);
   }
   .row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--cds-spacing-03);
   }
   .chain {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--cds-spacing-03);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -314,11 +308,10 @@
     display: inline-flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 0.1rem;
-    padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-1);
-    background: var(--panel-2);
+    gap: var(--cds-spacing-01);
+    padding: var(--cds-spacing-02) var(--cds-spacing-03);
+    border: 1px solid var(--cds-border-subtle);
+    background: var(--cds-layer-accent);
     cursor: grab;
   }
   .checking .target {
@@ -328,40 +321,40 @@
     opacity: 0.5;
   }
   .target.good {
-    border-color: var(--good);
+    border-color: var(--cds-support-success);
   }
   .target.good .state {
-    color: var(--good);
+    color: var(--cds-support-success);
   }
   .target.warn {
-    border-color: var(--warn);
+    border-color: var(--cds-status-yellow-outline);
   }
   .target.warn .state {
-    color: var(--warn);
+    color: var(--cds-status-yellow-outline);
   }
   .target.bad {
-    border-color: var(--bad);
+    border-color: var(--cds-text-error);
   }
   .target.bad .state {
-    color: var(--bad);
+    color: var(--cds-text-error);
   }
   .head {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--cds-spacing-02);
   }
   .moves {
     display: inline-flex;
   }
   .note {
-    color: var(--muted);
-    font-size: var(--t-xs);
+    font-size: var(--cds-label-01-font-size);
+    font-weight: 400;
+    color: var(--cds-text-secondary);
   }
   .arrow {
-    color: var(--muted);
+    color: var(--cds-text-secondary);
   }
   .nothing {
-    margin-top: var(--space-1);
-    color: var(--bad);
+    margin-top: var(--cds-spacing-02);
   }
 </style>

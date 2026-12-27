@@ -138,7 +138,7 @@ it('starts on Cancel, and cannot spend until every row is priced', async () => {
   land(answer(PLANS.card))
   await within(runRow('title')).findByText(/about 5.5 min on cuda/)
   expect(runButton().disabled).toBe(false)
-  expect(runButton().textContent).toBe('Run 2 jobs')
+  expect(runButton().textContent?.trim()).toBe('Run 2 jobs')
   expect(api.submitJob).not.toHaveBeenCalled()
 })
 
@@ -165,18 +165,19 @@ it('the total follows the ticked rows, and counts one with no figure', async () 
   await within(runRow('title')).findByText(
     'No time estimate for this workflow.',
   )
-  const why = runRow('title').querySelector('details') as HTMLDetailsElement
-  expect(why.querySelector('summary')?.textContent).toBe(
-    "Why there's no estimate",
+  const why = within(runRow('title')).getByRole('button', {
+    name: "Why there's no estimate",
+  })
+  expect(why.parentElement?.querySelector('code')?.textContent).toBe(
+    'no measured cost',
   )
-  expect(why.querySelector('pre')?.textContent).toBe('no measured cost')
-  expect(why.open).toBe(false)
+  expect(why.getAttribute('aria-expanded')).toBe('false')
   expect(document.querySelector('.total')?.textContent).toBe(
     'total about 9 min, plus 1 with no figure',
   )
   await fireEvent.click(screen.getByRole('checkbox', { name: 'Run Shot 4' }))
   expect(document.querySelector('.total')?.textContent).toBe('total: no figure')
-  expect(runButton().textContent).toBe('Run 1 job')
+  expect(runButton().textContent?.trim()).toBe('Run 1 job')
   PLANS.card = quote(5.5)
 })
 
@@ -217,22 +218,22 @@ it('an item validation refuses moves to "Will not run" with its first error', as
   expect(li.textContent).toContain(
     "Title card: A job would be refused: 1 issue to fix. Ask the agent to fix the item's workflow or arguments.",
   )
-  expect(li.querySelector('details pre')?.textContent).toBe(
+  expect(li.querySelector('.bx--disclosure__content code')?.textContent).toBe(
     'no variable named sed',
   )
-  expect(runButton().textContent).toBe('Run 1 job')
+  expect(runButton().textContent?.trim()).toBe('Run 1 job')
 })
 
 it('the button counts jobs', async () => {
   open()
   await within(runRow('title')).findByText(/about 5.5 min/)
-  expect(runButton().textContent).toBe('Run 2 jobs')
+  expect(runButton().textContent?.trim()).toBe('Run 2 jobs')
   await fireEvent.click(screen.getByRole('checkbox', { name: 'Run Shot 4' }))
-  expect(runButton().textContent).toBe('Run 1 job')
+  expect(runButton().textContent?.trim()).toBe('Run 1 job')
   await fireEvent.click(
     screen.getByRole('checkbox', { name: 'Run Title card' }),
   )
-  expect(runButton().textContent).toBe('Run 0 jobs')
+  expect(runButton().textContent?.trim()).toBe('Run 0 jobs')
   expect(runButton().disabled).toBe(true)
 })
 
@@ -288,9 +289,9 @@ it('failed items sit under their heading, unticked', async () => {
     name: 'Run Failed one',
   }) as HTMLInputElement
   expect(box.checked).toBe(false)
-  expect(runButton().textContent).toBe('Run 1 job')
+  expect(runButton().textContent?.trim()).toBe('Run 1 job')
   await fireEvent.click(box)
-  expect(runButton().textContent).toBe('Run 2 jobs')
+  expect(runButton().textContent?.trim()).toBe('Run 2 jobs')
   await fireEvent.click(runButton())
   await waitFor(() => expect(api.submitJob).toHaveBeenCalledTimes(2))
   // its stored arguments, exactly as the ledger holds them
@@ -356,7 +357,9 @@ it('a row whose price moved re-prices in place; the others queue, and the dialog
   expect(queued.getAttribute('href')).toBe('#/ws/studio/jobs/job-title')
   expect(within(runRow('title')).getByText('queued')).toBeTruthy()
   expect(onclose).not.toHaveBeenCalled()
-  expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy()
+  expect(document.querySelector('[data-cancel]')?.textContent?.trim()).toBe(
+    'Close',
+  )
   // nothing more to spend from the main button
   expect(runButton().disabled).toBe(true)
 
@@ -398,8 +401,14 @@ it('a submit the server failed on leads with plain words, its text folded behind
   await fireEvent.click(runButton())
   const alert = await within(runRow('s4')).findByRole('alert')
   expect(alert.querySelector('p')?.textContent).toBe('The server hit an error')
-  expect(alert.querySelector('details pre')?.textContent).toBe(raw)
-  expect(alert.querySelector('details')?.open).toBe(false)
+  expect(
+    alert.querySelector('.bx--disclosure__content code')?.textContent,
+  ).toBe(raw)
+  expect(
+    within(alert)
+      .getByRole('button', { name: 'Engine detail' })
+      .getAttribute('aria-expanded'),
+  ).toBe('false')
 })
 
 it('a single item has one row, no checkbox and no total', async () => {
@@ -409,7 +418,7 @@ it('a single item has one row, no checkbox and no total', async () => {
   expect(screen.queryByRole('checkbox')).toBeNull()
   expect(document.querySelector('.total')).toBeNull()
   expect(document.querySelectorAll('.runrow')).toHaveLength(1)
-  expect(runButton().textContent).toBe('Run 1 job')
+  expect(runButton().textContent?.trim()).toBe('Run 1 job')
   expect(
     screen.getByText(
       'Afterwards: When this finishes, 1 more becomes ready: Shot 5. This page will not start it for you.',
@@ -536,7 +545,7 @@ it('unticks a row the live plan has moved past, says why, and never sends it', a
   }
   const view = render(RunDialog, props)
   await within(runRow('title')).findByText(/about 5.5 min/)
-  expect(runButton().textContent).toBe('Run 2 jobs')
+  expect(runButton().textContent?.trim()).toBe('Run 2 jobs')
 
   // a poll: the agent queued Shot 4 meanwhile
   await view.rerender({
@@ -555,7 +564,7 @@ it('unticks a row the live plan has moved past, says why, and never sends it', a
   expect(runRow('s4').querySelector('.stale')?.textContent?.trim()).toBe(
     'A job was queued for it after this opened.',
   )
-  expect(runButton().textContent).toBe('Run 1 job')
+  expect(runButton().textContent?.trim()).toBe('Run 1 job')
   expect(document.querySelector('.total')?.textContent).toBe(
     'total about 5.5 min',
   )

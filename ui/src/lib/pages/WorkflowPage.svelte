@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { Copy, Play, SquarePen, Trash2 } from '@lucide/svelte'
+  import { Button, FormHelperText, Stack } from 'carbon-components-svelte'
+  import Copy from 'carbon-icons-svelte/lib/Copy.svelte'
+  import Play from 'carbon-icons-svelte/lib/Play.svelte'
+  import Edit from 'carbon-icons-svelte/lib/Edit.svelte'
+  import TrashCan from 'carbon-icons-svelte/lib/TrashCan.svelte'
   import DownloadLink from '../DownloadLink.svelte'
   import JsonEditor from '../editor/JsonEditor.svelte'
   import VariablesForm from '../editor/VariablesForm.svelte'
@@ -25,6 +29,7 @@
   import { onDestroy, untrack } from 'svelte'
   import { resource } from '../resource.svelte'
   import LoadState from '../ui/LoadState.svelte'
+  import Panel from '../Panel.svelte'
   import PageHeader from '../ui/PageHeader.svelte'
   import { placeFindings } from '../findings'
   import { RunCheck, verdictOf } from '../runCheck.svelte'
@@ -295,23 +300,29 @@
       {/if}
     </span>
   {/if}
-  {#snippet actions()}<a
-      class="plain editlink"
+  {#snippet actions()}
+    <Button
+      kind="ghost"
+      size="small"
+      icon={Edit}
       href={wsHref(workspace.current, 'edit', ...name.split('/'))}
       title="open this workflow in the editor"
     >
-      <SquarePen size={14} />Edit
-    </a>
-    <button
-      class="quiet withicon"
+      Edit
+    </Button>
+    <Button
+      kind="tertiary"
+      size="small"
+      icon={Copy}
       onclick={newFrom}
       disabled={!workflow}
       title="open a copy in the editor to save under a new name"
     >
-      <Copy size={14} />Duplicate
-    </button>
-    <button
-      class="withicon run"
+      Duplicate
+    </Button>
+    <Button
+      size="small"
+      icon={Play}
       onclick={() => (fixing ? showFirstIssue() : void running.run())}
       disabled={running.busy || !workflow}
       aria-busy={running.busy}
@@ -319,12 +330,12 @@
         ? 'Shows what would stop this job'
         : 'queue this workflow with the variables below'}
     >
-      <Play size={14} />{running.busy
+      {running.busy
         ? 'Submitting…'
         : fixing
           ? `Fix ${fixing} ${fixing === 1 ? 'issue' : 'issues'}`
           : 'Run'}
-    </button>{/snippet}
+    </Button>{/snippet}
 </PageHeader>
 
 <!-- The template's own figure, then what this server measured: two claims,
@@ -359,7 +370,7 @@
     />
 
     {#if workflow.description}
-      <div class="muted desc prose">
+      <div class="muted prose">
         <ClampedText text={String(workflow.description)} />
       </div>
     {/if}
@@ -383,33 +394,34 @@
     </LoadState>
 
     {#if variables.length}
-      <div class="panel">
-        <!-- The heading names a thing the engine resolves, so it is mono; the
-           hint is written for a person, so it is not -->
-        <h2>Variables</h2>
-        <p class="hint muted">
-          Leave a field blank to use the workflow's own default.
-          {#if restored}
-            Restored what you last typed here.
-            <button class="bare" onclick={resetForm}>Reset to defaults</button>
-          {/if}
-        </p>
-        <VariablesForm
-          mode="override"
-          variables={workflow.variables ?? {}}
-          bind:overrides
-          idPrefix="var-"
-          backendVariables={attentionBackendVariables(workflow)}
-          requiredVariables={requiredVariables(workflow)}
-          constraints={constraintHints(workflow)}
-          presets={workflow.presets}
-          findings={placed.byVariable}
-          kinds={card?.inputs ?? {}}
-          advanced={form.advancedVariables(workflow, card)}
-          seed={form.seedVariable(workflow)}
-          onenhance={(key) => (enhancing = key)}
-          {rungs}
-        />
+      <Panel title="Variables">
+        <Stack gap={5}>
+          <FormHelperText>
+            Leave a field blank to use the workflow's own default.
+            {#if restored}
+              Restored what you last typed here.
+              <Button kind="ghost" size="small" onclick={resetForm}>
+                Reset to defaults
+              </Button>
+            {/if}
+          </FormHelperText>
+          <VariablesForm
+            mode="override"
+            variables={workflow.variables ?? {}}
+            bind:overrides
+            idPrefix="var-"
+            backendVariables={attentionBackendVariables(workflow)}
+            requiredVariables={requiredVariables(workflow)}
+            constraints={constraintHints(workflow)}
+            presets={workflow.presets}
+            findings={placed.byVariable}
+            kinds={card?.inputs ?? {}}
+            advanced={form.advancedVariables(workflow, card)}
+            seed={form.seedVariable(workflow)}
+            onenhance={(key) => (enhancing = key)}
+            {rungs}
+          />
+        </Stack>
         {#if enhancing}
           <EnhanceDialog
             bind:open={() => !!enhancing, () => (enhancing = '')}
@@ -417,7 +429,7 @@
             onuse={(text) => (overrides[enhancing] = text)}
           />
         {/if}
-      </div>
+      </Panel>
     {:else}
       <p class="muted">This workflow defines no variables.</p>
     {/if}
@@ -425,8 +437,9 @@
     <!-- The definition, the file and the destructive action all live below
        the work, in that order of how often anyone wants them -->
     <div class="foot">
-      <button
-        class="bare"
+      <Button
+        kind="ghost"
+        size="small"
         onclick={() => (showJson = !showJson)}
         aria-expanded={showJson}
         title={showJson
@@ -434,23 +447,22 @@
           : 'show the workflow definition'}
       >
         {showJson ? 'hide' : 'show'} JSON
-      </button>
+      </Button>
       <DownloadLink href={api.workflowDownloadUrl(name)} />
       <span class="flex"></span>
       {#if writable}
-        <button
-          class="quiet icon danger"
+        <Button
+          kind="danger-ghost"
+          size="small"
+          icon={TrashCan}
+          iconDescription="delete this workflow file from disk"
           onclick={remove}
-          title="delete this workflow file from disk"
-          aria-label="delete this workflow file from disk"
-        >
-          <Trash2 size={14} />
-        </button>
+        />
       {/if}
     </div>
 
     {#if showJson}
-      <div class="json">
+      <div>
         <JsonEditor
           value={JSON.stringify(workflow, null, 2)}
           readonly
@@ -462,62 +474,27 @@
 </LoadState>
 
 <style>
-  .stamps {
-    font-size: var(--t-xs);
-    align-self: center;
+  .stamps,
+  .readonly {
+    font-size: var(--cds-label-01-font-size);
   }
   .readonly {
-    font-family: var(--font-mono);
-    font-size: var(--t-xs);
-    align-self: center;
+    font-family: var(--cds-code-01-font-family);
   }
-  .editlink {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    font-size: var(--t-sm);
-    font-weight: 600;
-    padding: 0.4rem 0.5rem;
-  }
-  .run {
-    padding: 0.45rem 1.1rem;
-  }
-
-  /* The proofs: contact-sheet frames, sized so a row of them reads at a
-     glance without taking the page over */
   .proofs {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-2);
-    margin-bottom: var(--space-4);
+    gap: var(--cds-spacing-03);
   }
-
   .foot {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
-    margin-top: var(--space-5);
-    padding-top: var(--space-3);
-    border-top: 1px solid var(--line);
-    font-size: var(--t-sm);
-  }
-  .foot .flex {
-    flex: 1;
-  }
-  .json {
-    margin-top: var(--space-3);
-  }
-  .costs {
-    margin: 0 0 var(--space-3);
+    gap: var(--cds-spacing-03);
+    padding-top: var(--cds-spacing-05);
+    border-top: 1px solid var(--cds-border-subtle);
   }
   .costs p {
-    margin: var(--space-1) 0;
-  }
-  .desc {
-    margin: 0 0 var(--space-4);
-  }
-  .hint {
-    margin: -0.4rem 0 var(--space-3);
+    margin: 0;
   }
 </style>

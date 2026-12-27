@@ -1,6 +1,12 @@
-// The theme choice: 'system' follows the OS and leaves no mark, the other two
-// set data-theme on the root and are remembered in localStorage 'dw-theme'
+// The theme choice, said to Carbon by the root's `theme` attribute: 'system'
+// follows the OS, the other two are remembered in localStorage 'dw-theme'
 export type Theme = 'system' | 'light' | 'dark'
+
+const CARBON: Record<Theme, string> = {
+  system: 'system',
+  light: 'white',
+  dark: 'g100',
+}
 
 export function initialTheme(): Theme {
   try {
@@ -24,8 +30,7 @@ export function themeLabel(t: Theme): string {
 // Applies the next theme in the cycle and returns it
 export function cycleTheme(current: Theme): Theme {
   const next = nextTheme(current)
-  if (next === 'system') delete document.documentElement.dataset.theme
-  else document.documentElement.dataset.theme = next
+  document.documentElement.setAttribute('theme', CARBON[next])
   try {
     if (next === 'system') localStorage.removeItem('dw-theme')
     else localStorage.setItem('dw-theme', next)

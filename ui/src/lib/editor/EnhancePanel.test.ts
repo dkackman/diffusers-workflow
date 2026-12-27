@@ -17,8 +17,10 @@ it('a failed enhancement leads with plain words, the engine text folded behind D
   expect(alert.querySelector('p')?.textContent).toBe(
     "Couldn't start the enhancement: The server hit an error",
   )
-  expect(alert.querySelector('details')?.open).toBe(false)
-  expect(alert.querySelector('details pre')?.textContent).toBe(raw)
+  const summary = screen.getByRole('button', { name: 'Engine detail' })
+  expect(alert.contains(summary)).toBe(true)
+  expect(summary.getAttribute('aria-expanded')).toBe('false')
+  expect(alert.querySelector('pre')?.textContent).toBe(raw)
 })
 
 it("the job link names the job's own workspace", async () => {

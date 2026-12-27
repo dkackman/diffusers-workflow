@@ -1,11 +1,27 @@
 <script lang="ts">
+  import Notice from '../ui/Notice.svelte'
+  import {
+    Button,
+    Link,
+    NotificationActionButton,
+    Search,
+    Select,
+    SelectItem,
+    Table,
+    TableBody,
+    TableContainer,
+    TableHead,
+    TableHeader,
+    TableRow,
+  } from 'carbon-components-svelte'
   import { proofByRun } from '../proofs'
   import JobRow from '../job/JobRow.svelte'
   import { resource } from '../resource.svelte'
   import LoadState from '../ui/LoadState.svelte'
   import PageHeader from '../ui/PageHeader.svelte'
+  import { rowClick } from './rowClick'
   import { onMount } from 'svelte'
-  import { Inbox } from '@lucide/svelte'
+  import Email from 'carbon-icons-svelte/lib/Email.svelte'
   import { api, TERMINAL_STATUSES } from '../api'
   import { action } from '../action.svelte'
   import { codec, hashState } from '../router.svelte'
@@ -227,83 +243,96 @@
     },
     { doing: 'move the job' },
   )
-  // The buttons sit inside the row's link, so a click must not follow it
-  function move(event: MouseEvent, id: string, way: 'up' | 'down' | 'front') {
-    event.preventDefault()
-    void moving.run(id, way)
-  }
 </script>
 
 {#snippet filters()}
-  <select bind:value={statusFilter.value} title="filter by status">
-    <option value="">all statuses</option>
-    {#each STATUSES as status (status)}
-      <option value={status}>{status}</option>
-    {/each}
-  </select>
-  {#if scope === 'all' && (workspace.names?.length ?? 0) > 1}
-    <select
-      bind:value={workspaceFilter.value}
-      onchange={() => {
-        if (!workspaceFilter.value) requestScope.request = ''
-      }}
-      title="filter by workspace"
+  <div class="filters">
+    <Select
+      hideLabel
+      labelText="filter by status"
+      size="sm"
+      bind:selected={statusFilter.value}
+      title="filter by status"
     >
-      <option value="">all workspaces</option>
-      {#each workspace.names ?? [] as name (name)}
-        <option value={name}>{name}</option>
+      <SelectItem value="" text="all statuses" />
+      {#each STATUSES as status (status)}
+        <SelectItem value={status} text={status} />
       {/each}
-    </select>
-  {/if}
-  <input
-    class="filter"
-    placeholder="search names, prompts, notes and ids…"
-    title="search names, prompts, notes and ids"
-    bind:value={nameFilter.value}
-  />
+    </Select>
+    {#if scope === 'all' && (workspace.names?.length ?? 0) > 1}
+      <Select
+        hideLabel
+        labelText="filter by workspace"
+        size="sm"
+        bind:selected={workspaceFilter.value}
+        onchange={() => {
+          if (!workspaceFilter.value) requestScope.request = ''
+        }}
+        title="filter by workspace"
+      >
+        <SelectItem value="" text="all workspaces" />
+        {#each workspace.names ?? [] as name (name)}
+          <SelectItem value={name} text={name} />
+        {/each}
+      </Select>
+    {/if}
+    <div class="search">
+      <Search
+        labelText="search names, prompts, notes and ids"
+        size="sm"
+        class="filter"
+        placeholder="search names, prompts, notes and ids…"
+        title="search names, prompts, notes and ids"
+        bind:value={nameFilter.value}
+      />
+    </div>
+    <RequestFilter
+      bind:request={requestScope.request}
+      bind:item={requestScope.item}
+      workspace={listed}
+    />
+  </div>
 {/snippet}
 <!-- Under the status page, the queue is a section of the server's page -->
 <PageHeader
   title={scope === 'all' ? 'All jobs' : 'Jobs'}
   nested={scope === 'all'}
   filter={filters}
->
-  {#snippet actions()}
-    <RequestFilter
-      bind:request={requestScope.request}
-      bind:item={requestScope.item}
-      workspace={listed}
-    />
-  {/snippet}
-</PageHeader>
+/>
 
 {#each banners as banner (banner.batch)}
-  <div class="panel restart" role="status" data-batch={banner.batch}>
-    <span>
-      {`${banner.count} ${banner.count === 1 ? 'job was' : 'jobs were'} cancelled by a server restart`}
-    </span>
-    <button
-      onclick={() => void rerunning.run(banner)}
-      disabled={rerunning.busy && busyBatch === banner.batch}
-      aria-busy={rerunning.busy && busyBatch === banner.batch}
-      title="preview what a rerun would queue, with its cost, before anything is queued"
-    >
-      Rerun…
-    </button>
-  </div>
+  <Notice
+    class="restart"
+    kind="warning"
+    role="status"
+    data-batch={banner.batch}
+    title={`${banner.count} ${banner.count === 1 ? 'job was' : 'jobs were'} cancelled by a server restart`}
+  >
+    {#snippet actions()}
+      <NotificationActionButton
+        onclick={() => void rerunning.run(banner)}
+        disabled={rerunning.busy && busyBatch === banner.batch}
+        aria-busy={rerunning.busy && busyBatch === banner.batch}
+        title="preview what a rerun would queue, with its cost, before anything is queued"
+      >
+        Rerun…
+      </NotificationActionButton>
+    {/snippet}
+  </Notice>
 {/each}
 
 {#if partial && !liveOnly && (statusFilter.value || nameFilter.value)}
-  <p class="hint">
+  <p class="more muted">
     Searching the newest {jobs.length} of {total} jobs.
-    <button
-      class="quiet"
+    <Button
+      kind="ghost"
+      size="small"
       onclick={() => {
         paging = { shown: finished, all: true }
       }}
     >
       Search all {total}
-    </button>
+    </Button>
   </p>
 {/if}
 
@@ -314,53 +343,83 @@
   {filtered}
   onclear={clearFilters}
 >
-  {#snippet emptyIcon()}<Inbox size={36} strokeWidth={1.5} />{/snippet}
+  {#snippet emptyIcon()}<Email size={32} />{/snippet}
   {#snippet emptyText()}No jobs yet.
-    <a href={wsHref(workspace.current, 'workflows')}>Pick a workflow</a> and run it.{/snippet}
+    <Link href={wsHref(workspace.current, 'workflows')}>Pick a workflow</Link> and
+    run it.{/snippet}
   {#if visible.length > 0}
-    <div class="panel list">
-      {#each visible as job (job.id)}
-        {const proof = $derived(job.run_id ? runs[job.run_id] : undefined)}
-        <JobRow
-          {job}
-          {queueSize}
-          showWorkspace={scope === 'all' && (workspace.names?.length ?? 0) > 1}
-          prompt={prompts[job.id] ?? ''}
-          percent={progress[job.id] ?? null}
-          proof={listedGallery && job.workspace !== listedGallery
-            ? undefined
-            : (proof ?? null)}
-          onmove={move}
-          busyId={moving.busy ? movingId : null}
-        />
-      {/each}
-    </div>
+    <TableContainer>
+      <Table aria-label={scope === 'all' ? 'All jobs' : 'Jobs'}>
+        <TableHead class="stacked">
+          <TableRow>
+            <TableHeader>
+              <span class="bx--visually-hidden">Picture</span>
+            </TableHeader>
+            <TableHeader>Status</TableHeader>
+            <TableHeader>Job</TableHeader>
+            <TableHeader>Started</TableHeader>
+            <TableHeader>Took</TableHeader>
+          </TableRow>
+        </TableHead>
+        <TableBody onclick={rowClick}>
+          {#each visible as job (job.id)}
+            {const proof = $derived(job.run_id ? runs[job.run_id] : undefined)}
+            <JobRow
+              {job}
+              {queueSize}
+              showWorkspace={scope === 'all' &&
+                (workspace.names?.length ?? 0) > 1}
+              prompt={prompts[job.id] ?? ''}
+              percent={progress[job.id] ?? null}
+              proof={listedGallery && job.workspace !== listedGallery
+                ? undefined
+                : (proof ?? null)}
+              onmove={(id, way) => void moving.run(id, way)}
+              busyId={moving.busy ? movingId : null}
+            />
+          {/each}
+        </TableBody>
+      </Table>
+    </TableContainer>
   {/if}
 </LoadState>
 
 {#if partial}
-  <p class="hint">
+  <p class="more muted">
     Showing the newest {jobs.length} of {total} jobs.
-    <button
-      class="quiet"
+    <Button
+      kind="ghost"
+      size="small"
       onclick={() => (paging = { ...paging, shown: paging.shown + JOBS_PAGE })}
     >
       Show {olderBy} older
-    </button>
+    </Button>
   </p>
 {/if}
 
 <style>
-  select {
-    max-width: 150px;
-  }
-  .restart {
+  .filters {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.55rem 0.8rem;
-    margin-bottom: 0.6rem;
-    box-shadow: inset 3px 0 0 var(--warn);
+    gap: var(--cds-spacing-03);
+  }
+  .filters > :global(*) {
+    flex: 1 1 8.5rem;
+    width: auto;
+  }
+  .filters > .search {
+    flex: 2 1 15rem;
+  }
+  @media (max-width: 671px) {
+    :global(thead.stacked) {
+      display: none;
+    }
+  }
+  .more {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--cds-spacing-03);
   }
 </style>

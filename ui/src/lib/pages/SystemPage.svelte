@@ -1,9 +1,14 @@
 <script lang="ts">
   import { api } from '../api'
   import CachesPanel from '../CachesPanel.svelte'
-  import CopyButton from '../CopyButton.svelte'
+  import {
+    CopyButton,
+    DescriptionList,
+    DescriptionListItem,
+  } from 'carbon-components-svelte'
   import SoftwareVersions from '../SoftwareVersions.svelte'
   import { resource } from '../resource.svelte'
+  import Panel from '../Panel.svelte'
   import LoadState from '../ui/LoadState.svelte'
   import PageHeader from '../ui/PageHeader.svelte'
   import {
@@ -25,91 +30,80 @@
 <LoadState of={read} label="the server details" />
 
 {#if info}
-  <div class="panel">
-    <h2>Server</h2>
-    <dl class="kv">
-      <dt>Hostname</dt>
-      <dd>{info.hostname}</dd>
-      <dt>Version</dt>
-      <dd>{info.version}</dd>
-      <dt>Device</dt>
-      <dd>{info.device}</dd>
-    </dl>
-  </div>
+  <Panel title="Server">
+    <DescriptionList layout="horizontal">
+      <DescriptionListItem term="Hostname">{info.hostname}</DescriptionListItem>
+      <DescriptionListItem term="Version">{info.version}</DescriptionListItem>
+      <DescriptionListItem term="Device">{info.device}</DescriptionListItem>
+    </DescriptionList>
+  </Panel>
 
-  <div class="panel">
-    <h2>Software</h2>
+  <Panel title="Software">
     <SoftwareVersions />
-  </div>
+  </Panel>
 
-  <div class="panel runtime">
-    <h2>
-      Runtime
-      <CopyButton text={runtimeText(info)} title="copy the runtime versions" />
-    </h2>
-    <dl class="kv">
+  <Panel title="Runtime" class="runtime">
+    {#snippet aside()}<CopyButton
+        size="sm"
+        kind="ghost"
+        text={runtimeText(info)}
+        iconDescription="copy the runtime versions"
+      />{/snippet}
+    <DescriptionList layout="horizontal">
       {#each runtimeRows(info.runtime) as row (row.name)}
-        <dt>{row.name}</dt>
-        <dd>
+        <DescriptionListItem term={row.name}>
           {#if row.value != null}
             <code>{row.value}</code>
           {:else}
             <span class="muted">{row.absent}</span>
           {/if}
-        </dd>
+        </DescriptionListItem>
       {/each}
-    </dl>
-  </div>
+    </DescriptionList>
+  </Panel>
 
-  <div class="panel">
-    <h2>Directories</h2>
-    <dl class="kv">
-      <dt>Workspace</dt>
-      <dd>
+  <Panel title="Directories">
+    <DescriptionList layout="horizontal">
+      <DescriptionListItem term="Workspace">
         {#if info.directories.workspace}
           <code>{info.directories.workspace}</code>
         {:else}
           <span class="muted">none — directories set individually</span>
         {/if}
-      </dd>
-      <dt>Workflows</dt>
-      <dd><code>{info.directories.workflows}</code></dd>
-      <dt>Outputs</dt>
-      <dd><code>{info.directories.outputs}</code></dd>
-      <dt>Prompts</dt>
-      <dd>
+      </DescriptionListItem>
+      <DescriptionListItem term="Workflows">
+        <code>{info.directories.workflows}</code>
+      </DescriptionListItem>
+      <DescriptionListItem term="Outputs">
+        <code>{info.directories.outputs}</code>
+      </DescriptionListItem>
+      <DescriptionListItem term="Prompts">
         {#if info.directories.prompts}
           <code>{info.directories.prompts}</code>
         {:else}
           <span class="muted">none configured</span>
         {/if}
-      </dd>
-      <dt>Assets</dt>
-      <dd>
+      </DescriptionListItem>
+      <DescriptionListItem term="Assets">
         {#if info.directories.assets}
           <code>{info.directories.assets}</code>
         {:else}
           <span class="muted">none configured</span>
         {/if}
-      </dd>
-    </dl>
-  </div>
+      </DescriptionListItem>
+    </DescriptionList>
+  </Panel>
 
-  <div class="panel">
-    <h2>Storage</h2>
-    <dl class="kv">
-      <dt>Job history</dt>
-      <dd>{jobHistoryLine(info.storage)}</dd>
-      <dt>Logs</dt>
-      <dd>{logsLine(info.storage)}</dd>
-    </dl>
-  </div>
+  <Panel title="Storage">
+    <DescriptionList layout="horizontal">
+      <DescriptionListItem term="Job history">
+        {jobHistoryLine(info.storage)}
+      </DescriptionListItem>
+      <DescriptionListItem term="Logs">
+        {logsLine(info.storage)}
+      </DescriptionListItem>
+    </DescriptionList>
+  </Panel>
 
   <CachesPanel />
 {/if}
-
-<style>
-  .panel {
-    margin-bottom: 0.8rem;
-  }
-</style>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import DeviceRow from './DeviceRow.svelte'
+  import { Link } from 'carbon-components-svelte'
   import { gbFromMb } from './format'
   import { jobHref } from './routes'
   import type { WorkerInfo } from './types'
@@ -18,8 +20,7 @@
 
 <ul>
   {#each workers as w (w.device)}
-    <li>
-      <span class="card" title={w.name ?? w.device}>{w.name ?? w.device}</span>
+    <DeviceRow name={w.name ?? w.device}>
       <span class={{ muted: !w.current_job }}>{state(w)}</span>
       {#if w.pid != null}
         <span class="muted" title="the worker process id">pid {w.pid}</span>
@@ -33,14 +34,15 @@
         </span>
       {/if}
       {#if w.current_job}
-        <a
+        <Link
+          inline
           href={jobHref(w.current_job, w.workspace ?? workspace.current)}
           onclick={() => onnavigate?.()}
         >
           {w.current_job} →
-        </a>
+        </Link>
       {/if}
-    </li>
+    </DeviceRow>
   {/each}
 </ul>
 
@@ -50,16 +52,6 @@
     margin: 0;
     padding: 0;
     display: grid;
-    gap: var(--space-2);
-  }
-  li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 var(--space-3);
-  }
-  .card {
-    font-family: var(--font-mono);
-    font-size: var(--t-sm);
+    gap: var(--cds-spacing-03);
   }
 </style>

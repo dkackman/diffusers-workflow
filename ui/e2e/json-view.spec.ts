@@ -205,16 +205,19 @@ test('the editor follows the header theme toggle into dw-dark', async ({
     await page.goto(`/#/ws/default/edit/${name}`)
     const editor = await jsonView(page)
     const background = editor.locator('.monaco-editor-background').first()
-    // Playwright's colour scheme is light, so "system" starts on dw-light
-    await expect(background).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    // Playwright's colour scheme is light, so "system" starts on Carbon's
+    // white theme, whose layer the editor is drawn on
+    await expect(background).toHaveCSS('background-color', 'rgb(244, 244, 244)')
     const toggle = page.getByRole('button', { name: /^theme:/i })
-    while (
-      !/theme: dark/i.test((await toggle.getAttribute('aria-label')) ?? '')
-    )
+    const root = page.locator('html')
+    for (let i = 0; i < 3; i++) {
+      if ((await root.getAttribute('theme')) === 'g100') break
       await toggle.click()
-    // dw-dark's panel colour (src/lib/monaco.ts PALETTES)
+    }
+    await expect(root).toHaveAttribute('theme', 'g100')
+    // Carbon's g100 layer colour (src/lib/monaco.ts PALETTES)
     await expect(editor).toHaveClass(/vs-dark/)
-    await expect(background).toHaveCSS('background-color', 'rgb(28, 34, 38)')
+    await expect(background).toHaveCSS('background-color', 'rgb(38, 38, 38)')
   })
 })
 

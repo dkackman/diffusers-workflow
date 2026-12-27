@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { Tag } from 'carbon-components-svelte'
   // One file in the Gallery's grid: its tick for the bulk actions, and its
   // tile, which opens it in the viewer
   import type { MediaFile } from '../media'
   import type { Picks } from '../picks.svelte'
   import type { GalleryFile } from '../types'
+  import PickBox from '../PickBox.svelte'
   import OutputTile from '../ui/OutputTile.svelte'
   import Time from '../ui/Time.svelte'
   import { versionTitle } from '../terms'
@@ -30,17 +32,7 @@
 </script>
 
 <div class={['cellwrap', { picked: picks.has(name), 'row-changed': changed }]}>
-  <!-- A sibling of the cell rather than a child: a checkbox nested in
-   a button is invalid, and keeping them apart is what lets a plain
-   click still open the details it always has -->
-  <input
-    class="pick"
-    type="checkbox"
-    checked={picks.has(name)}
-    aria-label="select {name}"
-    title="select this file for a bulk action"
-    onclick={(e) => picks.toggle(name, e.shiftKey)}
-  />
+  <PickBox {picks} {name} title="select this file for a bulk action" />
   <OutputTile
     file={tile}
     caption="clamp"
@@ -52,9 +44,9 @@
     {#snippet badges()}
       <RoleTag role={file.role} />
       {#if file.version}
-        <span class="version" title={versionTitle(file.version)}>
+        <Tag size="sm" type="high-contrast" title={versionTitle(file.version)}>
           v{file.version}
-        </span>
+        </Tag>
       {/if}
     {/snippet}
     {#snippet meta()}
@@ -62,15 +54,3 @@
     {/snippet}
   </OutputTile>
 </div>
-
-<style>
-  /* The one mark that tells four runs' same-named files apart */
-  .version {
-    display: inline-block;
-    padding: 0 0.3rem;
-    border-radius: 0.2rem;
-    background: var(--line);
-    color: var(--ink);
-    font-weight: 600;
-  }
-</style>

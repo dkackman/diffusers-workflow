@@ -14,15 +14,18 @@ it('leads with the described title and keeps the engine text behind Details', ()
   const alert = screen.getByRole('alert')
   expect(alert.textContent).toContain("Couldn't clear that: A job is running.")
   expect(screen.getByText('Engine detail')).toBeTruthy()
-  const details = container.querySelector('details') as HTMLDetailsElement
-  expect(details.open).toBe(false)
+  expect(
+    screen
+      .getByRole('button', { name: 'Engine detail' })
+      .getAttribute('aria-expanded'),
+  ).toBe('false')
   expect(container.querySelector('pre')?.textContent).toContain('Traceback')
 })
 
 it('without doing, shows the title alone and no Details when it is all there is', () => {
-  const { container } = render(ErrorLine, {
+  render(ErrorLine, {
     props: { error: new ApiError('Nope.', 409) },
   })
   expect(screen.getByRole('alert').textContent).toContain('Nope.')
-  expect(container.querySelector('details')).toBeNull()
+  expect(screen.queryByRole('button')).toBeNull()
 })

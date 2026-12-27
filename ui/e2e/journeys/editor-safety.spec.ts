@@ -93,7 +93,7 @@ test('form view: a field typed in and saved at once, without a blur, is saved', 
   await expect(page.getByText(`Saved to ${WF}`)).toBeVisible()
   const read = await request.get(`/api/workflows/${WF}`)
   expect((await read.json()).variables.line).toBe('Typed, still focused')
-  await expect(page.locator('.chip.unsaved')).toHaveCount(0)
+  await expect(page.getByText('unsaved', { exact: true })).toHaveCount(0)
 })
 
 test('form view: Back from a field still focused asks before dropping the edit', async ({
@@ -140,7 +140,7 @@ test('an unsaved edit is guarded against leaving: Keep editing stays, Leave goes
   await page.goto(EDIT)
   await expect(page.locator('input.wfid')).toHaveValue('E2ESafety')
   await page.locator('input.wfid').fill('Unsaved')
-  await expect(page.locator('.chip.unsaved')).toBeVisible()
+  await expect(page.getByText('unsaved', { exact: true })).toBeVisible()
 
   const jobs = page.getByRole('link', { name: 'Jobs', exact: true })
   await jobs.click()
@@ -152,7 +152,7 @@ test('an unsaved edit is guarded against leaving: Keep editing stays, Leave goes
   await expect(dialog).toHaveCount(0)
   await expect(page).toHaveURL(new RegExp(`/edit/${WF}$`))
   await expect(page.locator('input.wfid')).toHaveValue('Unsaved')
-  await expect(page.locator('.chip.unsaved')).toBeVisible()
+  await expect(page.getByText('unsaved', { exact: true })).toBeVisible()
 
   await jobs.click()
   await page
@@ -164,7 +164,7 @@ test('an unsaved edit is guarded against leaving: Keep editing stays, Leave goes
   await page.goBack()
   await expect(page).toHaveURL(new RegExp(`/edit/${WF}$`))
   await expect(page.locator('input.wfid')).toHaveValue('E2ESafety')
-  await expect(page.locator('.chip.unsaved')).toHaveCount(0)
+  await expect(page.getByText('unsaved', { exact: true })).toHaveCount(0)
 })
 
 test('a workflow that fails to load offers Retry, with Save disabled until it does', async ({

@@ -11,7 +11,7 @@ describe('RoleTag', () => {
     ['input', 'Input'],
   ] as const)('renders %s', (role, text) => {
     render(RoleTag, { role })
-    const tag = screen.getByText(text)
+    const tag = screen.getByText(text).closest('[data-role]') as HTMLElement
     expect(tag.dataset.role).toBe(role)
   })
 

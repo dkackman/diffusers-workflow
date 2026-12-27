@@ -5,6 +5,7 @@
   // Cancel or Escape (and the parent holds it, so a collapse keeps it). A refused name is said beside the field, the draft
   // kept and focus back in it; Enter twice creates it once
   import { onMount } from 'svelte'
+  import { Button, TextInput } from 'carbon-components-svelte'
   import { createWorkspaceAndGo } from './workspaceActions'
   import { action } from './action.svelte'
 
@@ -33,8 +34,11 @@
   const submit = () => void creating.run(name.trim())
 
   function onkeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') onclose?.()
-    else if (e.key === 'Enter' && e.target === input) {
+    if (e.key === 'Escape') {
+      // the form's, not the nav's around it
+      e.stopPropagation()
+      onclose?.()
+    } else if (e.key === 'Enter' && e.target === input) {
       e.preventDefault()
       submit()
     }
@@ -55,44 +59,31 @@
   }}
   {onfocusout}
 >
-  <input
-    bind:this={input}
+  <TextInput
+    size="sm"
+    bind:ref={input}
     bind:value={name}
+    labelText="new workspace name"
+    hideLabel
     placeholder="name"
-    aria-label="new workspace name"
+    invalid={!!error}
+    invalidText={error}
     {onkeydown}
   />
-  {#if error}<span class="muted err">{error}</span>{/if}
   <div class="buttons">
-    <button type="submit" class="quiet" {onkeydown}>Create</button>
-    <button type="button" class="bare" onclick={() => onclose?.()} {onkeydown}>
+    <Button type="submit" size="small" {onkeydown}>Create</Button>
+    <Button size="small" kind="ghost" onclick={() => onclose?.()} {onkeydown}>
       Cancel
-    </button>
+    </Button>
   </div>
 </form>
 
 <style>
   .newws {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    padding: 0.2rem var(--space-4);
-  }
-  .newws input {
-    width: 100%;
-    font-family: var(--font-mono);
-    font-size: var(--t-sm);
-  }
-  .err {
-    font-family: var(--font-sans);
-    font-size: var(--t-xs);
+    padding: var(--cds-spacing-03) var(--cds-spacing-05);
   }
   .buttons {
     display: flex;
-    gap: var(--space-1);
-  }
-  .buttons button {
-    padding: 0.2rem 0.6rem;
-    font-size: var(--t-xs);
+    margin-top: var(--cds-spacing-03);
   }
 </style>

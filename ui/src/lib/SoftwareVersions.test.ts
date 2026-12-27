@@ -96,7 +96,9 @@ it('an unmanaged server shows the install command and no update button', async (
   render(SoftwareVersions)
   await screen.findByText(/bootstrap\.sh/)
   expect(screen.queryByRole('button', { name: /Update dw/ })).toBeNull()
-  expect(screen.getByTitle('copy the update command')).toBeTruthy()
+  expect(
+    screen.getByRole('button', { name: 'copy the update command' }),
+  ).toBeTruthy()
 })
 
 it('Update dw on a managed server with a newer release asks, then runs', async () => {

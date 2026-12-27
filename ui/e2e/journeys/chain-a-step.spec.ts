@@ -27,12 +27,12 @@ test.beforeEach(async ({ request }) => {
 
 /** The detail level each step is shown at, in order */
 async function detailLevels(page: Page) {
-  const steps = page.locator('.panel.step')
+  const steps = page.locator('.step')
   const levels: string[] = []
   for (let at = 0; at < (await steps.count()); at++) {
     const pressed = steps
       .nth(at)
-      .getByRole('group', { name: 'step detail level' })
+      .getByRole('toolbar', { name: 'step detail level' })
       .locator('button[aria-pressed="true"]')
     levels.push((await pressed.textContent())!.trim())
   }
@@ -51,7 +51,7 @@ test('chain a step, rename what it reads, and fill it from the assets', async ({
     await page.goto('/#/ws/default/workflows/templates/text-to-image')
     await page.getByRole('button', { name: 'Duplicate' }).click()
     await expect(page).toHaveURL(/\/edit$/)
-    const steps = page.locator('.panel.step')
+    const steps = page.locator('.step')
     await expect(steps).toHaveCount(1)
     await expect(steps.first().locator('input.name')).toHaveValue('main')
     await page.getByRole('button', { name: 'pipeline step' }).click()
@@ -69,11 +69,13 @@ test('chain a step, rename what it reads, and fill it from the assets', async ({
     await expect(image).toHaveValue('')
     await image.focus()
     await page.keyboard.press('ArrowDown')
-    const rows = page.locator('.ui-suggest').getByRole('option')
+    const rows = page.getByRole('listbox').getByRole('option')
     await expect(rows.first()).toContainText('previous_result:main')
     await page.keyboard.press('Enter')
     await expect(image).toHaveValue('previous_result:main')
-    await expect(image).toHaveClass(/referencefield/)
+    await expect(
+      image.locator('xpath=ancestor::*[contains(@class, "reference")][1]'),
+    ).toHaveCount(1)
     const levels = await detailLevels(page)
 
     // 2. Renaming the step carries the reference to it, and each step keeps
@@ -132,12 +134,12 @@ test('chain a step, rename what it reads, and fill it from the assets', async ({
     // 6. The second step's image, chosen from the assets: an asset: reference,
     // shown as a tile
     const field = page
-      .locator('.panel.step')
+      .locator('.step')
       .nth(1)
       .locator('.reference')
       .filter({ has: page.getByLabel('image', { exact: true }) })
     await field.getByRole('button', { name: 'Choose…' }).click()
-    const picker = page.getByRole('dialog', { name: 'choose a file' })
+    const picker = page.getByRole('dialog', { name: 'Choose an image' })
     await picker.getByRole('button', { name: 'Assets', exact: true }).click()
     await picker.getByRole('button', { name: `choose ${ASSET}.png` }).click()
     await expect(picker).toBeHidden()

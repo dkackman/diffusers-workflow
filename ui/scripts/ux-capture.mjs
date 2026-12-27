@@ -168,7 +168,6 @@ async function shoot(browser, base, out) {
         } catch {
           /* fine */
         }
-        document.documentElement.dataset.theme = t
       }, theme)
       const page = await context.newPage()
       for (const { name, hash } of captureRoutes()) {

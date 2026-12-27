@@ -66,7 +66,7 @@ it('titles the job with its workflow file, and the JSON id beside it when it dif
   header(job({ workflow: 'ZImage', workflow_name: 'models/z-image' }))
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('z-image')
   expect(screen.getByText('ZImage', { selector: '.secondary' })).toBeTruthy()
-  expect(screen.getByRole('link', { name: '← Jobs' })).toHaveAttribute(
+  expect(screen.getByRole('link', { name: 'Jobs' })).toHaveAttribute(
     'href',
     '#/ws/default/jobs',
   )

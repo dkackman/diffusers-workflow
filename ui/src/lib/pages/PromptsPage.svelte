@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { MessageSquareText, Plus } from '@lucide/svelte'
+  import { Button, Search, SelectableTag, Tile } from 'carbon-components-svelte'
+  import AddComment from 'carbon-icons-svelte/lib/AddComment.svelte'
+  import Add from 'carbon-icons-svelte/lib/Add.svelte'
   import { api } from '../api'
   import { matchWords } from '../matchWords'
   import { resource } from '../resource.svelte'
@@ -52,17 +54,22 @@
 </script>
 
 {#snippet search()}
-  <input placeholder="filter…" bind:value={filter.value} class="filter" />
+  <Search
+    labelText="filter…"
+    size="sm"
+    placeholder="filter…"
+    bind:value={filter.value}
+    class="filter"
+  />
 {/snippet}
 <PageHeader title="Prompts" filter={search}>
-  {#snippet actions()}<ListSort {sort} /><a
-      class="quiet icon plain"
+  {#snippet actions()}<ListSort {sort} /><Button
+      kind="ghost"
+      size="small"
+      icon={Add}
+      iconDescription="new prompt"
       href={sharedHref('prompt-edit')}
-      title="new prompt"
-      aria-label="new prompt"
-    >
-      <Plus size={15} />
-    </a>{/snippet}
+    />{/snippet}
 </PageHeader>
 
 <HintBar storageKey="prompt-hint-dismissed">
@@ -77,10 +84,7 @@
   filtered={filter.value !== '' && prompts.length > 0}
   onclear={() => (filter.value = '')}
 >
-  {#snippet emptyIcon()}<MessageSquareText
-      size={36}
-      strokeWidth={1.5}
-    />{/snippet}
+  {#snippet emptyIcon()}<AddComment size={32} />{/snippet}
   {#snippet emptyText()}No prompts yet — the + above creates the first one.{/snippet}
   <FolderGroups
     names={visible}
@@ -95,70 +99,71 @@
       {const detail = $derived(details[name])}
       <!-- The link is an overlay rather than a wrapper: buttons may not
          nest inside an anchor, and the chips are real buttons -->
-      <div class={['card panel', { 'row-changed': list.changed.has(name) }]}>
-        <a
-          class="cardcover"
-          href={href(name)}
-          aria-label="edit {name}"
-          title={detail?.description || detail?.text || undefined}
-        ></a>
-        <span class="cardtop">
-          <span class="cardname" title={name}>{leafOf(name)}</span>
-          {#if details[name]?.origin && details[name].origin !== 'workspace'}
-            <span
-              class="origin muted"
-              title="read-only: from the {details[name].origin} library"
-            >
-              {details[name].origin}
+      <div class={['card', { 'row-changed': list.changed.has(name) }]}>
+        <Tile>
+          <a
+            class="cardcover"
+            href={href(name)}
+            aria-label="edit {name}"
+            title={detail?.description || detail?.text || undefined}
+          ></a>
+          <span class="cardtop">
+            <span class="cardname" title={name}>{leafOf(name)}</span>
+            {#if details[name]?.origin && details[name].origin !== 'workspace'}
+              <span
+                class="origin muted"
+                title="read-only: from the {details[name].origin} library"
+              >
+                {details[name].origin}
+              </span>
+            {/if}
+          </span>
+          <!-- One list across the folders moves the folder onto the card, as
+           the Workflows page does -->
+          {#if newest && groupOf(name)}
+            <span class="cardfolder muted">{groupOf(name)}</span>
+          {/if}
+          {#if detail?.description || detail?.text}
+            <span class="carddesc muted">
+              {detail.description || detail.text}
             </span>
           {/if}
-        </span>
-        <!-- One list across the folders moves the folder onto the card, as
-           the Workflows page does -->
-        {#if newest && groupOf(name)}
-          <span class="cardfolder muted">{groupOf(name)}</span>
-        {/if}
-        {#if detail?.description || detail?.text}
-          <span class="carddesc muted">
-            {detail.description || detail.text}
-          </span>
-        {/if}
-        {#if detail?.mtime}
-          <span class="stamp muted">
-            <Time at={detail.mtime} label="changed" />
-          </span>
-        {/if}
-        {#if detail?.intended_model || detail?.tags?.length}
-          <span class="cardtags">
-            {#if detail?.intended_model}
-              <button
-                class={[
-                  'togglechip modelchip',
-                  { on: filter.value === detail.intended_model },
-                ]}
-                aria-pressed={filter.value === detail.intended_model}
-                onclick={() =>
-                  (filter.value =
-                    filter.value === detail.intended_model
-                      ? ''
-                      : detail.intended_model)}
-                title="written for {detail.intended_model} - click to filter, click again to show all"
-              >
-                {detail.intended_model}
-              </button>
-            {/if}
-            {#each detail?.tags ?? [] as tag (tag)}
-              <button
-                class={['togglechip', { on: filter.value === tag }]}
-                aria-pressed={filter.value === tag}
-                onclick={() => (filter.value = filter.value === tag ? '' : tag)}
-                title="click to filter by this tag, click again to show all"
-              >
-                {tag}
-              </button>
-            {/each}
-          </span>
-        {/if}
+          {#if detail?.mtime}
+            <span class="stamp muted">
+              <Time at={detail.mtime} label="changed" />
+            </span>
+          {/if}
+          {#if detail?.intended_model || detail?.tags?.length}
+            <span class="cardtags">
+              {#if detail?.intended_model}
+                <SelectableTag
+                  size="sm"
+                  type="blue"
+                  selected={filter.value === detail.intended_model}
+                  onclick={() =>
+                    (filter.value =
+                      filter.value === detail.intended_model
+                        ? ''
+                        : detail.intended_model)}
+                  title="written for {detail.intended_model} - click to filter, click again to show all"
+                >
+                  {detail.intended_model}
+                </SelectableTag>
+              {/if}
+              {#each detail?.tags ?? [] as tag (tag)}
+                <SelectableTag
+                  size="sm"
+                  selected={filter.value === tag}
+                  onclick={() =>
+                    (filter.value = filter.value === tag ? '' : tag)}
+                  title="click to filter by this tag, click again to show all"
+                >
+                  {tag}
+                </SelectableTag>
+              {/each}
+            </span>
+          {/if}
+        </Tile>
       </div>
     {/snippet}
   </FolderGroups>
@@ -172,77 +177,54 @@
 {/if}
 
 <style>
-  .origin {
-    font-size: 0.75rem;
-  }
-  /* An absolute path is worth knowing and not worth the slot beside the
-     title - and as one unbreakable token it was pushing the page sideways
-     on a phone */
-  .dir {
-    margin-top: 2.5rem;
-    font-size: var(--t-xs);
-  }
-  .path {
-    font-family: var(--font-mono);
-    word-break: break-all;
-  }
   .card {
     position: relative;
-    color: var(--ink);
-    font-weight: 600;
-    padding: 0.7rem 0.9rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
   }
-  .card:hover {
-    border-color: var(--accent);
+  .card:hover .cardname {
+    text-decoration: underline;
   }
   .cardcover {
     position: absolute;
     inset: 0;
-    border-radius: inherit;
-  }
-  .togglechip {
-    position: relative;
   }
   .cardtop {
     display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    width: 100%;
+    align-items: baseline;
+    gap: var(--cds-spacing-03);
   }
   .cardname {
     flex: 1;
     min-width: 0;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    font-weight: 600;
     overflow-wrap: anywhere;
   }
+  .origin,
+  .stamp,
+  .carddesc,
+  .dir {
+    font-size: var(--cds-label-01-font-size);
+  }
+  .cardname,
   .carddesc {
-    font-weight: 400;
-    font-size: 0.78rem;
-    line-height: 1.35;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
+  /* Above the link that covers the card */
   .cardtags {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.3rem;
+    gap: var(--cds-spacing-02);
+    margin-top: var(--cds-spacing-03);
   }
   .stamp {
-    font-weight: 400;
-    font-size: var(--t-xs);
+    display: block;
   }
-  .modelchip {
-    flex-shrink: 0;
-    color: var(--accent);
+  .path {
+    font-family: var(--cds-code-01-font-family);
+    word-break: break-all;
   }
 </style>

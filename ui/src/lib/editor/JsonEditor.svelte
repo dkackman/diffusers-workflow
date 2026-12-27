@@ -57,14 +57,14 @@
     return register((options) => apply(options?.quiet === true))
   })
 
-  // Follow the app theme after mount: the header toggle stamps data-theme
-  // on <html>, and "system" tracks the OS preference. Without this the
+  // Follow the app theme after mount: the header toggle sets <html>'s
+  // `theme`, and "system" tracks the OS preference. Without this the
   // editor kept whatever theme it was created with
   function followTheme(retheme: () => void): () => void {
     const observer = new MutationObserver(retheme)
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['data-theme'],
+      attributeFilter: ['theme'],
     })
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     media.addEventListener('change', retheme)
@@ -172,17 +172,16 @@
 
 <style>
   .jsoneditor {
-    border: 1px solid var(--line);
-    border-radius: 6px;
+    border: 1px solid var(--cds-border-subtle);
     overflow: hidden;
-    background: var(--panel);
+    background: var(--cds-layer);
   }
   .loading {
     display: block;
-    padding: 1rem;
+    padding: var(--cds-spacing-05);
   }
   .failed {
-    color: var(--bad);
+    color: var(--cds-text-error);
   }
   .failed p {
     margin: 0;

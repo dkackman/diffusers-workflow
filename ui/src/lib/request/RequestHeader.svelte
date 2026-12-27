@@ -1,8 +1,14 @@
 <script lang="ts">
+  import {
+    Button,
+    Callout,
+    NotificationActionButton,
+  } from 'carbon-components-svelte'
   import type { Snippet } from 'svelte'
   import NoteList from './NoteList.svelte'
   import RequestProgress from './RequestProgress.svelte'
   import StateTag from './StateTag.svelte'
+  import TextButton from './TextButton.svelte'
   import { CHIP, type PlanState } from './itemState'
   import { listening } from './listening.svelte'
   import { notesWaiting } from './noteState'
@@ -102,7 +108,6 @@
   <PageHeader
     title={request.title}
     secondary={request.id}
-    baseline
     back={{
       href: wsHref(workspace, 'requests'),
       label: SECTION_LABELS.ws.requests,
@@ -117,14 +122,14 @@
   <p class="standing">{stand.sentence}</p>
   {#if parts.length}
     <p class="needs">
-      Needs you: {#each parts as part, i (part.reason)}{i ? ', ' : ''}<button
-          type="button"
-          class="bare part"
+      Needs you: {#each parts as part, i (part.reason)}{i
+          ? ', '
+          : ''}<TextButton
           title={`Go to ${titleOf(part.key)}`}
           onclick={() => onselect(part.key)}
         >
           {part.text}
-        </button>{/each}.
+        </TextButton>{/each}.
     </p>
   {/if}
   {#if said}
@@ -151,29 +156,39 @@
 
   <div class="actions">
     {#if actions}<div class="primary">{@render actions()}</div>{/if}
-    <a
-      class="plain quiet"
+    <Button
+      kind="tertiary"
+      size="small"
       href={wsHref(workspace, 'jobs') + requestQuery(request.id)}
     >
       its jobs
-    </a>
-    <a
-      class="plain quiet"
+    </Button>
+    <Button
+      kind="tertiary"
+      size="small"
       href={wsHref(workspace, 'gallery') + requestQuery(request.id)}
     >
       its outputs
-    </a>
+    </Button>
   </div>
 
   {#if banner}
-    <div class="panel hold" data-state={hold?.state}>
-      <p>{banner}</p>
-      {#if runNow.length && onrunheld}
-        <button type="button" class="quiet" onclick={() => onrunheld(runNow)}>
-          Run now…
-        </button>
-      {/if}
-    </div>
+    <Callout
+      class="hold"
+      kind="info"
+      lowContrast
+      fullWidth
+      data-state={hold?.state}
+      titleText={banner}
+    >
+      {#snippet actions()}
+        {#if runNow.length && onrunheld}
+          <NotificationActionButton onclick={() => onrunheld(runNow)}>
+            Run now…
+          </NotificationActionButton>
+        {/if}
+      {/snippet}
+    </Callout>
   {/if}
 
   <div class="notebox" bind:this={box}>
@@ -199,17 +214,8 @@
   .reqhead {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-    margin-bottom: var(--space-4);
-  }
-  /* A request's title is written for a person, so it is not in the mono
-     face the engine's names take */
-  .reqhead :global(h1) {
-    font-family: var(--font-sans);
-    font-weight: 600;
-    letter-spacing: 0;
-    line-height: 1.2;
-    overflow-wrap: anywhere;
+    gap: var(--cds-spacing-03);
+    margin-bottom: var(--cds-spacing-05);
   }
   .reqhead :global(.pagehead) {
     margin-bottom: 0;
@@ -221,16 +227,16 @@
     margin: 0;
   }
   .standing {
-    font-size: var(--t-md);
-    line-height: 1.35;
-    margin-top: var(--space-2);
+    font-size: var(--cds-heading-03-font-size);
+    margin-top: var(--cds-spacing-03);
   }
   .needs {
+    font-size: var(--cds-body-compact-01-font-size);
     font-weight: 600;
   }
   /* The agent's latest word, three lines at most; Plan changes has it whole */
   .said {
-    font-size: var(--t-sm);
+    font-size: var(--cds-body-compact-01-font-size);
     max-width: 72ch;
     display: -webkit-box;
     -webkit-line-clamp: 3;
@@ -239,38 +245,24 @@
     overflow: hidden;
   }
   .said .who {
-    color: var(--muted);
+    color: var(--cds-text-secondary);
   }
   .figures {
     display: flex;
     flex-wrap: wrap;
-    gap: 0 var(--space-4);
-    font-size: var(--t-sm);
-    color: var(--muted);
+    gap: 0 var(--cds-spacing-05);
+    font-size: var(--cds-body-compact-01-font-size);
+    color: var(--cds-text-secondary);
   }
-  .hold {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-4);
-    padding: 0.55rem 0.8rem;
-    font-size: var(--t-sm);
-  }
-  .hold p {
-    flex: 1 1 20rem;
-  }
+
   .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2);
-    margin-bottom: var(--space-2);
+    gap: var(--cds-spacing-03);
+    margin-bottom: var(--cds-spacing-03);
   }
-  .actions a {
-    padding: 0.25rem 0.6rem;
-    font-size: var(--t-sm);
-  }
+
   .primary {
     order: 1;
     margin-left: auto;

@@ -15,13 +15,16 @@
 </script>
 
 <script lang="ts">
-  // The row a page opens with: the back link, the h1 (which names the tab,
+  // The row a page opens with: the breadcrumb (with the page `back` names
+  // last), the h1 (which names the tab,
   // and takes focus after a navigation so a screen reader starts at the new
   // page), the secondary line, the count, the page's own details
   // (`children`), the filter and the actions. A `nested` header is a
   // section of a page that has its own: an h2 that neither names the tab
   // nor takes focus
   import { tick, untrack, type Snippet } from 'svelte'
+  import { PageHeader, Section } from 'carbon-components-svelte'
+  import Breadcrumb from '../Breadcrumb.svelte'
   import { refreshTitle } from '../finishAlert'
   import { pageFrame } from '../pageFrame.svelte'
 
@@ -30,10 +33,9 @@
     secondary,
     count,
     back,
-    actions,
+    actions: controls,
     filter,
     children,
-    baseline = false,
     nested = false,
   }: {
     title: string
@@ -44,11 +46,10 @@
     actions?: Snippet
     filter?: Snippet
     children?: Snippet
-    baseline?: boolean
     nested?: boolean
   } = $props()
 
-  let h1: HTMLHeadingElement | undefined = $state()
+  let header = $state<HTMLElement | null>(null)
 
   const me = {}
   // Tracks `title` only: the title it writes is read back by refreshTitle
@@ -75,10 +76,12 @@
     // After the DOM settles: the page this navigation left may still be
     // mounted when its header sees the new path, and must not take focus
     void tick().then(() => {
+      const h1 = header?.querySelector('h1')
       if (!h1?.isConnected || parts !== route.parts || path === seen) return
       seen = path
       // the page was just placed (a restore may be under way): focus
       // must not scroll it back to the header
+      h1.tabIndex = -1
       h1.focus({ preventScroll: true })
     })
   })
@@ -91,48 +94,54 @@
   })
 </script>
 
-<div class={['pagehead', { baseline }]}>
-  {#if back}<a class="back plain muted" href={back.href}>← {back.label}</a>{/if}
-  {#if nested}<h2>{title}</h2>{:else}<h1 tabindex="-1" bind:this={h1}>
-      {title}
-    </h1>{/if}
-  {#if secondary}<span class="secondary muted">{secondary}</span>{/if}
-  {#if count}<span class="count num muted">{counted}</span>{/if}
-  {#if children}{@render children()}{/if}
-  <span class="flex"></span>
-  {#if filter}{@render filter()}{/if}
-  {#if actions}{@render actions()}{/if}
-</div>
+<!-- Carbon's PageHeader, its heading an h2 inside a page's own section. Its
+     slots are written in place: one passed as a prop is not seen as filled -->
+<Section level={nested ? 2 : 1}>
+  <PageHeader
+    bind:ref={header}
+    {title}
+    size={nested ? 'sm' : 'default'}
+    hideDivider
+    class="pagehead"
+  >
+    {#snippet breadcrumb()}{#if !nested}<Breadcrumb {back} />{/if}{/snippet}
+    {#snippet meta()}
+      {#if secondary}<code class="secondary">{secondary}</code>{/if}
+      {#if count}<span class="count num muted">{counted}</span>{/if}
+      {@render children?.()}
+    {/snippet}
+    {#snippet actions()}
+      {@render filter?.()}
+      {@render controls?.()}
+    {/snippet}
+  </PageHeader>
+</Section>
 
 <style>
-  h1:focus {
+  /* The page has its own inset, and the breadcrumb its own height */
+  :global(.bx--page-header.pagehead) {
+    padding: 0;
+    margin-bottom: var(--cds-spacing-06);
+  }
+  :global(.pagehead h1:focus) {
     outline: none;
   }
-  /* A long workflow path wraps rather than pushing a phone sideways */
-  h1 {
-    min-width: 0;
-    overflow-wrap: break-word;
+  /* An empty row takes no gap */
+  :global(.pagehead .bx--page-header__meta:not(:has(*))),
+  :global(.pagehead .bx--page-header__breadcrumb-row:not(:has(*))) {
+    display: none;
   }
+  /* Side by side but apart, so two groups of toggles do not read as one;
+     more than a phone is wide go to a second line */
+  :global(.pagehead .bx--page-header__actions) {
+    gap: var(--cds-spacing-03);
+    flex-wrap: wrap;
+    max-width: 100%;
+    min-width: 0;
+  }
+  /* A long workflow path wraps rather than pushing a phone sideways */
+  :global(.pagehead .bx--page-header__title),
   .secondary {
     overflow-wrap: anywhere;
-    font-family: var(--font-mono);
-    font-size: var(--t-sm);
-  }
-  .count {
-    font-size: var(--t-sm);
-  }
-  .back {
-    font-size: var(--t-sm);
-  }
-  .pagehead :global(.filter) {
-    max-width: 220px;
-  }
-  /* A link to the page's sibling list, counted ("examples 12") */
-  .pagehead :global(.sidelink) {
-    font-size: 0.82rem;
-    white-space: nowrap;
-  }
-  .pagehead :global(.sidelink:hover) {
-    color: var(--ink);
   }
 </style>
