@@ -1,11 +1,13 @@
 # Steppe-H3-Video against today's H3 upscale and refine (#2266, feature #2250)
 
-**Status: measured.** All three arms ran on both takes; none was dropped. The quality
-verdict is still open. Made and measured 2026-12-27 by `claude-opus-5-6` via `anthropic`
-in build sessions.
+**Status: measured and judged.** All three arms ran on both takes; none was dropped. Made
+and measured 2026-12-27 by `claude-opus-5-6` via `anthropic` in build sessions.
 
-This is measurement only. No engine code changed. The record names no winner on quality:
-whether Steppe looks better than today's refine is Don's verdict, on #2250.
+**Verdict (Don, 2026-12-27, on #2250): yes, B (Steppe, no refine) looks as good as A
+(today's upscale and refine).** It covers both takes together, with no separate notes. Two
+takes are enough to plan an engine option, not to change a default.
+
+No engine code changed. The measurements below don't name a winner on quality.
 
 - **Hardware:** lem, one RTX 3090 (24 GB), torch 2.14.1+cu130.
 - **Script:** `bench/h3_steppe_probe.py` makes arms B and D and measures flicker. Arm A is
