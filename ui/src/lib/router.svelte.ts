@@ -57,7 +57,9 @@ export function hashQuery(): Record<string, string> {
 /** The hash's query, reactive: setHashQuery's replaceState raises no event,
  * so a link built from the query (the sidebar's) reads it here. */
 export const liveQuery = $state({ now: hashQuery() })
-window.addEventListener('hashchange', () => (liveQuery.now = hashQuery()))
+window.addEventListener('hashchange', () => {
+  liveQuery.now = hashQuery()
+})
 
 /** The current path with `values` as its query, empty values dropped: what
  * setHashQuery writes in place, and what a push of a query names. */

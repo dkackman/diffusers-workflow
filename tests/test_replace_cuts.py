@@ -297,7 +297,11 @@ def _write_take(path):
 
     container = av.open(str(path), "w")
     video = container.add_stream("libx264", rate=FPS)
-    video.width, video.height, video.pix_fmt = 64, 48, "yuv420p"
+    (
+        video.codec_context.width,
+        video.codec_context.height,
+        video.codec_context.pix_fmt,
+    ) = 64, 48, "yuv420p"
     audio = container.add_stream("aac", rate=16000)
     for level in LEVELS:
         pixels = numpy.full((48, 64, 3), level, dtype=numpy.uint8)

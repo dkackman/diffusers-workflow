@@ -5,6 +5,7 @@ import { VARIABLE } from '../references'
 import StepEditor from './StepEditor.svelte'
 import type { PipelineDescription, WorkflowStep } from '../types'
 import { quiet, useQuietClock } from '../test/quiet'
+import { reactive } from '../test/reactive.svelte'
 
 // The LoRA editor asks the catalog about a literal base repo; keep it offline
 useQuietClock()
@@ -16,18 +17,19 @@ afterEach(() => cleanup())
 
 // component_type '' keeps the class-description fetch from firing, so the
 // step renders from its own definition alone
-const step = () => ({
-  name: 'generate',
-  pipeline: {
-    configuration: { component_type: '' },
-    from_pretrained_arguments: {
-      model_name: 'org/model',
-      torch_dtype: 'torch.float8_e4m3fn',
+const step = () =>
+  reactive({
+    name: 'generate',
+    pipeline: {
+      configuration: { component_type: '' },
+      from_pretrained_arguments: {
+        model_name: 'org/model',
+        torch_dtype: 'torch.float8_e4m3fn',
+      },
+      arguments: {},
     },
-    arguments: {},
-  },
-  result: { content_type: 'audio/x-flac' },
-})
+    result: { content_type: 'audio/x-flac' },
+  })
 
 it('shows a dtype and a content type it does not list as selected', () => {
   const { container } = render(StepEditor, {
@@ -156,10 +158,10 @@ it('a step removed during the pause never reads its sub-workflow', async () => {
   vi.useFakeTimers()
   try {
     api.getWorkflow.mockResolvedValue({ definition: { variables: { a: 'b' } } })
-    const sub = {
+    const sub = reactive({
       name: 'sub',
       workflow: { path: 'child.json', arguments: {} },
-    }
+    })
     const { unmount } = render(StepEditor, {
       step: sub,
       workflow: {},
@@ -191,10 +193,10 @@ const full = (s: WorkflowStep) =>
 // `arguments` is optional in a definition, and the full view used to throw
 // reading a key of it
 it('opens full on a step with no arguments, and writes nothing', async () => {
-  const s: WorkflowStep = {
+  const s = reactive<WorkflowStep>({
     name: 'bare',
     pipeline: { configuration: { component_type: '' } },
-  }
+  })
   const before = JSON.stringify(s)
   full(s)
   await quiet()
@@ -205,7 +207,7 @@ it('opens full on a step with no arguments, and writes nothing', async () => {
 // Typing into a block the definition does not have yet used to write to a
 // throwaway object, so the edit was lost
 it('keeps what is typed into a block the step did not have', async () => {
-  const s: WorkflowStep = { name: 'bare', pipeline: {} }
+  const s = reactive<WorkflowStep>({ name: 'bare', pipeline: {} })
   full(s)
   await fireEvent.input(screen.getByLabelText('model'), {
     target: { value: 'org/model' },
@@ -226,10 +228,10 @@ it('creates the arguments block with the first argument added', async () => {
     parameters: [],
     accepts_kwargs: true,
   } as unknown as PipelineDescription)
-  const s: WorkflowStep = {
+  const s = reactive<WorkflowStep>({
     name: 'bare',
     pipeline: { configuration: { component_type: 'Probe' } },
-  }
+  })
   full(s)
   const [add] = await screen.findAllByPlaceholderText('add custom argument…')
   await fireEvent.input(add, { target: { value: 'steps' } })
@@ -248,7 +250,8 @@ it.each<[string, WorkflowStep]>([
     'a sub-workflow with only a path',
     { name: 'bare', workflow: { path: 'c.json' } },
   ],
-])('opens full on %s, and writes nothing', async (_, s) => {
+])('opens full on %s, and writes nothing', async (_, plain) => {
+  const s = reactive(plain)
   api.getWorkflow.mockResolvedValue({ definition: {} })
   const before = JSON.stringify(s)
   full(s)
@@ -258,10 +261,10 @@ it.each<[string, WorkflowStep]>([
 })
 
 it("creates a task's arguments block with the first argument added", async () => {
-  const s: WorkflowStep = {
+  const s = reactive<WorkflowStep>({
     name: 'bare',
     task: { command: 'gather_images', inputs: ['a.png'] },
-  }
+  })
   full(s)
   const add = await screen.findByPlaceholderText('add custom argument…')
   await fireEvent.input(add, { target: { value: 'urls' } })
@@ -271,7 +274,10 @@ it("creates a task's arguments block with the first argument added", async () =>
 
 it("creates a sub-workflow's arguments block with the first argument added", async () => {
   api.getWorkflow.mockResolvedValue({ definition: {} })
-  const s: WorkflowStep = { name: 'bare', workflow: { path: 'c.json' } }
+  const s = reactive<WorkflowStep>({
+    name: 'bare',
+    workflow: { path: 'c.json' },
+  })
   full(s)
   const name = screen.getByPlaceholderText('new argument name…')
   await fireEvent.input(name, { target: { value: 'prompt' } })

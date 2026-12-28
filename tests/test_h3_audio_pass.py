@@ -293,7 +293,11 @@ class TestStatic:
         path = tmp_path / "silent.mp4"
         with av.open(str(path), "w") as container:
             stream = container.add_stream("libx264", rate=24)
-            stream.width, stream.height, stream.pix_fmt = 64, 48, "yuv420p"
+            (
+                stream.codec_context.width,
+                stream.codec_context.height,
+                stream.codec_context.pix_fmt,
+            ) = 64, 48, "yuv420p"
             for _ in range(5):
                 frame = av.VideoFrame.from_ndarray(
                     np.zeros((48, 64, 3), np.uint8), format="rgb24"

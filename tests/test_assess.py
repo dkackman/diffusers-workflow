@@ -68,9 +68,13 @@ def write_mp4(
 
     container = av.open(str(path), "w")
     video = container.add_stream("libx264", rate=fps)
-    video.width, video.height, video.pix_fmt = width, height, "yuv420p"
+    (
+        video.codec_context.width,
+        video.codec_context.height,
+        video.codec_context.pix_fmt,
+    ) = width, height, "yuv420p"
     audio = container.add_stream("aac", rate=sample_rate)
-    audio.layout = "stereo"
+    audio.codec_context.layout = "stereo"
 
     rng = numpy.random.default_rng(1)
     for _ in range(frames):
@@ -1390,7 +1394,11 @@ def write_grey_mp4(path, grey, fps=24):
     video = container.add_stream(
         "libx264", rate=fps, options={"crf": "8", "preset": "ultrafast"}
     )
-    video.width, video.height, video.pix_fmt = HELD_W, HELD_H, "yuv420p"
+    (
+        video.codec_context.width,
+        video.codec_context.height,
+        video.codec_context.pix_fmt,
+    ) = HELD_W, HELD_H, "yuv420p"
     for g in numpy.clip(grey, 0, 255).astype(numpy.uint8):
         frame = av.VideoFrame.from_ndarray(numpy.stack([g] * 3, -1), "rgb24")
         for packet in video.encode(frame):

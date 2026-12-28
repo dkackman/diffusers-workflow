@@ -28,8 +28,8 @@ def film(tmp_path):
     path = tmp_path / "film.mp4"
     with av.open(str(path), "w") as container:
         picture = container.add_stream("mpeg4", rate=FPS)
-        picture.width = picture.height = 64
-        picture.pix_fmt = "yuv420p"
+        picture.codec_context.width = picture.codec_context.height = 64
+        picture.codec_context.pix_fmt = "yuv420p"
         sound = container.add_stream("aac", rate=RATE)
         still = numpy.zeros((64, 64, 3), numpy.uint8)
         for _ in range(FRAMES):

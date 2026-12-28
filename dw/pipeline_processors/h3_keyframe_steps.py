@@ -87,7 +87,8 @@ def keyframe_pixels(image, height, width):
     canvas as a guide clip is."""
     if hasattr(image, "convert"):
         image = image.convert("RGB")
-    frames = np.ascontiguousarray(np.asarray(image, dtype=np.uint8))[None]
+    # A copy: a PIL image's array is read-only, which torch.from_numpy warns about
+    frames = np.array(image, dtype=np.uint8, order="C")[None]
     return np.ascontiguousarray(fit_guide_frames(frames, height, width))
 
 

@@ -110,7 +110,7 @@
   }
 
   // One tier's list element, to put focus back on a chip a key moved
-  const lists: Record<string, HTMLElement | null> = {}
+  const lists: Record<string, HTMLElement | null> = $state({})
   async function move(tier: string, i: number, by: number, refocus = false) {
     const next = moved(draft[tier], i, by)
     if (next === draft[tier]) return
