@@ -2099,6 +2099,10 @@ soundtrack checks the written level against two thresholds, reported in
 - `audio_clipped`: the written file, decoded back, measures at or above
   0.0 dBFS.
 
+A `FLOAT` or `DOUBLE` wav keeps samples above full scale, so it draws only
+`audio_no_headroom`: nothing was clipped, but it will be on playback or on a
+later integer write.
+
 A video mux reports only `audio_clipped`, so a soundtrack decoding back between
 -0.5 and 0.0 dBFS warns nothing; read `media.peak_dbfs` to judge one.
 
