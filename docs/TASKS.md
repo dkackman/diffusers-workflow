@@ -983,7 +983,8 @@ audio is cut to the same span, each end `frames_to_samples` of a frame index rou
 own, so consecutive trims tile the track exactly. A clip with audio comes back
 as an audio+video pair; a bare frame list as one silent clip at `fps`, so a
 step saves it as one video rather than one per frame. Carried shots are clipped
-to the span and re-based to `0`, their sample side cleared; a clip with none
+to the span and re-based to `0`, frames and `start_sample`/`num_samples` alike
+(a shot with no sample span, or a clip with no audio, keeps them `null`); a clip with none
 comes back as one shot named after its file (else `video 1`). `templates/assemble-and-score`
 runs one per entry of its `shots` before the join (an entry is a clip or
 `{"video", "start_frame", "num_frames", "name"}`), so each shot keeps its in

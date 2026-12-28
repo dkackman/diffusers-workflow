@@ -72,7 +72,7 @@ def trim_video(video, start_frame, num_frames=None, fps=None, pad_to=None):
         The kept frames as one AudioVideo - the clip's track cut to the same
         span, at its own rate, fps and sample rate kept; a clip that came in
         as bare frames comes out silent, at 'fps'. The shots the clip carried are clipped to
-        the span (sample side cleared); a clip with none carries one shot
+        the span, their sample spans with them; a clip with none carries one shot
         spanning the kept frames, named after the file it was read from.
         With pad_to, the clip is pad_to frames long and its last shot runs
         over the held frames
@@ -129,14 +129,22 @@ def trim_video(video, start_frame, num_frames=None, fps=None, pad_to=None):
     audio = clip.audio if clip else None
     sample_rate = clip.sample_rate if clip else None
     fps = fps or (clip.fps if clip else None)
+    track = None
     if audio is not None:
         audio = _span_of_audio(audio, sample_rate, fps, start_frame, end, held)
+        track = (frames_to_samples(start_frame, fps, sample_rate), audio.shape[1])
     shots = trimmed_shots(
-        clip.shots if clip else None, start_frame, keep_frames=num_frames
+        clip.shots if clip else None, start_frame, keep_frames=num_frames, track=track
     )
     if shots and held:
-        # The held frames belong to the shot they repeat
-        shots[-1] = {**shots[-1], "num_frames": shots[-1]["num_frames"] + held}
+        # The held frames, and the silence under them, belong to the shot
+        # they repeat
+        last = shots[-1] = {
+            **shots[-1],
+            "num_frames": shots[-1]["num_frames"] + held,
+        }
+        if last["start_sample"] is not None:
+            last["num_samples"] = audio.shape[1] - last["start_sample"]
     if not shots:
         # A clip with no shots record is one shot: the trim is still a clip
         # a consumer reads spans from (#627). The track was cut at its own
