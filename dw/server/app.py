@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.routing import Route
 
-from ..hub_cache import DownloadManager
+from ..hub_downloads import DownloadManager
 from ..plan_downloads import _select_files
 from ..workspace import (
     LORAS_SUBDIR,

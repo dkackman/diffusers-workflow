@@ -1,5 +1,5 @@
 // The server checks a download with huggingface_hub's validate_repo_id
-// (dw/hub_cache.py); this is that rule, so the field never refuses a repo
+// (dw/hub_downloads.py); this is that rule, so the field never refuses a repo
 // the server takes nor sends one it refuses. Pinned by
 // tests/test_ui_twins.py. A part is 1-96 word, "-" or "." characters,
 // opening and closing on a word character; the namespace is optional

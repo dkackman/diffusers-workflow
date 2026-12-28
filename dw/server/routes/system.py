@@ -37,7 +37,8 @@ from ..api_models import (
     ServerInfo,
 )
 from ... import disk_caches, model_use
-from ...hub_cache import DownloadInFlight, delete_model, scan_models
+from ...hub_cache import delete_model, scan_models
+from ...hub_downloads import DownloadInFlight
 from ...introspection import (
     describe_class,
     describe_pipeline,

@@ -38,7 +38,6 @@ from .hub_cache import (
     MODEL_INDEX,
     _component_incomplete,
     _load_bytes,
-    _spec_label,
     diffusers_selection,
     blob_cached,
     folder_held,
@@ -47,6 +46,7 @@ from .hub_cache import (
     repo_download_incomplete,
     scan_models,
 )
+from .hub_downloads import _spec_label
 from .component_load import SPEC_FIELDS, folder_source, per_component
 from .quantized_cache import _cached_file, _hub_cache_dir
 from . import references
