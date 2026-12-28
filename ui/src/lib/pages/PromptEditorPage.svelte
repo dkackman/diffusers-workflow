@@ -60,7 +60,8 @@
     }),
   )
   shell.doc = emptyPrompt()
-  // The listing: the folder picker's files and each prompt's intended model for the enhancer
+  // The listing: the folder picker's files and each prompt's intended model
+  // for the enhancer
   const listing = resource(() => api.listPrompts(), { watch: ['prompts'] })
   const promptFiles = $derived(listing.data?.prompts ?? [])
   const promptDetails = $derived<Record<string, PromptDetail>>(

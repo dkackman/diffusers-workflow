@@ -468,9 +468,10 @@ def get_job_workflow(request: Request, job_id: str):
 def _admit_rerun(state, job_id, spec, arguments, *, with_plan):
     """(workspace, admission) for a rerun of `job_id` from `spec` and
     `arguments`, the pair rerun_spec answered - admitted as a new submission
-    would be, then refused (raised) when admission refused it or no card here can hold it.
-    `with_plan` builds the plan validate would, for a bound acknowledgement
-    to be checked against or a preview's estimate to be read from."""
+    would be, then refused (raised) when admission refused it or no card here
+    can hold it. `with_plan` builds the plan validate would, for a bound
+    acknowledgement to be checked against or a preview's estimate to be read
+    from."""
     manager = state.job_manager
     workspace = workspace_for(state, spec.get("workspace"))
     # The original's pinned card, a card gone since a 400 (#2062)

@@ -204,6 +204,21 @@ class TestWhatAdmissionRefuses:
         for text in answers(server, tmp_path, request):
             assert "the builtin workflows: absent.json" in text
 
+    def test_an_output_that_links_out(self, server, finished, tmp_path):
+        target = tmp_path / "elsewhere.png"
+        target.write_bytes(b"x")
+        run = os.path.join(server.workspace.outputs, "shot", "run-1")
+        os.makedirs(run)
+        os.symlink(target, os.path.join(run, "linked.png"))
+        arguments = {"prompt": "output:shot/run-1/linked.png"}
+        request = {"workflow": valid_workflow(), "arguments": arguments}
+        for text in answers(server, tmp_path, request):
+            assert "outside allowed directory: 'linked.png'" in text
+        rerun = server.client.post(
+            f"/api/jobs/{finished[0]}/rerun", json={"arguments": arguments}
+        )
+        assert "'linked.png'" in refused(rerun, tmp_path)
+
     @pytest.mark.parametrize("kind", ["prompts", "assets"])
     @pytest.mark.parametrize("tree", ["workspace", "examples"])
     def test_a_link_out_of_a_library(self, server, tmp_path, kind, tree):
@@ -274,3 +289,27 @@ def test_a_mounted_upload_is_confined_as_before(server, mcp):
     assert assets.upload_asset(mcp, shared)["reference"].startswith("asset:")
     with pytest.raises(DwApiError, match="Refusing to read"):
         assets.upload_asset(mcp, outside)
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="needs a file its owner cannot read",
+)
+def test_list_loras_for_an_unreadable_workflow(server, mcp, tmp_path):
+    os.chmod(save(server, "shut", valid_workflow()), 0)
+    with pytest.raises(DwApiError) as refusal:
+        loras.list_loras(mcp, model="shut")
+    assert "Permission denied: 'shut.json'" in str(refusal.value)
+    assert_no_location(str(refusal.value), tmp_path)
+
+
+def test_a_prompt_save_over_a_link_out(server, tmp_path):
+    target = tmp_path / "elsewhere.json"
+    target.write_text("{}")
+    os.symlink(target, os.path.join(server.prompt_dir, "linked.json"))
+    response = server.client.put(
+        "/api/prompts/linked", json={"prompt": {"text": "a lighthouse"}}
+    )
+    assert response.status_code == 404, response.text
+    assert_no_location(response.text, tmp_path)
+    assert target.read_text() == "{}"

@@ -154,7 +154,12 @@ def validate_path(
         if resolved_path != base_real and not resolved_path.startswith(
             base_real + os.sep
         ):
-            raise PathTraversalError(f"Path outside allowed directory: {resolved_path}")
+            # By its name as asked for: the text reaches HTTP and MCP callers,
+            # and the resolved path says where on the server a link leads
+            logger.debug(f"Refused path: {path_str} -> {resolved_path}")
+            raise PathTraversalError(
+                f"Path outside allowed directory: {os.path.basename(normalized_path)!r}"
+            )
 
     # Check filename length
     filename = os.path.basename(resolved_path)
