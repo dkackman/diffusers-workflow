@@ -503,8 +503,11 @@ class TestDownloadManager:
             manager.start("../../etc/passwd")
 
         started = manager.start("acme/tiny")
-        with pytest.raises(ValueError, match="already downloading"):
+        with pytest.raises(ValueError, match="already downloading") as refused:
             manager.start("acme/tiny")
+        # #2312: the refusal alone is enough to follow or cancel the download
+        assert f"(download {started['id']})" in str(refused.value)
+        assert "cancel_download" in str(refused.value)
         manager.cancel(started["id"])
         gate.set()
         self.wait_status(manager, started["id"], ["cancelled"])

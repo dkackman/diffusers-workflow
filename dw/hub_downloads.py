@@ -200,8 +200,12 @@ class DownloadManager:
                 # The same download, or the snapshot (every file) of its repo
                 same = entry["_key"] in (key, (*key[:4], None))
                 if same and entry["status"] == "downloading":
+                    # The caller may never have had the id (#2312)
                     raise DownloadInFlight(
-                        f"{_spec_label(spec)} is already downloading", _public(entry)
+                        f"{_spec_label(spec)} is already downloading "
+                        f"(download {entry['id']}): follow it with list_downloads, "
+                        "or stop it with cancel_download",
+                        _public(entry),
                     )
             entry = {
                 "id": uuid.uuid4().hex[:12],

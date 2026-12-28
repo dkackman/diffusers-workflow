@@ -4383,6 +4383,12 @@ class TestModelDownloads:
             )
             assert started.wait(timeout=5)
 
+            # #2312: a second start is refused naming the running download
+            running = client.get("/api/models/downloads").json()["downloads"][0]
+            again = client.post("/api/models/download", json={"repo_id": "acme/tiny"})
+            assert again.status_code == 400
+            assert f"(download {running['id']})" in again.json()["detail"]
+
             refused_delete = client.delete("/api/models?repo=acme/other")
             assert refused_delete.status_code == 409
             assert "download is in progress" in refused_delete.json()["detail"]
