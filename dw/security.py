@@ -171,6 +171,15 @@ def validate_path(
     return resolved_path
 
 
+def failure_reason(error: Exception) -> str:
+    """An exception's message for a client. The text of a failed file
+    operation ends with the file's absolute path, so that one is answered
+    with its reason alone ("Permission denied")."""
+    if isinstance(error, OSError) and error.filename is not None and error.strerror:
+        return error.strerror
+    return str(error)
+
+
 def contained(path: Union[str, Path], root: Union[str, Path]) -> bool:
     """Whether path, symlinks resolved, lies inside root, symlinks resolved.
 

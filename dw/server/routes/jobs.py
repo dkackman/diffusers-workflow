@@ -38,7 +38,7 @@ from ...host_memory_projection import CEILING_FRACTION, host_memory_warnings
 from ...plan import gate_warnings, missing_repo_errors
 from ...presets import apply_presets
 from ...schema import format_validation_errors
-from ...security import SecurityError, validate_path
+from ...security import SecurityError, failure_reason, validate_path
 from ...variables import set_variables
 from ...workspace import Workspace, forget_workspace_usage
 from ..admission import (
@@ -203,7 +203,7 @@ def submit_job(
     except Exception as e:
         # workflow_from_file / validate / the security layer all raise for
         # bad requests - everything up to here is the client's fault
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=failure_reason(e))
     # Admission succeeded: from here a failure is the server's, not the
     # request's, and its message may carry internals - the log keeps it
     try:
@@ -495,7 +495,7 @@ def _admit_rerun(state, job_id, spec, arguments, *, with_plan):
                 workspace,
                 spec.get("workflow_path"),
                 arguments,
-                stored_source(job_id, spec, library),
+                stored_source(job_id, spec, workflow_dir, library),
                 spec.get("catalog_name"),
                 device=pin,
             )
@@ -564,7 +564,7 @@ def rerun_job(request: Request, job_id: str, body: RerunRequest = RerunRequest()
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        raise HTTPException(status_code=400, detail=failure_reason(e))
     # Admission succeeded: a failure from here is the server's (see submit_job)
     try:
         job = manager.rerun(
@@ -681,6 +681,8 @@ def rerun_restart_batch(
             )
         except HTTPException as e:
             raise ValueError(e.detail) from e
+        except OSError as e:
+            raise ValueError(failure_reason(e)) from e
         return arguments, admission
 
     try:

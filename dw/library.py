@@ -94,6 +94,13 @@ def catalog_root(directory):
     return os.sep.join(parts[: index + 1])
 
 
+def catalog_path(path):
+    """A workflow file as its catalog places it ('templates/a.json'), for a
+    message a client reads - not where the server keeps it."""
+    root = catalog_root(os.path.dirname(path))
+    return os.path.relpath(path, root).replace(os.sep, "/")
+
+
 def workflow_output_subfolder(file_spec):
     """The subfolder a workflow's outputs land in, mirroring its position
     under the nearest directory literally named 'workflows' in its path.
@@ -822,8 +829,7 @@ def resolve_sub_workflow_reference(path, base_dir, confine_to):
             raise InvalidInputError(
                 f"Invalid builtin workflow name: {builtin_name}. It must "
                 "be a bare '<name>.json' filename with no path segments - "
-                f"'builtin:' only looks in the packaged workflows root: "
-                f"{builtin_root()}"
+                "'builtin:' only looks in the workflows packaged with dw"
             )
         root = builtin_root()
         resolved = os.path.join(root, builtin_name)

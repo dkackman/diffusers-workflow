@@ -140,7 +140,64 @@ def test_a_refused_base_dir_is_quoted_as_sent(server, tmp_path, route, base_dir)
         ),
         tmp_path,
     )
-    assert "../" in base_dir or detail.endswith(f": {base_dir}")
+    assert detail.endswith(f": {base_dir}")
+
+
+def save(server, name, definition):
+    path = os.path.join(server.workspace.workflows, f"{name}.json")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as file:
+        json.dump(definition, file)
+    return path
+
+
+def composing(path):
+    return {"id": "parent", "steps": [{"name": "child", "workflow": {"path": path}}]}
+
+
+def answers(server, tmp_path, request):
+    """What validate and submit say of a request both refuse."""
+    checked = server.client.post("/api/validate", json=request)
+    submitted = server.client.post("/api/jobs", json=request)
+    assert submitted.status_code == 400, submitted.text
+    assert checked.json().get("valid") is not True
+    for response in (checked, submitted):
+        assert_no_location(response.text, tmp_path, os.getcwd())
+    return checked.text, submitted.text
+
+
+class TestWhatAdmissionRefuses:
+    def test_a_missing_prompt_names_the_library(self, server, finished, tmp_path):
+        arguments = {"prompt": "prompt:gone"}
+        request = {"workflow": valid_workflow(), "arguments": arguments}
+        for text in answers(server, tmp_path, request):
+            assert "'gone' in the prompt library (workspace, examples)" in text
+        rerun = server.client.post(
+            f"/api/jobs/{finished[0]}/rerun", json={"arguments": arguments}
+        )
+        assert "prompt library" in refused(rerun, tmp_path)
+
+    def test_an_invalid_builtin_name(self, server, tmp_path):
+        for text in answers(server, tmp_path, {"workflow": composing("builtin:nope")}):
+            assert "Invalid builtin workflow name: nope" in text
+
+    def test_a_cycle_names_the_catalog_files(self, server, tmp_path):
+        save(server, "loop/a", composing("b.json"))
+        save(server, "loop/b", composing("a.json"))
+        for text in answers(server, tmp_path, {"workflow_path": "loop/a"}):
+            assert "loop/b.json -> loop/a.json" in text
+
+    @pytest.mark.skipif(
+        os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+        reason="needs a file its owner cannot read",
+    )
+    @pytest.mark.parametrize("unreadable", ["parent", "child"])
+    def test_an_unreadable_file(self, server, tmp_path, unreadable):
+        save(server, "parent", composing("child.json"))
+        save(server, "child", valid_workflow())
+        os.chmod(os.path.join(server.workspace.workflows, f"{unreadable}.json"), 0)
+        _, submitted = answers(server, tmp_path, {"workflow_path": "parent"})
+        assert "Permission denied" in submitted
 
 
 # ------------------------------------------------------- the MCP listings

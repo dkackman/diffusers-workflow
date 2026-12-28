@@ -6,6 +6,7 @@ shared by every app and workspace in the process.
 """
 
 import json
+import logging
 import os
 
 from fastapi import HTTPException
@@ -23,6 +24,8 @@ from ..presets import effective_variables
 from ..workspace import file_times
 from .catalog_shape import derive_catalog_metadata, input_kinds
 from .observed_cost import declared_drivers
+
+logger = logging.getLogger("dw")
 
 # What each workflow produces and takes, for listing cards - cached by mtime
 _workflow_detail_cache = {}
@@ -280,7 +283,7 @@ def _unknown_workflow_detail(library, name):
 
 def _did_you_mean(library, name):
     """The pointer a refusal ends with, or '' when no name is close."""
-    suggestions = suggest_workflow_names(library, name)
+    suggestions = [n for n in suggest_workflow_names(library, name) if n != name]
     if not suggestions:
         return ""
     if len(suggestions) == 1:
@@ -369,18 +372,19 @@ def resolve_workflow_reference(workflow_path, library):
     )
 
 
-def _stored_workflow_gone(job_id, spec, library):
+def _stored_workflow_gone(job_id, spec, workflow_dir, library, error):
     """The refusal of a rerun whose saved workflow can no longer be read. The
     stored path is the server's own, not the caller's text, so the workflow
     goes by its catalog name - or, with none to be had, by the job."""
+    logger.warning("Job %s cannot rerun %s: %s", job_id, spec["workflow_path"], error)
     name = spec.get("catalog_name") or catalog_name_from_root(
-        spec["workflow_path"], spec.get("workflow_dir")
+        spec["workflow_path"], workflow_dir
     )
     named = f"The workflow '{name}'" if name else "The workflow file"
     return HTTPException(
         status_code=400,
         detail=f"{named} that job {job_id} ran can no longer be read on this "
-        "server: it was deleted, renamed or moved since"
+        "server - it may have been deleted, renamed or moved"
         f"{_did_you_mean(library, name) if name else ''}",
     )
 
@@ -392,14 +396,15 @@ def check_stored_files(job_id, spec, workflow_dir, library):
         try:
             with open(validate_workflow_path(spec["workflow_path"], workflow_dir)):
                 pass
-        except (SecurityError, OSError):
-            raise _stored_workflow_gone(job_id, spec, library)
+        except (SecurityError, OSError) as e:
+            raise _stored_workflow_gone(job_id, spec, workflow_dir, library, e)
     elif spec.get("base_dir"):
         try:
             present = os.path.isdir(validate_path(spec["base_dir"], workflow_dir))
         except SecurityError:
             present = False
         if not present:
+            logger.warning("Job %s cannot rerun in %s", job_id, spec["base_dir"])
             raise HTTPException(
                 status_code=400,
                 detail=f"The folder job {job_id} resolved its relative paths "
@@ -407,12 +412,12 @@ def check_stored_files(job_id, spec, workflow_dir, library):
             )
 
 
-def stored_source(job_id, spec, library):
+def stored_source(job_id, spec, workflow_dir, library):
     """The library root a rerun's stored workflow is in, for its plan."""
     try:
         return resolve_workflow_reference(spec.get("workflow_path"), library)[1]
-    except HTTPException:
-        raise _stored_workflow_gone(job_id, spec, library)
+    except HTTPException as e:
+        raise _stored_workflow_gone(job_id, spec, workflow_dir, library, e.detail)
 
 
 # What each prompt says about itself, for listing cards - cached by mtime
