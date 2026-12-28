@@ -4,6 +4,7 @@ import { tick } from 'svelte'
 import StepList from './StepList.svelte'
 import { StepModes } from '../stepModes.svelte'
 import { quiet, useQuietClock } from '../test/quiet'
+import { reactive } from '../test/reactive.svelte'
 
 useQuietClock()
 
@@ -117,7 +118,7 @@ async function renameIn(from: string, to: string) {
 
 it("a rename keeps the step's mode and its references", async () => {
   const modes = new StepModes(() => 'test-step-modes')
-  const steps = [
+  const steps = reactive([
     taskStep('a'),
     {
       name: 'use',
@@ -126,7 +127,7 @@ it("a rename keeps the step's mode and its references", async () => {
         arguments: { image: 'previous_result:a', near: 'previous_result:ab' },
       },
     },
-  ]
+  ])
   const workflow = { variables: { clip: 'gather:a' }, steps }
   render(StepList, {
     steps,
@@ -154,7 +155,7 @@ it("a rename keeps the step's mode and its references", async () => {
 })
 
 it('a rename rewrites a reference inside a preset, and counts it', async () => {
-  const steps = [taskStep('a'), taskStep('b')]
+  const steps = reactive([taskStep('a'), taskStep('b')])
   const workflow = {
     presets: { quick: { image: 'previous_result:a' } },
     steps,
@@ -177,7 +178,7 @@ it('a rename rewrites a reference inside a preset, and counts it', async () => {
 })
 
 it('a refused rename keeps the old name and says why', async () => {
-  const steps = [taskStep('a'), taskStep('b')]
+  const steps = reactive([taskStep('a'), taskStep('b')])
   render(StepList, {
     steps,
     workflow: { steps },
@@ -245,7 +246,7 @@ it('a step that comes back renamed says so', async () => {
 })
 
 it('undo anchors on a neighbour that was renamed meanwhile', async () => {
-  const steps = [taskStep('a'), taskStep('b'), taskStep('c')]
+  const steps = reactive([taskStep('a'), taskStep('b'), taskStep('c')])
   render(StepList, {
     steps,
     workflow: { steps },
@@ -268,13 +269,13 @@ it('undo anchors on a neighbour that was renamed meanwhile', async () => {
 })
 
 it('a rename follows `previous_result: name` with a space', async () => {
-  const steps = [
+  const steps = reactive([
     taskStep('a'),
     {
       name: 'use',
       task: { command: 'y', arguments: { image: 'previous_result: a.image' } },
     },
-  ]
+  ])
   render(StepList, {
     steps,
     workflow: { steps },

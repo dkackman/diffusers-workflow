@@ -5,6 +5,7 @@ import PipelineOptionsHarness from './PipelineOptionsHarness.svelte'
 import PipelineOptions from './PipelineOptions.svelte'
 import { api } from '../api'
 import type { PipelineDescription } from '../types'
+import { reactive } from '../test/reactive.svelte'
 
 afterEach(() => {
   cleanup()
@@ -18,9 +19,9 @@ it("names a scheduler's interchangeable classes once its name settles", async ()
     compatibles: ['EulerProbeScheduler', 'HeunProbeScheduler'],
   } as unknown as PipelineDescription)
   render(PipelineOptions, {
-    pipeline: {
+    pipeline: reactive({
       scheduler: { configuration: { scheduler_type: 'DPMProbeScheduler' } },
-    },
+    }),
     index: 0,
     openSection: '',
     references: [],
@@ -49,10 +50,10 @@ it('offers the slots StableDiffusionPipeline takes', async () => {
     .spyOn(api, 'describeClass')
     .mockResolvedValue(sdDescription)
   render(PipelineOptions, {
-    pipeline: {
+    pipeline: reactive({
       configuration: { component_type: 'StableDiffusionPipeline' },
       vae: { configuration: { component_type: 'AutoencoderKL' } },
-    },
+    }),
     index: 0,
     openSection: 'components',
     references: [],
@@ -72,10 +73,10 @@ it('offers the slots StableDiffusionPipeline takes', async () => {
 it('a slot the pipeline lacks is marked', async () => {
   vi.spyOn(api, 'describeClass').mockResolvedValue(sdDescription)
   render(PipelineOptions, {
-    pipeline: {
+    pipeline: reactive({
       configuration: { component_type: 'StableDiffusionPipeline' },
       transformer: { configuration: { component_type: 'SomeTransformer' } },
-    },
+    }),
     index: 0,
     openSection: 'components',
     references: [],
@@ -120,14 +121,14 @@ it('a constructor slot added from the pipeline shows, removes and leaves the sel
 it('shows a component key outside the known slots', () => {
   vi.spyOn(api, 'describeClass').mockResolvedValue(null as never)
   render(PipelineOptions, {
-    pipeline: {
+    pipeline: reactive({
       configuration: { component_type: 'P' },
       safety_checker: {
         configuration: { component_type: 'X' },
         from_pretrained_arguments: { model_name: 'm' },
       },
       seed: 1,
-    },
+    }),
     index: 0,
     openSection: 'components',
     references: [],

@@ -82,7 +82,7 @@
     const to = field.value
     if (to === step.name) return
     const others = (workflow.steps ?? [])
-      .filter((s) => s !== step && s?.name !== step.name)
+      .filter((s) => s?.name !== step.name)
       .map((s) => s?.name)
     nameProblem = stepNameProblem(to, others)
     if (nameProblem) field.value = step.name
