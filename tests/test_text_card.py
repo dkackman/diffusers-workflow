@@ -17,6 +17,7 @@ from dw.locations import (
 )
 from dw.security import (
     ALLOWED_FONT_EXTENSIONS,
+    FONT_RULE,
     InvalidInputError,
     PathTraversalError,
 )
@@ -241,7 +242,8 @@ class TestFontRefusalsSayWhatAFontIs:
         errors = location_errors(definition, base_dir=str(tmp_path))
         messages = [e["message"] for e in errors + _errors(arguments)]
         assert messages
-        assert all("asset:" in m and ".ttf" in m for m in messages)
+        # one statement of the rule, said once by each refusal
+        assert all(m.count(FONT_RULE) == 1 for m in messages)
 
     def test_a_path_is_not_called_a_bare_name(self):
         errors = _errors({"text": "x", "font": "/etc/passwd"})
