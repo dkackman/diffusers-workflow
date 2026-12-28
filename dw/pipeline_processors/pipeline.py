@@ -41,7 +41,7 @@ from .h3_tiles import run_tiled_refine, run_without_decode, skips_decode
 from .modular_arguments import call_arguments
 from .pipeline_h3 import H3Arguments, latent_anchor_source  # noqa: F401 - re-exported
 from .progress import reported_blocks, reported_progress_bars
-from .timing import denoise_start_hook, is_compiled, mark
+from .timing import denoise_start_hook, first_pass_field, is_compiled, mark
 from .remote import remote_text_encoder
 from ..trust import (
     require_trusted_block,
@@ -827,7 +827,12 @@ class Pipeline(H3Arguments):
         def on_step_end(pipe, step_index, timestep, callback_kwargs):
             mark("pass_ended")
             total = getattr(pipe, "_num_timesteps", None) or num_steps
-            run_context.emit("pipeline_step", step=step_index + 1, total_steps=total)
+            run_context.emit(
+                "pipeline_step",
+                step=step_index + 1,
+                total_steps=total,
+                **first_pass_field(),
+            )
             # Past the last step the pipeline still has to decode the latents,
             # which on video is minutes with the bar sitting at 100%
             if total is not None and step_index + 1 >= total:

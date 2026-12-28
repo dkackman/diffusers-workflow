@@ -184,3 +184,12 @@ async def test_the_tool_reports_only_to_a_client_that_asked(monkeypatch, with_to
         )
     else:
         assert received == []
+
+
+def test_the_time_left_figure_is_not_a_change_to_report():
+    """It moves on every read, so counting it would send one per poll."""
+    first, later = generating(denoise=3), generating(denoise=3)
+    first["progress"]["time_left"] = None
+    later["progress"]["time_left"] = {"seconds": 90, "basis": "segments"}
+
+    assert heartbeat._change_key(first) == heartbeat._change_key(later)

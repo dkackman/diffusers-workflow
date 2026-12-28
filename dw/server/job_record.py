@@ -15,6 +15,7 @@ from ..devices import label_of
 from ..download_watch import format_progress
 from ..workflow_run import SEED_BITS
 from ..workspace import DEFAULT_WORKSPACE_NAME
+from .time_left import TimeLeft
 
 QUEUED = "queued"
 RUNNING = "running"
@@ -242,6 +243,9 @@ class Job:
         self.total_steps = None
         self.denoise_step = None
         self.denoise_total_steps = None
+        # The run's own finished pieces, which progress()'s time_left is
+        # worked out from
+        self.time_left = TimeLeft()
         self.condition = threading.Condition()
 
     @property
@@ -257,8 +261,15 @@ class Job:
             # lead-in from `step_start` to the first `pipeline_step` on a
             # reused pipeline is the number a "slow start" report needs
             since = self.started_at if self.started_at is not None else self.created_at
+            now = time.time()
+            self.time_left.note(event, now)
+            if event.get("event") == "segment_start":
+                # The figure exists only while the job runs. Written onto the
+                # event, what it said can be read against what happened
+                left = self.time_left.time_left(now)
+                event = {**event, "time_left_seconds": left and left["seconds"]}
             self.events.append(
-                {"seq": len(self.events), "at": round(time.time() - since, 1), **event}
+                {"seq": len(self.events), "at": round(now - since, 1), **event}
             )
             self._note_progress(event)
             self.condition.notify_all()
@@ -381,8 +392,16 @@ class Job:
             # has not started; a number that stops moving is the stuck one
             "denoise_step": self.denoise_step,
             "denoise_total_steps": self.denoise_total_steps,
+            "time_left": self._time_left(now),
         }
         return summary
+
+    def _time_left(self, now):
+        """The whole job's figure (time_left.py): None unless it is running."""
+        if self.status != RUNNING:
+            return None
+        with self.condition:
+            return self.time_left.time_left(now)
 
     def finish(self, status, error=None, traceback_text=None):
         self.status = status

@@ -2771,6 +2771,17 @@
             ],
             "title": "Step Index"
           },
+          "time_left": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobTimeLeft"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Time left for the whole job. Null until one of its repeated pieces has finished, for a job with none, while a pipeline step or composed workflow with no measured pace is still ahead, and on a failed job."
+          },
           "total_steps": {
             "anyOf": [
               {
@@ -2793,7 +2804,8 @@
           "seconds_in_phase",
           "seconds_since_event",
           "denoise_step",
-          "denoise_total_steps"
+          "denoise_total_steps",
+          "time_left"
         ],
         "title": "JobProgress",
         "type": "object"
@@ -3159,6 +3171,52 @@
           "acknowledged"
         ],
         "title": "JobSummary",
+        "type": "object"
+      },
+      "JobTimeLeft": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "description": "The pieces it is paced by: a chained take's segments, a for_each list's members or a step's iterations.",
+            "enum": [
+              "segments",
+              "members",
+              "iterations"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "finished": {
+            "title": "Finished",
+            "type": "integer"
+          },
+          "not_counted": {
+            "description": "Utility tasks not yet finished whose time is not in `seconds`.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Counted",
+            "type": "array"
+          },
+          "seconds": {
+            "description": "What the job has left at the pace of its own finished pieces, model loading left out; never 0. It can fall when a step turns out to be reused.",
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "total": {
+            "description": "The pieces this run renders: segments kept from an earlier run, segments past stop_after and reused members are not counted.",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seconds",
+          "basis",
+          "finished",
+          "total",
+          "not_counted"
+        ],
+        "title": "JobTimeLeft",
         "type": "object"
       },
       "JobWorkflow": {

@@ -875,10 +875,11 @@ Every event in the stream carries a `seq` and an `event` name:
 | `log` | worker output lines; each top-level block of a `ModularPipeline` as it starts (`MiniMaxAI/MiniMax-H3: vae_encoder`) - the lead-in before the denoise loop is where a reference encode's minutes go, and the block name is what says which one it is in; and each file the `saving` phase writes, named as it starts (`writing shot.mp4 (121 frames)`) and costed as it finishes (`wrote shot.mp4 in 1.3s (1.4 MB)`), which is the other stretch a step spends with its denoise counter frozen | `message`, and for a file `file` plus `seconds` on the closing one |
 | `memory` | device memory after a run | `info` |
 | `run_start` | the run directory is chosen, before the first step | `run_id`, `identity`, `run_dir` |
-| `workflow_start` | the run begins | `workflow`, `total_steps`, `steps`, `seed` |
+| `workflow_start` | the run begins | `workflow`, `total_steps`, `steps`, `seed`, and `step_kinds`: per step its `step` name, its `kind` (`pipeline`, `task` or `workflow`) and its `frames`, null when its arguments do not say (a chained take's never do) |
 | `step_start` / `step_end` | each step | `step`, `index`, `total_steps`; `files`, `subfolder` and, for a pipeline step that ran, `timing` at the end; a `check_script` step's `step_end` also carries `check`. A step served from the step cache adds `reused: true` to `step_end`, and its `files` are the earlier run's files rather than newly written ones |
 | `iteration_start` | each argument combination in a step | `step`, `iteration`, `total_iterations` |
-| `pipeline_step` | each denoise step | `step`, `total_steps`. Emitted for a pipeline that takes a `callback_on_step_end`, and for a `ModularPipeline` (H3, LTX-2, Qwen-Image), which takes none - there the denoise block's own progress bar is what reports |
+| `segment_start` | a chained take begins a segment, and again for each re-roll of it | `step`, `segment`, `total_segments` (the segments this run renders: not those kept by `resume_from` or past `stop_after`), `frames`, `frames_ahead` (of the segments after it), `attempt` (from 1), `time_left_seconds` (`progress.time_left.seconds` at that moment, null on the first segment of a take with nothing measured yet) |
+| `pipeline_step` | each denoise step | `step`, `total_steps`, and on a pipeline call's first one `first_pass_s`, that pass's own seconds without the prompt encoding before it (absent when the loop's start could not be marked). Emitted for a pipeline that takes a `callback_on_step_end`, and for a `ModularPipeline` (H3, LTX-2, Qwen-Image), which takes none - there the denoise block's own progress bar is what reports |
 | `phase` | the step changes what it is doing | `phase`, `detail` |
 | `pipeline_released` | a step with `release_pipeline` drops its pipeline | `step`, `index`, `gpu_memory_allocated_mb` and `gpu_memory_allocated_before_mb` (both `null` where the backend cannot say). Emitted between the step's generation and its files being written, which is where the release happens - so the ordering is readable off the event stream rather than by trying to poll memory through a sub-second write |
 | `warning` | a step finds something wrong with what it is about to write | `message`, plus a `kind` and the figures behind it (`level_spread`: `spread_db`, `measure`, `command`; `fps_mismatch`: `declared_fps`, `source_fps`; `audio_no_headroom`: `file`, `peak_dbfs` - a deliverable at or above -0.5 dBFS, which an mp3 or AAC encode decodes over full scale; `step_elided`: `step`, `overridden_by` when a supplied argument is what made it unreferenced; `cache_stats_unavailable`: `cache_type` - the installed diffusers moved the private hook state dw reads, so the step's cache counts are null; the run is unaffected). Also appended to the job's `warnings`, prefixed with the step it fired in - the event keeps the moment, `warnings` keeps it where a caller polling the finished job will look, since a warning about the artifact outlives the run that noticed it |
@@ -919,6 +920,28 @@ to learn where a long render is:
 | `seconds_in_phase` | how long it has been in it |
 | `seconds_since_event` | how long since anything at all happened - the number that separates a slow run from a stuck one |
 | `denoise_step`, `denoise_total_steps` | the denoise loop's counter, `null` until it starts |
+| `time_left` | what the whole job has left at its own pace, or `null` (below) |
+
+`time_left` is read from the pieces this run has finished, never from the
+estimate made before it started. It is on the job's detail only, not on the
+jobs list:
+
+```json
+{"seconds": 1500, "basis": "segments", "finished": 3, "total": 12, "not_counted": ["episode"]}
+```
+
+`basis` is the repeated part that sets the pace: a chained take's `segments`,
+a `for_each` list's `members`, or a step's `iterations`. The pace is the
+median finished piece, weighted by frame count when every piece's is known,
+with model loading left out and each first denoise pass counted as a usual
+one. `not_counted` names the utility tasks still to finish, whose time is not
+in `seconds`. Reused steps set no pace and drop out of `total`, so the figure
+can fall when one is reached.
+
+It is `null` until a first piece has finished, for a job with no repeated
+part, while a pipeline step or composed workflow with no measured pace is
+still ahead, once the last piece has run past its pace, and while only
+utility tasks remain. A `null` means dw can't say, not that the job is stuck.
 
 A null `denoise_step` under `generating` is the pipeline's lead-in: prompt
 and reference encoding plus the first denoise pass, which runs well over a

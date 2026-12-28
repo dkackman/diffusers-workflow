@@ -468,6 +468,26 @@ class ManifestEntry(ApiModel):
     )
 
 
+class JobTimeLeft(ApiModel):
+    seconds: int = Field(
+        description="What the job has left at the pace of its own finished "
+        "pieces, model loading left out; never 0. It can fall when a step "
+        "turns out to be reused."
+    )
+    basis: Literal["segments", "members", "iterations"] = Field(
+        description="The pieces it is paced by: a chained take's segments, a "
+        "for_each list's members or a step's iterations."
+    )
+    finished: int
+    total: int = Field(
+        description="The pieces this run renders: segments kept from an earlier "
+        "run, segments past stop_after and reused members are not counted."
+    )
+    not_counted: list[str] = Field(
+        description="Utility tasks not yet finished whose time is not in `seconds`."
+    )
+
+
 class JobProgress(ApiModel):
     step: str | None
     parent_step: str | None = Field(
@@ -485,6 +505,12 @@ class JobProgress(ApiModel):
         "is a stuck one."
     )
     denoise_total_steps: int | None
+    time_left: JobTimeLeft | None = Field(
+        description="Time left for the whole job. Null until one of its repeated "
+        "pieces has finished, for a job with none, while a pipeline step or "
+        "composed workflow with no measured pace is still ahead, and on a "
+        "failed job."
+    )
 
 
 class RecordedAcknowledgedCost(AcknowledgedCost):
