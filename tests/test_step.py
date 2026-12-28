@@ -415,7 +415,7 @@ class TestTaskRequiredArgumentGuard:
             monkeypatch.setattr(
                 step_module,
                 "get_iterations",
-                lambda template, results: [{"image": "a"}, {}],
+                lambda template, results, base_dir: [{"image": "a"}, {}],
             )
             with pytest.raises(ValueError) as caught:
                 step.run({}, {}, task)

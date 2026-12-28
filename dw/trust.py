@@ -456,6 +456,23 @@ def require_trusted_call_arguments(arguments, what: str) -> None:
         )
 
 
+def require_plain_text(value, what: str) -> None:
+    """Refuse an object or a list where a model is given text, unless the
+    workflow is trusted. transformers takes one as chat messages, and opens the
+    path or URL an image or audio part of a message names.
+
+    Raises:
+        UntrustedWorkflowError: If untrusted and the value is not plain text
+    """
+    if workflows_are_trusted() or not isinstance(value, (dict, list, tuple)):
+        return
+    raise UntrustedWorkflowError(
+        f"Refusing {what}: it must be text, not {type(value).__name__} - a model "
+        f"reads that as chat messages, whose parts can name any file or URL. "
+        f"Pass --trust-workflows if you trust this workflow's source."
+    )
+
+
 def _require_trusted_loaders(block, what: str) -> None:
     """require_trusted_from_pretrained_arguments over a whole definition:
     every nested block's from_pretrained_arguments, so a gate that covers a

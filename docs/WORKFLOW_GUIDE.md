@@ -657,7 +657,9 @@ the arithmetic).
 A server started without `--trust-workflows` refuses any
 `from_pretrained_arguments` or `load_components` block that sets
 `trust_remote_code` or `custom_pipeline` or redirects the download
-(`cache_dir`, `local_dir`, `proxies`, `mirror`), and an argument of a task or a pipeline that sets
+(`cache_dir`, `local_dir`, `proxies`, `mirror`) or names an
+`original_config`, an `ip_adapter` key that is a loader's own keyword,
+and an argument of a task or a pipeline that sets
 `trust_remote_code`, `custom_pipeline` or `custom_generate`. `validate_workflow` reports it at the
 step's path, and the worker refuses it again before loading. Use a pipeline
 diffusers ships: no bundled catalog entry carries those keys, and a workflow

@@ -28,11 +28,9 @@ gates do: an operator who has vouched for a workflow's source may point it at
 a scratch directory or an internal endpoint. Neither yields to anything else -
 there is no per-argument opt-out, because the argument is the untrusted part.
 
-Enforcement is in two places on purpose. `location_errors`
-(dw/location_checks.py) runs at validation time, so `validate_workflow` refuses the workflow before a model load is
-spent on it; the loaders call the same functions at run time, because a
-location that arrives through a variable or a previous result was never in
-the document to check.
+This module judges one location at a time. `dw/location_checks.py` finds the
+locations in a workflow and puts each to these functions, at validation and
+again once a run has computed the rest; the loaders call them too.
 """
 
 import ipaddress
@@ -278,6 +276,23 @@ def own_output_hint(location):
     except Exception:
         logger.debug("Could not check the output root for a hint", exc_info=True)
     return ""
+
+
+def opened_outside(value, base_dir=None):
+    """Whether a library handed `value` as it is would open something outside
+    the roots.
+
+    It opens a relative name from the process's directory, not the workflow's,
+    and tries one there before the Hub. So a name that exists there has to be
+    contained there, whatever is beside the workflow. A URL and an absolute
+    path are the other checks' to judge.
+    """
+    if workflows_are_trusted() or not isinstance(value, str) or not value:
+        return False
+    if "://" in value or os.path.isabs(value) or not os.path.exists(value):
+        return False
+    opened = os.path.realpath(value)
+    return not any(_within(opened, root) for root in media_roots(base_dir))
 
 
 def _joined(location, base_dir):
@@ -546,6 +561,18 @@ def validate_remote_encoder_url(
     return validate_media_url(url, what, addresses=addresses)
 
 
+def elsewhere_message(what, name):
+    """The refusal of a name `opened_outside` found."""
+    return (
+        f"Refusing {what} of '{name}': the directory the server runs in holds "
+        f"something by that name, which would be opened instead, and it is "
+        f"outside every directory this workflow may read (its own directory, "
+        f"the asset libraries and the output root). Rename it or move it into "
+        f"one of those, or pass --trust-workflows if you trust this workflow's "
+        f"source."
+    )
+
+
 def validate_model_name(name, base_dir=None):
     """A model identifier: a Hub repo id, or a path inside the media roots.
 
@@ -553,13 +580,16 @@ def validate_model_name(name, base_dir=None):
     name reached `from_pretrained_arguments.model_name` unchecked, so a
     workflow could name an absolute path and let diffusers decide (#117).
     A local model directory stays supported - inside a root, like any other
-    location.
+    location. So does a repo id, unless `opened_outside` finds it is a
+    directory here.
 
     Raises:
         PathTraversalError, InvalidInputError: If it is neither
     """
     from huggingface_hub.utils import HFValidationError, validate_repo_id
 
+    if opened_outside(name, base_dir):
+        raise PathTraversalError(elsewhere_message("a model_name", name))
     try:
         validate_repo_id(str(name))
         return str(name)
@@ -641,8 +671,10 @@ def validate_hub_repo_id(name, what="model_name"):
     try:
         validate_repo_id(str(name))
     except HFValidationError:
+        # An 'asset:' reference is the server's own path by the time it runs
+        shown = os.path.basename(name) if os.path.isabs(str(name)) else name
         raise InvalidInputError(
-            f"Refusing a {what} of '{name}': this task downloads its weights, "
+            f"Refusing a {what} of '{shown}': this task downloads its weights, "
             f"so it takes a Hugging Face repo id ('owner/name'), not a path."
         ) from None
     return str(name)

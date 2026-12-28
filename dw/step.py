@@ -1,8 +1,11 @@
 import logging
 import os
 from . import references
+from .argument_media import fetch_computed_urls
 from .assets import asset_library, resolve_asset_reference
 from .events import WorkflowCancelled, get_context
+from .location_checks import refuse_computed_arguments
+from .pipeline_processors.pipeline import Pipeline
 from .introspection import missing_task_argument_message, missing_task_arguments
 from .result import Result
 from .previous_results import argument_seed, get_iterations, resolve_chain_lists
@@ -39,6 +42,7 @@ class Step:
         consumed_by_normalizer=False,
         audio_replaced_downstream=False,
         workflow_seed=None,
+        base_dir=None,
     ):
         """Initialize step with its configuration and seed value.
 
@@ -61,6 +65,8 @@ class Step:
         self.consumed_by_normalizer = consumed_by_normalizer
         self.audio_replaced_downstream = audio_replaced_downstream
         self.iteration = None
+        # The workflow file's directory, which its own files may be read from
+        self.base_dir = base_dir
 
         self.workflow_seed = workflow_seed
         # Get step-specific seed or use default if not specified
@@ -110,7 +116,9 @@ class Step:
 
             # Get all possible argument combinations for this step
             # This expands any references to previous results into concrete values
-            iterations = get_iterations(step_action.argument_template, previous_results)
+            iterations = get_iterations(
+                step_action.argument_template, previous_results, self.base_dir
+            )
             logger.debug(f"Generated {len(iterations)} argument combinations")
 
             # The metadata above was read from the definition, where an
@@ -198,6 +206,13 @@ class Step:
             # literal case first; this is the backstop it cannot see (#141)
             if isinstance(step_action, Task):
                 _check_required_arguments(step_action.command, arguments)
+                action = {"command": step_action.command, "arguments": arguments}
+                refuse_computed_arguments({"task": action}, self.base_dir)
+                arguments = fetch_computed_urls(arguments)
+            elif isinstance(step_action, Pipeline):
+                action = {"arguments": arguments}
+                refuse_computed_arguments({"pipeline": action}, self.base_dir)
+                arguments = fetch_computed_urls(arguments, videos=True)
             # Read before the run, which may consume a 'seed' argument
             used = argument_seed(arguments, self.default_seed)
             iteration_result = step_action.run(arguments, previous_pipelines)

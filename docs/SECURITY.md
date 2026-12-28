@@ -163,7 +163,9 @@ triggered it and pointing at `--trust-workflows`:
   `from_pretrained`, so it is gated as `from_pretrained_arguments` is.
 - **A loader keyword that redirects the download**, in the same two blocks:
   `cache_dir` and `local_dir` (where on the server a repo's files are
-  written), `proxies` and `mirror` (which host the request goes through).
+  written), `proxies` and `mirror` (which host the request goes through), and
+  `original_config` (a file or URL diffusers reads itself). Also refused among
+  the arguments an object is constructed with (`from_arguments`).
 - **A `loras` entry key outside `model_name`, `adapter_name`, `scale`,
   `alpha`, `weight_name`, `subfolder` and `revision`**
   (`require_trusted_lora_entries`). Every other key is a keyword argument to
@@ -171,6 +173,9 @@ triggered it and pointing at `--trust-workflows`:
   exactly, it and `subfolder` are relative names inside the repo, and the
   load itself is safetensors only, so a repo holding just a `.bin` is refused
   rather than unpickled.
+- **An `ip_adapter` key outside `model_name`, `weight_name`, `subfolder`,
+  `scale`, `image_encoder_folder` and `revision`** (`require_trusted_ip_adapter`),
+  for the same reason.
 - **Remote code in a model's `generate()`**: `custom_generate` (a Hub repo
   whose `custom_generate/generate.py` transformers downloads and runs) and
   `trust_remote_code`, in `text_generation`'s `generate_kwargs` and in
@@ -300,10 +305,37 @@ to fetch, which directory a glob expands over. Untrusted:
   `_model_name` (`track_people`'s `sam_model_name`), and a modular
   `load_components`' `pretrained_model_name_or_path`, as one name or one per
   component.
+- **`from_single_file`** is a Hub file's URL
+  (`https://huggingface.co/owner/name/...`) or a contained path: an `asset:`
+  reference is the usual one. A `config` beside it follows the `model_name` rule.
+- **The other keywords of a loader, a constructor or a pipeline call**
+  (`from_pretrained_arguments`, `load_components`, `ip_adapter`,
+  `quantization_config`, `from_arguments`, a pipeline step's `arguments`), a
+  task's `voice_preset` and `forward_params`, and any `subfolder` or `revision`, are
+  judged by the value's shape, whatever the key. A path that leaves where it
+  starts (absolute, `~`, a drive, a `..` segment) must be a contained path. A URL
+  is refused, since the library would fetch it itself and follow any redirect;
+  `{"media_type": "image", "location": "https://..."}` has dw fetch it. Written
+  text (`prompt`, `lyrics`, ...) is exempt.
+- **`generate_speech`'s `text`, and the `prompt` of `text_generation` and
+  `image_to_text`,** are plain text.
+  A list or an object there would be read as chat messages, whose image and audio
+  parts can name a file or a URL (`require_plain_text`).
+- **A URL an earlier step writes** under an image name (or a pipeline's video
+  name) is fetched by dw before the step is called (`fetch_computed_urls`), so
+  its redirects are re-checked as a written one's are. Under any other name
+  a pipeline or a constructor is given, a `media_type` description included, it is
+  refused.
+- **A relative name a library opens itself** (a `model_name`, `from_single_file`,
+  a processor's `images`) is looked for in the directory the server runs in, not
+  the workflow's. If something by that name is there, it must be inside a root
+  too (`opened_outside`), even when the name is also a Hub repo id.
 
-`location_errors` runs inside `validation_errors`, so `validate_workflow`
-refuses before a model load is spent, and the loaders call the same functions
-for a location that arrives through a variable or a previous result. All of
+`dw/location_checks.py` finds these locations and asks at three moments.
+`location_errors` runs inside `validation_errors`, so `validate_workflow` refuses
+before a model load is spent. `refuse_computed_names` runs as a workflow's steps
+begin, for a name a parent workflow computed. `refuse_computed_arguments` runs on
+each step's resolved arguments, for a value an earlier step wrote. All of
 it yields to `--trust-workflows`, except the scheme rule.
 
 ## HTTP authentication and headers (`dw/server/http_security.py`)
@@ -339,7 +371,7 @@ it yields to `--trust-workflows`, except the scheme rule.
 | `workflow.py` | Workflow file paths, JSON size, output directories, sub-workflow paths |
 | `run.py`, `validate.py` | CLI arguments, variable names and values |
 | `arguments.py`, `argument_media.py` | Media locations, file paths and extensions (`validate_media_location`; `fetch_image`, `fetch_video`) |
-| `locations.py`, `outbound.py` | Every location a workflow supplies, and every outbound media fetch |
+| `locations.py`, `location_checks.py`, `outbound.py` | Every location a workflow supplies, and every outbound media fetch |
 | `tasks/gather.py` | URLs passed to the `gather` task |
 | `result.py`, `writers.py`, `content_types.py` | Output directories, file names (`output_file_path`), result content types |
 | `server/http_security.py` | Token, Origin and Host on every request |
