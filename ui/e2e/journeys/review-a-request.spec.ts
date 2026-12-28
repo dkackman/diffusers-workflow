@@ -225,6 +225,11 @@ test('review a request: what it needs, why it failed, a note, a price, a choice,
     .getByRole('button', { name: /^More actions for/ })
     .click()
   const menu = page.getByRole('menu')
+  // The menu zooms open over 100 ms: measured part-way, its box is smaller
+  // than the one its entries are then held to
+  await menu.evaluate((el) =>
+    Promise.all(el.getAnimations().map((animation) => animation.finished)),
+  )
   const panel = (await menu.boundingBox())!
   const entries = menu.getByRole('menuitem')
   expect(await entries.count()).toBeGreaterThan(1)

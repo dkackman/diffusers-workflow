@@ -920,6 +920,10 @@ class TestFaceTrackAndFitArguments:
         ("paste_face_track", "repaired_matte"),
         ("crop_face_track", "clip"),
         ("stabilize_video", "clip"),
+        ("change_speed", "clip"),
+        ("reverse_video", "clip"),
+        ("punch_in", "clip"),
+        ("shake_video", "clip"),
     ]
 
     @staticmethod

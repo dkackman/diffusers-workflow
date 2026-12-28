@@ -13,6 +13,14 @@ import os
 
 from dw_mcp.client import DwApiError
 
+# Ends each refusal of a path on the caller's own machine: the registration
+# that has no such limit
+STDIO_HINT = (
+    "A client that needs files on its own machine can run dw-mcp there "
+    "instead (stdio): `dw-mcp --url <this server>`, "
+    'get_guide("remote", section="Claude Code with a local install (stdio)").'
+)
+
 
 def _real(path):
     return os.path.normpath(

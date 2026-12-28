@@ -4,6 +4,8 @@ read the same truth the dispatch calls."""
 
 import importlib
 import inspect
+import re
+from pathlib import Path
 
 import pytest
 
@@ -14,6 +16,9 @@ from dw.introspection import (
 )
 from dw.argument_warnings import workflow_argument_warnings
 from dw.tasks.task import _COMMAND_INFO, _VIDEO_PROCESSOR_INFO
+
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def resolve(path):
@@ -108,6 +113,48 @@ class TestDescribeTask:
         for name in sorted(names):
             summary = describe_task(name)["summary"]
             assert summary.endswith((".", ")")), (name, summary)
+
+    def test_the_list_says_what_each_command_does(self):
+        # 86 bare names gave a caller nothing to search for "trim" or "mix",
+        # so it cut the film with local ffmpeg instead
+        listed = list_tasks()
+        summaries = listed["summaries"]
+        assert set(summaries) == set(listed["commands"] + listed["video_processors"])
+        for name, line in summaries.items():
+            assert line and not line.startswith("Task command"), (name, line)
+            # cut at a sentence's end, not at "e.g." or an ellipsis
+            assert not line.endswith(("...", "e.g.")), (name, line)
+
+    def test_the_finishing_guide_names_real_commands_and_templates(self):
+        text = (ROOT / "docs" / "WORKFLOW_GUIDE.md").read_text(encoding="utf-8")
+        section = text.split("\n## Finishing in dw\n")[1].split("\n## ")[0]
+        templates = re.findall(r"`(templates/[^`]+)`", section)
+        assert len(templates) > 5
+        for name in templates:
+            assert (ROOT / "workflows" / f"{name}.json").is_file(), name
+        tasks = list_tasks()
+        listed = tasks["commands"] + tasks["image_processors"]
+        table = section.split("| Task commands |")[1].split("\n\n")[0]
+        for row in table.splitlines()[2:]:
+            named = re.findall(r"`([a-z_]+)`", row.split("|")[-2])
+            commands = [name for name in named if name in listed]
+            assert commands, row
+            arguments = {a for c in commands for a in self.names(describe_task(c))}
+            assert set(named) - set(commands) <= arguments, row
+
+    def test_a_command_that_cannot_import_does_not_take_the_list_down(
+        self, monkeypatch
+    ):
+        from dw import introspection
+
+        def describe(name):
+            if name == "broken":
+                raise ImportError("no such library")
+            return {"summary": "Task command: does it. And more."}
+
+        monkeypatch.setattr(introspection, "describe_task", describe)
+        lines = introspection._one_line_summaries.__wrapped__(("fine", "broken"))
+        assert lines == {"fine": "Does it."}
 
     def test_gather_inputs_says_how_its_result_is_read(self):
         summary = describe_task("gather_inputs")["summary"]

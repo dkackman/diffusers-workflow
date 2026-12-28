@@ -129,7 +129,9 @@ sentence.
      sentence loosely: a sound asked for twice may come once.
    - Then `get_job` for the manifest and its warnings, and give the user the
      gallery `url`.
-6. Save a keeper (`get_job_workflow`, `save_workflow`) to rerun it by name.
+6. Joining or finishing clips: cut, mix, level and title in dw, not local ffmpeg
+   (`get_guide("workflows", section="Finishing in dw")`).
+7. Save a keeper (`get_job_workflow`, `save_workflow`) to rerun it by name.
 
 ## Sources
 

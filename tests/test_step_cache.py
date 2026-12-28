@@ -954,6 +954,10 @@ TEMPLATE_PIPELINE_KEYS = {
         "main": "29e6aa24618a4fa930946c49d30367670f652ab49fb7d653d77db74aecb19ad9"
     },
     "recenter-crop.json": {},
+    "change-speed.json": {},
+    "reverse-clip.json": {},
+    "punch-in.json": {},
+    "camera-shake.json": {},
     "relevel-clip.json": {},
     "layer-sounds.json": {},
     "mute-region.json": {},

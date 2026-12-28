@@ -94,6 +94,10 @@ class TestTheRegistry:
             {"video": "a.wav", "width": 64, "height": 64, "num_frames": 9},
         ),
         ("dissolve_videos", {"videos": ["a.wav", "a.wav"], "dissolve_frames": 2}),
+        ("change_speed", {"clip": "a.wav", "speed": 0.5}),
+        ("reverse_video", {"clip": "a.wav"}),
+        ("punch_in", {"clip": "a.wav", "zoom": 1.5}),
+        ("shake_video", {"clip": "a.wav"}),
     ],
 )
 def test_the_editing_commands_price_a_workflow(tmp_path, command, arguments):

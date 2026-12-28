@@ -24,8 +24,8 @@ Every command, by what it is for:
 | Image finishing | `grade`, `sharpen`, `film_grain`, `apply_lut`, `text_card`, `text_overlay`, `ingredients_grid`, `qr_code` |
 | Upscaling and repair | `upscale`, `diffusion_upscale`, `restore_faces`, `upscale_h3_latents`, `encode_h3_latents`, `decode_h3_latents` |
 | Masks, mattes and removal | `segment`, `track_people`, `matte_video`, `composite_video`, `remove_object`, `composite_masked` |
-| Cutting and joining video | `concat_videos`, `dissolve_videos`, `trim_video`, `detect_cuts`, `replace_cuts`, `stills_to_video`, `video_frames`, `loop_frames`, `frame_grid`, `export_timeline` |
-| Reframing and repairing video | `fit_to_model`, `restore_to_source`, `stabilize_video`, `interpolate_frames`, `crop_face_track`, `paste_face_track`, `paste_into_box`, `window_video`, `join_windows`, `chain_repair_cut`, `chain_repair_splice` |
+| Cutting and joining video | `concat_videos`, `dissolve_videos`, `trim_video`, `change_speed`, `reverse_video`, `detect_cuts`, `replace_cuts`, `stills_to_video`, `video_frames`, `loop_frames`, `frame_grid`, `export_timeline` |
+| Reframing and repairing video | `fit_to_model`, `restore_to_source`, `stabilize_video`, `punch_in`, `shake_video`, `interpolate_frames`, `crop_face_track`, `paste_face_track`, `paste_into_box`, `window_video`, `join_windows`, `chain_repair_cut`, `chain_repair_splice` |
 | Sound editing and mixing | `pair_audio`, `slice_audio`, `mix_audio`, `gain_audio`, `fade_audio`, `crossfade_audio`, `normalize_audio`, `compress_audio`, `filter_audio`, `resample_audio`, `loop_audio`, `find_loop_bed`, `join_into_song`, `separate_stems` |
 | Speech and sound effects | `generate_speech`, `transcribe_audio`, `generate_sound_effects`, `attribute_voices`, `split_takes`, `retime_narration`, `narration_lines` |
 | Planning cuts to music | `analyze_audio`, `analyze_beats`, `analyze_phrases`, `plan_cuts` |
@@ -990,6 +990,106 @@ omitted (also naming the frame count), a `num_frames` of `0` or less, a
 negative `start_frame`, a `pad_to` below `num_frames` or not a whole number,
 and a `pad_to` with no `num_frames`; `validate_workflow` catches these on
 literal values, all but the clip-length ones.
+
+### change_speed
+
+Play a clip faster or slower, its sound with it:
+
+```json
+{
+    "task": {
+        "command": "change_speed",
+        "arguments": {
+            "clip": "previous_result:shot",
+            "speed": 0.5
+        }
+    }
+}
+```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `clip` | Yes | The video: a path, URL, `asset:` or `output:` reference, read with its audio, or an earlier step's video |
+| `speed` | Yes | How many times as fast, `0.1` to `10`. `0.5` is half speed, twice as long |
+| `keep_pitch` | No | `true` (the default) keeps voices and music at their pitch. `false` lowers it with a slow clip and raises it with a fast one, like a tape |
+| `in_between` | No | What a slowed clip shows between two source frames. `repeat` (the default) holds the earlier one; `blend` mixes the two, never across a cut the clip records |
+| `fps` | No | The result's frame rate. Defaults to the clip's own |
+
+The frame rate stays; the number of frames changes. The track is stretched by
+the same factor and fitted to the new picture's length to the sample. Recorded
+shots move with their frames. With the pitch kept, a sharp sound on a slowed
+clip can land early: by about a frame at `0.25`, up to 0.14 seconds at `0.1`.
+`keep_pitch: false` has no such lead.
+
+For smooth slow motion, make the missing frames instead of repeating them: run
+[`interpolate_frames`](#frame-interpolation) with `multiplier: 2`, then
+`change_speed` with `speed: 0.5` and `fps` set to the film's rate, which shows
+every interpolated frame once. Interpolating drops the track, so run
+`change_speed` on the original too and pair its sound back with
+[`pair_audio`](#pair_audio). The `change-speed` template runs the task alone.
+
+### reverse_video
+
+Play a clip backwards. `clip` is as for [`change_speed`](#change_speed);
+`sound` is `reverse` (the default, the track runs backwards with the picture)
+or `keep` (it runs forwards under it). The length does not change. Recorded
+shots come back in their new order, each seam's record on the shot that now
+opens it. The `reverse-clip` template runs it alone.
+
+### punch_in
+
+Reframe part of a clip tighter, at the clip's own size. The first example is a
+hard punch-in from frame 30; the second a slow push over a 96-frame clip:
+
+```json
+{"command": "punch_in", "arguments": {"clip": "previous_result:shot", "zoom": 1.8, "center_x": 0.4, "center_y": 0.35, "start_frame": 30}}
+{"command": "punch_in", "arguments": {"clip": "previous_result:shot", "zoom": 1.2, "ramp_frames": 96}}
+```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `clip` | Yes | The video, as for [`change_speed`](#change_speed) |
+| `zoom` | Yes | How much closer, `1` or more. `1.8` shows 56% of the picture's width and height |
+| `center_x`, `center_y` | No | Where the framing is centred, `0` to `1` from the left and the top (default `0.5`). A window that would leave the picture is moved inside it |
+| `start_frame` | No | The first frame it applies to (default `0`) |
+| `num_frames` | No | How many frames it lasts, the move included; the clip then goes back to its own framing. Omitted, it runs to the end |
+| `ramp_frames` | No | Frames the move takes to arrive, eased at both ends. `0` (the default) is a hard punch-in |
+| `from_zoom`, `from_center_x`, `from_center_y` | No | The framing a ramp starts from. `from_zoom` defaults to `1`, the whole frame, and one above `zoom` pulls out. The centre defaults to `center_x`, `center_y` |
+
+The picture is enlarged from the pixels it has, so past about 2x it looks soft.
+Sound, length and recorded shots are untouched. The `punch-in` template runs it
+alone.
+
+### shake_video
+
+Shake the camera on a finished clip, throughout or as a jolt at each impact:
+
+```json
+{
+    "task": {
+        "command": "shake_video",
+        "arguments": {
+            "clip": "previous_result:shot",
+            "amount": 0.03,
+            "hits": [41, 77]
+        }
+    }
+}
+```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `clip` | Yes | The video, as for [`change_speed`](#change_speed) |
+| `amount` | No | The furthest the picture moves, as a share of its size, up to `0.2` (default `0.02`). `0.005` is a handheld feel, `0.02` a jolt, `0.04` a heavy blow |
+| `hits` | No | The frames an impact lands on. Each jolts at full `amount` and dies away; between them the clip is untouched. Omitted or empty, the whole clip shakes |
+| `decay_frames` | No | How many frames a hit takes to die away (default `12`) |
+| `rate` | No | About how many swings a second (default `8`) |
+| `fps` | No | The clip's frame rate, which `rate` needs. Defaults to the one the clip carries |
+| `seed` | No | The same seed repeats the same shake. Defaults to the workflow's or step's seed |
+
+The clip is zoomed in by the shake's own reach while it shakes, so no edge
+shows. Sound, length and recorded shots are untouched. The `camera-shake`
+template runs it alone.
 
 ### detect_cuts
 
@@ -4378,6 +4478,10 @@ nothing lip-syncs to is muxed with [`pair_audio`](#pair_audio). Set
 
 **Examples:**
 
+- [change-speed.json](../workflows/templates/change-speed.json) — Slow down or speed up a finished clip, its sound with it
+- [reverse-clip.json](../workflows/templates/reverse-clip.json) — Play a finished clip backwards
+- [punch-in.json](../workflows/templates/punch-in.json) — Crop in on part of a finished clip, hard or as a slow push
+- [camera-shake.json](../workflows/templates/camera-shake.json) — Shake the camera on a finished clip, throughout or at impacts
 - [generate-speech.json](../workflows/templates/generate-speech.json) — Speak a line and save it as a `.wav`
 - [voice-clone.json](../workflows/templates/voice-clone.json) — Speak a line in the voice of a reference clip (Audio8-TTS)
 - [voice-timbre-reference.json](../workflows/templates/minimax/voice-timbre-reference.json) — Generate a voice, then condition H3's `<Audio 1>` on it

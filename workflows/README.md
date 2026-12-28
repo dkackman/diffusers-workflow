@@ -64,6 +64,10 @@ machine.
 | Time a storyboard before rendering any video | [animatic](templates/animatic.json) | |
 | Cut shots together and score them | [assemble-and-score](templates/assemble-and-score.json) | 0.2 |
 | Lay sounds at chosen seconds over a finished film | [layer-sounds](templates/layer-sounds.json) | |
+| Slow a clip down or speed it up | [change-speed](templates/change-speed.json) | |
+| Play a clip backwards | [reverse-clip](templates/reverse-clip.json) | |
+| Punch in on part of a clip, or push in slowly | [punch-in](templates/punch-in.json) | |
+| Shake the camera at an impact | [camera-shake](templates/camera-shake.json) | |
 | Re-render a clip at twice the size | [ltx2/upscale-clip](templates/ltx2/upscale-clip.json) | 3.4 |
 | Colourize black-and-white footage | [ltx2/restore-colorize](templates/ltx2/restore-colorize.json) | 2.5 |
 | Pull a soft alpha matte | [ltx2/alpha-matte](templates/ltx2/alpha-matte.json) | 3.9 |

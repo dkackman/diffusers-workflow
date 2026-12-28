@@ -53,6 +53,7 @@ TOOLS_THAT_POINT = {
     "get_job",
     "get_memory",
     "get_output_audio",
+    "list_tasks",
     "save_lora",
     "validate_workflow",
     "wait_for_job",
@@ -96,10 +97,27 @@ def test_every_pointer_in_the_mcp_surface_resolves():
     assert not {name: b for name, b in bad.items() if b}
 
 
+def test_a_refused_local_path_points_at_a_section_that_exists():
+    from dw_mcp.confine import STDIO_HINT
+
+    assert pointers(STDIO_HINT) and not unresolved(STDIO_HINT)
+
+
 def test_the_tools_that_point_at_a_guide_still_do():
     texts = mcp_texts()
     lost = sorted(name for name in TOOLS_THAT_POINT if not pointers(texts[name]))
     assert not lost, f"these tools lost their guide pointer: {lost}"
+
+
+def test_the_finishing_rule_is_pointed_at_from_every_client_text():
+    """The rule that the delivered cut is a dw job has one copy, in the
+    guide; each place an agent starts from has to lead there."""
+    finishing = ("workflows", "Finishing in dw")
+    texts = mcp_texts()
+    assert finishing in pointers(texts["<instructions>"])
+    assert finishing in pointers(texts["list_tasks"])
+    with open(os.path.join(REPO_ROOT, "docs", "AGENT_RULES.md")) as handle:
+        assert finishing in pointers(handle.read())
 
 
 def test_the_server_instructions_point_at_the_authoring_section():
