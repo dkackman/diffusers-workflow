@@ -131,6 +131,24 @@ class TestARerunWhoseWorkflowIsGone:
         assert all("'qa/shot'" in entry["reason"] for entry in skipped)
 
 
+def test_a_restart_batch_that_cannot_write_its_outputs(tmp_path):
+    ids = a_dead_server_with_three_jobs(tmp_path)
+    (tmp_path / "blocked").write_text("a file, where a folder has to go")
+    spec = {
+        "workflow": valid_workflow(),
+        "workflow_dir": str(tmp_path / "workflows"),
+        "output_dir": str(tmp_path / "blocked" / "out"),
+    }
+    set_column(tmp_path, ids[0], "spec", json.dumps(spec))
+    with restarted_client(tmp_path) as (client, _manager):
+        response = client.post(
+            f"/api/jobs/{ids[0]}/rerun-restart-batch", json={"acknowledged_cost": True}
+        )
+    assert_no_location(response.text, tmp_path)
+    skipped = {entry["id"]: entry["reason"] for entry in response.json()["skipped"]}
+    assert skipped[ids[0]].startswith("rerun failed after admission: ")
+
+
 @pytest.mark.parametrize("route", ["jobs", "validate"])
 @pytest.mark.parametrize("base_dir", ["elsewhere", "../elsewhere"])
 def test_a_refused_base_dir_is_quoted_as_sent(server, tmp_path, route, base_dir):
