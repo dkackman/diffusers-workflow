@@ -168,6 +168,7 @@ writable}]`, in search order) and tags every entry in `details` with its
 MCP client can tell what it may change. The writable root is the `libraries`
 entry with `writable: true` and `origin: "workspace"`; a copy an example's
 name hides is listed under `shadowed`.
+The MCP listings give each library's `origin` and `writable` without `root`.
 
 ### The prompts and assets an examples tree brings with it
 

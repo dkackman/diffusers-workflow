@@ -147,12 +147,13 @@ class TestResolution:
             os.path.realpath(workspace.assets)
         )
 
-    def test_a_missing_name_names_every_root_it_looked_in(self, libraries):
+    def test_a_missing_name_names_every_library_it_looked_in(self, libraries):
         workspace, checkout = libraries
         with pytest.raises(ValueError) as error:
             fetch_prompt("prompt:nowhere")
-        assert workspace.prompts in str(error.value)
-        assert str(checkout / "prompts") in str(error.value)
+        assert "prompt library (workspace, examples)" in str(error.value)
+        assert workspace.prompts not in str(error.value)
+        assert str(checkout / "prompts") not in str(error.value)
 
 
 class TestServer:

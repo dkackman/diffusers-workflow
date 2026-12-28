@@ -66,7 +66,7 @@ from .guides import (
 )
 from .hold_audio import hold_audio_errors, mask_errors, refine_strength_errors
 from .kernel_availability import kernel_availability_errors
-from .library import SubWorkflowNotFound
+from .library import SubWorkflowNotFound, catalog_path
 from .locations import location_errors
 from .media import probe_metadata
 from .pipeline_limits import pipeline_limit_errors
@@ -83,7 +83,7 @@ from .reference_limits import (
 from .reference_names import reference_name_errors
 from .scalar_result_validation import scalar_result_errors, unsaved_json_warnings
 from .schema import load_schema, validate_data_all
-from .security import InvalidInputError, SecurityError
+from .security import InvalidInputError, SecurityError, failure_reason
 from .pipeline_ownership import released_reference_warnings
 from .step_cache import unseeded_cache_warnings
 from .shot_span_preflight import script_shot_name_errors, shot_span_warnings
@@ -980,7 +980,7 @@ def sub_workflow_errors(
                     "message": (
                         f"Sub-workflow '{path}' composes a workflow that "
                         "is already composing it - a cycle: "
-                        + " -> ".join(composing + [resolved])
+                        + " -> ".join(map(catalog_path, composing + [resolved]))
                     ),
                 }
             )
@@ -988,7 +988,10 @@ def sub_workflow_errors(
         try:
             child, _ = workflow.open_sub_workflow(path, (resolved, root))
         except Exception as e:
-            errors.append({"path": where, "message": f"Sub-workflow '{path}': {e}"})
+            reason = failure_reason(e)
+            errors.append(
+                {"path": where, "message": f"Sub-workflow '{path}': {reason}"}
+            )
             continue
         for error in child.validation_errors(composing=composing + [resolved]):
             errors.append(

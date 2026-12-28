@@ -109,7 +109,8 @@ class TestEverySiteReachesIt:
         with pytest.raises(SubWorkflowNotFound) as exc_info:
             parent.create_step_action(step, {}, {}, 42, "cpu")
 
-        assert builtin_root() in str(exc_info.value)
+        assert "the builtin workflows: absent.json" in str(exc_info.value)
+        assert builtin_root() not in str(exc_info.value)
 
     def test_open_sub_workflow_reads_a_doubled_builtin_prefix_as_a_name(self, catalog):
         with pytest.raises(SubWorkflowNotFound):

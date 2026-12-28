@@ -382,7 +382,7 @@
    LoadState, so an empty, filtered or failed page still says it -->
 {#if workflowDir}
   <p class="dir muted">
-    read from <span class="path">{workflowDir}</span>
+    read from <span class="path">workflows/</span>
   </p>
 {/if}
 

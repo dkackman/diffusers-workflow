@@ -3,7 +3,7 @@ time. Each is a pass-through - the API's shapes are already the ones the
 web UI consumes, and reshaping them here would only add a second thing to
 keep in sync."""
 
-from dw_mcp.client import DwApiError, api_path, clip_note
+from dw_mcp.client import DwApiError, api_path, clip_note, libraries_by_origin
 from dw_mcp.ledger import request_filter
 
 
@@ -49,7 +49,7 @@ def list_workflows(
         params["configures"] = configures
     if include_models:
         params["include_models"] = "true"
-    answer = client.get_json("/api/workflows", params=params)
+    answer = libraries_by_origin(client.get_json("/api/workflows", params=params))
     return _summarised(answer) if unfiltered else answer
 
 

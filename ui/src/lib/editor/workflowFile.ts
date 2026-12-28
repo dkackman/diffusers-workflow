@@ -158,8 +158,9 @@ export async function startingWorkflow(
 }
 
 /** What the editor takes from the workflow listing: the files the folder
- * picker offers (as `.json` paths), the directory a new file saves under,
- * and the read-only examples a new workflow can start from */
+ * picker offers (as `.json` paths), the directory on the server a run's
+ * base_dir starts from, and the read-only examples a new workflow can
+ * start from */
 export function listedWorkflows(listing: WorkflowList | undefined) {
   const names = listing?.workflows ?? []
   return {

@@ -14,7 +14,14 @@ import os
 from urllib.parse import urlsplit
 
 from dw_mcp import confine
-from dw_mcp.client import UNSHAREABLE_HOSTS, DwApiError, api_path, clip_note, project
+from dw_mcp.client import (
+    UNSHAREABLE_HOSTS,
+    DwApiError,
+    api_path,
+    clip_note,
+    libraries_by_origin,
+    project,
+)
 
 # Twin of the server's own limit (dw/server/routes/assets.py). Checked here as well so
 # a 200MB file fails before it is read and pushed, not after
@@ -163,10 +170,10 @@ def list_assets(
     Spans the whole search path: each entry's 'origin' says whether it is
     this workspace's own ('workspace'), the library every workspace shares
     ('common'), or one a read-only examples tree brought with it.
-    'libraries' names the roots searched, in order, with 'writable' saying
-    which one an upload or delete can reach. 'shadowed' lists names a
-    nearer library hides - present in a farther root but not resolvable by
-    'asset:', since the nearer file wins; a shadowed entry carries no 'url'
+    'libraries' names the libraries searched, in order, by 'origin', with
+    'writable' saying which one an upload or delete can reach. 'shadowed'
+    lists names a nearer library hides - present in a farther root but not
+    resolvable by 'asset:', since the nearer file wins; a shadowed entry carries no 'url'
     because that URL would serve the file that shadows it.
 
     Compact by default - each `assets`/`shadowed` entry cut to
@@ -188,7 +195,9 @@ def list_assets(
         params["limit"] = limit
     if prefix:
         params["prefix"] = prefix
-    result = client.get_json("/api/assets", params=params or None, workspace=workspace)
+    result = libraries_by_origin(
+        client.get_json("/api/assets", params=params or None, workspace=workspace)
+    )
     returned = result.get("assets")
     total = result.get("total")
     if isinstance(returned, list) and isinstance(total, int) and total > len(returned):

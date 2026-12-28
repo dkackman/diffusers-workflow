@@ -31,6 +31,7 @@ from ...schema import load_schema
 from ...security import (
     InvalidInputError,
     SecurityError,
+    failure_reason,
     validate_lora_name,
     validate_path,
 )
@@ -73,7 +74,8 @@ def resolve_model(state, ws, model, partition=None):
                 definition = json.load(file)
         except (OSError, ValueError) as error:
             raise HTTPException(
-                status_code=400, detail=f"Workflow '{model}' cannot be read: {error}"
+                status_code=400,
+                detail=f"Workflow '{model}' cannot be read: {failure_reason(error)}",
             )
         if not isinstance(definition, dict):
             raise HTTPException(

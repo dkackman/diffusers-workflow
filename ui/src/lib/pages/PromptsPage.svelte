@@ -174,7 +174,7 @@
 <!-- Outside LoadState, so an empty, filtered or failed page still says it -->
 {#if promptDir}
   <p class="dir muted">
-    read from <span class="path">{promptDir}</span>
+    read from <span class="path">prompts/</span>
   </p>
 {/if}
 

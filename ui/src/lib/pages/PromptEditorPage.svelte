@@ -38,7 +38,6 @@
   import LoadFailed from '../ui/LoadFailed.svelte'
   import Panel from '../Panel.svelte'
   import PageHeader from '../ui/PageHeader.svelte'
-  import { writableRoot } from '../libraries'
   import DownloadLink from '../DownloadLink.svelte'
   import { go, goCarrying } from '../router.svelte'
   import { SECTION_LABELS, sharedHref } from '../routes'
@@ -61,12 +60,9 @@
     }),
   )
   shell.doc = emptyPrompt()
-  // The listing: the folder picker's files, where a new prompt saves, and
-  // each prompt's intended model for the enhancer
+  // The listing: the folder picker's files and each prompt's intended model
+  // for the enhancer
   const listing = resource(() => api.listPrompts(), { watch: ['prompts'] })
-  const promptDir = $derived(
-    listing.data ? writableRoot(listing.data.libraries) : '',
-  )
   const promptFiles = $derived(listing.data?.prompts ?? [])
   const promptDetails = $derived<Record<string, PromptDetail>>(
     listing.data?.details ?? {},
@@ -331,7 +327,6 @@
     </LoadState>
     <DocumentFileBar
       ed={shell}
-      dir={promptDir}
       {folders}
       noun="prompt"
       described={false}

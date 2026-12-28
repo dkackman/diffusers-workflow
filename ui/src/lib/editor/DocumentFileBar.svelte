@@ -18,7 +18,6 @@
   // `fileOpen` stays open; one given it collapses.
   let {
     ed,
-    dir,
     folders,
     reference = '',
     extra = undefined,
@@ -28,8 +27,6 @@
     changed = undefined,
   }: {
     ed: DocumentEditor<{ description?: string }>
-    /** The directory the document saves under, for the path shown */
-    dir: string
     folders: string[]
     /** How another document names this one, shown beside a copy button */
     reference?: string
@@ -48,7 +45,7 @@
   const savePreview = $derived.by(() => {
     const directory = ed.directory()
     const file = ed.saveName || 'unnamed'
-    return `${dir}/${directory ? directory + '/' : ''}${file}.json`
+    return `${noun}s/${directory ? directory + '/' : ''}${file}.json`
   })
 </script>
 

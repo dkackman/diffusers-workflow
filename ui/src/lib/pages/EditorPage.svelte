@@ -400,7 +400,6 @@
   {:else}
     <DocumentFileBar
       {ed}
-      dir={listed.dir}
       {folders}
       changed={catalog.data?.details?.[place.current]?.mtime}
       bind:fileOpen

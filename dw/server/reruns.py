@@ -14,6 +14,7 @@ import logging
 import os
 
 from .. import ledger, references
+from ..security import failure_reason
 from ..workspace import DEFAULT_WORKSPACE_NAME
 from .job_history import DELETED_SUFFIX
 from .job_record import ACK_BOOLEAN, ACK_NONE, RERUN_SPEC_KEYS, rerun_arguments
@@ -304,7 +305,7 @@ class Reruns:
                     )
                 except Exception as e:
                     logger.warning(f"Batch rerun of {member_id} failed: {e}")
-                    skip(f"rerun failed after admission: {e}")
+                    skip(f"rerun failed after admission: {failure_reason(e)}")
                     continue
                 if job is None:
                     skip("no longer in history")

@@ -1033,6 +1033,35 @@ describe('EditorPage run', () => {
     await waitFor(() => expect(location.hash).toContain('/jobs/job-1'))
     expect(api.submitJob).toHaveBeenCalledTimes(1)
   })
+
+  it('runs from the folder on the server, and shows the one in the workspace', async () => {
+    const list = vi.mocked(api.listWorkflows)
+    const original = list.getMockImplementation()!
+    list.mockResolvedValue({
+      workflows: ['models/z-image'],
+      details: {},
+      libraries: [
+        { origin: 'workspace', root: '/srv/studio/workflows', writable: true },
+      ],
+      shadowed: [],
+    } as never)
+    try {
+      render(EditorPage, { name: 'models/z-image' })
+      await screen.findByText('workflows/models/z-image.json')
+      await waitFor(() => expect(runButton().disabled).toBe(false))
+      expect(document.body.textContent).not.toContain('/srv')
+      await fireEvent.click(runButton())
+      await waitFor(() =>
+        expect(api.submitJob).toHaveBeenCalledWith(
+          expect.objectContaining({
+            base_dir: '/srv/studio/workflows/models',
+          }),
+        ),
+      )
+    } finally {
+      list.mockImplementation(original)
+    }
+  })
 })
 
 describe('EditorPage remote change', () => {

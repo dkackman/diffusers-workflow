@@ -108,7 +108,17 @@ def workflow_from_definition(
     """
     validated_output = validate_output_path(output_dir, None)
     if base_dir:
-        validated_base = validate_path(base_dir, workflow_dir, allow_create=False)
+        try:
+            validated_base = validate_path(base_dir, workflow_dir, allow_create=False)
+        # Quoted as sent: the validator's text names the resolved path
+        except PathTraversalError as e:
+            raise PathTraversalError(
+                f"base_dir is outside the workflows directory: {base_dir}"
+            ) from e
+        except InvalidInputError as e:
+            raise InvalidInputError(
+                f"base_dir is not a directory on this server: {base_dir}"
+            ) from e
         if not os.path.isdir(validated_base):
             raise InvalidInputError(f"base_dir is not a directory: {base_dir}")
     else:
