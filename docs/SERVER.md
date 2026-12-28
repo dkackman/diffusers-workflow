@@ -940,8 +940,9 @@ can fall when one is reached.
 
 It is `null` until a first piece has finished, for a job with no repeated
 part, while a pipeline step or composed workflow with no measured pace is
-still ahead, once the last piece has run past its pace, and while only
-utility tasks remain. A `null` means dw can't say, not that the job is stuck.
+still ahead, once the last piece is within half a second of its pace or past
+it (the figure is never 0), and while only utility tasks remain. A `null`
+means dw can't say, not that the job is stuck.
 
 A null `denoise_step` under `generating` is the pipeline's lead-in: prompt
 and reference encoding plus the first denoise pass, which runs well over a
