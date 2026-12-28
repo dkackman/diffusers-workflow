@@ -128,7 +128,8 @@ def pipeline_step_passes(pipeline, arguments=None, default=None):
 # priced at one reference instead (`step_outside_fit`, #2004). `frames` is
 # `frames_field`'s value, `refs` the entries in `references_field`'s list:
 # nothing here knows a model. `dw/plan_pricing.py` `per_step_price` prices a
-# run from it; `dw/plan.py` skips the whole-job observed paths for it.
+# run from it; `dw/plan_estimate.py` skips the whole-job observed paths
+# for it.
 MIN_STEP_S = 1.0
 PER_STEP_COEFFICIENTS = ("setup_s", "per_frame_s", "per_reference_s")
 PER_STEP_FIELDS = ("frames_field", "references_field")

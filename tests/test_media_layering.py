@@ -165,17 +165,25 @@ def test_media_imports_no_step_types():
     assert forbidden == [], f"dw/media.py imports a step type: {forbidden}"
 
 
+def _imports_of(name):
+    """Every module `dw/<name>.py` imports, function-local ones included."""
+    tree = ast.parse((DW / f"{name}.py").read_text(encoding="utf-8"))
+    return set(imported_modules(tree, "dw"))
+
+
 def test_imports_between_the_cache_and_the_downloads_go_one_way():
     """`hub_downloads` imports `hub_cache`, never the reverse, and neither
     imports the plan (a function-local import counts too)."""
-
-    def imports(name):
-        tree = ast.parse((DW / f"{name}.py").read_text(encoding="utf-8"))
-        return set(imported_modules(tree, "dw"))
-
-    cache, downloads = imports("hub_cache"), imports("hub_downloads")
+    cache, downloads = _imports_of("hub_cache"), _imports_of("hub_downloads")
     assert "dw.hub_downloads" not in cache
     assert "dw.hub_cache" in downloads
     plan = {f"dw.{path.stem}" for path in DW.glob("plan*.py")}
     assert "dw.plan" in plan
     assert not plan & (cache | downloads)
+
+
+def test_the_plan_imports_the_estimate_and_never_the_reverse():
+    """`plan` imports `plan_estimate`, never the reverse (a function-local
+    import counts too)."""
+    assert "dw.plan_estimate" in _imports_of("plan")
+    assert "dw.plan" not in _imports_of("plan_estimate")

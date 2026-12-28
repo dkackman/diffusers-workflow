@@ -134,7 +134,7 @@ def _observed_lookup(state, workspace, source, catalog_name, definition, card):
             state, workspace, definition, arguments, card=card, exclude=catalog_name
         )
 
-    # The runs `dw.plan` may borrow from when neither this shape nor the
+    # The runs `dw.plan_estimate` may borrow from when neither this shape nor the
     # default one has a run that loaded the weights (#2207)
     observed.cold_arguments = lambda: cold_arguments_for_name(
         state,

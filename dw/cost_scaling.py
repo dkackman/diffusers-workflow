@@ -12,8 +12,9 @@ passes it runs, `len - 1` (#1316, `dw/step_passes.py`); any other declared drive
 rule to scale by, so the figure is kept and flagged. A `cost` entry's
 `guide_factor` prices a pipeline step that lays in a `guides` clip at that
 many times one without (`guide_scaling`, #1426): a ref2va guide's rows are
-denoised every pass beside the target's, so it is no driver. `dw/plan.py` prices the run
-and applies the answer (`_scaled`); `dw/server/deps.py` scales an inherited
+denoised every pass beside the target's, so it is no driver. `dw/plan_pricing.py`
+applies the answer to the curated price (`_scaled`), `dw/plan_estimate.py`
+to this box's history; `dw/server/deps.py` scales an inherited
 figure with the same `scale_curated`, so an inline copy and its template
 quote one request alike. The basis labels an estimate carries live here
 because the scaled figure is the first place one is chosen.
@@ -945,7 +946,7 @@ def has_own_cost(definition, device):
 def fixed_share(definition, device):
     """The share of a run that does not scale: the `fixed_minutes` of the
     cost entry a run on `device` is quoted from (`_choose_entry`) over its
-    `minutes`, 0.0 when it declares none. `dw/plan.py` scales this box's
+    `minutes`, 0.0 when it declares none. `dw/plan_estimate.py` scales this box's
     observed history holding this share of it fixed, as `_scaled` holds the
     entry's own minutes for the curated row. A share, not the minutes: the
     history can be far faster or slower than the curated card, and 10

@@ -915,7 +915,7 @@ class TestEstimate:
     def test_a_frames_rescale_scales_the_warm_figure_too(self):
         """The block's warm figure scales as its cold one does, fixed share
         held; the estimate quotes cold, but the block stays consistent."""
-        from dw.plan import _frames_rescaled
+        from dw.plan_pricing import _frames_rescaled
 
         spec, long = self._shifted(fixed=4)
         history = dict(observed(minutes=8.0, runs=11), entry_frames=496)
@@ -4311,7 +4311,7 @@ class TestMovedDriversPriceFromTheObservedDefault:
         ],
     )
     def test_a_chains_check_variables_are_read_from_the_chain(self, check, name):
-        from dw.plan import _borrowable_drivers
+        from dw.plan_estimate import _borrowable_drivers
 
         definition = {
             "cost_drivers": ["num_inference_steps", name, "rolls"],

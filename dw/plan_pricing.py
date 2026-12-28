@@ -1,7 +1,7 @@
 """What a `cost` block prices a run at: the workflow's own, and each composed
-child's - the curated half of the plan's estimate (`dw/plan.py` `estimate`,
-which sets this box's observed history, read here too, against it and rolls
-the two up).
+child's - the curated half of the plan's estimate (`dw/plan_estimate.py`
+`estimate`, which sets this box's observed history, read here too, against it
+and rolls the two up).
 
 `_price` reads one cost list for the serving device and re-prices it for the
 caller's lists (`list_entries`, `_repriced`); `_own_price` and
@@ -12,7 +12,7 @@ in one child at a time by `_add_children`.
 `_observed` reads this box's history as an estimate, `_frames_rescaled`
 rescales a bucket to the frames a run renders, and `_with_worst_case` quotes a
 checked chain's re-rolls on it. Nothing here knows a model, and this module
-never imports `dw.plan` back.
+never imports `dw.plan_estimate` or `dw.plan` back.
 """
 
 import json
