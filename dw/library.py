@@ -151,7 +151,7 @@ class ReadOnlyLibraryError(Exception):
         self.root = root
         self.kind = kind
         super().__init__(
-            f"'{name}' is in the read-only {root.origin} library ({root.root}); "
+            f"'{name}' is in the read-only {root.origin} library; "
             f"only the workspace's own {kind} can be deleted"
         )
 

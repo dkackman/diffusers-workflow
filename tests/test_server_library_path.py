@@ -503,11 +503,8 @@ class TestOneListingEnvelope:
     ):
         response = server.client.delete(f"/api/{route}/{name}")
         assert response.status_code == 403
-        examples = str(
-            server.checkout / ("workflows" if route == "workflows" else "prompts")
-        )
         assert response.json()["detail"] == (
-            f"'{name}' is in the read-only examples library ({examples}); "
+            f"'{name}' is in the read-only examples library; "
             f"only the workspace's own {kind} can be deleted"
         )
 
@@ -517,9 +514,8 @@ class TestOneListingEnvelope:
         response = server.client.delete("/api/assets/example-only.png")
         assert response.status_code == 403
         assert response.json()["detail"] == (
-            "'example-only.png' is in the read-only examples library "
-            f"({server.checkout / 'assets'}); only the workspace's own assets "
-            "can be deleted"
+            "'example-only.png' is in the read-only examples library; "
+            "only the workspace's own assets can be deleted"
         )
 
 

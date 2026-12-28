@@ -498,7 +498,11 @@ it('sections the grid by library, in search-path order', async () => {
   expect(headers[0]).toContain('This workspace')
   expect(headers[1]).toContain('Shared library')
   expect(headers[2]).toContain('Examples')
-  expect(screen.getByText('/root/common/assets')).toBeTruthy()
+  // Each by its folder in the workspace, not its directory on the server
+  expect(screen.getByText('assets/')).toBeTruthy()
+  expect(screen.getByText('common/assets/')).toBeTruthy()
+  for (const { root } of listing.libraries)
+    expect(document.body.textContent).not.toContain(root)
 })
 
 it('keeps an empty library section so an upload has somewhere to land', async () => {

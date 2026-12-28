@@ -35,6 +35,20 @@ def project(entry, fields):
     return {key: entry.get(key) for key in fields if key in entry}
 
 
+def libraries_by_origin(answer):
+    """A listing with each of its `libraries` cut to `origin` and `writable`,
+    what an agent chooses by. The HTTP listing also carries each `root`, a
+    directory on the server, which `dw_mcp.confine` reads for itself."""
+    if not isinstance(answer, dict) or not isinstance(answer.get("libraries"), list):
+        return answer
+    libraries = [
+        project(library, ("origin", "writable"))
+        for library in answer["libraries"]
+        if isinstance(library, dict)
+    ]
+    return {**answer, "libraries": libraries}
+
+
 NOTE_CLIP = 200
 
 

@@ -1,0 +1,197 @@
+"""A refusal or an MCP listing names a file or a library the way a client
+does - a catalog name, a reference, an origin - and not by where the server
+keeps it."""
+
+import json
+import os
+
+import pytest
+
+from dw_mcp import assets, catalog, confine, loras, prompts
+from dw_mcp.client import DwApiError, DwClient
+
+from .test_restart_tombstones import (
+    a_dead_server_with_three_jobs,
+    restarted_client,
+    set_column,
+)
+from .test_server import valid_workflow, wait_for_status
+from .test_server_library_path import make_server  # noqa: F401 - a fixture
+
+
+def assert_no_location(text, *directories):
+    for directory in directories:
+        for spelling in (str(directory), os.path.realpath(directory)):
+            assert spelling not in text
+
+
+def refused(response, tmp_path):
+    assert response.status_code == 400, response.text
+    assert_no_location(response.text, tmp_path, os.getcwd())
+    return response.json()["detail"]
+
+
+@pytest.fixture
+def server(make_server):  # noqa: F811 - the fixture above
+    made = make_server()
+    os.makedirs(os.path.join(made.workspace.root, "loras"))
+    return made
+
+
+@pytest.fixture
+def finished(server):
+    """A finished job of the saved workflow `qa/shot`: (job id, its file, a
+    bound acknowledgement of its plan)."""
+    path = os.path.join(server.workspace.workflows, "qa", "shot.json")
+    os.makedirs(os.path.dirname(path))
+    with open(path, "w") as file:
+        json.dump(valid_workflow(), file)
+    request = {"workflow_path": "qa/shot"}
+    plan = server.client.post("/api/validate", json=request).json()["plan"]
+    job_id = server.client.post("/api/jobs", json=request).json()["id"]
+    wait_for_status(server.client, job_id, ["succeeded"])
+    return job_id, path, plan
+
+
+class TestARerunWhoseWorkflowIsGone:
+    @pytest.mark.parametrize("form", ["none", "boolean", "bound", "overrides"])
+    def test_it_names_the_workflow_as_the_catalog_does(
+        self, server, finished, tmp_path, form
+    ):
+        job_id, path, bound = finished
+        os.remove(path)
+        body = {
+            "none": {},
+            "boolean": {"acknowledged_cost": True},
+            "bound": {"acknowledged_cost": bound},
+            "overrides": {"arguments": {"prompt": "another"}},
+        }[form]
+        detail = refused(
+            server.client.post(f"/api/jobs/{job_id}/rerun", json=body), tmp_path
+        )
+        assert "'qa/shot'" in detail and job_id in detail
+
+    def test_it_points_at_where_the_workflow_moved(self, server, finished, tmp_path):
+        job_id, path, _ = finished
+        os.rename(path, os.path.join(server.workspace.workflows, "shot.json"))
+        detail = refused(server.client.post(f"/api/jobs/{job_id}/rerun"), tmp_path)
+        assert detail.endswith("did you mean shot?")
+
+    def test_a_bound_rerun_of_a_file_off_the_search_path(self, server, tmp_path):
+        """The file is still there, but its examples tree is not served any
+        more: only the plan of a bound rerun looks it up by name."""
+        example = server.checkout / "workflows" / "example.json"
+        example.write_text(json.dumps(valid_workflow()))
+        request = {"workflow_path": "example"}
+        plan = server.client.post("/api/validate", json=request).json()["plan"]
+        job_id = server.client.post("/api/jobs", json=request).json()["id"]
+        wait_for_status(server.client, job_id, ["succeeded"])
+        server.state.examples_dirs = []
+        detail = refused(
+            server.client.post(
+                f"/api/jobs/{job_id}/rerun", json={"acknowledged_cost": plan}
+            ),
+            tmp_path,
+        )
+        assert "'example'" in detail
+
+    def test_a_file_that_is_there_still_reruns(self, server, finished):
+        job_id, _, bound = finished
+        for body in ({}, {"acknowledged_cost": bound}):
+            response = server.client.post(f"/api/jobs/{job_id}/rerun", json=body)
+            assert response.status_code == 201, response.text
+
+    def test_an_inline_job_whose_folder_is_gone(self, server, tmp_path):
+        folder = os.path.join(server.workspace.workflows, "drafts")
+        os.makedirs(folder)
+        job_id = server.client.post(
+            "/api/jobs", json={"workflow": valid_workflow(), "base_dir": folder}
+        ).json()["id"]
+        wait_for_status(server.client, job_id, ["succeeded"])
+        os.rmdir(folder)
+        detail = refused(server.client.post(f"/api/jobs/{job_id}/rerun"), tmp_path)
+        assert job_id in detail
+
+    @pytest.mark.parametrize("consent", [None, True])
+    def test_a_restart_batch_skips_it_with_the_same_words(self, tmp_path, consent):
+        ids = a_dead_server_with_three_jobs(tmp_path)
+        gone = str(tmp_path / "workflows" / "qa" / "shot.json")
+        for job_id in ids:
+            spec = {"workflow_path": gone, "workflow_dir": str(tmp_path / "workflows")}
+            set_column(tmp_path, job_id, "spec", json.dumps(spec))
+        with restarted_client(tmp_path) as (client, _manager):
+            response = client.post(
+                f"/api/jobs/{ids[0]}/rerun-restart-batch",
+                json={"acknowledged_cost": consent},
+            )
+        assert response.status_code == 200, response.text
+        assert_no_location(response.text, tmp_path)
+        skipped = response.json()["skipped"]
+        assert [entry["id"] for entry in skipped] == ids
+        assert all("'qa/shot'" in entry["reason"] for entry in skipped)
+
+
+@pytest.mark.parametrize("route", ["jobs", "validate"])
+@pytest.mark.parametrize("base_dir", ["elsewhere", "../elsewhere"])
+def test_a_refused_base_dir_is_quoted_as_sent(server, tmp_path, route, base_dir):
+    detail = refused(
+        server.client.post(
+            f"/api/{route}", json={"workflow": valid_workflow(), "base_dir": base_dir}
+        ),
+        tmp_path,
+    )
+    assert "../" in base_dir or detail.endswith(f": {base_dir}")
+
+
+# ------------------------------------------------------- the MCP listings
+
+
+@pytest.fixture
+def mcp(server):
+    client = DwClient(base_url="http://localhost")
+    client._http.close()
+    client._http = server.client
+    return client
+
+
+LISTINGS = {
+    "workflows, unfiltered": lambda c: catalog.list_workflows(c),
+    "workflows, by shape": lambda c: catalog.list_workflows(c, shape="image"),
+    "prompts": prompts.list_prompts,
+    "loras": loras.list_loras,
+    "assets": assets.list_assets,
+    "assets, in detail": lambda c: assets.list_assets(c, detail=True),
+    "assets, cut short": lambda c: assets.list_assets(c, detail=True, limit=1),
+}
+
+
+@pytest.mark.parametrize("listing", LISTINGS.values(), ids=LISTINGS.keys())
+def test_an_mcp_listing_names_libraries_by_origin(server, mcp, tmp_path, listing):
+    for directory in (server.workspace.assets, server.checkout / "assets"):
+        with open(os.path.join(directory, "still.png"), "wb") as file:
+            file.write(b"x")
+    answer = listing(mcp)
+    assert answer["libraries"]
+    for library in answer["libraries"]:
+        assert sorted(library) == ["origin", "writable"]
+    assert_no_location(json.dumps(answer), tmp_path, os.getcwd())
+
+
+def test_a_mounted_upload_is_confined_as_before(server, mcp):
+    """The roots come from the HTTP listing, which still carries them: the
+    shared library is a legal source, a read-only one is not."""
+    mcp.mounted = True
+    shared = os.path.join(server.workspace.common_assets, "bed.png")
+    outside = str(server.checkout / "assets" / "bed.png")
+    for path in (shared, outside):
+        with open(path, "wb") as file:
+            file.write(b"x")
+
+    roots = confine.remote_roots(
+        mcp, None, assets.SOURCE_DIRECTORIES, writable_libraries=True, refusal="x"
+    )
+    assert os.path.realpath(server.workspace.common_assets) in roots
+    assert os.path.realpath(server.checkout / "assets") not in roots
+    assert assets.upload_asset(mcp, shared)["reference"].startswith("asset:")
+    with pytest.raises(DwApiError, match="Refusing to read"):
+        assets.upload_asset(mcp, outside)

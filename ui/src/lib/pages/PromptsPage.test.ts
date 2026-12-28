@@ -75,9 +75,10 @@ it('badges a prompt by the origin on its own detail', async () => {
   expect(screen.queryAllByTitle(/read-only/)).toHaveLength(1)
 })
 
-it('names the writable workspace root as where prompts are read from', async () => {
+it('names the folder prompts are read from, not the server directory', async () => {
   render(PromptsPage)
-  await waitFor(() => expect(screen.getByText('/srv/prompts')).toBeTruthy())
+  await waitFor(() => expect(screen.getByText('prompts/')).toBeTruthy())
+  expect(document.body.textContent).not.toContain('/srv')
 })
 
 it('loads once on mount, and again quietly when prompts move', async () => {
@@ -160,7 +161,7 @@ it('filtered to nothing still says where prompts are read from', async () => {
     target: { value: 'zzz' },
   })
   await screen.findByText('Nothing matches those filters.')
-  expect(screen.getByText('/srv/prompts')).toBeTruthy()
+  expect(screen.getByText('prompts/')).toBeTruthy()
 })
 
 it('an empty library with a filter typed says there are no prompts yet', async () => {
@@ -171,7 +172,7 @@ it('an empty library with a filter typed says there are no prompts yet', async (
   })
   await screen.findByText(/No prompts yet/)
   expect(screen.queryByText('Nothing matches those filters.')).toBeNull()
-  expect(screen.getByText('/srv/prompts')).toBeTruthy()
+  expect(screen.getByText('prompts/')).toBeTruthy()
 })
 
 it('a tag chip sets the filter on a press and clears it on a second press', async () => {

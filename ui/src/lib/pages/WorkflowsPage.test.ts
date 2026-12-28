@@ -115,6 +115,12 @@ afterEach(() => {
   localStorage.clear()
 })
 
+it('names the folder workflows are read from, not the server directory', async () => {
+  render(WorkflowsPage)
+  await waitFor(() => expect(screen.getByText('workflows/')).toBeTruthy())
+  expect(document.body.textContent).not.toContain('/workspace/workflows')
+})
+
 it('narrows the list to one shape', async () => {
   await renderPage('tti')
   expect(card('shot')).toBeTruthy()
@@ -351,7 +357,7 @@ it('filtered to nothing keeps the shape and trait chips, and the library path', 
   await screen.findByText('Nothing matches those filters.')
   expect(screen.getByRole('group', { name: 'filter by shape' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'has-audio' })).toBeTruthy()
-  expect(screen.getByText('/workspace/workflows')).toBeTruthy()
+  expect(screen.getByText('workflows/')).toBeTruthy()
 })
 
 it('shows a skeleton while loading, not the empty state', async () => {

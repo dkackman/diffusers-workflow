@@ -21,7 +21,6 @@ function bar(noun: 'workflow' | 'prompt', props: Record<string, unknown> = {}) {
   ed!.saveName = 'hero'
   render(DocumentFileBar, {
     ed: ed!,
-    dir: '/lib',
     folders: ['portraits'],
     noun,
     ...props,
@@ -41,7 +40,7 @@ it('shows the folder, the name and the path for either document', () => {
     const name = screen.getByLabelText('file name') as HTMLInputElement
     expect(name.value).toBe('hero')
     expect(name.placeholder).toBe(hint)
-    expect(screen.getByText('/lib/portraits/hero.json')).toBeTruthy()
+    expect(screen.getByText(`${noun}s/portraits/hero.json`)).toBeTruthy()
     cleanup()
   }
 })
@@ -65,7 +64,7 @@ it('an example says Save makes your own copy', () => {
       onready: (s: DocumentEditor) => (ed = s),
     })
     ed!.load({}, { writable: false, path: 'models/z-image' })
-    render(DocumentFileBar, { ed: ed!, dir: '/lib', folders: [], noun })
+    render(DocumentFileBar, { ed: ed!, folders: [], noun })
     flushSync()
     expect(screen.getByText(BANNER)).toHaveClass('hint')
     cleanup()

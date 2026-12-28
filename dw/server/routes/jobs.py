@@ -55,7 +55,12 @@ from ..admission import (
     value_paths,
 )
 from ..admission_plan import bound_plan_for
-from ..catalog import catalog_name_for, resolve_workflow_reference
+from ..catalog import (
+    catalog_name_for,
+    check_stored_files,
+    resolve_workflow_reference,
+    stored_source,
+)
 from ..deps import (
     check_ledger_filter,
     internal_error,
@@ -460,16 +465,19 @@ def get_job_workflow(request: Request, job_id: str):
     }
 
 
-def _admit_rerun(state, spec, arguments, *, with_plan):
-    """(workspace, admission) for a rerun of `spec` with `arguments`, the
-    pair rerun_spec answered - admitted as a new submission would be, then
-    refused (raised) when admission refused it or no card here can hold it.
+def _admit_rerun(state, job_id, spec, arguments, *, with_plan):
+    """(workspace, admission) for a rerun of `job_id` from `spec` and
+    `arguments`, the pair rerun_spec answered - admitted as a new submission
+    would be, then refused (raised) when admission refused it or no card here can hold it.
     `with_plan` builds the plan validate would, for a bound acknowledgement
     to be checked against or a preview's estimate to be read from."""
     manager = state.job_manager
     workspace = workspace_for(state, spec.get("workspace"))
     # The original's pinned card, a card gone since a 400 (#2062)
     pin = manager.pin_for(spec.get("device"))
+    library = sources_for(state, workspace)
+    workflow_dir = spec.get("workflow_dir") or manager.workflow_dir
+    check_stored_files(job_id, spec, workflow_dir, library)
     admission = admit_for(
         state,
         workspace,
@@ -478,7 +486,7 @@ def _admit_rerun(state, spec, arguments, *, with_plan):
         arguments=arguments,
         base_dir=spec.get("base_dir"),
         output_dir=spec.get("output_dir") or manager.output_dir,
-        workflow_dir=spec.get("workflow_dir") or manager.workflow_dir,
+        workflow_dir=workflow_dir,
         # The original's resolutions, replayed for the tier it ran at
         preferences_pinned=spec.get("preferences"),
         plan_for=(
@@ -487,9 +495,7 @@ def _admit_rerun(state, spec, arguments, *, with_plan):
                 workspace,
                 spec.get("workflow_path"),
                 arguments,
-                resolve_workflow_reference(
-                    spec.get("workflow_path"), sources_for(state, workspace)
-                )[1],
+                stored_source(job_id, spec, library),
                 spec.get("catalog_name"),
                 device=pin,
             )
@@ -549,7 +555,7 @@ def rerun_job(request: Request, job_id: str, body: RerunRequest = RerunRequest()
             raise HTTPException(status_code=404, detail="Unknown job")
         spec, arguments = prepared
         workspace, admission = _admit_rerun(
-            state, spec, arguments, with_plan=form == ACK_BOUND
+            state, job_id, spec, arguments, with_plan=form == ACK_BOUND
         )
         if form == ACK_BOUND:
             check_bound_acknowledgement(
@@ -670,7 +676,9 @@ def rerun_restart_batch(
             if prepared is None:
                 raise ValueError("no longer in history")
             spec, arguments = prepared
-            _, admission = _admit_rerun(state, spec, arguments, with_plan=not queue)
+            _, admission = _admit_rerun(
+                state, member_id, spec, arguments, with_plan=not queue
+            )
         except HTTPException as e:
             raise ValueError(e.detail) from e
         return arguments, admission

@@ -11,7 +11,12 @@ reference - re-checking either here would only give the two a chance to
 disagree.
 """
 
-from dw_mcp.client import DwApiError, api_path, coerce_json_object
+from dw_mcp.client import (
+    DwApiError,
+    api_path,
+    coerce_json_object,
+    libraries_by_origin,
+)
 
 ENHANCE_COST_REFUSAL = (
     "Enhancing a prompt loads a language model and queues a real job on the "
@@ -35,7 +40,7 @@ def list_prompts(client, tag=None, intended_model=None, include_text=False):
         params["tag"] = tag
     if intended_model is not None:
         params["intended_model"] = intended_model
-    return client.get_json("/api/prompts", params=params)
+    return libraries_by_origin(client.get_json("/api/prompts", params=params))
 
 
 def get_prompt(client, name):

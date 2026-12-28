@@ -16,6 +16,7 @@ from ..security import (
     SecurityError,
     validate_path,
     validate_prompt_reference,
+    validate_workflow_path,
 )
 from ..library import suggest_workflow_names
 from ..presets import effective_variables
@@ -274,13 +275,17 @@ def _unknown_workflow_detail(library, name):
     otherwise a caller has to spend a list_workflows call and guess the
     right shape/traits to find the entry it already knows by its short
     name."""
-    detail = f"Unknown workflow: {name}"
+    return f"Unknown workflow: {name}{_did_you_mean(library, name)}"
+
+
+def _did_you_mean(library, name):
+    """The pointer a refusal ends with, or '' when no name is close."""
     suggestions = suggest_workflow_names(library, name)
+    if not suggestions:
+        return ""
     if len(suggestions) == 1:
-        detail += f" - did you mean {suggestions[0]}?"
-    elif suggestions:
-        detail += f" - did you mean one of: {', '.join(suggestions)}?"
-    return detail
+        return f" - did you mean {suggestions[0]}?"
+    return f" - did you mean one of: {', '.join(suggestions)}?"
 
 
 def resolve_readable_workflow(library, name):
@@ -357,13 +362,57 @@ def resolve_workflow_reference(workflow_path, library):
             confined = None
         if confined is not None and os.path.isfile(confined):
             return confined, source
-    detail = f"workflow_path must name a workflow the server can reach: {workflow_path}"
-    suggestions = suggest_workflow_names(library, workflow_path)
-    if len(suggestions) == 1:
-        detail += f" - did you mean {suggestions[0]}?"
-    elif suggestions:
-        detail += f" - did you mean one of: {', '.join(suggestions)}?"
-    raise HTTPException(status_code=400, detail=detail)
+    raise HTTPException(
+        status_code=400,
+        detail="workflow_path must name a workflow the server can reach: "
+        f"{workflow_path}{_did_you_mean(library, workflow_path)}",
+    )
+
+
+def _stored_workflow_gone(job_id, spec, library):
+    """The refusal of a rerun whose saved workflow can no longer be read. The
+    stored path is the server's own, not the caller's text, so the workflow
+    goes by its catalog name - or, with none to be had, by the job."""
+    name = spec.get("catalog_name") or catalog_name_from_root(
+        spec["workflow_path"], spec.get("workflow_dir")
+    )
+    named = f"The workflow '{name}'" if name else "The workflow file"
+    return HTTPException(
+        status_code=400,
+        detail=f"{named} that job {job_id} ran can no longer be read on this "
+        "server: it was deleted, renamed or moved since"
+        f"{_did_you_mean(library, name) if name else ''}",
+    )
+
+
+def check_stored_files(job_id, spec, workflow_dir, library):
+    """Refuse a rerun whose stored workflow file or base directory is gone,
+    before admission opens it and quotes the stored path back."""
+    if spec.get("workflow_path"):
+        try:
+            with open(validate_workflow_path(spec["workflow_path"], workflow_dir)):
+                pass
+        except (SecurityError, OSError):
+            raise _stored_workflow_gone(job_id, spec, library)
+    elif spec.get("base_dir"):
+        try:
+            present = os.path.isdir(validate_path(spec["base_dir"], workflow_dir))
+        except SecurityError:
+            present = False
+        if not present:
+            raise HTTPException(
+                status_code=400,
+                detail=f"The folder job {job_id} resolved its relative paths "
+                "against is no longer on this server",
+            )
+
+
+def stored_source(job_id, spec, library):
+    """The library root a rerun's stored workflow is in, for its plan."""
+    try:
+        return resolve_workflow_reference(spec.get("workflow_path"), library)[1]
+    except HTTPException:
+        raise _stored_workflow_gone(job_id, spec, library)
 
 
 # What each prompt says about itself, for listing cards - cached by mtime

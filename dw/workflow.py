@@ -108,7 +108,13 @@ def workflow_from_definition(
     """
     validated_output = validate_output_path(output_dir, None)
     if base_dir:
-        validated_base = validate_path(base_dir, workflow_dir, allow_create=False)
+        try:
+            validated_base = validate_path(base_dir, workflow_dir, allow_create=False)
+        except SecurityError as e:
+            # Quoted as sent: the validator's text names the resolved path
+            raise type(e)(
+                f"base_dir is not a directory this run can use: {base_dir}"
+            ) from e
         if not os.path.isdir(validated_base):
             raise InvalidInputError(f"base_dir is not a directory: {base_dir}")
     else:

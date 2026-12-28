@@ -2,9 +2,10 @@
   import { Button } from '../kit/button'
   import Upload from '@lucide/svelte/icons/upload'
   import GroupHeading from '../ui/GroupHeading.svelte'
+  import { ASSET_FOLDERS } from '../libraries'
   import type { AssetLibrary } from '../types'
 
-  // A library section's header: the label, the count, the root it reads,
+  // A library section's header: the label, the count, the folder it reads,
   // and the one action that library offers
   let {
     section,
@@ -32,7 +33,7 @@
     {ontoggle}
     title={open ? 'collapse this library' : 'expand this library'}
   />
-  <span class="path muted">{section.root}</span>
+  <span class="path muted">{ASSET_FOLDERS[section.origin]}</span>
   <span class="flex-1"></span>
   {#if !section.writable}
     <span class="muted" title="read-only: this server cannot write to it">
@@ -60,7 +61,7 @@
 </div>
 
 <style>
-  /* A library section header: the label, the count, the root it reads,
+  /* A library section header: the label, the count, the folder it reads,
      and the one action that library offers */
   .libraryrow {
     display: flex;
