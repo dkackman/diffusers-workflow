@@ -69,8 +69,9 @@ track (`pair_audio`, and `join_windows`, which builds its frame side from the
 windows and puts the source's track back whole, #601), or builds a video with
 no shots at all (a decode, a face-track crop, or `window_video`'s one window
 of a longer source, #601), or clips the list to a kept span
-(`trim_video`, via `trimmed_shots(shots, head_trim, keep_frames)`, sample side
-cleared; a clip with no shots carries one spanning the kept frames, #627).
+(`trim_video`, via `trimmed_shots` with `track=` the cut track: each measured
+sample span is clipped and re-based to it, an unmeasured one stays null (#2323);
+a clip with no shots carries one spanning the kept frames, #627).
 `change_speed` moves each boundary to the frame that now shows it
 (`retimed_shots`), and `reverse_video` turns the list round, each seam's
 attributes going to the shot that now opens it (`reversed_shots`).
@@ -284,7 +285,7 @@ def reversed_shots(shots, fps, sample_rate, total_samples):
     return remeasured_shots(turned, fps, sample_rate, total_samples)
 
 
-def trimmed_shots(shots, head_trim, keep_frames=None):
+def trimmed_shots(shots, head_trim, keep_frames=None, track=None):
     """The shots of a video after dropping `head_trim` frames off its start.
 
     concat_videos trims the head of every video after the first before
@@ -297,8 +298,13 @@ def trimmed_shots(shots, head_trim, keep_frames=None):
 
     `keep_frames` also clips the tail (`trim_video`): only the frames
     `[head_trim, head_trim + keep_frames)` remain, a shot wholly past them is
-    dropped and one straddling the end is cut short. The sample side is
-    cleared the same way.
+    dropped and one straddling the end is cut short.
+
+    `track` is `(first_sample, total_samples)` for a caller that cut the
+    track to the same span with no crossfade (`trim_video`): each shot's
+    measured span is then clipped to that stretch and re-based on it, so an
+    overrun a join measured survives the trim. A shot the source never
+    measured stays unmeasured.
     """
     if not shots or (not head_trim and keep_frames is None):
         return shots
@@ -318,6 +324,7 @@ def trimmed_shots(shots, head_trim, keep_frames=None):
             "start_sample": None,
             "num_samples": None,
         }
+        record["start_sample"], record["num_samples"] = _sample_window(shot, track)
         if start > shot["start_frame"] or (head_trim and start == head_trim):
             # The cut fell inside this shot or on its start, so the seam that
             # opened it is at or before the cut, not in what is left: its
@@ -327,6 +334,18 @@ def trimmed_shots(shots, head_trim, keep_frames=None):
                 record.pop(key, None)
         clipped.append(record)
     return clipped
+
+
+def _sample_window(shot, track):
+    """(start_sample, num_samples) of a shot inside the `(first_sample,
+    total_samples)` stretch of its track, else (None, None)."""
+    start, count = shot.get("start_sample"), shot.get("num_samples")
+    if track is None or start is None or count is None:
+        return None, None
+    first, total = track
+    begin = min(max(start - first, 0), total)
+    end = min(max(start + count - first, 0), total)
+    return begin, end - begin
 
 
 def nested_shots(

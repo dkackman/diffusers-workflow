@@ -118,7 +118,47 @@ class TestShots:
         result = trim_video(clip(24, shots=shots), 6, 8)
         got = [(s["name"], s["start_frame"], s["num_frames"]) for s in result.shots]
         assert got == [("a", 0, 4), ("b", 4, 4)]
-        assert all(s["start_sample"] is None for s in result.shots)
+        assert [(s["start_sample"], s["num_samples"]) for s in result.shots] == [
+            (0, 8000),
+            (8000, 8000),
+        ]
+
+    def test_carried_shots_keep_their_measured_samples(self):
+        """A join's overrun (267 samples here) survives the trim: the spans
+        are the source's, re-based, not re-derived from frames (#2323)."""
+        shots = [
+            shot_record("a", 0, 10, 0, 20267),
+            shot_record("b", 10, 8, 20267, 15733),
+            shot_record("c", 18, 6, 36000, 12000),
+        ]
+        result = trim_video(clip(24, shots=shots), 10, 12)
+        assert [(s["start_sample"], s["num_samples"]) for s in result.shots] == [
+            (267, 15733),
+            (16000, 8000),
+        ]
+
+    def test_an_unmeasured_shot_stays_unmeasured(self):
+        shots = [shot_record("a", 0, 12), shot_record("b", 12, 12, 24000, 24000)]
+        result = trim_video(clip(24, shots=shots), 6, 12)
+        assert [(s["start_sample"], s["num_samples"]) for s in result.shots] == [
+            (None, None),
+            (12000, 12000),
+        ]
+
+    def test_a_clip_with_no_track_left_has_no_sample_side(self):
+        shots = [shot_record("a", 0, 24, 0, 48000)]
+        silent = AudioVideo(frames(24), None, None, shots=shots)
+        result = trim_video(silent, 6, 12)
+        assert result.shots == [shot_record("a", 0, 12)]
+
+    def test_the_held_silence_is_the_last_carried_shots(self):
+        shots = [shot_record("a", 0, 30, 0, 60000)]
+        shots.append(shot_record("b", 30, 70, 60000, 140000))
+        result = trim_video(clip(100, shots=shots), 10, 50, pad_to=60)
+        assert [(s["start_sample"], s["num_samples"]) for s in result.shots] == [
+            (0, 40000),
+            (40000, 80000),
+        ]
 
     def test_a_shot_outside_the_span_is_dropped(self):
         shots = [shot_record("a", 0, 10), shot_record("b", 10, 14)]

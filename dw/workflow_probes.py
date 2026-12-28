@@ -19,7 +19,7 @@ from .arguments import realize_args
 from .runs import activate_output_root, deactivate_output_root
 from .security import UntrustedWorkflowError
 from .step_cache import step_definition_keys, step_pipeline_keys
-from .trust import require_trusted_block, workflows_are_trusted
+from .trust import PIPELINE_STEP_KEYS, require_trusted_block, workflows_are_trusted
 from .type_references import require_trusted_type_references
 from .variables import ConstantError
 from .workflow_run import cache_lookup, prepare_definition, run_base_dir
@@ -125,7 +125,8 @@ def require_trusted_steps(steps):
     component_types pass does."""
     for step in steps:
         if isinstance(step, dict):
-            require_trusted_block(step.get("pipeline"), "pipeline")
+            for kind in PIPELINE_STEP_KEYS:
+                require_trusted_block(step.get(kind), "pipeline")
     require_trusted_type_references(steps)
 
 
