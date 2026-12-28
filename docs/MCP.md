@@ -572,7 +572,11 @@ The loop ([The loop](WORKFLOW_GUIDE.md#the-loop) is the full version):
 While a job runs, `get_job` and `wait_for_job` carry `progress`: the step, the
 phase (`loading`, `generating`, `decoding`, `saving`) with the model in
 `phase_detail`, `seconds_in_phase`, `seconds_since_event`, and
-`denoise_step`/`denoise_total_steps` (null until the denoise loop starts). A
+`denoise_step`/`denoise_total_steps` (null until the denoise loop starts).
+`time_left` is what the whole job has left at the pace of its own finished
+segments, list members or iterations (`seconds`, `basis`, `finished`, `total`,
+and `not_counted`, the utility tasks left out of `seconds`); it is null until a
+first piece has finished and for a job with no repeated part. A
 run is healthy while `denoise_step` moves between polls minutes apart, and
 stuck when it is a number that stays put while `seconds_since_event` climbs.
 Two silent stretches are normal: the lead-in under `generating` with a null

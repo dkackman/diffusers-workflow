@@ -660,6 +660,7 @@ def begin_steps(workflow, prepared, previous_pipelines, run_context):
         workflow=prepared.workflow_id,
         total_steps=len(steps),
         steps=[step_data["name"] for step_data in steps],
+        step_kinds=[_step_kind(step_data) for step_data in steps],
         seed=prepared.default_seed,
     )
     return StepLoop(
@@ -672,6 +673,26 @@ def begin_steps(workflow, prepared, previous_pipelines, run_context):
         definition_keys=step_definition_keys(steps),
         file_named=file_named,
     )
+
+
+def _step_kind(step_data):
+    """What `workflow_start` says of a step ahead of the run: whether it is a
+    pipeline, a task or a composed workflow, and the frames it renders when
+    its arguments say so. A chained take's `num_frames` is one segment's, so
+    its count is left unknown."""
+    kind = next((kind for kind in ("task", "workflow") if kind in step_data), None)
+    frames = None
+    if kind is None:
+        kind = "pipeline"
+        pipeline = step_data.get("pipeline") or step_data.get("pipeline_reference")
+        if "chain" not in pipeline:
+            frames = (pipeline.get("arguments") or {}).get("num_frames")
+    known = isinstance(frames, int) and not isinstance(frames, bool)
+    return {
+        "step": step_data["name"],
+        "kind": kind,
+        "frames": frames if known else None,
+    }
 
 
 def wire_child(workflow, child, step_data, index, total_steps):

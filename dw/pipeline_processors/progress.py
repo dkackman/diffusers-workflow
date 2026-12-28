@@ -3,7 +3,7 @@ import contextlib
 import contextvars
 import logging
 from ..events import WorkflowCancelled, emit_phase, get_context
-from .timing import mark
+from .timing import first_pass_field, mark
 
 logger = logging.getLogger("dw")
 
@@ -123,7 +123,9 @@ def reported_progress_bars(pipeline):
 
     def on_advance(done, total):
         mark("pass_ended")
-        run_context.emit("pipeline_step", step=done, total_steps=total)
+        run_context.emit(
+            "pipeline_step", step=done, total_steps=total, **first_pass_field()
+        )
         # Past the last step there is still the decode, which on video is
         # minutes with the bar sitting at 100%
         if (

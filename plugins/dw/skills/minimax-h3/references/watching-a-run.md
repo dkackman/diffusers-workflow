@@ -10,6 +10,10 @@ running, and the dead-air and babble fixes after it finishes.
 - A `wait_for_job` that dies client-side ("timed out") is the client's limit,
   which is under the server's cap (`get_guide("mcp", section="Client time
   limits")`): call again. A running job lists `finished_steps`.
+- `progress.time_left` on `get_job` is what the whole job has left at its own
+  pace, once a segment, list member or iteration has finished. Quote its
+  `seconds` with any `not_counted` steps. Null means dw can't say yet, not a
+  fault.
 - The block cache makes later steps uneven, so two-minute gaps are healthy.
   A first step somewhat slower than the rest is healthy too. The 6 min
   Triton autotune a new shape used to pay is gone (#1910), so no template's
