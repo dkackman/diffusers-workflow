@@ -41,9 +41,13 @@ def write_cut(path, amplitudes):
     path.parent.mkdir(parents=True, exist_ok=True)
     container = av.open(str(path), "w")
     video = container.add_stream("libx264", rate=FPS)
-    video.width, video.height, video.pix_fmt = 64, 64, "yuv420p"
+    (
+        video.codec_context.width,
+        video.codec_context.height,
+        video.codec_context.pix_fmt,
+    ) = 64, 64, "yuv420p"
     audio = container.add_stream("aac", rate=SAMPLE_RATE)
-    audio.layout = "stereo"
+    audio.codec_context.layout = "stereo"
 
     rng = numpy.random.default_rng(0)
     for shot in range(len(amplitudes)):
@@ -387,7 +391,11 @@ def write_picture_only(path, frames=48):
     video = container.add_stream(
         "libx264", rate=FPS, options={"crf": "8", "preset": "ultrafast"}
     )
-    video.width, video.height, video.pix_fmt = 128, 72, "yuv420p"
+    (
+        video.codec_context.width,
+        video.codec_context.height,
+        video.codec_context.pix_fmt,
+    ) = 128, 72, "yuv420p"
     rng = numpy.random.default_rng(3)
     field = rng.normal(0, 1, (72, 256))
     kx = numpy.fft.fftfreq(256)[None, :]

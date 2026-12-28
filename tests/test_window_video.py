@@ -342,11 +342,11 @@ class TestFileMemory:
         rng = numpy.random.default_rng(0)
         with av.open(path, "w") as container:
             video = container.add_stream("libx264", rate=fps)
-            video.width = video.height = size
-            video.pix_fmt = "yuv420p"
-            video.options = {"g": "10", "preset": "ultrafast"}
+            video.codec_context.width = video.codec_context.height = size
+            video.codec_context.pix_fmt = "yuv420p"
+            video.codec_context.options = {"g": "10", "preset": "ultrafast"}
             audio = container.add_stream("aac", rate=sample_rate)
-            audio.layout = "mono"
+            audio.codec_context.layout = "mono"
             for index in range(total):
                 pixels = numpy.full((size, size, 3), index % 256, dtype=numpy.uint8)
                 pixels[:, : index % size] = rng.integers(0, 255, 3, dtype=numpy.uint8)

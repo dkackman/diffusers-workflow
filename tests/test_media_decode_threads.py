@@ -23,9 +23,9 @@ def _container(frames=1):
     stream.frames = 0
     stream.start_time = 0
     stream.time_base = 1
-    stream.width = 2
-    stream.height = 2
-    del stream.thread_type  # set by the code under test, asserted below
+    stream.codec_context.width = 2
+    stream.codec_context.height = 2
+    del stream.codec_context.thread_type  # set by the code under test, asserted below
     container.streams.video = [stream]
     container.streams.audio = []
     container.decode.return_value = [FakeFrame() for _ in range(frames)]
@@ -51,7 +51,7 @@ def test_decoders_set_auto_threading(call):
             call()
         except Exception:
             pass  # the fake need not satisfy the rest of the function
-    assert stream.thread_type == "AUTO"
+    assert stream.codec_context.thread_type == "AUTO"
 
 
 def test_video_shape_header_read_does_not_thread():
@@ -59,7 +59,7 @@ def test_video_shape_header_read_does_not_thread():
     stream.frames = 10
     with patch.object(media.av, "open", return_value=container):
         media.video_shape("x.mp4")
-    assert not hasattr(stream, "thread_type")
+    assert not hasattr(stream.codec_context, "thread_type")
 
 
 @pytest.mark.parametrize(
@@ -78,4 +78,4 @@ def test_seeking_readers_stay_single_threaded(call):
             call()
         except Exception:
             pass
-    assert not hasattr(stream, "thread_type")
+    assert not hasattr(stream.codec_context, "thread_type")

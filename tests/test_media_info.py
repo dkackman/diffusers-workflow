@@ -27,10 +27,14 @@ def write_mp4(path, frames=12, fps=6, width=32, height=16, with_audio=True):
 
     container = av.open(str(path), "w")
     video = container.add_stream("libx264", rate=fps)
-    video.width, video.height, video.pix_fmt = width, height, "yuv420p"
+    (
+        video.codec_context.width,
+        video.codec_context.height,
+        video.codec_context.pix_fmt,
+    ) = width, height, "yuv420p"
     audio = container.add_stream("aac", rate=8000) if with_audio else None
     if audio is not None:
-        audio.layout = "stereo"
+        audio.codec_context.layout = "stereo"
     for _ in range(frames):
         frame = av.VideoFrame.from_ndarray(
             numpy.zeros((height, width, 3), numpy.uint8), format="rgb24"
@@ -578,8 +582,8 @@ def _write_flac(path, samples, sample_rate=8000):
     samples = numpy.asarray(samples, dtype="<i2")
     with av.open(str(path), "w") as container:
         stream = container.add_stream("flac", rate=sample_rate)
-        stream.layout = "stereo"
-        stream.format = "s16"
+        stream.codec_context.layout = "stereo"
+        stream.codec_context.format = "s16"
         for start in range(0, samples.shape[0], 1024):
             piece = numpy.ascontiguousarray(samples[start : start + 1024]).reshape(
                 1, -1

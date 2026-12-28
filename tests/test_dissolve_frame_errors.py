@@ -23,7 +23,11 @@ def write_mp4(path, frames=12, fps=6, width=32, height=16):
 
     container = av.open(str(path), "w")
     video = container.add_stream("libx264", rate=fps)
-    video.width, video.height, video.pix_fmt = width, height, "yuv420p"
+    (
+        video.codec_context.width,
+        video.codec_context.height,
+        video.codec_context.pix_fmt,
+    ) = width, height, "yuv420p"
     for _ in range(frames):
         frame = av.VideoFrame.from_ndarray(
             numpy.zeros((height, width, 3), numpy.uint8), format="rgb24"

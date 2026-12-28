@@ -24,7 +24,7 @@ def _threaded(stream):
     """A video stream set to decode on every core. libav defaults a
     software h264 decode to one thread; AUTO lets it pick frame and
     slice threading for the codec. Header-only reads do not call this."""
-    stream.thread_type = "AUTO"
+    stream.codec_context.thread_type = "AUTO"
     return stream
 
 
@@ -85,8 +85,8 @@ def video_shape(path):
         return {
             "frame_count": count,
             "fps": fps,
-            "width": int(stream.width),
-            "height": int(stream.height),
+            "width": int(stream.codec_context.width),
+            "height": int(stream.codec_context.height),
         }
 
 
@@ -380,7 +380,7 @@ def decode_audio_video(handle):
         if container.streams.audio:
             audio_stream = container.streams.audio[0]
             streams.append(audio_stream)
-            sample_rate = audio_stream.rate
+            sample_rate = audio_stream.codec_context.rate
             resampler = AudioResampler(format="fltp")
 
         for frame in container.decode(*streams):
@@ -445,7 +445,7 @@ def read_thumbnails_and_track(
         fps = float(video.average_rate) if video and video.average_rate else None
         video_seconds = stream_seconds(video)
         audio_seconds = stream_seconds(audio)
-        channels = int(audio.channels) if audio is not None else 0
+        channels = int(audio.codec_context.channels) if audio is not None else 0
         streams = [s for s in (video, audio) if s is not None]
         for frame in container.decode(*streams):
             if isinstance(frame, av.VideoFrame):
@@ -467,5 +467,5 @@ def read_thumbnails_and_track(
                     )
             elif isinstance(frame, av.AudioFrame):
                 chunks.append(as_frame_samples(to_float32(frame), channels))
-        sample_rate = int(audio.rate) if audio is not None else None
+        sample_rate = int(audio.codec_context.rate) if audio is not None else None
     return thumbs, chunks, fps, video_seconds, audio_seconds, sample_rate, looks

@@ -82,8 +82,12 @@ def write_mp4(path, frames, fps=24):
     height, width = frames[0].shape[:2]
     container = av.open(str(path), "w")
     video = container.add_stream("libx264", rate=fps)
-    video.width, video.height, video.pix_fmt = width, height, "yuv420p"
-    video.options = {"crf": "12"}
+    (
+        video.codec_context.width,
+        video.codec_context.height,
+        video.codec_context.pix_fmt,
+    ) = width, height, "yuv420p"
+    video.codec_context.options = {"crf": "12"}
     for arr in frames:
         for packet in video.encode(av.VideoFrame.from_ndarray(arr, format="rgb24")):
             container.mux(packet)

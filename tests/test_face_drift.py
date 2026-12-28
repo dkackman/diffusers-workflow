@@ -352,8 +352,12 @@ def write_face_mp4(path, frames):
 
     container = av.open(str(path), "w")
     stream = container.add_stream("libx264", rate=24)
-    stream.width, stream.height, stream.pix_fmt = SIZE, SIZE, "yuv420p"
-    stream.options = {"crf": "0", "preset": "ultrafast"}
+    (
+        stream.codec_context.width,
+        stream.codec_context.height,
+        stream.codec_context.pix_fmt,
+    ) = SIZE, SIZE, "yuv420p"
+    stream.codec_context.options = {"crf": "0", "preset": "ultrafast"}
     for picture in frames:
         for packet in stream.encode(av.VideoFrame.from_image(picture)):
             container.mux(packet)

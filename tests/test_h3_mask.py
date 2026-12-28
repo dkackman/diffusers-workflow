@@ -872,7 +872,11 @@ def write_video(path, frames=22, size=(64, 48), value=0, sample_rate=None):
 
     container = av.open(str(path), "w")
     video = container.add_stream("libx264", rate=8)
-    video.width, video.height, video.pix_fmt = size[0], size[1], "yuv420p"
+    (
+        video.codec_context.width,
+        video.codec_context.height,
+        video.codec_context.pix_fmt,
+    ) = size[0], size[1], "yuv420p"
     audio = container.add_stream("aac", rate=sample_rate) if sample_rate else None
     pixels = np.full((size[1], size[0], 3), value, dtype=np.uint8)
     for _ in range(frames):

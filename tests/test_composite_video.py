@@ -58,8 +58,8 @@ def write_mp4(path, colours, fps=12, size=SIZE, sound=False):
 
     with av.open(str(path), "w") as container:
         stream = container.add_stream("libx264", rate=fps, options={"crf": "1"})
-        stream.width, stream.height = size
-        stream.pix_fmt = "yuv444p"
+        stream.codec_context.width, stream.codec_context.height = size
+        stream.codec_context.pix_fmt = "yuv444p"
         track = container.add_stream("aac", rate=48000) if sound else None
         for colour in colours:
             frame = np.full((size[1], size[0], 3), colour, np.uint8)

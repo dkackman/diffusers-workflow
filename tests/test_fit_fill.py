@@ -226,7 +226,11 @@ def _write_take(path, frames, size=(96, 54)):
     width, height = size
     container = av.open(path, "w")
     stream = container.add_stream("libx264", rate=24)
-    stream.width, stream.height, stream.pix_fmt = width, height, "yuv420p"
+    (
+        stream.codec_context.width,
+        stream.codec_context.height,
+        stream.codec_context.pix_fmt,
+    ) = width, height, "yuv420p"
     for index in range(frames):
         frame = av.VideoFrame.from_ndarray(
             numpy.full((height, width, 3), 40 + index % 100, numpy.uint8),

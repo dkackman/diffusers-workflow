@@ -143,7 +143,7 @@ def write_shifted_two_tone_mp4(path, offset_seconds=1.0, sample_rate=8000):
 
     container = av.open(str(path), "w")
     audio = container.add_stream("aac", rate=sample_rate)
-    audio.layout = "stereo"
+    audio.codec_context.layout = "stereo"
     offset = int(offset_seconds * sample_rate)  # audio time_base is 1/rate
 
     def shifted(packets):

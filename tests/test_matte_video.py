@@ -68,7 +68,11 @@ def _write_mp4(path, frames=6, fps=12, width=48, height=32):
 
     container = av.open(str(path), "w")
     stream = container.add_stream("libx264", rate=fps)
-    stream.width, stream.height, stream.pix_fmt = width, height, "yuv420p"
+    (
+        stream.codec_context.width,
+        stream.codec_context.height,
+        stream.codec_context.pix_fmt,
+    ) = width, height, "yuv420p"
     for i in range(frames):
         arr = np.full((height, width, 3), i * 20, np.uint8)
         for packet in stream.encode(av.VideoFrame.from_ndarray(arr, format="rgb24")):
