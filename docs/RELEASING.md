@@ -150,8 +150,13 @@ a known issue in 0.28.0 is fixed.
   (`start_sample` and `num_samples` in `media.shots`). They used to come back empty
   (#2323).
 
-Both 0.28.1 fixes, the refused pipeline step arguments and the numba minimum, are in
-this release too.
+**Coming from 0.28.0?** Both 0.28.1 fixes are in this release too:
+
+- **Security:** a workflow can no longer set `custom_generate`, `trust_remote_code`
+  or `custom_pipeline` in the arguments of a pipeline step, unless the server was
+  started with `--trust-workflows`.
+- **Install:** dw asks for numba 0.67.0 or newer, so an install with an old uv (0.5)
+  no longer fails.
 
 ### 0.28.1
 
