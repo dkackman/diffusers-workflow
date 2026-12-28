@@ -146,8 +146,33 @@ a known issue in 0.28.0 is fixed.
 - A refused font says what a font can be (#2305), and a template run without its
   required media says which variable was left out (#2271).
 - A step reused from the cache keeps its role in the job's list of files (#2272).
-- An install with an old uv (0.5) no longer fails on numba (dw now asks for
-  `numba>=0.67.0`). Newer uv and pip were not affected.
+- `trim_video` of a joined clip keeps each shot's place in the soundtrack
+  (`start_sample` and `num_samples` in `media.shots`). They used to come back empty
+  (#2323).
+
+Both 0.28.1 fixes, the refused pipeline step arguments and the numba minimum, are in
+this release too.
+
+### 0.28.1
+
+<!-- Patch release on top of v0.28.0 (2026-12-28). Paste into the GitHub release body once the tag has published: gh release edit v0.28.1 --notes-file ... -->
+
+A small release with one security fix and one install fix. Please update,
+especially if other people can send workflows to your server, or you run workflow
+files you did not write.
+
+- **Security:** a workflow can no longer set `custom_generate`, `trust_remote_code`
+  or `custom_pipeline` in the arguments of a pipeline step, unless the server was
+  started with `--trust-workflows`. Tasks and model loading already refused them.
+  `validate_workflow` names the key, and a run checks again before the call. No
+  bundled workflow uses these keys.
+- **Install:** dw now asks for numba 0.67.0 or newer. With numpy 2.6.0 out before a
+  numba that supports it, an old uv (0.5) picked numba 0.53.1, which does not build
+  on Python 3.12, and the install stopped with `Cannot install on Python version
+  3.12`. Newer uv, and **Update dw**, were not affected. If your install stopped this
+  way, run the install command again.
+
+**To update,** press **Update dw** or run the install command again.
 
 ### 0.28.0
 
