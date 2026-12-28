@@ -530,10 +530,13 @@ them under the picture by hand. No model runs. Whether Resolve loads these
 WAVs is **unconfirmed**: nobody has tried the import.
 
 **1. Save a copy, used only to make the parts.** Read the template
-(`get_workflow("templates/assemble-and-score")`), set its `id` to
+(`get_workflow("templates/assemble-and-score")`), remove the top-level
+`observed` block if the answer has one, set the `id` to
 `assemble-and-score-parts`, make the changes in step 2 and save it under that
-name (`save_workflow`). The cut itself still runs from the original template,
-since a copy stops tracking it.
+name (`save_workflow`). `observed` is this server's run history, not part of
+the workflow, and a save that includes it is refused (`unknown property
+"observed"`). The cut itself still runs from the original template, since a
+copy stops tracking it.
 
 **2. Add one `mix_audio` step per sound.** Set these defaults in the copy's
 `variables` and append these steps to the end of its `steps`; change nothing
@@ -612,7 +615,9 @@ has the same length.
 - **Those defaults are not the template's**, so pass all six variables every
   time you run the copy. The template's own values are `score_gain` 1,
   `world_gain` 1.8, `bed_gain` 0, `bed_start_seconds` 0, `bed_seconds` 1 and
-  `audio_bleed_gain_db` 0.
+  `audio_bleed_gain_db` 0. Checked without them, the copy warns that
+  `audio_bleed_gain_db` has no effect. That is harmless, and passing the cut's
+  0 clears it.
 - **A sound the cut doesn't have** still gets a file: with `bed_gain` 0,
   `part_bed` is silent and as long as the others. Leave it out of the edit.
 - **Narration** is not in the template. It needs two variables, `narration`
@@ -670,11 +675,13 @@ part, or open its gallery `url`. Import the picture (*Export the cut for an
 editor*, above), mute its original soundtrack, and put each WAV on its own
 audio track, starting at the film's first frame.
 
-- **The parts are 32-bit float**, so a loud one can't clip. If Resolve won't
-  load them, set `"subtype": "PCM_24"` in each part's `result` and run again.
-  That is safe only for a part that peaks below full scale: a louder one is
-  clipped. `get_gallery_metadata` gives each float part's `peak_dbfs`; it must
-  be under 0.
+- **The parts are 32-bit float**, so a loud one can't clip. If the job warns
+  that a float part is already clipped, ignore it: that is true only of integer
+  files such as `PCM_24`. If Resolve won't load them, set
+  `"subtype": "PCM_24"` in each part's `result` and run again. That is safe
+  only for a part that peaks below full scale: a louder one is clipped.
+  `get_gallery_metadata` gives each float part's `peak_dbfs`; it must be
+  under 0.
 - **`limit: true` can't be reproduced with one fader**, because a limiter's
   gain moves. If the parts must add up to the film, run the cut with `limit`
   off.
