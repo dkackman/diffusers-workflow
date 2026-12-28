@@ -45,6 +45,7 @@ from urllib.parse import urlparse, urlsplit
 from . import references
 from .security import (
     ALLOWED_JSON_EXTENSIONS,
+    FONT_RULE,
     InvalidInputError,
     PathTraversalError,
     validate_file_extension,
@@ -740,6 +741,9 @@ def _task_media_errors(step, path, base_dir, errors):
                 message = _refusal(refuse_url_for_local_file, item, f"'{key}'")
             message = message or _check(item, base_dir, f"'{key}'")
             if message:
+                # 'arial.ttf' reads as a system font: say what one is (#2305)
+                if key == "font":
+                    message = f"{message} {FONT_RULE}."
                 errors.append({"path": sub_path, "message": message})
 
 

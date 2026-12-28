@@ -221,6 +221,33 @@ class TestValidateRefusals:
             _run({"text": "Hi", "width": 64, "height": 64, "align": "middle"})
 
 
+class TestFontRefusalsSayWhatAFontIs:
+    """SE-F091 (#2305): every validate refusal of a font names asset:."""
+
+    @pytest.mark.parametrize(
+        "font",
+        ["arial.ttf", "DejaVuSans.ttf", "Arial", "/etc/passwd", "../../etc/passwd"],
+    )
+    def test_the_refusals_say_what_a_font_is(self, font, tmp_path):
+        arguments = {"text": "x", "font": font}
+        definition = {
+            "steps": [
+                {
+                    "name": "card",
+                    "task": {"command": "text_card", "arguments": arguments},
+                }
+            ]
+        }
+        errors = location_errors(definition, base_dir=str(tmp_path))
+        messages = [e["message"] for e in errors + _errors(arguments)]
+        assert messages
+        assert all("asset:" in m and ".ttf" in m for m in messages)
+
+    def test_a_path_is_not_called_a_bare_name(self):
+        errors = _errors({"text": "x", "font": "/etc/passwd"})
+        assert not any("bare name" in e["message"] for e in errors)
+
+
 class TestFont:
     @pytest.fixture
     def roots(self, tmp_path, monkeypatch):

@@ -51,14 +51,20 @@ def colour_problem(command, value, name):
     return None
 
 
-def font_extension_problem(command, font):
+def font_extension_problem(command, font, is_path=None):
     """The refusal for a `font` that names no .ttf/.otf file - a bare
-    system name such as 'Arial' included - or None."""
+    system name such as 'Arial' included - or None. `is_path` says whether
+    the caller wrote a path, when `font` is only its file name."""
     extensions = sorted(_security().ALLOWED_FONT_EXTENSIONS)
     extension = os.path.splitext(str(font))[1].lower()
     if extension in extensions:
         return None
-    named = f"a {extension} file" if extension else "a bare name"
+    if is_path is None:
+        is_path = bool(os.path.dirname(str(font)))
+    if extension:
+        named = f"a {extension} file"
+    else:
+        named = "a file with no extension" if is_path else "a bare name"
     return (
         f"{command} needs 'font' as a {'/'.join(extensions)} font file - an "
         f"'asset:' reference to a font uploaded with upload_asset, or a path "
@@ -95,12 +101,15 @@ def load_font_path(command, font):
         )
     refuse_url_for_local_file(font, "a font")
     path = validate_media_path(font, None, "a font", require_exists=False)
-    problem = font_extension_problem(command, os.path.basename(path))
+    problem = font_extension_problem(
+        command, os.path.basename(path), is_path=bool(os.path.dirname(font))
+    )
     if problem:
         raise InvalidInputError(problem)
     if not os.path.isfile(path):
         raise InvalidInputError(
-            f"{command}: no font file at {os.path.basename(path)!r}"
+            f"{command}: no font file at {os.path.basename(path)!r}. "
+            f"{_security().FONT_RULE}."
         )
     return path
 

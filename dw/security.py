@@ -34,6 +34,11 @@ ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".flac", ".ogg"}
 ALLOWED_LUT_EXTENSIONS = {".cube"}
 # A font file the text tasks draw with (dw/tasks/text_layout.py), parsed by FreeType
 ALLOWED_FONT_EXTENSIONS = {".ttf", ".otf"}
+# What a `font` argument may be, said by every refusal of one
+FONT_RULE = (
+    "A font is a .otf/.ttf font file - an 'asset:' reference to a font uploaded "
+    "with upload_asset, or a path - and is never looked up by system name"
+)
 # The most pixels an image a caller names is decoded at. A PNG header can claim
 # any size, and Pillow only warns below twice its own MAX_IMAGE_PIXELS, so this
 # is checked after Image.open and before anything decodes. An 8K frame is 33M.
