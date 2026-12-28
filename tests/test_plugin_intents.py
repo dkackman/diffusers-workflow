@@ -86,7 +86,7 @@ EXEMPT = {
     "blockout-ref2va.md": "an MCP probe with no template; its counts missed the gate and Don accepted arm C as an optional technique, which minimax-h3's references/blockout.md carries (#2089, S8, #2286)",
     "face-performance-ref2va.md": "an MCP probe with no template; its gate settles whether #2203's prompt pattern gets a plan (stage 1, #2214)",
     "2245-upscale-seams.md": "an upscaler seam measurement with no template change; whether its steps are visible is Don's call, and it feeds #2245's plan v2 (stage 1, #2258)",
-    "2292-resolve-parts.md": "a hand-made timeline for a DaVinci Resolve import check, no model and no template; Don's import settles whether #2291 gets a stage 2 (stage 1, #2292)",
+    "2292-resolve-parts.md": "a hand-made timeline for a DaVinci Resolve import check, no model and no template; Don chose instructions only, which long-form's references/run-and-repair.md carries (#2291, stages #2292 and #2297)",
 }
 
 

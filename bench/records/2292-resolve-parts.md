@@ -1,6 +1,6 @@
 # Named audio tracks in DaVinci Resolve: a hand-made timeline
 
-Stage 1 of #2291 (#2292). Status: **the parts and the bundle are made and measured, 2026-12-27. The Resolve import has not been tried: Don does it, and his answer on #2291 decides whether `export_timeline` gets an `audio_tracks` argument, the recipe is documented, or neither.**
+Stage 1 of #2291 (#2292). Status: **the parts and the bundle are made and measured, 2026-12-27. The Resolve import has not been tried. Don chose instructions only (2026-12-27): the recipe is in the `long-form` skill's `references/run-and-repair.md`, *Separate sounds for an editor* (#2297), and `export_timeline` gets no `audio_tracks` argument.**
 
 The question: does DaVinci Resolve import an `.otioz` with one named audio track per part of a film's sound, and does the result line up and sound like the film? No engine change was made for this.
 
@@ -46,6 +46,6 @@ Levels include the clicks. The gain that fits the film best is -0.81 dB: the enc
 
 **The server's saved copy** of the workflow differs from the bench file in five defaults: `score_gain`, `bed_gain`, `narration_gain`, `bed_start_seconds` and `bed_seconds`. A default of `1.0` arrives over MCP as `1`, and a variable whose default is an integer then refuses a value like 0.45. The run set all five itself, so its output is the same as the bench file's would be.
 
-## To check in Resolve
+## Not checked in Resolve
 
-The five checks and the choice they lead to are in #2291's plan. Not known yet: whether Resolve reads the bundle, keeps the track names, reads float WAV, and keeps the clicks aligned. If float is what fails, the fallback is 24-bit parts.
+No import result is recorded here, and none is awaited. Still unknown: whether Resolve reads the bundle, keeps the track names, reads float WAV, and keeps the clicks aligned. The guide says that loading the float parts is unconfirmed, and gives 24-bit parts as the fallback.

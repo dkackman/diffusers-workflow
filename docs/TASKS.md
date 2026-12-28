@@ -819,6 +819,10 @@ since a track lays its clips end to end, and so is a shot that runs past the
 video's last frame. The concept and schema come from
 leonardofrito/Directors-Cut (MIT); see [ATTRIBUTIONS.md](ATTRIBUTIONS.md).
 
+The bundle carries the finished mix; for one WAV per sound to lay under the
+picture, follow *Separate sounds for an editor* in the `long-form` skill's
+`references/run-and-repair.md`.
+
 ### dissolve_videos
 
 Join videos with a cross-dissolve at every seam, and fade the whole piece in
