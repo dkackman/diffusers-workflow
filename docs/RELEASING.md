@@ -51,6 +51,27 @@ A PyPI install gets released `diffusers`, which may lag the newest pipelines; in
 
 GitHub generates notes from commits at tag time. The sections below are the hand-written notes: the newest is drafted at release prep and pasted into the GitHub release body once the tag has published (`gh release edit v<version> --notes-file ...`). Items a branch's author wants the next note to name go in a new section at the top.
 
+### 0.28.1
+
+<!-- Patch release on top of v0.28.0 (2026-12-28). Paste into the GitHub release body once the tag has published: gh release edit v0.28.1 --notes-file ... -->
+
+A small release with one security fix and one install fix. Please update,
+especially if other people can send workflows to your server, or you run workflow
+files you did not write.
+
+- **Security:** a workflow can no longer set `custom_generate`, `trust_remote_code`
+  or `custom_pipeline` in the arguments of a pipeline step, unless the server was
+  started with `--trust-workflows`. Tasks and model loading already refused them.
+  `validate_workflow` names the key, and a run checks again before the call. No
+  bundled workflow uses these keys.
+- **Install:** dw now asks for numba 0.67.0 or newer. With numpy 2.6.0 out before a
+  numba that supports it, an old uv (0.5) picked numba 0.53.1, which does not build
+  on Python 3.12, and the install stopped with `Cannot install on Python version
+  3.12`. Newer uv, and **Update dw**, were not affected. If your install stopped this
+  way, run the install command again.
+
+**To update,** press **Update dw** or run the install command again.
+
 ### 0.28.0
 
 <!-- Drafted from v0.27.1..develop at release prep (2026-12-26). Paste into the GitHub release body once the tag has published: gh release edit v0.28.0 --notes-file ... -->
