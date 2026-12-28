@@ -675,9 +675,11 @@ part, or open its gallery `url`. Import the picture (*Export the cut for an
 editor*, above), mute its original soundtrack, and put each WAV on its own
 audio track, starting at the film's first frame.
 
-- **The parts are 32-bit float**, so a loud one can't clip. If the job warns
-  that a float part is already clipped, ignore it: that is true only of integer
-  files such as `PCM_24`. If Resolve won't load them, set
+- **The parts are 32-bit float**, so a loud one can't clip. The job may warn
+  that one peaks above full scale and leaves no headroom. That is expected:
+  `gain_db` on the master fader brings the whole mix back under it. If an older
+  server warns that a float part is already clipped, ignore it: that is true
+  only of integer files such as `PCM_24`. If Resolve won't load them, set
   `"subtype": "PCM_24"` in each part's `result` and run again. That is safe
   only for a part that peaks below full scale: a louder one is clipped.
   `get_gallery_metadata` gives each float part's `peak_dbfs`; it must be
