@@ -69,8 +69,9 @@ track (`pair_audio`, and `join_windows`, which builds its frame side from the
 windows and puts the source's track back whole, #601), or builds a video with
 no shots at all (a decode, a face-track crop, or `window_video`'s one window
 of a longer source, #601), or clips the list to a kept span
-(`trim_video`, via `trimmed_shots(shots, head_trim, keep_frames)`, sample side
-cleared; a clip with no shots carries one spanning the kept frames, #627).
+(`trim_video`, via `trimmed_shots` with `track=` the cut track: each measured
+sample span is clipped and re-based to it, an unmeasured one stays null (#2323);
+a clip with no shots carries one spanning the kept frames, #627).
 `change_speed` moves each boundary to the frame that now shows it
 (`retimed_shots`), and `reverse_video` turns the list round, each seam's
 attributes going to the shot that now opens it (`reversed_shots`).
