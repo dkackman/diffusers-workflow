@@ -161,6 +161,46 @@ def test_the_copy_validates(build, tmp_path):
     assert workflow.validation_errors() == []
 
 
+def test_what_get_workflow_answers_saves_once_observed_is_removed(tmp_path):
+    """Step 1 over MCP: `get_workflow` adds `observed` to a template this server
+    has run, and a save of that is refused until the block is dropped."""
+    from dw.workflow import Workflow
+    from dw_mcp import catalog
+    from tests.test_mcp_catalog import scripted
+
+    route = "/api/workflows/templates/assemble-and-score"
+    client, _ = scripted(
+        {
+            ("GET", route): (200, _template()),
+            ("GET", f"{route}/variables"): (200, {"observed": {"runs": 70}}),
+        }
+    )
+    answer = catalog.get_workflow(client, "templates/assemble-and-score")
+    added = set(answer) - set(_template())
+    assert added == {"observed"}
+
+    recipe = _blocks()[0]
+    answer["id"] = "assemble-and-score-parts"
+    answer["variables"].update(recipe["variables"])
+    answer["steps"] += recipe["steps"]
+    (error,) = Workflow(answer, str(tmp_path), COPY).validation_errors()
+    assert 'unknown property "observed"' in str(error)
+
+    del answer["observed"]
+    assert Workflow(answer, str(tmp_path), COPY).validation_errors() == []
+
+
+def test_the_cuts_own_bleed_gain_clears_the_inert_warning():
+    from dw.argument_warnings import workflow_argument_warnings
+
+    def inert(arguments):
+        found = workflow_argument_warnings(_parts_copy(), arguments)
+        return [w for w in found if "'audio_bleed_gain_db' has no effect" in w]
+
+    assert len(inert({})) == 1
+    assert inert({"audio_bleed_gain_db": 0}) == []
+
+
 def test_no_default_the_guide_sets_can_turn_into_an_integer():
     """1.0 reaches a saved copy as 1, which refuses 0.45: every float default
     of the template that is a whole number is in the block, as a fraction."""
@@ -232,6 +272,9 @@ def test_the_warnings_are_in_the_section():
     section = " ".join(_section().split())
     for claim in (
         "used only to make the parts",
+        "remove the top-level `observed` block",
+        "`audio_bleed_gain_db` has no effect",
+        "a float part is already clipped, ignore it",
         "cut itself still runs from the original template",
         "**unconfirmed**",
         '`"subtype": "PCM_24"`',
