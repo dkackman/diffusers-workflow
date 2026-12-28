@@ -11,6 +11,11 @@ cd "$(dirname "$0")/.."
 
 rm -rf dw/server/ui
 cp -r ui/dist dw/server/ui
+# The licence of what the built UI carries copies of: the Geist fonts and the
+# shadcn-svelte components (docs/ATTRIBUTIONS.md)
+mkdir -p dw/server/ui/licenses
+cp ui/node_modules/@fontsource-variable/geist/LICENSE dw/server/ui/licenses/geist-OFL.txt
+cp ui/src/lib/kit/LICENSE.md dw/server/ui/licenses/shadcn-svelte-MIT.md
 
 # The guides dw.server serves at /api/guides. A checkout reads the repo's
 # docs/ directly (dw/server/guides.py prefers it), so this copy only matters

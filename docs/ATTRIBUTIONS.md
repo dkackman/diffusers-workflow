@@ -10,7 +10,7 @@ repository it downloads from.
 
 ## Code included in this repository
 
-Each copied or ported file keeps its upstream licence notice in its header.
+Each copied or ported Python file keeps its upstream licence notice in its header.
 
 | File | Source | Licence |
 |---|---|---|
@@ -22,6 +22,10 @@ Each copied or ported file keeps its upstream licence notice in its header.
 | [dw/tasks/mmaudio_decoder.py](../dw/tasks/mmaudio_decoder.py) | Loads diffusers' `MMAudioVAE` and `MMAudioVocoder`; the vocoder is [BigVGAN](https://github.com/NVIDIA/BigVGAN) (no BigVGAN code is copied here: the classes are diffusers') | BigVGAN: MIT, Copyright (c) 2024 NVIDIA CORPORATION |
 | [dw/community_pipelines/pipeline_flux_rf_inversion.py](../dw/community_pipelines/pipeline_flux_rf_inversion.py) | The diffusers community RF-Inversion pipeline, after [RF Inversion](https://rf-inversion.github.io/) by Litu Rout, Yujia Chen, Nataniel Ruiz, Constantine Caramanis, Sanjay Shakkottai and Wen-Sheng Chu | Apache-2.0, Copyright 2024 Black Forest Labs and The HuggingFace Team |
 | [dw/prompt_weighting.py](../dw/prompt_weighting.py) | Based on [sd_embed](https://github.com/xhinker/sd_embed) by Andrew Zhu | Apache-2.0 |
+| [ui/src/lib/kit/](../ui/src/lib/kit/) | The web UI's components, copied from [shadcn-svelte](https://github.com/huntabyte/shadcn-svelte) and trimmed | MIT, [ui/src/lib/kit/LICENSE.md](../ui/src/lib/kit/LICENSE.md) |
+| The built web UI (in the wheel and the Docker image) | The Geist and Geist Mono fonts, from [vercel/geist-font](https://github.com/vercel/geist-font) | SIL Open Font License 1.1 |
+
+The wheel and the image carry both licence texts in `dw/server/ui/licenses/`.
 
 ## Model weights with their own terms
 
