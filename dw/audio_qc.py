@@ -180,8 +180,12 @@ def warn_if_written_above_full_scale(
     subtype clips a sample outside [-1, 1] at write time, so the pre-write
     prediction and the post-write ground truth are two different facts about
     the same file rather than a duplicate of one, and both are worth reading
-    (#295). The caller decides which case applies (`content_type`), not this
-    function.
+    (#295).
+
+    A FLOAT or DOUBLE wav/aiff save is silent after the pre-write check too:
+    the file holds the very samples that check measured, unclipped, so a
+    second report would have nothing to add (#2301). The caller decides which
+    case applies (`content_type` and `float_samples`), not this function.
 
     `info` lets a caller that already decoded the file (`_probe_written_media`)
     hand the result in rather than have this probe it again. Best effort
@@ -425,9 +429,10 @@ def written_peak_already_warned(
     Only a plain audio save suppresses the post-write check; a lossless one
     only when a normalizer consumed it, a lossy one also when the pre-write
     warning fired. A float save is never re-reported: the file holds the very
-    samples the pre-write check measured, unclipped (#2301). A video gets the ground-truth check, unless a normalizer
-    or a level-matching join consumes it: that step resets the level it
-    ships at, so the file's own written peak is not the deliverable's (#671).
+    samples the pre-write check measured, unclipped (#2301). A video gets the
+    ground-truth check, unless a normalizer or a level-matching join consumes
+    it: that step resets the level it ships at, so the file's own written
+    peak is not the deliverable's (#671).
     """
     if not content_type.startswith("audio"):
         return consumed_by_normalizer
