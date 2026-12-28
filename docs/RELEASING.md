@@ -51,19 +51,99 @@ A PyPI install gets released `diffusers`, which may lag the newest pipelines; in
 
 GitHub generates notes from commits at tag time. The sections below are the hand-written notes: the newest is drafted at release prep and pasted into the GitHub release body once the tag has published (`gh release edit v<version> --notes-file ...`). Items a branch's author wants the next note to name go in a new section at the top.
 
-### Next
+### 0.29.0
 
-- **Four effects for a finished clip.** `change_speed` (with its sound, keeping the pitch or not), `reverse_video`, `punch_in` (hard, or a slow push or pull) and `shake_video` (throughout, or a jolt at each impact). All run on the CPU, each with a template: `change-speed`, `reverse-clip`, `punch-in`, `camera-shake`.
-- **Finish the film in dw.** The workflows guide has a new section, *Finishing in dw*: which template, task or tool does each job an agent would otherwise do with local ffmpeg. The MCP instructions, the agent rules and the LTX-2.5 and Kandinsky 6 skills point at it.
-- `list_tasks` says what each command does (`summaries`), so an agent can search it by what it wants done.
-- **Listings and refusals name files as you address them.** The MCP listings (`list_workflows`, `list_prompts`, `list_assets`, `list_loras`) give each entry of `libraries` as `origin` and `writable`; `root` is no longer there, and the HTTP listings are unchanged. The Workflows, Prompts and Assets pages and both editors show locations relative to the workspace (`workflows/`, `prompts/`, `assets/`). A rerun whose saved workflow is gone names the workflow and the job, and suggests where it moved. A missing prompt and a read-only entry name the library, a workflow cycle names the catalog files in it, and a `base_dir` that cannot be used is quoted as it was sent. The plan in a 409 for a changed cost acknowledgement has `workspace` and no longer `output_dir`, as the validate plan already did.
-- When the HTTP MCP endpoint refuses a path on your own machine, it names the setup that accepts one (`dw-mcp` over stdio).
-- **Workspace folders.** Drag a workspace in the sidebar onto a folder, or onto another workspace to make one, and out again; each row's menu does the same without a drag. Folders are kept on the server and move nothing on disk (`PATCH /api/workspace-folders`).
-- Folders in the sidebar have their own icon and name colour, the arrow keys walk the tree, and the open workspace's pages can be folded away.
-- Every page of a workspace says when it was last used. A workspace's `mtime` (`GET /api/workspaces?times=true`) now counts its requests ledger.
-- **An actor over a new background.** `templates/composite-video` mattes a clip and lays its subject over a still or another clip (`composite_video`), keeping the actor's own pixels and the clip's sound (#2248).
-- **Story checks before rendering.** The `script-to-video` skill now takes a story idea as well as a script: it settles the idea in one sentence, asking about gaps, and checks that each shot earns its place. It proposes and you decide. `storyboard` says how to show time passing with one framing (#2274).
-- **A grey 3D block-out for an exact camera (optional).** The `minimax-h3` skill says how to have an H3 shot follow the camera, places and timing of a rough grey clip rendered in your own Blender, and `storyboard` points to it. It is the last thing to try, and its limits are listed (#2089).
+<!-- Drafted from v0.28.0..develop at release prep (2026-12-28). Paste into the GitHub release body once the tag has published: gh release edit v0.29.0 --notes-file ... -->
+
+This release adds more ways to finish a film without leaving dw: speed changes,
+reversed clips, punch-ins, camera shake, timed captions and an actor over a new
+background. A running job now says how long it has left. The web UI has a new
+look, and workspaces can be sorted into folders. The multi-GPU hang listed as a
+known issue in 0.28.0 is fixed.
+
+**Breaking and behaviour changes**
+
+- **The MCP listings no longer give `root`.** `list_workflows`, `list_prompts`,
+  `list_assets` and `list_loras` give each library's `origin` and `writable`. The
+  HTTP listings are unchanged.
+- **The 409 for a changed cost acknowledgement** has `workspace` in its plan and
+  no longer `output_dir`, as the validate plan already did.
+- **Messages name files as you address them.** The Workflows, Prompts and Assets
+  pages and both editors show locations relative to the workspace (`workflows/`,
+  `prompts/`, `assets/`). A refused submit or rerun names the workflow, library or
+  job, and a `base_dir` that cannot be used is quoted as it was sent. A script that
+  matches the old text needs updating.
+- **`validate_workflow` catches the wrong kind of file in one more place**: a
+  reference written as `{"location": ...}`, such as a clip given where a picture
+  belongs.
+
+**Tasks and templates**
+
+- **Four effects for a finished clip.** `change_speed` (with its sound, keeping the
+  pitch or not), `reverse_video`, `punch_in` (hard, or a slow push or pull) and
+  `shake_video` (throughout, or a jolt at each impact). All run on the CPU, each
+  with a template: `change-speed`, `reverse-clip`, `punch-in`, `camera-shake`.
+- **An actor over a new background.** `templates/composite-video` mattes a clip and
+  lays its subject over a still or another clip (`composite_video`), keeping the
+  actor's own pixels and the clip's sound (#2248).
+- **Timed captions.** `text_overlay` takes `captions`: a list of
+  `{text, start, end}`, or a whole `transcribe_audio` result with timestamps
+  (#2282).
+- **Small, far-off faces in MiniMax H3 clips.** `templates/minimax/face-repair-ref`
+  redraws one from a picture of the person and pastes back only the person.
+  `paste_face_track` takes the two person mattes this uses (#2287, #2288).
+- `templates/matte-video` has a price: about 0.4 minutes on an RTX 3090.
+  `templates/upscale-spandrel` says its default model, UltraSharp, is for
+  non-commercial use only (#2267).
+
+**Agents and MCP**
+
+- **Time left on a running job.** `get_job` (`GET /api/jobs/{id}`) gives
+  `progress.time_left`, measured from the job's own finished segments, list items or
+  iterations. It is empty until the first one finishes, and for a job with no
+  repeated part (#2310).
+- **Finish the film in dw.** The workflows guide has a new section, *Finishing in
+  dw*: which template, task or tool does each job an agent would otherwise do with
+  local ffmpeg. The MCP instructions, the agent rules and the LTX-2.5 and
+  Kandinsky 6 skills point at it.
+- `list_tasks` says what each task command does (`summaries`). Image processors are
+  listed by name only.
+- When the HTTP MCP endpoint refuses a path on your own machine, it names the setup
+  that accepts one (`dw-mcp` over stdio). Asking for a model that is already
+  downloading returns that download's id (#2312).
+- **Skills.** `script-to-video` also takes a story idea: it settles the idea in one
+  sentence and checks that each shot earns its place, and you decide (#2274).
+  `storyboard` says how to show time passing with one framing. `minimax-h3` can have
+  a shot follow a rough grey clip rendered in your own Blender, as a last resort for
+  an exact camera (#2089). `long-form` says how to make a separate sound file per
+  track for an editor (#2297).
+
+**Web UI**
+
+- **A new look**, built on shadcn-svelte: black, white and grey, with colour kept for
+  state. Jobs and Requests are tables, and there is a Help menu.
+- **Workspace folders.** Drag a workspace in the sidebar onto a folder, or onto
+  another workspace to make one, and out again; each row's menu does the same without
+  a drag. Folders are kept on the server and move nothing on disk
+  (`PATCH /api/workspace-folders`). The arrow keys walk the tree.
+- Every page of a workspace says when it was last used.
+
+**Fixes**
+
+- On a server with two or more cards, a job that needs more memory than is free no
+  longer waits forever behind an idle worker (#2246).
+- MiniMax H3's `refine_tiles` draws its noise on the seed generator's device (#2295).
+- LoRAs: `downloads_required` checks the revision a workflow pins (#2281). Several
+  MiniMax H3 catalog entries have a new pin or a corrected licence, and
+  `recommend_loras` no longer calls a whole repo rejected because of one entry
+  (#2280).
+- A floating-point WAV with samples above full scale is no longer reported as clipped
+  (#2301, #2302).
+- A refused font says what a font can be (#2305), and a template run without its
+  required media says which variable was left out (#2271).
+- A step reused from the cache keeps its role in the job's list of files (#2272).
+- An install with an old uv (0.5) no longer fails on numba. Newer uv and pip were not
+  affected.
 
 ### 0.28.0
 
