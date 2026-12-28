@@ -90,6 +90,11 @@ dependencies = [
     # Upscaling and face restoration tasks
     "spandrel>=0.4.2",
     "facexlib>=0.3.0",
+    # Not imported here: facexlib needs numba and sets no floor. When a new numpy
+    # is out before numba supports it, an old uv (0.5) keeps that numpy and falls
+    # back to numba 0.53.1, from before numba capped numpy, which does not build on
+    # Python 3.12. 0.67.0 is the first numba for the numpy floor below.
+    "numba>=0.67.0",
     # Imaging and media
     "numpy>=2.5.4",
     "Pillow>=13.0.0",
