@@ -77,6 +77,8 @@ def audio_video(num_frames, level, fps=4, sample_rate=100):
 #   "carries"   - copies an unchanged input's shots across (carried_shots)
 #   "rescales"  - stretches an input's shots to a new frame count (rescaled_shots)
 #   "remeasures" - keeps the frame side, re-measures the sample side (remeasured_shots)
+#   "retimes"   - moves each shot to the frames that now show it (retimed_shots)
+#   "reverses"  - turns the list round for a clip played backwards (reversed_shots)
 #   "none"      - the video is not joined from named inputs; no shots kwarg at all
 EXPECTED_SITES = {
     ("dw/tasks/concat_videos.py", "concat_videos"): ("populates", 1),
@@ -110,6 +112,8 @@ EXPECTED_SITES = {
     ("dw/tasks/paste_box.py", "paste_into_box"): ("carries", 1),
     ("dw/tasks/composite_video.py", "composite_video"): ("carries", 1),
     ("dw/tasks/trim.py", "trim_video"): ("trims", 1),
+    ("dw/tasks/clip_speed.py", "change_speed"): ("retimes", 1),
+    ("dw/tasks/clip_speed.py", "reverse_video"): ("reverses", 1),
     # the take's own frame count, so its shots hold as they were
     ("dw/tasks/trim.py", "replace_cuts"): ("carries", 1),
     # the take's shots with the repaired span as one shot of its own
@@ -122,6 +126,8 @@ _SHOTS_HELPER_BY_DECISION = {
     "rescales": "rescaled_shots",
     "remeasures": "remeasured_shots",
     "trims": "trimmed_shots",
+    "retimes": "retimed_shots",
+    "reverses": "reversed_shots",
 }
 
 

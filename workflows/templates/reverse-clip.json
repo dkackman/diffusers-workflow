@@ -1,0 +1,25 @@
+{
+  "id": "ReverseClip",
+  "description": "Plays a clip that is already rendered backwards, on the CPU. 'clip' is the video: an 'output:' or 'asset:' ref. 'sound' \"reverse\" (the default) plays its soundtrack backwards with the picture, \"keep\" leaves it running forwards under it. To reverse part of a clip, cut the part with trim_video first and join it back with concat_videos.",
+  "summary": "Play a finished clip backwards, with its sound reversed or left running forwards. CPU only.",
+  "variables": {
+    "clip": "asset:clip.mp4",
+    "sound": "reverse"
+  },
+  "steps": [
+    {
+      "name": "reverse",
+      "task": {
+        "command": "reverse_video",
+        "arguments": {
+          "clip": "variable:clip",
+          "sound": "variable:sound"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "subfolder": "final"
+      }
+    }
+  ]
+}

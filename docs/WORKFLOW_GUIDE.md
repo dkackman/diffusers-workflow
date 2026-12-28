@@ -1384,6 +1384,10 @@ that is already on the server as `output:<name>` or `asset:<name>`.
 | Hold stills as a clip | `templates/animatic` | `stills_to_video` |
 | Resize or letterbox a clip; crop a still | `templates/recenter-crop` (still) | `fit_to_model`; `recenter_crop` |
 | Grade, add grain, sharpen, steady | | `grade`, `apply_lut`, `film_grain`, `sharpen`, `stabilize_video` |
+| Slow down, speed up | `templates/change-speed` | `change_speed` |
+| Play backwards | `templates/reverse-clip` | `reverse_video` |
+| Punch in, push in or pull out | `templates/punch-in` | `punch_in` |
+| Camera shake, or a jolt at an impact | `templates/camera-shake` | `shake_video` |
 | Replace the background (GPU: mattes the clip) | `templates/composite-video` | `matte_video`, `composite_video` |
 | Hand the cut to an editor | | `export_timeline` |
 
@@ -1406,8 +1410,7 @@ writes local files.
 
 Local tools are still right for a measurement dw has no probe for, for
 preparing a photo before you upload it, and for playing a file to the user.
-When a cut needs an effect dw does not have (changing a clip's speed, playing
-it backwards, a punch-in, camera shake), say so to the user, make that one
+When a cut needs an effect dw does not have, say so to the user, make that one
 piece locally, upload it with `upload_asset`, and do the rest of the cut in
 dw.
 
