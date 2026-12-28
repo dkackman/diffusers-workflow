@@ -452,7 +452,7 @@ def test_the_command_is_registered_with_its_media_argument():
 
 def test_a_source_outside_the_roots_is_refused_at_validate(tmp_path):
     import dw.tasks.model_handlers  # noqa: F401 - registers the task
-    from dw.locations import location_errors
+    from dw.location_checks import location_errors
 
     workflow = {
         "id": "x",

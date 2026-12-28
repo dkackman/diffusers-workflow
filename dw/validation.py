@@ -67,7 +67,7 @@ from .guides import (
 from .hold_audio import hold_audio_errors, mask_errors, refine_strength_errors
 from .kernel_availability import kernel_availability_errors
 from .library import SubWorkflowNotFound, catalog_path
-from .locations import location_errors
+from .location_checks import location_errors
 from .media import probe_metadata
 from .pipeline_limits import pipeline_limit_errors
 from .previous_results import (
@@ -306,7 +306,7 @@ ERROR_CHECKS = [
         "scalar_results", lambda c: scalar_result_errors(c.expanded, c.source_indices)
     ),
     # A location policy refuses before a model load is spent on the run
-    # rather than after it (dw/locations.py)
+    # rather than after it (dw/location_checks.py)
     Check(
         "locations",
         lambda c: location_errors(c.expanded, c.source_indices, c.base_dir),

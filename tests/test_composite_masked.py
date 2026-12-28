@@ -200,7 +200,7 @@ class TestAtValidation:
         assert [e["path"] for e in errors] == [f"steps[0].task.arguments.{name}"]
 
     def test_a_traversing_generated_is_refused(self):
-        from dw.locations import location_errors
+        from dw.location_checks import location_errors
 
         errors = location_errors({"steps": [step({"generated": "../../etc/x.png"})]})
         assert [e["path"] for e in errors] == ["steps[0].task.arguments.generated"]
