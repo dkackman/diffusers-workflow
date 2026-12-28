@@ -55,26 +55,22 @@ GitHub generates notes from commits at tag time. The sections below are the hand
 
 <!-- Patch release on top of v0.28.0 (2026-12-28). Paste into the GitHub release body once the tag has published: gh release edit v0.28.1 --notes-file ... -->
 
-This release has one fix: dw installs again on Macs, and on Linux and Windows
-machines with a CUDA 12 driver.
+A small release with one security fix and one install fix. Please update,
+especially if other people can send workflows to your server, or you run workflow
+files you did not write.
 
-numpy 2.6.0 (2026-12-28) came out before a version of numba that supports it. dw
-needs numba through `facexlib`, which accepts any version, so the installer paired
-the new numpy with numba 0.53.1, which does not build on Python 3.12. dw now asks
-for numba 0.67.0 or newer, and numpy stays below 2.6 until numba supports it.
+- **Security:** a workflow can no longer set `custom_generate`, `trust_remote_code`
+  or `custom_pipeline` in the arguments of a pipeline step, unless the server was
+  started with `--trust-workflows`. Tasks and model loading already refused them.
+  `validate_workflow` names the key, and a run checks again before the call. No
+  bundled workflow uses these keys.
+- **Install:** dw now asks for numba 0.67.0 or newer. With numpy 2.6.0 out before a
+  numba that supports it, an old uv (0.5) picked numba 0.53.1, which does not build
+  on Python 3.12, and the install stopped with `Cannot install on Python version
+  3.12`. Newer uv, and **Update dw**, were not affected. If your install stopped this
+  way, run the install command again.
 
-**Who is affected**
-
-- New installs with the one-line command, and **Update dw**, on macOS and on Linux
-  or Windows with a CUDA 12 driver. The install stops with `Cannot install on Python
-  version 3.12`.
-- With a CUDA 13 driver or no GPU, the installer takes numpy from PyTorch's own
-  index, which has no 2.6 yet, so those installs still worked on 2026-12-28.
-- A dw that is already installed keeps working.
-
-**What to do**
-
-Run the install command again, or press **Update dw** again.
+**To update,** press **Update dw** or run the install command again.
 
 ### 0.28.0
 

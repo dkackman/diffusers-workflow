@@ -1,8 +1,8 @@
 """dw declares a numba floor, though only facexlib uses numba.
 
 facexlib accepts any numba. With no floor of dw's own, numpy 2.6.0 (out before
-a numba that supports it) made uv pick numba 0.53.1, from before numba capped
-numpy, and the install failed on Python 3.12.
+a numba that supports it) made an old uv pick numba 0.53.1, from before numba
+capped numpy, and the install failed on Python 3.12.
 """
 
 import tomllib
