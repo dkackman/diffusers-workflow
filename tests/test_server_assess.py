@@ -319,6 +319,10 @@ class TestMetadataLevelFindings:
 
         found = level_findings({"kind": "audio", "peak_dbfs": 0.0, "mean_dbfs": -12.0})
         assert [f["rule"] for f in found] == ["full_scale"]
+        # A float save gets no 'audio_clipped' job warning, so the finding,
+        # which reads only the file, points at none (#2302)
+        assert "audio_clipped" not in found[0]["says"]
+        assert "warning" not in found[0]["says"]
         assert found[0]["severity"] == "warn"
         assert "normalize_audio" in found[0]["says"]
         # the gallery reads the written file: past full scale it clips on
