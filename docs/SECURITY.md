@@ -179,6 +179,11 @@ triggered it and pointing at `--trust-workflows`:
   `text_generation`'s `generate_kwargs` and `chat_template_kwargs` hold only
   scalars or lists of them, and none may be one of the pipeline call's own
   arguments (`tokenizer_encode_kwargs`, `images`, a template).
+- **The same keys anywhere in a pipeline step**, its own or a
+  `pipeline_reference`: the arguments a loaded pipeline or a model's
+  `generate()` is called with, and those an object is constructed with. A
+  validation error, and checked again on the resolved arguments just before the
+  call (`require_trusted_call_arguments`).
 - **Remote-code keys anywhere in a task's arguments**: `trust_remote_code`,
   `custom_pipeline` or `custom_generate`, top level or nested, is a validation
   error naming the key and its path, and `Task.run` repeats the check for
