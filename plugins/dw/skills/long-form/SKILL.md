@@ -17,7 +17,7 @@ has no verdict yet: quote no number.
 
 ## Before anything
 
-This skill is written for dw `0.28.0`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.28.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device. H3 is CUDA-first. On a 24 GB Mac,
    `templates/minimax/chained-segments` at its defaults is refused
