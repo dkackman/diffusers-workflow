@@ -167,6 +167,28 @@ def answers(server, tmp_path, request):
 
 
 class TestWhatAdmissionRefuses:
+    @pytest.mark.parametrize("reason", ["fingerprint", "downloads"])
+    def test_a_stale_acknowledgement(self, server, finished, tmp_path, reason):
+        """The plan it answers with names the workspace, not its folder."""
+        job_id, _, plan = finished
+        stale = {
+            "fingerprint": {"fingerprint": "sha256:0", "minutes": 1},
+            "downloads": {"fingerprint": plan["fingerprint"], "downloads": []},
+        }[reason]
+        assert plan["downloads_required"]
+        for route, body in (
+            ("/api/jobs", {"workflow_path": "qa/shot"}),
+            (f"/api/jobs/{job_id}/rerun", {}),
+        ):
+            response = server.client.post(
+                route, json={**body, "acknowledged_cost": stale}
+            )
+            assert response.status_code == 409, response.text
+            assert_no_location(response.text, tmp_path, os.getcwd())
+            detail = response.json()["detail"]
+            assert detail["reason"] == reason
+            assert detail["plan"]["workspace"] == "default"
+
     def test_a_missing_prompt_names_the_library(self, server, finished, tmp_path):
         arguments = {"prompt": "prompt:gone"}
         request = {"workflow": valid_workflow(), "arguments": arguments}

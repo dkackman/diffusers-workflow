@@ -786,7 +786,6 @@ def check_bound_acknowledgement(current, acknowledged, workspace):
             None,
         )
     current["workspace"] = workspace.name
-    current["output_dir"] = workspace.outputs
     if current["fingerprint"] != acknowledged.fingerprint:
         refuse(
             "The run's shape changed since it was acknowledged: the "

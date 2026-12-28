@@ -158,7 +158,7 @@ def validate_path(
             # and the resolved path says where on the server a link leads
             logger.debug(f"Refused path: {path_str} -> {resolved_path}")
             raise PathTraversalError(
-                f"Path outside allowed directory: {os.path.basename(normalized_path)!r}"
+                f"Path outside allowed directory: {os.path.basename(normalized_path.rstrip('/'))!r}"
             )
 
     # Check filename length
