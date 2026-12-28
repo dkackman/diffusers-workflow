@@ -45,6 +45,7 @@ from .timing import denoise_start_hook, first_pass_field, is_compiled, mark
 from .remote import remote_text_encoder
 from ..trust import (
     require_trusted_block,
+    require_trusted_call_arguments,
     require_trusted_pre_load_modules,
 )
 from .. import empty_device_cache, resolve_device
@@ -568,6 +569,11 @@ class Pipeline(H3Arguments):
             )
 
         logger.debug(f"Running pipeline with arguments: {arguments}")
+
+        # Every way in - generate(), invert(), a chain, a plain call - gets
+        # these arguments, some of them computed since the definition was
+        # checked
+        require_trusted_call_arguments(arguments, "pipeline")
 
         try:
             # Handle inversion pipeline

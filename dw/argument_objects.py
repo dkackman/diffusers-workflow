@@ -21,6 +21,7 @@ from .type_helpers import (
 from .argument_media import (
     local_media_file,
 )
+from .trust import require_trusted_call_arguments
 from PIL import Image
 from .security import (
     validate_path,
@@ -371,6 +372,7 @@ def construct_object(object_type, arguments):
     Raises:
         ValueError: If the type cannot be constructed from those arguments
     """
+    require_trusted_call_arguments(arguments, object_type.__name__)
     logger.info(f"Constructing {object_type.__name__} from {', '.join(arguments)}")
     try:
         return object_type(**arguments)

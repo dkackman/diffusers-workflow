@@ -370,6 +370,41 @@ def require_trusted_lora_entries(loras) -> None:
 
 
 def require_trusted_block(block, what: str) -> None:
+    """Refuse a pipeline definition that reaches for remote code: its loader
+    blocks (`_require_trusted_loaders`), then a TASK_REMOTE_CODE_ARGUMENTS key
+    anywhere else in it, such as the arguments its `generate()` takes.
+
+    Raises:
+        UntrustedWorkflowError: If untrusted and any block sets a remote-code
+            key or names a pre_load_modules entry outside the ecosystem
+    """
+    _require_trusted_loaders(block, what)
+    require_trusted_call_arguments(block, what)
+
+
+def require_trusted_call_arguments(arguments, what: str) -> None:
+    """Refuse a call whose arguments set a TASK_REMOTE_CODE_ARGUMENTS key
+    anywhere, unless the workflow is trusted. For the arguments a workflow
+    gives a pipeline, a model's generate() or a constructor.
+
+    Raises:
+        UntrustedWorkflowError: If untrusted and any such key is set
+    """
+    if workflows_are_trusted():
+        return
+    found = remote_code_arguments(arguments)
+    if found:
+        path, key = found[0]
+        where = ".".join(str(part) for part in path)
+        raise UntrustedWorkflowError(
+            f"Refusing to run {what}: it sets '{key}' (at '{where}'), which "
+            f"downloads and executes Python from a model repository, so it "
+            f"needs trusted workflows - see docs/SECURITY.md. Pass "
+            f"--trust-workflows if you trust this workflow's source."
+        )
+
+
+def _require_trusted_loaders(block, what: str) -> None:
     """require_trusted_from_pretrained_arguments over a whole definition:
     every nested block's from_pretrained_arguments, so a gate that covers a
     block added later without enumerating it. A `pre_load_modules` list is
@@ -395,10 +430,10 @@ def require_trusted_block(block, what: str) -> None:
         if key == "loras":
             require_trusted_lora_entries(value)
         if isinstance(value, dict):
-            require_trusted_block(value, key)
+            _require_trusted_loaders(value, key)
         elif isinstance(value, list):
             for entry in value:
-                require_trusted_block(entry, key)
+                _require_trusted_loaders(entry, key)
 
 
 # generate() arguments that load and run code from the Hub. transformers'
@@ -446,7 +481,7 @@ TASK_REMOTE_CODE_ARGUMENTS = tuple(
 
 
 def remote_code_arguments(value, path=()):
-    """Every (path, key) under `value` - a task's arguments, walked through
+    """Every (path, key) under `value` - a step's arguments, walked through
     nested objects and lists - where a TASK_REMOTE_CODE_ARGUMENTS key is set.
     `path` ends with the key itself."""
     found = []
@@ -456,7 +491,7 @@ def remote_code_arguments(value, path=()):
                 found.append((path + (key,), key))
             else:
                 found.extend(remote_code_arguments(item, path + (key,)))
-    elif isinstance(value, list):
+    elif isinstance(value, (list, tuple)):
         for index, item in enumerate(value):
             found.extend(remote_code_arguments(item, path + (index,)))
     return found
@@ -507,6 +542,10 @@ def refuse_unused_task_remote_code(command, arguments) -> None:
         )
 
 
+# The step keys whose block carries arguments a loaded pipeline is called with
+PIPELINE_STEP_KEYS = ("pipeline", "pipeline_reference")
+
+
 def task_remote_code_errors(workflow_definition, source_indices=None):
     """require_trusted_task_arguments as a validate pass, over the
     substituted, expanded definition: every remote-code key in a task step's
@@ -532,7 +571,8 @@ def task_remote_code_errors(workflow_definition, source_indices=None):
 
 
 def pipeline_remote_code_errors(workflow_definition, source_indices=None):
-    """require_trusted_block over each pipeline step as a validate pass: the
+    """require_trusted_block over each step that runs a pipeline, its own or
+    one an earlier step loaded (`pipeline_reference`), as a validate pass: the
     gate the worker runs before a load (workflow_probes.require_trusted_steps),
     so the same message, as [{path, message}] at the step's pipeline path
     (#1410)."""
@@ -541,16 +581,17 @@ def pipeline_remote_code_errors(workflow_definition, source_indices=None):
     if workflows_are_trusted():
         return []
     errors = []
-    for _, _, block, source, where in iter_steps(
-        workflow_definition.get("steps"), source_indices, "pipeline"
-    ):
-        try:
-            require_trusted_block(block, "pipeline")
-        except UntrustedWorkflowError as e:
-            errors.append(
-                {
-                    "path": render_path(("steps", source, "pipeline")),
-                    "message": f"{e}{where}",
-                }
-            )
+    for kind in PIPELINE_STEP_KEYS:
+        for _, _, block, source, where in iter_steps(
+            workflow_definition.get("steps"), source_indices, kind
+        ):
+            try:
+                require_trusted_block(block, "pipeline")
+            except UntrustedWorkflowError as e:
+                errors.append(
+                    {
+                        "path": render_path(("steps", source, kind)),
+                        "message": f"{e}{where}",
+                    }
+                )
     return errors
