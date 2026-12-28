@@ -57,25 +57,25 @@ GitHub generates notes from commits at tag time. The sections below are the hand
 
 This release adds more ways to finish a film without leaving dw: speed changes,
 reversed clips, punch-ins, camera shake, timed captions and an actor over a new
-background. A running job now says how long it has left. The web UI has a new
-look, and workspaces can be sorted into folders. The multi-GPU hang listed as a
-known issue in 0.28.0 is fixed.
+background. An agent can now ask how long a running job has left. The web UI has a
+new look, and workspaces can be sorted into folders. The multi-GPU hang listed as
+a known issue in 0.28.0 is fixed.
 
 **Breaking and behaviour changes**
 
 - **The MCP listings no longer give `root`.** `list_workflows`, `list_prompts`,
   `list_assets` and `list_loras` give each library's `origin` and `writable`. The
   HTTP listings are unchanged.
-- **The 409 for a changed cost acknowledgement** has `workspace` in its plan and
-  no longer `output_dir`, as the validate plan already did.
+- **The 409 for a changed cost acknowledgement** no longer has `output_dir` in its
+  plan, only `workspace`, as the validate plan already did.
 - **Messages name files as you address them.** The Workflows, Prompts and Assets
   pages and both editors show locations relative to the workspace (`workflows/`,
   `prompts/`, `assets/`). A refused submit or rerun names the workflow, library or
   job, and a `base_dir` that cannot be used is quoted as it was sent. A script that
   matches the old text needs updating.
 - **`validate_workflow` catches the wrong kind of file in one more place**: a
-  reference written as `{"location": ...}`, such as a clip given where a picture
-  belongs.
+  file written as `{"location": ...}` for `remove_background` or `matte_video`, such
+  as a clip given to `remove_background`.
 
 **Tasks and templates**
 
@@ -92,16 +92,17 @@ known issue in 0.28.0 is fixed.
 - **Small, far-off faces in MiniMax H3 clips.** `templates/minimax/face-repair-ref`
   redraws one from a picture of the person and pastes back only the person.
   `paste_face_track` takes the two person mattes this uses (#2287, #2288).
-- `templates/matte-video` has a price: about 0.4 minutes on an RTX 3090.
-  `templates/upscale-spandrel` says its default model, UltraSharp, is for
-  non-commercial use only (#2267).
+- `templates/matte-video` has a price: about 0.4 minutes on an RTX 3090 for a
+  5-second clip at 960x544. `templates/upscale-spandrel` says its default model,
+  UltraSharp, is for non-commercial use only (#2267).
 
 **Agents and MCP**
 
 - **Time left on a running job.** `get_job` (`GET /api/jobs/{id}`) gives
   `progress.time_left`, measured from the job's own finished segments, list items or
-  iterations. It is empty until the first one finishes, and for a job with no
-  repeated part (#2310).
+  iterations. It is empty until the first one finishes, for a job with no repeated
+  part, and while a pipeline step it cannot time yet is still ahead. The web UI does
+  not show it yet (#2310).
 - **Finish the film in dw.** The workflows guide has a new section, *Finishing in
   dw*: which template, task or tool does each job an agent would otherwise do with
   local ffmpeg. The MCP instructions, the agent rules and the LTX-2.5 and
@@ -110,7 +111,7 @@ known issue in 0.28.0 is fixed.
   listed by name only.
 - When the HTTP MCP endpoint refuses a path on your own machine, it names the setup
   that accepts one (`dw-mcp` over stdio). Asking for a model that is already
-  downloading returns that download's id (#2312).
+  downloading is still refused, but the message now gives that download's id (#2312).
 - **Skills.** `script-to-video` also takes a story idea: it settles the idea in one
   sentence and checks that each shot earns its place, and you decide (#2274).
   `storyboard` says how to show time passing with one framing. `minimax-h3` can have
@@ -126,24 +127,27 @@ known issue in 0.28.0 is fixed.
   another workspace to make one, and out again; each row's menu does the same without
   a drag. Folders are kept on the server and move nothing on disk
   (`PATCH /api/workspace-folders`). The arrow keys walk the tree.
-- Every page of a workspace says when it was last used.
+- Every page of a workspace says when it was last used. A workspace's `mtime`
+  (`GET /api/workspaces?times=true`) now counts its requests ledger.
 
 **Fixes**
 
 - On a server with two or more cards, a job that needs more memory than is free no
   longer waits forever behind an idle worker (#2246).
-- MiniMax H3's `refine_tiles` draws its noise on the seed generator's device (#2295).
+- MiniMax H3's `refine_tiles` no longer fails on CUDA when its latents come from
+  `encode_h3_latents` (#2295).
 - LoRAs: `downloads_required` checks the revision a workflow pins (#2281). Several
-  MiniMax H3 catalog entries have a new pin or a corrected licence, and
-  `recommend_loras` no longer calls a whole repo rejected because of one entry
-  (#2280).
-- A floating-point WAV with samples above full scale is no longer reported as clipped
-  (#2301, #2302).
+  MiniMax H3 LoRA entries and the LMS latent upscaler have a new pin, because the old
+  commit was removed from the Hub and could not be downloaded, and some entries have
+  a corrected licence. `recommend_loras` no longer calls a whole repo rejected because
+  of one entry (#2280).
+- The warning for a floating-point WAV with samples above full scale no longer says
+  the file itself is clipped. It still says playback will clip (#2301, #2302).
 - A refused font says what a font can be (#2305), and a template run without its
   required media says which variable was left out (#2271).
 - A step reused from the cache keeps its role in the job's list of files (#2272).
-- An install with an old uv (0.5) no longer fails on numba. Newer uv and pip were not
-  affected.
+- An install with an old uv (0.5) no longer fails on numba (dw now asks for
+  `numba>=0.67.0`). Newer uv and pip were not affected.
 
 ### 0.28.0
 
