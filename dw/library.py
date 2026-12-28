@@ -247,24 +247,30 @@ class LibraryPath:
         """
         for root in self._roots:
             if refuse:
-                candidate = os.path.join(root.root, self.file_name(name))
-                if self.kind == PROMPTS_KIND:
-                    # A prompt that is not a file here - a dangling link
-                    # included - is a miss; only one that is present is
-                    # confined, and refused when it leaves the library.
-                    # A name that leaves the root before any link is
-                    # followed is refused without probing the disk there
-                    candidate = os.path.normpath(candidate)
-                    inside = os.path.join(os.path.normpath(root.root), "")
-                    if not candidate.startswith(inside):
+                try:
+                    candidate = os.path.join(root.root, self.file_name(name))
+                    if self.kind == PROMPTS_KIND:
+                        # A prompt that is not a file here - a dangling link
+                        # included - is a miss; only one that is present is
+                        # confined, and refused when it leaves the library.
+                        # A name that leaves the root before any link is
+                        # followed is refused without probing the disk there
+                        candidate = os.path.normpath(candidate)
+                        inside = os.path.join(os.path.normpath(root.root), "")
+                        if not candidate.startswith(inside):
+                            return validate_prompt_path(candidate, root.root), root
+                        if not os.path.isfile(candidate):
+                            continue
                         return validate_prompt_path(candidate, root.root), root
-                    if not os.path.isfile(candidate):
-                        continue
-                    return validate_prompt_path(candidate, root.root), root
-                path = validate_path(candidate, root.root)
-                if os.path.isfile(path):
-                    return path, root
-                continue
+                    path = validate_path(candidate, root.root)
+                    if os.path.isfile(path):
+                        return path, root
+                    continue
+                except PathTraversalError as e:
+                    # By name: the validator's text says where the link leads
+                    raise PathTraversalError(
+                        f"'{name}' leads outside the {root.origin} {self.kind} library"
+                    ) from e
             path = self.path_in(root, name)
             if path and os.path.isfile(path):
                 return path, root
@@ -829,7 +835,7 @@ def resolve_sub_workflow_reference(path, base_dir, confine_to):
             raise InvalidInputError(
                 f"Invalid builtin workflow name: {builtin_name}. It must "
                 "be a bare '<name>.json' filename with no path segments - "
-                "'builtin:' only looks in the workflows packaged with dw"
+                "'builtin:' only looks in the packaged workflows"
             )
         root = builtin_root()
         resolved = os.path.join(root, builtin_name)
@@ -837,7 +843,8 @@ def resolve_sub_workflow_reference(path, base_dir, confine_to):
         # what gets stat'ed
         candidate = validate_path(resolved, root, allow_create=True)
         if not os.path.isfile(candidate):
-            raise SubWorkflowNotFound(path, [resolved])
+            label = _ROOT_LABELS[BUILTIN_ORIGIN]
+            raise SubWorkflowNotFound(path, [f"{label}: {builtin_name}"])
         return validate_workflow_path(resolved, root), root
     if confine_to is None and not os.path.isabs(path):
         confine_to = catalog_root(base_dir)

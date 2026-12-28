@@ -197,7 +197,29 @@ class TestWhatAdmissionRefuses:
         save(server, "child", valid_workflow())
         os.chmod(os.path.join(server.workspace.workflows, f"{unreadable}.json"), 0)
         _, submitted = answers(server, tmp_path, {"workflow_path": "parent"})
-        assert "Permission denied" in submitted
+        assert f"Permission denied: '{unreadable}.json'" in submitted
+
+    def test_a_missing_builtin(self, server, tmp_path):
+        request = {"workflow": composing("builtin:absent.json")}
+        for text in answers(server, tmp_path, request):
+            assert "the builtin workflows: absent.json" in text
+
+    @pytest.mark.parametrize("kind", ["prompts", "assets"])
+    @pytest.mark.parametrize("tree", ["workspace", "examples"])
+    def test_a_link_out_of_a_library(self, server, tmp_path, kind, tree):
+        root = {
+            "workspace": getattr(server.workspace, kind),
+            "examples": str(server.checkout / kind),
+        }[tree]
+        leaf = {"prompts": "linked.json", "assets": "linked.png"}[kind]
+        target = tmp_path / "elsewhere" / leaf
+        target.parent.mkdir()
+        target.write_text(json.dumps({"text": "x"}))
+        os.symlink(target, os.path.join(root, leaf))
+        value = {"prompts": "prompt:linked", "assets": "asset:linked.png"}[kind]
+        request = {"workflow": valid_workflow(), "arguments": {"prompt": value}}
+        for text in answers(server, tmp_path, request):
+            assert f"leads outside the {tree} {kind} library" in text
 
 
 # ------------------------------------------------------- the MCP listings

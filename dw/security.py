@@ -174,9 +174,9 @@ def validate_path(
 def failure_reason(error: Exception) -> str:
     """An exception's message for a client. The text of a failed file
     operation ends with the file's absolute path, so that one is answered
-    with its reason alone ("Permission denied")."""
+    with its reason and the file's own name."""
     if isinstance(error, OSError) and error.filename is not None and error.strerror:
-        return error.strerror
+        return f"{error.strerror}: {os.path.basename(str(error.filename))!r}"
     return str(error)
 
 
