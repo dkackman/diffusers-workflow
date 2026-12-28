@@ -7,6 +7,10 @@ and measured 2026-12-27 by `claude-opus-5-6` via `anthropic` in build sessions.
 (today's upscale and refine).** It covers both takes together, with no separate notes. Two
 takes are enough to plan an engine option, not to change a default.
 
+**Later verdict (Don, 2026-12-27, on #2296): not built, because a native take wins.** The
+verdict above still stands, but Don would deliver a native 1344x768 take, enlarged to
+1920x1088, over Steppe's clip. See *Against a native take*.
+
 No engine code changed. The measurements below don't name a winner on quality.
 
 - **Hardware:** lem, one RTX 3090 (24 GB), torch 2.14.1+cu130.
@@ -191,6 +195,33 @@ clips of a take use one mask, taken from the source scaled to 1920x1088.
 | T2 | 0.8148 | 0.467 | 0.380 | 0.409 | 0.323 |
 
 A lower number is a steadier picture, but a softer one also scores lower.
+
+## Against a native take (#2298, feature #2296)
+
+The arms above were never compared with a take rendered at 1344x768 from the start. #2298
+did that on 2026-12-28 (UTC): the same two workflows with only the width and height changed,
+then a plain stretch to 1920x1088 (`fit_to_model`, `mode: "stretch"`) with the take's own
+sound put back. Steppe was not run again; its side is arm B's clips.
+
+| | T1 | T2 |
+|---|---:|---:|
+| native 1344x768 take, whole job | 135.3 s (`43f30697bc44`) | 125.5 s (`d76467bcef17`) |
+| stretch and sound, whole job | 12.0 s (`b6cac73d8072`) | 15.0 s (`479a97bffa92`) |
+| **native route** | **147 s** | **141 s** |
+| **Steppe route**: 960x544 take, Steppe, decode | **about 371 s** | **about 367 s** |
+
+The Steppe route is summed from the tables above, model loads included, and was never run as
+one job. It leaves out the encode, since one job could pass the take's latents straight on.
+
+Don judged both pairs together, with no separate notes: native wins, and it is more than
+twice as fast. Steppe's trust question (shipping its code, downloading its weights) and the
+question of a new command lapsed unanswered. Today's upscale and refine stay as they are.
+
+- **Clips and stills:** in `probe-2250`, runs `Native1344StretchT1`, `Native1344StretchT2`
+  and `Stills2298` (job `321e2fb9a76a`: a full frame and a 100% face crop for each clip).
+- **Limits:** a different canvas gives a different picture from the same seed, so the pairs
+  compare detail and faces, not matching frames. Both takes show one person, so this says
+  nothing about two-character shots.
 
 ## GPU time
 
