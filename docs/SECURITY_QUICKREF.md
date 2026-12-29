@@ -127,7 +127,10 @@ Untrusted, a workflow may not:
 - set `trust_remote_code`, `custom_pipeline` or `custom_generate` anywhere in
   `from_pretrained_arguments`, `load_components`, `generate_kwargs`,
   `forward_params` or a task's arguments;
-- redirect a download with `cache_dir`, `local_dir`, `proxies` or `mirror`;
+- redirect a download with `cache_dir`, `local_dir`, `proxies` or `mirror`, or
+  name an `original_config`;
+- give an `ip_adapter` any key but `model_name`, `weight_name`, `subfolder`,
+  `scale`, `image_encoder_folder`, `revision`;
 - give a `loras` entry any key but `model_name`, `adapter_name`, `scale`,
   `alpha`, `weight_name`, `subfolder`, `revision` (weights are safetensors
   only).

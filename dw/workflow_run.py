@@ -37,6 +37,7 @@ from .arguments import realize_args
 from .pipeline_processors.chain_rules import resume_variables
 from .elision import elide_definition, surviving_variables, warn_elided
 from .events import WorkflowCancelled
+from .location_checks import refuse_computed_names
 from .media import probe_metadata
 from .pipeline_ownership import (
     allocated_mb,
@@ -643,6 +644,10 @@ def begin_steps(workflow, prepared, previous_pipelines, run_context):
 
     file_named = file_named_steps(steps)
     realize_args(steps, prepared.base_dir)
+    # Names no validation saw as they are now: one a parent workflow computed
+    # for its child, or the text a `prompt:` reference just became
+    for step in steps:
+        refuse_computed_names(step, prepared.base_dir)
 
     # The key each pipeline step of THIS run loads under, computed
     # from the same realized dicts create_step_action hashes, so the
@@ -834,6 +839,7 @@ def _start_step(workflow, loop, index, step_data):
         step_seed,
         workflow.workflow_definition,
         workflow_seed=loop.default_seed,
+        base_dir=run_base_dir(workflow),
         consumed_by_normalizer=normalized_downstream(
             steps[index + 1 :], step_data["name"]
         ),

@@ -19,12 +19,18 @@ from .type_helpers import (
     has_method,
 )
 from .argument_media import (
+    fetch_computed_urls,
     local_media_file,
 )
-from .trust import require_trusted_call_arguments
+from .location_checks import refuse_constructor_paths
+from .locations import validate_media_path
+from .trust import (
+    require_trusted_call_arguments,
+    require_trusted_from_pretrained_arguments,
+    workflows_are_trusted,
+)
 from PIL import Image
 from .security import (
-    validate_path,
     validate_url,
     validate_file_extension,
     ALLOWED_IMAGE_EXTENSIONS,
@@ -170,7 +176,7 @@ def realize_object(value, base_dir=None):
             # One of its arguments is a step's output, which does not exist yet -
             # build_objects constructs it once that step has run
             return value
-        return construct_object(object_type, arguments)
+        return construct_object(object_type, arguments, base_dir)
 
     if not isinstance(value, dict) or FROM_FILE_KEY not in value:
         return value
@@ -214,6 +220,7 @@ def realize_object(value, base_dir=None):
     arguments = {
         k: v for k, v in value.items() if k not in (FROM_FILE_KEY, type_keys[0])
     }
+    refuse_constructor_paths(arguments, base_dir)
     accepted, overrides = split_from_file_arguments(object_type, arguments)
     # A URL is fetched here, through the host policy, and the type handed a
     # path: diffusers' from_file downloads a URL with requests itself
@@ -358,21 +365,28 @@ def names_a_previous_result(value):
     return references.is_ref(references.PREVIOUS_RESULT, value)
 
 
-def construct_object(object_type, arguments):
+def construct_object(object_type, arguments, base_dir=None):
     """Build one object from the arguments its description named.
 
     Args:
         object_type: The type to construct
         arguments: The arguments to construct it with, with any reference to an
             earlier step already substituted for what it named
+        base_dir: The workflow file's directory
 
     Returns:
         The constructed object
 
     Raises:
         ValueError: If the type cannot be constructed from those arguments
+        PathTraversalError: If one names a path outside what a workflow may read
     """
     require_trusted_call_arguments(arguments, object_type.__name__)
+    require_trusted_from_pretrained_arguments(
+        arguments, object_type.__name__, FROM_ARGUMENTS_KEY
+    )
+    refuse_constructor_paths(arguments, base_dir)
+    arguments = fetch_computed_urls(arguments, videos=True)
     logger.info(f"Constructing {object_type.__name__} from {', '.join(arguments)}")
     try:
         return object_type(**arguments)
@@ -385,7 +399,7 @@ def construct_object(object_type, arguments):
         ) from error
 
 
-def build_objects(arguments):
+def build_objects(arguments, base_dir=None):
     """Construct the objects whose media came from an earlier step.
 
     Runs after previous_results has substituted each 'from_previous_result' with the
@@ -398,6 +412,7 @@ def build_objects(arguments):
 
     Args:
         arguments: One iteration's arguments, with previous results substituted
+        base_dir: The workflow file's directory
 
     Returns:
         The arguments with every object description replaced by the built object -
@@ -405,19 +420,21 @@ def build_objects(arguments):
     """
     if isinstance(arguments, dict):
         if FROM_PREVIOUS_RESULT_KEY in arguments:
-            return object_from_result(arguments)
+            return object_from_result(arguments, base_dir)
         if FROM_ARGUMENTS_KEY in arguments:
             # Its own arguments may hold descriptions too - a condition built from a
             # reference built from a step - so they are built before it is
             object_type, described = validate_constructed_object(arguments)
-            return construct_object(object_type, build_objects(described))
-        built = {k: build_objects(v) for k, v in arguments.items()}
+            return construct_object(
+                object_type, build_objects(described, base_dir), base_dir
+            )
+        built = {k: build_objects(v, base_dir) for k, v in arguments.items()}
         return (
             built if any(built[k] is not v for k, v in arguments.items()) else arguments
         )
 
     if isinstance(arguments, list):
-        built = [build_objects(item) for item in arguments]
+        built = [build_objects(item, base_dir) for item in arguments]
         return (
             built
             if any(new is not old for new, old in zip(built, arguments))
@@ -427,7 +444,7 @@ def build_objects(arguments):
     return arguments
 
 
-def object_from_result(description):
+def object_from_result(description, base_dir=None):
     """Build one object from the step output substituted into its description.
 
     The media is already in memory and already at the rates the step produced it at,
@@ -439,6 +456,7 @@ def object_from_result(description):
     Args:
         description: The dict naming a '_type', with 'from_previous_result' now
             holding the artifact rather than the step name
+        base_dir: The workflow file's directory
 
     Returns:
         The constructed object
@@ -459,6 +477,7 @@ def object_from_result(description):
         for k, v in description.items()
         if k not in (FROM_PREVIOUS_RESULT_KEY, type_key)
     }
+    refuse_constructor_paths(overrides, base_dir)
     arguments = media_arguments(object_type, artifact)
     arguments.update(overrides)
 
@@ -571,7 +590,8 @@ def validate_media_location(location, base_dir=None):
 
     Raises:
         ValueError: If the location is not a string
-        SecurityError: If the path, URL or file extension is not allowed
+        SecurityError: If the path is outside the directories a workflow may
+            read, or the URL or file extension is not allowed
     """
     if not isinstance(location, str):
         raise ValueError(
@@ -581,18 +601,11 @@ def validate_media_location(location, base_dir=None):
     if location.startswith("http://") or location.startswith("https://"):
         return validate_url(location)
 
-    validated_path = validate_path(
-        resolve_relative_path(location, base_dir), allow_create=False
-    )
+    if workflows_are_trusted():
+        # An operator's own file may start at '~'. Never expanded for an
+        # untrusted one: the refusal quotes the location
+        location = os.path.expanduser(location)
+    # Confined here as well as at validation, which never sees a location a
+    # parent workflow computed and handed to this one
+    validated_path = validate_media_path(location, base_dir, f"'{FROM_FILE_KEY}' media")
     return validate_file_extension(validated_path, ALLOWED_FROM_FILE_EXTENSIONS)
-
-
-def resolve_relative_path(path, base_dir):
-    """Resolve a relative file path against the workflow file's directory.
-
-    Workflow files name their media relative to themselves; absolute paths and
-    callers with no base_dir keep the path as given (process working directory).
-    """
-    if base_dir and not os.path.isabs(os.path.expanduser(path)):
-        return os.path.join(base_dir, path)
-    return path

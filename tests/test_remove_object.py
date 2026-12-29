@@ -14,7 +14,7 @@ import pytest
 import torch
 from PIL import Image, ImageDraw
 
-from dw.locations import location_errors
+from dw.location_checks import location_errors
 from dw.security import InvalidInputError, PathTraversalError
 from dw.task_domains import task_argument_errors
 from dw.tasks import model_cache, remove_object as remover

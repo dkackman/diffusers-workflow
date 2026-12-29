@@ -254,10 +254,20 @@ REMOTE_CODE_ARGUMENTS = ("trust_remote_code", "custom_pipeline")
 # a loader's keyword arguments
 LOADER_REDIRECT_ARGUMENTS = ("cache_dir", "local_dir", "proxies", "mirror")
 
+# A single-file checkpoint's original config, by either spelling. diffusers opens
+# the file it names, or fetches the URL with requests itself, past the host
+# policy (dw/outbound.py)
+ORIGINAL_CONFIG_ARGUMENTS = ("original_config", "original_config_file")
+
 # The blocks of a pipeline definition whose keys are passed to a loader as
 # keyword arguments: from_pretrained's, and a modular pipeline's
-# load_components', which hands each to every component's from_pretrained
-LOADER_ARGUMENT_BLOCKS = ("from_pretrained_arguments", "load_components")
+# load_components', which hands each to every component's from_pretrained. An
+# object's constructor takes `from_arguments` the same way
+LOADER_ARGUMENT_BLOCKS = (
+    "from_pretrained_arguments",
+    "load_components",
+    "from_arguments",
+)
 
 
 def require_trusted_from_pretrained_arguments(
@@ -273,7 +283,8 @@ def require_trusted_from_pretrained_arguments(
     importlib call of ours - so the importlib gate alone would leave them open.
     A modular pipeline's `load_components` block passes its keys to every
     component's from_pretrained, so it is gated as `from_pretrained_arguments`
-    is. LOADER_REDIRECT_ARGUMENTS are refused in either.
+    is. LOADER_REDIRECT_ARGUMENTS and ORIGINAL_CONFIG_ARGUMENTS are refused in
+    either.
 
     Args:
         arguments: The from_pretrained_arguments or load_components block
@@ -301,6 +312,14 @@ def require_trusted_from_pretrained_arguments(
                 f"says where on the server a download is written or which "
                 f"host it is fetched through - see docs/SECURITY.md. Pass "
                 f"--trust-workflows if you trust this workflow's source."
+            )
+    for key in ORIGINAL_CONFIG_ARGUMENTS:
+        if arguments.get(key) is not None:
+            raise UntrustedWorkflowError(
+                f"Refusing to load {what}: its {block} set '{key}', which "
+                f"diffusers reads from any file or URL the server can reach - "
+                f"see docs/SECURITY.md. Pass --trust-workflows if you trust "
+                f"this workflow's source."
             )
 
 
@@ -369,6 +388,39 @@ def require_trusted_lora_entries(loras) -> None:
             )
 
 
+# What an untrusted `ip_adapter` may set, for the reason LORA_ENTRY_KEYS gives:
+# the rest are keyword arguments to diffusers' load_ip_adapter
+IP_ADAPTER_KEYS = frozenset(
+    {
+        "model_name",
+        "weight_name",
+        "subfolder",
+        "scale",
+        "image_encoder_folder",
+        "revision",
+    }
+)
+
+
+def require_trusted_ip_adapter(definition) -> None:
+    """Refuse an `ip_adapter` that sets a loader keyword outside
+    IP_ADAPTER_KEYS unless the workflow is trusted.
+
+    Raises:
+        UntrustedWorkflowError: If untrusted and it sets another key
+    """
+    if workflows_are_trusted() or not isinstance(definition, dict):
+        return
+    for key in sorted(set(definition) - IP_ADAPTER_KEYS, key=str):
+        raise UntrustedWorkflowError(
+            f"Refusing ip_adapter: it sets '{key}', which is passed to the IP "
+            f"adapter loader as a keyword argument. An untrusted workflow may "
+            f"set only {', '.join(sorted(IP_ADAPTER_KEYS))} - see "
+            f"docs/SECURITY.md. Pass --trust-workflows if you trust this "
+            f"workflow's source."
+        )
+
+
 def require_trusted_block(block, what: str) -> None:
     """Refuse a pipeline definition that reaches for remote code: its loader
     blocks (`_require_trusted_loaders`), then a TASK_REMOTE_CODE_ARGUMENTS key
@@ -404,6 +456,23 @@ def require_trusted_call_arguments(arguments, what: str) -> None:
         )
 
 
+def require_plain_text(value, what: str) -> None:
+    """Refuse an object or a list where a model is given text, unless the
+    workflow is trusted. transformers takes one as chat messages, and opens the
+    path or URL an image or audio part of a message names.
+
+    Raises:
+        UntrustedWorkflowError: If untrusted and the value is not plain text
+    """
+    if workflows_are_trusted() or not isinstance(value, (dict, list, tuple)):
+        return
+    raise UntrustedWorkflowError(
+        f"Refusing {what}: it must be text, not {type(value).__name__} - a model "
+        f"reads that as chat messages, whose parts can name any file or URL. "
+        f"Pass --trust-workflows if you trust this workflow's source."
+    )
+
+
 def _require_trusted_loaders(block, what: str) -> None:
     """require_trusted_from_pretrained_arguments over a whole definition:
     every nested block's from_pretrained_arguments, so a gate that covers a
@@ -421,14 +490,14 @@ def _require_trusted_loaders(block, what: str) -> None:
     for name in LOADER_ARGUMENT_BLOCKS:
         require_trusted_from_pretrained_arguments(block.get(name), what, name)
     for key, value in block.items():
-        if key in LOADER_ARGUMENT_BLOCKS:
-            continue
         if key == "pre_load_modules" and isinstance(value, list):
             require_trusted_pre_load_modules(
                 [name for name in value if isinstance(name, str)]
             )
         if key == "loras":
             require_trusted_lora_entries(value)
+        if key == "ip_adapter":
+            require_trusted_ip_adapter(value)
         if isinstance(value, dict):
             _require_trusted_loaders(value, key)
         elif isinstance(value, list):

@@ -12,7 +12,7 @@ model repo (upscale, restore_faces, interpolate_frames), so an absolute or
 import pytest
 
 from dw.arguments import realize_per_component_dtype
-from dw.locations import location_errors
+from dw.location_checks import location_errors
 from dw.security import SecurityError, UntrustedWorkflowError
 from dw.type_references import component_type_errors
 

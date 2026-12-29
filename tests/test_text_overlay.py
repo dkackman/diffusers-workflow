@@ -15,7 +15,8 @@ from PIL import Image
 from dw.events import RunContext
 from dw.media_types import AudioVideo
 from dw.introspection import describe_task
-from dw.locations import TASK_MEDIA_ARGUMENTS, location_errors
+from dw.location_checks import location_errors
+from dw.locations import TASK_MEDIA_ARGUMENTS
 from dw.runs import activate_output_root, deactivate_output_root
 from dw.security import InvalidInputError
 from dw.step_cache import step_cache

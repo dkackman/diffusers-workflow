@@ -9,9 +9,9 @@ import numpy
 import pytest
 from PIL import Image
 
+from dw.location_checks import location_errors
 from dw.locations import (
     LOCAL_ONLY_TASK_ARGUMENTS,
-    location_errors,
     TASK_MEDIA_ARGUMENTS,
     TASK_RESULT_KINDS,
 )

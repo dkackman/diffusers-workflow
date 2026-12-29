@@ -59,10 +59,40 @@ This release adds more ways to finish a film without leaving dw: speed changes,
 reversed clips, punch-ins, camera shake, timed captions and an actor over a new
 background. An agent can now ask how long a running job has left. The web UI has a
 new look, and workspaces can be sorted into folders. The multi-GPU hang listed as
-a known issue in 0.28.0 is fixed.
+a known issue in 0.28.0 is fixed. It also has a security fix.
+
+**Security: please update if you run workflows from other people**
+
+- Unless the server was started with `--trust-workflows`, a workflow may open files
+  only in its own folder, the asset libraries and the output folder. 0.29.0 closes
+  several ways a workflow could open a file somewhere else on the server. This is
+  separate from the 0.28.1 security fix, so update from 0.28.1 too.
 
 **Breaking and behaviour changes**
 
+- **Untrusted workflows are held to their allowed folders in more places.** If one
+  of yours is now refused, move the file it names into the asset library and use an
+  `asset:` reference (for a model folder, move it there and give its full path), or
+  start the server with `--trust-workflows` if you trust every workflow it runs. A
+  server started that way behaves as before. No bundled workflow is affected as
+  shipped; values you give one follow the same rules. What is refused:
+  - a `from_single_file` checkpoint outside those folders, or named by a bare file
+    name: use `asset:` or the full path. A `https://huggingface.co/...` file link
+    still works; write that host in full, not `hf.co`;
+  - a path outside those folders in any other pipeline or model-loading argument,
+    such as `images`, or in `generate_speech`'s `voice_preset`;
+  - a file or model outside those folders that an earlier step or a parent workflow
+    names during the run. A child workflow in another folder cannot open its
+    parent's files, so put a shared file in the asset library;
+  - a model or file name that also exists in the folder the server runs in, when
+    that folder is not an allowed one. Rename or move that copy;
+  - `original_config`, and any `ip_adapter` key but `model_name`, `weight_name`,
+    `subfolder`, `scale`, `image_encoder_folder` and `revision`;
+  - a web link in a pipeline argument dw does not download itself, such as `images`
+    or `audio`. Write an image as
+    `{"media_type": "image", "location": "https://..."}`, or upload the file;
+  - a list or an object as the `text` of `generate_speech` or the `prompt` of
+    `text_generation` or `image_to_text`. Give plain text.
 - **The MCP listings no longer give `root`.** `list_workflows`, `list_prompts`,
   `list_assets` and `list_loras` give each library's `origin` and `writable`. The
   HTTP listings are unchanged.
@@ -150,7 +180,8 @@ a known issue in 0.28.0 is fixed.
   (`start_sample` and `num_samples` in `media.shots`). They used to come back empty
   (#2323).
 
-**Coming from 0.28.0?** Both 0.28.1 fixes are in this release too:
+**Coming from 0.28.0?** Both 0.28.1 fixes are in this release too, beside the
+security fix above:
 
 - **Security:** a workflow can no longer set `custom_generate`, `trust_remote_code`
   or `custom_pipeline` in the arguments of a pipeline step, unless the server was

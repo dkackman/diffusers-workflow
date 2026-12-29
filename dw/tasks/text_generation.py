@@ -21,7 +21,7 @@ from .. import preferred_task_dtype
 from ..events import emit_log, emit_phase
 from ..locations import validate_hub_repo_id
 from ..security import validate_weight_name
-from ..trust import require_trusted_generate_arguments
+from ..trust import require_plain_text, require_trusted_generate_arguments
 from .model_cache import cached_model, hf_pipeline_placement
 from .weights import argument_or_default, repo_entries
 
@@ -394,6 +394,7 @@ def generate_text(prompt, device="cpu", **kwargs):
     Returns:
         Generated text string.
     """
+    require_plain_text(prompt, "text_generation's 'prompt'")
     # A workflow declaring an optional image passes it through as null when the
     # caller supplies none, and an empty string is the same statement
     images = _images(kwargs.get("image", None) or None)

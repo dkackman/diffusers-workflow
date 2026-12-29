@@ -19,6 +19,7 @@ from .security import (
 )
 from .locations import is_http_url, validate_media_path
 from .outbound import safe_get
+from .trust import workflows_are_trusted
 
 logger = logging.getLogger("dw")
 
@@ -205,6 +206,50 @@ def fetch_image(img_spec, base_dir=None, keep_alpha=False):
     except Exception as e:
         logger.error(f"Failed to load image {img_spec}: {e}")
         raise
+
+
+def fetch_computed_urls(value, key=None, videos=False, with_audio=False):
+    """Step arguments with each URL an earlier step wrote under an image name
+    fetched here, as one written in the workflow is (`realize_args`).
+
+    A library given the URL would fetch it with a client of its own, which
+    follows a redirect to any host. A container is rebuilt only where something
+    in it changed: iterations share their nested values. Trusted workflows keep
+    the string.
+
+    Args:
+        value: One iteration's arguments, or a value inside them
+        key: The key `value` is under
+        videos: Whether the video names are fetched too. A task opens its own
+            videos, through the same policy
+        with_audio: Whether a video keeps its soundtrack, as an H3 guide's
+            `"audio": true` beside it asks
+    """
+    if workflows_are_trusted():
+        return value
+    if isinstance(value, dict):
+        sound = value.get("audio") is True
+        fetched = {
+            k: fetch_computed_urls(v, k, videos, sound) for k, v in value.items()
+        }
+        changed = any(fetched[k] is not v for k, v in value.items())
+        return fetched if changed else value
+    if isinstance(value, (list, tuple)):
+        fetched = [fetch_computed_urls(item, key, videos, with_audio) for item in value]
+        changed = any(new is not old for new, old in zip(fetched, value))
+        if not changed:
+            return value
+        return tuple(fetched) if isinstance(value, tuple) else fetched
+    if not isinstance(value, str) or not isinstance(key, str):
+        return value
+    scheme, separator, rest = value.partition("://")
+    if separator and scheme.lower() in ("http", "https"):
+        url = f"{scheme.lower()}://{rest}"
+        if key == "image" or key.endswith("_image"):
+            return fetch_image(url)
+        if videos and (key == "video" or key.endswith("_video")):
+            return fetch_video_with_context(url, None, key, with_audio)
+    return value
 
 
 def _with_frame_rate(frames, location):
