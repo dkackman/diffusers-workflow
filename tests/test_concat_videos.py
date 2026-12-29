@@ -809,6 +809,9 @@ class TestWarningsReachTheCaller:
         assert len(spread) == 1
         assert spread[0]["spread_db"] >= 3.0
         assert "match_levels_dbfs" in spread[0]["message"]
+        # #2329: no remedy concat_videos cannot carry out
+        assert "lufs" not in spread[0]["message"]
+        assert "limiter" not in spread[0]["message"]
         assert spread[0]["suggested_target_dbfs"] < -18
 
     def test_the_spread_warning_shares_the_seam_level_step_threshold(self):

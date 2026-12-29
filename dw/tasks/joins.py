@@ -654,12 +654,7 @@ def _warn_on_residual_spread(resulting, measure, command):
                 f"({min(levels):.1f} to {max(levels):.1f} {unit}) because a "
                 "clip-held shot could not reach the target - the level step at "
                 f"the cut remains. Pass a lower {argument} (about "
-                f"{suggested:.0f} {unit} reaches every shot without clipping)"
-                + (
-                    ""
-                    if measure == "lufs"
-                    else ', or match_levels: "lufs" with a limiter'
-                ),
+                f"{suggested:.0f} {unit} reaches every shot without clipping)",
                 kind="match_levels_spread",
                 command=command,
                 spread_db=round(spread, 1),
