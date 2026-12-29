@@ -302,7 +302,9 @@ def _handle_fit_to_model(task, arguments, previous_pipelines):
     summary=(
         "Put a model's output for a fit_to_model video back at the source's "
         "size (times the model's scale, inferred) and frame count, and with "
-        'fps: "source" at its frame rate.'
+        'fps: "source" at its frame rate. A letterbox fitted with align > 1 '
+        "kept only the record's source_box, so it returns that size, a few "
+        "pixels under the source's."
     ),
     parameter_descriptions={
         "video": (
@@ -311,8 +313,10 @@ def _handle_fit_to_model(task, arguments, previous_pipelines):
         ),
         "fit": (
             "The record fit_to_model returned - previous_result:<step>.fit, or "
-            "its saved .json. A crop fit restores only the part it kept, at "
-            "the source's pixel density."
+            "its saved .json. A crop fit, or a letterbox fit with align > 1, "
+            "restores only the part it kept (source_box), at the source's "
+            "pixel density. That size can be odd; a saved video grows an odd "
+            "side by one pixel."
         ),
         "fps": (
             "The restored video's frame rate. Omitted, the input video's. "

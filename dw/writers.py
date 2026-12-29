@@ -77,8 +77,41 @@ class _ExactRateAv:
         return getattr(self._av, name)
 
 
+def _pad_chunk_even(chunk):
+    """A (frames, height, width, channels) tensor or array with an odd side
+    grown by one pixel, its last row or column repeated."""
+    _, height, width, _ = chunk.shape
+    if height % 2:
+        chunk = chunk[:, [*range(height), height - 1]]
+    if width % 2:
+        chunk = chunk[:, :, [*range(width), width - 1]]
+    return chunk
+
+
+def _even_sides(video):
+    """`video`, in any form diffusers' `encode_video` takes, at even sides.
+
+    It opens libx264 at the frames' own size, and yuv420p refuses an odd one
+    with a bare avcodec_open2 error (#2328). The video-only writer grows an
+    odd side the same way (`macro_block_size`, dw/result.py).
+    """
+    from PIL import Image
+
+    if isinstance(video, (numpy.ndarray, torch.Tensor)):
+        return _pad_chunk_even(video) if video.ndim == 4 else video
+    if isinstance(video, list):
+        if video and isinstance(video[0], Image.Image):
+            if video[0].width % 2 or video[0].height % 2:
+                frames = numpy.stack([numpy.array(frame) for frame in video])
+                return torch.from_numpy(_pad_chunk_even(frames))
+        return video
+    # An iterator of chunks: a chained step's segments streamed from disk
+    return (_pad_chunk_even(chunk) for chunk in video)
+
+
 def encode_video(video, fps, *args, **kwargs):
-    """diffusers' `encode_video`, writing a fractional `fps` exactly.
+    """diffusers' `encode_video`, writing a fractional `fps` exactly and an
+    odd-sized frame one pixel larger.
 
     The stream gets 30000/1001 for a 29.97 source rather than 29, so a
     carried phone-clip rate keeps picture and audio in step. The audio path
@@ -90,7 +123,7 @@ def encode_video(video, fps, *args, **kwargs):
     original = export_utils._import_av
     export_utils._import_av = lambda: _ExactRateAv(original(), rate)
     try:
-        return export_utils.encode_video(video, int(fps), *args, **kwargs)
+        return export_utils.encode_video(_even_sides(video), int(fps), *args, **kwargs)
     finally:
         export_utils._import_av = original
         # diffusers' audio path leaves the encoder in a reference cycle, and

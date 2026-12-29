@@ -1541,8 +1541,10 @@ the output's size over the fitted size and must be the same across and down,
 so a 2x upscaler restores to twice the source. Letterbox bars are cropped off
 and frames are trimmed to the source's count (a shorter output is returned as
 is). `crop` returns the kept region at the source's pixel density times the
-scale: 640x480 fitted into 512x288 restores to 640x360. A saved video grows an
-odd side by one pixel, since the encoder needs even sides.
+scale: 640x480 fitted into 512x288 restores to 640x360. A letterbox fitted with
+`align` > 1 likewise returns `source_box` times the scale, not the whole
+source. Either can be an odd size; a saved video, with sound or without, grows
+an odd side by one pixel, since the encoder needs even sides.
 
 Its `fps` sets the restored clip's rate without adding or dropping a frame:
 omitted, the input's rate (the pipeline's); `"source"`, the record's

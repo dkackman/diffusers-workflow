@@ -448,7 +448,10 @@ def restore_to_source(video, fit, fps=None):
     The scale is the model output's size over the fitted size, and must be
     the same on both axes - a 2x upscaler's output restores to twice the
     source. Letterbox crops off the bars and resizes the content to the
-    source's size times that scale; stretch resizes straight to it. Crop
+    source's size times that scale; stretch resizes straight to it. A
+    letterbox fitted with `align` > 1 kept only `source_box`, so it returns
+    that box's size times the scale: a few pixels under the source's, and
+    possibly an odd number, which a saved video grows by one. Crop
     cannot bring back the edges it cut, so it returns the kept part of the
     source (`source_box`) at the source's pixel density times the scale -
     exact in density, smaller than the source on the cropped axis. Frames
