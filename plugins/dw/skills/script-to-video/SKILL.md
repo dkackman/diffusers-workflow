@@ -13,7 +13,7 @@ connects them, in order.
 
 ## 1. Read the script and the server
 
-This skill is written for dw `0.29.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.29.0`; `get_server_info`'s `plugin` says whether that is current.
 
 `get_server_info` for device and workspace, as every dw skill starts.
 Read the script as prose and dialogue; this skill does not parse screenplay
