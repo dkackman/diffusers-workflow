@@ -38,6 +38,8 @@ from .argument_warnings import (
     sub_workflow_argument_warnings,
     workflow_argument_warnings,
 )
+from .composite_video_errors import composite_video_errors
+from .face_paste_errors import face_paste_errors
 from .content_types import content_type_errors
 from .dissolve_frame_errors import dissolve_frame_errors
 from .for_each import ForEachError, entry_field_warnings, expansion_error
@@ -64,8 +66,8 @@ from .guides import (
 )
 from .hold_audio import hold_audio_errors, mask_errors, refine_strength_errors
 from .kernel_availability import kernel_availability_errors
-from .library import SubWorkflowNotFound
-from .locations import location_errors
+from .library import SubWorkflowNotFound, catalog_path
+from .location_checks import location_errors
 from .media import probe_metadata
 from .pipeline_limits import pipeline_limit_errors
 from .previous_results import (
@@ -81,7 +83,7 @@ from .reference_limits import (
 from .reference_names import reference_name_errors
 from .scalar_result_validation import scalar_result_errors, unsaved_json_warnings
 from .schema import load_schema, validate_data_all
-from .security import InvalidInputError, SecurityError
+from .security import InvalidInputError, SecurityError, failure_reason
 from .pipeline_ownership import released_reference_warnings
 from .step_cache import unseeded_cache_warnings
 from .shot_span_preflight import script_shot_name_errors, shot_span_warnings
@@ -95,7 +97,6 @@ from .step_value_checks import (
     null_media_errors,
     select_errors,
 )
-from .task_domains import task_argument_errors
 from .trust import pipeline_remote_code_errors, task_remote_code_errors
 from .type_helpers import one_import_at_a_time
 from .type_references import (
@@ -138,6 +139,7 @@ from .validation_findings import (  # noqa: F401 - re-exported
     to_warnings,
 )
 from .step_value_checks import (  # noqa: F401 - re-exported
+    _task_domain_errors,
     _task_errors,
 )
 
@@ -304,7 +306,7 @@ ERROR_CHECKS = [
         "scalar_results", lambda c: scalar_result_errors(c.expanded, c.source_indices)
     ),
     # A location policy refuses before a model load is spent on the run
-    # rather than after it (dw/locations.py)
+    # rather than after it (dw/location_checks.py)
     Check(
         "locations",
         lambda c: location_errors(c.expanded, c.source_indices, c.base_dir),
@@ -384,18 +386,37 @@ ERROR_CHECKS = [
     # A number outside a task argument's declared domain, and a command's
     # registered cross-argument check - attribute_voices' `voices` among them
     # (dw/task_domains.py, #139, #140, #494)
-    Check(
-        "task_argument_domains",
-        lambda c: task_argument_errors(
-            c.expanded, c.source_indices, written=c.definition
-        ),
-    ),
+    Check("task_argument_domains", _task_domain_errors),
     # A dissolve_videos overlap wider than a statically-resolvable input's
     # real frame count (dw/dissolve_frame_errors.py, #400)
     Check(
         "dissolve_frames",
         lambda c: dissolve_frame_errors(
             c.expanded, c.source_indices, c.base_dir, probe=c.probe
+        ),
+    ),
+    # A composite_video matte or background clip that does not fit the
+    # foreground (dw/composite_video_errors.py, #2268)
+    Check(
+        "composite_video",
+        lambda c: composite_video_errors(
+            c.expanded,
+            c.source_indices,
+            c.base_dir,
+            probe=c.probe,
+            written=c.definition,
+        ),
+    ),
+    # A paste_face_track person matte that does not fit its crops
+    # (dw/face_paste_errors.py, #2287)
+    Check(
+        "face_paste_mattes",
+        lambda c: face_paste_errors(
+            c.expanded,
+            c.source_indices,
+            c.base_dir,
+            probe=c.probe,
+            written=c.definition,
         ),
     ),
     # A check_script line naming a shot the take's recorded shot map lacks
@@ -959,7 +980,7 @@ def sub_workflow_errors(
                     "message": (
                         f"Sub-workflow '{path}' composes a workflow that "
                         "is already composing it - a cycle: "
-                        + " -> ".join(composing + [resolved])
+                        + " -> ".join(map(catalog_path, composing + [resolved]))
                     ),
                 }
             )
@@ -967,7 +988,10 @@ def sub_workflow_errors(
         try:
             child, _ = workflow.open_sub_workflow(path, (resolved, root))
         except Exception as e:
-            errors.append({"path": where, "message": f"Sub-workflow '{path}': {e}"})
+            reason = failure_reason(e)
+            errors.append(
+                {"path": where, "message": f"Sub-workflow '{path}': {reason}"}
+            )
             continue
         for error in child.validation_errors(composing=composing + [resolved]):
             errors.append(

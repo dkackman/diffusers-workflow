@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { ChevronDown, ChevronRight } from '@lucide/svelte'
+  import { Button } from '../kit/button'
+  import ChevronDown from '@lucide/svelte/icons/chevron-down'
+  import ChevronRight from '@lucide/svelte/icons/chevron-right'
 
   // The heading of a section that can be shut: a button that says whether
   // it is open. A folder name is a path segment the engine resolves, so it
@@ -26,49 +28,19 @@
   } = $props()
 </script>
 
-<button
-  class="group {size}"
+<Button
+  variant="ghost"
+  size={size === 'library' ? 'default' : 'sm'}
+  class="groupheading -ml-2 h-auto min-w-0 max-w-full shrink justify-start whitespace-normal wrap-anywhere aria-expanded:bg-transparent"
   aria-expanded={!collapsed}
   onclick={ontoggle}
   {disabled}
   title={title ?? (collapsed ? 'expand this section' : 'collapse this section')}
 >
-  {#if collapsed}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}
-  {label}
+  {#if collapsed}<ChevronRight />{:else}<ChevronDown />{/if}
+  <span class={size === 'library' ? 'library text-base' : 'text-sm'}>
+    {label}
+  </span>
   {#if count != null}<span class="muted">({count})</span>{/if}
   {@render children?.()}
-</button>
-
-<style>
-  .group {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    background: none;
-    border: none;
-    color: var(--muted);
-    font-family: var(--font-mono);
-    font-weight: 600;
-    font-size: var(--t-sm);
-    letter-spacing: -0.01em;
-    padding: 0;
-    margin: 0;
-    cursor: pointer;
-  }
-  .group:hover:not(:disabled) {
-    color: var(--ink);
-    filter: none;
-  }
-  /* Held open while a filter is on: still a heading, so it stays legible */
-  .group:disabled {
-    opacity: 0.75;
-  }
-  .group.library {
-    color: var(--ink);
-    font-size: var(--t-md);
-    letter-spacing: normal;
-  }
-  .group.library:hover {
-    color: var(--accent);
-  }
-</style>
+</Button>

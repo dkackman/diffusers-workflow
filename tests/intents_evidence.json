@@ -30,6 +30,7 @@
   },
   "minimax-h3": {
     "Swap a clip's environment or weather and keep its motion, through a video reference": "`bench/records/env-swap-ref2va.md`",
+    "Put an actor's own pixels and sound over a new place with a matte, and the edge passes by eye": "`bench/records/composite-video.md` (Don's verdict by eye 2026-12-26, #2248)",
     "A pose skeleton of a performer, as the video reference, moves a cast still better than the performer's footage": "`bench/records/motion-transfer-ref2va.md`",
     "A full-length guide plus a style prompt restyles a clip": "`docs/proposals/complete/h3-guides-complete.md`",
     "Hold a set's furniture and clothes across a cut with the earlier shot as a video reference": "`bench/records/visual-memory-cut.md`",
@@ -64,6 +65,7 @@
     "Adding guide counters holds a moving-camera chain's seams": "`bench/records/counters.md`",
     "Narrate past one take and join the takes word-complete": "`bench/records/audio.md`",
     "New sound for a finished picture, new audio over the source's own frames": "`bench/records/audio.md`",
+    "A whole-frame second pass at `refine_strength` 0.5-0.6 makes a plastic-looking turbo take look less plastic": "`bench/records/refine-strength-2249.md` (Don's blind verdict, #2265)",
     "Stochastic sampling makes a turbo chain burn less": "`bench/records/h3-stochastic-sampling.md`",
     "SelfLift or TST speeds or cleans a chain at no quality cost": "`bench/records/speed.md`",
     "A single reference's backdrop and framing bleed into a reference-to-video clip, so crop or blur it first": "`bench/records/ref-prep-blur.md`",

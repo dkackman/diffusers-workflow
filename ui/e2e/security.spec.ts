@@ -244,7 +244,10 @@ test.describe('an html file in outputs', () => {
     // the UI is what puts the token where the output's script reads it
     await page.goto(`/#/ws/${WS}/overview`)
     await page.getByRole('button', { name: 'API token' }).click()
-    await page.getByPlaceholder('API token').fill('secret-probe')
+    await page
+      .getByLabel('API token', { exact: true })
+      .and(page.locator('input'))
+      .fill('secret-probe')
     await page.getByRole('button', { name: 'Save' }).click()
     // the fixture server runs without a token, so it accepts any
     await expect(page.getByText('Token accepted')).toBeVisible()

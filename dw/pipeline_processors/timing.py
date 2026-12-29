@@ -355,6 +355,13 @@ class StepTimer:
             return None
         return self._segments[-1]
 
+    def first_pass_seconds(self):
+        """The running call's first pass, or None once a second has ended."""
+        segment = self._segments[-1] if self._segments else None
+        if segment is None or len(segment.pass_ends) != 1:
+            return None
+        return segment.spans()[2]
+
     def timing(self):
         """The step's `timing`: every `_s` in seconds to 0.1, a null for any
         mark that never happened. A chain (or any step that calls its
@@ -427,6 +434,16 @@ def mark(name, *args, **kwargs):
     timer = _active_timer.get()
     if timer is not None:
         getattr(timer, name)(*args, **kwargs)
+
+
+def first_pass_field():
+    """`{"first_pass_s": seconds}` when the pass that just ended was its
+    pipeline call's first, else `{}`: what a `pipeline_step` event adds, so a
+    reader of the events can tell that pass from the prompt encoding before
+    it. Empty too when nothing marked the denoise loop's start."""
+    timer = _active_timer.get()
+    seconds = timer.first_pass_seconds() if timer is not None else None
+    return {} if seconds is None else {"first_pass_s": round(seconds, 2)}
 
 
 def is_compiled(module):

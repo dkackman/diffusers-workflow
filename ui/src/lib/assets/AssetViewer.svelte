@@ -1,10 +1,11 @@
 <script lang="ts">
+  import IconButton from '../ui/IconButton.svelte'
   // The Assets page's viewer: the asset large, its reference to copy, a
   // download and a delete (none for a read-only examples asset), and
   // beside it what made it (RecipePanel, its one read) with AssetAside
   // after it, which does not wait for that read. The page hands in what the viewer steps through and keeps
   // the open asset in the hash (mediaViewer.ts)
-  import { Trash2 } from '@lucide/svelte'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
   import DownloadLink from '../DownloadLink.svelte'
   import type { MediaFile } from '../media'
   import { ASSET } from '../references'
@@ -46,16 +47,14 @@
       Read-only
     </span>
   {:else if asset}
-    <button
-      type="button"
-      class="quiet icon danger"
+    <IconButton
+      variant="destructive-ghost"
+      icon={Trash2}
+      title="Delete this asset from the library"
       onclick={() => !busy && onremove(asset)}
       aria-disabled={busy}
-      aria-label="Delete"
-      title="Delete this asset from the library"
-    >
-      <Trash2 size={16} />
-    </button>
+      label="Delete"
+    />
   {/if}
 {/snippet}
 

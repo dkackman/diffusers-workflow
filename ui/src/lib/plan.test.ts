@@ -101,7 +101,7 @@ describe('describePlan', () => {
   })
 
   it('a re-priced figure scaled along a child says what moved', () => {
-    // dw/plan.py names `scaled` for every basis but observed, so the
+    // dw/plan_estimate.py names `scaled` for every basis but observed, so the
     // plain branch must carry it as the warn branches do
     const [, figure] = describePlan({
       ...base,

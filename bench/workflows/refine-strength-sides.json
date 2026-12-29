@@ -1,0 +1,327 @@
+{
+  "id": "BenchRefineStrengthSides",
+  "summary": "#2265 probe: four 1344x768 clips of one take in a silent, unlabelled two-by-two.",
+  "description": "Stage 1 of #2249 (#2265): lays four 124-frame clips out two by two at their own pixel size, on the CPU, once cut to 'close_box' (1920x1200) and once whole (2688x1536). The caller shuffles which clip goes where; nothing in the picture says. The canvas is silent, so no clip is heard. Record, with the key: bench/records/refine-strength-2249.md.",
+  "variables": {
+    "top_left": "output:templates/minimax/video-with-audio-768p/20261227-054719-4965b7f5/final/MiniMaxH3768p-text_to_video_audio.0-0.0.mp4",
+    "top_right": "output:templates/minimax/video-with-audio-768p/20261227-054719-4965b7f5/final/MiniMaxH3768p-text_to_video_audio.0-0.0.mp4",
+    "bottom_left": "output:templates/minimax/video-with-audio-768p/20261227-054719-4965b7f5/final/MiniMaxH3768p-text_to_video_audio.0-0.0.mp4",
+    "bottom_right": "output:templates/minimax/video-with-audio-768p/20261227-054719-4965b7f5/final/MiniMaxH3768p-text_to_video_audio.0-0.0.mp4",
+    "close_box": {
+      "x": 192,
+      "y": 60,
+      "w": 960,
+      "h": 600
+    },
+    "close_name": "close",
+    "whole_name": "whole"
+  },
+  "steps": [
+    {
+      "name": "still",
+      "task": {
+        "command": "get_frame",
+        "arguments": {
+          "video": "variable:top_left",
+          "frame_index": 0
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "close_board",
+      "task": {
+        "command": "resize_rescale",
+        "arguments": {
+          "image": "previous_result:still",
+          "width": 1920,
+          "height": 1200
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "close_canvas",
+      "task": {
+        "command": "stills_to_video",
+        "arguments": {
+          "images": [
+            "previous_result:close_board"
+          ],
+          "durations": [
+            5.1667
+          ],
+          "fps": 24
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "close_top_left",
+      "task": {
+        "command": "paste_into_box",
+        "arguments": {
+          "generated": "previous_result:close_canvas",
+          "source": "variable:top_left",
+          "content_box": {
+            "mode": "letterbox",
+            "source_width": 1344,
+            "source_height": 768,
+            "source_frames": 124,
+            "model_width": 1920,
+            "model_height": 1200,
+            "model_frames": 124,
+            "content_box": {
+              "x": 0,
+              "y": 0,
+              "w": 960,
+              "h": 600
+            },
+            "source_box": "variable:close_box",
+            "source_fps": 24
+          },
+          "feather": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "close_top_right",
+      "task": {
+        "command": "paste_into_box",
+        "arguments": {
+          "generated": "previous_result:close_top_left",
+          "source": "variable:top_right",
+          "content_box": {
+            "mode": "letterbox",
+            "source_width": 1344,
+            "source_height": 768,
+            "source_frames": 124,
+            "model_width": 1920,
+            "model_height": 1200,
+            "model_frames": 124,
+            "content_box": {
+              "x": 960,
+              "y": 0,
+              "w": 960,
+              "h": 600
+            },
+            "source_box": "variable:close_box",
+            "source_fps": 24
+          },
+          "feather": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "close_bottom_left",
+      "task": {
+        "command": "paste_into_box",
+        "arguments": {
+          "generated": "previous_result:close_top_right",
+          "source": "variable:bottom_left",
+          "content_box": {
+            "mode": "letterbox",
+            "source_width": 1344,
+            "source_height": 768,
+            "source_frames": 124,
+            "model_width": 1920,
+            "model_height": 1200,
+            "model_frames": 124,
+            "content_box": {
+              "x": 0,
+              "y": 600,
+              "w": 960,
+              "h": 600
+            },
+            "source_box": "variable:close_box",
+            "source_fps": 24
+          },
+          "feather": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "close_bottom_right",
+      "task": {
+        "command": "paste_into_box",
+        "arguments": {
+          "generated": "previous_result:close_bottom_left",
+          "source": "variable:bottom_right",
+          "content_box": {
+            "mode": "letterbox",
+            "source_width": 1344,
+            "source_height": 768,
+            "source_frames": 124,
+            "model_width": 1920,
+            "model_height": 1200,
+            "model_frames": 124,
+            "content_box": {
+              "x": 960,
+              "y": 600,
+              "w": 960,
+              "h": 600
+            },
+            "source_box": "variable:close_box",
+            "source_fps": 24
+          },
+          "feather": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "final",
+        "file_base_name": "variable:close_name"
+      }
+    },
+    {
+      "name": "whole_board",
+      "task": {
+        "command": "resize_rescale",
+        "arguments": {
+          "image": "previous_result:still",
+          "width": 2688,
+          "height": 1536
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "whole_canvas",
+      "task": {
+        "command": "stills_to_video",
+        "arguments": {
+          "images": [
+            "previous_result:whole_board"
+          ],
+          "durations": [
+            5.1667
+          ],
+          "fps": 24
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "whole_top_left",
+      "task": {
+        "command": "paste_into_box",
+        "arguments": {
+          "generated": "previous_result:whole_canvas",
+          "source": "variable:top_left",
+          "content_box": {
+            "x": 0,
+            "y": 0,
+            "w": 1344,
+            "h": 768
+          },
+          "feather": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "whole_top_right",
+      "task": {
+        "command": "paste_into_box",
+        "arguments": {
+          "generated": "previous_result:whole_top_left",
+          "source": "variable:top_right",
+          "content_box": {
+            "x": 1344,
+            "y": 0,
+            "w": 1344,
+            "h": 768
+          },
+          "feather": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "whole_bottom_left",
+      "task": {
+        "command": "paste_into_box",
+        "arguments": {
+          "generated": "previous_result:whole_top_right",
+          "source": "variable:bottom_left",
+          "content_box": {
+            "x": 0,
+            "y": 768,
+            "w": 1344,
+            "h": 768
+          },
+          "feather": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "whole_bottom_right",
+      "task": {
+        "command": "paste_into_box",
+        "arguments": {
+          "generated": "previous_result:whole_bottom_left",
+          "source": "variable:bottom_right",
+          "content_box": {
+            "x": 1344,
+            "y": 768,
+            "w": 1344,
+            "h": 768
+          },
+          "feather": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "final",
+        "file_base_name": "variable:whole_name"
+      }
+    }
+  ]
+}

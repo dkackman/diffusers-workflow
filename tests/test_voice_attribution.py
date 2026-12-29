@@ -32,7 +32,7 @@ from dw.tasks.voice_attribution import (
     voiced_floor_dbfs,
     voiced_mask,
 )
-from dw.locations import location_errors
+from dw.location_checks import location_errors
 from dw.task_domains import task_argument_errors
 from dw.trust import TRUST_WORKFLOWS_ENV_VAR
 from dw.workflow import Workflow

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button } from '../kit/button'
   import { isRemembered, remember } from '../expandedNotes'
   import Markdown from './Markdown.svelte'
 
@@ -67,14 +68,9 @@
     {#if markdown}<Markdown source={text} />{:else}{text}{/if}
   </div>
   {#if overflows || expanded}
-    <button
-      type="button"
-      class="bare more"
-      aria-expanded={expanded}
-      onclick={toggle}
-    >
+    <Button variant="ghost" size="sm" aria-expanded={expanded} onclick={toggle}>
       {expanded ? 'Show less' : 'Show more'}
-    </button>
+    </Button>
   {/if}
 </div>
 
@@ -97,10 +93,6 @@
     overflow: hidden;
   }
   .faded {
-    mask-image: linear-gradient(to bottom, #000 70%, transparent);
-  }
-  .more {
-    font-size: var(--t-sm);
-    padding: 0;
+    mask-image: linear-gradient(to bottom, black 70%, transparent);
   }
 </style>

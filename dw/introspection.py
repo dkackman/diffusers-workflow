@@ -13,6 +13,7 @@ import paths, which would let an HTTP client import any module on the system.
 
 import re
 import ast
+import functools
 import inspect
 import math
 import logging
@@ -533,6 +534,10 @@ def list_tasks():
     one as its `command`. Membership is the `assessment` flag the command
     registered with, not its JSON return: `attribute_voices` answers JSON
     and is not a check of a cut (#485).
+
+    `summaries` says in one line what each command does, so a caller can
+    search the list by what it wants done. The ControlNet preprocessors are
+    left to their names: their summaries say only that they are one.
     """
     from .tasks.task import (
         _COMMAND_INFO,
@@ -541,14 +546,42 @@ def list_tasks():
     )
     from .tasks.image_utils import available_processors
 
+    commands = sorted(_COMMAND_REGISTRY.keys())
+    video_processors = list(_VIDEO_PROCESSOR_COMMANDS)
     return {
-        "commands": sorted(_COMMAND_REGISTRY.keys()),
+        "commands": commands,
         "image_processors": sorted(available_processors()),
-        "video_processors": list(_VIDEO_PROCESSOR_COMMANDS),
+        "video_processors": video_processors,
+        "summaries": _one_line_summaries(tuple(commands + video_processors)),
         "assessment": sorted(
             name for name, info in _COMMAND_INFO.items() if info.get("assessment")
         ),
     }
+
+
+@functools.lru_cache(maxsize=4)
+def _one_line_summaries(commands):
+    """{command: the first sentence of its `get_task` summary}. Cached: the
+    first read imports every implementation, and none changes while the
+    process runs. A command whose module does not import here is left out
+    rather than taking the list down with it."""
+    lines = {}
+    for name in commands:
+        try:
+            lines[name] = _one_line(describe_task(name)["summary"])
+        except Exception as error:
+            logger.warning("No summary for task command %s: %s", name, error)
+    return lines
+
+
+# A full stop that ends a sentence: not an ellipsis, and followed by a capital
+_SENTENCE_END = re.compile(r"(?<!\.\.)(?<=\.)\s+(?=[A-Z`])")
+
+
+def _one_line(summary):
+    """A summary's first sentence, without the "Task command:" some open with."""
+    line = _SENTENCE_END.split(summary.removeprefix("Task command: "), maxsplit=1)[0]
+    return line[:1].upper() + line[1:]
 
 
 def _first_paragraph(docstring):

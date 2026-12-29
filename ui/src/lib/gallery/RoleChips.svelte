@@ -1,6 +1,7 @@
 <script lang="ts">
   // The gallery's role and star chips: which roles the grid shows, and
   // whether only starred files
+  import { Toggle } from '../kit/toggle'
   import type { OutputRole } from '../types'
 
   let {
@@ -19,30 +20,30 @@
 
 <div class="rolechips" role="group" aria-label="filter by role">
   {#each ['final', 'intermediate'] as const as which (which)}
-    <button
-      class={['togglechip', { on: roles.includes(which) }]}
-      aria-pressed={roles.includes(which)}
-      onclick={() => toggleRole(which)}
+    <Toggle
+      variant="outline"
+      size="sm"
+      bind:pressed={() => roles.includes(which), () => toggleRole(which)}
       title={which === 'final'
         ? 'what the jobs were for'
         : "the steps' working files, kept along the way"}
     >
       {which === 'final' ? 'Final' : 'Intermediate'}
-    </button>
+    </Toggle>
   {/each}
-  <button
-    class={['togglechip', { on: starredOnly }]}
-    aria-pressed={starredOnly}
-    onclick={() => (starredOnly = !starredOnly)}
+  <Toggle
+    variant="outline"
+    size="sm"
+    bind:pressed={starredOnly}
     title="only the files you starred"
   >
     Starred
-  </button>
+  </Toggle>
 </div>
 
 <style>
   .rolechips {
     display: flex;
-    gap: 0.3rem;
+    gap: var(--space-1);
   }
 </style>

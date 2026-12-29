@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectField from '../ui/SelectField.svelte'
   import Suggest from '../ui/Suggest.svelte'
   import { editorLists } from '../editorLists.svelte'
   import ArgumentsEditor from './ArgumentsEditor.svelte'
@@ -37,7 +38,8 @@
 </script>
 
 <div class="quant">
-  <select
+  <SelectField
+    label="quantization"
     value={presetName}
     onchange={(e) => applyPreset(e.currentTarget.value)}
     title="quantization"
@@ -48,12 +50,13 @@
     {#if presetName === 'custom'}<option value="custom">
         custom ({configType})
       </option>{/if}
-  </select>
+  </SelectField>
 
   {#if current}
     {const quant = $derived(current)}
     <Suggest
-      class="ctype"
+      class="mono"
+      label="config_type"
       suggestions={editorLists.quantizationClasses}
       bind:value={
         () => quant.configuration?.config_type ?? '',
@@ -75,12 +78,7 @@
 
 <style>
   .quant {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-  }
-  :global(input.ctype) {
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
+    display: grid;
+    gap: var(--space-4);
   }
 </style>

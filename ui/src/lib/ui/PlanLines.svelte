@@ -26,11 +26,10 @@
 <style>
   .plan {
     margin-top: var(--space-2);
-    color: var(--muted);
+    color: var(--muted-foreground);
   }
   .plan p {
     margin: 0;
-    font-family: var(--font-mono);
-    font-size: var(--t-xs);
+    font-size: var(--text-xs);
   }
 </style>

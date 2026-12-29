@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Fact from './ui/Fact.svelte'
+  import Facts from './ui/Facts.svelte'
   import { cardReadings } from './cardMemory'
   import CardMemoryList from './CardMemoryList.svelte'
   import { connection } from './connection.svelte'
@@ -16,9 +18,8 @@
   )
 </script>
 
-<dl class="kv">
-  <dt>Server</dt>
-  <dd>
+<Facts>
+  <Fact term="Server">
     {#if connection.state === 'offline'}
       <span class="bad">unreachable</span>
     {:else if connection.state === 'locked'}
@@ -28,24 +29,22 @@
     {:else}
       <span class="muted">checking…</span>
     {/if}
-  </dd>
+  </Fact>
 
-  <dt>{(health?.workers.length ?? 0) > 1 ? 'Workers' : 'Worker'}</dt>
-  <dd>
+  <Fact term={(health?.workers.length ?? 0) > 1 ? 'Workers' : 'Worker'}>
     {#if health?.workers.length}
       <WorkerList workers={health.workers} {onnavigate} />
     {/if}
     {#if health && !health.worker_alive && !silent}
       <span class="muted">not started — spawns with the first job</span>
     {/if}
-  </dd>
+  </Fact>
 
-  <dt>Queue</dt>
-  <dd>{health?.queued ?? 0} queued</dd>
+  <Fact term="Queue">
+    {health?.queued ?? 0} queued
+  </Fact>
 
-  <dt>Memory</dt>
-  <dd><CardMemoryList {cards} /></dd>
-</dl>
-
-<style>
-</style>
+  <Fact term="Memory">
+    <CardMemoryList {cards} />
+  </Fact>
+</Facts>

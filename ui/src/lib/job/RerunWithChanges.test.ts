@@ -93,9 +93,7 @@ it('keeps typed edits and New seed when the job refreshes while open', async () 
     declared: { ...declared, extra: 1 },
   })
   expect(field('prompt').value).toBe('a fox')
-  expect((screen.getByLabelText('New seed') as HTMLInputElement).checked).toBe(
-    true,
-  )
+  expect(screen.getByLabelText('New seed')).toBeChecked()
 })
 
 it('sends only what changed, typed', async () => {
@@ -173,7 +171,7 @@ const promotionButtons = () =>
 it('offers one promotion per other value of a declared selector', async () => {
   render(RerunWithChanges, { job: job(), declared })
   await waitFor(() => expect(promotionButtons()).toHaveLength(2))
-  expect(promotionButtons().map((b) => b.textContent)).toEqual([
+  expect(promotionButtons().map((b) => b.textContent?.trim())).toEqual([
     'size: large',
     'size: huge',
   ])
@@ -192,7 +190,7 @@ it('skips the selected value when the run passed it explicitly', async () => {
     declared,
   })
   await waitFor(() => expect(promotionButtons()).toHaveLength(2))
-  expect(promotionButtons().map((b) => b.textContent)).toEqual([
+  expect(promotionButtons().map((b) => b.textContent?.trim())).toEqual([
     'size: small',
     'size: huge',
   ])

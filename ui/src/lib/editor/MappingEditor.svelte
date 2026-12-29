@@ -1,6 +1,10 @@
 <script lang="ts">
+  import IconButton from '../ui/IconButton.svelte'
+  import SelectField from '../ui/SelectField.svelte'
+  import TextField from '../ui/TextField.svelte'
   import Suggest from '../ui/Suggest.svelte'
-  import { Plus, Trash2 } from '@lucide/svelte'
+  import Plus from '@lucide/svelte/icons/plus'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
   import { displayValue, isReference } from '../editor'
   import { commitArgument } from './commit'
   import { promptLibrary } from '../promptlib.svelte'
@@ -40,70 +44,76 @@
   }
 </script>
 
-<div class="formgrid withaction mapping">
+<div class="mapping">
   {#each Object.keys(args ?? {}) as key (key)}
-    <label for={`${uid}-${key}`}>{key}</label>
-    <Suggest
-      id={`${uid}-${key}`}
-      class={isReference(args?.[key]) ? 'ref' : ''}
-      suggestions={valueSuggestions}
-      complete={(text) => referenceCompletions(text)}
-      title={promptTooltip(args?.[key], promptLibrary.texts)}
-      value={displayValue(args?.[key])}
-      placeholder={hintFor(key)}
-      onchange={(value) => update(key, value)}
-    />
-    <button
-      class="quiet icon"
-      onclick={() => delete args?.[key]}
-      title="remove this argument"
-      aria-label="remove this argument"
-    >
-      <Trash2 size={14} />
-    </button>
+    <div class="row">
+      <Suggest
+        label={key}
+        id={`${uid}-${key}`}
+        class={isReference(args?.[key]) ? 'mono' : undefined}
+        suggestions={valueSuggestions}
+        complete={(text) => referenceCompletions(text)}
+        title={promptTooltip(args?.[key], promptLibrary.texts)}
+        value={displayValue(args?.[key])}
+        placeholder={hintFor(key)}
+        onchange={(value) => update(key, value)}
+      />
+      <IconButton
+        size="icon"
+        icon={Trash2}
+        label="remove this argument"
+        onclick={() => delete args?.[key]}
+      />
+    </div>
   {/each}
 
-  {#if unusedSuggestions.length}
-    <select
-      value=""
-      title="add one of the target's arguments"
-      onchange={(e) => {
-        add(e.currentTarget.value)
-        e.currentTarget.value = ''
-      }}
-    >
-      <option value="">add argument…</option>
-      {#each unusedSuggestions as suggestion (suggestion.name)}
-        <option value={suggestion.name} title={suggestion.hint ?? ''}>
-          {suggestion.name}
-        </option>
-      {/each}
-    </select>
-  {:else}
-    <input placeholder="new argument name…" bind:value={newKey} />
-  {/if}
-  <button
-    class="quiet icon"
-    onclick={() => add(newKey)}
-    disabled={unusedSuggestions.length > 0 || !newKey}
-    title="add this argument"
-    aria-label="add this argument"
-  >
-    <Plus size={14} />
-  </button>
-  <span></span>
+  <div class="row">
+    {#if unusedSuggestions.length}
+      <SelectField
+        hideLabel
+        label="add one of the target's arguments"
+        value=""
+        title="add one of the target's arguments"
+        onchange={(e) => {
+          // back to the prompt: each pick adds one
+          add(e.currentTarget.value)
+          e.currentTarget.value = ''
+        }}
+      >
+        <option value="">add argument…</option>
+        {#each unusedSuggestions as suggestion (suggestion.name)}
+          <option value={suggestion.name} title={suggestion.hint ?? ''}>
+            {suggestion.name}
+          </option>
+        {/each}
+      </SelectField>
+    {:else}
+      <TextField
+        hideLabel
+        label="new argument name…"
+        placeholder="new argument name…"
+        bind:value={newKey}
+      />
+    {/if}
+    <IconButton
+      size="icon"
+      icon={Plus}
+      label="add this argument"
+      onclick={() => add(newKey)}
+      disabled={unusedSuggestions.length > 0 || !newKey}
+    />
+  </div>
 </div>
 
 <style>
-  .mapping select {
-    grid-column: 1 / span 2;
-    max-width: 300px;
+  .mapping {
+    display: grid;
+    gap: var(--space-4);
   }
-  .mapping input[placeholder='new argument name…'] {
-    grid-column: 1 / span 2;
-    max-width: 300px;
-  }
-  .icon {
-    justify-self: start;
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: var(--space-2);
   }
 </style>

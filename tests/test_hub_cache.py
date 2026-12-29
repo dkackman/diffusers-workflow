@@ -333,7 +333,7 @@ class FakeInfo:
 
 def bare_tracker(cancel):
     """A real tracker class on a throwaway manager and entry."""
-    from dw.hub_cache import DownloadManager, _tracker_class
+    from dw.hub_downloads import DownloadManager, _tracker_class
 
     manager = DownloadManager(download_fn=object(), info_fn=object())
     return _tracker_class(manager, {"downloaded": 0, "total": None}, cancel)
@@ -367,7 +367,7 @@ class TestDownloadManager:
         raise AssertionError(f"never reached {statuses}: {status}")
 
     def test_download_completes_and_reports_progress(self):
-        from dw.hub_cache import DownloadManager
+        from dw.hub_downloads import DownloadManager
 
         manager = DownloadManager(
             download_fn=fake_download([100, 200, 300]),
@@ -382,7 +382,7 @@ class TestDownloadManager:
     def test_cancel_stops_the_download_mid_flight(self):
         import threading
 
-        from dw.hub_cache import DownloadManager
+        from dw.hub_downloads import DownloadManager
 
         gate = threading.Event()
         manager = DownloadManager(
@@ -401,7 +401,7 @@ class TestDownloadManager:
         import threading
         from unittest import mock
 
-        from dw.hub_cache import DownloadManager
+        from dw.hub_downloads import DownloadManager
 
         release = threading.Event()
 
@@ -415,9 +415,9 @@ class TestDownloadManager:
         )
         started = manager.start("acme/tiny")
         assert started["cancel_requested"] is False
-        from dw import hub_cache
+        from dw import hub_downloads
 
-        with mock.patch.object(hub_cache, "_abort_xet_session") as abort:
+        with mock.patch.object(hub_downloads, "_abort_xet_session") as abort:
             pending = manager.cancel(started["id"])
         abort.assert_called_once()
         assert pending["status"] == "downloading"
@@ -433,7 +433,7 @@ class TestDownloadManager:
         bytes) - and drives tqdm APIs the tracker must answer. Only the
         reconstruction bar may feed the shared counters, or progress
         double-counts past the total."""
-        from dw.hub_cache import DownloadManager
+        from dw.hub_downloads import DownloadManager
         from huggingface_hub.utils._xet_progress_reporting import (
             XET_BYTES_BAR_FORMAT,
             XET_TRANSFER_BAR_FORMAT,
@@ -477,7 +477,7 @@ class TestDownloadManager:
         assert status["total"] == 600
 
     def test_failure_is_reported_not_raised(self):
-        from dw.hub_cache import DownloadManager
+        from dw.hub_downloads import DownloadManager
 
         def broken(repo_id, tqdm_class=None):
             raise OSError("no such repo")
@@ -492,7 +492,7 @@ class TestDownloadManager:
     def test_invalid_and_duplicate_repos_are_refused(self):
         import threading
 
-        from dw.hub_cache import DownloadManager
+        from dw.hub_downloads import DownloadManager
 
         gate = threading.Event()
         manager = DownloadManager(
@@ -503,8 +503,11 @@ class TestDownloadManager:
             manager.start("../../etc/passwd")
 
         started = manager.start("acme/tiny")
-        with pytest.raises(ValueError, match="already downloading"):
+        with pytest.raises(ValueError, match="already downloading") as refused:
             manager.start("acme/tiny")
+        # #2312: the refusal alone is enough to follow or cancel the download
+        assert f"(download {started['id']})" in str(refused.value)
+        assert "cancel_download" in str(refused.value)
         manager.cancel(started["id"])
         gate.set()
         self.wait_status(manager, started["id"], ["cancelled"])
@@ -518,7 +521,7 @@ class TestDownloadRepoCancel:
         from types import SimpleNamespace
         from unittest import mock
 
-        from dw.hub_cache import DownloadCancelled, _download_repo
+        from dw.hub_downloads import DownloadCancelled, _download_repo
 
         cancel = threading.Event()
         fetched = []
@@ -557,7 +560,7 @@ class TestCancelBeforeXetStarts:
 
         from huggingface_hub.file_download import xet_get
 
-        from dw.hub_cache import DownloadCancelled
+        from dw.hub_downloads import DownloadCancelled
 
         cancel = threading.Event()
         session = mock.MagicMock()
@@ -592,7 +595,7 @@ class TestCancelBeforeXetStarts:
 
         from hf_xet import XetSession
 
-        from dw.hub_cache import DownloadCancelled, _fetch_files
+        from dw.hub_downloads import DownloadCancelled, _fetch_files
 
         cancel = threading.Event()
 
@@ -629,7 +632,7 @@ class TestDownloadRepoMainRef:
         from types import SimpleNamespace
         from unittest import mock
 
-        from dw.hub_cache import _download_repo
+        from dw.hub_downloads import _download_repo
 
         cancel = cancel or threading.Event()
         info = SimpleNamespace(
@@ -668,7 +671,7 @@ class TestDownloadRepoMainRef:
     def test_a_cancelled_download_writes_no_ref(self, tmp_path):
         import threading
 
-        from dw.hub_cache import DownloadCancelled
+        from dw.hub_downloads import DownloadCancelled
 
         cancel = threading.Event()
         with pytest.raises(DownloadCancelled):
@@ -690,7 +693,7 @@ class TestDownloadRepoMainRef:
             if len(names) == 2:
                 cancel.set()
 
-        from dw.hub_cache import DownloadCancelled
+        from dw.hub_downloads import DownloadCancelled
 
         with pytest.raises(DownloadCancelled):
             self.run(tmp_path, self.fake_writer(tmp_path, on_fetch), cancel=cancel)
@@ -784,7 +787,7 @@ SPEC_SHA = "0123456789abcdef0123456789abcdef01234567"
 
 class TestDownloadSpec:
     def test_a_repo_id_is_a_snapshot_spec(self):
-        from dw.hub_cache import download_spec
+        from dw.hub_downloads import download_spec
 
         spec = download_spec("acme/x")
         assert spec["kind"] == "repo"
@@ -807,19 +810,19 @@ class TestDownloadSpec:
         ],
     )
     def test_an_invalid_spec_is_refused(self, spec):
-        from dw.hub_cache import download_spec
+        from dw.hub_downloads import download_spec
 
         with pytest.raises(ValueError):
             download_spec(spec)
 
     def test_a_spec_without_a_repo_id_is_refused(self):
-        from dw.hub_cache import download_spec
+        from dw.hub_downloads import download_spec
 
         with pytest.raises(ValueError):
             download_spec({"filename": "a.bin"})
 
     def test_components_are_sorted_and_deduplicated(self):
-        from dw.hub_cache import download_spec
+        from dw.hub_downloads import download_spec
 
         spec = download_spec(
             {"repo_id": "acme/x", "components": ["vae", "unet", "vae"]}
@@ -833,7 +836,7 @@ def _blocking_manager(sizes=(10, 20), gate=None):
     stays `downloading`; returns (manager, gate, fetched)."""
     import threading
 
-    from dw.hub_cache import DownloadManager
+    from dw.hub_downloads import DownloadManager
 
     gate = gate or threading.Event()
     fetched = []
@@ -861,7 +864,7 @@ class TestDownloadManagerSpecs:
         )
 
     def test_the_same_file_in_flight_is_refused_with_the_first_download(self):
-        from dw.hub_cache import DownloadInFlight
+        from dw.hub_downloads import DownloadInFlight
 
         manager, gate, _ = _blocking_manager()
         try:
@@ -893,7 +896,7 @@ class TestDownloadManagerSpecs:
     def test_another_variant_or_skip_of_one_repo_is_its_own_download(self):
         # #1899: a prefetch needing fp16 was answered with the plain pull in
         # flight, and its files were never fetched
-        from dw.hub_cache import DownloadInFlight
+        from dw.hub_downloads import DownloadInFlight
 
         manager, gate, fetched = _blocking_manager()
         plain = {"repo_id": "acme/x", "selection": "diffusers"}
@@ -920,7 +923,7 @@ class TestDownloadManagerSpecs:
         # The snapshot is every file, so it covers any selection of the repo
         import threading
 
-        from dw.hub_cache import DownloadInFlight, DownloadManager
+        from dw.hub_downloads import DownloadInFlight, DownloadManager
 
         gate = threading.Event()
         manager = DownloadManager(
@@ -970,7 +973,7 @@ class TestDownloadManagerSpecs:
         self.wait_done(manager, entry["id"])
 
     def test_a_listing_failure_fails_the_download(self):
-        from dw.hub_cache import DownloadManager
+        from dw.hub_downloads import DownloadManager
 
         def select_fn(spec):
             raise ValueError("selects no file")
@@ -1025,7 +1028,7 @@ class TestSelectFiles:
     ]
 
     def test_a_pinned_commit_has_no_ref(self, monkeypatch):
-        from dw.hub_cache import download_spec
+        from dw.hub_downloads import download_spec
         from dw.plan_downloads import _select_files
 
         calls = _patch_hub(monkeypatch, self.SIBLINGS)
@@ -1038,7 +1041,7 @@ class TestSelectFiles:
 
     @pytest.mark.parametrize("branch", ["main", "dev"])
     def test_a_branch_is_the_ref(self, monkeypatch, branch):
-        from dw.hub_cache import download_spec
+        from dw.hub_downloads import download_spec
         from dw.plan_downloads import _select_files
 
         _patch_hub(monkeypatch, self.SIBLINGS)
@@ -1050,7 +1053,7 @@ class TestSelectFiles:
         assert commit == SPEC_SHA
 
     def test_no_revision_is_main(self, monkeypatch):
-        from dw.hub_cache import download_spec
+        from dw.hub_downloads import download_spec
         from dw.plan_downloads import _select_files
 
         calls = _patch_hub(monkeypatch, self.SIBLINGS)
@@ -1061,7 +1064,7 @@ class TestSelectFiles:
         assert calls[0][1] == "main"
 
     def test_components_select_only_those_folders(self, monkeypatch):
-        from dw.hub_cache import download_spec
+        from dw.hub_downloads import download_spec
         from dw.plan_downloads import _select_files
 
         _patch_hub(monkeypatch, self.SIBLINGS)
@@ -1072,7 +1075,7 @@ class TestSelectFiles:
 
     def test_components_bring_the_root_index_and_small_text_files(self, monkeypatch):
         # #1899: without modular_model_index.json the first run asks the Hub
-        from dw.hub_cache import download_spec
+        from dw.hub_downloads import download_spec
         from dw.plan_downloads import _select_files
 
         root = [
@@ -1094,7 +1097,7 @@ class TestSelectFiles:
         assert sizes == [4, 3, 5, 20]
 
     def test_root_files_alone_are_no_component(self, monkeypatch):
-        from dw.hub_cache import download_spec
+        from dw.hub_downloads import download_spec
         from dw.plan_downloads import _select_files
 
         _patch_hub(monkeypatch, [_Sibling("modular_model_index.json", 3)])
@@ -1102,7 +1105,7 @@ class TestSelectFiles:
             _select_files(download_spec({"repo_id": "acme/x", "components": ["nope"]}))
 
     def test_a_missing_file_is_refused(self, monkeypatch):
-        from dw.hub_cache import download_spec
+        from dw.hub_downloads import download_spec
         from dw.plan_downloads import _select_files
 
         _patch_hub(monkeypatch, self.SIBLINGS)
@@ -1110,7 +1113,7 @@ class TestSelectFiles:
             _select_files(download_spec({"repo_id": "acme/x", "filename": "nope.bin"}))
 
     def test_components_matching_nothing_are_refused(self, monkeypatch):
-        from dw.hub_cache import download_spec
+        from dw.hub_downloads import download_spec
         from dw.plan_downloads import _select_files
 
         _patch_hub(monkeypatch, self.SIBLINGS)
@@ -1118,7 +1121,7 @@ class TestSelectFiles:
             _select_files(download_spec({"repo_id": "acme/x", "components": ["nope"]}))
 
     def test_a_repo_without_a_model_index_is_every_sized_file(self, monkeypatch):
-        from dw.hub_cache import download_spec
+        from dw.hub_downloads import download_spec
         from dw.plan_downloads import _select_files
 
         siblings = [*self.SIBLINGS, _Sibling("empty", None)]
@@ -1142,7 +1145,7 @@ class TestDownloadedIsWhatTheCacheHolds:
     def finished(self, tmp_path, sizes):
         from functools import partial
 
-        from dw.hub_cache import DownloadManager, _fetch_files
+        from dw.hub_downloads import DownloadManager, _fetch_files
 
         manager = DownloadManager(
             download_fn=object(),
@@ -1205,7 +1208,7 @@ class TestFetchFiles:
 
         import huggingface_hub
 
-        from dw.hub_cache import _fetch_files
+        from dw.hub_downloads import _fetch_files
 
         calls = []
 
@@ -1259,13 +1262,13 @@ class TestFetchFiles:
 class TestWriteRef:
     @pytest.mark.parametrize("ref", ["..", "a/b", "", ".hidden/x", None, "pr/1"])
     def test_a_ref_that_is_not_one_plain_name_is_left_alone(self, tmp_path, ref):
-        from dw.hub_cache import _write_ref
+        from dw.hub_downloads import _write_ref
 
         _write_ref("acme/tiny", ref, SPEC_SHA, tmp_path)
         assert not (tmp_path / "models--acme--tiny").exists()
 
     def test_a_commit_that_is_not_a_hash_is_left_alone(self, tmp_path):
-        from dw.hub_cache import _write_ref
+        from dw.hub_downloads import _write_ref
 
         with pytest.raises(ValueError, match="no commit hash"):
             _write_ref("acme/tiny", "dev", "not-a-hash", tmp_path)

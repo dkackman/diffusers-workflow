@@ -165,6 +165,8 @@ file per LoRA, under a family folder: `loras/qwen-image-2.1/voxel.json`.
 `model_name`, `weight_name`, `revision` and `scale.default` drop straight into
 a step's `loras` entry. `base_models` holds exact repo ids, and matching is
 exact - an adapter on the wrong base usually loads and is quietly worse.
+`model_name` is the id the Hub lists today: under a renamed repo's old id the
+file still downloads, but a `rejected` entry no longer matches its Hub row.
 `workflow` constrains a MiniMax-H3 entry to a partition (`t2va`, `fl2va`,
 `ref2va`) - a string, or a list of them for an adapter that covers several
 (the turbo keyframe files are `["t2va", "fl2va"]`). `proven` and `rejected` entries need
@@ -229,10 +231,12 @@ search used - what that family's diffusers loader does was measured for #2040
 | `no_license` | The card declares none |
 | `stale` | Last changed before its base was - trained on an older revision |
 
-A repo holding only pickle `.bin` weights is never offered. A repo the
-catalog marks `rejected` comes back in `hub` as `rejected` with the reason
-only when the Hub search turns it up; rejected entries are left out of
-`catalog` (`list_loras` still shows them). When the
+A repo holding only pickle `.bin` weights is never offered. A repo whose
+catalog entries for this base are all `rejected` comes back in `hub` as
+`rejected` with the reason, only when the Hub search turns it up; a repo that
+also has a `trial` or `proven` entry for the base is not called rejected.
+Rejected entries are left out of `catalog` (`list_loras` still shows them).
+When the
 Hub is unreachable the catalog rows still come back, with `hub_error`.
 
 Limits: the search runs the typed query plus at most 4 of its words;

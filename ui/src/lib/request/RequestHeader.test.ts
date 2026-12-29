@@ -67,7 +67,9 @@ it('leads with where the request stands and what needs the user', () => {
       name: 'A 90-second short about a lighthouse',
     }),
   ).toBeTruthy()
-  expect(container.querySelector('.tag')?.textContent).toBe('open')
+  expect(
+    container.querySelector('[data-testid="state-tag"]')?.textContent?.trim(),
+  ).toBe('open')
   expect(screen.getByText('lighthouse-short')).toBeTruthy()
   expect(container.querySelector('.standing')?.textContent).toBe(
     'Rendering Shot 3. 1 of 4 done.',
@@ -91,7 +93,6 @@ it('pressing a needs part goes to its first item', async () => {
   )
   const ready = screen.getByRole('button', { name: '2 ready to run' })
   expect(ready.getAttribute('title')).toBe('Go to Cast sheet')
-  expect(ready.classList.contains('bare')).toBe(true)
   await fireEvent.click(ready)
   expect(p.onselect).toHaveBeenLastCalledWith('cast')
   const bad = screen.getByRole('button', { name: '1 failed' })
@@ -166,7 +167,9 @@ it('says nothing of what is left on a closed request', () => {
   expect(container.querySelector('.figures')?.textContent?.trim()).toBe(
     '4 min spent',
   )
-  expect(container.querySelector('.tag')?.classList.contains('done')).toBe(true)
+  expect(
+    container.querySelector('[data-testid="state-tag"]')?.textContent?.trim(),
+  ).toBe('done')
   expect(container.querySelector('.standing')?.textContent).toMatch(
     /^Marked done by the agent on /,
   )
@@ -247,7 +250,9 @@ it('has no filled button of its own, and a place for the one a page hands it', (
       render: () => '<button type="button">Run 1…</button>',
     })),
   })
-  expect(container.querySelector('.primary button')?.textContent).toBe('Run 1…')
+  expect(container.querySelector('.primary button')?.textContent?.trim()).toBe(
+    'Run 1…',
+  )
 })
 
 const UNTIL = '2026-11-21T15:30:00+00:00'
@@ -262,7 +267,7 @@ const held = (
     ...over,
   })
 const banner = (container: HTMLElement) =>
-  container.querySelector('.hold p')?.textContent
+  container.querySelector('.hold [data-slot=notice-title]')?.textContent
 
 it('shows one hold banner, worded by its most urgent state, with Run now for the ready rows', async () => {
   const onrunheld = vi.fn()

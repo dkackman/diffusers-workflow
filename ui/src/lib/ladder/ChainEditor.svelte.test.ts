@@ -78,7 +78,7 @@ it('the add popover appends a target limited to the devices ticked', async () =>
     screen.getByRole('button', { name: 'Add a model to best' }),
   )
   const pop = await waitFor(() => {
-    const el = document.querySelector<HTMLElement>('[data-popover-content]')
+    const el = document.querySelector<HTMLElement>('[role="dialog"]')
     expect(el).not.toBeNull()
     return el!
   })
@@ -247,7 +247,7 @@ it("names the key's contract and each chip's arguments", () => {
 
 const popover = () =>
   waitFor(() => {
-    const el = document.querySelector<HTMLElement>('[data-popover-content]')
+    const el = document.querySelector<HTMLElement>('[role="dialog"]')
     expect(el).not.toBeNull()
     return el!
   })
@@ -264,7 +264,7 @@ it('a reopened add popover starts blank', async () => {
   await fireEvent.click(within(first).getByLabelText('cuda'))
   await fireEvent.click(add)
   await waitFor(() =>
-    expect(document.querySelector('[data-popover-content]')).toBeNull(),
+    expect(document.querySelector('[role="dialog"]')).toBeNull(),
   )
   await fireEvent.click(add)
   const again = await popover()
@@ -272,9 +272,7 @@ it('a reopened add popover starts blank', async () => {
     within(again).getByLabelText<HTMLInputElement>('workflow to add to best')
       .value,
   ).toBe('')
-  expect(within(again).getByLabelText<HTMLInputElement>('cuda').checked).toBe(
-    false,
-  )
+  expect(within(again).getByLabelText('cuda')).not.toBeChecked()
 })
 
 it('marks the chains busy while a check is in flight', async () => {

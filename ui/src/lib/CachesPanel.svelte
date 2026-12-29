@@ -4,15 +4,16 @@
   or an entry delete anywhere) - every read walks the cache's tree, so it
   is never polled. -->
 <script lang="ts">
-  import {
-    ChevronDown,
-    ChevronRight,
-    HardDrive,
-    Trash2,
-    TriangleAlert,
-  } from '@lucide/svelte'
+  import * as Table from './kit/table'
+  import { Button } from './kit/button'
+  import IconButton from './ui/IconButton.svelte'
+  import ChevronDown from '@lucide/svelte/icons/chevron-down'
+  import ChevronRight from '@lucide/svelte/icons/chevron-right'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
   import { api } from './api'
   import { resource } from './resource.svelte'
+  import Panel from './Panel.svelte'
   import LoadState from './ui/LoadState.svelte'
   import DiskMeter from './ui/DiskMeter.svelte'
   import ErrorLine from './ui/ErrorLine.svelte'
@@ -81,199 +82,178 @@
   const working = $derived(clear.busy || deleteEntry.busy)
 </script>
 
-<div class="panel caches">
-  <h2><HardDrive size={15} />Caches</h2>
+<Panel title="Caches" class="caches">
   <LoadState of={read} label="the caches" empty={caches.length === 0}>
     {#snippet emptyText()}No disk caches registered.{/snippet}
     {#if clearError}<ErrorLine error={clearError} doing="clear that" />{/if}
-    <div class="tablewrap">
-      <table class="datatable">
-        <thead>
-          <tr>
-            <th>cache</th>
-            <th>root</th>
-            <th>size</th>
-            <th>files</th>
-            <th>last used</th>
-            <th>enabled</th>
-            <th>disk</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each caches as cache (cache.name)}
-            <tr>
-              <td>{cache.name}</td>
-              <td><code>{cache.root}</code></td>
-              <td>{formatBytes(cache.bytes)}</td>
-              <td>{cache.files}</td>
-              <td class="muted">
-                {#if cache.last_used}<Time
-                    at={cache.last_used}
-                    mode="exact"
-                  />{:else}—{/if}
-              </td>
-              <td>{cache.enabled ? 'yes' : 'no'}</td>
-              <td>
-                {#if cache.disk_total && cache.disk_free != null}
-                  <DiskMeter
-                    freeBytes={cache.disk_free}
-                    totalBytes={cache.disk_total}
-                    title="disk holding the {cache.name} cache"
-                  />
-                {:else}
-                  <span class="muted">—</span>
-                {/if}
-              </td>
-              <td>
-                <button
-                  class="quiet icon"
-                  disabled={!cache.clearable || working}
-                  title={cache.clearable
-                    ? `clear the ${cache.name} cache`
-                    : (cache.not_clearable_reason ?? 'not clearable')}
-                  aria-label="clear the {cache.name} cache"
-                  onclick={() => clear.run(cache)}
-                >
-                  <Trash2 size={14} />
-                </button>
-              </td>
-            </tr>
-            {#if cache.enabled && cache.low_disk}
-              <tr class="reason">
-                <td></td>
-                <td colspan="7" class="warn lowdisk">
-                  <TriangleAlert size={14} />volume under the {cache.name}
-                  cache's free-space floor - new entries are not saved
-                </td>
-              </tr>
-            {/if}
-            {#if Array.isArray(cache.entries)}
-              {const open = $derived(expanded.includes(cache.name))}
-              <tr class="reason">
-                <td></td>
-                <td colspan="7">
-                  <button
-                    class="quiet withicon entrytoggle"
-                    aria-expanded={open}
-                    onclick={() => toggle(cache.name)}
-                  >
-                    {#if open}<ChevronDown size={14} />{:else}<ChevronRight
-                        size={14}
-                      />{/if}
-                    {cache.entries.length}
-                    {cache.entries.length === 1 ? 'entry' : 'entries'}
-                  </button>
-                </td>
-              </tr>
-              {#if open}
-                <tr class="entries">
-                  <td></td>
-                  <td colspan="7">
-                    <div class="tablewrap">
-                      <table class="datatable entrytable">
-                        <thead>
-                          <tr>
-                            <th>component</th>
-                            <th>model</th>
-                            <th>subfolder</th>
-                            <th>size</th>
-                            <th>created</th>
-                            <th>last hit</th>
-                            <th>id</th>
-                            <th></th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {#each cache.entries as entry (entry.id)}
-                            <tr>
-                              <td class={{ muted: entry.unreadable }}>
-                                {entry.unreadable
-                                  ? 'unreadable'
-                                  : entry.component}
-                              </td>
-                              <td>{entry.model || '—'}</td>
-                              <td>{entry.subfolder || '—'}</td>
-                              <td>{formatBytes(entry.bytes)}</td>
-                              <td class="muted">
-                                {#if entry.created}<Time
-                                    at={entry.created}
-                                    mode="exact"
-                                  />{:else}—{/if}
-                              </td>
-                              <td class="muted">
-                                {#if entry.last_hit != null}<Time
-                                    at={entry.last_hit}
-                                    mode="exact"
-                                  />{:else}—{/if}
-                              </td>
-                              <td>
-                                <code title={entry.id}>
-                                  {entry.id.slice(0, 12)}
-                                </code>
-                              </td>
-                              <td>
-                                <button
-                                  class="quiet icon"
-                                  disabled={!cache.clearable || working}
-                                  title={cache.clearable
-                                    ? `delete ${entryLabel(entry)} from the ${cache.name} cache`
-                                    : (cache.not_clearable_reason ??
-                                      'not clearable')}
-                                  aria-label="delete {entryLabel(
-                                    entry,
-                                  )} from the {cache.name} cache"
-                                  onclick={() => deleteEntry.run(cache, entry)}
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              </td>
-                            </tr>
-                          {/each}
-                        </tbody>
-                      </table>
-                    </div>
-                  </td>
-                </tr>
+    <Table.Root class="cachetable">
+      <Table.Header>
+        <Table.Row>
+          <Table.Head>cache</Table.Head>
+          <Table.Head>root</Table.Head>
+          <Table.Head>size</Table.Head>
+          <Table.Head>files</Table.Head>
+          <Table.Head>last used</Table.Head>
+          <Table.Head>enabled</Table.Head>
+          <Table.Head>disk</Table.Head>
+          <Table.Head></Table.Head>
+        </Table.Row>
+      </Table.Header>
+      <Table.Body>
+        {#each caches as cache (cache.name)}
+          <Table.Row>
+            <Table.Cell>{cache.name}</Table.Cell>
+            <Table.Cell><code>{cache.root}</code></Table.Cell>
+            <Table.Cell>{formatBytes(cache.bytes)}</Table.Cell>
+            <Table.Cell>{cache.files}</Table.Cell>
+            <Table.Cell class="muted">
+              {#if cache.last_used}<Time
+                  at={cache.last_used}
+                  mode="exact"
+                />{:else}—{/if}
+            </Table.Cell>
+            <Table.Cell>{cache.enabled ? 'yes' : 'no'}</Table.Cell>
+            <Table.Cell>
+              {#if cache.disk_total && cache.disk_free != null}
+                <DiskMeter
+                  freeBytes={cache.disk_free}
+                  totalBytes={cache.disk_total}
+                  title="disk holding the {cache.name} cache"
+                />
+              {:else}
+                <span class="muted">—</span>
               {/if}
+            </Table.Cell>
+            <Table.Cell>
+              <IconButton
+                icon={Trash2}
+                title={cache.clearable
+                  ? `clear the ${cache.name} cache`
+                  : (cache.not_clearable_reason ?? 'not clearable')}
+                disabled={!cache.clearable || working}
+                label="clear the {cache.name} cache"
+                onclick={() => clear.run(cache)}
+              />
+            </Table.Cell>
+          </Table.Row>
+          {#if cache.enabled && cache.low_disk}
+            <Table.Row class="reason">
+              <Table.Cell></Table.Cell>
+              <Table.Cell colspan={7}>
+                <span class="warn lowdisk">
+                  <TriangleAlert />volume under the {cache.name} cache's free-space
+                  floor - new entries are not saved
+                </span>
+              </Table.Cell>
+            </Table.Row>
+          {/if}
+          {#if Array.isArray(cache.entries)}
+            {const open = $derived(expanded.includes(cache.name))}
+            <Table.Row class="reason">
+              <Table.Cell></Table.Cell>
+              <Table.Cell colspan={7}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  class="entrytoggle"
+                  aria-expanded={open}
+                  onclick={() => toggle(cache.name)}
+                >
+                  {#if open}<ChevronDown />{:else}<ChevronRight />{/if}
+                  {cache.entries.length}
+                  {cache.entries.length === 1 ? 'entry' : 'entries'}
+                </Button>
+              </Table.Cell>
+            </Table.Row>
+            {#if open}
+              <Table.Row class="entries">
+                <Table.Cell></Table.Cell>
+                <Table.Cell colspan={7}>
+                  <Table.Root class="entrytable">
+                    <Table.Header>
+                      <Table.Row>
+                        <Table.Head>component</Table.Head>
+                        <Table.Head>model</Table.Head>
+                        <Table.Head>subfolder</Table.Head>
+                        <Table.Head>size</Table.Head>
+                        <Table.Head>created</Table.Head>
+                        <Table.Head>last hit</Table.Head>
+                        <Table.Head>id</Table.Head>
+                        <Table.Head></Table.Head>
+                      </Table.Row>
+                    </Table.Header>
+                    <Table.Body>
+                      {#each cache.entries as entry (entry.id)}
+                        <Table.Row>
+                          <Table.Cell class={{ muted: entry.unreadable }}>
+                            {entry.unreadable ? 'unreadable' : entry.component}
+                          </Table.Cell>
+                          <Table.Cell>{entry.model || '—'}</Table.Cell>
+                          <Table.Cell>{entry.subfolder || '—'}</Table.Cell>
+                          <Table.Cell>{formatBytes(entry.bytes)}</Table.Cell>
+                          <Table.Cell class="muted">
+                            {#if entry.created}<Time
+                                at={entry.created}
+                                mode="exact"
+                              />{:else}—{/if}
+                          </Table.Cell>
+                          <Table.Cell class="muted">
+                            {#if entry.last_hit != null}<Time
+                                at={entry.last_hit}
+                                mode="exact"
+                              />{:else}—{/if}
+                          </Table.Cell>
+                          <Table.Cell>
+                            <code title={entry.id}>
+                              {entry.id.slice(0, 12)}
+                            </code>
+                          </Table.Cell>
+                          <Table.Cell>
+                            <IconButton
+                              icon={Trash2}
+                              title={cache.clearable
+                                ? `delete ${entryLabel(entry)} from the ${cache.name} cache`
+                                : (cache.not_clearable_reason ??
+                                  'not clearable')}
+                              disabled={!cache.clearable || working}
+                              label="delete {entryLabel(
+                                entry,
+                              )} from the {cache.name} cache"
+                              onclick={() => deleteEntry.run(cache, entry)}
+                            />
+                          </Table.Cell>
+                        </Table.Row>
+                      {/each}
+                    </Table.Body>
+                  </Table.Root>
+                </Table.Cell>
+              </Table.Row>
             {/if}
-            {#if !cache.clearable && cache.not_clearable_reason}
-              <tr class="reason">
-                <td></td>
-                <td colspan="7" class="muted">{cache.not_clearable_reason}</td>
-              </tr>
-            {/if}
-          {/each}
-        </tbody>
-      </table>
-    </div>
+          {/if}
+          {#if !cache.clearable && cache.not_clearable_reason}
+            <Table.Row class="reason">
+              <Table.Cell></Table.Cell>
+              <Table.Cell colspan={7} class="muted">
+                {cache.not_clearable_reason}
+              </Table.Cell>
+            </Table.Row>
+          {/if}
+        {/each}
+      </Table.Body>
+    </Table.Root>
   </LoadState>
-</div>
+</Panel>
 
 <style>
-  .warn {
+  /* A path in a narrow column breaks letter by letter: past this the table
+     scrolls inside its own frame */
+  :global(.cachetable),
+  :global(.entrytable) {
+    min-width: 66rem;
+  }
+  .lowdisk {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    max-width: 80ch;
-  }
-
-  tr.reason td {
-    padding-top: 0;
-    font-size: 0.8rem;
-  }
-
-  /* A row and the rows under it are one group: no rule between them */
-  tbody > tr:has(+ tr.reason) > td,
-  tbody > tr:has(+ tr.entries) > td {
-    border-bottom: none;
-  }
-
-  .entrytable {
-    font-size: 0.85rem;
-  }
-
-  .lowdisk {
-    display: table-cell;
+    gap: var(--space-2);
   }
 </style>

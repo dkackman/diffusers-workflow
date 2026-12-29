@@ -9,4 +9,8 @@
 
 <PageHeader title="Page not found" />
 <p>There is no page at <code>{path}</code>.</p>
-<p><a href={wsHref(workspace.current, 'overview')}>Go to the overview</a></p>
+<p>
+  <a class="link" href={wsHref(workspace.current, 'overview')}>
+    Go to the overview
+  </a>
+</p>

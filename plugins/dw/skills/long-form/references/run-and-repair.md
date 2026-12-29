@@ -217,6 +217,8 @@ seed 1; about 18-19 min per segment on dialogue and walk_keyframed; standing too
    place* says: `latent_anchor_mode: contrast`, strength 0.7. A face
    that drifted on its own is not repaired this way:
    `templates/minimax/face-repair` had no reference to aim at and was dropped.
+   `templates/minimax/face-repair-ref` aims at a cast picture, but it was
+   passed only on small, far faces and is untested on a drifted one.
 
 ### Longer than one take: passages joined as cuts
 
@@ -353,7 +355,10 @@ it. The palette and grain values are one grade's entry from
 A title or chapter card is `text_card` at the cut's width and height, then
 `stills_to_video`. A title or lower third over the footage is `text_overlay`
 on the clip or the finished cut, timed with `start_seconds`, `end_seconds` and
-`fade_seconds`.
+`fade_seconds`. Captions are one `text_overlay` on the finished cut, its
+`captions` a list of `{text, start, end}` in seconds or a whole
+`transcribe_audio` result with `timestamps`. Read the transcript first, and pass
+a corrected list when the words matter.
 
 ```json
 {
@@ -515,3 +520,173 @@ with an `output:` reference to the file the first job saved.
 the joined one. Checked in Resolve 21: the Mac App Store build is
 sandboxed, so copy the bundle into `~/Movies/DaVinci Resolve/` before
 File > Import > Timeline; from `~/Desktop` the import silently does nothing.
+
+## Separate sounds for an editor
+
+`export_timeline` writes one picture track and the finished mix. To rebalance
+the score, the shots' own sound, the bed or a narration in DaVinci Resolve,
+make one WAV per sound from a copy of `templates/assemble-and-score` and lay
+them under the picture by hand. No model runs. Whether Resolve loads these
+WAVs is **unconfirmed**: nobody has tried the import.
+
+**1. Save a copy, used only to make the parts.** Read the template
+(`get_workflow("templates/assemble-and-score")`), remove the top-level
+`observed` block if the answer has one, set the `id` to
+`assemble-and-score-parts`, make the changes in step 2 and save it under that
+name (`save_workflow`). `observed` is this server's run history, not part of
+the workflow, and a save that includes it is refused (`unknown property
+"observed"`). The cut itself still runs from the original template, since a
+copy stops tracking it.
+
+**2. Add one `mix_audio` step per sound.** Set these defaults in the copy's
+`variables` and append these steps to the end of its `steps`; change nothing
+else. Each part takes the same inputs as the template's `mixed` step with
+every other gain at 0, so it carries its sound at its mix level and every part
+has the same length.
+
+```json
+{
+    "variables": {
+        "score_gain": 0.45,
+        "world_gain": 1.8,
+        "bed_gain": 0.5,
+        "bed_start_seconds": 0.5,
+        "bed_seconds": 1.5,
+        "audio_bleed_gain_db": -0.5
+    },
+    "steps": [
+        {
+            "name": "part_score",
+            "task": {
+                "command": "mix_audio",
+                "arguments": {
+                    "audios": [
+                        "previous_result:soundtrack_resampled",
+                        "previous_result:world_faded",
+                        "previous_result:bed"
+                    ],
+                    "gains": ["variable:score_gain", 0, 0],
+                    "sample_rate": "variable:sample_rate"
+                }
+            },
+            "result": {"content_type": "audio/wav", "subtype": "FLOAT", "subfolder": "final"}
+        },
+        {
+            "name": "part_world",
+            "task": {
+                "command": "mix_audio",
+                "arguments": {
+                    "audios": [
+                        "previous_result:soundtrack_resampled",
+                        "previous_result:world_faded",
+                        "previous_result:bed"
+                    ],
+                    "gains": [0, "variable:world_gain", 0],
+                    "sample_rate": "variable:sample_rate"
+                }
+            },
+            "result": {"content_type": "audio/wav", "subtype": "FLOAT", "subfolder": "final"}
+        },
+        {
+            "name": "part_bed",
+            "task": {
+                "command": "mix_audio",
+                "arguments": {
+                    "audios": [
+                        "previous_result:soundtrack_resampled",
+                        "previous_result:world_faded",
+                        "previous_result:bed"
+                    ],
+                    "gains": [0, 0, "variable:bed_gain"],
+                    "sample_rate": "variable:sample_rate"
+                }
+            },
+            "result": {"content_type": "audio/wav", "subtype": "FLOAT", "subfolder": "final"}
+        }
+    ]
+}
+```
+
+- **Whole-number gains.** `1.0` can arrive over MCP as `1`. A saved copy then
+  treats that variable as an integer and refuses 0.45. So give each default
+  above the fractional value the cut used. Where the cut used a whole number
+  (`score_gain` 1, `bed_gain` 0), leave the fractional default shown and pass
+  the whole number when you run the copy.
+- **Those defaults are not the template's**, so pass all six variables every
+  time you run the copy. The template's own values are `score_gain` 1,
+  `world_gain` 1.8, `bed_gain` 0, `bed_start_seconds` 0, `bed_seconds` 1 and
+  `audio_bleed_gain_db` 0. Checked without them, the copy warns that
+  `audio_bleed_gain_db` has no effect. That is harmless, and passing the cut's
+  0 clears it.
+- **A sound the cut doesn't have** still gets a file: with `bed_gain` 0,
+  `part_bed` is silent and as long as the others. Leave it out of the edit.
+- **Narration** is not in the template. It needs two variables, `narration`
+  (an `asset:` or `output:` reference) and `narration_gain` (a fractional
+  default, such as 0.9), and these two steps before `mixed`:
+
+  ```json
+  [
+      {
+          "name": "narration_fit",
+          "task": {
+              "command": "slice_audio",
+              "arguments": {
+                  "audio": "variable:narration",
+                  "start_frame": 0,
+                  "num_frames": "variable:total_frames",
+                  "fps": "variable:fps"
+              }
+          }
+      },
+      {
+          "name": "narration_resampled",
+          "task": {
+              "command": "resample_audio",
+              "arguments": {
+                  "audio": "previous_result:narration_fit",
+                  "target_sample_rate": "variable:sample_rate"
+              }
+          }
+      }
+  ]
+  ```
+
+  Then add `previous_result:narration_resampled` as a fourth input to `mixed`
+  (gain `variable:narration_gain`) and to every part (gain 0), and add a
+  `part_narration` step whose only non-zero gain is `variable:narration_gain`.
+  The narration starts on the film's first frame, and one shorter than the cut
+  is padded with silence, with a warning. The original template's cut has no
+  narration, so the film to use with these parts is the one the copy saves.
+
+**3. Run the copy with the same arguments as the cut**, plus any of the six
+above that the cut left at its default. `get_job` on the cut's job lists its
+arguments. `total_frames` must be the cut's real length: a longer one makes the
+parts longer than the film. The run saves the parts in `final`, beside its own
+film.
+
+**4. Read `gain_db`.** The template levels the finished mix after mixing, so
+the parts don't have that gain. It is in the parts job's `normalize_audio`
+event: `get_job_events(job_id, kinds=["log"])`. In Resolve it goes on the
+master fader, not on each track. The parts added together, plus `gain_db`, are
+the film's sound.
+
+**5. Download the WAVs and lay them in Resolve.** `download_output` saves each
+part, or open its gallery `url`. Import the picture (*Export the cut for an
+editor*, above), mute its original soundtrack, and put each WAV on its own
+audio track, starting at the film's first frame.
+
+- **The parts are 32-bit float**, so a loud one can't clip. The job may warn
+  that one peaks above full scale and leaves no headroom. That is expected:
+  `gain_db` on the master fader brings the whole mix back under it. If an older
+  server warns that a float part is already clipped, ignore it: that is true
+  only of integer files such as `PCM_24`. If Resolve won't load them, set
+  `"subtype": "PCM_24"` in each part's `result` and run again. That is safe
+  only for a part that peaks below full scale: a louder one is clipped.
+  `get_gallery_metadata` gives each float part's `peak_dbfs`; it must be
+  under 0.
+- **`limit: true` can't be reproduced with one fader**, because a limiter's
+  gain moves. If the parts must add up to the film, run the cut with `limit`
+  off.
+- **Sounds added later with `templates/layer-sounds` aren't in the parts.** Lay
+  their own files in the editor, at the same seconds.
+- **A changed cut needs new parts.** Run the copy again with the new arguments.

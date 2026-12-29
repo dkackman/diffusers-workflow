@@ -4,7 +4,8 @@
 is one `av.open` that a test can count and a patch can intercept; `dw/dsp.py`
 is pure numerics with no engine behind it; and `dw/media.py` hands back
 arrays and rates, never a step type. Each is read off the source tree rather
-than counted, so a new module that opens a container fails here.
+than counted, so a new module that opens a container fails here. The hub
+cache and its downloads are held to their one-way import the same way.
 """
 
 import ast
@@ -162,3 +163,27 @@ def test_media_imports_no_step_types():
         or name.startswith("dw.result.")
     ]
     assert forbidden == [], f"dw/media.py imports a step type: {forbidden}"
+
+
+def _imports_of(name):
+    """Every module `dw/<name>.py` imports, function-local ones included."""
+    tree = ast.parse((DW / f"{name}.py").read_text(encoding="utf-8"))
+    return set(imported_modules(tree, "dw"))
+
+
+def test_imports_between_the_cache_and_the_downloads_go_one_way():
+    """`hub_downloads` imports `hub_cache`, never the reverse, and neither
+    imports the plan (a function-local import counts too)."""
+    cache, downloads = _imports_of("hub_cache"), _imports_of("hub_downloads")
+    assert "dw.hub_downloads" not in cache
+    assert "dw.hub_cache" in downloads
+    plan = {f"dw.{path.stem}" for path in DW.glob("plan*.py")}
+    assert "dw.plan" in plan
+    assert not plan & (cache | downloads)
+
+
+def test_the_plan_imports_the_estimate_and_never_the_reverse():
+    """`plan` imports `plan_estimate`, never the reverse (a function-local
+    import counts too)."""
+    assert "dw.plan_estimate" in _imports_of("plan")
+    assert "dw.plan" not in _imports_of("plan_estimate")

@@ -34,7 +34,7 @@ it('says under 1 min for a short ETA and nothing without one', () => {
   expect(screen.getByText(/under 1 min left in this step/)).toBeTruthy()
 })
 
-it('the heading sits before the details, the count in its summary', () => {
+it('the heading sits before the fold, the count on its button', () => {
   const { container } = render(JobProgress, {
     steps: ['gen', 'up'],
     finishedSteps: ['gen'],
@@ -45,10 +45,10 @@ it('the heading sits before the details, the count in its summary', () => {
     etaSeconds: null,
   })
   const h2 = container.querySelector('h2')!
-  const details = container.querySelector('details')!
+  const fold = screen.getByRole('button', { name: /1 of 2 steps/ })
+  expect(fold.getAttribute('aria-expanded')).toBe('false')
   expect(
-    h2.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING,
+    h2.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()
-  expect(details.querySelector('summary h2')).toBeNull()
-  expect(details.querySelector('summary')?.textContent).toMatch(/1 of 2 steps/)
+  expect(fold.querySelector('h2')).toBeNull()
 })

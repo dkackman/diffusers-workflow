@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
 import { attempt, doneItem, item, request } from './fixtures'
 import { planState } from './itemState'
-import { itemMenu, requestMenu, type MenuEntry } from './menuEntries'
+import type { MenuEntry } from '../ui/itemMenu'
+import { itemMenu, requestMenu } from './menuEntries'
 
 const context = {
   total: 3,

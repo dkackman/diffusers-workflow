@@ -1,0 +1,37 @@
+{
+  "id": "PunchIn",
+  "description": "Reframes a clip that is already rendered tighter, at its own size, on the CPU. 'clip' is the video: an 'output:' or 'asset:' ref. 'zoom' 1.8 shows 56% of the picture's width and height, centred at 'center_x', 'center_y' (0 to 1, from the left and the top). It applies from 'start_frame' for 'num_frames' (null runs to the end). 'ramp_frames' 0 is a hard punch-in; a number is how many frames the move takes from 'from_zoom' (1 is the whole frame), so a ramp as long as the clip is a slow push, and a 'from_zoom' above 'zoom' pulls out. The picture is enlarged, so past about 2x it looks soft.",
+  "summary": "Crop in on part of a finished clip, as a hard punch-in or a slow push or pull. CPU only.",
+  "variables": {
+    "clip": "asset:clip.mp4",
+    "zoom": 1.5,
+    "center_x": 0.5,
+    "center_y": 0.5,
+    "start_frame": 0,
+    "num_frames": null,
+    "ramp_frames": 0,
+    "from_zoom": 1.0
+  },
+  "steps": [
+    {
+      "name": "punch",
+      "task": {
+        "command": "punch_in",
+        "arguments": {
+          "clip": "variable:clip",
+          "zoom": "variable:zoom",
+          "center_x": "variable:center_x",
+          "center_y": "variable:center_y",
+          "start_frame": "variable:start_frame",
+          "num_frames": "variable:num_frames",
+          "ramp_frames": "variable:ramp_frames",
+          "from_zoom": "variable:from_zoom"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "subfolder": "final"
+      }
+    }
+  ]
+}

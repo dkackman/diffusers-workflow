@@ -24,7 +24,10 @@
 // theirs), so a page can drop what it said about the copy replaced - a
 // validation verdict.
 import { tick, untrack, type Component } from 'svelte'
-import { Braces, Columns2, LayoutList, Workflow } from '@lucide/svelte'
+import Braces from '@lucide/svelte/icons/braces'
+import Columns2 from '@lucide/svelte/icons/columns-2'
+import LayoutList from '@lucide/svelte/icons/layout-list'
+import Workflow from '@lucide/svelte/icons/workflow'
 import { overlayOpen } from './ui/layers.svelte'
 import type { WritePreconditions } from './apiRequest'
 import type { ChangeKind } from './changes.svelte'

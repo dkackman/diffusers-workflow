@@ -183,12 +183,13 @@ def level_findings(media, shots=None):
             "name": "full_scale",
             "severity": "warn",
             "threshold": audio_qc.CLIPPED_WARN_DBFS,
-            # The file measured is the written one, so past full scale it
-            # already clips; the fix is warn_if_written_above_full_scale's
+            # Read off the written file alone (a float one holds these
+            # samples unclipped), so it names no job warning: which one the
+            # job got, if any, depends on how the file was saved (#2302). The
+            # fix is warn_if_written_above_full_scale's
             "says": "at or above full scale, so it clips on playback - a "
             "'normalize_audio' step at 'peak_dbfs: -3' ahead of the step that "
-            "saves it; a mux into a video needs more headroom than that (the job's "
-            "'audio_clipped' warning names how much). For a "
+            "saves it; a mux into a video needs more headroom than that. For a "
             "file already written, run the 'relevel-clip' template on it: no "
             "re-render",
         }

@@ -30,6 +30,16 @@ logger = logging.getLogger("dw")
 HEADROOM_WARN_DBFS = -0.5
 
 
+# soundfile subtypes that hold a sample above full scale as it is, so writing
+# one clips nothing (#2301)
+FLOAT_SUBTYPES = {"FLOAT", "DOUBLE"}
+
+
+def keeps_samples_above_full_scale(write_arguments):
+    """Whether a soundfile write with these arguments stores float samples."""
+    return str(write_arguments.get("subtype", "")).upper() in FLOAT_SUBTYPES
+
+
 def _peak_dbfs(waveform):
     """The loudest sample of anything saveable as audio, in dBFS, or None
     when it cannot be measured cheaply (no samples, a lazily-decoded
@@ -47,7 +57,9 @@ def _peak_dbfs(waveform):
     return dbfs(peak)
 
 
-def warn_without_headroom(waveform, file_name, emit=True, lossless=False):
+def warn_without_headroom(
+    waveform, file_name, emit=True, lossless=False, float_samples=False
+):
     """Say when the soundtrack about to be written is at or over full scale.
 
     A clipped deliverable is invisible to the consumer this server is built
@@ -69,6 +81,10 @@ def warn_without_headroom(waveform, file_name, emit=True, lossless=False):
     rather than merely risking it on some later lossy encode (#295) - the
     message says so, and the caller does not suppress the post-write
     ground-truth check for this file the way it does for an mp3/ogg/opus save.
+
+    `float_samples=True` is a FLOAT or DOUBLE wav/aiff: the file holds these
+    samples unclipped, so the message only names what clips them later
+    (#2301).
     """
     peak = _peak_dbfs(waveform)
     if peak is not None and not math.isfinite(peak):
@@ -82,12 +98,19 @@ def warn_without_headroom(waveform, file_name, emit=True, lossless=False):
     if peak is None or peak < HEADROOM_WARN_DBFS:
         return None
     if emit:
-        risk = (
-            "the write itself clips samples above full scale to 0 dBFS - the "
-            "file just written is already clipped"
-            if lossless
-            else "an mp3 or AAC encode of it decodes above 0 dBFS and clips"
-        )
+        if float_samples:
+            risk = (
+                "the float file keeps samples above full scale, so writing it "
+                "clipped nothing, but anything above 0 dBFS clips on playback, "
+                "on a later integer write or in a lossy encode"
+            )
+        elif lossless:
+            risk = (
+                "the write itself clips samples above full scale to 0 dBFS - the "
+                "file just written is already clipped"
+            )
+        else:
+            risk = "an mp3 or AAC encode of it decodes above 0 dBFS and clips"
         emit_warning(
             f"The soundtrack written to {file_name} peaks at {peak:+.1f} dBFS, "
             f"which leaves no headroom below full scale - {risk}. Add a "
@@ -157,8 +180,12 @@ def warn_if_written_above_full_scale(
     subtype clips a sample outside [-1, 1] at write time, so the pre-write
     prediction and the post-write ground truth are two different facts about
     the same file rather than a duplicate of one, and both are worth reading
-    (#295). The caller decides which case applies (`content_type`), not this
-    function.
+    (#295).
+
+    A FLOAT or DOUBLE wav/aiff save is silent after the pre-write check too:
+    the file holds the very samples that check measured, unclipped, so a
+    second report would have nothing to add (#2301). The caller decides which
+    case applies (`content_type` and `float_samples`), not this function.
 
     `info` lets a caller that already decoded the file (`_probe_written_media`)
     hand the result in rather than have this probe it again. Best effort
@@ -394,17 +421,23 @@ def remeasure_shots_after_mux(artifact, probed_info, output_path, video_fps):
         )
 
 
-def written_peak_already_warned(content_type, consumed_by_normalizer, headroom_warned):
+def written_peak_already_warned(
+    content_type, consumed_by_normalizer, headroom_warned, float_samples=False
+):
     """Whether the pre-write headroom check already spoke for this file.
 
     Only a plain audio save suppresses the post-write check; a lossless one
     only when a normalizer consumed it, a lossy one also when the pre-write
-    warning fired. A video gets the ground-truth check, unless a normalizer
-    or a level-matching join consumes it: that step resets the level it
-    ships at, so the file's own written peak is not the deliverable's (#671).
+    warning fired. A float save is never re-reported: the file holds the very
+    samples the pre-write check measured, unclipped (#2301). A video gets the
+    ground-truth check, unless a normalizer or a level-matching join consumes
+    it: that step resets the level it ships at, so the file's own written
+    peak is not the deliverable's (#671).
     """
     if not content_type.startswith("audio"):
         return consumed_by_normalizer
+    if float_samples:
+        return True
     if content_type not in LOSSY_AUDIO_CONTENT_TYPES:
         return consumed_by_normalizer
     return headroom_warned or consumed_by_normalizer
@@ -436,6 +469,7 @@ def check_written_media(
     headroom_warned,
     predicted_peak_dbfs,
     input_peak_dbfs=None,
+    float_samples=False,
 ):
     """The post-write checks on an audio or video file, in their fixed order:
     probe once, shot re-measure, clipping, the held prediction, near-silence.
@@ -454,7 +488,7 @@ def check_written_media(
     written_peak = warn_if_written_above_full_scale(
         output_path,
         already_warned=written_peak_already_warned(
-            content_type, consumed_by_normalizer, headroom_warned
+            content_type, consumed_by_normalizer, headroom_warned, float_samples
         ),
         info=probed_info,
         lossless=content_type.startswith("audio")

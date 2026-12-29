@@ -3,17 +3,7 @@
 import type { LedgerRequest } from '../types'
 import type { ItemState } from './itemState'
 import type { Direction } from './reorderMath'
-
-export type MenuEntry<Id extends string = string> =
-  | {
-      kind: 'action'
-      id: Id
-      label: string
-      danger?: boolean
-      disabled?: boolean
-    }
-  | { kind: 'link'; id: string; label: string; href: string }
-  | { kind: 'rule' }
+import type { MenuEntry } from '../ui/itemMenu'
 
 /** What choosing a row's, or the request's, menu entry asks for */
 export type ItemAction = 'retake' | Direction | 'note' | 'drop'

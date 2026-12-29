@@ -1,9 +1,13 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { ChevronUp, FileCog } from '@lucide/svelte'
+  import ChevronUp from '@lucide/svelte/icons/chevron-up'
+  import FileCog from '@lucide/svelte/icons/file-cog'
   import FolderPicker from './FolderPicker.svelte'
   import RemoteChanged from '../ui/RemoteChanged.svelte'
-  import CopyButton from '../CopyButton.svelte'
+  import { Button } from '../kit/button'
+  import Box from '../ui/Box.svelte'
+  import CopyButton from '../ui/CopyButton.svelte'
+  import TextField from '../ui/TextField.svelte'
   import Time from '../ui/Time.svelte'
   import type { DocumentEditor } from '../editorShell.svelte'
   import { workspace } from '../workspace.svelte'
@@ -14,7 +18,6 @@
   // `fileOpen` stays open; one given it collapses.
   let {
     ed,
-    dir,
     folders,
     reference = '',
     extra = undefined,
@@ -24,8 +27,6 @@
     changed = undefined,
   }: {
     ed: DocumentEditor<{ description?: string }>
-    /** The directory the document saves under, for the path shown */
-    dir: string
     folders: string[]
     /** How another document names this one, shown beside a copy button */
     reference?: string
@@ -44,7 +45,7 @@
   const savePreview = $derived.by(() => {
     const directory = ed.directory()
     const file = ed.saveName || 'unnamed'
-    return `${dir}/${directory ? directory + '/' : ''}${file}.json`
+    return `${noun}s/${directory ? directory + '/' : ''}${file}.json`
   })
 </script>
 
@@ -61,7 +62,7 @@
     <code class="refhint" title="use the stored {noun} from any workflow">
       {reference}
     </code>
-    <CopyButton text={reference} title="copy reference to clipboard" />
+    <CopyButton text={reference} label="copy reference to clipboard" />
   {/if}
 {/snippet}
 
@@ -80,35 +81,30 @@
   </p>
 {/if}
 {#if open}
-  <div class="filebar panel">
-    <div class="formgrid filegrid">
+  <Box>
+    <div class="filegrid">
       {@render extra?.()}
 
-      <label for="doc-folder">folder</label>
-      <div class="folderrow">
-        <FolderPicker
-          id="doc-folder"
-          bind:folder={ed.folder}
-          bind:newFolder={ed.newFolder}
-          {folders}
-          newFolderTitle="name for the new folder at the root of the {noun} directory"
-        />
-      </div>
+      <FolderPicker
+        id="doc-folder"
+        bind:folder={ed.folder}
+        bind:newFolder={ed.newFolder}
+        {folders}
+        newFolderTitle="name for the new folder at the root of the {noun} directory"
+      />
 
-      <label for="doc-savename">file name</label>
-      <div class="namerow">
-        <input
-          id="doc-savename"
-          class="savename"
-          bind:value={ed.saveName}
-          placeholder={noun === 'prompt' ? 'MyPrompt' : 'MyWorkflow'}
-        />
-        <span class="muted">.json</span>
-      </div>
+      <TextField
+        class="savename"
+        label="file name"
+        hint="saved as .json"
+        id="doc-savename"
+        bind:value={ed.saveName}
+        placeholder={noun === 'prompt' ? 'MyPrompt' : 'MyWorkflow'}
+      />
 
       {#if described}
-        <label for="doc-description">description</label>
-        <input
+        <TextField
+          label="description"
           id="doc-description"
           spellcheck="true"
           value={ed.doc.description ?? ''}
@@ -127,26 +123,31 @@
       {@render stamp()}
       {@render refcopy()}
       {#if fileOpen !== undefined}
-        <button
-          class="quiet withicon"
+        <Button
+          variant="outline"
+          size="sm"
           onclick={() => (fileOpen = false)}
           disabled={!ed.saveName}
           title="collapse the file settings"
         >
-          <ChevronUp size={14} />done
-        </button>
+          <ChevronUp />
+          done
+        </Button>
       {/if}
     </div>
-  </div>
+  </Box>
 {:else}
   <div class="savebar">
-    <button
-      class="quiet withicon pathchip"
+    <Button
+      variant="ghost"
+      size="sm"
       onclick={() => (fileOpen = true)}
       title="change the folder, file name or description"
+      style="max-width: 100%"
     >
-      <FileCog size={14} /><span class="path">{savePreview}</span>
-    </button>
+      <FileCog />
+      <span class="path">{savePreview}</span>
+    </Button>
     {#if ed.doc.description}
       <span class="muted desc">{ed.doc.description}</span>
     {/if}
@@ -156,72 +157,39 @@
 {/if}
 
 <style>
-  .savebar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem 0.6rem;
-    margin-bottom: 1rem;
-    font-size: 0.85rem;
-    min-width: 0;
-  }
-  .pathchip {
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
-    padding: 0.25rem 0.6rem;
-    max-width: 100%;
-  }
-  .pathchip:hover {
-    color: var(--ink);
-    border-color: var(--accent);
-  }
-  .path {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .savebar .desc {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .filebar {
-    margin-bottom: 1rem;
-  }
-  .stamp {
-    font-size: var(--t-xs);
-    white-space: nowrap;
-  }
-  .filegrid {
-    --label-w: auto;
-  }
-  .folderrow,
-  .namerow {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem;
-  }
+  .savebar,
   .filefoot {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.4rem 0.8rem;
-    margin-top: 0.8rem;
-  }
-  .filefoot .path {
-    font-family: var(--font-mono);
-    font-size: 0.8rem;
+    gap: var(--space-2) var(--space-4);
     min-width: 0;
   }
-  .savename {
-    max-width: 200px;
+  .savebar .desc {
+    flex: 1;
   }
-  .refhint {
-    font-size: 0.8rem;
-    color: var(--accent);
+  .path,
+  .savebar .desc {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .path {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+  }
+  .stamp {
+    font-size: var(--text-xs);
+    white-space: nowrap;
+  }
+  .filegrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+    gap: var(--space-4);
+  }
+  .filefoot {
+    justify-content: space-between;
+    margin-top: var(--space-4);
   }
 </style>

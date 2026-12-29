@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { untrack, type Snippet } from 'svelte'
+  import { Button } from './kit/button'
+  import TextField from './ui/TextField.svelte'
   import { getApiToken, setApiToken } from './token'
   import { api } from './api'
   import { describeError } from './apiErrors'
@@ -8,8 +10,8 @@
 
   let {
     open = $bindable(false),
-    anchor = null,
-  }: { open?: boolean; anchor?: HTMLElement | null } = $props()
+    trigger,
+  }: { open?: boolean; trigger: Snippet } = $props()
 
   let value = $state(getApiToken())
   let refused = $state<string | null>(null)
@@ -47,37 +49,16 @@
   }
 </script>
 
-<Popover bind:open label="API token" {anchor} align="end">
-  <p class="muted">
-    Only needed if the server was started with <code>--token</code> or
-    <code>DW_API_TOKEN</code>. Stored in this browser's local storage.
-  </p>
-  <div class="row">
-    <input
-      type="password"
-      placeholder="API token"
-      bind:value
-      onkeydown={(e) => e.key === 'Enter' && !checking && void save()}
-    />
-    <button onclick={save} disabled={checking}>Save</button>
-  </div>
-  {#if refused}<p class="refused" role="alert">{refused}</p>{/if}
+<Popover bind:open label="API token" {trigger} align="end">
+  <TextField
+    type="password"
+    label="API token"
+    hint="Only needed if the server was started with --token or DW_API_TOKEN. Stored in this browser's local storage."
+    bind:value
+    error={refused}
+    onkeydown={(e) => e.key === 'Enter' && !checking && void save()}
+  />
+  <Button size="sm" class="self-start" onclick={save} disabled={checking}>
+    Save
+  </Button>
 </Popover>
-
-<style>
-  p {
-    margin: 0 0 var(--space-3);
-  }
-  .refused {
-    margin: var(--space-2) 0 0;
-    color: var(--bad);
-  }
-  .row {
-    display: flex;
-    gap: var(--space-2);
-  }
-  input {
-    flex: 1;
-    min-width: 0;
-  }
-</style>

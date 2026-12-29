@@ -1,5 +1,5 @@
 {
-  "model_name": "videorebirth/hyperflow",
+  "model_name": "VideoRebirthAI/hyperflow",
   "weight_name": "minimax_h3_hyperflow_8step_v1.0.safetensors",
   "revision": "5bde94d7de3e78dafa2abc43ee2f280a1cb244e8",
   "base_models": [

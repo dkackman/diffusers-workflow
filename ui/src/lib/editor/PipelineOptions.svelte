@@ -1,8 +1,17 @@
 <script lang="ts">
+  import BackendItems from './BackendItems.svelte'
+  import { Button } from '../kit/button'
+  import CheckField from '../ui/CheckField.svelte'
+  import SelectField from '../ui/SelectField.svelte'
+  import TextField from '../ui/TextField.svelte'
+  import Fold from '../ui/Fold.svelte'
   import Suggest from '../ui/Suggest.svelte'
   import { editorLists } from '../editorLists.svelte'
   import { attentionBackends } from '../attentionBackends.svelte'
-  import { Boxes, Layers, Timer, Zap } from '@lucide/svelte'
+  import Box from '@lucide/svelte/icons/box'
+  import Layers from '@lucide/svelte/icons/layers'
+  import Timer from '@lucide/svelte/icons/timer'
+  import Zap from '@lucide/svelte/icons/zap'
   import ArgumentsEditor from './ArgumentsEditor.svelte'
   import ComponentEditor from './ComponentEditor.svelte'
   import LorasEditor from './LorasEditor.svelte'
@@ -28,7 +37,7 @@
     PipelineConfiguration,
   } from '../types'
 
-  // A pipeline step's optional blocks, each a <details> that opens on its
+  // A pipeline step's optional blocks, each a fold that opens on its
   // own when the step sets it or a compact digest line jumped to it
   let {
     pipeline = $bindable(),
@@ -178,94 +187,30 @@
   )
 </script>
 
-<details open={activeSlots.length > 0 || openSection === 'components'}>
-  <summary>
-    <Boxes size={13} /> components
-    <span class="muted">({activeSlots.length})</span>
-  </summary>
-  <div class="section">
-    {#each activeSlots as slot (slot)}
-      {#if pipelineSlots && !pipelineSlots.includes(slot)}
-        <span class="warn">
-          not a component of {configuration.component_type}
-        </span>
-      {/if}
-      <ComponentEditor
-        {slot}
-        bind:component={
-          () => pipeline[slot] as PipelineComponent,
-          (component) => (pipeline[slot] = component)
-        }
-        suggestions={references}
-        onremove={() => delete pipeline[slot]}
-      />
-    {/each}
-    <div class="addrow">
-      <!-- The loading label is a block of its own: an attribute or a text
-           bound to the lookup would share the effect that sets each fold's
-           `open`, and its answer would shut a fold the person just opened -->
-      <select bind:value={addSlot} aria-label="component to add">
-        {#if slotsLoading}
-          <option value="">reading the pipeline…</option>
-        {:else}
-          <option value="">add component…</option>
-        {/if}
-        {#each offeredSlots as slot (slot)}
-          <option value={slot}>{slot}</option>
-        {/each}
-      </select>
-      <button
-        class="quiet"
-        onclick={addComponent}
-        disabled={!addSlot}
-        title="declare the selected component on this pipeline"
-      >
-        add
-      </button>
-    </div>
-  </div>
-</details>
-
-<details open={(pipeline.loras ?? []).length > 0 || openSection === 'loras'}>
-  <summary>
-    <Layers size={13} /> LoRAs
-    <span class="muted">({(pipeline.loras ?? []).length})</span>
-  </summary>
-  <div class="section">
-    <LorasEditor bind:pipeline />
-  </div>
-</details>
-
 {#snippet schedulerFields(key: SchedulerKey)}
   {const scheduler = $derived(pipeline[key] ?? {})}
-  <label for={`${key}type-${index}`}>scheduler_type</label>
-  <div>
-    <Suggest
-      id={`${key}type-${index}`}
-      suggestions={editorLists.schedulerClasses}
-      bind:value={
-        () => scheduler.configuration?.scheduler_type ?? '',
-        (v) => setSchedulerType(key, v)
-      }
-      placeholder="the pipeline's own - e.g. FlowMatchEulerDiscreteScheduler"
-    />
-    {#if key === 'scheduler' && compatibles.length}
-      <div class="muted hint">
-        interchangeable with: {compatibles
-          .slice(0, 6)
-          .join(', ')}{compatibles.length > 6 ? ', …' : ''}
-      </div>
-    {/if}
-  </div>
-  <label for={`${key}shift-${index}`}>shift</label>
-  <input
+  <Suggest
+    label="scheduler_type"
+    id={`${key}type-${index}`}
+    suggestions={editorLists.schedulerClasses}
+    bind:value={
+      () => scheduler.configuration?.scheduler_type ?? '',
+      (v) => setSchedulerType(key, v)
+    }
+    hint={key === 'scheduler' && compatibles.length
+      ? `interchangeable with: ${compatibles.slice(0, 6).join(', ')}${compatibles.length > 6 ? ', …' : ''}`
+      : undefined}
+    placeholder="the pipeline's own - e.g. FlowMatchEulerDiscreteScheduler"
+  />
+  <TextField
+    label="shift"
     id={`${key}shift-${index}`}
     value={scheduler.shift ?? ''}
     onchange={(e) => setShift(key, e.currentTarget.value)}
     placeholder="number or variable:name"
   />
   {#if scheduler.configuration && scheduler.from_config_args}
-    <label for={`${key}args-${index}`}>from_config_args</label>
+    <h4>from_config_args</h4>
     <ArgumentsEditor
       bind:args={scheduler.from_config_args}
       componentType={scheduler.configuration.scheduler_type ?? ''}
@@ -275,188 +220,215 @@
   {/if}
 {/snippet}
 
-<details
-  open={!!pipeline.scheduler ||
-    !!pipeline.audio_scheduler ||
-    openSection === 'scheduler'}
->
-  <summary><Timer size={13} /> scheduler</summary>
-  <div class="section formgrid">
-    <label for={'sched-' + index}>replace scheduler</label>
-    <input
-      id={'sched-' + index}
-      type="checkbox"
-      class="check"
-      checked={!!pipeline.scheduler}
-      onchange={(e) => toggleScheduler(e.currentTarget.checked)}
-    />
-    {#if pipeline.scheduler}
-      {@render schedulerFields('scheduler')}
-    {/if}
-    {#if pipeline.audio_scheduler}
-      <span class="muted subhead">audio scheduler</span>
-      <span></span>
-      {@render schedulerFields('audio_scheduler')}
-    {/if}
-  </div>
-</details>
-
-<details
-  open={!!configuration.cache ||
-    !!configuration.attention_backend ||
-    openSection === 'acceleration'}
->
-  <summary><Zap size={13} /> acceleration</summary>
-  <div class="section formgrid">
-    <label for={'cache-' + index}>cache</label>
-    <div class="inline-row">
-      <input
-        id={'cache-' + index}
-        type="checkbox"
-        class="check"
-        checked={!!configuration.cache}
-        onchange={(e) => toggleCache(e.currentTarget.checked)}
-      />
-      {#if typeof configuration.cache === 'string'}
-        <input
-          placeholder="a reference, e.g. variable:cache"
-          value={configuration.cache}
-          onchange={(e) => {
-            const v = e.currentTarget.value.trim()
-            if (v) configuration.cache = v
-            else delete configuration.cache
-          }}
+<div class="options">
+  <Fold open={activeSlots.length > 0 || openSection === 'components'}>
+    {#snippet heading()}<span class="fold">
+        <Box /> components
+        <span class="muted">({activeSlots.length})</span>
+      </span>{/snippet}
+    <div class="section">
+      {#each activeSlots as slot (slot)}
+        {#if pipelineSlots && !pipelineSlots.includes(slot)}
+          <span class="warn">
+            not a component of {configuration.component_type}
+          </span>
+        {/if}
+        <ComponentEditor
+          {slot}
+          bind:component={
+            () => pipeline[slot] as PipelineComponent,
+            (component) => (pipeline[slot] = component)
+          }
+          suggestions={references}
+          onremove={() => delete pipeline[slot]}
         />
-      {:else if configuration.cache}
-        {const cache = $derived(configuration.cache)}
-        <!-- Not bound: a bound select writes its first option into an
-             absent type on mount, marking the document unsaved -->
-        <select
-          aria-label="cache type"
-          value={cache.type ?? ''}
-          onchange={(e) => (cache.type = e.currentTarget.value)}
+      {/each}
+      <div class="addrow">
+        <!-- The loading label is a block of its own: an attribute or a text
+           bound to the lookup would share the effect that sets each fold's
+           `open`, and its answer would shut a fold the person just opened -->
+        <SelectField label="component to add" bind:value={addSlot}>
+          {#if slotsLoading}
+            <option value="">reading the pipeline…</option>
+          {:else}
+            <option value="">add component…</option>
+          {/if}
+          {#each offeredSlots as slot (slot)}
+            <option value={slot}>{slot}</option>
+          {/each}
+        </SelectField>
+        <Button
+          variant="outline"
+          onclick={addComponent}
+          disabled={!addSlot}
+          title="declare the selected component on this pipeline"
         >
-          {#if !cache.type}<option value="" disabled>choose a type</option>{/if}
-          {#each optionsWith(CACHE_TYPES, cache.type) as cacheType (cacheType)}<option>
-              {cacheType}
-            </option>{/each}
-        </select>
-        <input
-          class="num"
-          placeholder="threshold"
-          value={cache.threshold ?? ''}
+          add
+        </Button>
+      </div>
+    </div>
+  </Fold>
+
+  <Fold open={(pipeline.loras ?? []).length > 0 || openSection === 'loras'}>
+    {#snippet heading()}<span class="fold">
+        <Layers /> LoRAs
+        <span class="muted">({(pipeline.loras ?? []).length})</span>
+      </span>{/snippet}
+    <div class="section">
+      <LorasEditor bind:pipeline />
+    </div>
+  </Fold>
+
+  <Fold
+    open={!!pipeline.scheduler ||
+      !!pipeline.audio_scheduler ||
+      openSection === 'scheduler'}
+  >
+    {#snippet heading()}<span class="fold"><Timer /> scheduler</span>{/snippet}
+    <div class="section">
+      <CheckField
+        label="replace scheduler"
+        id={'sched-' + index}
+        bind:checked={() => !!pipeline.scheduler, toggleScheduler}
+      />
+      {#if pipeline.scheduler}
+        {@render schedulerFields('scheduler')}
+      {/if}
+      {#if pipeline.audio_scheduler}
+        <h4>audio scheduler</h4>
+        {@render schedulerFields('audio_scheduler')}
+      {/if}
+    </div>
+  </Fold>
+
+  <Fold
+    open={!!configuration.cache ||
+      !!configuration.attention_backend ||
+      openSection === 'acceleration'}
+  >
+    {#snippet heading()}<span class="fold"><Zap /> acceleration</span>{/snippet}
+    <div class="section">
+      <div class="inline-row">
+        <CheckField
+          label="cache"
+          id={'cache-' + index}
+          bind:checked={() => !!configuration.cache, toggleCache}
+        />
+        {#if typeof configuration.cache === 'string'}
+          <TextField
+            label="cache reference"
+            placeholder="a reference, e.g. variable:cache"
+            value={configuration.cache}
+            onchange={(e) => {
+              const v = e.currentTarget.value.trim()
+              if (v) configuration.cache = v
+              else delete configuration.cache
+            }}
+          />
+        {:else if configuration.cache}
+          {const cache = $derived(configuration.cache)}
+          <!-- Not bound: a bound select writes its first option into an
+             absent type on mount, marking the document unsaved -->
+          <SelectField
+            label="cache type"
+            value={cache.type ?? ''}
+            onchange={(e) => (cache.type = e.currentTarget.value)}
+          >
+            {#if !cache.type}<option value="" disabled>
+                choose a type
+              </option>{/if}
+            {#each optionsWith(CACHE_TYPES, cache.type) as cacheType (cacheType)}<option
+                value={cacheType}
+              >
+                {cacheType}
+              </option>{/each}
+          </SelectField>
+          <TextField
+            label="threshold"
+            placeholder="threshold"
+            value={cache.threshold ?? ''}
+            onchange={(e) => {
+              const input = e.currentTarget
+              input.value = setNumber(cache, 'threshold', input.value)
+            }}
+          />
+        {/if}
+      </div>
+
+      {#if attentionBackends.list.length && typeof (configuration.attention_backend ?? '') === 'string' && !isReference(configuration.attention_backend)}
+        {const current = $derived(configuration.attention_backend ?? '')}
+        <SelectField
+          label="attention backend"
+          id={'attn-' + index}
+          value={current}
           onchange={(e) => {
-            const input = e.currentTarget
-            input.value = setNumber(cache, 'threshold', input.value)
+            if (e.currentTarget.value)
+              writable().attention_backend = e.currentTarget.value
+            else delete pipeline.configuration?.attention_backend
+          }}
+        >
+          <option value="">pipeline default</option>
+          <BackendItems {current} />
+        </SelectField>
+      {:else}
+        <Suggest
+          label="attention backend"
+          id={'attn-' + index}
+          suggestions={ATTENTION_BACKENDS}
+          value={configuration.attention_backend ?? ''}
+          placeholder="pipeline default"
+          onchange={(v) => {
+            if (v) writable().attention_backend = v
+            else delete pipeline.configuration?.attention_backend
           }}
         />
       {/if}
-    </div>
 
-    <label for={'attn-' + index}>attention backend</label>
-    {#if attentionBackends.list.length && typeof (configuration.attention_backend ?? '') === 'string' && !isReference(configuration.attention_backend)}
-      {const current = $derived(configuration.attention_backend ?? '')}
-      <select
-        id={'attn-' + index}
-        value={current}
-        onchange={(e) => {
-          if (e.currentTarget.value)
-            writable().attention_backend = e.currentTarget.value
-          else delete pipeline.configuration?.attention_backend
-        }}
-      >
-        <option value="">pipeline default</option>
-        {#if current && !attentionBackends.list.includes(current)}
-          <option value={current}>
-            {current} (not available on this server)
-          </option>
-        {/if}
-        {#each attentionBackends.list as backend (backend)}
-          <option value={backend}>{backend}</option>
-        {/each}
-      </select>
-    {:else}
-      <Suggest
-        id={'attn-' + index}
-        suggestions={ATTENTION_BACKENDS}
-        value={configuration.attention_backend ?? ''}
-        placeholder="pipeline default"
-        onchange={(v) => {
-          if (v) writable().attention_backend = v
-          else delete pipeline.configuration?.attention_backend
-        }}
+      <CheckField
+        label="prompt weighting"
+        id={'pw-' + index}
+        bind:checked={
+          () => !!configuration.prompt_weighting,
+          (on) => {
+            if (on) writable().prompt_weighting = true
+            else delete pipeline.configuration?.prompt_weighting
+          }
+        }
       />
-    {/if}
-
-    <label for={'pw-' + index}>prompt weighting</label>
-    <input
-      id={'pw-' + index}
-      type="checkbox"
-      class="check"
-      checked={!!configuration.prompt_weighting}
-      onchange={(e) => {
-        if (e.currentTarget.checked) writable().prompt_weighting = true
-        else delete pipeline.configuration?.prompt_weighting
-      }}
-    />
-  </div>
-</details>
+    </div>
+  </Fold>
+</div>
 
 <style>
-  details {
-    margin-top: 0.9rem;
-    border-top: 1px solid var(--line);
-    padding-top: 0.6rem;
+  .options {
+    margin-top: var(--space-4);
+    border-top: 1px solid var(--border);
   }
-  summary {
-    cursor: pointer;
-    font-size: 0.8rem;
-    text-transform: none;
-    color: var(--muted);
-    font-weight: 600;
-    user-select: none;
+  .options > :global(*) {
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--border);
   }
-  summary:hover {
-    color: var(--ink);
-  }
-  details[open] > summary {
-    color: var(--accent);
-  }
-  summary :global(svg) {
-    vertical-align: -2px;
-    margin-right: 2px;
+  .fold {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
   }
   .section {
-    margin-top: 0.7rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
+    display: grid;
+    gap: var(--space-4);
   }
-  .addrow {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    max-width: 300px;
-  }
-  .subhead {
-    font-weight: 600;
-  }
-  .check {
-    width: auto;
-    justify-self: start;
-  }
+  .addrow,
   .inline-row {
     display: flex;
-    align-items: center;
-    gap: 0.6rem;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-4);
   }
-  .inline-row select {
-    max-width: 150px;
+  .addrow {
+    max-width: 24rem;
+    flex-wrap: nowrap;
   }
-  .num {
-    max-width: 110px;
-  }
-  .hint {
-    margin-top: 0.3rem;
+  h4 {
+    margin: 0;
   }
 </style>

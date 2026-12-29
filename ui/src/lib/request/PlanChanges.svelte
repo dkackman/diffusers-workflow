@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button } from '../kit/button'
   import ClampedText from '../ui/ClampedText.svelte'
   import Time from '../ui/Time.svelte'
   import { foldChanges, stateChange, who } from './planChanges'
@@ -69,15 +70,19 @@
 {/snippet}
 
 <section class="changes">
-  {#if heading}<h2>Plan changes ({history.length})</h2>{/if}
+  {#if heading}<h2
+      class="text-muted-foreground text-xs font-medium tracking-normal"
+    >
+      Plan changes ({history.length})
+    </h2>{/if}
   <p class="muted now">now at <span class="num">r{revision}</span></p>
   {#if since}
     <div class="since">
       <p class="head">
         <span>Since you last looked (r{since.from} to r{since.to})</span>
-        <button type="button" class="bare fold" onclick={() => ondismiss?.()}>
+        <Button variant="ghost" size="sm" onclick={() => ondismiss?.()}>
           Dismiss
-        </button>
+        </Button>
       </p>
       {@render lines(since.changes)}
     </div>
@@ -93,9 +98,9 @@
           <p class="head">
             <span class="num">r{last.revision}–r{id}</span>
             <span class="by">you, {change.entries.length} edits</span>
-            <button
-              type="button"
-              class="bare fold"
+            <Button
+              variant="ghost"
+              size="sm"
               aria-expanded={opened.includes(id)}
               onclick={() =>
                 (opened = opened.includes(id)
@@ -103,7 +108,7 @@
                   : [...opened, id])}
             >
               {opened.includes(id) ? 'hide' : 'show'}
-            </button>
+            </Button>
           </p>
           {#if opened.includes(id)}
             <div class="run">
@@ -117,35 +122,31 @@
     {/each}
   </ol>
   {#if changes.length > FIRST}
-    <button
-      type="button"
-      class="bare fold"
+    <Button
+      variant="ghost"
+      size="sm"
       aria-expanded={all}
       onclick={() => (all = !all)}
     >
       {all ? 'show fewer' : `show all ${changes.length}`}
-    </button>
+    </Button>
   {/if}
 </section>
 
 <style>
-  h2 {
-    font-family: var(--font-sans);
-    font-size: var(--t-base);
-    margin: 0;
-  }
   .now {
-    font-size: var(--t-xs);
+    font-size: var(--text-xs);
     margin: 0 0 var(--space-2);
   }
   ol {
     list-style: none;
     margin: 0;
-    padding: 0;
+    padding: 0 0 0 var(--space-3);
+    border-left: 1px solid var(--border);
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    font-size: var(--t-sm);
+    font-size: var(--text-sm);
   }
   p {
     margin: 0;
@@ -153,18 +154,15 @@
   .head {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
+    align-items: center;
     gap: 0 var(--space-2);
-    font-size: var(--t-xs);
-  }
-  .by,
-  .state {
-    font-family: var(--font-mono);
+    font-size: var(--text-xs);
   }
   .state {
-    font-weight: 600;
+    font-weight: 500;
   }
   .why {
+    font-size: var(--text-sm);
     overflow-wrap: anywhere;
   }
   .goal {
@@ -178,8 +176,8 @@
   .since {
     margin: 0 0 var(--space-3);
     padding: var(--space-2) var(--space-3);
-    border-left: 2px solid var(--line);
-    font-size: var(--t-sm);
+    border-left: 2px solid var(--border);
+    font-size: var(--text-sm);
   }
   .run {
     display: flex;
@@ -187,12 +185,6 @@
     gap: var(--space-2);
     margin-top: var(--space-2);
     padding-left: var(--space-3);
-    border-left: 1px solid var(--line);
-  }
-  .fold {
-    padding: 0;
-    font-size: var(--t-xs);
-    text-decoration: underline;
-    text-underline-offset: 2px;
+    border-left: 1px solid var(--border);
   }
 </style>

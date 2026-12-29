@@ -57,6 +57,10 @@ class TestImageProcessor:
         assert details["nan"] == 1
         assert details["source"] == "generate"
 
+    # The cast warning is the point of the test: NaN reaches diffusers on purpose
+    @pytest.mark.filterwarnings(
+        "ignore:invalid value encountered in cast:RuntimeWarning"
+    )
     def test_without_the_guard_nan_becomes_a_picture(self):
         """What the guard exists for: diffusers casts NaN to a PIL image."""
         images = FakePipeline(nan_image())(output_type="pil")

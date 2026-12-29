@@ -34,6 +34,12 @@ ALLOWED_AUDIO_EXTENSIONS = {".wav", ".mp3", ".flac", ".ogg"}
 ALLOWED_LUT_EXTENSIONS = {".cube"}
 # A font file the text tasks draw with (dw/tasks/text_layout.py), parsed by FreeType
 ALLOWED_FONT_EXTENSIONS = {".ttf", ".otf"}
+# What a `font` argument may be, said by every refusal of one
+FONT_RULE = (
+    f"A font is a {'/'.join(sorted(ALLOWED_FONT_EXTENSIONS))} font file - an "
+    "'asset:' reference to a font uploaded with upload_asset, or a path - and "
+    "is never looked up by system name"
+)
 # The most pixels an image a caller names is decoded at. A PNG header can claim
 # any size, and Pillow only warns below twice its own MAX_IMAGE_PIXELS, so this
 # is checked after Image.open and before anything decodes. An 8K frame is 33M.
@@ -148,7 +154,12 @@ def validate_path(
         if resolved_path != base_real and not resolved_path.startswith(
             base_real + os.sep
         ):
-            raise PathTraversalError(f"Path outside allowed directory: {resolved_path}")
+            # By its name as asked for: the text reaches HTTP and MCP callers,
+            # and the resolved path says where on the server a link leads
+            logger.debug(f"Refused path: {path_str} -> {resolved_path}")
+            raise PathTraversalError(
+                f"Path outside allowed directory: {os.path.basename(normalized_path.rstrip('/'))!r}"
+            )
 
     # Check filename length
     filename = os.path.basename(resolved_path)
@@ -163,6 +174,15 @@ def validate_path(
 
     logger.debug(f"Validated path: {path_str} -> {resolved_path}")
     return resolved_path
+
+
+def failure_reason(error: Exception) -> str:
+    """An exception's message for a client. The text of a failed file
+    operation ends with the file's absolute path, so that one is answered
+    with its reason and the file's own name."""
+    if isinstance(error, OSError) and error.filename is not None and error.strerror:
+        return f"{error.strerror}: {os.path.basename(str(error.filename))!r}"
+    return str(error)
 
 
 def contained(path: Union[str, Path], root: Union[str, Path]) -> bool:

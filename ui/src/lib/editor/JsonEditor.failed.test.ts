@@ -37,9 +37,11 @@ describe('JsonEditor without Monaco', () => {
     expect(screen.queryByText('loading editor…')).toBeNull()
     // the failure sits behind its disclosure (vitest words the rejection
     // a mocked module makes, so only its presence is asserted)
-    const details = screen.getByText('What failed').closest('details')
-    expect(details?.querySelector('pre')?.textContent?.trim()).not.toBe('')
-    expect(details).not.toHaveAttribute('open')
+    const details = screen.getByRole('button', { name: 'What failed' })
+    expect(
+      details.closest('[data-fold]')!.querySelector('pre')!.textContent.trim(),
+    ).not.toBe('')
+    expect(details).toHaveAttribute('aria-expanded', 'false')
 
     await view.rerender({ ...props, view: 'form' })
     expect(screen.getByTestId('form')).toHaveTextContent('the form')

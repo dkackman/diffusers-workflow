@@ -112,11 +112,12 @@ def test_canonical_sentences():
 
 
 def test_the_licensed_set_is_the_plans():
-    # 27 minimax/ H3 templates, 3 pika-h3/, 2 minimax-h3-image/ (#2020 plan v1).
+    # 28 minimax/ H3 templates (27 in #2020 plan v1, face-repair-ref in #2288),
+    # 3 pika-h3/, 2 minimax-h3-image/.
     by_sentence = {
         s: sorted(n for n, v in LICENSED.items() if v == s) for s in ALL_SENTENCES
     }
-    assert len(by_sentence[H3_SENTENCE]) == 27
+    assert len(by_sentence[H3_SENTENCE]) == 28
     assert all(
         n.startswith("workflows/templates/minimax/") for n in by_sentence[H3_SENTENCE]
     )

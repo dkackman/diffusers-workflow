@@ -15,12 +15,12 @@
 </script>
 
 <script lang="ts">
-  // The row a page opens with: the back link, the h1 (which names the tab,
-  // and takes focus after a navigation so a screen reader starts at the new
-  // page), the secondary line, the count, the page's own details
-  // (`children`), the filter and the actions. A `nested` header is a
-  // section of a page that has its own: an h2 that neither names the tab
-  // nor takes focus
+  // The row a page opens with: the h1 (which names the tab, and takes focus
+  // after a navigation so a screen reader starts at the new page), the
+  // secondary line, the count, the page's own details (`children`), the
+  // filter and the actions. `back` goes to the app header's breadcrumb. A
+  // `nested` header is a section of a page that has its own: an h2 that
+  // neither names the tab nor takes focus
   import { tick, untrack, type Snippet } from 'svelte'
   import { refreshTitle } from '../finishAlert'
   import { pageFrame } from '../pageFrame.svelte'
@@ -30,10 +30,9 @@
     secondary,
     count,
     back,
-    actions,
+    actions: controls,
     filter,
     children,
-    baseline = false,
     nested = false,
   }: {
     title: string
@@ -44,11 +43,10 @@
     actions?: Snippet
     filter?: Snippet
     children?: Snippet
-    baseline?: boolean
     nested?: boolean
   } = $props()
 
-  let h1: HTMLHeadingElement | undefined = $state()
+  let h1 = $state<HTMLElement | null>(null)
 
   const me = {}
   // Tracks `title` only: the title it writes is read back by refreshTitle
@@ -65,6 +63,16 @@
       if (naming !== me) return
       naming = null
       name('')
+    }
+  })
+
+  $effect(() => {
+    if (nested) return
+    const from = back
+    pageFrame.back = from
+    return () => {
+      if (untrack(() => pageFrame.back?.href) === from?.href)
+        pageFrame.back = undefined
     }
   })
 
@@ -91,48 +99,32 @@
   })
 </script>
 
-<div class={['pagehead', { baseline }]}>
-  {#if back}<a class="back plain muted" href={back.href}>← {back.label}</a>{/if}
-  {#if nested}<h2>{title}</h2>{:else}<h1 tabindex="-1" bind:this={h1}>
+<!-- Side by side but apart, so two groups of toggles do not read as one; more
+     than a phone is wide go to a second line, and a long workflow path wraps
+     rather than pushing it sideways -->
+<div class="pagehead flex flex-wrap items-center gap-x-3 gap-y-2">
+  {#if nested}
+    <h2 class="wrap-anywhere">{title}</h2>
+  {:else}
+    <h1
+      class="min-w-0 text-xl font-semibold tracking-tight wrap-anywhere outline-none"
+      tabindex="-1"
+      bind:this={h1}
+    >
       {title}
-    </h1>{/if}
-  {#if secondary}<span class="secondary muted">{secondary}</span>{/if}
-  {#if count}<span class="count num muted">{counted}</span>{/if}
-  {#if children}{@render children()}{/if}
-  <span class="flex"></span>
-  {#if filter}{@render filter()}{/if}
-  {#if actions}{@render actions()}{/if}
+    </h1>
+  {/if}
+  {#if secondary}
+    <code class="secondary muted text-xs wrap-anywhere">{secondary}</code>
+  {/if}
+  {#if count}<span class="count muted tabular-nums">{counted}</span>{/if}
+  {@render children?.()}
+  {#if filter || controls}
+    <div
+      class="ml-auto flex max-w-full min-w-0 flex-wrap items-center justify-end gap-2 max-md:ml-0 max-md:w-full max-md:justify-start"
+    >
+      {@render filter?.()}
+      {@render controls?.()}
+    </div>
+  {/if}
 </div>
-
-<style>
-  h1:focus {
-    outline: none;
-  }
-  /* A long workflow path wraps rather than pushing a phone sideways */
-  h1 {
-    min-width: 0;
-    overflow-wrap: break-word;
-  }
-  .secondary {
-    overflow-wrap: anywhere;
-    font-family: var(--font-mono);
-    font-size: var(--t-sm);
-  }
-  .count {
-    font-size: var(--t-sm);
-  }
-  .back {
-    font-size: var(--t-sm);
-  }
-  .pagehead :global(.filter) {
-    max-width: 220px;
-  }
-  /* A link to the page's sibling list, counted ("examples 12") */
-  .pagehead :global(.sidelink) {
-    font-size: 0.82rem;
-    white-space: nowrap;
-  }
-  .pagehead :global(.sidelink:hover) {
-    color: var(--ink);
-  }
-</style>

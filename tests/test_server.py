@@ -4291,7 +4291,7 @@ class TestModelDownloads:
     """The download endpoints wire the DownloadManager to HTTP."""
 
     def make_manager(self):
-        from dw.hub_cache import DownloadManager
+        from dw.hub_downloads import DownloadManager
 
         def instant(repo_id, tqdm_class=None):
             tracker = tqdm_class(total=50)
@@ -4343,7 +4343,7 @@ class TestModelDownloads:
         underneath it, corrupts what the download is producing."""
         import threading
         from types import SimpleNamespace
-        from dw.hub_cache import DownloadManager
+        from dw.hub_downloads import DownloadManager
         from dw.server.updater import DiffusersUpdater
 
         release = threading.Event()
@@ -4383,6 +4383,12 @@ class TestModelDownloads:
             )
             assert started.wait(timeout=5)
 
+            # #2312: a second start is refused naming the running download
+            running = client.get("/api/models/downloads").json()["downloads"][0]
+            again = client.post("/api/models/download", json={"repo_id": "acme/tiny"})
+            assert again.status_code == 400
+            assert f"(download {running['id']})" in again.json()["detail"]
+
             refused_delete = client.delete("/api/models?repo=acme/other")
             assert refused_delete.status_code == 409
             assert "download is in progress" in refused_delete.json()["detail"]
@@ -4399,7 +4405,7 @@ class TestModelDownloads:
         KeyError. The gap held exactly one call - threading.Event() - so a
         hook on it stands in for that other thread deterministically."""
         import threading
-        from dw.hub_cache import DownloadManager
+        from dw.hub_downloads import DownloadManager
 
         class Info:
             siblings = []
@@ -4469,7 +4475,7 @@ class TestModelPrefetch:
     def make_manager(self, gate=None, sizes=(5,)):
         """A DownloadManager that records the specs `start` saw; its fetch
         blocks on `gate` when given."""
-        from dw.hub_cache import DownloadManager
+        from dw.hub_downloads import DownloadManager
 
         class Spy(DownloadManager):
             def __init__(spy, **kwargs):

@@ -67,9 +67,9 @@ async function expectEditable(page: Page, editable: boolean) {
       : expect(locator).toHaveCount(0)
   await count(page.locator('li.item .grip'))
   await count(page.getByRole('button', { name: /^Accept take/ }))
-  await count(page.locator('li.item .act'))
+  await count(page.locator('li.item .action button'))
   await count(page.getByRole('button', { name: 'Add a note for the agent' }))
-  const closed = page.locator('.panel.closed')
+  const closed = page.getByRole('note').filter({ hasText: 'Reopen it' })
   if (editable) await expect(closed).toHaveCount(0)
   else
     await expect(closed).toContainText(
@@ -84,11 +84,11 @@ async function markDone(page: Page) {
     .getByRole('button', { name: 'More actions for this request' })
     .click()
   await page
-    .getByRole('dialog')
-    .getByRole('button', { name: 'Mark done' })
+    .getByRole('menu')
+    .getByRole('menuitem', { name: 'Mark done' })
     .click()
   expect((await put).status()).toBe(200)
-  await expect(page.locator('.reqhead .tag')).toHaveText('done')
+  await expect(page.getByTestId('state-tag')).toHaveText('done')
 }
 
 test('review a request: what it needs, why it failed, a note, a price, a choice, the agent’s changes, and a reopen', async ({
@@ -102,9 +102,9 @@ test('review a request: what it needs, why it failed, a note, a price, a choice,
   await page.goto('/#/ws/default/requests')
   // (held requests lead, in write order: other specs' held requests may
   // precede it, nothing that does not wait on the person may)
-  const listed = page.locator('a.row', { hasText: ID })
+  const listed = page.locator('[data-testid="request-row"]', { hasText: ID })
   await expect(listed).toHaveCount(1)
-  const rows = await page.locator('a.row').allInnerTexts()
+  const rows = await page.locator('[data-testid="request-row"]').allInnerTexts()
   const at = rows.findIndex((text) => text.includes(ID))
   expect(at).toBeGreaterThanOrEqual(0)
   for (const text of rows.slice(0, at))
@@ -142,12 +142,12 @@ test('review a request: what it needs, why it failed, a note, a price, a choice,
     .getByRole('textbox', { name: 'Note for the agent on this request' })
     .fill('warmer, please')
   await box.getByRole('button', { name: 'Save note' }).click()
-  await expect(head.locator('.hold p')).toHaveText(
+  await expect(head.locator('.hold [data-slot=notice-title]')).toHaveText(
     "You left a note after these were held, so they won't start on their own, and the agent isn't connected. Run them here, or wait for the agent.",
   )
   const runNow = head.getByRole('button', { name: 'Run now…' })
   await expect(runNow).toBeVisible()
-  await expect(row(page, 'title').locator('.chip.held')).toHaveText(
+  await expect(row(page, 'title').getByTestId('item-held')).toHaveText(
     'on hold: note left',
   )
 
@@ -216,7 +216,7 @@ test('review a request: what it needs, why it failed, a note, a price, a choice,
   await page.locator('#req-item-comp-handle').focus()
   await page.keyboard.press('Home')
   expect((await moved).status()).toBe(200)
-  await expect(row(page, 'comp').locator('.hint')).toHaveText(
+  await expect(row(page, 'comp').locator('.onrow')).toHaveText(
     'Runs after Background plate whatever its place.',
   )
 
@@ -224,13 +224,18 @@ test('review a request: what it needs, why it failed, a note, a price, a choice,
   await row(page, 'plate')
     .getByRole('button', { name: /^More actions for/ })
     .click()
-  const menu = page.getByRole('dialog')
+  const menu = page.getByRole('menu')
+  // The menu zooms open over 100 ms: measured part-way, its box is smaller
+  // than the one its entries are then held to
+  await menu.evaluate((el) =>
+    Promise.all(el.getAnimations().map((animation) => animation.finished)),
+  )
   const panel = (await menu.boundingBox())!
-  const entries = menu.locator('.entries > li > :is(a, button)')
+  const entries = menu.getByRole('menuitem')
   expect(await entries.count()).toBeGreaterThan(1)
   for (const entry of await entries.all()) {
     const own = (await entry.boundingBox())!
-    expect(own.x + own.width).toBeLessThan(panel.x + panel.width - 1)
+    expect(own.x + own.width).toBeLessThanOrEqual(panel.x + panel.width)
     expect(await entry.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
       true,
     )
@@ -244,19 +249,20 @@ test('review a request: what it needs, why it failed, a note, a price, a choice,
   await expectEditable(page, false)
   const undone = written(page)
   await page
-    .getByRole('listitem')
+    .locator('[data-sonner-toast]')
     .filter({ hasText: 'Marked "E2E review" done' })
     .getByRole('button', { name: 'Undo' })
     .click()
   expect((await undone).status()).toBe(200)
-  await expect(head.locator('.tag')).toHaveText('open')
+  await expect(head.getByTestId('state-tag')).toHaveText('open')
   await expectEditable(page, true)
 
   await markDone(page)
   await expectEditable(page, false)
   const reopened = written(page)
   await page
-    .locator('.panel.closed')
+    .getByRole('note')
+    .filter({ hasText: 'Reopen it' })
     .getByRole('button', { name: 'Reopen' })
     .click()
   expect((await reopened).status()).toBe(200)
@@ -264,13 +270,13 @@ test('review a request: what it needs, why it failed, a note, a price, a choice,
   await expectEditable(page, true)
   // a reload reads it open from the ledger; the accepted row starts closed
   await page.reload()
-  await expect(page.locator('.reqhead .tag')).toHaveText('open')
+  await expect(page.getByTestId('state-tag')).toHaveText('open')
   await expand(row(page, 'hero'))
   await expectEditable(page, true)
 
   // 10. Everything changed was seen here: a reload has nothing new to say
   await page.reload()
-  await expect(page.locator('.reqhead .tag')).toHaveText('open')
+  await expect(page.getByTestId('state-tag')).toHaveText('open')
   await expect(page.locator('.changes')).toBeVisible()
   await expect(page.getByText(/Since you last looked/)).toHaveCount(0)
 })

@@ -182,15 +182,18 @@ def feather_weights(plan, tile, scale=LATENT_SCALE):
 
 
 def canvas_noise(latents, generator):
-    """Float32 noise shaped like the whole `latents` canvas, drawn once."""
+    """Float32 noise shaped like the whole `latents` canvas, drawn once on the
+    generator's device and returned on the latents'. They differ for a stored
+    or upscaled latent, which is on the CPU, and diffusers refuses to draw a
+    CPU tensor from a CUDA generator (#2295)."""
     from diffusers.utils.torch_utils import randn_tensor
 
     return randn_tensor(
         latents.shape,
         generator=generator,
-        device=latents.device,
+        device=getattr(generator, "device", latents.device),
         dtype=torch.float32,
-    )
+    ).to(latents.device)
 
 
 def crop(canvas, tile, scale=LATENT_SCALE):

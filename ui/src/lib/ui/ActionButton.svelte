@@ -1,34 +1,39 @@
 <script lang="ts" generics="A extends unknown[], R">
-  import type { Snippet } from 'svelte'
+  import type { Component, Snippet } from 'svelte'
+  import { Button, type ButtonProps } from '../kit/button'
+  import IconButton from './IconButton.svelte'
   import type { Action } from '../action.svelte'
 
-  // A button that runs an action(): disabled and aria-busy while it runs
+  // A button that runs an action(): busy, and refusing a second press, while
+  // it runs. With an `icon` and no words it is an icon button, named by
+  // `label`
   let {
     act,
     args = [] as unknown as A,
-    children,
-    danger = false,
+    icon,
+    label = '',
+    variant = 'outline',
+    size = 'sm',
     disabled = false,
-    title,
-    class: cls = 'quiet withicon',
+    children,
+    ...rest
   }: {
     act: Action<A, R>
     args?: A
-    children: Snippet
-    danger?: boolean
-    disabled?: boolean
+    icon?: Component<{ fill?: string }>
+    label?: string
+    children?: Snippet
     title?: string
-    class?: string
-  } = $props()
+  } & Omit<ButtonProps, 'children' | 'onclick' | 'title'> = $props()
+
+  const shared = $derived({
+    ...rest,
+    variant,
+    disabled: disabled || act.busy,
+    'aria-busy': act.busy,
+    onclick: () => void act.run(...args),
+  })
 </script>
 
-<button
-  type="button"
-  class={[cls, danger && 'danger']}
-  {title}
-  disabled={disabled || act.busy}
-  aria-busy={act.busy}
-  onclick={() => void act.run(...args)}
->
-  {@render children()}
-</button>
+{#if icon}<IconButton {icon} {label} {...shared} />
+{:else}<Button {size} {...shared}>{@render children?.()}</Button>{/if}

@@ -420,7 +420,7 @@ class TestSubWorkflowConfinement:
         assert isinstance(child, Workflow)
         assert child.name == "test_job"
 
-    def test_a_traversing_builtin_name_names_the_builtin_root(self, tmp_path):
+    def test_a_traversing_builtin_name_says_where_builtin_looks(self, tmp_path):
         # #422: the refusal named only the rejected name, not where
         # 'builtin:' looks
         from dw.security import InvalidInputError
@@ -441,7 +441,8 @@ class TestSubWorkflowConfinement:
 
         message = str(exc_info.value)
         assert "../../x.json" in message
-        assert builtin_root() in message
+        assert "packaged workflows" in message
+        assert builtin_root() not in message
 
 
 class TestSubWorkflowPathsAcrossTheCatalog:

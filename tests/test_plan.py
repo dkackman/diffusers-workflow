@@ -915,7 +915,7 @@ class TestEstimate:
     def test_a_frames_rescale_scales_the_warm_figure_too(self):
         """The block's warm figure scales as its cold one does, fixed share
         held; the estimate quotes cold, but the block stays consistent."""
-        from dw.plan import _frames_rescaled
+        from dw.plan_pricing import _frames_rescaled
 
         spec, long = self._shifted(fixed=4)
         history = dict(observed(minutes=8.0, runs=11), entry_frames=496)
@@ -4311,7 +4311,7 @@ class TestMovedDriversPriceFromTheObservedDefault:
         ],
     )
     def test_a_chains_check_variables_are_read_from_the_chain(self, check, name):
-        from dw.plan import _borrowable_drivers
+        from dw.plan_estimate import _borrowable_drivers
 
         definition = {
             "cost_drivers": ["num_inference_steps", name, "rolls"],
@@ -4752,3 +4752,141 @@ class TestFingerprintCoversWorkNotSeed:
         assert fingerprint({"seed": 7}) == base
         assert fingerprint({"seed": 8}) == fingerprint({"seed": 7})
         assert fingerprint({"prompt": "a different prompt"}) != base
+
+
+class TestAPinnedLoraFile:
+    """#2281: a `loras` entry's `revision` is the one the plan checks, sizes
+    and names - over a real hub cache layout, with only the hub's HEAD faked."""
+
+    REPO = "org/adapters"
+    FILE = "loras/edit.safetensors"
+    PIN = "b84ce193cd24b95d49bd4b60287492329bc3a773"
+    HEAD = "c" * 40
+    ETAG = "a" * 64
+
+    def cache(self, tmp_path, commit):
+        root = tmp_path / "models--org--adapters"
+        (root / "blobs").mkdir(parents=True)
+        (root / "blobs" / self.ETAG).write_text("x")
+        path = root / "snapshots" / commit / self.FILE
+        path.parent.mkdir(parents=True)
+        path.symlink_to(root / "blobs" / self.ETAG)
+        (root / "refs").mkdir()
+        (root / "refs" / "main").write_text(self.HEAD)
+        if commit != self.HEAD:
+            (root / "snapshots" / self.HEAD).mkdir()
+
+    def required(self, tmp_path, monkeypatch, etag=None, sizes=True, **lora):
+        """The listed entries; `etag` is what the hub serves at the revision
+        asked, None for a commit it cannot answer for."""
+        import dw.plan_downloads
+
+        asked = []
+
+        def metadata(url, **kwargs):
+            asked.append(url)
+            if etag is None:
+                raise OSError("no such revision")
+            return SimpleNamespace(etag=f'"{etag}"', size=GIB)
+
+        monkeypatch.setattr(dw.plan_downloads, "get_hf_file_metadata", metadata)
+        entry = {"model_name": self.REPO, "weight_name": self.FILE, **lora}
+        required = dw.plan_downloads.downloads_required(
+            {"steps": [{"pipeline": {"loras": [entry]}}]},
+            None,
+            None,
+            str(tmp_path),
+            sizes,
+        )
+        assert all(self.PIN in url for url in asked if lora.get("revision"))
+        return required
+
+    def test_uncached_pin_is_listed_and_sized_at_it(self, tmp_path, monkeypatch):
+        self.cache(tmp_path, self.HEAD)
+        (entry,) = self.required(tmp_path, monkeypatch, "d" * 64, revision=self.PIN)
+        assert (entry["filename"], entry["revision"], entry["gb"]) == (
+            self.FILE,
+            self.PIN,
+            1.0,
+        )
+
+    def test_a_commit_the_hub_cannot_answer_for_is_listed(self, tmp_path, monkeypatch):
+        self.cache(tmp_path, self.HEAD)
+        (entry,) = self.required(tmp_path, monkeypatch, revision=self.PIN)
+        assert (entry["revision"], entry["gb"]) == (self.PIN, None)
+
+    def test_the_cached_pinned_file_is_no_download(self, tmp_path, monkeypatch):
+        self.cache(tmp_path, self.PIN)
+        assert self.required(tmp_path, monkeypatch, revision=self.PIN) == []
+
+    def test_the_same_blob_under_another_commit_is_no_download(
+        self, tmp_path, monkeypatch
+    ):
+        self.cache(tmp_path, self.HEAD)
+        assert self.required(tmp_path, monkeypatch, self.ETAG, revision=self.PIN) == []
+
+    def test_without_the_hub_another_commit_does_not_stand_in(
+        self, tmp_path, monkeypatch
+    ):
+        self.cache(tmp_path, self.HEAD)
+        (entry,) = self.required(tmp_path, monkeypatch, sizes=False, revision=self.PIN)
+        assert entry["revision"] == self.PIN
+
+    @pytest.mark.parametrize("pin", [{}, {"revision": None}, {"revision": "main"}])
+    def test_no_pin_names_none(self, tmp_path, monkeypatch, pin):
+        import dw.plan_downloads
+
+        monkeypatch.setattr(
+            dw.plan_downloads,
+            "get_hf_file_metadata",
+            lambda url, **k: SimpleNamespace(etag="", size=GIB),
+        )
+        entry = {"model_name": self.REPO, "weight_name": self.FILE, **pin}
+        (listed,) = dw.plan_downloads.downloads_required(
+            {"steps": [{"pipeline": {"loras": [entry]}}]},
+            None,
+            None,
+            str(tmp_path),
+            False,
+        )
+        assert listed["revision"] is None
+
+    def test_a_whole_repo_lora_names_its_pin(self, tmp_path, monkeypatch):
+        import dw.plan_downloads
+
+        monkeypatch.setattr(
+            dw.plan_downloads, "scan_models", lambda cache_dir=None: {"repos": []}
+        )
+        (entry,) = dw.plan_downloads.downloads_required(
+            {
+                "steps": [
+                    {
+                        "pipeline": {
+                            "loras": [{"model_name": self.REPO, "revision": self.PIN}]
+                        }
+                    }
+                ]
+            },
+            None,
+            None,
+            str(tmp_path),
+            False,
+        )
+        assert entry["revision"] == self.PIN
+
+    def test_a_variable_pin_reaches_the_entry(self, plan):
+        spec = definition()
+        spec["variables"]["pin"] = self.PIN
+        spec["steps"][0]["pipeline"]["loras"] = [
+            {
+                "model_name": self.REPO,
+                "weight_name": self.FILE,
+                "revision": "variable:pin",
+            }
+        ]
+        pins = [
+            d["revision"]
+            for d in plan(spec)["downloads_required"]
+            if d["repo"] == self.REPO
+        ]
+        assert pins == [self.PIN]

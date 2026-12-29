@@ -18,8 +18,12 @@ def level(index):
 def write_clip(path, fps, frames, frame_pixels):
     container = av.open(str(path), "w")
     stream = container.add_stream("libx264", rate=fps)
-    stream.width, stream.height, stream.pix_fmt = WIDTH, HEIGHT, "yuv420p"
-    stream.options = {"crf": "0", "preset": "ultrafast"}
+    (
+        stream.codec_context.width,
+        stream.codec_context.height,
+        stream.codec_context.pix_fmt,
+    ) = WIDTH, HEIGHT, "yuv420p"
+    stream.codec_context.options = {"crf": "0", "preset": "ultrafast"}
     for index in range(frames):
         frame = av.VideoFrame.from_ndarray(frame_pixels(index), format="rgb24")
         for packet in stream.encode(frame):
@@ -129,7 +133,7 @@ def test_audio_only_file_raises(tmp_path):
     path = tmp_path / "tone.wav"
     container = av.open(str(path), "w")
     stream = container.add_stream("pcm_s16le", rate=8000)
-    stream.layout = "mono"
+    stream.codec_context.layout = "mono"
     frame = av.AudioFrame.from_ndarray(
         numpy.zeros((1, 800), numpy.int16), format="s16", layout="mono"
     )

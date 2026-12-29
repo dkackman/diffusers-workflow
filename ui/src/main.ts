@@ -1,4 +1,8 @@
 import { mount } from 'svelte'
+// The fonts come from the bundle: dw may be offline, and never sends a
+// browser elsewhere
+import '@fontsource-variable/geist'
+import '@fontsource-variable/geist-mono'
 import './app.css'
 import './frames.css'
 import './patterns.css'

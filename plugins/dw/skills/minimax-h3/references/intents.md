@@ -15,6 +15,7 @@ The record behind each row stays in the dw repo, in
 | intent | template | pattern | status |
 | --- | --- | --- | --- |
 | Swap a clip's environment or weather and keep its motion, through a video reference | `templates/minimax/composable-references` | `SKILL.md` § Which shape is the request | confirmed |
+| Put an actor's own pixels and sound over a new place with a matte, and the edge passes by eye | `templates/composite-video` | `references/new-background.md` § Composite: what holds | confirmed |
 | A pose skeleton of a performer, as the video reference, moves a cast still better than the performer's footage | `templates/minimax/composable-references` | `SKILL.md` § Which shape is the request | refuted |
 | A full-length guide plus a style prompt restyles a clip |  | `SKILL.md` § Which shape is the request | refuted |
 | Hold a set's furniture and clothes across a cut with the earlier shot as a video reference | `templates/minimax/composable-references` | `references/cuts.md` § Visual memory at a cut | confirmed |
@@ -49,6 +50,7 @@ The record behind each row stays in the dw repo, in
 | Adding guide counters holds a moving-camera chain's seams | `templates/minimax/chained-segments` | `long-form/references/quality-and-speed.md` § What does not buy quality on a long take | refuted |
 | Narrate past one take and join the takes word-complete | `templates/narration-long` | `long-form/references/audio.md` § Narration longer than one take | confirmed |
 | New sound for a finished picture, new audio over the source's own frames | `templates/minimax/add-sound` | `long-form/references/audio.md` § New sound for a finished picture: the H3 audio pass | confirmed |
+| A whole-frame second pass at `refine_strength` 0.5-0.6 makes a plastic-looking turbo take look less plastic | `templates/minimax/h3-seam-pass` | `references/quality-and-speed.md` § What does not help | refuted |
 | Stochastic sampling makes a turbo chain burn less |  | `references/quality-and-speed.md` § What does not help | refuted |
 | SelfLift or TST speeds or cleans a chain at no quality cost |  | `references/quality-and-speed.md` § Speed levers | refuted |
 | The pi-H3 4-step DWD adapter makes a 960x544 H3 clip faster than the shipping turbo-4step LoRA | `templates/minimax/image-to-video` | `references/quality-and-speed.md` § Speed levers | refuted |

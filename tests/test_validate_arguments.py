@@ -10,16 +10,36 @@ too, so a bad argument is a 400 rather than a job that fails after queuing.
 
 import json
 import os
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
+from dw.server.admission import _omitted_media_message
 from dw.server.app import create_app
 from dw.server.jobs import JobManager
 from dw.variables import argument_errors
 from dw.workspace import Workspace
 
 from .test_server import ScriptedWorkerManager, success_script, valid_workflow
+
+
+@pytest.mark.parametrize(
+    "leaf, kind",
+    [
+        ("asset:clip.mp4", "a video clip"),
+        ("asset:cast/voice.FLAC", "an audio file"),
+        ("asset:iris.webp", "an image"),
+        # Not one of dw's media extensions, whatever mimetypes would call it
+        ("asset:logo.svg", "a file"),
+        ("asset:no-extension", "a file"),
+    ],
+)
+def test_the_omitted_media_message_reads_the_kind_dw_knows(leaf, kind):
+    """The kind comes from dw's own extension lists, the one owner of it
+    (#2271)."""
+    message = _omitted_media_message("variables.media", leaf, "miss")
+    assert f"it takes {kind}." in message
 
 
 def typed_workflow():
@@ -296,6 +316,31 @@ class TestValidateRoute:
         assert bare["errors"][0]["path"] == "variables.image"
         assert "not-shipped.png" in bare["errors"][0]["message"]
         assert explicit["valid"] is False
+
+    def test_an_omitted_media_variable_is_named_before_its_stand_in_default(
+        self, server
+    ):
+        """`templates/matte-video` with no video used to say only that
+        'clip.mp4', a name the caller never typed, was not found (#2271). The
+        shipped template itself, so its real default is what is judged."""
+        template = Path(__file__).parents[1] / "workflows/templates/matte-video.json"
+        definition = json.loads(template.read_text())
+        with server() as client:
+            bare = client.post("/api/validate", json={"workflow": definition}).json()
+            explicit = client.post(
+                "/api/validate",
+                json={"workflow": definition, "arguments": {"video": "asset:clip.mp4"}},
+            ).json()
+
+        assert bare["valid"] is False
+        assert [error["path"] for error in bare["errors"]] == ["variables.video"]
+        message = bare["errors"][0]["message"]
+        assert message.startswith("'video' is required and was not given")
+        assert "it takes a video clip" in message
+        assert "arguments.video" in message
+        # A value the caller did type is still reported as written
+        assert explicit["errors"][0]["path"] == "arguments.video"
+        assert explicit["errors"][0]["message"].startswith("Asset 'clip.mp4'")
 
     def test_an_override_of_a_bad_default_is_checked_as_the_override(self, server):
         """A caller who overrides the bad default is judged on their own

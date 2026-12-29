@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { Button } from '../kit/button'
+  import CheckField from '../ui/CheckField.svelte'
   import { untrack } from 'svelte'
   import ErrorLine from '../ui/ErrorLine.svelte'
-  import { SlidersHorizontal } from '@lucide/svelte'
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal'
   import { api } from '../api'
   import { displayValue } from '../editor'
   import { typedArguments } from '../workflow/typedArguments'
@@ -160,17 +162,20 @@
 </script>
 
 {#if Object.keys(values).length}
-  <button
-    class="quiet withicon"
+  <Button
+    variant="outline"
+    size="sm"
     onclick={() => (open = true)}
     title="queue this job again with some of its variables changed - a blank field clears that value"
   >
-    <SlidersHorizontal size={14} />Run again with changes…
-  </button>
+    <SlidersHorizontal />
+    Run again with changes…
+  </Button>
 {/if}
 {#each promotions as p (p.selector + '\u0000' + p.value)}
-  <button
-    class="quiet promote"
+  <Button
+    variant="outline"
+    size="sm"
     data-promotion={p.selector}
     disabled={promote.busy}
     aria-busy={promote.busy}
@@ -178,12 +183,11 @@
     title={promotionTitle(p)}
   >
     <code>{p.selector}</code>: {p.value}
-  </button>
+  </Button>
 {/each}
 
-<Modal bind:open label="Run again with changes" size="wide">
-  <h2>Run again with changes</h2>
-  <p class="hint muted">
+<Modal bind:open label="Run again with changes" size="lg">
+  <p class="hint">
     Each field holds what this job used. Change what should differ; a blank
     field clears its value.
   </p>
@@ -195,16 +199,12 @@
     {kinds}
     locked={newSeed && seedVariable ? new Set([seedVariable]) : new Set()}
   />
-  <label class="newseed">
-    <input type="checkbox" bind:checked={newSeed} />New seed
-  </label>
+  <CheckField label="New seed" bind:checked={newSeed} />
+  {#if !changedCount && !newSeed}<p class="muted">nothing changed</p>{/if}
   {#if error}<ErrorLine {error} doing="rerun it" />{/if}
-  <div class="actions">
-    {#if !changedCount && !newSeed}<span class="muted">
-        nothing changed
-      </span>{/if}
-    <button class="quiet" onclick={() => (open = false)}>Cancel</button>
-    <button
+  {#snippet footer()}
+    <Button variant="secondary" onclick={() => (open = false)}>Cancel</Button>
+    <Button
       onclick={() => void queueing.run()}
       disabled={(!changedCount && !newSeed) || queueing.busy}
       aria-busy={queueing.busy}
@@ -213,25 +213,6 @@
         : 'nothing changed - change a value, or choose New seed'}
     >
       {queueing.busy ? 'Queueing…' : 'Queue'}
-    </button>
-  </div>
+    </Button>
+  {/snippet}
 </Modal>
-
-<style>
-  .promote {
-    font-size: 0.85rem;
-  }
-  .newseed {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin-top: var(--space-3);
-  }
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    align-items: center;
-    gap: var(--space-2);
-    margin-top: var(--space-3);
-  }
-</style>

@@ -17,7 +17,7 @@
   const cache = $derived(cacheRead.data ?? null)
 </script>
 
-<PageHeader title="Models" baseline>
+<PageHeader title="Models">
   {#if cache}
     <span class="muted" title={cache.cache_dir}>
       {cache.repos.length} cached · {gb(cache.size_on_disk)} GB
@@ -35,52 +35,36 @@
   {/snippet}
 </PageHeader>
 
-<nav class="tabs" aria-label="Models">
-  <a
-    href={serverHref('models', 'preferences')}
-    aria-current={tab === 'preferences' ? 'page' : undefined}
-  >
-    Preferences
-  </a>
-  <a
-    href={serverHref('models', 'downloaded')}
-    aria-current={tab === 'downloaded' ? 'page' : undefined}
-  >
-    Downloaded{cache ? ` · ${cache.repos.length}` : ''}
-  </a>
+<!-- Links, not kit Tabs: each is a page with its own address, and the route
+     alone says which is current - a leave guard can refuse the way out -->
+<nav
+  aria-label="Models"
+  class="bg-muted inline-flex w-fit items-center gap-0.5 rounded-lg p-0.5"
+>
+  {@render go('preferences', 'Preferences')}
+  {@render go(
+    'downloaded',
+    `Downloaded${cache ? ` · ${cache.repos.length}` : ''}`,
+  )}
 </nav>
+
+{#snippet go(to: ModelsTab, label: string)}
+  <a
+    href={serverHref('models', to)}
+    aria-current={tab === to ? 'page' : undefined}
+    class={[
+      'rounded-md px-3 py-1 font-medium',
+      tab === to
+        ? 'bg-background text-foreground shadow-sm dark:bg-input/50'
+        : 'text-muted-foreground hover:text-foreground',
+    ]}
+  >
+    {label}
+  </a>
+{/snippet}
 
 {#if tab === 'downloaded'}
   <ModelsDownloaded {cacheRead} />
 {:else}
   <PreferencesPage />
 {/if}
-
-<style>
-  .tabs {
-    display: inline-flex;
-    margin-bottom: 0.8rem;
-  }
-  .tabs a {
-    padding: 0.3rem 0.8rem;
-    border: 1px solid var(--line);
-    color: var(--muted);
-    text-decoration: none;
-    font-size: var(--t-sm);
-  }
-  .tabs a:first-child {
-    border-radius: var(--radius-1) 0 0 var(--radius-1);
-  }
-  .tabs a:last-child {
-    border-radius: 0 var(--radius-1) var(--radius-1) 0;
-  }
-  .tabs a + a {
-    margin-left: -1px;
-  }
-  .tabs a[aria-current='page'] {
-    border-color: var(--accent);
-    color: var(--accent);
-    position: relative;
-    z-index: 1;
-  }
-</style>

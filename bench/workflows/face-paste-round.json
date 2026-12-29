@@ -1,0 +1,26 @@
+{
+  "id": "BenchFacePasteRound",
+  "summary": "Paste a face redraw back through the round patch at a chosen fade.",
+  "description": "Stage #2262 of #1320: arm B, the shipped paste_face_track with feather 1.0 instead of 0.3, on a redraw an earlier job made. Nothing is generated: 'take' is the source clip, 'redrawn' the refined crops and 'track' the record crop_face_track saved beside them.",
+  "variables": {
+    "take": "asset:take.mp4",
+    "redrawn": "output:probe-1320-ref2va-face/latest/intermediate/Probe1320H3RefFaceRefine-refine80.1-0.0.mp4",
+    "track": "output:probe-1320-ref2va-face/latest/intermediate/Probe1320H3RefFaceRefine-crop.0-0.0-track.json",
+    "feather": 1.0
+  },
+  "steps": [
+    {
+      "name": "pasted",
+      "task": {
+        "command": "paste_face_track",
+        "arguments": {
+          "clip": "variable:take",
+          "repaired": "variable:redrawn",
+          "track": "variable:track",
+          "feather": "variable:feather"
+        }
+      },
+      "result": {"content_type": "video/mp4", "fps": 24, "subfolder": "final"}
+    }
+  ]
+}

@@ -416,7 +416,7 @@ def test_absent_null_and_unresolved_are_off():
 def test_validation_refuses_a_path_outside_the_roots():
     errors = anchor_errors(_workflow(chain(["k.png"] * 3)))
     assert not [e for e in errors if CHAIN_KEYSTONE_IMAGES in e["path"]]
-    from dw.locations import location_errors
+    from dw.location_checks import location_errors
 
     located = location_errors(_workflow(chain(["../k.png", "asset:k.png", "k.png"])))
     assert [e["path"] for e in located][:1] == [f"{PATH}[0]"]

@@ -68,27 +68,29 @@
 <style>
   .bar {
     display: flex;
-    gap: 2px;
-    width: 100%;
-    max-width: 32rem;
+    gap: var(--space-1);
+    flex: 1 1 12rem;
   }
   .mini {
+    flex: none;
     width: 72px;
-    gap: 1px;
+    gap: var(--space-0);
   }
   .seg {
     flex: 1 1 0;
     min-width: 3px;
-    height: 0.55rem;
+    height: 6px;
     padding: 0;
     border: none;
-    border-radius: 2px;
-    background: var(--line);
+    border-radius: 3px;
+    background: var(--border);
     position: relative;
   }
   .mini .seg {
     height: 4px;
-    border-radius: 1px;
+  }
+  button.seg {
+    cursor: pointer;
   }
   /* A segment is thin; its target is not */
   button.seg::before {
@@ -97,15 +99,15 @@
     inset: -0.5rem 0;
   }
   .done {
-    background: var(--good);
+    background: var(--success);
   }
   .running {
-    background: var(--live);
+    background: var(--running);
   }
   .failed {
-    background: var(--bad);
+    background: var(--destructive);
   }
   .queued {
-    background: var(--muted);
+    background: var(--muted-foreground);
   }
 </style>

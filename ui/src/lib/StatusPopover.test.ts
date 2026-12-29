@@ -1,5 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { cleanup, render, waitFor } from '@testing-library/svelte'
+import { createRawSnippet } from 'svelte'
 import StatusPopover from './StatusPopover.svelte'
 import { connection } from './connection.svelte'
 import type { HealthInfo } from './types'
@@ -36,14 +37,14 @@ const health: HealthInfo = {
   ],
 }
 
+const trigger = createRawSnippet(() => ({ render: () => '<button>s</button>' }))
+
 it('lists every worker with a link to its current job', async () => {
-  const anchor = document.createElement('button')
-  document.body.appendChild(anchor)
   connection.state = 'ok'
   connection.health = health
-  render(StatusPopover, { props: { open: true, anchor } })
+  render(StatusPopover, { props: { open: true, trigger } })
   const pop = await waitFor(() => {
-    const el = document.querySelector<HTMLElement>('[data-popover-content]')
+    const el = document.querySelector<HTMLElement>('[role="dialog"]')
     expect(el).not.toBeNull()
     return el!
   })

@@ -18,6 +18,7 @@ from unittest.mock import patch
 
 import pytest
 
+from dw.schema import load_schema, validate_data
 from tests.test_examples import REPO_ROOT
 
 PLUGIN_DIR = os.path.join(REPO_ROOT, "plugins", "dw")
@@ -1542,6 +1543,35 @@ class TestScriptToVideoBeatReview:
             f"{SCRIPT_SKILL} is {size} bytes, within {SCRIPT_SKILL_MARGIN} of "
             f"the {SKILL_SIZE_LIMIT}-byte cap: move detail to references/"
         )
+
+
+STORY_CHECK = os.path.join(
+    os.path.dirname(SCRIPT_SKILL), "references", "story-check.md"
+)
+
+
+class TestScriptToVideoStoryCheck:
+    """#2275: a loose idea and a drafted shot list are checked as text, before
+    GPU time; the agent proposes and the user decides."""
+
+    def test_step_2_links_the_check_before_the_list_is_saved(self):
+        body = skill_body(SCRIPT_SKILL)
+        step = _flat(body[body.index("## 2.") : body.index("## 3.")])
+        assert "or a story idea" in frontmatter(body)["description"]
+        before_save = step[: step.index("Save the list as")]
+        assert "`references/story-check.md`" in before_save
+        assert "check that each earns its place (`story-check.md`)" in before_save
+        assert "the user decides" in before_save
+        assert "A finished script, or a single picture or clip, skips that" in step
+
+    def test_the_check_leaves_the_decision_with_the_user(self):
+        text = _flat(_read(STORY_CHECK))
+        assert "**The user decides.**" in text
+        assert "change only on their yes" in text
+        assert "**together, once**" in text
+        assert "**Deliberate repetition is not a finding.**" in text
+        assert "Invent nothing" in text
+        assert "`minimax-h3/references/prompt-lint.md`" in text
 
 
 SERIES_SKILL = os.path.join(PLUGIN_DIR, "skills", "series-episodes", "SKILL.md")
@@ -3646,6 +3676,135 @@ class TestPlaceCard:
     def test_the_storyboard_draws_the_same_room(self):
         body = " ".join(skill_body(STORYBOARD_SKILL).split())
         assert "place card (`asset:places/<set>`" in body
+
+
+H3_BLOCKOUT = os.path.join(
+    PLUGIN_DIR, "skills", "minimax-h3", "references", "blockout.md"
+)
+JOINS = os.path.join(PLUGIN_DIR, "skills", "script-to-video", "references", "joins.md")
+
+
+class TestBlockout:
+    """#2089 S8 (#2286): the grey block-out is in the skills as an optional
+    technique with every limit Don's rulings name, and the whole-clip rule in
+    the neighbouring sections says it is about finished takes."""
+
+    def _text(self, path=H3_BLOCKOUT):
+        with open(path, encoding="utf-8") as handle:
+            return " ".join(handle.read().split())
+
+    def _json_blocks(self):
+        with open(H3_BLOCKOUT, encoding="utf-8") as handle:
+            parts = handle.read().split("```json\n")[1:]
+        return [json.loads(part.split("```", 1)[0]) for part in parts]
+
+    def _storyboard_section(self):
+        text = self._text(STORYBOARD_SKILL)
+        start = text.index("### When the camera must be exact")
+        return text[start : text.index("## 3b.", start)]
+
+    def test_both_skills_point_at_it_as_optional(self):
+        assert os.path.isfile(H3_BLOCKOUT)
+        assert (
+            "block-out (optional, last to try: `references/blockout.md`)"
+            in self._text(H3_SKILL)
+        )
+        section = self._storyboard_section()
+        assert "(optional, H3)" in section
+        assert "`minimax-h3/references/blockout.md`" in section
+        assert "**Optional, and the last thing to try.**" in self._text()
+
+    @pytest.mark.parametrize(
+        "limit",
+        [
+            "One room, one pair of people, two seeds.",
+            "Weaker faces in one wide take.",
+            "Stiff arms.",
+            "About 40% more time",
+            "A smudge in one of the six takes",
+            "Look for one in every take",
+            "Run only at 960x544 and 141 frames.",
+            "What 352 does to a face isn't known.",
+            "These counts missed the pass mark",
+        ],
+    )
+    def test_every_limit_is_stated(self, limit):
+        text = self._text()
+        assert limit in text[text.index("## What held, and the limits") :]
+
+    def test_the_storyboard_states_the_limits_in_brief(self):
+        section = self._storyboard_section()
+        for words in (
+            "one room, one pair of people and two seeds",
+            "40% more time",
+            "arms come out stiff",
+            "weaker faces",
+            "smudge",
+            "missed its probe's pass mark",
+        ):
+            assert words in section, words
+
+    def test_a_ghost_take_is_redone(self):
+        """#2290: both faults came from the reverse camera, and a take that
+        shows a ghost isn't used."""
+        for text in (self._text(), self._storyboard_section()):
+            assert "2 of its 3 takes" in text
+            assert "0 of 4 on wide and side" in text
+            assert "Redo a take that shows a ghost" in text
+
+    def test_a_reader_without_blender_gets_the_place_card(self):
+        assert "No Blender, no block-out." in self._text()
+        assert "No Blender: stay with the place card." in self._storyboard_section()
+        for text in (self._text(), self._storyboard_section()):
+            assert "dw doesn't render 3D" in text
+
+    def test_the_edit_fits_the_template_it_changes(self):
+        """The blocks go into a copy of `composable-references`, whose output
+        size stays explicit beside the smaller reference canvas."""
+        variables, configuration, arguments = self._json_blocks()
+        path = os.path.join(
+            REPO_ROOT, "workflows/templates/minimax/composable-references.json"
+        )
+        with open(path, encoding="utf-8") as handle:
+            template = json.load(handle)
+        pipeline = template["steps"][0]["pipeline"]
+
+        assert (variables["width"], variables["height"]) == (960, 544)
+        assert variables["num_frames"] == 141
+        assert configuration == {"configs": {"canvas_short_edge": 352}}
+        assert "configs" not in pipeline["configuration"]
+
+        references = arguments["references"]
+        declared = set(template["variables"]) | set(variables)
+        named = {ref["from_file"].removeprefix("variable:") for ref in references}
+        assert named <= declared
+        kinds = [ref["reference_type"].rsplit(".", 1)[1] for ref in references]
+        assert kinds == ["MiniMaxH3ImageReference"] * 3 + ["MiniMaxH3VideoReference"]
+        assert (references[-1]["fps"], references[-1]["audio"]) == (24, None)
+
+        assert "**Take `cost` and `vram_estimate` out of the copy.**" in self._text()
+        for measured in ("cost", "vram_estimate"):
+            del template[measured]
+        pipeline["configuration"].update(configuration)
+        pipeline["arguments"].update(arguments)
+        template["variables"].update(variables)
+        status, message = validate_data(template, load_schema("workflow"))
+        assert status, message
+
+    @pytest.mark.parametrize(
+        "path, rule",
+        [
+            (H3_CUTS, "**The recipe: a short window, not the whole clip.**"),
+            (H3_CUTS, "**Speech at a cut: never pass the whole earlier clip.**"),
+            (H3_CUTS, "**Don't ask Klein's edit for a reverse card.**"),
+            (H3_CUTS, "**Which to try at a cut:** the card first."),
+            (JOINS, "**When A or C speaks, never pass A's whole clip**"),
+        ],
+    )
+    def test_the_neighbouring_rules_make_room_for_it(self, path, rule):
+        text = self._text(path)
+        start = text.index(rule)
+        assert "block-out" in text[start : start + 1200]
 
 
 H3_PER_CHARACTER = os.path.join(

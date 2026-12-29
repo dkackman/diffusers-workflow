@@ -1,0 +1,210 @@
+{
+  "id": "BenchRefineStrengthLips",
+  "summary": "#2265 probe: lip sync of the speaker alone, on a clip with two faces.",
+  "description": "Stage 1 of #2249 (#2265): measure_lip_sync reads the largest face in a frame, which on clip A is the listener. The face track locks on in its first frame, and the speaker enters at frame 11, so this cuts to frame 14 on, follows the left-hand face (the speaker) into a crop, then scores the source and its arms refined at 0.3, 0.5 and 0.6 against the clip's own sound over the same span. The source's crop is saved, to see who it followed. Record: bench/records/refine-strength-2249.md.",
+  "variables": {
+    "a_src": "output:H3Ladder_S3_L1_sp_s7/20261017-211344-c370e513/final/H3Ladder_S3_L1_sp_s7-episode.1-0.0.mp4",
+    "a_03": "output:templates/minimax/h3-seam-pass/20261227-054934-1cd01e7a/final/MiniMaxH3SeamPass-mux.3-0.0.mp4",
+    "a_05": "output:templates/minimax/h3-seam-pass/20261227-060230-f352e02a/final/MiniMaxH3SeamPass-mux.3-0.0.mp4",
+    "a_06": "output:templates/minimax/h3-seam-pass/20261227-060731-3f160fce/final/MiniMaxH3SeamPass-mux.3-0.0.mp4"
+  },
+  "steps": [
+    {
+      "name": "cut_a_src",
+      "task": {
+        "command": "trim_video",
+        "arguments": {
+          "video": "variable:a_src",
+          "start_frame": 14,
+          "fps": 24
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "crop_a_src",
+      "task": {
+        "command": "crop_face_track",
+        "arguments": {
+          "clip": "previous_result:cut_a_src",
+          "crop_size": 512,
+          "select": "left",
+          "modulus": 1,
+          "remainder": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "final",
+        "file_base_name": "speaker"
+      }
+    },
+    {
+      "name": "lips_a_src",
+      "task": {
+        "command": "measure_lip_sync",
+        "arguments": {
+          "video": "previous_result:crop_a_src.crops",
+          "audio": "previous_result:cut_a_src"
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "lips_a_src"
+      }
+    },
+    {
+      "name": "cut_a_03",
+      "task": {
+        "command": "trim_video",
+        "arguments": {
+          "video": "variable:a_03",
+          "start_frame": 14,
+          "fps": 24
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "crop_a_03",
+      "task": {
+        "command": "crop_face_track",
+        "arguments": {
+          "clip": "previous_result:cut_a_03",
+          "crop_size": 512,
+          "select": "left",
+          "modulus": 1,
+          "remainder": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "lips_a_03",
+      "task": {
+        "command": "measure_lip_sync",
+        "arguments": {
+          "video": "previous_result:crop_a_03.crops",
+          "audio": "previous_result:cut_a_src"
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "lips_a_03"
+      }
+    },
+    {
+      "name": "cut_a_05",
+      "task": {
+        "command": "trim_video",
+        "arguments": {
+          "video": "variable:a_05",
+          "start_frame": 14,
+          "fps": 24
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "crop_a_05",
+      "task": {
+        "command": "crop_face_track",
+        "arguments": {
+          "clip": "previous_result:cut_a_05",
+          "crop_size": 512,
+          "select": "left",
+          "modulus": 1,
+          "remainder": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "lips_a_05",
+      "task": {
+        "command": "measure_lip_sync",
+        "arguments": {
+          "video": "previous_result:crop_a_05.crops",
+          "audio": "previous_result:cut_a_src"
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "lips_a_05"
+      }
+    },
+    {
+      "name": "cut_a_06",
+      "task": {
+        "command": "trim_video",
+        "arguments": {
+          "video": "variable:a_06",
+          "start_frame": 14,
+          "fps": 24
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "crop_a_06",
+      "task": {
+        "command": "crop_face_track",
+        "arguments": {
+          "clip": "previous_result:cut_a_06",
+          "crop_size": 512,
+          "select": "left",
+          "modulus": 1,
+          "remainder": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "lips_a_06",
+      "task": {
+        "command": "measure_lip_sync",
+        "arguments": {
+          "video": "previous_result:crop_a_06.crops",
+          "audio": "previous_result:cut_a_src"
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "lips_a_06"
+      }
+    }
+  ]
+}

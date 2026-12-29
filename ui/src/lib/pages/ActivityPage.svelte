@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Box from '../ui/Box.svelte'
   import { api } from '../api'
   import ActiveDownloads from '../ActiveDownloads.svelte'
   import JobsPage from './JobsPage.svelte'
@@ -37,7 +38,6 @@
   secondary={info
     ? `${info.hostname} · v${info.version} · ${info.device}`
     : undefined}
-  baseline
 />
 
 <!-- No skeleton: each read fills a line, and only its failure is news -->
@@ -46,15 +46,15 @@
 <LoadState of={diffusersRead} label="diffusers status" skeleton={pending} />
 <LoadState of={dwRead} label="dw status" skeleton={pending} />
 
-<div class="panel">
+<Box>
   <ServerHealthList />
-</div>
+</Box>
 
 <ActiveDownloads />
 
 {#if updating}
   <p class="muted updating">
-    <a href={serverHref('system')}>dw / diffusers updating…</a>
+    <a class="link" href={serverHref('system')}>dw / diffusers updating…</a>
   </p>
 {/if}
 
@@ -63,16 +63,16 @@
 </div>
 
 <style>
-  .panel {
-    margin-bottom: 0.8rem;
-  }
   .updating {
-    margin: 0 0 0.8rem;
+    margin: 0 0 var(--space-3);
     font-size: 0.9rem;
   }
   .alljobs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
     margin-top: var(--space-5);
     padding-top: var(--space-5);
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--border);
   }
 </style>

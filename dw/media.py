@@ -119,8 +119,8 @@ def audio_shape(path):
         stream = container.streams.audio[0]
         return {
             "duration_seconds": _container_duration(container),
-            "sample_rate": int(stream.rate),
-            "channels": int(stream.channels),
+            "sample_rate": int(stream.codec_context.rate),
+            "channels": int(stream.codec_context.channels),
         }
 
 
@@ -173,9 +173,9 @@ def extract_audio(path, start=None, duration=None):
         if stop is not None and total is not None:
             stop = min(stop, total)
 
-        rate = int(stream.rate)
-        channels = int(stream.channels)
-        layout = layout_name(channels, stream.layout)
+        rate = int(stream.codec_context.rate)
+        channels = int(stream.codec_context.channels)
+        layout = layout_name(channels, stream.codec_context.layout)
         resampler = AudioResampler(format="s16", layout=layout, rate=rate)
 
         # pts is a timestamp on the container's clock, not an offset from
@@ -304,9 +304,9 @@ def decode_soundtrack(path):
         if not container.streams.audio:
             raise NoSoundtrack(f"{path} has no soundtrack")
         stream = container.streams.audio[0]
-        rate = int(stream.rate)
-        channels = int(stream.channels)
-        layout = layout_name(channels, stream.layout)
+        rate = int(stream.codec_context.rate)
+        channels = int(stream.codec_context.channels)
+        layout = layout_name(channels, stream.codec_context.layout)
         resampler = AudioResampler(format="flt", layout=layout, rate=rate)
         pieces = []
         for frame in container.decode(stream):
@@ -403,15 +403,15 @@ def _stream_info(container, audio_stream_seconds=False):
     if video is not None:
         info["kind"] = "video"
         info["fps"] = float(video.average_rate) if video.average_rate else None
-        info["width"] = int(video.width)
-        info["height"] = int(video.height)
+        info["width"] = int(video.codec_context.width)
+        info["height"] = int(video.codec_context.height)
     else:
         info["kind"] = "audio"
     if container.duration is not None:
         info["duration_seconds"] = float(container.duration / av.time_base)
     if audio is not None:
-        info["sample_rate"] = int(audio.rate)
-        info["channels"] = int(audio.channels)
+        info["sample_rate"] = int(audio.codec_context.rate)
+        info["channels"] = int(audio.codec_context.channels)
         if (
             audio_stream_seconds
             and audio.duration is not None
@@ -619,8 +619,8 @@ def probe_media(path, envelope=False, interval_seconds=1.0, pcm_hash=False):
             _check_envelope_size(info.get("duration_seconds"), interval_seconds)
         accumulator = (
             _AudioAccumulator(
-                audio.rate,
-                audio.channels,
+                audio.codec_context.rate,
+                audio.codec_context.channels,
                 info.get("duration_seconds"),
                 envelope,
                 interval_seconds,

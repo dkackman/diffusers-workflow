@@ -13,7 +13,7 @@ import pytest
 
 import dw.media
 import dw.tasks.timeline_export as te
-from dw.locations import location_errors
+from dw.location_checks import location_errors
 from dw.security import InvalidInputError, SecurityError
 from dw.shots import shot_record
 from dw.tasks.task import task_command_info

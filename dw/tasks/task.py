@@ -26,8 +26,11 @@ from . import lip_sync  # noqa: F401 - registers measure_lip_sync
 from . import phrases  # noqa: F401 - registers analyze_phrases
 from . import cuts  # noqa: F401 - registers plan_cuts
 from . import trim  # noqa: F401 - registers trim_video
+from . import clip_speed  # noqa: F401 - registers change_speed, reverse_video
+from . import clip_moves  # noqa: F401 - registers punch_in, shake_video
 from . import scene_cuts  # noqa: F401 - registers detect_cuts
 from . import person_track  # noqa: F401 - registers track_people
+from . import composite_video  # noqa: F401 - registers composite_video
 from . import matte_video  # noqa: F401 - registers matte_video
 from . import text_takes  # noqa: F401 - registers split_takes
 from . import narration_check  # noqa: F401 - registers check_narration

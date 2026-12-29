@@ -185,8 +185,17 @@ box's default card.
 
 ## The pages
 
-The sidebar lists every workspace on the server (`+ new` creates one; names
-sharing a prefix fold into one group). The selected workspace opens into
+The sidebar lists every workspace on the server (**New workspace** creates one), the
+default first, then folders, then the rest. Drag a workspace onto a folder to
+file it, onto another workspace to put both in a new folder (its name opens to
+be typed over), or onto the zone below the list to take it out; each row's
+`…` menu does the same without a drag, and a folder's renames or ungroups it.
+Every move offers Undo. Folders are one level deep, exist while something is
+in them, are display only (nothing on disk moves) and are kept on the server,
+so every browser shows the same ones; `default` cannot be in one. Three or
+more names sharing a prefix fold into an automatic folder (`regression-…`)
+until someone files them. The arrow keys walk the tree and F2 renames a
+folder. The top bar says when the open workspace was last used. The selected workspace opens into
 **Overview, Workflows, Jobs, Requests, Gallery, Assets, Editor**, and the hash names
 it (`#/ws/studio/gallery`), so a link and a reload land where they say; a
 pre-workspace bookmark (`#/gallery`) redirects to the last workspace used.
@@ -194,9 +203,9 @@ Below the workspaces, **Shared** holds what every workspace sees - Prompts,
 the `common` Assets library and the read-only Examples - and **Server**
 holds Activity, Models, Connect and System. The header carries the breadcrumb, a VRAM
 meter per card with a status popover (workers, queue), the API-token key
-icon, a finish-alert toggle, the theme toggle, and links to these docs and
-`/docs`; the workflow schema is a top-bar icon beside the OpenAPI link
-(`#/server/schema`), not a sidebar row. `?` lists the keyboard shortcuts.
+icon, a finish-alert toggle, the theme toggle, and a **Help** menu with these
+docs, the API reference (`/docs`) and the workflow schema
+(`#/server/schema`), which is no sidebar row. `?` lists the keyboard shortcuts.
 
 The text filters on Jobs, Gallery, Assets, Prompts and Schema share one rule:
 every word typed must be somewhere in what the page searches, in any order,
@@ -866,10 +875,11 @@ Every event in the stream carries a `seq` and an `event` name:
 | `log` | worker output lines; each top-level block of a `ModularPipeline` as it starts (`MiniMaxAI/MiniMax-H3: vae_encoder`) - the lead-in before the denoise loop is where a reference encode's minutes go, and the block name is what says which one it is in; and each file the `saving` phase writes, named as it starts (`writing shot.mp4 (121 frames)`) and costed as it finishes (`wrote shot.mp4 in 1.3s (1.4 MB)`), which is the other stretch a step spends with its denoise counter frozen | `message`, and for a file `file` plus `seconds` on the closing one |
 | `memory` | device memory after a run | `info` |
 | `run_start` | the run directory is chosen, before the first step | `run_id`, `identity`, `run_dir` |
-| `workflow_start` | the run begins | `workflow`, `total_steps`, `steps`, `seed` |
+| `workflow_start` | the run begins | `workflow`, `total_steps`, `steps`, `seed`, and `step_kinds`: per step its `step` name, its `kind` (`pipeline`, `task` or `workflow`) and its `frames`, null when its arguments do not say (a chained take's never do) |
 | `step_start` / `step_end` | each step | `step`, `index`, `total_steps`; `files`, `subfolder` and, for a pipeline step that ran, `timing` at the end; a `check_script` step's `step_end` also carries `check`. A step served from the step cache adds `reused: true` to `step_end`, and its `files` are the earlier run's files rather than newly written ones |
 | `iteration_start` | each argument combination in a step | `step`, `iteration`, `total_iterations` |
-| `pipeline_step` | each denoise step | `step`, `total_steps`. Emitted for a pipeline that takes a `callback_on_step_end`, and for a `ModularPipeline` (H3, LTX-2, Qwen-Image), which takes none - there the denoise block's own progress bar is what reports |
+| `segment_start` | a chained take begins a segment, and again for each re-roll of it | `step`, `segment`, `total_segments` (the segments this run renders: not those kept by `resume_from` or past `stop_after`), `frames`, `frames_ahead` (of the segments after it), `attempt` (from 1), `time_left_seconds` (`progress.time_left.seconds` at that moment, null on the first segment of a take with nothing measured yet) |
+| `pipeline_step` | each denoise step | `step`, `total_steps`, and on a pipeline call's first one `first_pass_s`, that pass's own seconds without the prompt encoding before it (absent when the loop's start could not be marked). Emitted for a pipeline that takes a `callback_on_step_end`, and for a `ModularPipeline` (H3, LTX-2, Qwen-Image), which takes none - there the denoise block's own progress bar is what reports |
 | `phase` | the step changes what it is doing | `phase`, `detail` |
 | `pipeline_released` | a step with `release_pipeline` drops its pipeline | `step`, `index`, `gpu_memory_allocated_mb` and `gpu_memory_allocated_before_mb` (both `null` where the backend cannot say). Emitted between the step's generation and its files being written, which is where the release happens - so the ordering is readable off the event stream rather than by trying to poll memory through a sub-second write |
 | `warning` | a step finds something wrong with what it is about to write | `message`, plus a `kind` and the figures behind it (`level_spread`: `spread_db`, `measure`, `command`; `fps_mismatch`: `declared_fps`, `source_fps`; `audio_no_headroom`: `file`, `peak_dbfs` - a deliverable at or above -0.5 dBFS, which an mp3 or AAC encode decodes over full scale; `step_elided`: `step`, `overridden_by` when a supplied argument is what made it unreferenced; `cache_stats_unavailable`: `cache_type` - the installed diffusers moved the private hook state dw reads, so the step's cache counts are null; the run is unaffected). Also appended to the job's `warnings`, prefixed with the step it fired in - the event keeps the moment, `warnings` keeps it where a caller polling the finished job will look, since a warning about the artifact outlives the run that noticed it |
@@ -910,6 +920,29 @@ to learn where a long render is:
 | `seconds_in_phase` | how long it has been in it |
 | `seconds_since_event` | how long since anything at all happened - the number that separates a slow run from a stuck one |
 | `denoise_step`, `denoise_total_steps` | the denoise loop's counter, `null` until it starts |
+| `time_left` | what the whole job has left at its own pace, or `null` (below) |
+
+`time_left` is read from the pieces this run has finished, never from the
+estimate made before it started. It is on the job's detail only, not on the
+jobs list:
+
+```json
+{"seconds": 1500, "basis": "segments", "finished": 3, "total": 12, "not_counted": ["episode"]}
+```
+
+`basis` is the repeated part that sets the pace: a chained take's `segments`,
+a `for_each` list's `members`, or a step's `iterations`. The pace is the
+median finished piece, weighted by frame count when every piece's is known,
+with model loading left out and each first denoise pass counted as a usual
+one. `not_counted` names the utility tasks still to finish, whose time is not
+in `seconds`. Reused steps set no pace and drop out of `total`, so the figure
+can fall when one is reached.
+
+It is `null` until a first piece has finished, for a job with no repeated
+part, while a pipeline step or composed workflow with no measured pace is
+still ahead, once the last piece is within half a second of its pace or past
+it (the figure is never 0), and while only utility tasks remain. A `null`
+means dw can't say, not that the job is stuck.
 
 A null `denoise_step` under `generating` is the pipeline's lead-in: prompt
 and reference encoding plus the first denoise pass, which runs well over a
@@ -1035,16 +1068,20 @@ gives none). Acknowledgements compare entries by `repo`. An entry takes one of
 four shapes:
 
 - **Repo** - `{repo, gb, gated, access_blocked}`, a whole repo. A step that
-  pins `from_pretrained_arguments.revision` adds `revision`: the entry is
+  pins `from_pretrained_arguments.revision` (or a whole-repo `loras` entry's
+  `revision`) adds `revision`: the entry is
   checked in the cache, sized and prefetched at that revision, not at `main`.
 - **File** - `{repo, filename, revision, gb, gated, access_blocked}`, a task
-  that fetches one file rather than a whole repo. `revision` is a
-  40-character commit pin or `null` for `main`; `gb` is that one file's size,
+  that fetches one file rather than a whole repo, or a `loras` entry with a
+  `weight_name`. `revision` is the
+  pin or `null` for `main`; `gb` is that one file's size,
   from a HEAD of the file; `gated` is `null`, since that HEAD does not say;
   `access_blocked` is `true` when the HEAD is refused by the gate, `false`
   when it succeeds. Listed when that file at that revision is not in the hub
   cache (checked per file, so another cached file of the same repo does not
-  count); a whole-repo entry for the same repo subsumes it.
+  count); a whole-repo entry for the same repo subsumes it. A pinned file
+  held under another commit is not listed when the hub names the same blob at
+  the pin; when it cannot (offline, a deleted commit), it is listed.
 - **Components** - `{repo, components, revision, gb, gated, access_blocked}`,
   a modular step's own `model_name` when its `load_components` loads some
   components from another repo (`pretrained_model_name_or_path`: a repo
@@ -1673,7 +1710,7 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   every workspace; `models` (a download ending, a delete, a cache clear, a
   diffusers update) and `loras` (a catalog save or delete) belong to the
   server, so they always do. `workspaces` is one server-wide counter (a workspace
-  created or deleted, or its note changed). Counters only grow and live in
+  created or deleted, or its note or folder changed). Counters only grow and live in
   memory: `epoch` is a random id that changes on a server restart, or when a
   workspace is deleted and made again under the same name, so a client that
   sees a new epoch reloads everything. An unknown workspace is 404. Not an
@@ -1687,11 +1724,20 @@ of runs whose `concurrent` is 1 takes the sum of their estimates.
   own folders at most once a minute; the shared prompt library counts
   against `default` alone. `times=true` adds `mtime`, the newest mtime of
   its own folders and the entries directly in them (a workflow saved, an
-  asset folder filled, a run landing in `outputs/<workflow>/`), and
+  asset folder filled, a run landing in `outputs/<workflow>/`) and of its
+  requests ledger, and
   `created`, its root's birth time where the filesystem records one.
   A workspace's `exports/` holds one directory per exported job of its own,
   counts in its `usage` and in what a delete reports, and is never listed as
   a workspace
+- `PATCH /api/workspace-folders` (`{"place": {"<workspace>": "<folder>"}}`) —
+  file workspaces in the sidebar's folders, all in one write, answering every
+  placement as `{"placed": {...}}`. `""` takes one out of its folder, null
+  forgets it was ever placed. A folder is only the name its workspaces share,
+  so placing creates it and placing its workspaces elsewhere renames it. 400
+  for `default` or a name a folder cannot take, 404 for an unknown workspace.
+  The workspaces listing carries each one's `folder`. Kept in
+  `.workspace-folders.json` at the workspace root. Not an MCP tool
 - `POST /api/workspaces/{destination}/copy` (`{"source": ..., "runs": [...],
   "assets": [...]}`) — copy runs and assets from one workspace into another.
   A `runs` entry is `<workflow>/<run id>`, or a bare `<workflow>` for all its

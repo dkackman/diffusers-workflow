@@ -340,6 +340,13 @@ CASES = {
         lambda c, run: c.delete("/api/workspaces/shots?acknowledged=true"),
         {"workspaces": 1},
     ),
+    "place_in_folders": (
+        lambda c, run: c.post("/api/workspaces", json={"name": "shots"}),
+        lambda c, run: c.patch(
+            "/api/workspace-folders", json={"place": {"shots": "Films"}}
+        ),
+        {"workspaces": 1},
+    ),
     "put_note:workspace": (
         lambda c, run: None,
         lambda c, run: c.put(
@@ -424,7 +431,7 @@ def test_each_write_moves_exactly_its_kind(client, run, case, monkeypatch):
 
 
 def _download_manager(changes):
-    from dw.hub_cache import DownloadManager
+    from dw.hub_downloads import DownloadManager
 
     def instant(repo_id, tqdm_class=None):
         tqdm_class(total=1).update(1)
@@ -466,7 +473,7 @@ def test_a_finished_download_moves_models(tmp_path):
 
 
 def test_a_prefetch_moves_models(tmp_path, monkeypatch):
-    from dw.hub_cache import DownloadManager
+    from dw.hub_downloads import DownloadManager
     from dw.server.app import create_app
     from dw.server import admission
 
@@ -503,7 +510,7 @@ def test_a_prefetch_moves_models(tmp_path, monkeypatch):
 
 
 def test_a_failed_download_moves_models():
-    from dw.hub_cache import DownloadManager
+    from dw.hub_downloads import DownloadManager
 
     def broken(repo_id, tqdm_class=None):
         raise RuntimeError("no network")
@@ -518,7 +525,7 @@ def test_a_failed_download_moves_models():
 
 
 def test_a_cancelled_download_moves_models():
-    from dw.hub_cache import DownloadManager
+    from dw.hub_downloads import DownloadManager
 
     started, release = threading.Event(), threading.Event()
 
@@ -555,7 +562,7 @@ def test_a_finished_update_moves_models():
 
 
 def test_a_background_bump_that_raises_is_swallowed(caplog):
-    from dw.hub_cache import DownloadManager
+    from dw.hub_downloads import DownloadManager
     from dw.server.updater import DiffusersUpdater
 
     class Broken:

@@ -27,7 +27,7 @@ async function loadDefinition(page: import('@playwright/test').Page) {
   await page.keyboard.press('Backspace')
   await page.keyboard.insertText(DEFINITION)
   // Monaco applies on blur - focus something else before leaving the view
-  await page.locator('input.wfid').click()
+  await page.locator('.wfid input').click()
   await page.getByRole('button', { name: /form/ }).click()
 }
 
@@ -79,7 +79,7 @@ test('long prose arguments collapse to a line and expand on demand', async ({
   await expect(search).toBeVisible()
   await search.focus()
   await expect(
-    page.locator('.ui-suggest [role="option"]').first(),
+    page.getByRole('listbox').getByRole('option').first(),
   ).toBeVisible()
 })
 

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { Button } from './kit/button'
+  import Box from './ui/Box.svelte'
+  import { Kbd } from './kit/kbd'
   // The introduction a newcomer sees on the Overview of any workspace, until
   // "Got it" in this browser. Storage that throws just means it shows again
   // next load: firstRun.ts keeps it hidden for the session
@@ -26,13 +29,13 @@
 </script>
 
 {#if !dismissed}
-  <section class="panel firstrun" aria-labelledby="firstrun-title">
-    <h2 id="firstrun-title">New here? Make your first picture</h2>
+  <Box role="region" class="firstrun" aria-labelledby="firstrun-title">
+    <h2 id="firstrun-title" class="mb-1">New here? Make your first picture</h2>
     <p>
       dw runs image, video and audio workflows on this server's GPU. Pick a
       workflow, press Run, and what it makes lands in the Gallery.
     </p>
-    <ol>
+    <ol class="text-muted-foreground my-3 list-decimal space-y-1 pl-5">
       <li>
         Open text-to-image. It uses a small model that needs no Hugging Face
         login.
@@ -44,44 +47,18 @@
         the model this server prefers.
       </li>
     </ol>
-    <div class="actions">
-      <a class="plain cta" href={link.href}>{link.label}</a>
-      <span class="muted">Press <kbd>?</kbd> for keyboard shortcuts.</span>
-      <span class="flex"></span>
-      <button
-        class="quiet"
-        type="button"
+    <div class="flex flex-wrap items-center gap-2">
+      <Button size="sm" href={link.href}>{link.label}</Button>
+      <span class="muted">Press <Kbd>?</Kbd> for keyboard shortcuts.</span>
+      <span class="flex-1"></span>
+      <Button
+        variant="outline"
+        size="sm"
         aria-label="Got it, dismiss this introduction"
         onclick={dismiss}
       >
         Got it
-      </button>
+      </Button>
     </div>
-  </section>
+  </Box>
 {/if}
-
-<style>
-  .firstrun {
-    margin-bottom: var(--space-4);
-  }
-  ol {
-    margin: var(--space-2) 0;
-    padding-left: var(--space-5, 1.5rem);
-  }
-  /* The one filled control, as a link: it goes somewhere */
-  .cta {
-    background: var(--accent);
-    color: var(--accent-ink);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius-1);
-    padding: 0.4rem 0.9rem;
-    font-size: var(--t-sm);
-    font-weight: 600;
-  }
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-3);
-  }
-</style>

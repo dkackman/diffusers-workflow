@@ -1,27 +1,29 @@
 ---
 name: script-to-video
-description: Turn a script or prose into a finished video. Use when a dw MCP server is connected and the user hands over a script or prose and wants it made into a video - decomposing it into a shot list, casting recurring characters once, picking each shot's template and family, validating cost before spending, running and diagnosing, and handing the finished shots to the cut-and-score pass. Not for writing pipeline JSON.
+description: Turn a script or prose into a finished video. Use when a dw MCP server is connected and the user hands over a script, prose or a story idea and wants it made into a video - decomposing it into a shot list, casting recurring characters once, picking each shot's template and family, validating cost before spending, running and diagnosing, and handing the finished shots to the cut-and-score pass. Not for writing pipeline JSON.
 ---
 
 # Script to video on a dw server
 
-Turning a script into shots is the one piece no other skill covers.
 Everything downstream of a shot list exists: `dw:minimax-h3`
 and `dw:ltx-2.5` pick a template per shot's shape, `h3-prompt-writing`
 writes the structured prompt, `dw:series-episodes` keeps a cast consistent,
 and `templates/assemble-and-score` cuts and scores the result. This skill
-is the decision tree that connects them, in order. It adds nothing to the
-engine; "Not in scope" lists its refusals.
+connects them, in order.
 
 ## 1. Read the script and the server
 
-This skill is written for dw `0.28.1`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.29.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 `get_server_info` for device and workspace, as every dw skill starts.
 Read the script as prose and dialogue; this skill does not parse screenplay
 formats.
 
 ## 2. Decompose into a shot list, not a shot count
+
+A loose story idea first becomes one sentence, the user filling the gaps:
+`references/story-check.md`. A finished script, or a single picture or clip,
+skips that.
 
 The unit that matters is *shots*, not lines or scenes: one scene may be
 several shots, and a `dw:minimax-h3` shot runs 5.17 to 14.4 seconds (the
@@ -51,6 +53,9 @@ Fill in this shape before writing any prompt:
 - **Per shot, every time** `shot_size`, `move`, `lens` and `light` (ids from
   `cinematography`, never invented) and `duration` (seconds); `null` leaves
   an axis to the model.
+
+Before saving two or more shots, check that each earns its place
+(`story-check.md`). Propose cuts and moves once; the user decides.
 
 Save the list as `<project>/shots`, a compiled `<project>/shot-NN` per
 shot, and a scene longer than one clip in `<project>/scenes`
@@ -96,12 +101,10 @@ or `templates/minimax/music-video`, prompted with `h3-prompt-writing`'s
 structure (`subject_definitions`, `retention_analysis`,
 `detailed_description`, `overall_soundscape`, `non_diegetic_music`) rather
 than the raw script line, checking `list_prompts` first for a working
-example. A shot that calls for generating several
-candidates and keeping the sharpest one deterministically, with no agent
-judgment call at run time, goes through `templates/best-of-n-to-video`
-instead of a single draw. Read the chosen family's own skill before writing
-a single prompt - the hard rules (frame count, canvas, reference limits)
-live there, not here.
+example. To draw several candidates and keep the sharpest with no agent
+judgment, use `templates/best-of-n-to-video`. Read the
+chosen family's own skill before writing a single prompt - the hard rules
+(frame count, canvas, reference limits) live there, not here.
 
 ## 5. Test-render, validate and quote cost before queuing
 
@@ -129,7 +132,7 @@ Wait with `wait_for_job`, asking for the plan's estimate plus a margin as
 a `still_running` reply means call again. If the call dies client-side ("timed out") first, call again: the client's limit is under the cap (`get_guide("mcp", section="Client time limits")`); a running job lists `finished_steps`. After the job completes, read `get_job_events` / `get_gallery_metadata` for
 the warnings the engine already emits (`audio_no_headroom`, `audio_clipped`,
 an elision diagnostic) and `rerun_job(new_seed=True)` a shot that reads
-wrong, reading what the engine already surfaces. On an H3 shot with dialogue a new seed also redraws the voice: in
+wrong. On an H3 shot with dialogue a new seed also redraws the voice: in
 a lem probe (#610) three seeds of one line gave a different speaker each
 time without an audio reference, and only a narrower spread with one
 (`voice` / `voice-timbre-reference`). So when the voice is right and the
@@ -185,11 +188,10 @@ directory (per its `next`).
 
 ## Not in scope
 
-- **Automatic model speed optimization.** If a model is slow, that is a
-  human-in-the-loop task informed by `observed_minutes`/`observed_runs` in a
-  workflow listing (or `plan.estimate` with `basis: "observed"`), not
-  something this skill attempts unsupervised - a wrong choice can silently
-  change output quality.
+- **Automatic model speed optimization.** If a model is slow, a
+  human decides, from `observed_minutes`/`observed_runs` in a workflow
+  listing or an observed `plan.estimate`: a wrong choice can silently change
+  output quality.
 - **Workflow authoring from scratch.** This skill picks among existing
   catalog templates; a script no template covers is a "propose a new
   template" conversation, not improvised.
@@ -201,4 +203,5 @@ It adds no new mechanism to what exists: `dw:minimax-h3`, `dw:ltx-2.5`,
 `dw:series-episodes` (cast consistency and the
 recut/bed/match_levels/normalize/pair pass), `plan.estimate` and
 `acknowledged_cost` (the cost gate), and the warning kinds `dw/result.py`
-and `dw/elision.py` emit.
+and `dw/elision.py` emit. Story checks: ideas from
+*How to Become an AI Film Director* (Alex Prompter), not measured by dw.

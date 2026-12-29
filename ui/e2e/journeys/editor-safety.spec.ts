@@ -77,7 +77,7 @@ test('JSON view: a new id typed and saved at once survives a reload', async ({
   await expect(page.getByText(`Saved to ${WF}`)).toBeVisible()
   expect(await serverId(request)).toBe('TypedAtOnce')
   await page.reload()
-  await expect(page.locator('input.wfid')).toHaveValue('TypedAtOnce')
+  await expect(page.locator('.wfid input')).toHaveValue('TypedAtOnce')
 })
 
 test('form view: a field typed in and saved at once, without a blur, is saved', async ({
@@ -93,7 +93,7 @@ test('form view: a field typed in and saved at once, without a blur, is saved', 
   await expect(page.getByText(`Saved to ${WF}`)).toBeVisible()
   const read = await request.get(`/api/workflows/${WF}`)
   expect((await read.json()).variables.line).toBe('Typed, still focused')
-  await expect(page.locator('.chip.unsaved')).toHaveCount(0)
+  await expect(page.getByText('unsaved', { exact: true })).toHaveCount(0)
 })
 
 test('form view: Back from a field still focused asks before dropping the edit', async ({
@@ -121,7 +121,7 @@ test('JSON view: switching to form shows the edit, and broken JSON keeps the vie
   await jsonView(page)
   await typeJson(page, JSON.stringify({ ...BASE, id: 'ViaForm' }))
   await page.getByRole('button', { name: 'form', exact: true }).click()
-  await expect(page.locator('input.wfid')).toHaveValue('ViaForm')
+  await expect(page.locator('.wfid input')).toHaveValue('ViaForm')
 
   await jsonView(page)
   await typeJson(page, '{"id": "Broken", ')
@@ -138,9 +138,9 @@ test('an unsaved edit is guarded against leaving: Keep editing stays, Leave goes
   page,
 }) => {
   await page.goto(EDIT)
-  await expect(page.locator('input.wfid')).toHaveValue('E2ESafety')
-  await page.locator('input.wfid').fill('Unsaved')
-  await expect(page.locator('.chip.unsaved')).toBeVisible()
+  await expect(page.locator('.wfid input')).toHaveValue('E2ESafety')
+  await page.locator('.wfid input').fill('Unsaved')
+  await expect(page.getByText('unsaved', { exact: true })).toBeVisible()
 
   const jobs = page.getByRole('link', { name: 'Jobs', exact: true })
   await jobs.click()
@@ -151,8 +151,8 @@ test('an unsaved edit is guarded against leaving: Keep editing stays, Leave goes
   await dialog.getByRole('button', { name: 'Keep editing' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page).toHaveURL(new RegExp(`/edit/${WF}$`))
-  await expect(page.locator('input.wfid')).toHaveValue('Unsaved')
-  await expect(page.locator('.chip.unsaved')).toBeVisible()
+  await expect(page.locator('.wfid input')).toHaveValue('Unsaved')
+  await expect(page.getByText('unsaved', { exact: true })).toBeVisible()
 
   await jobs.click()
   await page
@@ -163,8 +163,8 @@ test('an unsaved edit is guarded against leaving: Keep editing stays, Leave goes
 
   await page.goBack()
   await expect(page).toHaveURL(new RegExp(`/edit/${WF}$`))
-  await expect(page.locator('input.wfid')).toHaveValue('E2ESafety')
-  await expect(page.locator('.chip.unsaved')).toHaveCount(0)
+  await expect(page.locator('.wfid input')).toHaveValue('E2ESafety')
+  await expect(page.getByText('unsaved', { exact: true })).toHaveCount(0)
 })
 
 test('a workflow that fails to load offers Retry, with Save disabled until it does', async ({
@@ -187,7 +187,7 @@ test('a workflow that fails to load offers Retry, with Save disabled until it do
 
   await page.unroute(pattern)
   await failed.getByRole('button', { name: 'Retry' }).click()
-  await expect(page.locator('input.wfid')).toHaveValue('E2ESafety')
+  await expect(page.locator('.wfid input')).toHaveValue('E2ESafety')
   await expect(failed).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Save/ })).toBeEnabled()
 })
@@ -217,15 +217,15 @@ test('two pages on one workflow: the second save is refused as stale', async ({
   const b = await context.newPage()
   await a.goto(EDIT)
   await b.goto(EDIT)
-  await expect(a.locator('input.wfid')).toHaveValue('E2ESafety')
-  await expect(b.locator('input.wfid')).toHaveValue('E2ESafety')
+  await expect(a.locator('.wfid input')).toHaveValue('E2ESafety')
+  await expect(b.locator('.wfid input')).toHaveValue('E2ESafety')
 
-  await a.locator('input.wfid').fill('FromA')
+  await a.locator('.wfid input').fill('FromA')
   await a.getByRole('button', { name: /^Save/ }).click()
   await expect(a.getByText(`Saved to ${WF}`)).toBeVisible()
   expect(await serverId(request)).toBe('FromA')
 
-  await b.locator('input.wfid').fill('FromB')
+  await b.locator('.wfid input').fill('FromB')
   await b.getByRole('button', { name: /^Save/ }).click()
   const dialog = b.getByRole('alertdialog')
   await expect(dialog).toContainText(

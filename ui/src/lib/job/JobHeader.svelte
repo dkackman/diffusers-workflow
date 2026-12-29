@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { Dices, PackageOpen, RotateCw, Sparkles, X } from '@lucide/svelte'
+  import Dices from '@lucide/svelte/icons/dices'
+  import PackageOpen from '@lucide/svelte/icons/package-open'
+  import RotateCw from '@lucide/svelte/icons/rotate-cw'
+  import Sparkles from '@lucide/svelte/icons/sparkles'
+  import X from '@lucide/svelte/icons/x'
   import StatusChip from '../ui/StatusChip.svelte'
   import { ApiError, api } from '../api'
   import { action } from '../action.svelte'
@@ -11,7 +15,8 @@
   import { BETTER_WORKFLOW, betterOneArguments } from './betterOne'
   import { SECTION_LABELS, wsHref } from '../routes'
   import { workspace } from '../workspace.svelte'
-  import CopyButton from '../CopyButton.svelte'
+  import { Button } from '../kit/button'
+  import CopyButton from '../ui/CopyButton.svelte'
   import RerunWithChanges from './RerunWithChanges.svelte'
   import { exportMessage } from './exportMessage'
   import { displayValue } from '../editor'
@@ -193,12 +198,14 @@
 >
   {#if job}
     <StatusChip status={job.status} />
-    <code class="muted seed" title="this job's id">{job.id}</code>
-    <CopyButton text={job.id} title="copy job id" />
+    <span class="inline-flex items-center">
+      <code class="muted" title="this job's id">{job.id}</code>
+      <CopyButton text={job.id} label="copy job id" />
+    </span>
     {#if job?.rerun_of}
       <span class="muted">
         rerun of <a
-          class="plain"
+          class="link"
           href={wsHref(job.workspace, 'jobs', job.rerun_of)}
         >
           <code>{job.rerun_of}</code>
@@ -208,7 +215,7 @@
         <!-- Its own element beside "rerun of", so a sibling can be added
              without editing it -->
         <code
-          class="muted seed overrides"
+          class="muted overrides"
           title={Object.entries(job.overrides ?? {})
             .map(([name, value]) => `${name} = ${displayValue(value)}`)
             .join('\n')}
@@ -226,7 +233,7 @@
           <span>request no longer exists</span>
         {:else}
           <a
-            class="plain"
+            class="link"
             href={wsHref(job.workspace, 'requests', job.request)}
             title={requestTitle || `request ${job.request}`}
           >
@@ -255,7 +262,7 @@
     {/if}
     {#if seed !== undefined}
       <code
-        class="muted seed"
+        class="muted"
         title="the seed this job used - embedded in saved images alongside the recipe"
       >
         seed {seed}
@@ -264,12 +271,12 @@
     {#if runVersion}
       <!-- The gallery labels this job's files the same way, so "v4" said
            here finds them there -->
-      <code class="muted seed" title={versionTitle(runVersion)}>
+      <code class="muted" title={versionTitle(runVersion)}>
         v{runVersion}
       </code>
     {/if}
     {#if job.started_at}
-      <code class="muted seed">
+      <code class="muted">
         <Time
           at={job.started_at}
           mode="exact"
@@ -281,7 +288,7 @@
     {/if}
     {#if took !== null}
       <code
-        class="muted seed"
+        class="muted"
         title={job.finished_at
           ? 'start to finish - excludes time queued'
           : 'running for - excludes time queued'}
@@ -291,13 +298,13 @@
       </code>
     {/if}
     {#if job.device}
-      <code class="muted seed" title="the card this job ran on">
+      <code class="muted" title="the card this job ran on">
         Card: {job.device}
       </code>
     {/if}
     {#if job.host_memory_job_peak_committed_mb != null}
       <code
-        class="muted seed"
+        class="muted"
         title="the whole server process's committed memory at its peak during this job - what the host-RAM gate projects from, not growth caused by this job alone"
       >
         peak host RAM {formatBytes(
@@ -309,7 +316,7 @@
       <!-- Whoever queued this bound their go-ahead to a plan; the number
            they quoted is what this run was consented to at -->
       <code
-        class="muted seed"
+        class="muted"
         title={`queued with a cost acknowledgement bound to the validated plan${
           job.acknowledged_cost?.fingerprint
             ? ` (${job.acknowledged_cost.fingerprint.slice(0, 15)}…)`
@@ -331,7 +338,8 @@
             ? 'cancel already requested - waiting on the current phase'
             : 'stop this job at the next step - models stay cached'}
         >
-          <X size={14} />{cancelPending ? 'Cancelling…' : 'Cancel'}
+          <X />
+          {cancelPending ? 'Cancelling…' : 'Cancel'}
         </ActionButton>
       {:else}
         <ActionButton
@@ -341,7 +349,8 @@
             ? 'queue this job again with the same arguments - with the same seed, the step cache serves the files this job already made'
             : 'queue this job again with the same arguments'}
         >
-          <RotateCw size={14} />Run again
+          <RotateCw />
+          Run again
         </ActionButton>
         {#if seedVariable}
           <ActionButton
@@ -349,19 +358,21 @@
             args={[true]}
             title="queue it again with a fresh {seedVariable} - a different image, rather than the one this job already made"
           >
-            <Dices size={14} />New seed
+            <Dices />
+            New seed
           </ActionButton>
         {/if}
         {#if better}
-          <button
-            class="quiet promote"
-            type="button"
+          <Button
+            variant="outline"
+            size="sm"
             data-promotion="better-one"
             onclick={makeBetter}
             title="open the preferred text-to-image workflow with this prompt and seed - it picks the model this server prefers, larger and slower than this one, and nothing runs until you press Run"
           >
-            <Sparkles size={14} />Make a better one
-          </button>
+            <Sparkles />
+            Make a better one
+          </Button>
         {/if}
         <RerunWithChanges
           {job}
@@ -373,17 +384,9 @@
           act={exportJob}
           title="bundle this job - its realized workflow, manifest, the media it used and made - into the workspace's exports/ on the server, and download it as a zip"
         >
-          <PackageOpen size={14} />{exportJob.busy ? 'Exporting…' : 'Export'}
+          <PackageOpen />
+          {exportJob.busy ? 'Exporting…' : 'Export'}
         </ActionButton>
       {/if}
     {/if}{/snippet}
 </PageHeader>
-
-<style>
-  .seed {
-    font-size: 0.78rem;
-  }
-  .promote {
-    font-size: 0.85rem;
-  }
-</style>

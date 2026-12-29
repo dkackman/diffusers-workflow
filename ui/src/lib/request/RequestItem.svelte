@@ -1,11 +1,11 @@
 <script lang="ts">
+  import { Badge, type BadgeVariant } from '../kit/badge'
+  import { Button } from '../kit/button'
   import { tick, untrack, type Snippet } from 'svelte'
-  import {
-    Check,
-    ChevronDown,
-    ChevronRight,
-    MessageSquare,
-  } from '@lucide/svelte'
+  import Check from '@lucide/svelte/icons/check'
+  import ChevronDown from '@lucide/svelte/icons/chevron-down'
+  import ChevronRight from '@lucide/svelte/icons/chevron-right'
+  import MessageSquareText from '@lucide/svelte/icons/message-square-text'
   import ItemMore, { deps } from './ItemMore.svelte'
   import ItemProof from './ItemProof.svelte'
   import {
@@ -77,6 +77,14 @@
     changed?: boolean
   } = $props()
 
+  // An item waiting on the user is the outlined tag
+  const TONES: Record<string, BadgeVariant> = {
+    ready: 'outline',
+    running: 'running',
+    succeeded: 'success',
+    failed: 'destructive',
+  }
+
   const item = $derived(row.item)
   const chip = $derived(CHIP[row.display])
   const waitingNote = $derived(
@@ -142,19 +150,21 @@
       <div class="titleline">
         <button
           type="button"
-          class="bare title"
+          class="title"
           data-testid="item-title"
           id={titleId(item.key)}
           aria-expanded={open}
           aria-controls={moreId(item.key)}
           onclick={() => (chosen = !open)}
         >
-          {#if open}<ChevronDown size={14} aria-hidden="true" />{:else}
-            <ChevronRight size={14} aria-hidden="true" />{/if}
+          {#if open}<ChevronDown />{:else}
+            <ChevronRight />{/if}
           <span class="name" data-testid="item-name">{item.title}</span>
         </button>
         <code class="muted key">{item.key}</code>
-        {#if held}<span class="chip idle held">{held}</span>{/if}
+        {#if held}<Badge variant="warning" data-testid="item-held">
+            {held}
+          </Badge>{/if}
       </div>
       {#if row.display === 'waiting'}
         <p class="sub">waits on {@render deps(row.blockers, ongo)}</p>
@@ -170,13 +180,9 @@
         <p class="sub revised">
           <span>{revised}</span>
           {#if shown && onkeep && !item.dropped}
-            <button
-              type="button"
-              class="quiet keep"
-              onclick={() => onkeep(shown)}
-            >
+            <Button variant="outline" size="sm" onclick={() => onkeep(shown)}>
               Keep this take
-            </button>
+            </Button>
           {/if}
         </p>
       {/if}
@@ -185,7 +191,7 @@
           <span class="muted">{takes}</span>
           {#if item.attempts.length > 1 && mark === 'accepted'}
             <span class="mark">
-              <Check size={12} aria-hidden="true" /> accepted
+              <Check /> accepted
             </span>
           {:else if item.attempts.length > 1 && mark === 'latest'}
             <span class="mark">latest, none accepted</span>
@@ -194,7 +200,7 @@
       {/if}
       {#if latestNote && !open}
         <p class="sub peek" title="your latest note for the agent">
-          <MessageSquare size={12} aria-hidden="true" />
+          <MessageSquareText />
           <span>{latestNote.text.trim().split('\n')[0]}</span>
           {#if item.notes.length > 1}
             <span class="more-notes">+{item.notes.length - 1}</span>
@@ -215,19 +221,26 @@
       />
     </span>
     <span class="chipcell">
-      <span class="chip {chip.tone}" data-testid="item-chip">{chip.word}</span>
+      <Badge
+        variant={TONES[chip.tone] ?? 'secondary'}
+        data-testid="item-chip"
+        data-tone={chip.tone}
+      >
+        {chip.word}
+      </Badge>
     </span>
     <span class="figure num muted">{figure}</span>
     <span class="tail">
       {#if job || action}
         <span class="action">
           {#if job}
-            <a
-              class="plain quiet openjob"
+            <Button
+              variant="outline"
+              size="sm"
               href={wsHref(workspace, 'jobs', job)}
             >
               Open job
-            </a>
+            </Button>
           {/if}
           {@render action?.(row)}
         </span>
@@ -268,12 +281,12 @@
   .row {
     display: grid;
     grid-template-columns:
-      var(--handle) var(--proof, 96px) minmax(0, 1fr)
-      90px 7.5rem minmax(5.5rem, auto);
+      var(--handle) var(--proof, 56px) minmax(0, 1fr)
+      5.5rem 5rem minmax(5.5rem, auto);
     grid-template-areas: 'handle proof main chip figure tail';
     gap: var(--space-3);
     align-items: center;
-    padding: 0.55rem 0.8rem 0.55rem 0.2rem;
+    padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
   }
   .handle {
     grid-area: handle;
@@ -292,19 +305,22 @@
     grid-area: proof;
     display: flex;
   }
+  .proofcell :global(:is(.tile-strip, .slot)) {
+    width: 56px;
+  }
   .main {
     grid-area: main;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.15rem;
+    gap: var(--space-0);
   }
   .chipcell {
     grid-area: chip;
   }
   .figure {
     grid-area: figure;
-    font-size: var(--t-xs);
+    font-size: var(--text-xs);
     text-align: right;
   }
   .tail {
@@ -320,15 +336,10 @@
     align-items: center;
     gap: var(--space-2);
   }
-  .openjob {
-    padding: 0.25rem 0.6rem;
-    font-size: var(--t-sm);
-    white-space: nowrap;
-  }
   .titleline {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
+    align-items: center;
     gap: 0 var(--space-2);
   }
   .title {
@@ -336,30 +347,28 @@
     align-items: baseline;
     gap: var(--space-1);
     padding: 0;
-    color: var(--ink);
-    font-size: var(--t-base);
-    font-weight: 600;
+    border: 0;
+    background: none;
+    color: var(--foreground);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
     text-align: left;
     min-width: 0;
   }
   .title:hover {
-    background: transparent;
     text-decoration: underline;
-    text-underline-offset: 2px;
   }
   .title :global(svg) {
     flex: none;
     align-self: center;
-    color: var(--muted);
+    color: var(--muted-foreground);
   }
   .name {
     overflow-wrap: anywhere;
   }
   .key {
-    font-size: var(--t-xs);
-  }
-  .held {
-    white-space: nowrap;
+    font-size: var(--text-xs);
   }
   .dropped {
     opacity: 0.72;
@@ -369,7 +378,7 @@
   }
   .sub {
     margin: 0;
-    font-size: var(--t-sm);
+    font-size: var(--text-xs);
   }
   .revised {
     display: flex;
@@ -377,23 +386,18 @@
     align-items: baseline;
     gap: var(--space-2);
   }
-  .keep {
-    padding: 0.1rem 0.5rem;
-    font-size: var(--t-sm);
-    white-space: nowrap;
-  }
   .mark {
     display: inline-flex;
     align-items: center;
-    gap: 0.2rem;
-    font-weight: 600;
+    gap: var(--space-1);
+    font-weight: 500;
     margin-left: var(--space-2);
   }
   .peek {
     display: flex;
     align-items: center;
     gap: var(--space-1);
-    color: var(--muted);
+    color: var(--muted-foreground);
     min-width: 0;
   }
   /* One line on any row; the whole reason is the title */
@@ -407,11 +411,11 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* Under 900px of panel: the chip and the figure under the title */
-  @container (max-width: 900px) {
+  /* Under 720px of panel: the chip and the figure under the title */
+  @container (max-width: 720px) {
     .row {
       grid-template-columns:
-        var(--handle) var(--proof, 96px) auto minmax(0, 1fr)
+        var(--handle) var(--proof, 56px) auto minmax(0, 1fr)
         minmax(5.5rem, auto);
       grid-template-areas:
         'handle proof main main tail'
@@ -426,7 +430,7 @@
   /* Narrow: chip and title, proof and figure, then the action's width */
   @container (max-width: 640px) {
     .row {
-      grid-template-columns: var(--handle) 96px minmax(0, 1fr) auto;
+      grid-template-columns: var(--handle) 56px minmax(0, 1fr) auto;
       grid-template-areas:
         'handle chip main menu'
         '. proof figure figure'
@@ -446,10 +450,6 @@
     }
     .menu {
       grid-area: menu;
-    }
-    .openjob {
-      flex: 1;
-      text-align: center;
     }
     .figure {
       align-self: center;

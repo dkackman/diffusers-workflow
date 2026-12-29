@@ -1,3 +1,4 @@
+import { pageFrame } from '../pageFrame.svelte'
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -138,12 +139,12 @@ it('the back link names Workflows here and Examples there', async () => {
   location.hash = '#/ws/default/workflows/templates%2Ftext-to-image'
   window.dispatchEvent(new HashChangeEvent('hashchange'))
   await openPage()
-  expect(screen.getByRole('link', { name: '← Workflows' })).toBeTruthy()
+  expect(pageFrame.back?.label).toBe('Workflows')
   cleanup()
   location.hash = '#/shared/examples/templates%2Ftext-to-image'
   window.dispatchEvent(new HashChangeEvent('hashchange'))
   await openPage()
-  expect(screen.getByRole('link', { name: '← Examples' })).toBeTruthy()
+  expect(pageFrame.back?.label).toBe('Examples')
 })
 
 it('the inpaint form offers upload and browse for its image and mask', async () => {
@@ -301,7 +302,7 @@ describe('WorkflowPage run check', () => {
       arguments: {},
       sizes: false,
     })
-    const plan = screen.getByText('What a job will do').closest('details')!
+    const plan = screen.getByText('What a job will do').closest('[data-fold]')!
     expect(plan.textContent).toContain('about 2 min on mps')
     expect(screen.getByText('Ready to run.')).toBeTruthy()
   })
@@ -431,8 +432,9 @@ describe('WorkflowPage run check', () => {
     // a warning naming no field is the workflow author's, behind its fold
     expect(general.textContent).not.toContain('withheld')
     expect(
-      screen.getByText("1 note for the workflow's author").closest('details')!
-        .textContent,
+      screen
+        .getByText("1 note for the workflow's author")
+        .closest('[data-fold]')!.textContent,
     ).toContain('cost estimate withheld: not priced from templates/x')
     expect(
       screen.getByText('A job would be refused: 2 issues to fix.'),
@@ -543,7 +545,7 @@ describe('WorkflowPage run check', () => {
     await openPage()
     const notes = screen
       .getByText("1 note for the workflow's author")
-      .closest('details')!
+      .closest('[data-fold]')!
     expect(notes.textContent).toContain('<img src=x onerror="alert(1)">')
     expect(notes.querySelector('img')).toBeNull()
   })
@@ -895,7 +897,7 @@ describe('Enhance from the run form', () => {
     )
     await generate()
     expect(stopStream).not.toHaveBeenCalled()
-    await fireEvent.keyDown(document.body, { key: 'Escape' })
+    await fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
     await advance()
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(stopStream).toHaveBeenCalled()
@@ -914,7 +916,7 @@ describe('Enhance from the run form', () => {
     )
     await generate()
     await screen.findByRole('button', { name: 'Use this prompt' })
-    await fireEvent.keyDown(document.body, { key: 'Escape' })
+    await fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
     await advance()
     await fireEvent.click(
       screen.getAllByRole('button', { name: 'Enhance…' })[1],

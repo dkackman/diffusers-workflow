@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Fold from '../ui/Fold.svelte'
   import { untrack } from 'svelte'
   import { api, outputUrl } from '../api'
   import { jobMedia, viewLabels, type MediaFile } from '../media'
@@ -165,10 +166,9 @@
     <h3 class="subhead">Final</h3>
     {@render stepGroups(byRole.final, true)}
     {#if byRole.intermediate.length}
-      <details open={byRole.final.length === 0}>
-        <summary>Intermediate</summary>
+      <Fold summary="Intermediate" open={byRole.final.length === 0}>
         {@render stepGroups(byRole.intermediate, true)}
-      </details>
+      </Fold>
     {/if}
     {#if runInputs.length}
       <h3 class="subhead">Made from</h3>
@@ -176,6 +176,7 @@
         {#each runInputs as input (input.kind + input.reference)}
           <li>
             <a
+              class="link"
               href={input.kind === 'asset'
                 ? wsHref(job.workspace, 'assets')
                 : fileUrl(inputName(input))}
@@ -249,7 +250,7 @@
               {/snippet}
             </OutputTile>
           {:else}
-            <a class="filelink" href={fileUrl(file)} target="_blank">
+            <a class="link" href={fileUrl(file)} target="_blank">
               {leafName(file)}
             </a>
           {/if}
@@ -287,26 +288,17 @@
 <JobViewer {items} bind:open {onnote} listed={run.data?.starred} />
 
 <style>
-  .roles details {
-    margin-top: var(--space-3);
-  }
-  .roles summary {
-    cursor: pointer;
-    font-size: var(--t-sm);
-    font-weight: 600;
-    margin-bottom: var(--space-2);
-  }
   .madefrom {
     list-style: none;
     margin: 0;
     padding: 0;
-    font-size: var(--t-sm);
+    font-size: var(--text-sm);
   }
   .madefrom li {
-    padding: 0.15rem 0;
+    padding: var(--space-0) 0;
   }
   .reusednote {
-    margin: 0 0 0.6rem;
+    margin: 0 0 var(--space-3);
   }
 
   /* A step's outputs as a grid of tiles; a timeline's strip under its
@@ -318,14 +310,10 @@
   }
   .output {
     min-width: 0;
+    overflow-wrap: anywhere;
   }
   .output:has(:global(.timeline)) {
     grid-column: 1 / -1;
-  }
-  .filelink {
-    font-family: var(--font-mono);
-    font-size: var(--t-sm);
-    overflow-wrap: anywhere;
   }
   .recipe {
     display: block;
@@ -336,19 +324,14 @@
   }
   .stephead {
     font-family: var(--font-mono);
-    font-weight: 600;
-    line-height: 1.15;
-    letter-spacing: -0.01em;
-    font-size: 0.78rem;
-    text-transform: none;
+    font-size: var(--text-xs);
     margin: var(--space-3) 0 var(--space-2);
   }
   .stephead:first-of-type {
     margin-top: 0;
   }
   .subhead {
-    font-size: var(--t-sm);
-    text-transform: none;
+    font-size: var(--text-sm);
     margin: var(--space-3) 0 var(--space-1);
   }
   .subhead:first-of-type {
@@ -363,17 +346,14 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    font-size: var(--t-sm);
+    font-size: var(--text-sm);
   }
   .unsaved li {
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    padding: 0.15rem 0;
-  }
-  .unsaved code {
-    font-size: 0.8rem;
+    gap: var(--space-2);
+    padding: var(--space-0) 0;
   }
   .unsaved .why {
     min-width: 0;

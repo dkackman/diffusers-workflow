@@ -1,6 +1,11 @@
 <script lang="ts">
+  import BackendItems from './BackendItems.svelte'
+  import { Button } from '../kit/button'
+  import { Label } from '../kit/label'
+  import IconButton from '../ui/IconButton.svelte'
+  import SelectField from '../ui/SelectField.svelte'
   import { PROMPT, reference } from '../references'
-  import { Trash2 } from '@lucide/svelte'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
   import { SvelteSet } from 'svelte/reactivity'
   import ExpandingText from './ExpandingText.svelte'
   import VariableNotes from './VariableNotes.svelte'
@@ -273,151 +278,151 @@
 
 {#snippet enhance(key: string)}
   {#if mode === 'override' && onenhance && isFreeText(variables![key])}
-    <button
-      class="quiet"
+    <Button
+      variant="outline"
       onclick={() => onenhance(key)}
       title="Expand an idea into a full prompt with a language model"
     >
       Enhance…
-    </button>
+    </Button>
   {/if}
 {/snippet}
 
 {#snippet row(key: string)}
-  <label for={idPrefix + key}>
-    {key}{#if requiredVariables.has(key)}
-      <span class="required">required</span>{/if}
-  </label>
-  <div class="field">
-    <fieldset class="lock" disabled={locked.has(key)}>
-      {#if isPresetSelect(key)}
-        {const current = $derived(shown(key))}
-        <select
-          id={idPrefix + key}
-          value={current}
-          onchange={(e) => commit(key, e.currentTarget.value)}
-        >
-          <option value="">
-            default ({displayValue(variables![key]) || 'none'})
-          </option>
-          {#if current && !selectors[key].bundles.includes(current)}
-            <option value={current}>{current} (not a preset)</option>
-          {/if}
-          {#each selectors[key].bundles as bundle (bundle)}
-            <option value={bundle}>{bundle}</option>
-          {/each}
-        </select>
-      {:else if isBackendSelect(key)}
-        {const current = $derived(shown(key))}
-        <select
-          id={idPrefix + key}
-          value={current}
-          onchange={(e) => commitBackend(key, e.currentTarget.value)}
-        >
-          <option value="">
-            {mode === 'override'
-              ? `default (${displayValue(variables![key]) || 'none'})`
-              : 'default (none)'}
-          </option>
-          {#if current && !attentionBackends.list.includes(current)}
-            <option value={current}>
-              {current} (not available on this server)
+  <div class="var">
+    <Label for={idPrefix + key}>
+      {key}{#if requiredVariables.has(key)}
+        <span class="warn">required</span>{/if}
+    </Label>
+    <div class="field">
+      <fieldset class="lock" disabled={locked.has(key)}>
+        {#if isPresetSelect(key)}
+          {const current = $derived(shown(key))}
+          <SelectField
+            hideLabel
+            label=""
+            id={idPrefix + key}
+            value={current}
+            onchange={(e) => commit(key, e.currentTarget.value)}
+          >
+            <option value="">
+              default ({displayValue(variables![key]) || 'none'})
             </option>
-          {/if}
-          {#each attentionBackends.list as backend (backend)}
-            <option value={backend}>{backend}</option>
-          {/each}
-        </select>
-      {:else if isFileField(key)}
-        <ReferenceField
-          id={idPrefix + key}
-          value={shown(key)}
-          kind={mode === 'override' ? (kinds[key] ?? 'file') : undefined}
-          placeholder={placeholderFor(key) || undefined}
-          fallback={defaultFile(key)}
-          title={promptTooltip(effective(key), promptLibrary.texts)}
-          oninput={(raw) => draft(key, raw)}
-          onchange={(raw) => commit(key, raw)}
-        >
+            {#if current && !selectors[key].bundles.includes(current)}
+              <option value={current}>{current} (not a preset)</option>
+            {/if}
+            {#each selectors[key].bundles as bundle (bundle)}
+              <option value={bundle}>{bundle}</option>
+            {/each}
+          </SelectField>
+        {:else if isBackendSelect(key)}
+          {const current = $derived(shown(key))}
+          <SelectField
+            hideLabel
+            label=""
+            id={idPrefix + key}
+            value={current}
+            onchange={(e) => commitBackend(key, e.currentTarget.value)}
+          >
+            <option value="">
+              {mode === 'override'
+                ? `default (${displayValue(variables![key]) || 'none'})`
+                : 'default (none)'}
+            </option>
+            <BackendItems {current} />
+          </SelectField>
+        {:else if isFileField(key)}
+          <ReferenceField
+            id={idPrefix + key}
+            value={shown(key)}
+            kind={mode === 'override' ? (kinds[key] ?? 'file') : undefined}
+            placeholder={placeholderFor(key) || undefined}
+            fallback={defaultFile(key)}
+            title={promptTooltip(effective(key), promptLibrary.texts)}
+            oninput={(raw) => draft(key, raw)}
+            onchange={(raw) => commit(key, raw)}
+          >
+            {@render enhance(key)}
+          </ReferenceField>
+        {:else}
+          <ExpandingText
+            id={idPrefix + key}
+            value={shown(key)}
+            placeholder={placeholderFor(key)}
+            refStyle={isReference(effective(key))}
+            complete={(text) => referenceCompletions(text)}
+            title={promptTooltip(effective(key), promptLibrary.texts)}
+            oninput={(raw) => draft(key, raw)}
+            onchange={(raw) => commit(key, raw)}
+            onpromptpick={(name) => commit(key, reference(PROMPT, name))}
+          />
           {@render enhance(key)}
-        </ReferenceField>
-      {:else}
-        <ExpandingText
-          id={idPrefix + key}
-          value={shown(key)}
-          placeholder={placeholderFor(key)}
-          refStyle={isReference(effective(key))}
-          complete={(text) => referenceCompletions(text)}
-          title={promptTooltip(effective(key), promptLibrary.texts)}
-          oninput={(raw) => draft(key, raw)}
-          onchange={(raw) => commit(key, raw)}
-          onpromptpick={(name) => commit(key, reference(PROMPT, name))}
-        />
-        {@render enhance(key)}
-      {/if}
-      {#if mode === 'define'}
-        <select
-          class="vartype"
-          aria-label="type of {key}"
-          value={typeOf(variables![key])}
-          onchange={(e) => {
-            retype(key, e.currentTarget.value)
-            // text that does not fit stays text, which moves nothing
-            // the select reads: put it back to what the value is
-            e.currentTarget.value = typeOf(variables![key])
-          }}
-        >
-          {#each VARIABLE_TYPES as type (type)}<option>{type}</option>{/each}
-        </select>
-        {#if notBoolean[key] && typeOf(variables![key]) !== 'boolean'}
-          <span class="muted" role="status">
-            Only true or false can be a boolean.
-          </span>
         {/if}
-      {/if}
-    </fieldset>
-  </div>
-  {#if mode === 'define'}
-    <button
-      class="quiet icon"
-      onclick={() => removeVariable(key)}
-      title="remove this variable"
-      aria-label="remove this variable"
-    >
-      <Trash2 size={14} />
-    </button>
-  {/if}
-  <VariableNotes
-    {key}
-    {mode}
-    selector={selectors[key]}
-    hints={constraints[key]}
-    findings={findings[key]}
-  />
-  {#if mode === 'override' && rungs && rungs.selector === key && rungs.list.length}
-    <PreferenceRungs
+        {#if mode === 'define'}
+          <div class="typecol">
+            <SelectField
+              class="vartype"
+              hideLabel
+              label="type of {key}"
+              value={typeOf(variables![key])}
+              onchangecapture={(e) => {
+                retype(key, e.currentTarget.value)
+                // text that does not fit stays text: put the select back to
+                // what the value is, on the way down so the binding reads that too
+                e.currentTarget.value = typeOf(variables![key])
+              }}
+            >
+              {#each VARIABLE_TYPES as type (type)}<option value={type}>
+                  {type}
+                </option>{/each}
+            </SelectField>
+          </div>
+          {#if notBoolean[key] && typeOf(variables![key]) !== 'boolean'}
+            <span class="muted" role="status">
+              Only true or false can be a boolean.
+            </span>
+          {/if}
+        {/if}
+      </fieldset>
+    </div>
+    {#if mode === 'define'}
+      <IconButton
+        size="icon"
+        icon={Trash2}
+        label="remove this variable"
+        onclick={() => removeVariable(key)}
+      />
+    {/if}
+    <VariableNotes
       {key}
-      rungs={rungs.list}
-      current={shown(key) || displayValue(variables?.[key]) || rungs.fallback}
+      {mode}
+      selector={selectors[key]}
+      hints={constraints[key]}
+      findings={findings[key]}
     />
-  {/if}
+    {#if mode === 'override' && rungs && rungs.selector === key && rungs.list.length}
+      <PreferenceRungs
+        {key}
+        rungs={rungs.list}
+        current={shown(key) || displayValue(variables?.[key]) || rungs.fallback}
+      />
+    {/if}
+  </div>
 {/snippet}
 
-<div class={['formgrid top vars', { withaction: mode === 'define' }]}>
+<div class="vars">
   {#each main as key (key)}{@render row(key)}{/each}
   {#if folded.length}
-    <div class="fold">
-      <GroupHeading
-        label="Advanced"
-        count={folded.length}
-        collapsed={!foldShown}
-        ontoggle={() => (foldChoice = !foldShown)}
-      >
-        {#if !foldShown && foldedSet}<span class="muted">
-            {foldedSet} set
-          </span>{/if}
-      </GroupHeading>
-    </div>
+    <GroupHeading
+      label="Advanced"
+      count={folded.length}
+      collapsed={!foldShown}
+      ontoggle={() => (foldChoice = !foldShown)}
+    >
+      {#if !foldShown && foldedSet}<span class="muted">
+          {foldedSet} set
+        </span>{/if}
+    </GroupHeading>
     {#if foldShown}
       {#each folded as key (key)}{@render row(key)}{/each}
     {/if}
@@ -428,33 +433,34 @@
 </div>
 
 <style>
-  /* The field: */
+  .vars {
+    display: grid;
+    gap: var(--space-4);
+  }
+  /* The label over the field, and a way to remove it beside */
+  .var {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-2);
+  }
+  .var > :global(label) {
+    grid-column: 1 / -1;
+  }
   .lock {
     display: contents;
-    border: 0;
-    padding: 0;
-    margin: 0;
   }
   .field {
     display: flex;
-    gap: var(--space-1);
-    align-items: start;
+    flex-wrap: wrap;
+    gap: var(--space-2);
     min-width: 0;
   }
-  .field > :global(:first-child) {
-    flex: 1;
+  .lock > :global(:first-child) {
+    flex: 1 1 12rem;
+    min-width: 0;
   }
-  .required {
-    font-weight: 400;
-    font-size: 0.8em;
-    color: var(--warn);
-  }
-  .fold {
-    grid-column: 1 / -1;
-  }
-  .vartype {
+  .typecol {
     flex: none;
-    width: auto;
-    font-size: 0.85em;
+    width: 8rem;
   }
 </style>

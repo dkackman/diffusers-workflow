@@ -486,6 +486,10 @@ def task_argument_errors(workflow_definition, source_indices=None, written=None)
     should not have to count steps to learn which one was refused (#1719).
     A for_each entry's field is named the same way: `layers[0].at_seconds`,
     not `offsets[1]` of the member it fed (#2227).
+
+    A registered check's finding about an argument the step does not have, only
+    because the variable it is written from is null, carries that `variable`, as
+    task_signature_errors' does: caller input still to come, not a defect (#364).
     """
     errors = []
     for _, step, task, source, where in iter_steps(
@@ -520,12 +524,16 @@ def task_argument_errors(workflow_definition, source_indices=None, written=None)
         label = _step_label(step, where)
         for path, message in found:
             origin = _value_origin(written, source, path)
-            errors.append(
-                {
-                    "path": render_path(path),
-                    "message": f"{label}{message.rstrip('.')}{where}{origin}.",
-                }
-            )
+            entry = {
+                "path": render_path(path),
+                "message": f"{label}{message.rstrip('.')}{where}{origin}.",
+            }
+            # Substitution drops an argument whose variable is null (#209)
+            if path[4] not in arguments:
+                variable = fed_variable(written, source, path[2:])
+                if variable is not None:
+                    entry["variable"] = variable
+            errors.append(entry)
     return errors
 
 

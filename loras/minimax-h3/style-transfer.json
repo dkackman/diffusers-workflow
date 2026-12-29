@@ -1,27 +1,31 @@
 {
   "model_name": "Alissonerdx/Minimax-H3-ComfyUI",
   "weight_name": "loras/minimax_h3_style_transfer_v1.0_r64.safetensors",
-  "revision": "849fb3d4f434f2e9b4a4d4f7253471bf5e6719f9",
+  "revision": "6121334513f6d8d406f2d36118a3845d602c13e2",
   "base_models": [
     "MiniMaxAI/MiniMax-H3"
   ],
-  "workflow": null,
-  "description": "Blocked, not judged: style from an image or text onto a video, trigger 'style_transfer:'. It conditions on the source video's latents laid over the whole output grid from frame 0 (ComfyUI MiniMaxH3AddGuide); diffusers' H3 keyframe layout takes only single-frame first/last anchors, so no dw workflow can feed it its guide",
-  "use_when": "Do not use under dw until a full-length aligned guide exists (#611)",
+  "workflow": "ref2va",
+  "description": "Restyles a video from a style image, trigger 'style_transfer:', on ref2va with the source clip as one whole-render guide at frame 0 and the style image as <Picture 1>. Not run on dw. Strength 1.0, or about 0.7 if the style changes the motion. The author's limit: people in the style image can leak into the result. The author also documents a text-only style, which ref2va refuses because it needs a reference",
+  "use_when": "Has not been tried on dw, so not offered. The case to try it for: giving an existing clip the look of a style image while keeping its motion",
+  "trigger": "style_transfer:",
   "scale": {
-    "default": 1.0
+    "default": 1.0,
+    "range": [
+      0.7,
+      1.0
+    ]
   },
   "status": "rejected",
   "evidence": [
     {
-      "issue": 611,
-      "note": "Blocked on #611: needs a multi-frame source-video guide aligned to the output grid at frame_idx 0, which dw's keyframe layout cannot express. Not tried and not rejected on merit; reopen the entry when #611 lands"
+      "issue": 2279,
+      "note": "Not tried on dw and not judged on merit. No longer blocked by #611: ref2va takes a whole-render source-video guide (#1411). The author documents its inputs as the source clip as the guide plus a style image as <Picture 1>, at strength 1.0 or about 0.7. The repo's licence is 'other' (mixed asset licences) and its LICENSES.md names none for this file"
     }
   ],
   "tags": [
-    "blocked",
     "style",
     "video-to-video"
   ],
-  "license": "apache-2.0"
+  "license": "other"
 }

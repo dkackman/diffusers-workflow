@@ -18,7 +18,12 @@
         {@render inline(node.children)}
       </strong>{:else if node.kind === 'em'}<em>
         {@render inline(node.children)}
-      </em>{:else}<a href={node.href} target="_blank" rel="noopener noreferrer">
+      </em>{:else}<a
+        class="link"
+        href={node.href}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
         {@render inline(node.children)}
       </a>{/if}
   {/each}
@@ -71,9 +76,8 @@
     font-size: 1.1em;
   }
   pre {
-    background: var(--panel-2);
+    background: var(--muted);
     padding: var(--space-2);
-    border-radius: var(--radius-2);
     overflow-x: auto;
     white-space: pre;
   }

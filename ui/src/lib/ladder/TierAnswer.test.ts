@@ -204,7 +204,7 @@ it('a failed download is named and the button comes back', async () => {
   expect(screen.getByText('downloads 4.0 GB before its first job')).toBeTruthy()
   expect(downloadingLink()).toBeNull()
   expect(button()).toBeTruthy()
-  expect(view.container.querySelector('.dot.bad')).toBeTruthy()
+  expect(view.container.querySelector('[data-tone="bad"]')).toBeTruthy()
   // nothing is in flight, so nothing keeps polling
   await vi.advanceTimersByTimeAsync(10_000)
   expect(api.listDownloads).toHaveBeenCalledTimes(1)

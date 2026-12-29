@@ -9,31 +9,21 @@
     />
     <title>diffusers-workflow</title>
     <style>
+      /* app.css's page colours in both themes, before it arrives; names of
+         their own, for these rules outrank app.css's */
       :root {
-        --bg: #f7f7f7;
-        --ink: #1c1c1c;
-        --muted: #6b6b6b;
+        --boot-bg: oklch(1 0 0);
+        --boot-ink: oklch(0.145 0 0);
+        --boot-muted: oklch(0.556 0 0);
       }
-      @media (prefers-color-scheme: dark) {
-        :root:not([data-theme='light']) {
-          --bg: #131313;
-          --ink: #e8e8e8;
-          --muted: #9a9a9a;
-        }
-      }
-      :root[data-theme='dark'] {
-        --bg: #131313;
-        --ink: #e8e8e8;
-        --muted: #9a9a9a;
-      }
-      :root[data-theme='light'] {
-        --bg: #f7f7f7;
-        --ink: #1c1c1c;
-        --muted: #6b6b6b;
+      :root.dark {
+        --boot-bg: oklch(0.145 0 0);
+        --boot-ink: oklch(0.985 0 0);
+        --boot-muted: oklch(0.708 0 0);
       }
       html {
-        background: var(--bg);
-        color: var(--ink);
+        background: var(--boot-bg);
+        color: var(--boot-ink);
       }
       body {
         margin: 0;
@@ -49,8 +39,8 @@
         padding: 0 1rem;
         text-align: center;
         font-family: system-ui, sans-serif;
-        background: var(--bg);
-        color: var(--ink);
+        background: var(--boot-bg);
+        color: var(--boot-ink);
       }
       #boot .brand {
         font-size: 2rem;
@@ -58,7 +48,7 @@
       }
       #boot .loading,
       #boot .failed {
-        color: var(--muted);
+        color: var(--boot-muted);
       }
       /* no script: a delayed animation swaps the two lines (opacity, height
          and visibility animate everywhere; display does not) */
@@ -94,16 +84,20 @@
       </style>
     </noscript>
     <script>
-      // Apply a manual theme choice before first paint; absent = follow the system
+      // Dark or light before first paint: the choice made here before, else
+      // the system's (src/lib/theme.ts)
       ;(function () {
+        var theme = null
         try {
-          var theme = localStorage.getItem('dw-theme')
-          if (theme === 'light' || theme === 'dark') {
-            document.documentElement.dataset.theme = theme
-          }
+          theme = localStorage.getItem('dw-theme')
         } catch (e) {
           /* storage unavailable - system theme applies */
         }
+        var dark =
+          theme === 'dark' ||
+          (theme !== 'light' &&
+            matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.classList.toggle('dark', dark)
       })()
     </script>
   </head>

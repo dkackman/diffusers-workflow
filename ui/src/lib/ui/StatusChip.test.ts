@@ -4,14 +4,23 @@ import StatusChip from './StatusChip.svelte'
 
 afterEach(cleanup)
 
-it('a cancelled job has one look everywhere', () => {
-  const { container } = render(StatusChip, { props: { status: 'cancelled' } })
-  const chip = container.querySelector('.chip.cancelled')
-  expect(chip?.textContent).toBe('cancelled')
-  expect(container.querySelector('.chip.idle')).toBeNull()
+it('a cancelled job has one look everywhere, and not the idle one', () => {
+  const look = (status: string) => {
+    const { container, unmount } = render(StatusChip, { props: { status } })
+    const tag = container.querySelector('[data-slot=status]')!
+    expect(tag.textContent?.trim()).toBe(status)
+    const { className } = tag
+    unmount()
+    return className
+  }
+  const looks = ['running', 'succeeded', 'failed', 'cancelled', 'queued'].map(
+    look,
+  )
+  expect(new Set(looks).size).toBe(looks.length)
 })
 
 it('says its own word when given a label', () => {
   render(StatusChip, { props: { status: 'queued', label: 'waiting' } })
-  expect(screen.getByText('waiting').classList.contains('queued')).toBe(true)
+  expect(screen.getByText('waiting')).toBeTruthy()
+  expect(screen.queryByText('queued')).toBeNull()
 })

@@ -37,12 +37,16 @@ class FrameList(list):
     The one rate-carrying frame list in dw: a step that knows its rate and
     would otherwise return bare frame lists returns these too - a tiled H3
     refine's `videos`, and each video in them (#1048).
+
+    `sound_left_behind` is True when the file these frames were read from has
+    a soundtrack, which a list of frames cannot carry (#2268).
     """
 
-    def __init__(self, frames, fps=None, shots=None):
+    def __init__(self, frames, fps=None, shots=None, sound_left_behind=False):
         super().__init__(frames)
         self.fps = fps
         self.shots = shots
+        self.sound_left_behind = sound_left_behind
 
 
 def rated_videos(videos, fps):
@@ -109,24 +113,30 @@ class FittedVideo(numpy.ndarray):
     for a video with no declared rate, the same attribute AudioVideo carries.
     It deliberately has no `.frames`: output extraction reads that attribute
     off a pipeline's output object.
+
+    `sound_left_behind` is True on the frames video_frames took from a clip
+    with a soundtrack, so a step that promises that sound can refuse them
+    (#2268).
     """
 
-    def __new__(cls, frames, fps=None, dtype=numpy.float32):
+    def __new__(cls, frames, fps=None, dtype=numpy.float32, sound_left_behind=False):
         array = numpy.asarray(frames, dtype=dtype).view(cls)
         array.fps = fps
+        array.sound_left_behind = sound_left_behind
         return array
 
     def __array_finalize__(self, source):
         self.fps = getattr(source, "fps", None)
+        self.sound_left_behind = getattr(source, "sound_left_behind", False)
 
     def __reduce__(self):
         # The worker pickles a step's results across its queue; ndarray's own
-        # reduce would drop the rate
+        # reduce would drop both attributes
         rebuild, arguments, state = super().__reduce__()
-        return rebuild, arguments, (state, self.fps)
+        return rebuild, arguments, (state, self.fps, self.sound_left_behind)
 
     def __setstate__(self, state):
-        array_state, self.fps = state
+        array_state, self.fps, self.sound_left_behind = state
         super().__setstate__(array_state)
 
 

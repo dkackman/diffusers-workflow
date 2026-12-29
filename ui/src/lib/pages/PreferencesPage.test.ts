@@ -94,7 +94,8 @@ it('lists a shipped key, its three tiers and the default tier', async () => {
   expect(
     screen
       .getByRole('group', { name: "Requests that don't name a tier run at" })
-      .querySelector('[aria-pressed="true"]')?.textContent,
+      .querySelector('[aria-pressed="true"]')
+      ?.textContent?.trim(),
   ).toBe('Standard')
   // a shipped key has nothing to reset to
   expect(
@@ -235,7 +236,7 @@ it("shows the server's 422 refusal beside the key", async () => {
     }),
   )
   const pop = await waitFor(() => {
-    const found = document.querySelector<HTMLElement>('[data-popover-content]')
+    const found = document.querySelector<HTMLElement>('[role="dialog"]')
     expect(found).not.toBeNull()
     return found!
   })

@@ -38,7 +38,6 @@ from .hub_cache import (
     MODEL_INDEX,
     _component_incomplete,
     _load_bytes,
-    _spec_label,
     diffusers_selection,
     blob_cached,
     folder_held,
@@ -47,6 +46,7 @@ from .hub_cache import (
     repo_download_incomplete,
     scan_models,
 )
+from .hub_downloads import _spec_label
 from .component_load import SPEC_FIELDS, folder_source, per_component
 from .quantized_cache import _cached_file, _hub_cache_dir
 from . import references
@@ -219,7 +219,7 @@ def _file_entry(repo, filename, revision, cache_dir, lookup_sizes):
     """The entry for one file of a repo, or None when the cache holds it."""
     if _cached_file(repo, filename, revision or "main", cache_dir) is not None:
         return None
-    if revision is None and _blob_cached(repo, filename, cache_dir, lookup_sizes):
+    if _blob_cached(repo, filename, cache_dir, lookup_sizes, revision):
         return None
     entry = {
         "repo": repo,
@@ -343,8 +343,9 @@ def _collect_sources(
     exists to answer (found verifying #151).
 
     A `loras` entry that names its `weight_name` loads that one file, so with
-    `files` given it is keyed there as `(repo, [subfolder/]weight_name, None)`
-    and sized as the file, not as the repo it sits in (#1088). A weight name
+    `files` given it is keyed there as `(repo, [subfolder/]weight_name,
+    revision)` and sized as the file, not as the repo it sits in (#1088). The
+    revision is the entry's own pin (`_pinned`, #2281). A weight name
     still holding a reference is no file yet, and a name `file_entries`
     refuses is none either: the repo stands for it.
 
@@ -360,7 +361,7 @@ def _collect_sources(
     found = (names, variants, urls, files, partials, whole, skips, folders, revisions)
     if isinstance(tree, dict):
         for lora in tree.get(LORAS_KEY) or []:
-            _collect_lora_source(lora, names, files, whole)
+            _collect_lora_source(lora, names, files, whole, revisions)
         source = tree.get(FROM_PRETRAINED_KEY)
         load_components = _step_load_components(tree)
         if isinstance(source, dict):
@@ -405,13 +406,7 @@ def _collect_sources(
                 # no download and an uncached one carries its repo (#2045)
                 hub = _hub_file_url(single) if files is not None else None
                 if hub is not None:
-                    revision = source.get(REVISION_KEY)
-                    key = (
-                        *hub,
-                        revision
-                        if isinstance(revision, str) and revision != "main"
-                        else None,
-                    )
+                    key = (*hub, _pinned(source.get(REVISION_KEY)))
                     if key not in files:
                         files.append(key)
                 elif single not in urls:
@@ -447,13 +442,23 @@ def _step_load_components(tree):
     return value if isinstance(value, dict) else None
 
 
-def _collect_lora_source(lora, names, files, whole=None):
+def _pinned(revision):
+    """A source's `revision` when it pins something other than `main`, else
+    None - unset, null, or a reference nothing resolved."""
+    if not isinstance(revision, str) or revision in ("", "main"):
+        return None
+    return None if references.is_ref(references.DEFERRED, revision) else revision
+
+
+def _collect_lora_source(lora, names, files, whole=None, revisions=None):
     """One `loras` entry into `files` (its single weight file, when it names
-    one and `files` is collected) or `names` (its whole repo otherwise)."""
+    one and `files` is collected) or `names` (its whole repo otherwise), at
+    the revision it pins."""
     name = lora.get(MODEL_NAME_KEY) if isinstance(lora, dict) else None
     if not isinstance(name, str):
         return
     weight = lora.get(WEIGHT_NAME_KEY)
+    revision = _pinned(lora.get(REVISION_KEY))
     entries = []
     if (
         files is not None
@@ -465,7 +470,7 @@ def _collect_lora_source(lora, names, files, whole=None):
             weight = f"{subfolder.strip('/')}/{weight}"
         from .tasks.weights import file_entries
 
-        entries = file_entries(name, weight, None)
+        entries = file_entries(name, weight, revision)
     for entry in entries:
         key = (entry["repo"], entry["filename"], entry["revision"])
         if key not in files:
@@ -473,6 +478,8 @@ def _collect_lora_source(lora, names, files, whole=None):
     if not entries:
         if name not in names:
             names.append(name)
+            if revisions is not None and revision:
+                revisions[name] = revision
         if whole is not None:
             whole.add(name)
 
@@ -603,7 +610,7 @@ def gate_warnings(downloads_required):
     ]
 
 
-def _blob_cached(repo, filename, cache_dir, check_hub):
+def _blob_cached(repo, filename, cache_dir, check_hub, revision=None):
     """Whether `filename` sits in some snapshot of the repo other than the
     one `refs/main` names (#1392). The hub moves `main` when any file of the
     repo changes; the loader finds the unchanged file's blob already cached
@@ -611,9 +618,26 @@ def _blob_cached(repo, filename, cache_dir, check_hub):
     `_cached_file` reads only the `refs/main` snapshot and calls the file
     missing. With `check_hub` the blob must be the one the hub serves now
     (an LFS etag is its blob's sha256); offline, or when the hub does not
-    answer, the cached copy stands, as it will for the run."""
+    answer, the cached copy stands, as it will for the run.
+
+    A pinned `revision` has no such benefit of the doubt: the load links a
+    cached blob only once the hub names the one that commit holds, so without
+    that answer (offline, `check_hub` off, a deleted commit) the file is not
+    held (#2281)."""
     from huggingface_hub.file_download import repo_folder_name
 
+    if revision:
+        if not check_hub:
+            return False
+        try:
+            etag = get_hf_file_metadata(
+                hf_hub_url(repo, filename, revision=revision),
+                timeout=SIZE_LOOKUP_TIMEOUT,
+            ).etag
+        except Exception as e:
+            logger.debug(f"No etag for {repo}/{filename}@{revision}: {e}")
+            return False
+        return isinstance(etag, str) and blob_cached(repo, etag.strip('"'), cache_dir)
     try:
         snapshots = (
             Path(_hub_cache_dir(cache_dir))

@@ -1,10 +1,11 @@
 /// <reference types="vitest/config" />
 import { svelte } from '@sveltejs/vite-plugin-svelte'
+import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
 
 // Dev server proxies API and outputs to the dw server (python -m dw.serve)
 export default defineConfig({
-  plugins: [svelte()],
+  plugins: [tailwindcss(), svelte()],
   // Vite's 500 kB notice fires on Monaco's own chunk (~3.9 MB, loaded only
   // when the JSON editor opens). What a page loads is budgeted, and failed,
   // by e2e/performance.spec.ts instead - raised only with Don

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { MessageSquare } from '@lucide/svelte'
+  import SelectField from '../ui/SelectField.svelte'
+  import MessageSquareText from '@lucide/svelte/icons/message-square-text'
   import { api } from '../api'
   import type { LedgerNote, LedgerNoteRef, LedgerRequest } from '../types'
   import ItemNote from './ItemNote.svelte'
@@ -171,16 +172,16 @@
 
 {#snippet picker()}
   {#if unpicked.length}
-    <select
-      class="picker"
-      aria-label="Add an item this note is about"
+    <SelectField
+      hideLabel
+      label="Add an item this note is about"
       onchange={pick}
     >
       <option value="">+ Add an item</option>
       {#each unpicked as each (each.key)}
         <option value={each.key}>{each.key} · {each.title}</option>
       {/each}
-    </select>
+    </SelectField>
   {/if}
 {/snippet}
 
@@ -189,10 +190,11 @@
     <!-- With none saved, the box's button says it: no heading over it -->
     {#if shown.length}
       <p class="label">
-        <MessageSquare size={13} aria-hidden="true" /> Note for the agent
+        <MessageSquareText /> Note for the agent
       </p>
       <ul class="list">
         {#each shown as note (note.id)}
+          <!-- The announcement's "Show the note" puts focus here -->
           <li id={noteAnchor(note.id)} tabindex="-1">
             <ItemNote
               {note}
@@ -249,7 +251,6 @@
     align-items: center;
     gap: var(--space-1);
     margin: 0;
-    font-size: var(--t-sm);
     font-weight: 600;
   }
   .list {
@@ -261,14 +262,7 @@
     gap: var(--space-3);
   }
   .list li:focus {
-    outline: 2px solid var(--ink);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
-  }
-  .picker {
-    width: auto;
-    max-width: 32ch;
-    margin: 0;
-    padding: 0.05rem 0.4rem;
-    font-size: var(--t-xs);
   }
 </style>

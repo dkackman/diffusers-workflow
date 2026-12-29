@@ -91,7 +91,7 @@
   .legend li {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
     cursor: help;
   }
   .legend li.tip {
@@ -108,19 +108,18 @@
     display: inline-block;
     width: 18px;
     height: 12px;
-    border-radius: 3px;
-    border: 1.5px solid var(--line);
-    background: var(--panel);
+    border: 1.5px solid var(--border);
+    background: var(--card);
   }
   .swatch.entry {
     border-style: dashed;
-    border-color: var(--muted);
+    border-color: var(--muted-foreground);
   }
   .swatch.arrow {
     border: none;
     background: none;
     height: 2px;
-    border-top: 1.5px solid var(--muted);
+    border-top: 1.5px solid var(--muted-foreground);
     position: relative;
   }
   .swatch.arrow::after {
@@ -129,25 +128,25 @@
     right: -1px;
     top: -5px;
     border: 4px solid transparent;
-    border-left: 6px solid var(--muted);
+    border-left: 6px solid var(--muted-foreground);
   }
   .fanmark {
     font-weight: 700;
-    color: var(--ink);
+    color: var(--foreground);
   }
   .swatch.chip {
     height: 8px;
     border-width: 1px;
-    background: var(--panel-2);
+    background: var(--muted);
   }
   .swatch.done {
-    border: 2px solid var(--good);
+    border: 2px solid var(--success);
   }
   .swatch.active {
-    border: 2.5px solid var(--live);
+    border: 2.5px solid var(--running);
   }
   .swatch.failed {
-    border: 2.5px solid var(--bad);
+    border: 2.5px solid var(--destructive);
   }
   .swatch.pending {
     opacity: 0.45;

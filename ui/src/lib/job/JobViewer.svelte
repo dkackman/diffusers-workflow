@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button } from '../kit/button'
   // The job page's viewer: one of the job's outputs large, stepping through
   // them in the Results order, with what takes it further (its star, Save
   // as asset, Use as input…, its reference), a download, and "Note this
@@ -7,7 +8,7 @@
   // starred: the star waits for it). The open file is open= in the job route's
   // hash, written the way Back expects (mediaViewer.ts)
   import { tick } from 'svelte'
-  import { FilePen } from '@lucide/svelte'
+  import Pencil from '@lucide/svelte/icons/pencil'
   import { action } from '../action.svelte'
   import { api } from '../api'
   import DownloadLink from '../DownloadLink.svelte'
@@ -90,14 +91,15 @@
   />
   <DownloadLink href={api.outputDownloadUrl(file.name, file.workspace)} />
   {#if onnote}
-    <button
-      type="button"
-      class="quiet withicon"
+    <Button
+      variant="outline"
+      size="sm"
       aria-label="Note this file ({leafName(file.name)}) for the agent"
       onclick={() => noteThis(file.name)}
     >
-      <FilePen size={14} />Note this file
-    </button>
+      <Pencil />
+      Note this file
+    </Button>
   {/if}
 {/snippet}
 

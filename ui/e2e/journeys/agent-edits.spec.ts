@@ -113,7 +113,7 @@ test('editor: an unedited document reloads with a toast; an edited one asks', as
     expect(patched.status()).toBe(200)
     await expect(page.getByText(REMOTE)).toBeVisible(FEED)
     await expect(line).toHaveValue('From the agent')
-    await expect(page.locator('.chip.unsaved')).toHaveCount(0)
+    await expect(page.getByText('unsaved', { exact: true })).toHaveCount(0)
 
     // edited: nothing is overwritten, and both ways on are offered
     await line.fill('My edit')
@@ -121,7 +121,9 @@ test('editor: an unedited document reloads with a toast; an edited one asks', as
       data: { variables: { line: 'Second agent edit' } },
     })
     expect(patched.status()).toBe(200)
-    const banner = page.locator('.remotechanged')
+    const banner = page
+      .getByRole('status')
+      .filter({ hasText: 'changed since you opened it' })
     await expect(banner).toBeVisible(FEED)
     await expect(banner).toContainText(
       'changed since you opened it, in another tab or by an agent',
@@ -183,7 +185,7 @@ test('editor: a reload replaces the JSON text under an idle caret', async ({
     // edit that was going to count has counted
     await page.getByRole('button', { name: 'form', exact: true }).click()
     await expect(page.locator('#wfvar-line')).toHaveValue('FromTheAgent')
-    await expect(page.locator('.chip.unsaved')).toHaveCount(0)
+    await expect(page.getByText('unsaved', { exact: true })).toHaveCount(0)
   } finally {
     await request.delete(`/api/workflows/${name}`)
   }
@@ -245,10 +247,14 @@ test('requests: a request an agent writes appears on the open list', async ({
   await page.goto('/#/ws/default/requests')
   await expect(page.getByRole('heading', { name: 'Requests' })).toBeVisible()
   // the seeded request is listed: the page has made its first read
-  await expect(page.locator('a.row', { hasText: 'e2e-launch' })).toHaveCount(1)
-  await expect(page.locator('a.row', { hasText: id })).toHaveCount(0)
+  await expect(
+    page.locator('[data-testid="request-row"]', { hasText: 'e2e-launch' }),
+  ).toHaveCount(1)
+  await expect(
+    page.locator('[data-testid="request-row"]', { hasText: id }),
+  ).toHaveCount(0)
   const navigated = countNavigations(page)
-  const row = page.locator('a.row', { hasText: id })
+  const row = page.locator('[data-testid="request-row"]', { hasText: id })
   try {
     const created = await request.put(api, {
       data: {
@@ -382,9 +388,9 @@ test('loras: an entry an agent saves is offered in the open editor', async ({
   })
   try {
     await page.goto(`/#/ws/default/edit/${AGENT}`)
-    const step = page.locator('.panel.step').first()
+    const step = page.locator('.step').first()
     await step.getByRole('button', { name: 'full' }).click()
-    await step.locator('summary', { hasText: 'LoRAs' }).click()
+    await step.getByRole('button', { name: /^LoRAs/ }).click()
     const catalog = step.getByRole('region', { name: 'From the catalog' })
     await expect(catalog.locator('li.suggestion')).toHaveCount(1)
     const navigated = countNavigations(page)

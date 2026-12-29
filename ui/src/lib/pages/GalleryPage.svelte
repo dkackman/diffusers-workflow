@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { Gauge, ImageOff, Trash2 } from '@lucide/svelte'
+  import { Button } from '../kit/button'
+  import IconButton from '../ui/IconButton.svelte'
+  import Gauge from '@lucide/svelte/icons/gauge'
+  import ImageOff from '@lucide/svelte/icons/image-off'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
   import { outputLibrary } from '../outputlib.svelte'
   import { api } from '../api'
   import DownloadLink from '../DownloadLink.svelte'
@@ -359,15 +363,16 @@
   filtered={files.length > 0}
   onclear={clearFilters}
 >
-  {#snippet emptyIcon()}<ImageOff size={36} strokeWidth={1.5} />{/snippet}
+  {#snippet emptyIcon()}<ImageOff size={32} />{/snippet}
   {#snippet emptyText()}
     {#if reqId}
       No outputs for this request{reqItem ? ' item' : ''} yet — remove the request
       filter to see everything.
     {:else}
       Nothing generated yet.
-      <a href={wsHref(workspace.current, 'workflows')}>Run a workflow</a> and what
-      it makes lands here.
+      <a class="link" href={wsHref(workspace.current, 'workflows')}>
+        Run a workflow
+      </a> and what it makes lands here.
     {/if}
   {/snippet}
   <!-- Remounted per grouping: FolderGroups reads its shut state once -->
@@ -405,9 +410,9 @@
       onsave={() => saving.run(listedFile)}
       onuse={() => useInput?.show(file)}
     />
-    <button
-      type="button"
-      class="quiet withicon"
+    <Button
+      variant="outline"
+      size="sm"
       onclick={() =>
         assessable(file.kind) &&
         !assessed?.running &&
@@ -415,18 +420,17 @@
       aria-disabled={!assessable(file.kind) || !!assessed?.running}
       title={assessTitle(file.kind)}
     >
-      <Gauge size={14} />{assessed?.running ? 'Assessing…' : 'Assess'}
-    </button>
+      <Gauge />
+      {assessed?.running ? 'Assessing…' : 'Assess'}
+    </Button>
     <DownloadLink href={api.outputDownloadUrl(file.name)} />
-    <button
-      type="button"
-      class="quiet icon danger"
-      onclick={() => removing.run(listedFile)}
+    <IconButton
+      variant="destructive-ghost"
+      icon={Trash2}
       title="Delete this file from the output directory"
-      aria-label="Delete"
-    >
-      <Trash2 size={16} />
-    </button>
+      onclick={() => removing.run(listedFile)}
+      label="Delete"
+    />
   {/if}
 {/snippet}
 

@@ -35,6 +35,7 @@ from ..assets import (
 )
 from .. import get_device_type, references, validation
 from ..security import InvalidInputError, SecurityError, validate_ledger_key
+from ..media_alternatives import extension_kind
 from ..notes import MAX_NOTE_LENGTH, NoteTooLong, clean_note
 from ..plan_pricing import list_entries
 from ..plan_downloads import repos_named
@@ -410,8 +411,30 @@ def argument_reference_errors(
                 # Every resolver here raises with a message written for
                 # the person who wrote the reference - a traversal
                 # refusal from the security layer included
-                errors.append({"path": path, "message": str(e)})
+                message = str(e)
+                if path.startswith("variables.") and is_asset_reference(leaf):
+                    message = _omitted_media_message(path, leaf, message)
+                errors.append({"path": path, "message": message})
     return errors
+
+
+def _omitted_media_message(path, leaf, miss):
+    """A stored default naming no file is the caller having left the variable
+    out - a template's placeholder ('asset:clip.mp4') is a name they never
+    typed, so lead with what to pass rather than with that name (#2271)."""
+    where = path[len("variables.") :]
+    name = where.split(".")[0].split("[")[0]
+    kind = {"video": "a video clip", "audio": "an audio file", "image": "an image"}.get(
+        extension_kind(leaf), "a file"
+    )
+    at = "" if where == name else f" at '{where}'"
+    return (
+        f"'{name}' is required and was not given: it takes {kind}. The "
+        f"workflow's default{at}, '{leaf}', is only a stand-in that names no "
+        f"file here. Pass arguments.{name} with an 'asset:' reference (a file "
+        f"in the asset library) or an 'output:' reference (a finished run's "
+        f"file). {miss}"
+    )
 
 
 def _effective_values(definition, supplied):
@@ -763,7 +786,6 @@ def check_bound_acknowledgement(current, acknowledged, workspace):
             None,
         )
     current["workspace"] = workspace.name
-    current["output_dir"] = workspace.outputs
     if current["fingerprint"] != acknowledged.fingerprint:
         refuse(
             "The run's shape changed since it was acknowledged: the "

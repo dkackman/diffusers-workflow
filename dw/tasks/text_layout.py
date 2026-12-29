@@ -1,6 +1,6 @@
 """Setting a block of text with Pillow, shared by `text_card` and
 `text_overlay`: reading a colour, reading a font file, measuring a block and
-fitting it to the room it has (#2189).
+fitting it to the room it has (#2189), and wrapping a caption (#2282).
 
 Every helper that can refuse takes the `command` it refuses for, so the
 message names what the author wrote.
@@ -51,18 +51,22 @@ def colour_problem(command, value, name):
     return None
 
 
-def font_extension_problem(command, font):
+def font_extension_problem(command, font, is_path=None):
     """The refusal for a `font` that names no .ttf/.otf file - a bare
-    system name such as 'Arial' included - or None."""
-    extensions = sorted(_security().ALLOWED_FONT_EXTENSIONS)
+    system name such as 'Arial' included - or None. `is_path` says whether
+    the caller wrote a path, when `font` is only its file name."""
     extension = os.path.splitext(str(font))[1].lower()
-    if extension in extensions:
+    if extension in _security().ALLOWED_FONT_EXTENSIONS:
         return None
-    named = f"a {extension} file" if extension else "a bare name"
+    if is_path is None:
+        is_path = bool(os.path.dirname(str(font)))
+    if extension:
+        named = f"a {extension} file"
+    else:
+        named = "a file with no extension" if is_path else "a bare name"
     return (
-        f"{command} needs 'font' as a {'/'.join(extensions)} font file - an "
-        f"'asset:' reference to a font uploaded with upload_asset, or a path "
-        f"- not {named} ({font!r}). A font is never looked up by system name"
+        f"{command} needs a font file as 'font', not {named} ({font!r}). "
+        f"{_security().FONT_RULE}."
     )
 
 
@@ -90,17 +94,20 @@ def load_font_path(command, font):
 
     if not isinstance(font, str):
         raise ValueError(
-            f"{command}: 'font' is a .ttf/.otf file - an asset: reference or "
-            f"a path - not {type(font).__name__}"
+            f"{command}: 'font' cannot be a {type(font).__name__}. "
+            f"{_security().FONT_RULE}."
         )
     refuse_url_for_local_file(font, "a font")
     path = validate_media_path(font, None, "a font", require_exists=False)
-    problem = font_extension_problem(command, os.path.basename(path))
+    problem = font_extension_problem(
+        command, os.path.basename(path), is_path=bool(os.path.dirname(font))
+    )
     if problem:
         raise InvalidInputError(problem)
     if not os.path.isfile(path):
         raise InvalidInputError(
-            f"{command}: no font file at {os.path.basename(path)!r}"
+            f"{command}: no font file at {os.path.basename(path)!r}. "
+            f"{_security().FONT_RULE}."
         )
     return path
 
@@ -155,3 +162,38 @@ def fitted_size(draw, text, make_font, line_spacing, align, room):
         else:
             high = size - 1
     return low
+
+
+class _InkFont:
+    """A font measured as `fits` measures a block: by the width of its ink.
+    `ImageText.Text.wrap` reads a line's right edge from the origin, so an
+    italic that starts left of the origin would overfill the room."""
+
+    def __init__(self, font):
+        self.font = font
+
+    def getbbox(self, *args):
+        left, top, right, bottom = self.font.getbbox(*args)
+        return 0, top, right - left, bottom
+
+
+def wrapped(text, font, width, fits_room):
+    """The text broken between words into blocks of two lines, or of one where
+    two do not pass `fits_room(block)`. Pillow breaks the lines, each as full
+    as `width` allows; it has no limit on their number, so they are paired up
+    here. A block is a string with its line break in it. Pillow raises
+    ValueError for a word wider than `width`: whether every word fits is the
+    caller's to check first."""
+    from PIL import ImageText
+
+    setting = ImageText.Text(" ".join(text.split()), _InkFont(font))
+    setting.wrap(width)
+    lines, blocks = setting.text.split("\n"), []
+    while lines:
+        if not fits_room(lines[0]):
+            # Too tall together, as a room shorter than the face makes "Ag"
+            lines[:1] = lines[0].split()
+        count = 2 if fits_room("\n".join(lines[:2])) else 1
+        blocks.append("\n".join(lines[:count]))
+        lines = lines[count:]
+    return blocks

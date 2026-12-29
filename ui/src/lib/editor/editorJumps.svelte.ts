@@ -53,7 +53,7 @@ export class EditorJumps {
       requestAnimationFrame(() => {
         document
           .getElementById('step-' + place.name)
-          ?.querySelector<HTMLElement>('input.name')
+          ?.querySelector<HTMLElement>('.name input')
           ?.focus({ preventScroll: true })
       })
       return

@@ -564,7 +564,7 @@ def _write_refusal(destination):
         f"relative destination, or - to see the file where you are - use "
         f"the url list_gallery reports, get_output_image / "
         f"get_output_audio / get_output_text for inline content, or "
-        f"keep_output to make it an asset for a later workflow."
+        f"keep_output to make it an asset for a later workflow. {confine.STDIO_HINT}"
     )
 
 

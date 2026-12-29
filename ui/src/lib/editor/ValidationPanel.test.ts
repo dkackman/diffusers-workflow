@@ -52,7 +52,7 @@ describe('ValidationPanel', () => {
     expect(
       screen.getByText('model_name: org/missing was not found'),
     ).toBeTruthy()
-    const box = screen.getByText('What a job will do').closest('details')!
+    const box = screen.getByText('What a job will do').closest('[data-fold]')!
     expect(box.textContent).toContain('needs download: org/missing (not found)')
     // the plan sits under the error list
     const error = screen.getByText('model_name: org/missing was not found')
@@ -80,7 +80,8 @@ describe('ValidationPanel', () => {
       ...quiet,
     })
     expect(
-      screen.getByText('What a job will do').closest('details')!.textContent,
+      screen.getByText('What a job will do').closest('[data-fold]')!
+        .textContent,
     ).toContain('1 step')
   })
 
@@ -103,8 +104,8 @@ describe('ValidationPanel', () => {
   it('a plan line that warns opens the plan, a plain plan stays shut', () => {
     render(ValidationPanel, { validation: result({ plan }), ...quiet })
     expect(
-      screen.getByText('What a job will do').closest('details')!.open,
-    ).toBe(true)
+      screen.getByText('What a job will do').closest('button')!.ariaExpanded,
+    ).toBe('true')
     cleanup()
     render(ValidationPanel, {
       validation: result({
@@ -117,8 +118,8 @@ describe('ValidationPanel', () => {
       ...quiet,
     })
     expect(
-      screen.getByText('What a job will do').closest('details')!.open,
-    ).toBe(false)
+      screen.getByText('What a job will do').closest('button')!.ariaExpanded,
+    ).toBe('false')
   })
 
   it('an answer without a plan shows none', () => {

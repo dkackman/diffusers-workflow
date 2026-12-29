@@ -125,10 +125,19 @@ def ranked(entries, terms):
 
 
 def rejection_reasons(entries):
-    """`model_name -> reason` for every rejected entry; the reason is its
-    first evidence note, which the schema requires."""
+    """`model_name -> reason` for every repo whose entries are all rejected;
+    the reason is its first evidence note, which the schema requires. A repo
+    can hold several LoRAs: one with a usable entry too is not a rejected
+    repo. Pass only the entries that fit the request."""
+    usable = {
+        entry["model_name"]
+        for entry in entries.values()
+        if entry.get("status") != "rejected"
+    }
     return {
         entry["model_name"]: entry["evidence"][0]["note"]
         for entry in entries.values()
-        if entry.get("status") == "rejected" and entry.get("evidence")
+        if entry.get("status") == "rejected"
+        and entry.get("evidence")
+        and entry["model_name"] not in usable
     }

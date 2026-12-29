@@ -41,7 +41,7 @@ import torch
 
 from .. import empty_device_cache
 from ..media_types import AudioVideo, fit_codec_padding
-from ..events import emit_log, emit_warning
+from ..events import emit_log, emit_warning, get_context
 from ..previous_results import argument_seed
 from ..shots import shot_record, without_samples
 from ..task_domains import frames_to_samples
@@ -73,6 +73,7 @@ from .chain_check import (
 )
 from . import chain_resume
 from .chain_config import ChainConfig, trimmed_take_shots
+from .timing import current_timer
 from .chain_continuity import (
     CONTINUITY_MODES,
     _generated_audio,
@@ -172,6 +173,7 @@ def run_chain(pipeline, chain_definition, arguments):
     # An earlier run's kept segments, copied in as segments 1..k
     resumed = chain_resume.load_or_hint(config, spill, hold, pipeline)
     if resumed is not None:
+        config.start_index = resumed.count
         resumed.lay_down(timeline)
         carry, raw_carry = resumed.carry, resumed.raw_carry
         anchor_frames, keystone_frame = resumed.anchor_frames, resumed.keystone_frame
@@ -181,7 +183,7 @@ def run_chain(pipeline, chain_definition, arguments):
         segment_1_face = resumed.segment_1_face
 
     try:
-        for segment in config.plan[resumed.count if resumed else 0 : config.end_index]:
+        for segment in config.plan[config.start_index : config.end_index]:
             logger.info(
                 f"Chain segment {segment.index + 1}/{len(config.plan)}"
                 + (f": {segment.num_frames} frames" if segment.num_frames else "")
@@ -483,6 +485,12 @@ def _render_attempt(
     # Names the anchor in the job log when this segment carries one
     pipeline.latent_anchor_source = (
         "segment 1" if segment.index > 0 and state.anchor_frames is not None else None
+    )
+    timer = current_timer()
+    get_context().emit(
+        "segment_start",
+        step=timer.step if timer is not None else None,
+        **config.segment_event(segment, number + 1),
     )
     output = pipeline._run_once(segment_arguments)
     taken = _taken_latents(output) if config.latent_carry or latent_0 else None

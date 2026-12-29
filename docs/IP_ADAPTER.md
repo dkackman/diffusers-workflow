@@ -41,7 +41,7 @@ FLUX.1 dev in bf16 needs a placement to fit a 24 GB card; [ip-adapter.json](../w
 | `subfolder` | No | Subfolder within the repo |
 | `scale` | No | Adapter strength, set with `set_ip_adapter_scale()` after the load. Unset keeps diffusers' default of 1.0. Lower = less influence from the reference image |
 
-Any other property (e.g. `revision`) is passed to `load_ip_adapter()` unchanged.
+`revision` and `image_encoder_folder` are passed to `load_ip_adapter()` unchanged. So is any other property, but only on a server started with `--trust-workflows`; otherwise it is refused (see [SECURITY.md](SECURITY.md)).
 
 ## Models Without a Built-in Image Encoder
 

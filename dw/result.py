@@ -17,7 +17,12 @@ from .content_types import (
     guess_extension,
     refuse_active_content_type,
 )
-from .audio_qc import _peak_dbfs, check_written_media, warn_without_headroom
+from .audio_qc import (
+    _peak_dbfs,
+    check_written_media,
+    keeps_samples_above_full_scale,
+    warn_without_headroom,
+)
 from .events import emit_log, emit_phase, emit_warning
 from .media_types import (
     AudioTrack,
@@ -559,6 +564,9 @@ class Result:
                 headroom_warned=self._no_headroom_warned,
                 predicted_peak_dbfs=self._predicted_peak_dbfs,
                 input_peak_dbfs=self._input_peak_dbfs,
+                float_samples=keeps_samples_above_full_scale(
+                    self.get_audio_write_arguments(content_type)
+                ),
             )
 
         emit_log(
@@ -735,6 +743,7 @@ class Result:
                     )
                 )
             return saved_files
+        write_arguments = self.get_audio_write_arguments(content_type)
         self._no_headroom_warned = (
             False
             if self._consumed_by_normalizer
@@ -742,6 +751,7 @@ class Result:
                 waveforms[0],
                 os.path.basename(output_path),
                 lossless=content_type not in LOSSY_AUDIO_CONTENT_TYPES,
+                float_samples=keeps_samples_above_full_scale(write_arguments),
             )
             is not None
         )
@@ -749,7 +759,7 @@ class Result:
             output_path,
             waveforms[0],
             sample_rate,
-            **self.get_audio_write_arguments(content_type),
+            **write_arguments,
         )
         return None
 

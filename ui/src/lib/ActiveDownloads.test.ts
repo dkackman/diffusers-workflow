@@ -45,9 +45,9 @@ it('shows an in-flight download with its progress', async () => {
   const { container } = render(ActiveDownloads)
   await screen.findByText('org/big-model')
   expect(container.textContent).toContain('1.0 / 4.0 GB')
-  expect(
-    container.querySelector('.dlbar > span')?.getAttribute('style'),
-  ).toContain('width: 25%')
+  const bar = screen.getByRole('progressbar', { name: 'org/big-model' })
+  expect(bar).toHaveAttribute('aria-valuenow', '25')
+  expect(bar).toHaveAttribute('aria-valuemax', '100')
 })
 
 it('renders nothing when no download is active', async () => {

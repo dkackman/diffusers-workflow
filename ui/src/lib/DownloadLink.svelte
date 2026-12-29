@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Download } from '@lucide/svelte'
+  import IconButton from './ui/IconButton.svelte'
+  import Download from '@lucide/svelte/icons/download'
 
   let {
     href,
@@ -10,6 +11,4 @@
   } = $props()
 </script>
 
-<a class="quiet icon" {href} download aria-label={label} title={label}>
-  <Download size={14} />
-</a>
+<IconButton icon={Download} {label} {href} download />

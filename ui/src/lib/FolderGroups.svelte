@@ -1,6 +1,7 @@
 <script lang="ts">
+  import IconButton from './ui/IconButton.svelte'
   import type { Snippet } from 'svelte'
-  import { Plus } from '@lucide/svelte'
+  import Plus from '@lucide/svelte/icons/plus'
   import { collapsedState, type Collapsed } from './collapsed.svelte'
   import GroupHeading from './ui/GroupHeading.svelte'
   import { groupNames, groupOf as defaultGroupOf } from './grouping'
@@ -67,15 +68,12 @@
         title={toggleTitle(group)}
       />
       {#if newHref}
-        <a
-          class="groupnew"
+        <IconButton
+          icon={Plus}
+          label="new in {group}/"
           href={newHref}
           onclick={() => onnewingroup?.(group)}
-          title="new in {group}/"
-          aria-label="new in {group}/"
-        >
-          <Plus size={13} />
-        </a>
+        />
       {/if}
     </div>
   {/if}
@@ -95,32 +93,15 @@
   .grouprow {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
-    margin: 1.2rem 0 var(--space-2);
+    margin: var(--space-4) 0 var(--space-2);
   }
-  .groupnew {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.15rem;
-    color: var(--muted);
-    border: 1px solid transparent;
-    border-radius: 4px;
-    opacity: 0;
-    transition: opacity 0.15s ease;
-  }
-  .grouprow:hover .groupnew {
-    opacity: 1;
-  }
-  .groupnew:hover {
-    color: var(--ink);
-    border-color: var(--line);
-  }
+
   /* Cards are deliberately not equal height - one that has produced
      something carries a picture and one that has not does not - so rows
      align to the top rather than stretching the short ones */
   .grid {
     display: grid;
     align-items: start;
-    gap: 0.6rem;
+    gap: var(--space-3);
   }
 </style>

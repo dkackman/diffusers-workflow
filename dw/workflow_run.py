@@ -37,6 +37,7 @@ from .arguments import realize_args
 from .pipeline_processors.chain_rules import resume_variables
 from .elision import elide_definition, surviving_variables, warn_elided
 from .events import WorkflowCancelled
+from .location_checks import refuse_computed_names
 from .media import probe_metadata
 from .pipeline_ownership import (
     allocated_mb,
@@ -643,6 +644,10 @@ def begin_steps(workflow, prepared, previous_pipelines, run_context):
 
     file_named = file_named_steps(steps)
     realize_args(steps, prepared.base_dir)
+    # Names no validation saw as they are now: one a parent workflow computed
+    # for its child, or the text a `prompt:` reference just became
+    for step in steps:
+        refuse_computed_names(step, prepared.base_dir)
 
     # The key each pipeline step of THIS run loads under, computed
     # from the same realized dicts create_step_action hashes, so the
@@ -660,6 +665,7 @@ def begin_steps(workflow, prepared, previous_pipelines, run_context):
         workflow=prepared.workflow_id,
         total_steps=len(steps),
         steps=[step_data["name"] for step_data in steps],
+        step_kinds=[_step_kind(step_data) for step_data in steps],
         seed=prepared.default_seed,
     )
     return StepLoop(
@@ -672,6 +678,26 @@ def begin_steps(workflow, prepared, previous_pipelines, run_context):
         definition_keys=step_definition_keys(steps),
         file_named=file_named,
     )
+
+
+def _step_kind(step_data):
+    """What `workflow_start` says of a step ahead of the run: whether it is a
+    pipeline, a task or a composed workflow, and the frames it renders when
+    its arguments say so. A chained take's `num_frames` is one segment's, so
+    its count is left unknown."""
+    kind = next((kind for kind in ("task", "workflow") if kind in step_data), None)
+    frames = None
+    if kind is None:
+        kind = "pipeline"
+        pipeline = step_data.get("pipeline") or step_data.get("pipeline_reference")
+        if "chain" not in pipeline:
+            frames = (pipeline.get("arguments") or {}).get("num_frames")
+    known = isinstance(frames, int) and not isinstance(frames, bool)
+    return {
+        "step": step_data["name"],
+        "kind": kind,
+        "frames": frames if known else None,
+    }
 
 
 def wire_child(workflow, child, step_data, index, total_steps):
@@ -813,6 +839,7 @@ def _start_step(workflow, loop, index, step_data):
         step_seed,
         workflow.workflow_definition,
         workflow_seed=loop.default_seed,
+        base_dir=run_base_dir(workflow),
         consumed_by_normalizer=normalized_downstream(
             steps[index + 1 :], step_data["name"]
         ),

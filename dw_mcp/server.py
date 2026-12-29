@@ -75,23 +75,26 @@ def _anticipated(fn):
 
 
 INSTRUCTIONS = (
-    "Generate images, video and audio on a real GPU: author, run "
-    "and diagnose diffusers-workflow jobs on dw.serve. "
-    "A workflow is JSON steps: each a "
-    "diffusers pipeline or utility task.\n"
+    "Generate and edit images, video and audio: run "
+    "diffusers-workflow jobs on a GPU (dw.serve). "
+    "A workflow is JSON steps: "
+    "diffusers pipelines or utility tasks.\n"
     # Within the first 512 characters: Codex asks that much to stand alone,
     # and a client without the skills needs this line most
     'No dw skills? `get_guide("agent-rules")` first.\n'
     "\n"
-    "Start from `list_workflows(shape=...)`: run what the catalog "
-    "holds, with `arguments` for its variables. "
+    "Start from `list_workflows(shape=...)`: run what it "
+    "holds, filling `arguments`. "
     "Shapes: image, image-set, image-edit, shot, sequence, audio, "
     "text, utility. Traits: has-audio, chained, image-conditioned, "
-    "identity-referenced, needs-input-media, composes-workflows. An "
-    "open-ended ask names a subject: decide the shape first. "
+    "identity-referenced, needs-input-media, composes-workflows. "
+    "An open ask: decide shape first. "
     "`list_guides` indexes the docs, "
     "`list_tasks` a shape's parts; write JSON "
     "only if neither fits.\n"
+    "\n"
+    "Finish in dw, not local ffmpeg: trim, join, mix, level, title are CPU "
+    'tasks (`get_guide("workflows", section="Finishing in dw")`).\n'
     "\n"
     "`get_server_info` reports the accelerator and "
     "session workspace (`use_workspace` picks it); CUDA-only "
@@ -99,13 +102,13 @@ INSTRUCTIONS = (
     "`get_health` lists each card's.\n"
     "\n"
     '`get_guide("workflows", section="Authoring a '
-    'workflow from an agent")` before writing or fixing JSON -> '
+    'workflow from an agent")` before writing JSON -> '
     "`validate_workflow` (free; until clean) -> quote its "
     "`plan.estimate`, get the user's go-ahead -> `run_workflow` "
     "-> `wait_for_job` -> `get_job` -> `get_output_image`, "
-    "`get_output_frames`, `get_output_audio` to judge it "
-    "against the ask. Note what each variation "
-    "tests (`note`). A 3+ job ask gets a request "
+    "`get_output_frames`, `get_output_audio` to judge it. "
+    "`note` what each variation "
+    "tests. A 3+ job ask gets a request "
     "(`set_request`): "
     '`run_workflow(request="<id>/<item>")` links each job; the '
     "item's `accepted` names the keeper, else `set_note` "
@@ -120,11 +123,11 @@ INSTRUCTIONS = (
     "past the card.\n"
     "\n"
     "Arguments carry references: `variable:`, "
-    "`previous_result:`, `prompt:` (saved prompts), "
+    "`previous_result:`, `prompt:`, "
     "`asset:` (server input media: `upload_asset`, "
     "`keep_output`), `output:` (a prior run's file), "
     "`preference:`. The "
-    "guide's References section defines each; a local path isn't "
+    "guide's References defines each; a local path isn't "
     "on the server."
 )
 

@@ -11,6 +11,7 @@ import type { JobDetail, LedgerRequest } from '../types'
 import { api } from '../test/apiMock'
 import { formatExact, formatMtime } from '../format'
 import { reportServerDate } from '../connection.svelte'
+import { pageFrame } from '../pageFrame.svelte'
 
 const { confirmDialog, failure } = vi.hoisted(() => ({
   confirmDialog: vi.fn(),
@@ -66,10 +67,7 @@ it('titles the job with its workflow file, and the JSON id beside it when it dif
   header(job({ workflow: 'ZImage', workflow_name: 'models/z-image' }))
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('z-image')
   expect(screen.getByText('ZImage', { selector: '.secondary' })).toBeTruthy()
-  expect(screen.getByRole('link', { name: '← Jobs' })).toHaveAttribute(
-    'href',
-    '#/ws/default/jobs',
-  )
+  expect(pageFrame.back).toEqual({ href: '#/ws/default/jobs', label: 'Jobs' })
   cleanup()
   // a job with no file name (an inline definition) is titled by its id,
   // which is then not repeated

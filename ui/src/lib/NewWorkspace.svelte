@@ -5,6 +5,8 @@
   // Cancel or Escape (and the parent holds it, so a collapse keeps it). A refused name is said beside the field, the draft
   // kept and focus back in it; Enter twice creates it once
   import { onMount } from 'svelte'
+  import { Button } from './kit/button'
+  import TextField from './ui/TextField.svelte'
   import { createWorkspaceAndGo } from './workspaceActions'
   import { action } from './action.svelte'
 
@@ -33,8 +35,11 @@
   const submit = () => void creating.run(name.trim())
 
   function onkeydown(e: KeyboardEvent) {
-    if (e.key === 'Escape') onclose?.()
-    else if (e.key === 'Enter' && e.target === input) {
+    if (e.key === 'Escape') {
+      // the form's, not the nav's around it
+      e.stopPropagation()
+      onclose?.()
+    } else if (e.key === 'Enter' && e.target === input) {
       e.preventDefault()
       submit()
     }
@@ -46,7 +51,7 @@
 </script>
 
 <form
-  class="newws"
+  class="px-2 py-1"
   bind:this={form}
   aria-busy={creating.busy}
   onsubmit={(e) => {
@@ -55,44 +60,19 @@
   }}
   {onfocusout}
 >
-  <input
-    bind:this={input}
+  <TextField
+    bind:ref={input}
     bind:value={name}
+    label="new workspace name"
+    hideLabel
     placeholder="name"
-    aria-label="new workspace name"
+    {error}
     {onkeydown}
   />
-  {#if error}<span class="muted err">{error}</span>{/if}
-  <div class="buttons">
-    <button type="submit" class="quiet" {onkeydown}>Create</button>
-    <button type="button" class="bare" onclick={() => onclose?.()} {onkeydown}>
+  <div class="mt-2 flex gap-1">
+    <Button type="submit" size="sm" {onkeydown}>Create</Button>
+    <Button size="sm" variant="ghost" onclick={() => onclose?.()} {onkeydown}>
       Cancel
-    </button>
+    </Button>
   </div>
 </form>
-
-<style>
-  .newws {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    padding: 0.2rem var(--space-4);
-  }
-  .newws input {
-    width: 100%;
-    font-family: var(--font-mono);
-    font-size: var(--t-sm);
-  }
-  .err {
-    font-family: var(--font-sans);
-    font-size: var(--t-xs);
-  }
-  .buttons {
-    display: flex;
-    gap: var(--space-1);
-  }
-  .buttons button {
-    padding: 0.2rem 0.6rem;
-    font-size: var(--t-xs);
-  }
-</style>

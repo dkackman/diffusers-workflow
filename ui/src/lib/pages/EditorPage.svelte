@@ -1,4 +1,8 @@
 <script lang="ts">
+  import UnsavedTag from '../ui/UnsavedTag.svelte'
+  import { Button } from '../kit/button'
+  import SkeletonLines from '../ui/SkeletonLines.svelte'
+  import TextField from '../ui/TextField.svelte'
   import { untrack } from 'svelte'
   import { editorLists, loadEditorLists } from '../editorLists.svelte'
   import {
@@ -16,7 +20,9 @@
   import { EditorJumps } from '../editor/editorJumps.svelte'
   import DocumentFileBar from '../editor/DocumentFileBar.svelte'
   import WorkflowOrigin, { IMPORTED } from '../editor/WorkflowOrigin.svelte'
-  import { CircleCheck, Play, Save } from '@lucide/svelte'
+  import CircleCheck from '@lucide/svelte/icons/circle-check'
+  import Play from '@lucide/svelte/icons/play'
+  import Save from '@lucide/svelte/icons/save'
   import { api } from '../api'
   import { ApiError } from '../apiErrors'
   import {
@@ -30,8 +36,8 @@
   } from '../editor/workflowFile'
   import { resource } from '../resource.svelte'
   import LoadFailed from '../ui/LoadFailed.svelte'
-  import Skeleton from '../ui/Skeleton.svelte'
   import ErrorLine from '../ui/ErrorLine.svelte'
+  import Panel from '../Panel.svelte'
   import PageHeader from '../ui/PageHeader.svelte'
   import { notify } from '../toast'
   import { confirmDialog } from '../confirm.svelte'
@@ -318,28 +324,24 @@
 <svelte:window onkeydown={onKeydown} />
 
 <!-- The editing surface: a flush commits the field focused in it -->
-<div class="editing" bind:this={ed.root}>
+<div class="editing page" bind:this={ed.root}>
   <div class="head">
     <PageHeader title={place.current || 'New workflow'} {back}>
       <!-- While a file is read the document is still the blank starter:
            nothing of it is shown, so no edit lands there and is lost -->
-      {#if ed.loadState !== 'loading'}<label class="wfidwrap">
-          <span class="wfidlabel">id</span>
-          <input
+      {#if ed.loadState !== 'loading'}<span class="wfidwrap">
+          <TextField
+            inline
             class="wfid"
+            label="id"
             bind:value={ed.doc.id}
-            placeholder="workflow id"
             aria-label="workflow id"
+            placeholder="workflow id"
             title="the workflow's id - how it names itself, independent of the file name"
           />
-        </label>{/if}
+        </span>{/if}
       {#if ed.dirty}
-        <span
-          class="chip unsaved"
-          title="this definition differs from the last save"
-        >
-          unsaved
-        </span>
+        <UnsavedTag />
       {/if}
       {#snippet actions()}
         <Segmented
@@ -348,31 +350,35 @@
           options={EDITOR_VIEWS}
           onselect={(view) => ed.setView(view)}
         />
-        <button
-          class="quiet withicon"
+        <Button
+          variant="outline"
+          size="sm"
           onclick={validate}
           disabled={ed.busy || !ed.canWrite}
           title="check against the schema and real pipeline signatures, without running"
         >
-          <CircleCheck size={14} />Validate
-        </button>
-        <button
-          class="quiet withicon"
+          <CircleCheck />
+          Validate
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
           onclick={save}
           disabled={ed.busy || !ed.canWrite}
           title="validate, then write to the workflow directory under the name below (Ctrl+S)"
         >
-          <Save size={14} />Save{#if ed.dirty}<span class="dirtydot"
-            ></span>{/if}
-        </button>
-        <button
-          class="withicon"
+          <Save />
+          Save
+        </Button>
+        <Button
+          size="sm"
           onclick={run}
           disabled={ed.busy || !ed.canWrite}
           title="validate, then queue this definition as a job - no save needed (Ctrl+Enter)"
         >
-          <Play size={14} />Run
-        </button>
+          <Play />
+          Run
+        </Button>
       {/snippet}
     </PageHeader>
   </div>
@@ -388,11 +394,12 @@
         : undefined}
     />
   {:else if ed.loadState === 'loading'}
-    <Skeleton label="loading {name}" lines={6} />
+    <div role="status" aria-label="loading {name}">
+      <SkeletonLines lines={6} />
+    </div>
   {:else}
     <DocumentFileBar
       {ed}
-      dir={listed.dir}
       {folders}
       changed={catalog.data?.details?.[place.current]?.mtime}
       bind:fileOpen
@@ -439,8 +446,7 @@
         stickyTop="136px"
       >
         {#snippet form()}
-          <div class="panel">
-            <h2>Variables</h2>
+          <Panel title="Variables">
             <VariablesForm
               mode="define"
               bind:variables={ed.doc.variables}
@@ -449,7 +455,7 @@
               constraints={constraintHints(ed.doc)}
               presets={ed.doc.presets}
             />
-          </div>
+          </Panel>
 
           <StepList
             bind:steps={ed.doc.steps}
@@ -468,55 +474,22 @@
 </div>
 
 <style>
-  /* No box of its own: the sticky head keeps its containing block */
-  .editing {
-    display: contents;
-  }
   /* Save, Run and the way out stay reachable while a long workflow
-     scrolls. Below 900px the app header wraps to a second row and its
-     height stops being predictable, so the pinning is dropped there. */
+     scrolls. A narrow window has no height to spare for it */
   .head {
     position: sticky;
-    top: 76px;
+    top: 48px;
     z-index: 5;
-    background: var(--bg);
-    padding: 0.5rem 0;
-    margin-bottom: 0.2rem;
-    border-bottom: 1px solid var(--line);
+    background: var(--background);
+    border-bottom: 1px solid var(--border);
+    padding-block: var(--space-2);
   }
-  @media (max-width: 900px) {
+  .wfidwrap {
+    width: min(16rem, 100%);
+  }
+  @media (max-width: 1056px) {
     .head {
       position: static;
     }
-  }
-  .head :global(.pagehead) {
-    margin-bottom: 0;
-  }
-  .wfidwrap {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    max-width: 280px;
-  }
-  .wfidlabel {
-    color: var(--muted);
-    font-size: 0.75rem;
-    text-transform: none;
-  }
-  /* Reads as a title until you reach for it, rather than as an unexplained
-     text box sitting next to the title */
-  .wfid {
-    font-weight: 700;
-    background: transparent;
-    border-color: transparent;
-  }
-  .wfid:hover {
-    border-color: var(--line);
-  }
-  .wfid:focus {
-    background: var(--panel-2);
-  }
-  .panel {
-    margin-bottom: 1rem;
   }
 </style>

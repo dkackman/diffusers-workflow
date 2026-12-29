@@ -1,0 +1,387 @@
+{
+  "id": "assemble-and-score-parts",
+  "description": "A saved copy of the assemble-and-score template for the DaVinci Resolve check (#2291, #2292; bench/records/2292-resolve-parts.md). It adds a narration input, a short sync click on the film's first and last frames, and one mix_audio step per part: each part step takes the same inputs as the others with every other gain at 0, so its saved WAV is as long as the film and carries its own mix gain. The film is mixed from those four parts, so summing the parts and adding the balanced step's gain_db gives the film's sound. The parts are 32-bit float, so a part that peaks over full scale is not clipped. Keep limit false: a limiter's gain moves, and the parts then no longer sum to the film. bench/parts_timeline.py lays the film and the parts out as a timeline with named tracks.",
+  "cost": [
+    {
+      "device": "cuda",
+      "name": "RTX 3090",
+      "vram_gb": 24,
+      "minutes": 0.2
+    }
+  ],
+  "cost_drivers": [
+    "shots"
+  ],
+  "variables": {
+    "shots": [
+      "asset:shot_1.mp4",
+      "asset:shot_2.mp4",
+      "asset:shot_3.mp4"
+    ],
+    "score": "asset:score.wav",
+    "sample_rate": 44100,
+    "fps": 24,
+    "audio_bleed_ms": 0,
+    "audio_bleed_gain_db": 0.0,
+    "seam_fade_ms": null,
+    "match_levels": null,
+    "match_levels_dbfs": null,
+    "score_start_frame": 0,
+    "total_frames": 360,
+    "score_gain": 1.0,
+    "world_gain": 1.8,
+    "world_fade_out_ms": 0,
+    "target_lufs": null,
+    "bed_start_seconds": 0.0,
+    "bed_seconds": 1.0,
+    "bed_gain": 0.0,
+    "bed_audio": "previous_result:bed_slice",
+    "bed_dbfs": null,
+    "limit": false,
+    "narration": "asset:narration.wav",
+    "narration_gain": 1.0,
+    "click": "asset:sync-click.wav",
+    "click_end_seconds": 14.95
+  },
+  "steps": [
+    {
+      "name": "cut",
+      "for_each": "variable:shots",
+      "task": {
+        "command": "trim_video",
+        "arguments": {
+          "video": {
+            "item": "video",
+            "default": "item:"
+          },
+          "start_frame": {
+            "item": "start_frame",
+            "default": 0
+          },
+          "num_frames": {
+            "item": "num_frames",
+            "default": null
+          }
+        }
+      }
+    },
+    {
+      "name": "edit",
+      "task": {
+        "command": "concat_videos",
+        "arguments": {
+          "videos": "gather:cut",
+          "fps": "variable:fps",
+          "sample_rate": "variable:sample_rate",
+          "audio_bleed_ms": "variable:audio_bleed_ms",
+          "audio_bleed_gain_db": "variable:audio_bleed_gain_db",
+          "seam_fade_ms": "variable:seam_fade_ms",
+          "match_levels": "variable:match_levels",
+          "match_levels_dbfs": "variable:match_levels_dbfs"
+        }
+      }
+    },
+    {
+      "name": "world",
+      "task": {
+        "command": "resample_audio",
+        "arguments": {
+          "audio": "previous_result:edit",
+          "target_sample_rate": "variable:sample_rate"
+        }
+      }
+    },
+    {
+      "name": "world_faded",
+      "task": {
+        "command": "fade_audio",
+        "arguments": {
+          "audio": "previous_result:world",
+          "fade_out_ms": "variable:world_fade_out_ms",
+          "sample_rate": "variable:sample_rate"
+        }
+      }
+    },
+    {
+      "name": "soundtrack",
+      "task": {
+        "command": "slice_audio",
+        "arguments": {
+          "audio": "variable:score",
+          "start_frame": "variable:score_start_frame",
+          "num_frames": "variable:total_frames",
+          "fps": "variable:fps"
+        }
+      }
+    },
+    {
+      "name": "soundtrack_resampled",
+      "task": {
+        "command": "resample_audio",
+        "arguments": {
+          "audio": "previous_result:soundtrack",
+          "target_sample_rate": "variable:sample_rate"
+        }
+      }
+    },
+    {
+      "name": "bed_slice",
+      "task": {
+        "command": "slice_audio",
+        "arguments": {
+          "audio": "previous_result:edit",
+          "start_seconds": "variable:bed_start_seconds",
+          "duration_seconds": "variable:bed_seconds",
+          "past_end": "excerpt"
+        }
+      }
+    },
+    {
+      "name": "bed_resampled",
+      "task": {
+        "command": "resample_audio",
+        "arguments": {
+          "audio": "variable:bed_audio",
+          "target_sample_rate": "variable:sample_rate"
+        }
+      }
+    },
+    {
+      "name": "bed",
+      "task": {
+        "command": "loop_audio",
+        "arguments": {
+          "audio": "previous_result:bed_resampled",
+          "target_frames": "variable:total_frames",
+          "fps": "variable:fps",
+          "rms_dbfs": "variable:bed_dbfs"
+        }
+      }
+    },
+    {
+      "name": "narration_fit",
+      "task": {
+        "command": "slice_audio",
+        "arguments": {
+          "audio": "variable:narration",
+          "start_frame": 0,
+          "num_frames": "variable:total_frames",
+          "fps": "variable:fps"
+        }
+      }
+    },
+    {
+      "name": "narration_resampled",
+      "task": {
+        "command": "resample_audio",
+        "arguments": {
+          "audio": "previous_result:narration_fit",
+          "target_sample_rate": "variable:sample_rate"
+        }
+      }
+    },
+    {
+      "name": "part_shots",
+      "task": {
+        "command": "mix_audio",
+        "arguments": {
+          "audios": [
+            "previous_result:world_faded",
+            "previous_result:soundtrack_resampled",
+            "previous_result:bed",
+            "previous_result:narration_resampled",
+            "variable:click",
+            "variable:click"
+          ],
+          "gains": [
+            "variable:world_gain",
+            0,
+            0,
+            0,
+            1,
+            1
+          ],
+          "offsets": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            "variable:click_end_seconds"
+          ],
+          "sample_rate": "variable:sample_rate"
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "subtype": "FLOAT",
+        "subfolder": "final"
+      }
+    },
+    {
+      "name": "part_score",
+      "task": {
+        "command": "mix_audio",
+        "arguments": {
+          "audios": [
+            "previous_result:world_faded",
+            "previous_result:soundtrack_resampled",
+            "previous_result:bed",
+            "previous_result:narration_resampled",
+            "variable:click",
+            "variable:click"
+          ],
+          "gains": [
+            0,
+            "variable:score_gain",
+            0,
+            0,
+            1,
+            1
+          ],
+          "offsets": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            "variable:click_end_seconds"
+          ],
+          "sample_rate": "variable:sample_rate"
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "subtype": "FLOAT",
+        "subfolder": "final"
+      }
+    },
+    {
+      "name": "part_bed",
+      "task": {
+        "command": "mix_audio",
+        "arguments": {
+          "audios": [
+            "previous_result:world_faded",
+            "previous_result:soundtrack_resampled",
+            "previous_result:bed",
+            "previous_result:narration_resampled",
+            "variable:click",
+            "variable:click"
+          ],
+          "gains": [
+            0,
+            0,
+            "variable:bed_gain",
+            0,
+            1,
+            1
+          ],
+          "offsets": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            "variable:click_end_seconds"
+          ],
+          "sample_rate": "variable:sample_rate"
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "subtype": "FLOAT",
+        "subfolder": "final"
+      }
+    },
+    {
+      "name": "part_narration",
+      "task": {
+        "command": "mix_audio",
+        "arguments": {
+          "audios": [
+            "previous_result:world_faded",
+            "previous_result:soundtrack_resampled",
+            "previous_result:bed",
+            "previous_result:narration_resampled",
+            "variable:click",
+            "variable:click"
+          ],
+          "gains": [
+            0,
+            0,
+            0,
+            "variable:narration_gain",
+            1,
+            1
+          ],
+          "offsets": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            "variable:click_end_seconds"
+          ],
+          "sample_rate": "variable:sample_rate"
+        }
+      },
+      "result": {
+        "content_type": "audio/wav",
+        "subtype": "FLOAT",
+        "subfolder": "final"
+      }
+    },
+    {
+      "name": "mixed",
+      "task": {
+        "command": "mix_audio",
+        "arguments": {
+          "audios": [
+            "previous_result:part_shots",
+            "previous_result:part_score",
+            "previous_result:part_bed",
+            "previous_result:part_narration"
+          ],
+          "gains": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "sample_rate": "variable:sample_rate"
+        }
+      }
+    },
+    {
+      "name": "balanced",
+      "task": {
+        "command": "normalize_audio",
+        "arguments": {
+          "audio": "previous_result:mixed",
+          "peak_dbfs": -3.0,
+          "target_lufs": "variable:target_lufs",
+          "limit": "variable:limit",
+          "sample_rate": "variable:sample_rate"
+        }
+      }
+    },
+    {
+      "name": "film",
+      "task": {
+        "command": "pair_audio",
+        "arguments": {
+          "video": "previous_result:edit",
+          "audio": "previous_result:balanced",
+          "sample_rate": "variable:sample_rate",
+          "fit": "video"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": "variable:fps",
+        "subfolder": "final"
+      }
+    }
+  ]
+}

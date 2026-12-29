@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/svelte'
 import { createRawSnippet } from 'svelte'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import ReferenceField from './ReferenceField.svelte'
@@ -124,11 +130,15 @@ it('a failed upload says why in plain words, the server text folded behind Detai
   const { container } = field()
   await pickFile(container, png())
   const alert = await screen.findByRole('alert')
-  expect(alert.querySelector('.title')?.textContent).toBe(
+  expect(alert.querySelector('[data-slot=notice-title]')?.textContent).toBe(
     "Couldn't upload that file: The server hit an error",
   )
-  expect(alert.querySelector('details')?.open).toBe(false)
-  expect(alert.querySelector('details pre')?.textContent).toBe(raw)
+  expect(
+    within(alert)
+      .getByRole('button', { name: 'Engine detail' })
+      .getAttribute('aria-expanded'),
+  ).toBe('false')
+  expect(alert.querySelector('pre')?.textContent).toBe(raw)
   expect(container.textContent).toContain(
     'The path above can still be typed by hand.',
   )

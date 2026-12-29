@@ -2031,6 +2031,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace-folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Place In Folders
+         * @description File workspaces in the sidebar's folders, all in one write. Display
+         *     only: nothing on disk moves. A folder exists while a workspace is in it,
+         *     so placing one creates it and placing its workspaces elsewhere renames
+         *     it. The default workspace is never filed (400).
+         */
+        patch: operations["place_in_folders_api_workspace_folders_patch"];
+        trace?: never;
+    };
     "/api/workspaces": {
         parameters: {
             query?: never;
@@ -3510,6 +3533,8 @@ export interface components {
             step: string | null;
             /** Step Index */
             step_index: number | null;
+            /** @description Time left for the whole job. Null until one of its repeated pieces has finished, for a job with none, while a pipeline step or composed workflow with no measured pace is still ahead, and on a failed job. */
+            time_left: components["schemas"]["JobTimeLeft"] | null;
             /** Total Steps */
             total_steps: number | null;
         };
@@ -3692,6 +3717,32 @@ export interface components {
              * @description The workspace this job ran in - 'default' for the default one.
              */
             workspace: string;
+        };
+        /** JobTimeLeft */
+        JobTimeLeft: {
+            /**
+             * Basis
+             * @description The pieces it is paced by: a chained take's segments, a for_each list's members or a step's iterations.
+             * @enum {string}
+             */
+            basis: "segments" | "members" | "iterations";
+            /** Finished */
+            finished: number;
+            /**
+             * Not Counted
+             * @description Utility tasks not yet finished whose time is not in `seconds`.
+             */
+            not_counted: string[];
+            /**
+             * Seconds
+             * @description What the job has left at the pace of its own finished pieces, model loading left out; never 0. It can fall when a step turns out to be reused.
+             */
+            seconds: number;
+            /**
+             * Total
+             * @description The pieces this run renders: segments kept from an earlier run, segments past stop_after and reused members are not counted.
+             */
+            total: number;
         };
         /** JobWorkflow */
         JobWorkflow: {
@@ -5996,6 +6047,10 @@ export interface components {
             commands: string[];
             /** Image Processors */
             image_processors: string[];
+            /** Summaries */
+            summaries: {
+                [key: string]: string;
+            };
             /** Video Processors */
             video_processors: string[];
         };
@@ -6363,6 +6418,26 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** WorkspaceFolders */
+        WorkspaceFolders: {
+            /**
+             * Placed
+             * @description Every placed workspace's folder; '' is outside every folder.
+             */
+            placed: {
+                [key: string]: string;
+            };
+        };
+        /** WorkspaceFoldersRequest */
+        WorkspaceFoldersRequest: {
+            /**
+             * Place
+             * @description Folder by workspace name: '' takes the workspace out of its folder, null forgets it was ever placed
+             */
+            place: {
+                [key: string]: string | null;
+            };
+        };
         /** WorkspaceInfo */
         WorkspaceInfo: {
             /** Assets */
@@ -6376,6 +6451,11 @@ export interface components {
             created?: number;
             /** Default */
             default: boolean;
+            /**
+             * Folder
+             * @description The sidebar folder it is filed in; '' when it was taken out of one. Absent when it was never placed; listings only.
+             */
+            folder?: string;
             /**
              * Mtime
              * @description The newest mtime of its folders and their direct entries; times=true only.
@@ -9193,6 +9273,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    place_in_folders_api_workspace_folders_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceFoldersRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceFolders"];
                 };
             };
             /** @description Validation Error */

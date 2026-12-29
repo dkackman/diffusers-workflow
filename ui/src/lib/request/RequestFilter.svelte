@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { X } from '@lucide/svelte'
+  import X from '@lucide/svelte/icons/x'
+  import IconButton from '../ui/IconButton.svelte'
+  import SelectField from '../ui/SelectField.svelte'
   import { api } from '../api'
   import { formatRequestFilter, parseRequestFilter } from '../requestFilter'
   import { hashState } from '../router.svelte'
@@ -61,9 +63,12 @@
 </script>
 
 {#if request}
-  <span class="reqchip" data-testid="req-filter">
+  <span
+    class="bg-secondary inline-flex h-8 max-w-full items-center gap-1 rounded-lg pr-0.5 pl-2.5"
+    data-testid="req-filter"
+  >
     <a
-      class="plain"
+      class="min-w-0 truncate hover:underline"
       href={wsHref(ws, 'requests', request)}
       title={`${request} - open this request`}
     >
@@ -71,39 +76,25 @@
       {#if item}
         › <code>{item}</code>{/if}
     </a>
-    <button
-      class="quiet icon"
+    <IconButton
+      icon={X}
+      label="remove the request filter"
       onclick={() => {
         request = ''
         item = ''
       }}
-      title="remove the request filter"
-      aria-label="remove the request filter"
-    >
-      <X size={12} />
-    </button>
+    />
   </span>
 {:else if pickable && requests.length}
-  <select
+  <SelectField
+    hideLabel
+    label="filter by request"
     bind:value={request}
     title="show only the jobs made for one request"
-    aria-label="filter by request"
   >
     <option value="">all requests</option>
     {#each requests as r (r.id)}
       <option value={r.id}>{r.title || r.id}</option>
     {/each}
-  </select>
+  </SelectField>
 {/if}
-
-<style>
-  .reqchip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    font-size: var(--t-xs);
-    padding: 0.05rem 0.5rem;
-  }
-</style>

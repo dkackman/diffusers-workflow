@@ -162,7 +162,7 @@ it('shows a dash when neither date is known', async () => {
 it('explains the column in the header tooltip', async () => {
   cache.repos = [repo('org/used', DW_USE, ATIME)]
   await lastUsedCell('org/used')
-  const header = screen.getByText('last used')
+  const header = screen.getByRole('columnheader', { name: 'last used' })
   expect(header.getAttribute('title')).toMatch(/dw job/)
   expect(header.getAttribute('title')).toMatch(/\(disk\)/)
 })

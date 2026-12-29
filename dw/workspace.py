@@ -638,9 +638,13 @@ def workspace_times(workspace):
     (_own_folders) and of the entries directly in them. A folder's mtime moves
     only when an entry directly in it is added or removed, so one level down
     is what sees a workflow saved, an asset folder filled and a run landing
-    in outputs/<workflow>/. `created` is the root's birth time, where the
+    in outputs/<workflow>/. Its requests ledger counts too: a plan edited is
+    the workspace used. `created` is the root's birth time, where the
     filesystem has one. {} when none of its folders can be read."""
     stamps = [_newest_mtime(folder) for folder in _own_folders(workspace)]
+    if workspace.root:
+        ledger = os.path.join(workspace.root, REQUESTS_FILE_NAME)
+        stamps.append(file_times(ledger).get("mtime"))
     newest = max((stamp for stamp in stamps if stamp is not None), default=None)
     if newest is None:
         return {}

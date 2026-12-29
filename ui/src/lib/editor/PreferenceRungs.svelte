@@ -34,13 +34,13 @@
 </ul>
 
 <style>
-  /* Under the field, in the field's column, as VariableNotes' hints */
+  /* Under the field, across its row */
   .rungs {
-    grid-column: 2 / -1;
+    grid-column: 1 / -1;
     list-style: none;
-    margin: calc(-1 * var(--space-1)) 0 0;
+    margin: 0;
     padding: 0;
-    font-size: var(--t-sm);
+    font-size: var(--text-sm);
   }
   /* The tier in its own column, so a long refusal wraps beside it */
   li {
@@ -50,7 +50,7 @@
     gap: var(--space-2);
   }
   .tier {
-    color: var(--muted);
+    color: var(--muted-foreground);
   }
   .pick {
     display: flex;
@@ -64,8 +64,5 @@
   }
   .skip code {
     text-decoration: line-through;
-  }
-  .warn {
-    color: var(--warn);
   }
 </style>

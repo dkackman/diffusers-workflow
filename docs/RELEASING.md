@@ -51,6 +51,144 @@ A PyPI install gets released `diffusers`, which may lag the newest pipelines; in
 
 GitHub generates notes from commits at tag time. The sections below are the hand-written notes: the newest is drafted at release prep and pasted into the GitHub release body once the tag has published (`gh release edit v<version> --notes-file ...`). Items a branch's author wants the next note to name go in a new section at the top.
 
+### 0.29.0
+
+<!-- Drafted from v0.28.0..develop at release prep (2026-12-28). Paste into the GitHub release body once the tag has published: gh release edit v0.29.0 --notes-file ... -->
+
+This release adds more ways to finish a film without leaving dw: speed changes,
+reversed clips, punch-ins, camera shake, timed captions and an actor over a new
+background. An agent can now ask how long a running job has left. The web UI has a
+new look, and workspaces can be sorted into folders. The multi-GPU hang listed as
+a known issue in 0.28.0 is fixed. It also has a security fix.
+
+**Security: please update if you run workflows from other people**
+
+- Unless the server was started with `--trust-workflows`, a workflow may open files
+  only in its own folder, the asset libraries and the output folder. 0.29.0 closes
+  several ways a workflow could open a file somewhere else on the server. This is
+  separate from the 0.28.1 security fix, so update from 0.28.1 too.
+
+**Breaking and behaviour changes**
+
+- **Untrusted workflows are held to their allowed folders in more places.** If one
+  of yours is now refused, move the file it names into the asset library and use an
+  `asset:` reference (for a model folder, move it there and give its full path), or
+  start the server with `--trust-workflows` if you trust every workflow it runs. A
+  server started that way behaves as before. No bundled workflow is affected as
+  shipped; values you give one follow the same rules. What is refused:
+  - a `from_single_file` checkpoint outside those folders, or named by a bare file
+    name: use `asset:` or the full path. A `https://huggingface.co/...` file link
+    still works; write that host in full, not `hf.co`;
+  - a path outside those folders in any other pipeline or model-loading argument,
+    such as `images`, or in `generate_speech`'s `voice_preset`;
+  - a file or model outside those folders that an earlier step or a parent workflow
+    names during the run. A child workflow in another folder cannot open its
+    parent's files, so put a shared file in the asset library;
+  - a model or file name that also exists in the folder the server runs in, when
+    that folder is not an allowed one. Rename or move that copy;
+  - `original_config`, and any `ip_adapter` key but `model_name`, `weight_name`,
+    `subfolder`, `scale`, `image_encoder_folder` and `revision`;
+  - a web link in a pipeline argument dw does not download itself, such as `images`
+    or `audio`. Write an image as
+    `{"media_type": "image", "location": "https://..."}`, or upload the file;
+  - a list or an object as the `text` of `generate_speech` or the `prompt` of
+    `text_generation` or `image_to_text`. Give plain text.
+- **The MCP listings no longer give `root`.** `list_workflows`, `list_prompts`,
+  `list_assets` and `list_loras` give each library's `origin` and `writable`. The
+  HTTP listings are unchanged.
+- **The 409 for a changed cost acknowledgement** no longer has `output_dir` in its
+  plan, only `workspace`, as the validate plan already did.
+- **Messages name files as you address them.** The Workflows, Prompts and Assets
+  pages and both editors show locations relative to the workspace (`workflows/`,
+  `prompts/`, `assets/`). A refused submit or rerun names the workflow, library or
+  job, and a `base_dir` that cannot be used is quoted as it was sent. A script that
+  matches the old text needs updating.
+- **`validate_workflow` catches the wrong kind of file in one more place**: a
+  file written as `{"location": ...}` for `remove_background` or `matte_video`, such
+  as a clip given to `remove_background`.
+
+**Tasks and templates**
+
+- **Four effects for a finished clip.** `change_speed` (with its sound, keeping the
+  pitch or not), `reverse_video`, `punch_in` (hard, or a slow push or pull) and
+  `shake_video` (throughout, or a jolt at each impact). All run on the CPU, each
+  with a template: `change-speed`, `reverse-clip`, `punch-in`, `camera-shake`.
+- **An actor over a new background.** `templates/composite-video` mattes a clip and
+  lays its subject over a still or another clip (`composite_video`), keeping the
+  actor's own pixels and the clip's sound (#2248).
+- **Timed captions.** `text_overlay` takes `captions`: a list of
+  `{text, start, end}`, or a whole `transcribe_audio` result with timestamps
+  (#2282).
+- **Small, far-off faces in MiniMax H3 clips.** `templates/minimax/face-repair-ref`
+  redraws one from a picture of the person and pastes back only the person.
+  `paste_face_track` takes the two person mattes this uses (#2287, #2288).
+- `templates/matte-video` has a price: about 0.4 minutes on an RTX 3090 for a
+  5-second clip at 960x544. `templates/upscale-spandrel` says its default model,
+  UltraSharp, is for non-commercial use only (#2267).
+
+**Agents and MCP**
+
+- **Time left on a running job.** `get_job` (`GET /api/jobs/{id}`) gives
+  `progress.time_left`, measured from the job's own finished segments, list items or
+  iterations. It is empty until the first one finishes, for a job with no repeated
+  part, and while a pipeline step it cannot time yet is still ahead. The web UI does
+  not show it yet (#2310).
+- **Finish the film in dw.** The workflows guide has a new section, *Finishing in
+  dw*: which template, task or tool does each job an agent would otherwise do with
+  local ffmpeg. The MCP instructions, the agent rules and the LTX-2.5 and
+  Kandinsky 6 skills point at it.
+- `list_tasks` says what each task command does (`summaries`). Image processors are
+  listed by name only.
+- When the HTTP MCP endpoint refuses a path on your own machine, it names the setup
+  that accepts one (`dw-mcp` over stdio). Asking for a model that is already
+  downloading is still refused, but the message now gives that download's id (#2312).
+- **Skills.** `script-to-video` also takes a story idea: it settles the idea in one
+  sentence and checks that each shot earns its place, and you decide (#2274).
+  `storyboard` says how to show time passing with one framing. `minimax-h3` can have
+  a shot follow a rough grey clip rendered in your own Blender, as a last resort for
+  an exact camera (#2089). `long-form` says how to make a separate sound file per
+  track for an editor (#2297).
+
+**Web UI**
+
+- **A new look**, built on shadcn-svelte: black, white and grey, with colour kept for
+  state. Jobs and Requests are tables, and there is a Help menu.
+- **Workspace folders.** Drag a workspace in the sidebar onto a folder, or onto
+  another workspace to make one, and out again; each row's menu does the same without
+  a drag. Folders are kept on the server and move nothing on disk
+  (`PATCH /api/workspace-folders`). The arrow keys walk the tree.
+- Every page of a workspace says when it was last used. A workspace's `mtime`
+  (`GET /api/workspaces?times=true`) now counts its requests ledger.
+
+**Fixes**
+
+- On a server with two or more cards, a job that needs more memory than is free no
+  longer waits forever behind an idle worker (#2246).
+- MiniMax H3's `refine_tiles` no longer fails on CUDA when its latents come from
+  `encode_h3_latents` (#2295).
+- LoRAs: `downloads_required` checks the revision a workflow pins (#2281). Several
+  MiniMax H3 LoRA entries and the LMS latent upscaler have a new pin, because the old
+  commit was removed from the Hub and could not be downloaded, and some entries have
+  a corrected licence. `recommend_loras` no longer calls a whole repo rejected because
+  of one entry (#2280).
+- The warning for a floating-point WAV with samples above full scale no longer says
+  the file itself is clipped. It still says playback will clip (#2301, #2302).
+- A refused font says what a font can be (#2305), and a template run without its
+  required media says which variable was left out (#2271).
+- A step reused from the cache keeps its role in the job's list of files (#2272).
+- `trim_video` of a joined clip keeps each shot's place in the soundtrack
+  (`start_sample` and `num_samples` in `media.shots`). They used to come back empty
+  (#2323).
+
+**Coming from 0.28.0?** Both 0.28.1 fixes are in this release too, beside the
+security fix above:
+
+- **Security:** a workflow can no longer set `custom_generate`, `trust_remote_code`
+  or `custom_pipeline` in the arguments of a pipeline step, unless the server was
+  started with `--trust-workflows`.
+- **Install:** dw asks for numba 0.67.0 or newer, so an install with an old uv (0.5)
+  no longer fails.
+
 ### 0.28.1
 
 <!-- Patch release on top of v0.28.0 (2026-12-28). Paste into the GitHub release body once the tag has published: gh release edit v0.28.1 --notes-file ... -->

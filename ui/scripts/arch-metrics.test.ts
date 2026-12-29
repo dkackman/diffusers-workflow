@@ -349,15 +349,15 @@ describe('the page-quality metrics', () => {
     expect(m.raw_error_toasts).toBe(2)
   })
 
-  it('counts an Empty import outside LoadState only', async () => {
+  it('counts a kit Empty import outside LoadState only', async () => {
     const m = await measured({
-      'a.svelte': `<script lang="ts">\n  import Empty from '../ui/Empty.svelte'\n</script>\n<Empty />\n`,
-      'LoadState.svelte': `<script lang="ts">\n  import Empty from './Empty.svelte'\n</script>\n<Empty />\n`,
+      'a.svelte': `<script lang="ts">\n  import * as Empty from '../kit/empty'\n</script>\n<Empty.Root />\n`,
+      'LoadState.svelte': `<script lang="ts">\n  import * as Empty from '../kit/empty'\n</script>\n<Empty.Root />\n`,
     })
     // LoadState is matched by its path, which a probe dir cannot imitate
     expect(m.empty_outside_loadstate).toBe(2)
     expect(isLoadState(join(UI, 'src/lib/ui/LoadState.svelte'))).toBe(true)
-    expect(isLoadState(join(UI, 'src/lib/ui/Empty.svelte'))).toBe(false)
+    expect(isLoadState(join(UI, 'src/lib/ui/LoadFailed.svelte'))).toBe(false)
   })
 
   it('counts a read outside resource and poll, not inside', async () => {

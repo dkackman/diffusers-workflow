@@ -29,6 +29,7 @@ from ..dsp import resample_waveform
 from .audio_utils import load_audio, waveform_and_rate
 from ..trust import (
     refuse_unused_task_remote_code,
+    require_plain_text,
     require_trusted_generate_arguments,
 )
 from ..vendored import audio8_tts_model as audio8
@@ -518,6 +519,7 @@ def generate_speech(text=None, device="cpu", seed=None, **kwargs):
         )
     if messages is not None:
         _check_messages(messages)
+    require_plain_text(text, "generate_speech's 'text'")
     text_inputs = messages if messages is not None else text
     refuse_unused_task_remote_code("generate_speech", kwargs)
     # Both reach model.generate() for a generative model, where

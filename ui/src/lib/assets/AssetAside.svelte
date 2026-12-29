@@ -31,6 +31,7 @@
     <p class="muted">
       Used by
       {#each asset.used_by as name, i (name)}{i ? ', ' : ''}<a
+          class="link"
           href={wsHref(workspace.current, 'workflows', ...name.split('/'))}
         >
           {name}

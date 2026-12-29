@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Badge, badgeVariants } from '../kit/badge'
   import { outputUrl } from '../apiUrls'
   import { wsHref } from '../routes'
   import type { LedgerNoteRef, LedgerRequest } from '../types'
@@ -31,42 +32,35 @@
   )
 </script>
 
-{#if ref.gone}
-  <span class="ref gone" title="no longer exists">{label}</span>
-{:else if !ref.job && ongo}
-  <button type="button" class="bare ref" onclick={() => ongo(ref.item)}>
-    {label}
-  </button>
-{:else if ref.output}
-  <a class="plain ref" {href} target="_blank" rel="noopener">{label}</a>
-{:else}
-  <a class="plain ref" {href}>{label}</a>
-{/if}
+<div title={ref.gone ? 'no longer exists' : undefined} class="ref">
+  {#if ref.gone}
+    <Badge variant="secondary" class="text-muted-foreground max-w-[24ch]">
+      <s>{label}</s>
+    </Badge>
+  {:else if !ref.job && ongo}
+    <button
+      type="button"
+      class="{badgeVariants({
+        variant: 'secondary',
+      })} hover:bg-accent max-w-[24ch]"
+      onclick={() => ongo(ref.item)}
+    >
+      <span class="truncate">{label}</span>
+    </button>
+  {:else}
+    <Badge
+      variant="secondary"
+      class="max-w-[24ch]"
+      {href}
+      target={ref.output ? '_blank' : undefined}
+    >
+      <span class="truncate">{label}</span>
+    </Badge>
+  {/if}
+</div>
 
 <style>
   .ref {
-    display: inline-block;
-    max-width: 24ch;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    vertical-align: bottom;
-    padding: 0.05rem 0.45rem;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    color: var(--ink);
-    font-size: var(--t-xs);
-    text-decoration: none;
-  }
-  .ref:hover {
-    border-color: var(--ink);
-    background: transparent;
-  }
-  .gone {
-    color: var(--muted);
-    text-decoration: line-through;
-  }
-  .gone:hover {
-    border-color: var(--line);
+    display: inline-flex;
   }
 </style>

@@ -4,10 +4,10 @@ import svelte from 'eslint-plugin-svelte'
 import prettier from 'eslint-config-prettier'
 import globals from 'globals'
 
-// Empty.svelte is imported only by src/lib/ui/LoadState.svelte, so an empty
-// list can never stand in for one still loading or one that failed.
+// The kit's Empty is imported only by src/lib/ui/LoadState.svelte, so an
+// empty list can never stand in for one still loading or one that failed.
 const emptyPattern = {
-  group: ['**/Empty.svelte'],
+  group: ['**/kit/empty'],
   message:
     'Render an empty state through src/lib/ui/LoadState.svelte, never Empty directly.',
 }
@@ -23,9 +23,16 @@ const feedPattern = {
   importNames: ['changes', 'ChangeFeed'],
   message: feedMessage,
 }
+// The kit's overlays need something of dw's round them - the overlay count,
+// the full-screen portal - so they are used through their wrapper; every
+// other part is imported where it is wanted
+const wrappedPattern = {
+  group: ['**/kit/dialog', '**/kit/alert-dialog', '**/kit/popover'],
+  message: 'Use the wrapper in src/lib/ui/ (Modal, confirmDialog, Popover).',
+}
 const bitsPath = {
   name: 'bits-ui',
-  message: 'Import a wrapper from src/lib/ui/ - Bits UI stays behind it.',
+  message: 'Import a part from src/lib/kit/ - Bits UI stays behind it.',
 }
 // The whole package carries every language Monaco ships; the JSON view
 // needs one. A part of it (`monaco-editor/basic-languages/...`) is imported
@@ -48,7 +55,8 @@ const MONACO_OWNERS = ['src/lib/monaco.ts', 'src/lib/monacoContribs.ts']
 /** The no-restricted-imports options for a block: flat config replaces a
  * rule's options rather than merging them, so each block lists them all */
 const restricted = ({
-  bits = false,
+  bits = true,
+  wrapped = false,
   empty = false,
   feed = false,
   parts = true,
@@ -59,6 +67,7 @@ const restricted = ({
     patterns: [
       ...(parts ? [monacoParts] : []),
       ...(empty ? [emptyPattern] : []),
+      ...(wrapped ? [wrappedPattern] : []),
       ...(feed ? [feedPattern] : []),
     ],
   },
@@ -185,7 +194,7 @@ export default ts.config(
     ignores: ['src/lib/ui/**'],
     rules: {
       'no-restricted-imports': restricted({
-        bits: true,
+        wrapped: true,
         empty: true,
         feed: true,
       }),
@@ -201,17 +210,21 @@ export default ts.config(
     rules: { 'no-restricted-imports': restricted({ feed: true }) },
   },
   {
+    files: ['src/lib/kit/**/*.{ts,svelte}'],
+    rules: { 'no-restricted-imports': restricted({ bits: false }) },
+  },
+  {
     files: FEED_OWNERS,
     ignores: ['src/lib/ui/**'],
     rules: {
-      'no-restricted-imports': restricted({ bits: true, empty: true }),
+      'no-restricted-imports': restricted({ empty: true }),
     },
   },
   {
     files: MONACO_OWNERS,
     rules: {
       'no-restricted-imports': restricted({
-        bits: true,
+        wrapped: true,
         empty: true,
         feed: true,
         parts: false,

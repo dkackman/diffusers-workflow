@@ -1,0 +1,48 @@
+{
+  "id": "CompositeVideo",
+  "description": "Puts the subject of a clip you already have over a new background: BEN3 mattes the clip frame by frame, then the subject's own pixels are laid over the background. No video model redraws the actor, and the result keeps the clip's size, frames, fps and sound. 'video' is the clip. Give one background and set the other to null: 'background' is a still, held for the whole clip, and 'background_clip' is a clip at least as long as 'video' at the same fps; either is scaled to fill and centre-cropped. The camera in 'video' should be locked, or 'background_clip' should move the same way. The actor keeps the light they were shot in. 'shrink' pulls the matte's edge in by that many pixels and 'feather' softens it; 2 and 1 were chosen at 960x544, and 0 and 0 use the matte as BEN3 made it. The matte is saved beside the composite as an intermediate. The minutes are for a 5 s clip at 960x544 and grow with length and size. How to choose a background: get_guide('tasks', section='composite_video').",
+  "summary": "Put a clip's subject over a new background, a still or a clip: BEN3 matte, then a composite with the clip's sound.",
+  "cost": [
+    {"device": "cuda", "name": "RTX 3090", "vram_gb": 24, "minutes": 0.5}
+  ],
+  "variables": {
+    "video": "asset:clip.mp4",
+    "background": "asset:background.png",
+    "background_clip": null,
+    "shrink": 2,
+    "feather": 1
+  },
+  "steps": [
+    {
+      "name": "matte",
+      "task": {
+        "command": "matte_video",
+        "arguments": {
+          "video": "variable:video"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "subfolder": "intermediate"
+      }
+    },
+    {
+      "name": "composite",
+      "task": {
+        "command": "composite_video",
+        "arguments": {
+          "foreground": "variable:video",
+          "matte": "previous_result:matte",
+          "background": "variable:background",
+          "background_clip": "variable:background_clip",
+          "shrink": "variable:shrink",
+          "feather": "variable:feather"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "subfolder": "final"
+      }
+    }
+  ]
+}

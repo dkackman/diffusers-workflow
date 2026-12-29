@@ -40,7 +40,7 @@ test('a changed gallery tile shows the bar over its picture, picked or not', asy
   const tile = page.locator('.cellwrap').first()
   await expect(tile).toBeVisible()
   expectVisible(await bar(tile))
-  await tile.locator('input.pick').check({ force: true })
+  await tile.getByRole('checkbox').check()
   await expect(tile).toHaveClass(/picked/)
   expectVisible(await bar(tile))
   await page.screenshot({

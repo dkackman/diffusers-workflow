@@ -1,0 +1,33 @@
+{
+  "id": "CameraShake",
+  "description": "Shakes the framing of a clip that is already rendered, on the CPU. 'clip' is the video: an 'output:' or 'asset:' ref. 'hits' lists the frames an impact lands on, each a jolt that dies away over 'decay_frames'; empty shakes the whole clip. 'amount' is the furthest the picture moves, as a share of its size: 0.005 is a handheld feel, 0.02 a jolt, 0.04 a heavy blow. 'rate' is about how many swings a second. The clip is zoomed in by the same reach while it shakes, so no edge shows. The same 'seed' repeats the same shake.",
+  "summary": "Shake the camera on a finished clip, throughout or as a jolt at each impact. CPU only.",
+  "variables": {
+    "clip": "asset:clip.mp4",
+    "hits": [],
+    "amount": 0.02,
+    "decay_frames": 12,
+    "rate": 8.0,
+    "seed": null
+  },
+  "steps": [
+    {
+      "name": "shake",
+      "task": {
+        "command": "shake_video",
+        "arguments": {
+          "clip": "variable:clip",
+          "hits": "variable:hits",
+          "amount": "variable:amount",
+          "decay_frames": "variable:decay_frames",
+          "rate": "variable:rate",
+          "seed": "variable:seed"
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "subfolder": "final"
+      }
+    }
+  ]
+}

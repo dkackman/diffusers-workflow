@@ -10,7 +10,7 @@ repository it downloads from.
 
 ## Code included in this repository
 
-Each copied or ported file keeps its upstream licence notice in its header.
+Each copied or ported Python file keeps its upstream licence notice in its header.
 
 | File | Source | Licence |
 |---|---|---|
@@ -22,6 +22,10 @@ Each copied or ported file keeps its upstream licence notice in its header.
 | [dw/tasks/mmaudio_decoder.py](../dw/tasks/mmaudio_decoder.py) | Loads diffusers' `MMAudioVAE` and `MMAudioVocoder`; the vocoder is [BigVGAN](https://github.com/NVIDIA/BigVGAN) (no BigVGAN code is copied here: the classes are diffusers') | BigVGAN: MIT, Copyright (c) 2024 NVIDIA CORPORATION |
 | [dw/community_pipelines/pipeline_flux_rf_inversion.py](../dw/community_pipelines/pipeline_flux_rf_inversion.py) | The diffusers community RF-Inversion pipeline, after [RF Inversion](https://rf-inversion.github.io/) by Litu Rout, Yujia Chen, Nataniel Ruiz, Constantine Caramanis, Sanjay Shakkottai and Wen-Sheng Chu | Apache-2.0, Copyright 2024 Black Forest Labs and The HuggingFace Team |
 | [dw/prompt_weighting.py](../dw/prompt_weighting.py) | Based on [sd_embed](https://github.com/xhinker/sd_embed) by Andrew Zhu | Apache-2.0 |
+| [ui/src/lib/kit/](../ui/src/lib/kit/) | The web UI's components, copied from [shadcn-svelte](https://github.com/huntabyte/shadcn-svelte) and trimmed | MIT, [ui/src/lib/kit/LICENSE.md](../ui/src/lib/kit/LICENSE.md) |
+| The built web UI (in the wheel and the Docker image) | The Geist and Geist Mono fonts, from [vercel/geist-font](https://github.com/vercel/geist-font) | SIL Open Font License 1.1 |
+
+The wheel and the image carry both licence texts in `dw/server/ui/licenses/`.
 
 ## Model weights with their own terms
 
@@ -157,7 +161,21 @@ A ComfyUI node pack for refining faces in MiniMax H3 takes, under the MIT
 licence. Two concepts are reimplemented in `crop_face_track`
 ([dw/tasks/face_track.py](../dw/tasks/face_track.py)): choosing which subject to
 follow when several faces are visible (`select`), and staying lost after a lost
-face track rather than jumping to another face. No code was adapted.
+face track rather than jumping to another face. A third concept, redrawing the
+smallest faces strongly with the character's picture as a Ref2VA reference, is
+what `minimax/face-repair-ref`
+([#1320](https://github.com/dkackman/diffusers-workflow/issues/1320)) does. No
+code was adapted.
+
+### [VRGDG_CustomNodePack](https://github.com/vrgamegirl19/VRGDG_CustomNodePack)
+
+A ComfyUI node pack for music videos, read at `4d65882` (2026-12-26). Its node
+code is under the VRGameDevGirl licence, so only a concept was taken: its face
+pass pastes a strong redraw back through a mask of the person, not a round
+patch. `paste_face_track`'s `source_matte` and `repaired_matte`, and
+`minimax/face-repair-ref`, which uses them, reimplement that
+([#1320](https://github.com/dkackman/diffusers-workflow/issues/1320)). No code
+was adapted.
 
 ### [Alex240z/ComfyUI-H3-ReTime](https://github.com/Alex240z/ComfyUI-H3-ReTime)
 
@@ -340,6 +358,18 @@ code taken) inspired the visual-memory-at-a-cut probe and guidance
 shot passed as a video reference so the place, props and wardrobe hold across an
 angle change, and its rule that a shot with speech never takes a whole earlier
 clip, only the frames before the cut.
+
+### *How to Become an AI Film Director* (Alex Prompter)
+
+A free textbook ("2027 edition"), pages 1-7 of 12 read in December 2026. Ideas
+only, in our own words; no text was copied. It inspired the `script-to-video`
+skill's story checks
+([plugins/dw/skills/script-to-video/references/story-check.md](../plugins/dw/skills/script-to-video/references/story-check.md)):
+a loose idea put in one sentence, and each shot adding something new and
+leaving a question. It also inspired the `storyboard` skill's note on repeating
+a framing to show time passing
+([#2274](https://github.com/dkackman/diffusers-workflow/issues/2274)). The book
+gives these as craft rules without measurements, and dw hasn't measured them.
 
 ### ckinpdx/ComfyUI-MMH3Tools
 

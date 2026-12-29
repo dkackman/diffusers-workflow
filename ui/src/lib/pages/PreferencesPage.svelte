@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { Button } from '../kit/button'
+  import Box from '../ui/Box.svelte'
+  import TextField from '../ui/TextField.svelte'
   import { action } from '../action.svelte'
   import { api } from '../api'
   import { resource } from '../resource.svelte'
@@ -137,40 +140,41 @@
 
 {#if read.data}
   {const data = $derived(read.data)}
-  <p class="muted intro">
+  <p class="muted">
     When a workflow or agent asks for an image (or another kind of output)
     without naming a model, dw picks one from that preference's list. Each list
     has three tiers — Draft is fastest, Best is highest quality — and dw runs
     the first model in the tier that this machine can run.
   </p>
 
-  <div class="panel top">
-    <!-- the control carries the same words as its name -->
-    <span class="muted" aria-hidden="true">
-      Requests that don't name a tier run at
-    </span>
-    <Segmented
-      label="Requests that don't name a tier run at"
-      size="sm"
-      options={TIERS.map((t) => ({
-        value: t,
-        label: t.charAt(0).toUpperCase() + t.slice(1),
-      }))}
-      value={data.default_tier as (typeof TIERS)[number]}
-      onselect={(tier) => void setTier.run(tier, data.etag)}
-    />
-    {#if tierStale}
-      {const held = $derived(tierStale)}
-      <StaleNotice
-        what="The default tier"
-        onreload={() => {
-          tierStale = null
-          void read.refresh()
-        }}
-        onoverwrite={() => setTier.run(held.tier, held.etag ?? undefined)}
+  <Box>
+    <div class="top">
+      <!-- the control carries the same words as its name -->
+      <span class="muted" aria-hidden="true">
+        Requests that don't name a tier run at
+      </span>
+      <Segmented
+        label="Requests that don't name a tier run at"
+        options={TIERS.map((t) => ({
+          value: t,
+          label: t.charAt(0).toUpperCase() + t.slice(1),
+        }))}
+        value={data.default_tier as (typeof TIERS)[number]}
+        onselect={(tier) => void setTier.run(tier, data.etag)}
       />
-    {/if}
-  </div>
+      {#if tierStale}
+        {const held = $derived(tierStale)}
+        <StaleNotice
+          what="The default tier"
+          onreload={() => {
+            tierStale = null
+            void read.refresh()
+          }}
+          onoverwrite={() => setTier.run(held.tier, held.etag ?? undefined)}
+        />
+      {/if}
+    </div>
+  </Box>
 
   {#each shown as key (key)}
     <PreferenceCard
@@ -196,44 +200,46 @@
   {/each}
 
   {#if creating}
-    <form
-      class="panel addkey"
-      aria-label="New preference"
-      onsubmit={(e) => addKey(e, data.default_tier)}
-    >
-      <label for="new-key">Name</label>
-      <input
-        id="new-key"
-        placeholder="image_edit"
-        bind:value={newKey}
-        oninput={() => (keyRefused = null)}
-        aria-invalid={keyRefused ? true : undefined}
-        aria-describedby={keyRefused ? 'new-key-problem' : undefined}
-      />
-      <p class="muted">
-        A workflow uses it by naming preference:&lt;name&gt; as a step's
-        workflow path.
-      </p>
-      <Suggest
-        aria-label="First model for the {data.default_tier} tier"
-        placeholder="first model for {data.default_tier}…"
-        suggestions={names}
-        bind:value={firstModel}
-      />
-      <span class="buttons">
-        <button type="button" class="quiet" onclick={closeNew}>Cancel</button>
-        <button type="submit" disabled={!newKey.trim() || !firstModel.trim()}>
-          Create
-        </button>
-      </span>
-      {#if keyRefused}
-        <p id="new-key-problem" class="warn" role="alert">{keyRefused}</p>
-      {/if}
-    </form>
+    <Box>
+      <form
+        aria-label="New preference"
+        onsubmit={(e) => addKey(e, data.default_tier)}
+      >
+        <div class="grid gap-4">
+          <TextField
+            label="Name"
+            id="new-key"
+            placeholder="image_edit"
+            hint="A workflow uses it by naming preference:<name> as a step's workflow path."
+            bind:value={newKey}
+            oninput={() => (keyRefused = null)}
+            error={keyRefused}
+          />
+          <Suggest
+            label="First model for the {data.default_tier} tier"
+            placeholder="first model for {data.default_tier}…"
+            suggestions={names}
+            bind:value={firstModel}
+          />
+          <span class="buttons">
+            <Button variant="outline" size="sm" onclick={closeNew}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              type="submit"
+              disabled={!newKey.trim() || !firstModel.trim()}
+            >
+              Create
+            </Button>
+          </span>
+        </div>
+      </form>
+    </Box>
   {:else}
-    <button
-      type="button"
-      class="quiet"
+    <Button
+      variant="outline"
+      size="sm"
       disabled={editing !== null}
       title={editing !== null
         ? 'Save or discard the open edit first'
@@ -241,41 +247,19 @@
       onclick={() => (creating = true)}
     >
       New preference
-    </button>
+    </Button>
   {/if}
 {/if}
 
 <style>
-  .intro {
-    margin: 0 0 var(--space-3);
-  }
-  .top,
-  .addkey {
+  .top {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-2) var(--space-3);
-  }
-  .top {
-    padding: var(--space-3) var(--space-4);
-    margin-bottom: var(--space-3);
-  }
-  .addkey {
-    padding: var(--space-3) var(--space-4);
-  }
-  .addkey input {
-    width: auto;
-    min-width: 12rem;
+    gap: var(--space-4);
   }
   .buttons {
     display: flex;
     gap: var(--space-2);
-  }
-  .addkey p {
-    flex-basis: 100%;
-    margin: 0;
-  }
-  .warn {
-    color: var(--warn);
   }
 </style>

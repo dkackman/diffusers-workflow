@@ -91,9 +91,10 @@ def resolve_prompt_reference(reference, prompt_dir=None, base_dir=None, library=
     found = library.find(name, refuse=True)
     if found:
         return found[0]
-    searched = ", ".join(root.root for root in library.roots())
+    # Named by origin, not directory, as an asset's miss is
+    searched = ", ".join(dict.fromkeys(root.origin for root in library.roots()))
     raise ValueError(
-        f"No prompt named '{name}' in {searched} - a prompt reference names "
+        f"No prompt named '{name}' in the prompt library ({searched}) - a prompt reference names "
         f"a .json file under the prompt directory, without the extension"
     )
 

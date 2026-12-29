@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SearchField from '../ui/SearchField.svelte'
   import { fromAction } from 'svelte/attachments'
   // The input side of the gallery (#165). Until this page existed there was
   // no way to see what the asset library held short of reading an `asset:`
@@ -7,7 +8,7 @@
   // examples library was shadowing. The UX is the gallery's on purpose:
   // folder groups, a contact-sheet grid, and the viewer with the recipe
   // beside it.
-  import { FolderOpen } from '@lucide/svelte'
+  import FolderOpen from '@lucide/svelte/icons/folder-open'
   import { api } from '../api'
   import {
     assetMedia,
@@ -26,6 +27,7 @@
   import { applyEdits, noEdits, settleEdits, withPatch } from '../gallery/order'
   import LoadState from '../ui/LoadState.svelte'
   import PageHeader from '../ui/PageHeader.svelte'
+  import PickBox from '../PickBox.svelte'
   import FolderGroups from '../FolderGroups.svelte'
   import { dropFiles } from '../dropFiles'
   import HintBar from '../HintBar.svelte'
@@ -342,14 +344,19 @@
 <svelte:window onkeydown={onKeydown} />
 
 <div
-  class="dropzone"
+  class="dropzone page"
   {@attach fromAction(dropFiles, () => ({
     ondrop: (files) => uploadFiles(files, shared ? 'shared' : 'workspace'),
     disabled: working,
   }))}
 >
   {#snippet search()}
-    <input class="filter" placeholder="filter…" bind:value={filter.value} />
+    <SearchField
+      label="filter…"
+      class="filter"
+      placeholder="filter…"
+      bind:value={filter.value}
+    />
   {/snippet}
   <PageHeader
     title={shared ? 'Shared assets' : 'Assets'}
@@ -360,7 +367,7 @@
       <ListSort {sort} />
       {#if !shared && elsewhereCount}
         <a
-          class="sidelink plain muted"
+          class="link"
           href={sharedHref('assets')}
           title="the shared asset library every workspace under this root can use"
         >
@@ -370,7 +377,7 @@
       <!-- One input for every section: which library the file lands in is
        uploadTarget, set by whichever button opened it -->
       <input
-        class="hiddenfile"
+        hidden
         type="file"
         multiple
         accept={UPLOAD_EXTENSIONS.join(',')}
@@ -404,13 +411,14 @@
     filtered={filterActive && shownCount > 0}
     onclear={() => (filter.value = '')}
   >
-    {#snippet emptyIcon()}<FolderOpen size={36} strokeWidth={1.5} />{/snippet}
+    {#snippet emptyIcon()}<FolderOpen size={32} />{/snippet}
     {#snippet emptyText()}
       Nothing in the asset library yet. Upload a file, or open one in the
-      <a href={wsHref(workspace.current, 'gallery')}>Gallery</a> and Save as
-      asset.
+      <a class="link" href={wsHref(workspace.current, 'gallery')}>Gallery</a>
+      and Save as asset.
       {#if !shared && elsewhereCount}
-        The <a href={sharedHref('assets')}>shared asset library</a> has {elsewhereCount}
+        The <a class="link" href={sharedHref('assets')}>shared asset library</a>
+        has {elsewhereCount}
         more.
       {/if}
     {/snippet}
@@ -458,17 +466,11 @@
               },
             ]}
           >
-            <!-- A sibling of the cell rather than a child: a checkbox nested in
-               a button is invalid, and keeping them apart is what lets a plain
-               click still open the asset -->
             {#if section.writable}
-              <input
-                class="pick"
-                type="checkbox"
-                checked={picks.has(name)}
-                aria-label="select {asset.name}"
+              <PickBox
+                {picks}
+                {name}
                 title="select this asset for a bulk action"
-                onclick={(e) => picks.toggle(name, e.shiftKey)}
               />
             {/if}
             <OutputTile
@@ -514,8 +516,5 @@
 <style>
   .dropzone {
     min-height: 60vh;
-  }
-  .hiddenfile {
-    display: none;
   }
 </style>

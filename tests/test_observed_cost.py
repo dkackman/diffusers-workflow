@@ -302,7 +302,7 @@ class TestTaskOnlyHasNoWarmState:
     def test_a_task_only_workflow_reports_cold_even_though_had_load_is_false(self):
         """No pipeline step ever logs a 'loading' phase, so every run of a
         task-only workflow arrives with had_load=False - and _observed
-        (dw/plan.py) only ever quotes cold_minutes, so a workflow like
+        (dw/plan_pricing.py) only ever quotes cold_minutes, so a workflow like
         templates/dissolve-between-shots could never earn basis: 'observed'
         no matter how much history it had (#439)."""
         definition = workflow(["shots"], shots=[1, 2, 3])
@@ -733,6 +733,10 @@ NO_DRIVERS = {
     # `dilate` grows the mask, not the work, so nothing moves the run (#974).
     "workflows/templates/remove-object.json": "cost follows the input image",
     "workflows/templates/segment-and-remove.json": "cost follows the input image",
+    # What moves these is the length and size of the clip handed over, and a
+    # driver may not be text; `shrink` and `feather` do not move them (#2269).
+    "workflows/templates/composite-video.json": "cost follows the input clip",
+    "workflows/templates/matte-video.json": "cost follows the input clip",
     # Size, steps and batch are fixed in the step; only prompt and seed are
     # variables, and neither moves the run (#1711).
     "workflows/models/krea2.json": "no variable moves the cost",

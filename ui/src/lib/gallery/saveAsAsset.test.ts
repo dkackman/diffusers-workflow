@@ -107,9 +107,10 @@ it('an existing name asks Replace, Keep both or Cancel', async () => {
   const labels = within(dialog)
     .getAllByRole('button')
     .map((b) => b.textContent?.trim())
+    .filter((label) => label !== 'Close')
   expect(labels.sort()).toEqual(['Cancel', 'Keep both', 'Replace'])
   const replace = within(dialog).getByRole('button', { name: 'Replace' })
-  expect(replace.classList.contains('danger')).toBe(true)
+  expect(replace.dataset.variant).toBe('destructive')
   expect(within(dialog).getByRole('button', { name: 'Keep both' }).title).toBe(
     'save it as face-2.png',
   )

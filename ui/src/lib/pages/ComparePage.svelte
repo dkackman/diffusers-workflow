@@ -1,9 +1,17 @@
 <script lang="ts">
+  import { Skeleton } from '../kit/skeleton'
+  import { Button } from '../kit/button'
+  import * as Table from '../kit/table'
+  import IconButton from '../ui/IconButton.svelte'
+  import { Slider } from '../kit/slider'
   // Two to four outputs side by side - the seed sweep, the int4 vs int8
   // pair, the 12 vs 30 steps - with the arguments that differ called out
   // and every video on one transport, so a difference in motion is seen at
   // the same frame rather than remembered across two players
-  import { Columns2, Pause, Play, X } from '@lucide/svelte'
+  import Columns2 from '@lucide/svelte/icons/columns-2'
+  import Pause from '@lucide/svelte/icons/pause'
+  import Play from '@lucide/svelte/icons/play'
+  import X from '@lucide/svelte/icons/x'
   import { api } from '../api'
   import { untrack } from 'svelte'
   import {
@@ -16,6 +24,7 @@
   import { openInHash } from '../mediaViewer'
   import { hashQuery, replaceRoute } from '../router.svelte'
   import { resource, type Resource } from '../resource.svelte'
+  import Panel from '../Panel.svelte'
   import LoadState from '../ui/LoadState.svelte'
   import PageHeader from '../ui/PageHeader.svelte'
   import {
@@ -34,7 +43,6 @@
   import MediaViewer from '../ui/MediaViewer.svelte'
   import MissingFile from '../ui/MissingFile.svelte'
   import { missingFile } from '../missingFile.svelte'
-  import Skeleton from '../ui/Skeleton.svelte'
 
   let { names }: { names: string[] } = $props()
   // The router hands a new array on every hashchange, the viewer's `?open=`
@@ -134,6 +142,12 @@
   const back = $derived(
     from ?? { href: galleryHref, label: SECTION_LABELS.ws.gallery },
   )
+  // The slider holds hundredths, and rounds a clip's own time to one: that
+  // echo is not a person's, and seeking to it would stutter a clip playing
+  const end = $derived(Math.ceil(Math.max(length, time) * 100) / 100)
+  function slide(to: number) {
+    if (Math.abs(to - time) > 0.0051) seek(to)
+  }
   function seek(to: number) {
     time = to
     for (const v of present()) v.currentTime = to
@@ -182,36 +196,40 @@
     )
 </script>
 
-<PageHeader title="Compare" baseline {back} />
+<PageHeader title="Compare" {back} />
 
 <MissingFile leaf={stray.missing} ondismiss={stray.dismiss} />
 
-<LoadState of={comparison} label="the comparison" empty={names.length < 2}>
-  {#snippet emptyIcon()}<Columns2 size={36} strokeWidth={1.5} />{/snippet}
+<LoadState
+  of={comparison}
+  label="the comparison"
+  quiet={names.length < 2}
+  empty={names.length < 2}
+>
+  {#snippet emptyIcon()}<Columns2 size={32} />{/snippet}
   {#snippet emptyText()}<span>Nothing to compare yet.</span><br /><span>
       Tick two or more files in the Gallery, then press Compare.
-    </span><br /><a href={galleryHref}>Open the Gallery</a>{/snippet}
-  {#snippet skeleton()}{#if names.length >= 2}<Skeleton
-        tiles={names.length}
-        label="loading the comparison"
-      />{/if}{/snippet}
+    </span><br /><a class="link" href={galleryHref}>
+      Open the Gallery
+    </a>{/snippet}
+  {#snippet skeleton()}{#if names.length >= 2}<div class="loading">
+        {#each names as name (name)}<Skeleton />{/each}
+      </div>{/if}{/snippet}
   {#if cells.some((c) => c.file?.kind === 'video')}
     <div class="transport">
-      <button
-        class="quiet icon"
+      <IconButton
+        icon={playing ? Pause : Play}
+        label={playing ? 'pause all' : 'play all'}
         onclick={playPause}
-        aria-label={playing ? 'pause all' : 'play all'}
-      >
-        {#if playing}<Pause size={14} />{:else}<Play size={14} />{/if}
-      </button>
-      <input
-        type="range"
-        min="0"
-        max={length || 0}
-        step="0.01"
-        value={time}
-        oninput={(e) => seek(Number(e.currentTarget.value))}
+      />
+      <Slider
+        type="single"
+        class="flex-1"
         aria-label="position in every video"
+        max={end}
+        step={0.01}
+        value={time}
+        onValueChange={slide}
       />
       <span class="num muted">{time.toFixed(2)} s</span>
     </div>
@@ -242,26 +260,24 @@
         {:else}
           <div class="sound">
             <MediaBody file={tile} fit={false} />
-            <button
-              type="button"
-              class="quiet"
+            <Button
+              variant="outline"
+              size="sm"
               aria-label="Open {tile.label}"
               title="open this file large"
               onclick={() => (open = cell.name)}
             >
               Open
-            </button>
+            </Button>
           </div>
         {/if}
-        <button
-          type="button"
-          class="quiet icon remove"
-          aria-label="Remove from comparison"
-          title="Remove from comparison"
-          onclick={() => without(cell.name)}
-        >
-          <X size={14} />
-        </button>
+        <span class="remove">
+          <IconButton
+            icon={X}
+            label="Remove from comparison"
+            onclick={() => without(cell.name)}
+          />
+        </span>
         {#if cell.file}
           <figcaption>
             <span class="mono">{tile?.label}</span>
@@ -286,21 +302,22 @@
   </div>
 
   {#if differing.length}
-    <section class="panel">
-      <h2>What differs</h2>
-      <table class="datatable">
-        <tbody>
+    <Panel title="What differs">
+      <Table.Root>
+        <Table.Body>
           {#each differing as key (key)}
-            <tr>
-              <th scope="row">{key}</th>
+            <Table.Row>
+              <Table.Head scope="row">{key}</Table.Head>
               {#each cells as cell (cell.name)}
-                <td class="mono">{valueText(argumentOf(cell.meta, key))}</td>
+                <Table.Cell class="mono">
+                  {valueText(argumentOf(cell.meta, key))}
+                </Table.Cell>
               {/each}
-            </tr>
+            </Table.Row>
           {/each}
-        </tbody>
-      </table>
-    </section>
+        </Table.Body>
+      </Table.Root>
+    </Panel>
   {:else if cells.filter((c) => c.meta).length > 1}
     <p class="muted">
       Same model, seed and arguments - the files differ only in what the job
@@ -312,6 +329,11 @@
 <MediaViewer {items} bind:open ongone={stray.gone} />
 
 <style>
+  .loading {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+  }
   .grid {
     display: grid;
     grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
@@ -328,14 +350,14 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-  }
-  .cell {
     position: relative;
   }
+  /* Over the picture's corner, on its own ground */
   .remove {
     position: absolute;
     top: var(--space-1);
     right: var(--space-1);
+    background: var(--card);
   }
   .sound {
     display: flex;
@@ -353,14 +375,14 @@
   .cell :global(.media-body) {
     display: block;
     width: 100%;
-    background: var(--panel-2);
-    border: 1px solid var(--line);
+    background: var(--muted);
+    border: 1px solid var(--border);
   }
   figcaption {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
-    font-size: var(--t-sm);
+    font-size: var(--text-sm);
   }
   .mono {
     font-family: var(--font-mono);
@@ -373,19 +395,5 @@
     align-items: center;
     gap: var(--space-2);
     margin-bottom: var(--space-3);
-  }
-  .transport input {
-    flex: 1;
-  }
-  table {
-    font-size: var(--t-sm);
-  }
-  th {
-    font-family: var(--font-mono);
-    font-size: inherit;
-    white-space: nowrap;
-  }
-  td {
-    overflow-wrap: anywhere;
   }
 </style>

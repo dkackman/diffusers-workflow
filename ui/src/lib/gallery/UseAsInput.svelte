@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button } from '../kit/button'
   // The dialog behind Use as input… (GA-10): the workspace's workflows that
   // take the open file's kind, one button each. It sits beside the viewer,
   // not inside its More menu, which closes (and unmounts what it holds)
@@ -50,47 +51,44 @@
 
 {#if file && kind}
   <Modal bind:open label={`Use ${leafName(file.name)} as input`}>
-    <h2>Use {leafName(file.name)} as input</h2>
     <LoadState of={catalog} label="the workflows" quiet={false}>
       {#if targets.length}
-        <p class="hint muted">
+        <p class="hint">
           Workflows in this workspace that take {article}
           {kind}:
         </p>
         <ul class="targets">
           {#each targets as target (target.workflow)}
             <li>
-              <button
-                type="button"
-                class="quiet"
+              <Button
+                variant="outline"
+                size="sm"
                 onclick={() => choose(target)}
                 title={`${target.workflow} fills ${target.variable} with this file`}
               >
                 {shown.get(target.workflow)}
-              </button>
+              </Button>
               <span class="muted"><code>{target.variable}</code></span>
             </li>
           {/each}
         </ul>
       {:else}
-        <p class="hint muted">
+        <p class="hint">
           No workflow in this workspace takes {article}
           {kind}.
         </p>
       {/if}
     </LoadState>
-    <div class="actions">
-      <button type="button" class="quiet" onclick={() => (open = false)}>
-        Cancel
-      </button>
-    </div>
+    {#snippet footer()}
+      <Button variant="secondary" onclick={() => (open = false)}>Cancel</Button>
+    {/snippet}
   </Modal>
 {/if}
 
 <style>
   .targets {
     list-style: none;
-    margin: 0 0 var(--space-2);
+    margin: var(--space-2) 0 0;
     padding: 0;
     display: flex;
     flex-direction: column;
@@ -98,7 +96,7 @@
   }
   .targets li {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: var(--space-2);
   }
 </style>

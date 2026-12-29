@@ -400,14 +400,14 @@ carries `rerun_of`.
 | --- | --- |
 | `list_guides()` | The documentation the engine serves: each guide's name, what it covers, and its section headings. Match a request's shape against a heading |
 | `get_guide(name, section=None)` | One section of a guide, matched loosely (a `###` subsection resolves too, and a heading's trailing parenthesised suffix is ignored). Without `section` the answer is the guide's index: its opening, its first section, and `sections`/`withheld` naming the rest. A whole guide can cost more than the tool surface does to connect |
-| `list_workflows(shape=None, traits=None, configures=None, include_models=False)` | Stored workflows. With no filter each entry is cut to `summary` and `shape` (`view: "summary"`, with a `note`). Filtered, each entry carries `summary`, `shape`, `traits`, `cost`, `observed_minutes`/`observed_runs` (this box's own finished runs), output kinds, `variable_names`, and when set `lists` (per list variable: entry fields, steps over it, default length; `cost[].per_entry` prices one entry), `constraints` and `configures`. `shape` is one of `image`, `image-set`, `image-edit`, `shot`, `sequence`, `audio`, `text`, `utility`; `traits` is comma-separated and all must match (`has-audio`, `chained`, `image-conditioned`, `identity-referenced`, `needs-input-media`, `composes-workflows`); an unknown value is a 400 listing the vocabulary. Templates only by default; `configures=<template>` lists the checkpoint configs tuned for one, `include_models=true` lists them all. `libraries` names the roots searched (`origin`, `root`, `writable`), `shadowed` the names a nearer root hides |
+| `list_workflows(shape=None, traits=None, configures=None, include_models=False)` | Stored workflows. With no filter each entry is cut to `summary` and `shape` (`view: "summary"`, with a `note`). Filtered, each entry carries `summary`, `shape`, `traits`, `cost`, `observed_minutes`/`observed_runs` (this box's own finished runs), output kinds, `variable_names`, and when set `lists` (per list variable: entry fields, steps over it, default length; `cost[].per_entry` prices one entry), `constraints` and `configures`. `shape` is one of `image`, `image-set`, `image-edit`, `shot`, `sequence`, `audio`, `text`, `utility`; `traits` is comma-separated and all must match (`has-audio`, `chained`, `image-conditioned`, `identity-referenced`, `needs-input-media`, `composes-workflows`); an unknown value is a 400 listing the vocabulary. Templates only by default; `configures=<template>` lists the checkpoint configs tuned for one, `include_models=true` lists them all. `libraries` names the libraries searched, in order (`origin`, `writable`), `shadowed` the names a nearer root hides |
 | `get_workflow(name, variables_only=False, workspace=None)` | One stored workflow's full JSON. `variables_only=true` returns just its variables and defaults, long strings cut to 200 characters and named in `truncated` (`shots[0].prompt` for one inside a list). A variable whose constraint says `required: true` has no default (null): give it in `arguments`, or validate and run refuse it by name |
 | `get_schema(section=None)` | The workflow JSON schema (~8.6k tokens whole). `section` is one of `steps`, `pipelines`, `tasks`, `result`, `variables`, `configuration` and answers `{section, sections, elsewhere, schema}`; `elsewhere` says which section holds each `$ref` the fragment still has. An unknown section is a 404 naming the valid ones |
 | `list_pipelines()` | Every diffusers pipeline class this installation provides |
 | `get_pipeline_signature(name)` | A pipeline's real call arguments; for a modular pipeline class (`MiniMaxH3ModularPipeline`), its block graph's inputs |
 | `list_classes(kind)` | Class names of one kind: pipelines, models, schedulers or quantization |
 | `get_class(name, target="init")` | A class's argument schema at the entry point a workflow reaches it by: `init` the constructor (quantization configs, schedulers), `call` a pipeline's `__call__`, `load` `from_pretrained` plus the curated loading knobs |
-| `list_tasks()` | Every task command a task step can name |
+| `list_tasks()` | Every task command a task step can name, with a line on what each does (`summaries`) |
 | `get_task(command)` | A task command's argument schema |
 | `list_models()` | What the Hugging Face cache holds, largest first. Each row's `last_job_use` is when a dw job that named the repo last started (epoch seconds, `null` if none has); `last_accessed` is the files' atime, the fallback when it is `null` |
 | `get_memory(device=None)` | VRAM and RAM per card in `workers` (the top level repeats the first card; `device`, e.g. `cuda:1`, asks for one). `gpu_*` is the card. `host_memory_rss_mb` / `host_memory_peak_rss_mb` are the worker's resident and peak host memory, beside the machine's `host_memory_total_mb` / `host_memory_available_mb`; on Linux `host_memory_rss_anon_mb` / `host_memory_rss_file_mb` split resident memory into owned pages and mapped checkpoint pages the kernel can drop. `host_pinned_reserved_mb` / `host_pinned_allocated_mb` are torch's pinned-host cache, part of RSS and invisible to `gpu_*`. A host field the platform cannot measure is absent. `live: true` is a reading taken now; `live: false` with `info: null` means nothing is resident; `live: false` with `info` is a cached reading with `reason` (`job_running`, `worker_stopped`, `worker_busy`, `worker_unreachable`) and `age_seconds`. Compare only live readings |
@@ -508,7 +508,7 @@ enhancers and the LoRA catalog.
 
 | Tool | Purpose |
 | --- | --- |
-| `download_model(repo_id, acknowledged_cost=False)` | Fetch a whole model repo at `main` into the cache; returns once the download starts. It does not pre-fetch a single pinned file a task names; the task fetches that on its first run |
+| `download_model(repo_id, acknowledged_cost=False)` | Fetch a whole model repo at `main` into the cache; returns once the download starts. It does not pre-fetch a single pinned file a task names; the task fetches that on its first run. A repo already downloading is refused with the running download's id |
 | `list_downloads()` | Downloads running or recently run |
 | `cancel_download(download_id)` | Stop a running download; the record shows `cancel_requested: true` until `cancelled`. Partial files stay cached and resume on a retry |
 | `delete_model(repo, acknowledged_cost=False)` | Delete every cached revision of one repo. Not recoverable locally |
@@ -572,7 +572,11 @@ The loop ([The loop](WORKFLOW_GUIDE.md#the-loop) is the full version):
 While a job runs, `get_job` and `wait_for_job` carry `progress`: the step, the
 phase (`loading`, `generating`, `decoding`, `saving`) with the model in
 `phase_detail`, `seconds_in_phase`, `seconds_since_event`, and
-`denoise_step`/`denoise_total_steps` (null until the denoise loop starts). A
+`denoise_step`/`denoise_total_steps` (null until the denoise loop starts).
+`time_left` is what the whole job has left at the pace of its own finished
+segments, list members or iterations (`seconds`, `basis`, `finished`, `total`,
+and `not_counted`, the utility tasks left out of `seconds`); it is null until a
+first piece has finished and for a job with no repeated part. A
 run is healthy while `denoise_step` moves between polls minutes apart, and
 stuck when it is a number that stays put while `seconds_since_event` climbs.
 Two silent stretches are normal: the lead-in under `generating` with a null

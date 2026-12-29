@@ -428,12 +428,15 @@ class Dispatcher:
         foreign = host.foreign()
         # A warm worker idling on another card holds its models in host RAM
         # and waits on nothing, so it is never "running" and never frees by
-        # itself (#1407)
+        # itself (#1407). One cleared since its last job (or never given one)
+        # has no identity and nothing more to give up, though its process
+        # keeps some RSS: counting it would hold the job forever (#2246)
         idle = [
             (other, rss)
             for other in self.slots
             if other is not slot
             and other.current_job_id is None
+            and other.last_identity is not None
             and (rss := _worker_rss_mb(other))
         ]
         if not running and not foreign and not idle:

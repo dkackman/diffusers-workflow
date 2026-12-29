@@ -1,0 +1,293 @@
+{
+  "id": "BenchRefineStrengthMeasure",
+  "summary": "#2265 probe: face drift and lip sync of the refined takes against their sources.",
+  "description": "Stage 1 of #2249 (#2265): scores each source and its arms refined at 0.3, 0.5 and 0.6 against a face cut from the source itself, and clip A's lip sync against the source's own sound. Clip A's base-model re-render is scored for information only. Record: bench/records/refine-strength-2249.md.",
+  "variables": {
+    "a_src": "output:H3Ladder_S3_L1_sp_s7/20261017-211344-c370e513/final/H3Ladder_S3_L1_sp_s7-episode.1-0.0.mp4",
+    "a_base": "output:H3Ladder_S3_L5_sp_s7/20261017-200212-1a0eb9c8/final/H3Ladder_S3_L5_sp_s7-episode.1-0.0.mp4",
+    "a_03": "output:templates/minimax/h3-seam-pass/20261227-054934-1cd01e7a/final/MiniMaxH3SeamPass-mux.3-0.0.mp4",
+    "a_05": "output:templates/minimax/h3-seam-pass/20261227-060230-f352e02a/final/MiniMaxH3SeamPass-mux.3-0.0.mp4",
+    "a_06": "output:templates/minimax/h3-seam-pass/20261227-060731-3f160fce/final/MiniMaxH3SeamPass-mux.3-0.0.mp4",
+    "b_src": "output:templates/minimax/video-with-audio-768p/20261227-054719-4965b7f5/final/MiniMaxH3768p-text_to_video_audio.0-0.0.mp4",
+    "b_03": "output:templates/minimax/h3-seam-pass/20261227-055724-cf1a7bc6/final/MiniMaxH3SeamPass-mux.3-0.0.mp4",
+    "b_05": "output:templates/minimax/h3-seam-pass/20261227-061128-2e0b38f7/final/MiniMaxH3SeamPass-mux.3-0.0.mp4",
+    "b_06": "output:templates/minimax/h3-seam-pass/20261227-061629-6544021d/final/MiniMaxH3SeamPass-mux.3-0.0.mp4"
+  },
+  "steps": [
+    {
+      "name": "a_still",
+      "task": {
+        "command": "get_frame",
+        "arguments": {
+          "video": "variable:a_src",
+          "frame_index": 40
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "a_face",
+      "task": {
+        "command": "recenter_crop",
+        "arguments": {
+          "image": "previous_result:a_still",
+          "center_x": 0.1525,
+          "center_y": 0.208,
+          "crop": 0.39
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "subfolder": "references",
+        "file_base_name": "a_face"
+      }
+    },
+    {
+      "name": "b_still",
+      "task": {
+        "command": "get_frame",
+        "arguments": {
+          "video": "variable:b_src",
+          "frame_index": 60
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "b_face",
+      "task": {
+        "command": "recenter_crop",
+        "arguments": {
+          "image": "previous_result:b_still",
+          "center_x": 0.4836,
+          "center_y": 0.3385,
+          "crop": 0.547
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "subfolder": "references",
+        "file_base_name": "b_face"
+      }
+    },
+    {
+      "name": "drift_a_src",
+      "task": {
+        "command": "analyze_face_drift",
+        "arguments": {
+          "video": "variable:a_src",
+          "reference": "previous_result:a_face",
+          "threshold": 0.363,
+          "samples_per_shot": 16
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "drift_a_src"
+      }
+    },
+    {
+      "name": "drift_a_base",
+      "task": {
+        "command": "analyze_face_drift",
+        "arguments": {
+          "video": "variable:a_base",
+          "reference": "previous_result:a_face",
+          "threshold": 0.363,
+          "samples_per_shot": 16
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "drift_a_base"
+      }
+    },
+    {
+      "name": "drift_a_03",
+      "task": {
+        "command": "analyze_face_drift",
+        "arguments": {
+          "video": "variable:a_03",
+          "reference": "previous_result:a_face",
+          "threshold": 0.363,
+          "samples_per_shot": 16
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "drift_a_03"
+      }
+    },
+    {
+      "name": "drift_a_05",
+      "task": {
+        "command": "analyze_face_drift",
+        "arguments": {
+          "video": "variable:a_05",
+          "reference": "previous_result:a_face",
+          "threshold": 0.363,
+          "samples_per_shot": 16
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "drift_a_05"
+      }
+    },
+    {
+      "name": "drift_a_06",
+      "task": {
+        "command": "analyze_face_drift",
+        "arguments": {
+          "video": "variable:a_06",
+          "reference": "previous_result:a_face",
+          "threshold": 0.363,
+          "samples_per_shot": 16
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "drift_a_06"
+      }
+    },
+    {
+      "name": "drift_b_src",
+      "task": {
+        "command": "analyze_face_drift",
+        "arguments": {
+          "video": "variable:b_src",
+          "reference": "previous_result:b_face",
+          "threshold": 0.363,
+          "samples_per_shot": 16
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "drift_b_src"
+      }
+    },
+    {
+      "name": "drift_b_03",
+      "task": {
+        "command": "analyze_face_drift",
+        "arguments": {
+          "video": "variable:b_03",
+          "reference": "previous_result:b_face",
+          "threshold": 0.363,
+          "samples_per_shot": 16
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "drift_b_03"
+      }
+    },
+    {
+      "name": "drift_b_05",
+      "task": {
+        "command": "analyze_face_drift",
+        "arguments": {
+          "video": "variable:b_05",
+          "reference": "previous_result:b_face",
+          "threshold": 0.363,
+          "samples_per_shot": 16
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "drift_b_05"
+      }
+    },
+    {
+      "name": "drift_b_06",
+      "task": {
+        "command": "analyze_face_drift",
+        "arguments": {
+          "video": "variable:b_06",
+          "reference": "previous_result:b_face",
+          "threshold": 0.363,
+          "samples_per_shot": 16
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "drift_b_06"
+      }
+    },
+    {
+      "name": "lips_a_src",
+      "task": {
+        "command": "measure_lip_sync",
+        "arguments": {
+          "video": "variable:a_src",
+          "audio": "variable:a_src"
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "lips_a_src"
+      }
+    },
+    {
+      "name": "lips_a_03",
+      "task": {
+        "command": "measure_lip_sync",
+        "arguments": {
+          "video": "variable:a_03",
+          "audio": "variable:a_src"
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "lips_a_03"
+      }
+    },
+    {
+      "name": "lips_a_05",
+      "task": {
+        "command": "measure_lip_sync",
+        "arguments": {
+          "video": "variable:a_05",
+          "audio": "variable:a_src"
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "lips_a_05"
+      }
+    },
+    {
+      "name": "lips_a_06",
+      "task": {
+        "command": "measure_lip_sync",
+        "arguments": {
+          "video": "variable:a_06",
+          "audio": "variable:a_src"
+        }
+      },
+      "result": {
+        "content_type": "application/json",
+        "subfolder": "final",
+        "file_base_name": "lips_a_06"
+      }
+    }
+  ]
+}

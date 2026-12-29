@@ -7,7 +7,10 @@ import JobRow from './JobRow.svelte'
 
 vi.mock('../api', async () => (await import('../test/apiMock')).apiModule())
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  document.body.replaceChildren()
+})
 
 const job = (over: Partial<JobSummary> = {}) =>
   ({
@@ -24,19 +27,23 @@ const job = (over: Partial<JobSummary> = {}) =>
 
 function show(over: Partial<JobSummary> = {}, props: object = {}) {
   const onmove = vi.fn()
+  const table = document.body.appendChild(document.createElement('table'))
   render(JobRow, {
-    job: job(over),
-    queueSize: 3,
-    showWorkspace: false,
-    prompt: '',
-    percent: null,
-    proof: null,
-    onmove,
-    ...props,
+    target: table.createTBody(),
+    props: {
+      job: job(over),
+      queueSize: 3,
+      showWorkspace: false,
+      prompt: '',
+      percent: null,
+      proof: null,
+      onmove,
+      ...props,
+    },
   })
   return onmove
 }
-const row = () => screen.getByRole('link')
+const row = () => screen.getByRole('row')
 const moves = () =>
   screen
     .queryAllByRole('button', { name: /^move j-1 / })
@@ -44,7 +51,9 @@ const moves = () =>
 
 it('links to the job in its workspace, under its id', () => {
   show({}, { prompt: 'a cat\non a mat', showWorkspace: true })
-  expect(row().getAttribute('href')).toBe('#/ws/film/jobs/j-1')
+  expect(screen.getByRole('link').getAttribute('href')).toBe(
+    '#/ws/film/jobs/j-1',
+  )
   expect(row().textContent).toContain('j-1')
   expect(row().textContent).toContain('a cat')
   expect(screen.getByTitle('workspace').textContent?.trim()).toBe('film')
@@ -63,7 +72,7 @@ it.each([
 it('hands up a move, and says every button waits while one is in flight', async () => {
   const onmove = show({ queue_position: 1 })
   await fireEvent.click(screen.getByRole('button', { name: /front/ }))
-  expect(onmove).toHaveBeenCalledWith(expect.anything(), 'j-1', 'front')
+  expect(onmove).toHaveBeenCalledWith('j-1', 'front')
   cleanup()
   show({ queue_position: 1 }, { busyId: 'other' })
   for (const button of screen.getAllByRole('button'))

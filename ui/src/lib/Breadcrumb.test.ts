@@ -2,6 +2,7 @@ import { cleanup, render, screen } from '@testing-library/svelte'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Breadcrumb from './Breadcrumb.svelte'
 import { SECTION_LABELS } from './routes'
+import { workspace } from './workspace.svelte'
 import { api } from './test/apiMock'
 
 vi.mock('./api', async () => (await import('./test/apiMock')).apiModule())
@@ -21,7 +22,7 @@ afterEach(cleanup)
 const links = () =>
   screen
     .getAllByRole('link')
-    .map((a) => [a.textContent, a.getAttribute('href')])
+    .map((a) => [a.textContent?.trim(), a.getAttribute('href')])
 
 it('an overview route renders both crumbs even though they share an href', () => {
   at('#/ws/studio/overview')
@@ -79,5 +80,25 @@ it('the not-found crumb is not a link', () => {
   at('#/ws/studio/nope')
   render(Breadcrumb)
   expect(screen.queryAllByRole('link')).toEqual([])
-  expect(screen.getByText('Page not found').tagName).toBe('SPAN')
+  expect(screen.getByText('Page not found').closest('a')).toBeNull()
+})
+
+it("a workspace's page says when it was last used, another page does not", async () => {
+  workspace.changed = { studio: Date.now() / 1000 - 7200 }
+  at('#/ws/studio/gallery')
+  const { container } = render(Breadcrumb)
+  expect(container.querySelector('time')?.textContent).toMatch(
+    /last used 2 h ago/,
+  )
+  cleanup()
+  at('#/server/models')
+  expect(render(Breadcrumb).container.querySelector('time')).toBeNull()
+})
+
+it('a page opened from another names it between the two', () => {
+  at('#/ws/studio/compare/a')
+  render(Breadcrumb, {
+    back: { href: '#/ws/studio/jobs/j1', label: 'Job' },
+  })
+  expect(links().map(([label]) => label)).toEqual(['studio', 'Job', 'Compare'])
 })

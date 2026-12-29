@@ -1,11 +1,13 @@
 <script lang="ts" module>
   import { CHIP, type ItemRef } from './itemState'
+  import TextButton from './TextButton.svelte'
   // Other items named in a sentence, each a way to its row with its state
   // in words: the row's "waits on" and the lines here
   export { deps }
 </script>
 
 <script lang="ts">
+  import Fold from '../ui/Fold.svelte'
   import AttemptStrip from './AttemptStrip.svelte'
   import NoteList from './NoteList.svelte'
   import { moreId, type ItemState, type Take } from './itemState'
@@ -70,13 +72,9 @@
 
 {#snippet deps(list: ItemRef[], go: (key: string) => void)}
   {#each list as dep, i (i)}
-    {i ? ', ' : ''}<button
-      type="button"
-      class="bare ref"
-      onclick={() => go(dep.key)}
-    >
+    {i ? ', ' : ''}<TextButton class="ref" onclick={() => go(dep.key)}>
       {dep.title}
-    </button><span class={{ bad: dep.display === 'failed' }}>
+    </TextButton><span class={{ bad: dep.display === 'failed' }}>
       {` (${CHIP[dep.display].word})`}
     </span>
   {/each}
@@ -113,12 +111,12 @@
   />
   <!-- What it runs is detail: after the notes, folded -->
   {#if item.workflow}
-    <details class="runs">
-      <summary>
+    <Fold data-testid="item-runs">
+      {#snippet heading()}
         Runs <code>{item.workflow}</code>{args.length
           ? ` with ${args.length} ${args.length === 1 ? 'argument' : 'arguments'}`
           : ''}
-      </summary>
+      {/snippet}
       {#if args.length}
         <ul class="args">
           {#each args as [name, value] (name)}
@@ -128,7 +126,7 @@
       {:else}
         <p class="sub muted">No arguments.</p>
       {/if}
-    </details>
+    </Fold>
   {/if}
 </div>
 
@@ -139,39 +137,24 @@
     gap: var(--space-3);
     /* under the main column: past the handle and the proof (--handle is
        the row's) */
-    padding: 0 0.8rem var(--space-4)
-      calc(0.2rem + var(--handle) + 96px + 2 * var(--space-3));
+    padding: 0 0 var(--space-4) calc(var(--handle) + 56px + 2 * var(--space-3));
   }
   .more.under {
-    padding-left: calc(0.2rem + var(--handle) + var(--space-3));
+    padding-left: calc(var(--handle) + var(--space-3));
   }
   .more[hidden] {
     display: none;
   }
   .sub {
     margin: 0;
-    font-size: var(--t-sm);
-  }
-  .ref {
-    /* in the line, as a link in a sentence is: a long title wraps with it */
-    display: inline;
-    text-align: left;
-    padding: 0;
-    color: var(--ink);
-    font-size: inherit;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-  .runs summary {
-    font-size: var(--t-sm);
-    cursor: pointer;
+    font-size: var(--text-xs);
   }
   .args {
     list-style: none;
     margin: var(--space-1) 0 0;
     padding: 0;
     font-family: var(--font-mono);
-    font-size: var(--t-xs);
+    font-size: var(--text-xs);
   }
   .args li {
     overflow: hidden;
@@ -181,7 +164,7 @@
   @container (max-width: 640px) {
     .more,
     .more.under {
-      padding-left: calc(0.2rem + var(--handle) + var(--space-2));
+      padding-left: calc(var(--handle) + var(--space-2));
     }
   }
 </style>

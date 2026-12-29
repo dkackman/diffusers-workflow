@@ -14,7 +14,7 @@ from `cinematography`; the shot list's fields from `script-to-video`.
 
 ## Before anything
 
-This skill is written for dw `0.28.1`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.29.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: Klein needs a CUDA card (`flux3-klein`'s rules apply:
    16 steps, no guidance, sides in multiples of 16, gated license). Board
@@ -115,6 +115,26 @@ After the shots exist, `templates/face-drift-check` measures whether the
 character's face held. A scene longer than one clip takes its shape (cuts, a
 chain or a bridge) from the `long-form` skill before its boards are drawn.
 
+### When the camera must be exact: a grey block-out (optional, H3)
+
+A board fixes one frame. A **block-out** is a rough grey 3D clip of the shot
+that H3 follows as a video reference, so it carries the camera, the places and
+the timing for the whole length. It isn't the animatic (step 4): that holds the
+boards as stills to judge the edit, and never goes into a render.
+
+Try it last, after camera words with a place card and after a window of the
+last take. dw doesn't render 3D: you write the script and the user's own
+Blender runs it. No Blender: stay with the place card.
+
+Tested on one room, one pair of people and two seeds, at 960x544 and 141 frames
+only. It takes about 40% more time, arms come out stiff, one wide take had
+weaker faces, one take in six had an unexplained smudge on a wall, and a later
+take had a blue-grey ghost figure behind the walking man. Both faults came from
+the reverse camera (2 of its 3 takes, 0 of 4 on wide and side), too few to blame
+the angle. Redo a take that shows a ghost; don't use it. It missed its probe's
+pass mark, and Don accepted it as optional. Settings, JSON, prompt and all the
+limits: `minimax-h3/references/blockout.md`.
+
 ## 3b. Boards for a match cut
 
 Same framing, same person, a new world each cut. Cast and seed hold the
@@ -129,6 +149,11 @@ woman from <Picture 2> ... Replace everything else in <Picture 1> with
 first seed. To change one thing only (add a hat), a single-reference edit of
 board 1 ("change only the hat") keeps the rest. Check the boards side by side
 before any video. Each board then becomes a shot's first frame (section 3).
+
+To show time passing, use the same framing twice: a loaf on the step, then the
+step empty. Edit board 1 with an instruction naming only the change ("remove
+only the loaf; the step is empty"). Removing the subject hasn't been tried for
+this, so compare the two boards first. Craft guidance, not measured.
 
 ## 4. Animatic
 
@@ -167,4 +192,5 @@ grid, each tile named with its position.
 
 `dw:flux3-klein`, `dw:cinematography`, `dw:script-to-video`; Higgsfield
 Popcorn (concept only) and Shot Board (MIT) for the two shapes;
+*How to Become an AI Film Director* (Alex Prompter) for time passing in 3b;
 `workflows/templates/animatic.json`; `docs/TASKS.md` (`stills_to_video`).

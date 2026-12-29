@@ -29,6 +29,7 @@ from ..api_models import (
     WorkflowSaved,
     WorkspaceCopied,
     WorkspaceDeleted,
+    WorkspaceFolders,
     WorkspaceInfo,
     WorkspaceList,
 )
@@ -48,6 +49,7 @@ from ...security import (
 from ...workflow import Workflow
 from ...workspace_copy import CopyRefused, copy_between
 from ...notes import read_workspace_note
+from ...workspace_folders import forget_workspace, place_workspaces, read_placed
 from ...library import (
     builtin_root,
     ReadOnlyLibraryError,
@@ -125,6 +127,7 @@ def list_workspaces(request: Request, times: bool = False):
     listed = [state.default_workspace]
     for name in names:
         listed.append(named_workspace(root, name, prompts_root=state.prompt_dir))
+    placed = read_placed(root.root) if root else {}
     described = []
     for space in listed:
         entry = space.describe()
@@ -135,6 +138,8 @@ def list_workspaces(request: Request, times: bool = False):
         note = read_workspace_note(space.root) if space.root else None
         if note:
             entry["note"] = note
+        if space.name in placed:
+            entry["folder"] = placed[space.name]
         described.append(entry)
     return {
         "workspace_root": root.root if root else None,
@@ -181,6 +186,34 @@ def add_workspace(http_request: Request, request: WorkspaceRequest):
     state.changes.forget(created.name)
     logger.info(f"Created workspace {request.name} at {created.root}")
     return created.describe()
+
+
+class WorkspaceFoldersRequest(BaseModel):
+    place: Dict[str, Optional[str]] = Field(
+        description="Folder by workspace name: '' takes the workspace out of "
+        "its folder, null forgets it was ever placed"
+    )
+
+
+@router.patch(
+    "/api/workspace-folders",
+    response_model=WorkspaceFolders,
+    response_model_exclude_unset=True,
+)
+@writes(WORKSPACES)
+def place_in_folders(http_request: Request, request: WorkspaceFoldersRequest):
+    """File workspaces in the sidebar's folders, all in one write. Display
+    only: nothing on disk moves. A folder exists while a workspace is in it,
+    so placing one creates it and placing its workspaces elsewhere renames
+    it. The default workspace is never filed (400)."""
+    root = workspace_root(http_request.app.state)
+    try:
+        placed = place_workspaces(root.root, request.place, workspace_names(root))
+    except InvalidInputError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    return {"placed": placed}
 
 
 class WorkspaceCopyRequest(BaseModel):
@@ -342,6 +375,7 @@ def remove_workspace(request: Request, name: str, acknowledged: bool = False):
         )
     except (ValueError, FileNotFoundError) as e:
         raise HTTPException(status_code=400, detail=str(e))
+    forget_workspace(root.root, name)
     forget_workspace_usage()
     manager.forget_workspace(name)
     state.changes.forget(name)

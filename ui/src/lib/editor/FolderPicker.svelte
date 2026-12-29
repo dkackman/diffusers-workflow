@@ -1,4 +1,6 @@
 <script lang="ts">
+  import SelectField from '../ui/SelectField.svelte'
+  import TextField from '../ui/TextField.svelte'
   import { NEW_FOLDER } from '../editorShell.svelte'
 
   // Which folder a save lands in: the root, an existing folder from the
@@ -18,27 +20,25 @@
   } = $props()
 </script>
 
-<select {id} class="folderpick" bind:value={folder} title="folder to save into">
+<SelectField
+  class="folderpick"
+  label="folder"
+  {id}
+  bind:value={folder}
+  title="folder to save into"
+>
   <option value="">(root)</option>
   {#each folders as existing (existing)}<option value={existing}>
       {existing}/
     </option>{/each}
   <option value={NEW_FOLDER}>new folder…</option>
-</select>
+</SelectField>
 {#if folder === NEW_FOLDER}
-  <input
+  <TextField
     class="newfolder"
+    label="new folder"
     bind:value={newFolder}
     placeholder="folder name"
     title={newFolderTitle}
   />
 {/if}
-
-<style>
-  .folderpick {
-    max-width: 160px;
-  }
-  .newfolder {
-    max-width: 140px;
-  }
-</style>

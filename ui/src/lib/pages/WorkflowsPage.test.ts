@@ -115,6 +115,12 @@ afterEach(() => {
   localStorage.clear()
 })
 
+it('names the folder workflows are read from, not the server directory', async () => {
+  render(WorkflowsPage)
+  await waitFor(() => expect(screen.getByText('workflows/')).toBeTruthy())
+  expect(document.body.textContent).not.toContain('/workspace/workflows')
+})
+
 it('narrows the list to one shape', async () => {
   await renderPage('tti')
   expect(card('shot')).toBeTruthy()
@@ -233,7 +239,10 @@ it('the examples view lists only read-only workflows and links under shared', as
   expect(card('flux-dev')!.getAttribute('href')).toBe(
     '#/shared/examples/models/flux-dev',
   )
-  expect(screen.queryByTitle('new workflow')).toBeNull()
+  expect(screen.queryByRole('link', { name: 'new workflow' })).toBeNull()
+  cleanup()
+  await renderPage('tti')
+  expect(screen.getByRole('link', { name: 'new workflow' })).toBeTruthy()
 })
 
 it('the examples view counts and offers chips for only the read-only population', async () => {
@@ -348,7 +357,7 @@ it('filtered to nothing keeps the shape and trait chips, and the library path', 
   await screen.findByText('Nothing matches those filters.')
   expect(screen.getByRole('group', { name: 'filter by shape' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'has-audio' })).toBeTruthy()
-  expect(screen.getByText('/workspace/workflows')).toBeTruthy()
+  expect(screen.getByText('workflows/')).toBeTruthy()
 })
 
 it('shows a skeleton while loading, not the empty state', async () => {

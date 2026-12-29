@@ -34,6 +34,7 @@ from .task_domains import (
     SELECT_RULES,
     SELECT_THRESHOLD_RULES,
     select_rule_problems,
+    task_argument_errors,
 )
 
 # --- A step's result 'fps' (was dw/result_fps.py) ---------------------------
@@ -476,9 +477,29 @@ def _task_errors(context):
     as-is would still fail. Anything else task_signature_errors reports - a
     genuinely missing or unknown argument - stays a hard error regardless.
     """
-    errors = task_signature_errors(
-        context.expanded, context.source_indices, context.definition
+    return _less_values_to_come(
+        context,
+        task_signature_errors(
+            context.expanded, context.source_indices, context.definition
+        ),
     )
+
+
+def _task_domain_errors(context):
+    """task_argument_errors, less what `_task_errors` drops too: an argument
+    absent only because its variable is null (`text_overlay`'s `text`, one of
+    two it could be given, #2282)."""
+    return _less_values_to_come(
+        context,
+        task_argument_errors(
+            context.expanded, context.source_indices, written=context.definition
+        ),
+    )
+
+
+def _less_values_to_come(context, errors):
+    """The errors less those a caller's value for a null `variable` would
+    answer, as `_task_errors` describes."""
     if context.arguments is None:
         errors = [e for e in errors if "variable" not in e]
     elif context.argument_errors:

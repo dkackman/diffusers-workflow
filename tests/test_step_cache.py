@@ -898,6 +898,9 @@ TEMPLATE_PIPELINE_KEYS = {
     "minimax/face-repair.json": {
         "refine": "2a7fdf989a40500620fb03212502bbda8f52827f5fcd872b8fda182fab2fac77"
     },
+    "minimax/face-repair-ref.json": {
+        "refine": "26af47ee4084e9f0b84add510e2e0866249c0680fc1f3898a3115b7093f3528f"
+    },
     "minimax/regional-edit.json": {
         "edit": "2a7fdf989a40500620fb03212502bbda8f52827f5fcd872b8fda182fab2fac77"
     },
@@ -951,6 +954,10 @@ TEMPLATE_PIPELINE_KEYS = {
         "main": "29e6aa24618a4fa930946c49d30367670f652ab49fb7d653d77db74aecb19ad9"
     },
     "recenter-crop.json": {},
+    "change-speed.json": {},
+    "reverse-clip.json": {},
+    "punch-in.json": {},
+    "camera-shake.json": {},
     "relevel-clip.json": {},
     "layer-sounds.json": {},
     "mute-region.json": {},
@@ -963,6 +970,7 @@ TEMPLATE_PIPELINE_KEYS = {
         "inpaint": "8ece64de576884be947f5af07c5713b92d3a1e641035434ef805629f12ae8c77"
     },
     "matte-video.json": {},
+    "composite-video.json": {},
     "segment-and-remove.json": {},
     "segment.json": {},
     "step-caching.json": {

@@ -69,8 +69,12 @@ track (`pair_audio`, and `join_windows`, which builds its frame side from the
 windows and puts the source's track back whole, #601), or builds a video with
 no shots at all (a decode, a face-track crop, or `window_video`'s one window
 of a longer source, #601), or clips the list to a kept span
-(`trim_video`, via `trimmed_shots(shots, head_trim, keep_frames)`, sample side
-cleared; a clip with no shots carries one spanning the kept frames, #627).
+(`trim_video`, via `trimmed_shots` with `track=` the cut track: each measured
+sample span is clipped and re-based to it, an unmeasured one stays null (#2323);
+a clip with no shots carries one spanning the kept frames, #627).
+`change_speed` moves each boundary to the frame that now shows it
+(`retimed_shots`), and `reverse_video` turns the list round, each seam's
+attributes going to the shot that now opens it (`reversed_shots`).
 `restore_to_source` clips the source's list, handed over in `fit_to_model`'s
 record, to the frames it keeps: the model output between them is a decode with
 none (#2212). `chain_repair_splice` builds its list from the take's: the repaired span
@@ -86,6 +90,7 @@ references (`step_shots`). The mp4 itself carries nothing: the record lives in
 the manifest and on the artifact, not in the file.
 """
 
+import bisect
 import copy
 
 from .events import emit_warning
@@ -218,7 +223,69 @@ _SEAM_KEYS = (
 )
 
 
-def trimmed_shots(shots, head_trim, keep_frames=None):
+def retimed_shots(shots, indices, fps, sample_rate, total_samples):
+    """The shots of a video whose output frame i shows source frame
+    `indices[i]` (`change_speed`): a non-decreasing list, so each shot starts
+    at the first output frame that shows one of its own. A shot sped past
+    entirely is dropped, and the shot after it takes over a cut it opened
+    with. The track was stretched as a whole, so the sample
+    side is read off the frames (`remeasured_shots`). `segment_file` goes: the
+    file it names no longer matches the frames."""
+    if not shots:
+        return None
+    indices = list(indices)
+
+    def place(frame):
+        return bisect.bisect_left(indices, frame)
+
+    moved, skipped_cut = [], False
+    for shot in shots:
+        start = place(shot["start_frame"])
+        end = place(shot["start_frame"] + shot["num_frames"])
+        if end <= start:
+            skipped_cut = skipped_cut or is_cut_shot(shot)
+            continue
+        entry = {**shot, "start_frame": start, "num_frames": end - start}
+        if skipped_cut and moved and not is_cut_shot(entry):
+            entry["hard_cut"] = True
+        skipped_cut = False
+        entry.pop("segment_file", None)
+        if shot.get("overlap_frames"):
+            blended = place(shot["start_frame"] + shot["overlap_frames"]) - start
+            entry["overlap_frames"] = blended
+        moved.append(entry)
+    return remeasured_shots(moved, fps, sample_rate, total_samples)
+
+
+def reversed_shots(shots, fps, sample_rate, total_samples):
+    """The shots of a video played backwards (`reverse_video`), in their new
+    order. A seam belongs to the shot that opens it, so what a shot recorded
+    about its seam moves to the shot that was before it; the frames a dissolve
+    blended move with it, to the head of the shot they now lead into."""
+    if not shots:
+        return None
+    total = sum(shot["num_frames"] for shot in shots)
+    turned = []
+    for index in range(len(shots) - 1, -1, -1):
+        shot = shots[index]
+        following = shots[index + 1] if index + 1 < len(shots) else {}
+        start = shot["start_frame"] + (shot.get("overlap_frames") or 0)
+        end = shot["start_frame"] + shot["num_frames"]
+        end += following.get("overlap_frames") or 0
+        entry = {
+            key: value
+            for key, value in shot.items()
+            if key not in _SEAM_KEYS and key != "segment_file"
+        }
+        entry.update({key: following[key] for key in _SEAM_KEYS if key in following})
+        if entry.pop("audio_bleed_ms", None) is not None:
+            # The bleed now runs up to the cut instead of over it
+            entry["hard_cut"] = True
+        turned.append({**entry, "start_frame": total - end, "num_frames": end - start})
+    return remeasured_shots(turned, fps, sample_rate, total_samples)
+
+
+def trimmed_shots(shots, head_trim, keep_frames=None, track=None):
     """The shots of a video after dropping `head_trim` frames off its start.
 
     concat_videos trims the head of every video after the first before
@@ -231,8 +298,13 @@ def trimmed_shots(shots, head_trim, keep_frames=None):
 
     `keep_frames` also clips the tail (`trim_video`): only the frames
     `[head_trim, head_trim + keep_frames)` remain, a shot wholly past them is
-    dropped and one straddling the end is cut short. The sample side is
-    cleared the same way.
+    dropped and one straddling the end is cut short.
+
+    `track` is `(first_sample, total_samples)` for a caller that cut the
+    track to the same span with no crossfade (`trim_video`): each shot's
+    measured span is then clipped to that stretch and re-based on it, so an
+    overrun a join measured survives the trim. A shot the source never
+    measured stays unmeasured.
     """
     if not shots or (not head_trim and keep_frames is None):
         return shots
@@ -252,6 +324,7 @@ def trimmed_shots(shots, head_trim, keep_frames=None):
             "start_sample": None,
             "num_samples": None,
         }
+        record["start_sample"], record["num_samples"] = _sample_window(shot, track)
         if start > shot["start_frame"] or (head_trim and start == head_trim):
             # The cut fell inside this shot or on its start, so the seam that
             # opened it is at or before the cut, not in what is left: its
@@ -261,6 +334,18 @@ def trimmed_shots(shots, head_trim, keep_frames=None):
                 record.pop(key, None)
         clipped.append(record)
     return clipped
+
+
+def _sample_window(shot, track):
+    """(start_sample, num_samples) of a shot inside the `(first_sample,
+    total_samples)` stretch of its track, else (None, None)."""
+    start, count = shot.get("start_sample"), shot.get("num_samples")
+    if track is None or start is None or count is None:
+        return None, None
+    first, total = track
+    begin = min(max(start - first, 0), total)
+    end = min(max(start + count - first, 0), total)
+    return begin, end - begin
 
 
 def nested_shots(
@@ -527,7 +612,7 @@ def carries_shots(command):
     that only carries the list over would repeat it where the caller can
     do nothing about it (#568).
     """
-    return command in ("pair_audio", "interpolate_frames")
+    return command in ("pair_audio", "interpolate_frames", "composite_video")
 
 
 def duplicate_shot_names(shots):

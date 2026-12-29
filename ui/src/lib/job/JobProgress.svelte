@@ -1,4 +1,9 @@
 <script lang="ts">
+  import Fold from '../ui/Fold.svelte'
+  import Check from '@lucide/svelte/icons/check'
+  import Circle from '@lucide/svelte/icons/circle'
+  import { Spinner } from '../kit/spinner'
+  import Meter from '../ui/Meter.svelte'
   import type { StepProgress } from '../progress'
   import { formatApprox, formatDuration } from '../format'
 
@@ -29,141 +34,84 @@
 
   const denoise = $derived(progress.denoise)
   const done = $derived(steps.filter((s) => finishedSteps.includes(s)).length)
+  const activeStep = $derived(
+    running && listStep && steps.includes(listStep) ? listStep : null,
+  )
+  const counted = $derived(
+    denoise
+      ? [
+          `${denoise.step}${denoise.total_steps ? ` / ${denoise.total_steps}` : ''}`,
+          etaSeconds !== null &&
+            `${formatApprox(etaSeconds)} left in this step`,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : '',
+  )
 </script>
 
+<h2>Progress</h2>
 {#if running}
-  <h2>Progress</h2>
   {@render list()}
+  {#if activeStep}
+    <!-- Indeterminate while the step counts nothing -->
+    <Meter
+      label={activeStep}
+      value={denoise?.total_steps ? denoise.step : null}
+      max={denoise?.total_steps || undefined}
+      note={counted}
+    />
+    <!-- The counter tells the generating story on its own; every
+         other phase is time the bar cannot account for -->
+    {#if progress.label && (!denoise || progress.phase !== 'generating')}
+      <p class="muted" title="what this step is doing now">{progress.label}</p>
+    {/if}
+    {#if stall}
+      <p
+        class="warn"
+        title="the engine reports no progress event - long silences are normal for some models"
+      >
+        no event for {formatDuration(stall.seconds)} in {stall.phase}
+      </p>
+    {/if}
+  {/if}
 {:else}
-  <h2>Progress</h2>
-  <details class="progress">
-    <summary>
-      <span class="muted">
-        {done} of {steps.length} steps{took === null
-          ? ''
-          : ` · ${formatDuration(took)}`}
-      </span>
-    </summary>
+  <Fold
+    data-testid="job-steps"
+    summary="{done} of {steps.length} steps{took === null
+      ? ''
+      : ` · ${formatDuration(took)}`}"
+  >
     {@render list()}
-  </details>
+  </Fold>
 {/if}
 
 {#snippet list()}
-  {#each steps as step (step)}
-    <div class="step">
-      <span
-        class={[
-          'dot',
-          {
-            done: finishedSteps.includes(step),
-            active: step === listStep && running,
-          },
-        ]}
-      ></span>
-      <span
-        class={{ muted: step !== listStep && !finishedSteps.includes(step) }}
+  <ol class="mt-1 space-y-1">
+    {#each steps as step (step)}
+      {const state = $derived(
+        finishedSteps.includes(step)
+          ? 'done'
+          : step === activeStep
+            ? 'now'
+            : 'to come',
+      )}
+      <li
+        class="flex items-center gap-2"
+        data-state={state}
+        aria-current={state === 'now' ? 'step' : undefined}
       >
-        {step}
-      </span>
-      {#if step === listStep && running}
-        {#if denoise}
-          <div class="bar">
-            <div
-              class="fill"
-              style:width={denoise.total_steps
-                ? (100 * denoise.step) / denoise.total_steps + '%'
-                : '100%'}
-            ></div>
-          </div>
-          <span class="muted count">
-            {denoise.step}{denoise.total_steps
-              ? ` / ${denoise.total_steps}`
-              : ''}
-            {#if etaSeconds !== null}· {formatApprox(etaSeconds)} left in this step{/if}
-          </span>
-        {/if}
-        <!-- The counter tells the generating story on its own; every
-           other phase is time the bar cannot account for -->
-        {#if progress.label && (!denoise || progress.phase !== 'generating')}
-          <span class="muted phase" title="what this step is doing now">
-            {progress.label}
-          </span>
-        {/if}
-        {#if stall}
-          <span
-            class="stall"
-            title="the engine reports no progress event - long silences are normal for some models"
-          >
-            no event for {formatDuration(stall.seconds)} in {stall.phase}
-          </span>
-        {/if}
-      {/if}
-    </div>
-  {/each}
+        {#if state === 'done'}<Check size={14} class="text-success" />
+        {:else if state === 'now'}<Spinner
+            class="text-running size-3.5"
+            aria-label="running"
+            role="img"
+          />
+        {:else}<Circle size={14} class="text-muted-foreground/50" />{/if}
+        <span class={['font-mono text-xs', state === 'to come' && 'muted']}>
+          {step}
+        </span>
+      </li>
+    {/each}
+  </ol>
 {/snippet}
-
-<style>
-  /* The heading sits above; the summary holds the count, the marker kept */
-  .progress summary {
-    cursor: pointer;
-  }
-  .progress[open] summary {
-    margin-bottom: var(--space-2);
-  }
-  .stall {
-    font-size: 0.82rem;
-    color: var(--warn);
-  }
-  .phase {
-    font-size: 0.82rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .step {
-    display: flex;
-    align-items: center;
-    gap: 0.7rem;
-    padding: 0.3rem 0;
-  }
-  .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--panel-2);
-    border: 1px solid var(--line);
-  }
-  .dot.done {
-    background: var(--good);
-    border-color: var(--good);
-  }
-  /* The step the worker is on right now - machine state, so it takes the
-     signal colour rather than the interactive ink */
-  .dot.active {
-    background: var(--live);
-    border-color: var(--live);
-    animation: dw-pulse 1.6s ease-in-out infinite;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .dot.active {
-      animation: none;
-    }
-  }
-  .bar {
-    flex: 1;
-    max-width: 340px;
-    height: 8px;
-    border-radius: 4px;
-    background: var(--panel-2);
-    overflow: hidden;
-  }
-  .fill {
-    height: 100%;
-    background: var(--live);
-    transition: width 0.3s;
-  }
-  .count {
-    font-variant-numeric: tabular-nums;
-    font-size: 0.8rem;
-  }
-</style>

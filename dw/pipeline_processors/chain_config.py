@@ -194,6 +194,8 @@ class ChainConfig:
         self.audio_reference = None
         self.holds_audio = False
         self.total_frames = None
+        # The first segment this run renders: past an earlier run's kept ones
+        self.start_index = 0
         self.duration_seconds = float(duration) if duration is not None else None
 
         if match_audio:
@@ -237,6 +239,21 @@ class ChainConfig:
     def end_index(self):
         """One past the last segment this run renders."""
         return self.stop_after if self.stops_early else len(self.plan)
+
+    def segment_event(self, segment, attempt):
+        """The `segment_start` fields for a planned segment, counted over the
+        segments this run renders: the kept ones of a resumed take and those
+        past `stop_after` are neither numbered nor ahead."""
+        ahead = [
+            later.num_frames for later in self.plan[segment.index + 1 : self.end_index]
+        ]
+        return {
+            "segment": segment.index - self.start_index + 1,
+            "total_segments": self.end_index - self.start_index,
+            "frames": segment.num_frames,
+            "frames_ahead": None if None in ahead else sum(ahead),
+            "attempt": attempt,
+        }
 
     def take_frames(self, shots):
         """(frames, shots) of the stitched take: the plan's `total_frames`

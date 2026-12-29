@@ -12,7 +12,7 @@ Lite-distill checkpoint, which fits a 24 GB card.
 
 ## Before anything
 
-This skill is written for dw `0.28.1`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.29.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device. On `mps` stop and say so: the video VAE's
    decode keeps memory per tile on Apple Silicon and the worker is killed
@@ -129,7 +129,9 @@ sentence.
      sentence loosely: a sound asked for twice may come once.
    - Then `get_job` for the manifest and its warnings, and give the user the
      gallery `url`.
-6. Save a keeper (`get_job_workflow`, `save_workflow`) to rerun it by name.
+6. Joining or finishing clips: cut, mix, level and title in dw, not local ffmpeg
+   (`get_guide("workflows", section="Finishing in dw")`).
+7. Save a keeper (`get_job_workflow`, `save_workflow`) to rerun it by name.
 
 ## Sources
 

@@ -238,7 +238,7 @@ test('the loading shell paints before the bundle', async ({ page }) => {
   await expect(boot).toContainText('Loading dw…')
   const paints = await boot.evaluate((el) => {
     const probe = document.createElement('div')
-    probe.style.background = 'var(--bg)'
+    probe.style.background = 'var(--background)'
     document.body.append(probe)
     const bg = getComputedStyle(probe).backgroundColor
     probe.remove()

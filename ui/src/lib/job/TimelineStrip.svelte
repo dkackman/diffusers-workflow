@@ -1,5 +1,5 @@
 <script lang="ts">
-  import CopyButton from '../CopyButton.svelte'
+  import CopyButton from '../ui/CopyButton.svelte'
   import DownloadLink from '../DownloadLink.svelte'
   import { label, shares, type TimelineSummary } from '../timeline'
 
@@ -53,7 +53,7 @@
               <div class="block clip" style:flex-basis="{widths[index] * 100}%">
                 <span class="name" title={label(item)}>{label(item)}</span>
                 {#if item.source}
-                  <CopyButton text={item.source} title="copy {item.source}" />
+                  <CopyButton text={item.source} label="copy {item.source}" />
                 {/if}
               </div>
             {/if}
@@ -94,13 +94,13 @@
   .kind {
     width: 3.2rem;
     flex: none;
-    font-size: var(--t-xs);
+    font-size: var(--text-xs);
     align-self: center;
   }
   .row {
     display: flex;
     flex: 1;
-    gap: 2px;
+    gap: var(--space-0);
     /* Every block holds a readable width; a long timeline scrolls */
     min-width: 100%;
   }
@@ -110,7 +110,6 @@
     min-width: 48px;
     min-height: 2rem;
     box-sizing: border-box;
-    border-radius: var(--radius-frame);
   }
   .clip {
     display: flex;
@@ -118,9 +117,9 @@
     justify-content: space-between;
     gap: var(--space-1);
     padding: 0 var(--space-1) 0 var(--space-2);
-    background: var(--panel-2);
-    border: 1px solid var(--line);
-    font-size: var(--t-xs);
+    background: var(--muted);
+    border: 1px solid var(--border);
+    font-size: var(--text-xs);
   }
   .name {
     overflow: hidden;
@@ -128,18 +127,18 @@
     white-space: nowrap;
   }
   .gap {
-    border: 1px dashed var(--line);
+    border: 1px dashed var(--border);
     background: repeating-linear-gradient(
       135deg,
       transparent 0 5px,
-      var(--line) 5px 6px
+      var(--border) 5px 6px
     );
   }
   .members {
     list-style: none;
     margin: var(--space-2) 0 0;
     padding: 0;
-    font-size: var(--t-sm);
+    font-size: var(--text-sm);
   }
   .members li {
     display: flex;

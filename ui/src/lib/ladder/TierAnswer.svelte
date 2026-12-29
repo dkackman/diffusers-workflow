@@ -1,4 +1,10 @@
 <script lang="ts">
+  import { Badge } from '../kit/badge'
+  import { Button } from '../kit/button'
+  import Working from '../ui/Working.svelte'
+  import CircleCheck from '@lucide/svelte/icons/circle-check'
+  import CircleX from '@lucide/svelte/icons/circle-x'
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
   import { untrack } from 'svelte'
   import { action } from '../action.svelte'
   import { api } from '../api'
@@ -172,70 +178,71 @@
     },
     { doing: (target) => `download ${target}` },
   )
+
+  const MARK = {
+    good: { icon: CircleCheck, ink: 'good' },
+    warn: { icon: TriangleAlert, ink: 'warn' },
+    bad: { icon: CircleX, ink: 'bad' },
+  }
 </script>
 
 <div class="tier" data-tier={tier}>
   <h3>
-    {tier}{#if isDefault}<span class="default">default</span>{/if}
+    {tier}{#if isDefault}<Badge variant="running">default</Badge>{/if}
   </h3>
   {#if rung?.error}
-    <p class="answer">
-      <span class="dot bad" aria-hidden="true"></span>
+    <div class="answer">
+      {@render mark('bad')}
       {refusalLead(rung.error, rung.skipped)}
-    </p>
+    </div>
   {:else if rung?.target}
-    <p class="answer">
-      <span
-        class={[
-          'dot',
-          {
-            good: !download,
-            warn: !!download && !failed,
-            bad: !!download && !!failed,
-          },
-        ]}
-        aria-hidden="true"
-      ></span>
+    <div class="answer">
+      {@render mark(!download ? 'good' : failed ? 'bad' : 'warn')}
       <code>{rung.target}</code>
       {#if download && checking}
-        <span class="note">checking…</span>
+        <Working label="checking…" />
       {:else if download && downloading}
-        <a class="note" href={serverHref('activity')}>downloading…</a>
+        <a class="link" href={serverHref('activity')}>downloading…</a>
       {:else if download}
-        <span class="note">{download.text}</span>
+        <span class="muted">{download.text}</span>
         {#if failed}
-          <span class="failure">
+          <span class="bad">
             download failed{failed.error ? `: ${failed.error}` : ''}
           </span>
         {:else if cancelled}
-          <span class="note">download cancelled</span>
+          <span class="muted">download cancelled</span>
         {:else if nothingStarted}
-          <span class="note">
+          <span class="muted">
             {skipLines.length
               ? 'nothing could be downloaded ahead:'
               : 'nothing was left to download'}
           </span>
         {/if}
         {#if offer}
-          <button
-            type="button"
-            class="quiet prefetch"
+          <Button
+            variant="outline"
+            size="sm"
             disabled={prefetch.busy}
             onclick={() => rung.target && prefetch.run(rung.target)}
           >
             Download now
-          </button>
+          </Button>
         {/if}
       {:else}
-        <span class="note">ready</span>
+        <span class="muted">ready</span>
       {/if}
-    </p>
+    </div>
     {#if download && skipLines.length}
       <ul class="prefetch-skipped">
         {#each skipLines as line, i (i)}
           <li class="muted">
             {#if line.href}
-              <a href={line.href} target="_blank" rel="noopener noreferrer">
+              <a
+                class="link"
+                href={line.href}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 {line.text}
               </a>
             {:else}
@@ -266,62 +273,35 @@
   {/if}
 </div>
 
+{#snippet mark(tone: keyof typeof MARK)}
+  {const { icon: Icon, ink } = $derived(MARK[tone])}
+  <Icon size={16} class={ink} aria-hidden="true" data-tone={tone} />
+{/snippet}
+
 <style>
   .tier {
-    font-size: var(--t-sm);
+    font-size: var(--text-sm);
   }
   h3 {
-    margin: 0 0 var(--space-1);
-    font-size: var(--t-sm);
-    font-weight: 600;
-  }
-  .default {
-    margin-left: var(--space-2);
-    padding: 0 0.4em;
-    border: 1px solid var(--select);
-    border-radius: var(--radius-1);
-    color: var(--select);
-    font-weight: 400;
-    font-size: var(--t-xs);
-  }
-  p {
-    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-2);
   }
   .answer {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
-    gap: var(--space-1) var(--space-2);
-  }
-  .dot {
-    width: 0.6em;
-    height: 0.6em;
-    border-radius: 50%;
-    background: currentColor;
-    display: inline-block;
-  }
-  .dot.good {
-    color: var(--good);
-  }
-  .dot.warn {
-    color: var(--warn);
-  }
-  .dot.bad {
-    color: var(--bad);
-  }
-  .note {
-    color: var(--muted);
-  }
-  .failure {
-    color: var(--bad);
+    align-items: center;
+    gap: var(--space-2);
   }
   .skipped,
-  .prefetch-skipped {
-    margin: var(--space-1) 0 0;
+  .prefetch-skipped,
+  .fallback {
+    margin: var(--space-2) 0 0;
     padding: 0;
     list-style: none;
   }
   .fallback {
-    margin-top: var(--space-1);
+    font-size: inherit;
   }
 </style>

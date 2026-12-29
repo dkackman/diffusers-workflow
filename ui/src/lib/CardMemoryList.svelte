@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DeviceRow from './DeviceRow.svelte'
   import type { CardReading } from './cardMemory'
   import { gbFromMb } from './format'
 
@@ -12,10 +13,7 @@
 {#if cards.some((c) => c.available)}
   <ul>
     {#each cards as c, i (c.device ?? i)}
-      <li>
-        <span class="card" title={c.name ?? ''}>
-          {c.device ?? c.name ?? 'GPU'}
-        </span>
+      <DeviceRow name={c.device ?? c.name ?? 'GPU'} title={c.name ?? ''}>
         {#if c.available}
           <span class="num">
             {gb(c.allocatedMb)}{#if c.totalMb}&nbsp;/ {gb(c.totalMb)}{/if} GB
@@ -37,7 +35,7 @@
         {:else}
           <span class="muted">no reading yet</span>
         {/if}
-      </li>
+      </DeviceRow>
     {/each}
   </ul>
 {:else}
@@ -51,15 +49,5 @@
     padding: 0;
     display: grid;
     gap: var(--space-1);
-  }
-  li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 var(--space-3);
-  }
-  .card {
-    font-family: var(--font-mono);
-    font-size: var(--t-sm);
   }
 </style>

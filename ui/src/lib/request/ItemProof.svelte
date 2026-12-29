@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { Check, CircleDashed, Clock, Lock, X } from '@lucide/svelte'
+  import { Spinner } from '../kit/spinner'
+  import Check from '@lucide/svelte/icons/check'
+  import CircleDashed from '@lucide/svelte/icons/circle-dashed'
+  import TimeIcon from '@lucide/svelte/icons/clock'
+  import Lock from '@lucide/svelte/icons/lock'
+  import X from '@lucide/svelte/icons/x'
   import { ledgerMedia } from '../media'
   import type { LedgerOutput } from '../types'
   import OutputTile from '../ui/OutputTile.svelte'
@@ -35,7 +40,7 @@
 
   const ICONS = {
     waiting: Lock,
-    queued: Clock,
+    queued: TimeIcon,
     failed: X,
     cancelled: X,
     done: Check,
@@ -81,7 +86,9 @@
 
 {#snippet why()}
   {#if shown === 'running'}
-    <span class="pulse-dot" aria-hidden="true"></span>
+    <span class="running" aria-hidden="true">
+      <Spinner aria-label={undefined} role={undefined} />
+    </span>
   {:else}
     <Icon size={size === 'cover' ? 14 : 18} aria-hidden="true" />
   {/if}
@@ -96,20 +103,22 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px dashed var(--line);
-    border-radius: var(--radius-frame);
-    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--muted);
+    color: var(--muted-foreground);
   }
   .slot.as-take {
     width: 240px;
     aspect-ratio: 4 / 3;
   }
   .slot.as-cover {
-    width: 48px;
+    width: 36px;
+    border-radius: var(--radius-md);
   }
   a.slot:hover {
-    border-color: var(--ink);
-    color: var(--ink);
+    border-color: var(--foreground);
+    color: var(--foreground);
   }
   .tilewrap {
     flex: none;

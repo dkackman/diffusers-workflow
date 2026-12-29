@@ -1,6 +1,10 @@
 <script lang="ts">
+  import { Badge } from '../kit/badge'
+  import IconButton from '../ui/IconButton.svelte'
   import { tick } from 'svelte'
-  import { ArrowDown, ArrowUp, X } from '@lucide/svelte'
+  import ArrowDown from '@lucide/svelte/icons/arrow-down'
+  import ArrowUp from '@lucide/svelte/icons/arrow-up'
+  import X from '@lucide/svelte/icons/x'
   import { serverHref } from '../routes'
   import type { PreferenceCheck, PreferenceTierCheck } from '../types'
   import AddTarget from './AddTarget.svelte'
@@ -106,7 +110,7 @@
   }
 
   // One tier's list element, to put focus back on a chip a key moved
-  const lists: Record<string, HTMLElement | null> = {}
+  const lists: Record<string, HTMLElement | null> = $state({})
   async function move(tier: string, i: number, by: number, refocus = false) {
     const next = moved(draft[tier], i, by)
     if (next === draft[tier]) return
@@ -147,8 +151,8 @@
     <div class="tier" data-tier={tier}>
       <h3>
         {keyLabel(tier)}
-        {#if tier === defaultTier}<span class="tag">default</span>
-        {:else if HINTS[tier]}<span class="tag">{HINTS[tier]}</span>{/if}
+        {#if tier === defaultTier}<Badge variant="running">default</Badge>
+        {:else if HINTS[tier]}<span class="note">{HINTS[tier]}</span>{/if}
       </h3>
       <div class="row">
         {#if draft[tier].length}
@@ -177,7 +181,7 @@
                     dragging: dragging?.tier === tier && dragging.i === i,
                   },
                 ]}
-                tabindex="0"
+                tabindex={0}
                 draggable="true"
                 aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
                 onkeydown={(e) => keydown(e, tier, i)}
@@ -198,35 +202,26 @@
                     <code>{name}</code>
                   {/if}
                   <span class="moves">
-                    <button
-                      type="button"
-                      class="bare icon"
-                      aria-label="Move {name} up"
+                    <IconButton
+                      icon={ArrowUp}
                       title="Try earlier"
+                      label="Move {name} up"
                       disabled={i === 0}
                       onclick={() => move(tier, i, -1)}
-                    >
-                      <ArrowUp size={12} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      class="bare icon"
-                      aria-label="Move {name} down"
+                    />
+                    <IconButton
+                      icon={ArrowDown}
                       title="Try later"
+                      label="Move {name} down"
                       disabled={i === draft[tier].length - 1}
                       onclick={() => move(tier, i, 1)}
-                    >
-                      <ArrowDown size={12} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      class="bare icon"
-                      aria-label="Remove {name}"
+                    />
+                    <IconButton
+                      icon={X}
                       title="Remove"
+                      label="Remove {name}"
                       onclick={() => (draft[tier] = removed(draft[tier], i))}
-                    >
-                      <X size={12} aria-hidden="true" />
-                    </button>
+                    />
                   </span>
                 </span>
                 {#each targetDevices(target) as device (device)}
@@ -241,10 +236,7 @@
                   <span class="note state">{line}</span>
                 {/each}
                 {#if state.download}
-                  <a
-                    class="note state"
-                    href={serverHref('models', 'downloaded')}
-                  >
+                  <a class="link" href={serverHref('models', 'downloaded')}>
                     {state.download}
                   </a>
                 {/if}
@@ -265,7 +257,9 @@
         />
       </div>
       {#if check?.error && draft[tier].length}
-        <p class="nothing">{refusalLead(check.error, check.skipped ?? [])}</p>
+        <p class="nothing bad">
+          {refusalLead(check.error, check.skipped ?? [])}
+        </p>
       {/if}
     </div>
   {/each}
@@ -276,7 +270,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    font-size: var(--t-sm);
+    font-size: var(--text-sm);
   }
   p {
     margin: 0;
@@ -285,15 +279,10 @@
     margin-bottom: calc(-1 * var(--space-2));
   }
   h3 {
-    margin: 0 0 var(--space-1);
-    font-size: var(--t-sm);
-    font-weight: 600;
-  }
-  .tag {
-    margin-left: var(--space-2);
-    color: var(--muted);
-    font-weight: 400;
-    font-size: var(--t-xs);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-2);
   }
   .row {
     display: flex;
@@ -314,11 +303,10 @@
     display: inline-flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 0.1rem;
+    gap: var(--space-0);
     padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-1);
-    background: var(--panel-2);
+    border: 1px solid var(--border);
+    background: var(--muted);
     cursor: grab;
   }
   .checking .target {
@@ -328,22 +316,22 @@
     opacity: 0.5;
   }
   .target.good {
-    border-color: var(--good);
+    border-color: var(--success);
   }
   .target.good .state {
-    color: var(--good);
+    color: var(--success);
   }
   .target.warn {
-    border-color: var(--warn);
+    border-color: var(--warning);
   }
   .target.warn .state {
-    color: var(--warn);
+    color: var(--warning);
   }
   .target.bad {
-    border-color: var(--bad);
+    border-color: var(--destructive);
   }
   .target.bad .state {
-    color: var(--bad);
+    color: var(--destructive);
   }
   .head {
     display: inline-flex;
@@ -354,14 +342,14 @@
     display: inline-flex;
   }
   .note {
-    color: var(--muted);
-    font-size: var(--t-xs);
+    font-size: var(--text-xs);
+    font-weight: 400;
+    color: var(--muted-foreground);
   }
   .arrow {
-    color: var(--muted);
+    color: var(--muted-foreground);
   }
   .nothing {
     margin-top: var(--space-1);
-    color: var(--bad);
   }
 </style>

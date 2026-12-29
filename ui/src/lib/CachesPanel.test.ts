@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/svelte'
 import { afterEach, expect, it, vi } from 'vitest'
 import CachesPanel from './CachesPanel.svelte'
 import { api } from './test/apiMock'
@@ -55,12 +61,14 @@ it("a refused clear shows the server's reason in one line, the detail folded", a
     new ApiError('A job is running.\nlong engine text', 409),
   )
   vi.mocked(confirmDialog).mockResolvedValue(true)
-  const { container } = render(CachesPanel)
+  render(CachesPanel)
   await screen.findByText('triton')
   await fireEvent.click(screen.getByRole('button', { name: /clear/i }))
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toContain("Couldn't clear that: A job is running.")
-  expect(container.querySelector('details')?.hasAttribute('open')).toBe(false)
+  expect(
+    within(alert).getByRole('button', { name: 'Engine detail' }),
+  ).toHaveAttribute('aria-expanded', 'false')
 })
 
 it('clear asks with the cost and runs once', async () => {

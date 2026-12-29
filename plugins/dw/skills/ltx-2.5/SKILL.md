@@ -11,7 +11,7 @@ schedule that is not a knob (except refine-in-place's `strength`, 0 preserve
 
 ## Before anything
 
-This skill is written for dw `0.28.1`; `get_server_info`'s `plugin` says whether that is current.
+This skill is written for dw `0.29.0-alpha.1`; `get_server_info`'s `plugin` says whether that is current.
 
 1. `get_server_info`: the device and workspace. On `mps` they run
    slower than CUDA `cost` says (quote a listing's `observed_minutes`
@@ -56,7 +56,9 @@ This skill is written for dw `0.28.1`; `get_server_info`'s `plugin` says whether
 - **A matte of the user's clip**: `templates/ltx2/alpha-matte` - a soft
   grey per-frame alpha, white = foreground, at the source's size and frame
   rate (`frame_rate` overrides the rate, never the frame count), for the
-  user's editor to composite. No prompt: the model picks the foreground and
+  user's editor. To composite in dw use `templates/composite-video`, which
+  makes its own matte: this one stops at `num_frames`, and a matte short of
+  the clip's frames is refused. No prompt: the model picks the foreground and
   a prompt doesn't steer it. `num_frames` caps at 145 (RGB leaks past it).
   A hard cut leaks source texture into the frames after it: matte one shot
   at a time.
@@ -175,13 +177,14 @@ caption spec, verbatim from the pipeline, which the caption must follow.
    where the prompt contradicted the image or softness where the refine pass
    was skipped, and `get_output_audio` for a near-silent soundtrack (text-only client:
    `get_gallery_metadata` with `envelope=true`; speech via `check-script`).
-   "No music" in the caption is no guarantee: one of two clips checked by ear had
-   quiet music under the wind anyway. Listen for it (or ask the user to);
+   "No music" in the caption is no guarantee: listen for it (or ask the user to);
    `templates/video-to-sound-effects` replaces the track. Then
    `get_job` for the manifest and its warnings, `get_gallery_metadata` for
    duration, size and audio presence, and give the user the gallery `url`
    (`list_gallery`, or the manifest's file name).
-6. Save a keeper (`get_job_workflow`, `save_workflow`) to rerun it by name.
+6. Joining or finishing clips: cut, mix, level and title in dw, not local ffmpeg
+   (`get_guide("workflows", section="Finishing in dw")`).
+7. Save a keeper (`get_job_workflow`, `save_workflow`) to rerun it by name.
 
 ## Sources
 

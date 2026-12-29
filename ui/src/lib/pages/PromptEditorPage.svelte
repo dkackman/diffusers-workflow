@@ -1,4 +1,9 @@
 <script lang="ts">
+  import UnsavedTag from '../ui/UnsavedTag.svelte'
+  import { Button } from '../kit/button'
+  import AreaField from '../ui/AreaField.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import TextField from '../ui/TextField.svelte'
   import type { PromptDefinition } from '../types'
   import { untrack } from 'svelte'
   import Suggest from '../ui/Suggest.svelte'
@@ -15,7 +20,10 @@
   import EnhancePanel from '../editor/EnhancePanel.svelte'
   import { Enhancer } from '../enhancer.svelte'
   import { PROMPT, reference } from '../references'
-  import { Copy, Save, Sparkles, Trash2 } from '@lucide/svelte'
+  import Copy from '@lucide/svelte/icons/copy'
+  import Save from '@lucide/svelte/icons/save'
+  import Sparkles from '@lucide/svelte/icons/sparkles'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
   import { api } from '../api'
   import { ApiError } from '../apiErrors'
   import {
@@ -28,8 +36,8 @@
   import { resource } from '../resource.svelte'
   import LoadState from '../ui/LoadState.svelte'
   import LoadFailed from '../ui/LoadFailed.svelte'
+  import Panel from '../Panel.svelte'
   import PageHeader from '../ui/PageHeader.svelte'
-  import { writableRoot } from '../libraries'
   import DownloadLink from '../DownloadLink.svelte'
   import { go, goCarrying } from '../router.svelte'
   import { SECTION_LABELS, sharedHref } from '../routes'
@@ -52,12 +60,9 @@
     }),
   )
   shell.doc = emptyPrompt()
-  // The listing: the folder picker's files, where a new prompt saves, and
-  // each prompt's intended model for the enhancer
+  // The listing: the folder picker's files and each prompt's intended model
+  // for the enhancer
   const listing = resource(() => api.listPrompts(), { watch: ['prompts'] })
-  const promptDir = $derived(
-    listing.data ? writableRoot(listing.data.libraries) : '',
-  )
   const promptFiles = $derived(listing.data?.prompts ?? [])
   const promptDetails = $derived<Record<string, PromptDetail>>(
     listing.data?.details ?? {},
@@ -257,18 +262,13 @@
 <svelte:window onkeydown={onKeydown} />
 
 <!-- The editing surface: a flush commits the field focused in it -->
-<div class="editing" bind:this={shell.root}>
+<div class="editing page" bind:this={shell.root}>
   <PageHeader
     title={place.current || 'New prompt'}
     back={{ href: sharedHref('prompts'), label: SECTION_LABELS.shared.prompts }}
   >
     {#if shell.dirty}
-      <span
-        class="chip unsaved"
-        title="this definition differs from the last save"
-      >
-        unsaved
-      </span>
+      <UnsavedTag />
     {/if}
     {#snippet actions()}
       <Segmented
@@ -278,34 +278,34 @@
         onselect={(view) => shell.setView(view)}
       />
       {#if place.current}
-        <button
-          class="quiet withicon"
+        <Button
+          variant="outline"
+          size="sm"
           onclick={duplicate}
           title="open a copy in the editor to save under a new name"
         >
-          <Copy size={14} />Duplicate
-        </button>
+          <Copy />
+          Duplicate
+        </Button>
         <DownloadLink href={api.promptDownloadUrl(place.current)} />
         {#if !readOnly}
-          <button
-            class="quiet icon danger"
+          <IconButton
+            variant="destructive-ghost"
+            icon={Trash2}
+            label="delete this prompt from the library"
             onclick={remove}
-            title="delete this prompt from the library"
-            aria-label="delete this prompt from the library"
-          >
-            <Trash2 size={14} />
-          </button>
+          />
         {/if}
       {/if}
-      <button
-        class="withicon"
+      <Button
+        size="sm"
         onclick={save}
         disabled={shell.busy || !shell.canWrite}
         title="write to the prompt directory under the name below (Ctrl+S)"
       >
-        <Save size={14} />Save{#if shell.dirty}<span class="dirtydot"
-          ></span>{/if}
-      </button>
+        <Save />
+        Save
+      </Button>
     {/snippet}
   </PageHeader>
 
@@ -327,7 +327,6 @@
     </LoadState>
     <DocumentFileBar
       ed={shell}
-      dir={promptDir}
       {folders}
       noun="prompt"
       described={false}
@@ -344,7 +343,7 @@
       register={(f) => shell.registerFlush(f)}
       schema="prompt"
       hint="Schema-aware: completion, hover docs and validation come from the prompt schema. Changes apply as you type."
-      stickyTop="66px"
+      stickyTop="64px"
     >
       {#snippet form()}
         <!-- Queried by .panelgrid below, so the panels stack on their own
@@ -352,68 +351,66 @@
            viewport -->
         <div class="promptform">
           <div class="panelgrid">
-            <div class="panel">
-              <h2>Prompt</h2>
-              <label class="fieldlabel" for="prompt-text">text</label>
-              <textarea
-                id="prompt-text"
-                class="prompttext"
-                rows="8"
-                spellcheck="true"
-                value={shell.doc.text ?? ''}
-                placeholder="the prompt itself - what prompt:{shell.savePath() ??
-                  'name'} resolves to"
-                oninput={(e) => (shell.doc.text = e.currentTarget.value)}
-              ></textarea>
-              <label class="fieldlabel" for="prompt-negative">
-                negative prompt
-              </label>
-              <textarea
-                id="prompt-negative"
-                rows="2"
-                spellcheck="true"
-                value={shell.doc.negative_prompt ?? ''}
-                placeholder="optional - for models that take one"
-                oninput={(e) =>
-                  setField('negative_prompt', e.currentTarget.value)}
-              ></textarea>
-              <div class="formgrid metagrid">
-                <label for="prompt-desc">description</label>
-                <input
-                  id="prompt-desc"
+            <Panel title="Prompt">
+              <div class="fields">
+                <AreaField
+                  label="text"
+                  id="prompt-text"
+                  rows={8}
                   spellcheck="true"
-                  value={shell.doc.description ?? ''}
-                  placeholder="shown on the prompt's library card"
+                  value={shell.doc.text ?? ''}
+                  placeholder="the prompt itself - what prompt:{shell.savePath() ??
+                    'name'} resolves to"
+                  oninput={(e) => (shell.doc.text = e.currentTarget.value)}
+                />
+                <AreaField
+                  label="negative prompt"
+                  id="prompt-negative"
+                  rows={2}
+                  spellcheck="true"
+                  value={shell.doc.negative_prompt ?? ''}
+                  placeholder="optional - for models that take one"
                   oninput={(e) =>
-                    setField('description', e.currentTarget.value)}
+                    setField('negative_prompt', e.currentTarget.value)}
                 />
-                <label for="prompt-model">intended model</label>
-                <Suggest
-                  id="prompt-model"
-                  suggestions={intendedModels}
-                  value={shell.doc.intended_model ?? ''}
-                  placeholder="e.g. minimax-h3 - badges the card, preselects the enhancer"
-                  oninput={(value) => setField('intended_model', value)}
-                  onchange={(value) => {
-                    setField('intended_model', value)
-                    enhancer.preselect(shell.doc.intended_model)
-                  }}
-                />
-                <label for="prompt-tags">tags</label>
-                <input
-                  id="prompt-tags"
-                  value={tagsText ?? (shell.doc.tags ?? []).join(', ')}
-                  placeholder="comma-separated, for filtering the library"
-                  oninput={(e) => setTags(e.currentTarget.value)}
-                  onblur={() => (tagsText = null)}
-                />
+                <div class="metagrid">
+                  <TextField
+                    label="description"
+                    id="prompt-desc"
+                    spellcheck="true"
+                    value={shell.doc.description ?? ''}
+                    placeholder="shown on the prompt's library card"
+                    oninput={(e) =>
+                      setField('description', e.currentTarget.value)}
+                  />
+                  <Suggest
+                    label="intended model"
+                    id="prompt-model"
+                    suggestions={intendedModels}
+                    value={shell.doc.intended_model ?? ''}
+                    placeholder="e.g. minimax-h3 - badges the card, preselects the enhancer"
+                    oninput={(value) => setField('intended_model', value)}
+                    onchange={(value) => {
+                      setField('intended_model', value)
+                      enhancer.preselect(shell.doc.intended_model)
+                    }}
+                  />
+                  <TextField
+                    label="tags"
+                    id="prompt-tags"
+                    value={tagsText ?? (shell.doc.tags ?? []).join(', ')}
+                    placeholder="comma-separated, for filtering the library"
+                    oninput={(e) => setTags(e.currentTarget.value)}
+                    onblur={() => (tagsText = null)}
+                  />
+                </div>
+                {#if shell.doc.enhanced?.model}
+                  <p class="muted provenance" title={shell.doc.enhanced.idea}>
+                    <Sparkles /> enhanced by {shell.doc.enhanced.model}
+                  </p>
+                {/if}
               </div>
-              {#if shell.doc.enhanced?.model}
-                <p class="muted provenance" title={shell.doc.enhanced.idea}>
-                  <Sparkles size={13} /> enhanced by {shell.doc.enhanced.model}
-                </p>
-              {/if}
-            </div>
+            </Panel>
 
             <EnhancePanel {enhancer} onuse={useResult} />
           </div>
@@ -424,53 +421,34 @@
 </div>
 
 <style>
-  /* No box of its own: the sticky head keeps its containing block */
-  .editing {
-    display: contents;
-  }
   .promptform {
     container-type: inline-size;
   }
   .panelgrid {
     display: grid;
     grid-template-columns: 2fr 1fr;
-    gap: 1.1rem;
+    gap: var(--space-4);
     align-items: start;
   }
   @container (max-width: 900px) {
     .panelgrid {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
-  .panel {
-    margin-bottom: 1rem;
-    min-width: 0;
-  }
-  .fieldlabel {
-    display: block;
-    font-weight: 600;
-    color: var(--muted);
-    font-size: 0.85rem;
-    margin: 0.6rem 0 0.25rem;
-  }
-  textarea {
-    width: 100%;
-    resize: vertical;
-  }
-  .prompttext {
-    font-size: 0.95rem;
+  .fields {
+    display: grid;
+    gap: var(--space-4);
   }
   .metagrid {
-    margin-top: 0.6rem;
-  }
-  .metagrid textarea {
-    align-self: stretch;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+    gap: var(--space-4);
   }
   .provenance {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 0.35rem;
-    font-size: 0.8rem;
-    margin: 0.6rem 0 0;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: var(--text-xs);
   }
 </style>

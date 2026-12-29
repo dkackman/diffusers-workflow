@@ -285,8 +285,8 @@ class TestVideoIsGradedPerFrame:
         path = tmp_path / "clip.mp4"
         container = av.open(str(path), mode="w")
         stream = container.add_stream("libx264rgb", rate=24)
-        stream.width, stream.height = 4, 4
-        stream.pix_fmt = "rgb24"
+        stream.codec_context.width, stream.codec_context.height = 4, 4
+        stream.codec_context.pix_fmt = "rgb24"
         for i in range(3):
             frame = av.VideoFrame.from_ndarray(
                 numpy.full((4, 4, 3), i * 40, dtype=numpy.uint8), format="rgb24"

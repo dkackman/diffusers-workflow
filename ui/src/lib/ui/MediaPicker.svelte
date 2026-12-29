@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { Badge } from '../kit/badge'
+  import { Button } from '../kit/button'
+  import CheckField from './CheckField.svelte'
+  import SearchField from './SearchField.svelte'
   // Browse for a file a field can name and pick one by eye: the asset
   // library, or what earlier runs wrote. Typing asset: or output: in a field
   // suits someone who knows the name; this suits picking by what it shows.
@@ -158,9 +162,8 @@
   }
 </script>
 
-<Modal bind:open label="choose a file" size="large">
+<Modal bind:open label="Choose {kindWithArticle(kind)}" size="lg">
   <div class="head">
-    <h2>Choose {kindWithArticle(kind)}</h2>
     <Segmented
       label="where to choose from"
       value={tab}
@@ -170,21 +173,18 @@
       ]}
       onselect={(picked) => (tab = picked)}
     />
-    <input
-      class="search"
+    <SearchField
+      class="min-w-48 flex-1"
       placeholder="search…"
-      aria-label="search {what}"
+      label="search {what}"
       bind:value={query}
     />
   </div>
   {#if tab === 'outputs'}
-    <label class="latest">
-      <input type="checkbox" bind:checked={followLatest} />
-      <span>
-        Follow the newest run that has the file (<code>latest</code>), not the
-        one picked
-      </span>
-    </label>
+    <CheckField bind:checked={followLatest}>
+      Follow the newest run that has the file (<code>latest</code>), not the one
+      picked
+    </CheckField>
   {/if}
   <div class="body">
     {#if listing.items === undefined || listing.workspace === undefined}
@@ -211,9 +211,7 @@
         <div class="grid">
           {#each section.tiles as tile (tile.key)}
             {#snippet folder()}<span class="folder">{tile.sub}</span>{/snippet}
-            {#snippet here()}<span class="tile-mark here">
-                current
-              </span>{/snippet}
+            {#snippet here()}<Badge variant="running">current</Badge>{/snippet}
             <OutputTile
               file={tile.file}
               size="strip"
@@ -231,49 +229,20 @@
       {/if}
     {/each}
   </div>
-  <div class="ui-actions">
-    <button class="quiet" onclick={() => (open = false)}>Cancel</button>
-  </div>
+  {#snippet footer()}
+    <Button variant="secondary" onclick={() => (open = false)}>Cancel</Button>
+  {/snippet}
 </Modal>
 
 <style>
   .head {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2) var(--space-4);
-    margin-bottom: var(--space-3);
-  }
-  .head h2 {
-    margin: 0;
-  }
-  .latest {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    font-size: var(--t-sm);
-    margin-bottom: var(--space-2);
-  }
-  .latest input {
-    width: auto;
-    flex: none;
-    margin: 0;
-  }
-  .search {
-    flex: 1;
-    min-width: 12rem;
-  }
-  /* The grid scrolls; the search and Cancel stay put */
-  .body {
-    flex: 1;
-    min-height: 8rem;
-    overflow-y: auto;
-    margin-bottom: var(--space-3);
+    gap: var(--space-4);
+    margin-bottom: var(--space-4);
   }
   .library {
-    font-family: var(--font-mono);
-    font-size: var(--t-sm);
-    margin: var(--space-3) 0 var(--space-2);
+    margin: var(--space-4) 0 var(--space-2);
   }
   .grid {
     display: grid;

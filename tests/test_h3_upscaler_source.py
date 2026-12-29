@@ -10,7 +10,7 @@ from unittest import mock
 import pytest
 import torch
 
-from dw.locations import location_errors
+from dw.location_checks import location_errors
 from dw.security import validate_weight_name
 from dw.security import InvalidInputError, PathTraversalError
 from dw.trust import TRUST_WORKFLOWS_ENV_VAR

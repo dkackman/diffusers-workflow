@@ -4,6 +4,10 @@ lem, CPU only, 2026-12-26, plus 10 LTX-2.5 top-up renders. `bench/hidden_transit
 `dw.tasks.scene_cuts` from lem's checkout at `105e6627`, numpy 2.5.4 and OpenCV 5.0.0. Every clip's label is in
 `hidden-transitions-labels.json` and its measurements are in `hidden-transitions.json`, both next to this file.
 
+**Clips removed since:** nine `clean` clips (C084-C091 and C095) went when their workspaces were deleted from lem on
+2026-12-26. They are out of the labels file, so a new `scan` covers 141 clean clips, not 150. Their measurements are still in
+`hidden-transitions.json`, and every count below is from the original run.
+
 ## Result: no kind passes
 
 **With top-ups**

@@ -2103,6 +2103,28 @@ class TestNoHeadroom:
         assert [w["kind"] for w in warnings] == ["audio_no_headroom", "audio_clipped"]
         assert warnings[0]["peak_dbfs"] == pytest.approx(1.58, abs=0.01)
 
+    @pytest.mark.parametrize("subtype", ["FLOAT", "double"])
+    def test_a_float_wav_over_full_scale_is_not_called_clipped(self, subtype):
+        """#2301: a float wav holds its overs. Real write, real probe."""
+        from dw.media import probe_media
+        from dw.result import Result
+
+        peaks = []
+
+        def save():
+            result = Result({"content_type": "audio/wav", "subtype": subtype})
+            result.add_result(self.track(1.5))
+            with tempfile.TemporaryDirectory() as temp_dir:
+                [path] = result.save(temp_dir, "mix")
+                peaks.append(probe_media(path)["peak_dbfs"])
+
+        warnings = self.events_from(save)
+
+        assert peaks[0] == pytest.approx(3.52, abs=0.01)
+        assert [w["kind"] for w in warnings] == ["audio_no_headroom"]
+        assert "already clipped" not in warnings[0]["message"]
+        assert "writing it clipped nothing" in warnings[0]["message"]
+
     def test_a_mix_with_headroom_is_quiet(self):
         """-1 dBFS is what `normalize_audio` leaves; nothing to say."""
         assert self.events_from(lambda: self.save_audio(self.track(0.89))) == []

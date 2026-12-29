@@ -1,7 +1,12 @@
 <script lang="ts">
+  import Box from '../ui/Box.svelte'
+  import CheckField from '../ui/CheckField.svelte'
+  import IconButton from '../ui/IconButton.svelte'
+  import SelectField from '../ui/SelectField.svelte'
+  import TextField from '../ui/TextField.svelte'
   import Suggest from '../ui/Suggest.svelte'
   import { editorLists } from '../editorLists.svelte'
-  import { Trash2 } from '@lucide/svelte'
+  import Trash2 from '@lucide/svelte/icons/trash-2'
   import ArgumentsEditor from './ArgumentsEditor.svelte'
   import QuantizationEditor from './QuantizationEditor.svelte'
   import type { PipelineComponent } from '../types'
@@ -40,26 +45,19 @@
   }
 </script>
 
-<div class="component">
-  <div class="bar">
-    <strong>{slot}</strong>
-    <span class="flex"></span>
-    <button
-      class="quiet icon"
-      onclick={onremove}
-      title="remove component"
-      aria-label="remove component"
-    >
-      <Trash2 size={14} />
-    </button>
-  </div>
+<Box class="bg-muted/30">
+  <div class="component">
+    <div class="bar">
+      <strong>{slot}</strong>
+      <span class="flex-1"></span>
+      <IconButton icon={Trash2} label="remove component" onclick={onremove} />
+    </div>
 
-  {#if component.configuration && component.from_pretrained_arguments}
-    {const configuration = $derived(component.configuration)}
-    {const pretrained = $derived(component.from_pretrained_arguments)}
-    <div class="formgrid top">
-      <label for={`${uid}-type`}>class</label>
+    {#if component.configuration && component.from_pretrained_arguments}
+      {const configuration = $derived(component.configuration)}
+      {const pretrained = $derived(component.from_pretrained_arguments)}
       <Suggest
+        label="class"
         id={`${uid}-type`}
         suggestions={editorLists.modelClasses}
         bind:value={
@@ -69,14 +67,14 @@
         placeholder="e.g. FluxTransformer2DModel"
       />
 
-      <label for={`${uid}-model`}>model</label>
-      <input
+      <TextField
+        label="model"
         id={`${uid}-model`}
         bind:value={pretrained.model_name}
         placeholder="org/model or local path"
       />
 
-      <label for={`${uid}-load`}>load args</label>
+      <h4>load args</h4>
       <ArgumentsEditor
         bind:args={component.from_pretrained_arguments}
         componentType={configuration.component_type ?? ''}
@@ -85,10 +83,10 @@
         {suggestions}
       />
 
-      <label for={`${uid}-device`}>device</label>
-      <input
+      <TextField
+        label="device"
         id={`${uid}-device`}
-        value={configuration.device ?? ''}
+        value={String(configuration.device ?? '')}
         placeholder="pipeline default"
         onchange={(e) => {
           const v = e.currentTarget.value
@@ -97,63 +95,45 @@
         }}
       />
 
-      <label for={`${uid}-quant`}>quantization</label>
       <QuantizationEditor bind:component {suggestions} />
 
-      <label for={`${uid}-go`}>group offload</label>
       <div class="gofield">
-        <input
+        <CheckField
+          label="group offload"
           id={`${uid}-go`}
-          type="checkbox"
-          checked={groupOffload !== null}
-          onchange={(e) => toggleGroupOffload(e.currentTarget.checked)}
+          bind:checked={() => groupOffload !== null, toggleGroupOffload}
         />
         {#if groupOffload}
-          <select bind:value={groupOffload.offload_type}>
+          <SelectField
+            label="offload type"
+            bind:value={groupOffload.offload_type}
+          >
             <option value="leaf_level">leaf_level</option>
             <option value="block_level">block_level</option>
-          </select>
-          <label class="inline">
-            <input type="checkbox" bind:checked={groupOffload.use_stream} /> use_stream
-          </label>
+          </SelectField>
+          <CheckField
+            label="use_stream"
+            bind:checked={groupOffload.use_stream}
+          />
         {/if}
       </div>
-    </div>
-  {/if}
-</div>
+    {/if}
+  </div>
+</Box>
 
 <style>
   .component {
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 0.7rem 0.8rem;
-    background: var(--panel-2);
+    display: grid;
+    gap: var(--space-4);
   }
-  .bar {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 0.5rem;
-  }
+  .bar,
   .gofield {
     display: flex;
-    align-items: center;
-    gap: 0.6rem;
     flex-wrap: wrap;
-  }
-  .gofield input[type='checkbox'] {
-    width: auto;
-  }
-  .gofield select {
-    max-width: 150px;
-  }
-  .inline {
-    display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    color: var(--muted);
+    gap: var(--space-4);
   }
-  .inline input {
-    width: auto;
+  h4 {
+    margin: 0;
   }
 </style>

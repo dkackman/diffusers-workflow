@@ -75,12 +75,12 @@
     width: 6rem;
     height: 0.5rem;
     overflow: hidden;
-    border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent);
+    border: 1px solid color-mix(in srgb, var(--foreground) 35%, transparent);
   }
   .seg {
     display: block;
     height: 100%;
-    background: var(--ink);
+    background: var(--foreground);
   }
   .s0 {
     opacity: 0.15;

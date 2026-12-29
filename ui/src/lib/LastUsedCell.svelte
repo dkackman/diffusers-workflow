@@ -14,6 +14,7 @@
 </script>
 
 <script lang="ts">
+  import * as Table from './kit/table'
   import Time from './ui/Time.svelte'
 
   let {
@@ -28,21 +29,13 @@
 </script>
 
 {#if lastJobUse != null}
-  <td class="lastused {extra}" title={DW_USE_TIP}>
+  <Table.Cell class="num lastused {extra}" title={DW_USE_TIP}>
     <Time at={lastJobUse} mode="day" title={DW_USE_TIP} />
-  </td>
+  </Table.Cell>
 {:else if lastAccessed != null}
-  <td class="muted lastused {extra}" title={DISK_FALLBACK_TIP}>
+  <Table.Cell class="num muted lastused {extra}" title={DISK_FALLBACK_TIP}>
     <Time at={lastAccessed} mode="day" title={DISK_FALLBACK_TIP} /> (disk)
-  </td>
+  </Table.Cell>
 {:else}
-  <td class="muted lastused {extra}">—</td>
+  <Table.Cell class="num muted lastused {extra}">—</Table.Cell>
 {/if}
-
-<style>
-  .lastused {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: var(--t-xs);
-  }
-</style>

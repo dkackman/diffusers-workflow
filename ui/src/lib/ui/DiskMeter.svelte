@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { HardDrive } from '@lucide/svelte'
+  import HardDrive from '@lucide/svelte/icons/hard-drive'
   import { gbFromBytes } from '../format'
 
   // The room left on a volume: a bar for the share used and the words
@@ -25,7 +25,7 @@
 </script>
 
 <span class="disk" {title}>
-  {#if icon}<HardDrive size={14} />{/if}
+  {#if icon}<HardDrive />{/if}
   {#if usedPct != null}
     <span class="diskbar"><span style="width: {usedPct}%"></span></span>
   {/if}
@@ -40,23 +40,22 @@
   .disk {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    color: var(--muted);
+    gap: var(--space-2);
+    color: var(--muted-foreground);
     font-size: 0.85rem;
     white-space: nowrap;
   }
   .diskbar {
     width: 90px;
     height: 6px;
-    border-radius: 3px;
-    background: var(--line);
+    background: var(--border);
     overflow: hidden;
     display: inline-block;
   }
   .diskbar > span {
     display: block;
     height: 100%;
-    background: var(--muted);
+    background: var(--muted-foreground);
     opacity: 0.7;
   }
 </style>

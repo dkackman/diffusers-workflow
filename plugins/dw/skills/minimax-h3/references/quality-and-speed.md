@@ -244,6 +244,11 @@ not a refine of the whole canvas.
   those lose the voice and identity references.
 - **LTX-2.5 refine-in-place on an H3 shot** is not a face fix: cleaner edges,
   waxy skin, identity drift (2.5/5, 2/5).
+- **A stronger whole-frame second pass on a plastic-looking turbo take**
+  (`templates/minimax/h3-seam-pass` at `refine_strength` 0.5 or 0.6, int4):
+  it keeps the movement and lip sync, but judged blind it gave no visible gain
+  on one clip and looked worse than the untouched take on the other. Re-render
+  on the base model at int8 instead.
 
 ## Speed levers
 

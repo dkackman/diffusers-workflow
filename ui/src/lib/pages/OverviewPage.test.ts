@@ -4,10 +4,11 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/svelte'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import OverviewPage from './OverviewPage.svelte'
-import Sidebar from '../Sidebar.svelte'
+import Sidebar from '../test/SidebarHarness.svelte'
 import { firstRunSession } from '../firstRun'
 import { formatRelative } from '../format'
 import { api } from '../test/apiMock'
@@ -162,8 +163,7 @@ it('an empty workspace shows empty states, not empty frames', async () => {
 
 // The shell's Sidebar, always mounted, reads the workspace listing the
 // Overview shows its note and usage from
-const withShell = () =>
-  render(Sidebar, { collapsed: false, onToggle: () => {} })
+const withShell = () => render(Sidebar, { open: true })
 
 it('shows the workspace note', async () => {
   withShell()
@@ -280,7 +280,7 @@ it('a deep queue does not hide the running job, and queued jobs are not "recent"
   await waitFor(() => expect(screen.getByTitle('job running1')).toBeTruthy())
   expect(document.querySelector('.row-live')).toBeTruthy()
   expect(screen.getByTitle('job done1')).toBeTruthy()
-  expect(document.querySelectorAll('.chip.queued')).toHaveLength(0)
+  expect(screen.queryByText('queued')).toBeNull()
   expect(screen.queryByTitle(/^job queued/)).toBeNull()
 })
 
@@ -302,8 +302,7 @@ it("the default workspace says why it can't be managed, with no disabled buttons
   location.hash = '#/ws/default/overview'
   window.dispatchEvent(new HashChangeEvent('hashchange'))
   render(OverviewPage)
-  const manage = (await screen.findByRole('heading', { name: 'Manage' }))
-    .parentElement!
+  const manage = await screen.findByRole('region', { name: 'Manage' })
   expect(manage.textContent?.replace(/\s+/g, ' ')).toContain(
     "The default workspace is the server's own folder, so it can't be " +
       'hidden or deleted.',
@@ -317,7 +316,7 @@ it('off the default, Manage offers hide and a danger delete', async () => {
   const remove = await screen.findByRole('button', {
     name: /delete workspace/i,
   })
-  expect(remove.classList.contains('danger')).toBe(true)
+  expect(remove.dataset.variant).toBe('destructive')
   expect((remove as HTMLButtonElement).disabled).toBe(false)
   expect(
     screen.getByRole('button', { name: /hide from sidebar/i }),
@@ -543,7 +542,7 @@ it('a job row is one link, titled with its id', async () => {
   const row = screen.getByTitle('job j1')
   expect(row.tagName).toBe('A')
   expect(row.getAttribute('href')).toBe('#/ws/studio/jobs/j1')
-  expect(row.querySelector('.chip.succeeded')).toBeTruthy()
+  expect(within(row).getByText('succeeded')).toBeTruthy()
   expect(row.textContent).toContain('shot')
   expect(row.textContent).toContain('j1')
   // the run's proof, as a mini tile inside the one link
@@ -763,6 +762,6 @@ it('a request row says close proposed only while the agent proposes a close', as
     (await screen.findByRole('link', { name }))
       .closest('li')!
       .querySelector('[data-testid="close-proposed-tag"]')
-  expect((await tagOf('Asked'))?.textContent).toBe('close proposed')
+  expect((await tagOf('Asked'))?.textContent?.trim()).toBe('close proposed')
   expect(await tagOf('Plain')).toBeNull()
 })

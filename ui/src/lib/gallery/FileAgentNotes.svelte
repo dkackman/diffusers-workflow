@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectField from '../ui/SelectField.svelte'
   import LinkedNotes from '../request/LinkedNotes.svelte'
   import { LinkedRequest } from '../request/linkedRequest.svelte'
   import type { GalleryLinkedJob, LedgerNote } from '../types'
@@ -42,15 +43,12 @@
 </script>
 
 {#if takes.length > 1}
-  <label class="take">
-    <span class="muted">Note for the agent about</span>
-    <select bind:value={chosen}>
-      <option value="">Which take?</option>
-      {#each takes as job (job.id)}
-        <option value={job.id}>{takeLabel(job)}</option>
-      {/each}
-    </select>
-  </label>
+  <SelectField label="Note for the agent about" bind:value={chosen}>
+    <option value="">Which take?</option>
+    {#each takes as job (job.id)}
+      <option value={job.id}>{takeLabel(job)}</option>
+    {/each}
+  </SelectField>
 {/if}
 {#if linked && take?.item}
   {#key take.id}
@@ -62,16 +60,3 @@
     />
   {/key}
 {/if}
-
-<style>
-  .take {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1) var(--space-2);
-    font-size: var(--t-sm);
-  }
-  .take select {
-    max-width: 100%;
-  }
-</style>

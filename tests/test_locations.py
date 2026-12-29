@@ -18,11 +18,11 @@ import pytest
 from PIL import Image
 
 from dw.argument_media import fetch_image
+from dw.location_checks import location_errors
 from dw.locations import (
-    _refuse_other_url,
+    refuse_other_url,
     contained_matches,
     load_json_record,
-    location_errors,
     token_host_allowed,
     validate_media_glob,
     validate_media_path,
@@ -138,7 +138,7 @@ class TestMediaPathContainment:
         'HTTPS://' is an http(s) URL there and must not be refused here as an
         'HTTPS' URL (#618 arch review)."""
         assert validate_url("HTTPS://example.com/x.wav")
-        _refuse_other_url("HTTPS://example.com/x.wav", "an audio argument")
+        refuse_other_url("HTTPS://example.com/x.wav", "an audio argument")
 
     def test_fetch_image_refuses_an_out_of_root_absolute_path(
         self, untrusted, workflow_dir
@@ -916,8 +916,14 @@ class TestFaceTrackAndFitArguments:
         ("paste_face_track", "clip"),
         ("paste_face_track", "repaired"),
         ("paste_face_track", "track"),
+        ("paste_face_track", "source_matte"),
+        ("paste_face_track", "repaired_matte"),
         ("crop_face_track", "clip"),
         ("stabilize_video", "clip"),
+        ("change_speed", "clip"),
+        ("reverse_video", "clip"),
+        ("punch_in", "clip"),
+        ("shake_video", "clip"),
     ]
 
     @staticmethod

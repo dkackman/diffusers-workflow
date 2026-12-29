@@ -1,4 +1,4 @@
-import { cleanup, render } from '@testing-library/svelte'
+import { cleanup, render, screen } from '@testing-library/svelte'
 import { afterEach, expect, it } from 'vitest'
 import PlanLines from './PlanLines.svelte'
 import type { Plan } from '../types'
@@ -32,12 +32,12 @@ it('shows the summary and keeps the lines behind What a job will do', () => {
   expect(container.querySelector('p')?.textContent).toBe(
     'about 3 min · downloads 4.2 GB first',
   )
-  const details = container.querySelector('details') as HTMLDetailsElement
-  expect(details.open).toBe(false)
-  expect(details.querySelector('summary')?.textContent).toBe(
-    'What a job will do',
-  )
-  const lines = details.querySelector('pre')?.textContent ?? ''
+  expect(
+    screen
+      .getByRole('button', { name: 'What a job will do' })
+      .getAttribute('aria-expanded'),
+  ).toBe('false')
+  const lines = container.querySelector('pre')?.textContent ?? ''
   expect(lines).toContain('2 steps')
   expect(lines).toContain('needs download: org/m (4.2 GB)')
   expect(lines.split('\n').length).toBeGreaterThan(2)

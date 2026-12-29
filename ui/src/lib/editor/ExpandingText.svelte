@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { fromAction } from 'svelte/attachments'
+  import AreaField from '../ui/AreaField.svelte'
+  import IconButton from '../ui/IconButton.svelte'
   import Suggest from '../ui/Suggest.svelte'
-  import { Ellipsis, Minimize2 } from '@lucide/svelte'
+  import Maximize from '@lucide/svelte/icons/maximize'
+  import Minimize from '@lucide/svelte/icons/minimize'
   import { isLongText } from '../editor'
   import { promptLibrary } from '../promptlib.svelte'
   import { promptChoices } from '../refcomplete.svelte'
@@ -46,44 +48,30 @@
     alwaysExpandable || isLongText(value) || isLongText(placeholder),
   )
 
-  /** Grow with the content - a document field never scrolls inside
-   * itself. Focuses on mount so expanding flows straight into typing. */
-  function autosize(node: HTMLTextAreaElement) {
-    const resize = () => {
-      node.style.height = 'auto'
-      node.style.height = `${node.scrollHeight + 2}px`
-    }
-    resize()
-    node.focus()
-    node.addEventListener('input', resize)
-    return { destroy: () => node.removeEventListener('input', resize) }
-  }
+  // Expanding flows straight into typing
+  let area = $state<HTMLTextAreaElement | null>(null)
+  $effect(() => area?.focus())
 </script>
 
-{#if expanded}
-  <div class="expwrap">
-    <textarea
-      {id}
-      class={{ ref: refStyle }}
-      {title}
-      {placeholder}
-      spellcheck="true"
-      {value}
-      {@attach fromAction(autosize)}
-      oninput={(e) => oninput?.(e.currentTarget.value)}
-      onchange={(e) => onchange(e.currentTarget.value)}></textarea>
-    <button
-      class="quiet corner"
-      onclick={() => (expanded = false)}
-      title="collapse to one line"
-      aria-label="collapse to one line"
-    >
-      <Minimize2 size={13} />
-    </button>
-    {#if onpromptpick && promptLibrary.names?.length}
-      <!-- Searched by name, text and tags, each row showing the prompt's
-           first line: a long library is found by what it says -->
-      <div class="promptpick">
+<div class={['text', { open: expanded }]}>
+  <div class="field">
+    {#if expanded}
+      <AreaField
+        {id}
+        class={refStyle ? 'mono' : undefined}
+        {title}
+        {placeholder}
+        spellcheck="true"
+        grow
+        rows={8}
+        bind:ref={area}
+        {value}
+        oninput={(e) => oninput?.(e.currentTarget.value)}
+        onchange={(e) => onchange(e.currentTarget.value)}
+      />
+      {#if onpromptpick && promptLibrary.names?.length}
+        <!-- Searched by name, text and tags, each row showing the prompt's
+             first line: a long library is found by what it says -->
         <Suggest
           id="{id}-promptpick"
           placeholder="use a stored prompt…"
@@ -97,70 +85,41 @@
             expanded = false
           }}
         />
-      </div>
+      {/if}
+    {:else}
+      <Suggest
+        {id}
+        class={refStyle ? 'mono' : undefined}
+        {suggestions}
+        {complete}
+        {title}
+        {placeholder}
+        {value}
+        {oninput}
+        {onchange}
+      />
     {/if}
   </div>
-{:else}
-  <div class="linewrap">
-    <Suggest
-      {id}
-      class={[refStyle && 'ref', expandable && 'roomy']}
-      {suggestions}
-      {complete}
-      {title}
-      {placeholder}
-      {value}
-      {oninput}
-      {onchange}
+  {#if expanded || expandable}
+    <IconButton
+      size="icon"
+      icon={expanded ? Minimize : Maximize}
+      label={expanded ? 'collapse to one line' : 'expand to edit as a document'}
+      onclick={() => (expanded = !expanded)}
     />
-    {#if expandable}
-      <button
-        class="quiet corner"
-        onclick={() => (expanded = true)}
-        title="expand to edit as a document"
-        aria-label="expand to edit as a document"
-      >
-        <Ellipsis size={13} />
-      </button>
-    {/if}
-  </div>
-{/if}
+  {/if}
+</div>
 
 <style>
-  .linewrap,
-  .expwrap {
-    position: relative;
+  .text {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--space-0);
     min-width: 0;
   }
-  .linewrap :global(input.roomy) {
-    padding-right: 2rem;
-  }
-  textarea {
-    resize: none;
-    overflow: hidden;
-    min-height: 9.5rem;
-    padding-right: 2rem;
-  }
-  .corner {
-    position: absolute;
-    top: 3px;
-    right: 3px;
-    display: inline-flex;
-    align-items: center;
-    padding: 0.2rem 0.3rem;
-    border: 0;
-    color: var(--muted);
-  }
-  .corner:hover {
-    color: var(--accent);
-    filter: none;
-  }
-  .promptpick {
-    align-self: flex-start;
-    width: min(320px, 100%);
-    font-size: 0.8rem;
+  .field {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: var(--space-2);
   }
 </style>

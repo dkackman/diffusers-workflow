@@ -23,9 +23,9 @@ Every command, by what it is for:
 | --- | --- |
 | Image finishing | `grade`, `sharpen`, `film_grain`, `apply_lut`, `text_card`, `text_overlay`, `ingredients_grid`, `qr_code` |
 | Upscaling and repair | `upscale`, `diffusion_upscale`, `restore_faces`, `upscale_h3_latents`, `encode_h3_latents`, `decode_h3_latents` |
-| Masks, mattes and removal | `segment`, `track_people`, `matte_video`, `remove_object`, `composite_masked` |
-| Cutting and joining video | `concat_videos`, `dissolve_videos`, `trim_video`, `detect_cuts`, `replace_cuts`, `stills_to_video`, `video_frames`, `loop_frames`, `frame_grid`, `export_timeline` |
-| Reframing and repairing video | `fit_to_model`, `restore_to_source`, `stabilize_video`, `interpolate_frames`, `crop_face_track`, `paste_face_track`, `paste_into_box`, `window_video`, `join_windows`, `chain_repair_cut`, `chain_repair_splice` |
+| Masks, mattes and removal | `segment`, `track_people`, `matte_video`, `composite_video`, `remove_object`, `composite_masked` |
+| Cutting and joining video | `concat_videos`, `dissolve_videos`, `trim_video`, `change_speed`, `reverse_video`, `detect_cuts`, `replace_cuts`, `stills_to_video`, `video_frames`, `loop_frames`, `frame_grid`, `export_timeline` |
+| Reframing and repairing video | `fit_to_model`, `restore_to_source`, `stabilize_video`, `punch_in`, `shake_video`, `interpolate_frames`, `crop_face_track`, `paste_face_track`, `paste_into_box`, `window_video`, `join_windows`, `chain_repair_cut`, `chain_repair_splice` |
 | Sound editing and mixing | `pair_audio`, `slice_audio`, `mix_audio`, `gain_audio`, `fade_audio`, `crossfade_audio`, `normalize_audio`, `compress_audio`, `filter_audio`, `resample_audio`, `loop_audio`, `find_loop_bed`, `join_into_song`, `separate_stems` |
 | Speech and sound effects | `generate_speech`, `transcribe_audio`, `generate_sound_effects`, `attribute_voices`, `split_takes`, `retime_narration`, `narration_lines` |
 | Planning cuts to music | `analyze_audio`, `analyze_beats`, `analyze_phrases`, `plan_cuts` |
@@ -819,6 +819,10 @@ since a track lays its clips end to end, and so is a shot that runs past the
 video's last frame. The concept and schema come from
 leonardofrito/Directors-Cut (MIT); see [ATTRIBUTIONS.md](ATTRIBUTIONS.md).
 
+The bundle carries the finished mix; for one WAV per sound to lay under the
+picture, follow *Separate sounds for an editor* in the `long-form` skill's
+`references/run-and-repair.md`.
+
 ### dissolve_videos
 
 Join videos with a cross-dissolve at every seam, and fade the whole piece in
@@ -979,7 +983,8 @@ audio is cut to the same span, each end `frames_to_samples` of a frame index rou
 own, so consecutive trims tile the track exactly. A clip with audio comes back
 as an audio+video pair; a bare frame list as one silent clip at `fps`, so a
 step saves it as one video rather than one per frame. Carried shots are clipped
-to the span and re-based to `0`, their sample side cleared; a clip with none
+to the span and re-based to `0`, frames and `start_sample`/`num_samples` alike
+(a shot with no sample span, or a clip with no audio, keeps them `null`); a clip with none
 comes back as one shot named after its file (else `video 1`). `templates/assemble-and-score`
 runs one per entry of its `shots` before the join (an entry is a clip or
 `{"video", "start_frame", "num_frames", "name"}`), so each shot keeps its in
@@ -990,6 +995,106 @@ omitted (also naming the frame count), a `num_frames` of `0` or less, a
 negative `start_frame`, a `pad_to` below `num_frames` or not a whole number,
 and a `pad_to` with no `num_frames`; `validate_workflow` catches these on
 literal values, all but the clip-length ones.
+
+### change_speed
+
+Play a clip faster or slower, its sound with it:
+
+```json
+{
+    "task": {
+        "command": "change_speed",
+        "arguments": {
+            "clip": "previous_result:shot",
+            "speed": 0.5
+        }
+    }
+}
+```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `clip` | Yes | The video: a path, URL, `asset:` or `output:` reference, read with its audio, or an earlier step's video |
+| `speed` | Yes | How many times as fast, `0.1` to `10`. `0.5` is half speed, twice as long |
+| `keep_pitch` | No | `true` (the default) keeps voices and music at their pitch. `false` lowers it with a slow clip and raises it with a fast one, like a tape |
+| `in_between` | No | What a slowed clip shows between two source frames. `repeat` (the default) holds the earlier one; `blend` mixes the two, never across a cut the clip records |
+| `fps` | No | The result's frame rate. Defaults to the clip's own |
+
+The frame rate stays; the number of frames changes. The track is stretched by
+the same factor and fitted to the new picture's length to the sample. Recorded
+shots move with their frames. With the pitch kept, a sharp sound on a slowed
+clip can land early: by about a frame at `0.25`, up to 0.14 seconds at `0.1`.
+`keep_pitch: false` has no such lead.
+
+For smooth slow motion, make the missing frames instead of repeating them: run
+[`interpolate_frames`](#frame-interpolation) with `multiplier: 2`, then
+`change_speed` with `speed: 0.5` and `fps` set to the film's rate, which shows
+every interpolated frame once. Interpolating drops the track, so run
+`change_speed` on the original too and pair its sound back with
+[`pair_audio`](#pair_audio). The `change-speed` template runs the task alone.
+
+### reverse_video
+
+Play a clip backwards. `clip` is as for [`change_speed`](#change_speed);
+`sound` is `reverse` (the default, the track runs backwards with the picture)
+or `keep` (it runs forwards under it). The length does not change. Recorded
+shots come back in their new order, each seam's record on the shot that now
+opens it. The `reverse-clip` template runs it alone.
+
+### punch_in
+
+Reframe part of a clip tighter, at the clip's own size. The first example is a
+hard punch-in from frame 30; the second a slow push over a 96-frame clip:
+
+```json
+{"command": "punch_in", "arguments": {"clip": "previous_result:shot", "zoom": 1.8, "center_x": 0.4, "center_y": 0.35, "start_frame": 30}}
+{"command": "punch_in", "arguments": {"clip": "previous_result:shot", "zoom": 1.2, "ramp_frames": 96}}
+```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `clip` | Yes | The video, as for [`change_speed`](#change_speed) |
+| `zoom` | Yes | How much closer, `1` or more. `1.8` shows 56% of the picture's width and height |
+| `center_x`, `center_y` | No | Where the framing is centred, `0` to `1` from the left and the top (default `0.5`). A window that would leave the picture is moved inside it |
+| `start_frame` | No | The first frame it applies to (default `0`) |
+| `num_frames` | No | How many frames it lasts, the move included; the clip then goes back to its own framing. Omitted, it runs to the end |
+| `ramp_frames` | No | Frames the move takes to arrive, eased at both ends. `0` (the default) is a hard punch-in |
+| `from_zoom`, `from_center_x`, `from_center_y` | No | The framing a ramp starts from. `from_zoom` defaults to `1`, the whole frame, and one above `zoom` pulls out. The centre defaults to `center_x`, `center_y` |
+
+The picture is enlarged from the pixels it has, so past about 2x it looks soft.
+Sound, length and recorded shots are untouched. The `punch-in` template runs it
+alone.
+
+### shake_video
+
+Shake the camera on a finished clip, throughout or as a jolt at each impact:
+
+```json
+{
+    "task": {
+        "command": "shake_video",
+        "arguments": {
+            "clip": "previous_result:shot",
+            "amount": 0.03,
+            "hits": [41, 77]
+        }
+    }
+}
+```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `clip` | Yes | The video, as for [`change_speed`](#change_speed) |
+| `amount` | No | The furthest the picture moves, as a share of its size, up to `0.2` (default `0.02`). `0.005` is a handheld feel, `0.02` a jolt, `0.04` a heavy blow |
+| `hits` | No | The frames an impact lands on. Each jolts at full `amount` and dies away; between them the clip is untouched. Omitted or empty, the whole clip shakes |
+| `decay_frames` | No | How many frames a hit takes to die away (default `12`) |
+| `rate` | No | About how many swings a second (default `8`) |
+| `fps` | No | The clip's frame rate, which `rate` needs. Defaults to the one the clip carries |
+| `seed` | No | The same seed repeats the same shake. Defaults to the workflow's or step's seed |
+
+The clip is zoomed in by the shake's own reach while it shakes, so no edge
+shows. Sound, length and recorded shots are untouched. The `camera-shake`
+template runs it alone.
 
 ### detect_cuts
 
@@ -1629,20 +1734,38 @@ using the `track` record `crop_face_track` returned:
 | `feather` | No | Fraction of the paste's radius that fades out, `0` to `1`. Default `0.3` |
 | `color_match` | No | Shift each crop's mean colour onto the source's inside the mask before blending. Default `true` |
 | `fps` | No | The output's frame rate: omitted or `"source"` for the clip's own, or a number above zero for that rate. No frames are added or dropped |
+| `source_matte` | No | Person matte of the original crops, white for the person: a video made from the crops `crop_face_track` returned, with the same frame count and size. Needs `repaired_matte` |
+| `repaired_matte` | No | Person matte of the redrawn crops, made from the clip given as `repaired`, with the same frame count and size. Needs `source_matte` |
+| `grow` | No | Whole pixels to widen the person mask by, measured on the crop. Default `8`, with mattes only |
+| `soften` | No | Blur radius of the person mask's edge, in pixels measured on the crop. Default `6`, with mattes only |
 
 The pad frames are dropped: the crop at `pad_before + i` goes back on source
 frame `i`, resized to its square and blended with a radial feathered mask
 (the inscribed circle, its outer `feather` fraction fading on a smoothstep)
 times that frame's strength. A frame with strength 0 passes through exactly.
 
+A redraw changes the background of its crop too. Give both mattes (a
+[`matte_video`](#matte_video) step over the original crops and one over the
+redrawn crops) and only the person is pasted. For each frame the two mattes are
+joined, averaged with the frame before and after, widened by `grow`, blurred by
+`soften` and multiplied into the round mask, which also weighs the colour match.
+The average never crosses a cut or reset in the track, and skips a neighbour
+with no person in it. `grow` and `soften` are pixels of the original crop, so
+they scale with the face. A frame where neither matte shows a person keeps the
+source frame, and the job warns with the number of such frames. Without mattes
+the paste is the round one.
+
 It returns the source clip with its audio and shots, frame for frame, at the
 clip's rate unless `fps` sets another. Refused: a track whose frame count or
 size does not match the clip, a `repaired` with fewer frames than the track's
 `crop_frames`, and a `track` that is not a `crop_face_track` record; at
-validation, a `feather` past `1` and an `fps` that is neither `"source"` nor
-above zero.
+validation, a `feather` past `1`, an `fps` that is neither `"source"` nor
+above zero, one matte without the other, `grow` or `soften` without mattes, and
+a negative `grow` or `soften`. A matte whose frame count or size differs from
+its crops is refused with both numbers: at validation when the files can be
+read then, otherwise when the step runs.
 
-**Example:** [face-repair.json](../workflows/templates/ltx2/face-repair.json) — the repaired crops pasted back over the source, its soundtrack kept.
+**Example:** [face-repair.json](../workflows/templates/ltx2/face-repair.json) — the repaired crops pasted back over the source, its soundtrack kept; [minimax/face-repair-ref.json](../workflows/templates/minimax/face-repair-ref.json) — the same with both mattes, so only the person is pasted.
 
 ### video_frames
 
@@ -1976,6 +2099,10 @@ soundtrack checks the written level against two thresholds, reported in
   -0.5 dBFS before encoding.
 - `audio_clipped`: the written file, decoded back, measures at or above
   0.0 dBFS.
+
+A `FLOAT` or `DOUBLE` wav keeps samples above full scale, so it draws only
+`audio_no_headroom`: nothing was clipped, but it will be on playback or on a
+later integer write.
 
 A video mux reports only `audio_clipped`, so a soundtrack decoding back between
 -0.5 and 0.0 dBFS warns nothing; read `media.peak_dbfs` to judge one.
@@ -3646,11 +3773,102 @@ decoded a frame at a time, so a long clip never holds every frame's cutout.
   is not cached. It runs on onnxruntime's CUDA provider on a CUDA server and
   on the CPU elsewhere, with one warning per run on the CPU; see
   `remove_background` for the licence.
-- **Unpriced:** a validate of the template answers with
-  `plan.estimate.unpriced_reason`, as a task that runs a model has no
-  declared cost.
+- **Price:** the templates that use it carry a time measured on a 5 s
+  960x544 clip, and a longer or larger clip takes more. The command itself has
+  no declared rate, since it runs a model, so a workflow of your own answers
+  with `plan.estimate.unpriced_reason` until it has runs here.
 
 **Example:** [matte-video.json](../workflows/templates/matte-video.json)
+
+### composite_video
+
+Lays a matted clip over a new background and keeps the actor's own pixels and
+sound: `matte` says how much of each `foreground` pixel stays, and the
+background shows through the rest. The result has the foreground's size, frame
+count, fps, shots and sound; a silent foreground stays silent. No model runs,
+so it needs no GPU and no download. Saving the result re-encodes the sound and
+fits it to the picture's length, as for every clip dw writes: it sounds the
+same and stays in sync, but it is not a bit-for-bit copy of the file's track.
+
+```json
+{
+    "name": "matte",
+    "task": {
+        "command": "matte_video",
+        "arguments": { "video": "variable:video" }
+    },
+    "result": { "content_type": "video/mp4" }
+},
+{
+    "name": "composite",
+    "task": {
+        "command": "composite_video",
+        "arguments": {
+            "foreground": "variable:video",
+            "matte": "previous_result:matte",
+            "background": "asset:street.png"
+        }
+    },
+    "result": { "content_type": "video/mp4" }
+}
+```
+
+| Argument | Required | Description |
+| -------- | -------- | ----------- |
+| `foreground` | Yes | The actor's clip: an `asset:` or `output:` file, or `previous_result:` of a step that made one |
+| `matte` | Yes | The actor's grey matte from [`matte_video`](#matte_video): white keeps the foreground, black shows the background, and grey blends the two. It needs the foreground's frame count and size |
+| `background` | One of the two | A still, held for the whole clip |
+| `background_clip` | One of the two | A clip, used from its start: the foreground's fps, and at least as long. Its sound is not used |
+| `shrink` | No | Whole pixels to pull the matte's edge in by, which removes the old backdrop's rim (default 2) |
+| `feather` | No | Pixels to blur the matte's edge by, after the shrink (default 1; may be fractional) |
+
+- **Exactly one background:** both, or neither, is refused, and `null` counts
+  as not given. One of another size is scaled to fill the frame and
+  centre-cropped.
+- **When clips are checked:** a matte whose frame count or size differs, and a
+  background clip at another fps or too short, are refused at validate when
+  they are files. From an earlier step they are refused at the start of this
+  one, before any compositing. Bare frames from a step that made only images
+  carry no fps, so they are refused as the `foreground`; as a
+  `background_clip` they are taken to play at the foreground's.
+- **Frames without their sound:** [`video_frames`](#video_frames) of a clip
+  with a soundtrack is refused as the `foreground`, since the result would be
+  silent: pass the clip itself. `fit_to_model`'s `.video` is accepted and
+  gives a silent result; put the sound back with [`pair_audio`](#pair_audio).
+- **The camera:** use a foreground shot from a locked camera, or a background
+  clip that moves the same way. Nothing tracks the camera, so a moving one
+  slides the actor over a still.
+- **The matte is used as it is:** a hole in it stays a hole. If it is black in
+  every frame the result is the background alone, with a warning.
+- **The light:** the actor keeps the light they were filmed in, and casts no
+  shadow on the new background.
+- **The edge:** 2 and 1 were chosen on 960x544 clips
+  (`bench/records/composite-video.md`); a larger clip may need
+  more. Shrinking can thin fine hair, and 0 and 0 keep the matte as it came.
+- **Memory:** files are read a few frames at a time, but the finished frames
+  are all held at once, about 1.6 MB each at 960x544.
+
+**Choosing the background (untested advice).** The matte's edge was judged by
+eye and holds, but the new background could still be told from the shot,
+probably by its style. These steps follow from that; none has been measured.
+
+1. Make the background to match the shot. If a model made the clip, use the
+   same one and repeat its style words. Ask for the same light direction and
+   warmth, camera height, shot size and background blur, in an empty place
+   with a locked camera.
+2. Use a clip rather than a still when the place would really move: leaves,
+   water, traffic.
+3. Adjust by hand with [`grade`](#grade), on the background or on the finished
+   composite; it takes a still or a clip. It changes tone, not style, and it
+   cannot measure one picture and match another to it, so this is a hand
+   adjustment, not a match.
+4. Finish both halves together: [`film_grain`](#film_grain) or
+   [`apply_lut`](#apply_lut) over the composite.
+5. If the light on the actor still gives it away, have a model repaint the
+   whole picture instead: MiniMax H3 with the clip as its video reference
+   (`templates/minimax/composable-references`). That redraws the actor too.
+
+**Example:** [composite-video.json](../workflows/templates/composite-video.json)
 
 ## Object Removal
 
@@ -4269,6 +4487,10 @@ nothing lip-syncs to is muxed with [`pair_audio`](#pair_audio). Set
 
 **Examples:**
 
+- [change-speed.json](../workflows/templates/change-speed.json) — Slow down or speed up a finished clip, its sound with it
+- [reverse-clip.json](../workflows/templates/reverse-clip.json) — Play a finished clip backwards
+- [punch-in.json](../workflows/templates/punch-in.json) — Crop in on part of a finished clip, hard or as a slow push
+- [camera-shake.json](../workflows/templates/camera-shake.json) — Shake the camera on a finished clip, throughout or at impacts
 - [generate-speech.json](../workflows/templates/generate-speech.json) — Speak a line and save it as a `.wav`
 - [voice-clone.json](../workflows/templates/voice-clone.json) — Speak a line in the voice of a reference clip (Audio8-TTS)
 - [voice-timbre-reference.json](../workflows/templates/minimax/voice-timbre-reference.json) — Generate a voice, then condition H3's `<Audio 1>` on it
@@ -4610,7 +4832,7 @@ To draw text over a picture or a clip, use [`text_overlay`](#text-overlays).
 
 ## Text overlays
 
-`text_overlay` draws one block of text over a still or a clip: a title, a lower third, a label. On a clip it can stay for the whole length or for part of it. The result is the same kind and size as `media`. A clip keeps its frame count, frame rate and audio, and a still with transparency keeps it.
+`text_overlay` draws one block of text over a still or a clip: a title, a lower third, a label. On a clip it can stay for the whole length or for part of it, or give way to a list of timed [captions](#captions). The result is the same kind and size as `media`. A clip keeps its frame count, frame rate and audio, and a still with transparency keeps it.
 
 ```json
 {
@@ -4629,18 +4851,19 @@ To draw text over a picture or a clip, use [`text_overlay`](#text-overlays).
 | Argument | Required | Description |
 | -------- | -------- | ----------- |
 | `media` | Yes | The still or clip to draw on: a `previous_result:`, an `asset:` or `output:` reference, or a path |
-| `text` | Yes | The text to draw; a newline breaks a line. Empty text is refused |
+| `text` | One of the two | One block of text to draw; a newline breaks a line. Empty text is refused |
+| `captions` | One of the two | Clips only. A list of `{"text", "start", "end"}` in seconds, or a whole `transcribe_audio` result, as [below](#captions) |
 | `font` | No | A `.ttf` or `.otf` file, under the same rules as `text_card`'s. Omitted, Pillow's built-in face is used |
-| `font_size` | No | Pixels per em. Omitted, the largest size that fits the text's region. A size whose text overflows fails the run, naming the size of the text and the room it had |
+| `font_size` | No | Pixels per em. Omitted, the largest size that fits the text's region; for `captions`, 5% of the frame's shorter side. A size whose text overflows fails the run, naming the size of the text and the room it had |
 | `color` | No | Text colour: a name or `#hex`, with alpha as in `#ffffff80` (default: `white`) |
 | `position` | No | `top`, `center`, `bottom` or `lower_third`, or a box `{"x", "y", "w", "h"}` in fractions of the frame (default: `lower_third`) |
 | `align` | No | `left`, `center` or `right`: lines the lines up with each other and puts the block on that side of its region (default: `center`) |
 | `margin` | No | Fraction of the frame kept clear at its edges, below 1/3 (below 0.5 for `center`). Not applied to a box (default: 0.05) |
 | `line_spacing` | No | Line height as a multiple of the font size (default: 1.2) |
 | `band` | No | A band behind the text, as below. `{}` gives the defaults (default: none) |
-| `start_seconds` | No | Clips only. When the text appears, in seconds into the clip (default: the clip's start) |
-| `end_seconds` | No | Clips only. When the text is gone. A time past the clip's end stops at the end (default: the clip's end) |
-| `fade_seconds` | No | Clips only. How long the text takes to fade in, and again to fade out (default: 0, no fade) |
+| `start_seconds` | No | Clips only, not with `captions`. When the text appears, in seconds into the clip (default: the clip's start) |
+| `end_seconds` | No | Clips only, not with `captions`. When the text is gone. A time past the clip's end stops at the end (default: the clip's end) |
+| `fade_seconds` | No | Clips only, not with `captions`. How long the text takes to fade in, and again to fade out (default: 0, no fade) |
 
 **Where it goes.** `top`, `center` and `bottom` are the three horizontal thirds of the frame, less `margin`. `top` sits at the top of its third and `bottom` at the bottom of its own. `center` and `lower_third` are centred up and down in the middle and bottom thirds. Text in a box is centred up and down in it. A box in pixels, or one that runs off the frame, is refused.
 
@@ -4674,9 +4897,65 @@ To draw text over a picture or a clip, use [`text_overlay`](#text-overlays).
 - The text is on the frames that start at or after `start_seconds` and before `end_seconds`. A time that falls inside a frame counts from the next one. Frames outside that window are not changed.
 - Both fades run inside the window and apply to the text and its band together. With no `start_seconds` or `end_seconds`, they run at the start and end of the clip.
 - The run fails if the text could not show as asked: a start at or past the clip's end, an end at or before the start, a window too short to hold a frame, or two fades longer than the window. It also fails for any of the three on a still, or on frames that carry no frame rate.
-- For two texts at different times, use two `text_overlay` steps, the second taking the first's result as its `media`.
+- For several texts at different times in one place, give them as [captions](#captions). For texts that differ in position, colour or size, or that overlap in time, use a `text_overlay` step for each, the second taking the first's result as its `media`.
 
-An omitted `font_size` fills the region, so short text comes out as tall as its third allows: give a `font_size` for a small label. For a script the built-in face lacks, such as Chinese, Arabic or Devanagari, upload a font that covers it and name it in `font`: a missing glyph draws as a box, and nothing reports it. JPEG blurs the edges of text, so save a still as PNG.
+### Captions
+
+`captions` takes the place of `text`: a list of lines, each with the time it is on screen. The clip shows one at a time, and nothing between them.
+
+```json
+{
+    "task": {
+        "command": "text_overlay",
+        "arguments": {
+            "media": "previous_result:cut",
+            "captions": [
+                { "text": "Did you lock the door?", "start": 0.4, "end": 1.9 },
+                { "text": "I thought you did.", "start": 2.3, "end": 3.6 }
+            ],
+            "position": "bottom",
+            "band": {}
+        }
+    },
+    "result": { "content_type": "video/mp4", "save": true }
+}
+```
+
+To caption a clip from its own speech, transcribe it with `timestamps` and pass the result whole:
+
+```json
+"steps": [
+    {
+        "name": "transcribe",
+        "task": {
+            "command": "transcribe_audio",
+            "arguments": { "audio": "asset:cut.mp4", "timestamps": "segment" }
+        },
+        "result": { "content_type": "application/json", "save": true }
+    },
+    {
+        "name": "captioned",
+        "task": {
+            "command": "text_overlay",
+            "arguments": {
+                "media": "asset:cut.mp4",
+                "captions": "previous_result:transcribe"
+            }
+        },
+        "result": { "content_type": "video/mp4", "save": true }
+    }
+]
+```
+
+A transcript is what the model heard, which is not always what was said. When the words matter, run the transcription alone, read it with `get_output_text`, and pass a corrected list as `captions`.
+
+- **Size.** Every caption is drawn at one size: 5% of the frame's shorter side, or less if a word is too wide for the region or two lines are too tall for it. A `font_size` replaces that, and the run fails, naming the word, if one does not fit.
+- **Lines.** A caption is wrapped between words to at most two lines. A longer one becomes several in a row, which share its time by the length of their words. Line breaks in an entry are read as spaces. Text written without spaces, such as Chinese or Japanese, is one word: put spaces where it may break.
+- **Times.** A caption that runs into the next one ends when the next starts. One that no frame falls in, or that starts after the clip ends, is not drawn. The job's warnings say which.
+- **Suspect transcript chunks.** A chunk `transcribe_audio` marked `suspect` as `no_words`, `repetition`, `stock_phrase` or `silent` is left out, with a warning. One marked `long` is drawn. A chunk with no text is skipped.
+- **Refused.** `text` and `captions` together, or neither; an empty list; an entry with no text or no time, or that ends before it starts, named by its position; captions on a still, or on frames with no frame rate; `start_seconds`, `end_seconds` or `fade_seconds` with `captions`; and captions of which none can be shown.
+
+An omitted `font_size` fills the region with a `text`, so a short one comes out as tall as its third allows: give a `font_size` for a small label. For a script the built-in face lacks, such as Chinese, Arabic or Devanagari, upload a font that covers it and name it in `font`: a missing glyph draws as a box, and nothing reports it. JPEG blurs the edges of text, so save a still as PNG.
 
 ## QR Code Generation
 
@@ -4826,6 +5105,7 @@ Canny edge detection followed by ControlNet generation:
 - [restore-faces.json](../workflows/templates/restore-faces.json) — Generate portrait + GFPGAN face restoration
 - [segment.json](../workflows/templates/segment.json) — Text-prompted object segmentation
 - [matte-video.json](../workflows/templates/matte-video.json) — BEN3's grey subject matte of a clip, frame by frame
+- [composite-video.json](../workflows/templates/composite-video.json) — A clip's subject over a new background, a still or a clip: BEN3 matte, then a composite with the clip's sound
 - [segment-and-inpaint.json](../workflows/templates/segment-and-inpaint.json) — Segment + inpaint
 - [image-to-text.json](../workflows/templates/image-to-text.json) — image captioning with the SmolVLM default
 - [describe-and-regenerate.json](../workflows/templates/describe-and-regenerate.json) — Describe, expand, then regenerate
@@ -4846,3 +5126,4 @@ Canny edge detection followed by ControlNet generation:
 - [dissolve-between-shots.json](../workflows/templates/dissolve-between-shots.json) — Dissolve between supplied shots and mix a score under their own audio
 - [face-repair.json](../workflows/templates/ltx2/face-repair.json) — Track, refine and paste back a wide shot's small face
 - [minimax/face-repair.json](../workflows/templates/minimax/face-repair.json) — The same on an H3 take, its soundtrack held so the mouth stays on the speech
+- [minimax/face-repair-ref.json](../workflows/templates/minimax/face-repair-ref.json) — An H3 take's small face redrawn from a cast picture, and only the person pasted back

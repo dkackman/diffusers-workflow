@@ -20,84 +20,86 @@ const inline = (tag: 'style' | 'script'): string => {
   return m[1]
 }
 
-// The declarations of the first rule whose selector (whitespace-collapsed)
-// contains `selector`, inside `scope` when given
-const declarations = (source: string, selector: string, scope?: string) => {
-  const body = scope ? source.slice(source.indexOf(scope)) : source
-  const at = body.indexOf(selector)
-  if (at < 0) throw new Error(`no rule for ${selector}`)
-  const open = body.indexOf('{', at)
-  const block = body.slice(open + 1, body.indexOf('}', open))
-  const out: Record<string, string> = {}
-  for (const m of block.matchAll(/(--[a-z-]+)\s*:\s*([^;]+);/g))
-    out[m[1]] = m[2].trim()
-  return out
+/** The value `name` has in the last rule for `selector` in `source` */
+const valueIn = (source: string, selector: RegExp, name: string) => {
+  const rules = [...source.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(
+    ([, on, body]) => selector.test(on) && body.includes(`${name}:`),
+  )
+  if (!rules.length) throw new Error(`no rule for ${selector} with ${name}`)
+  return rules
+    .at(-1)![2]
+    .match(new RegExp(`${name}:\\s*([^;]+)`))![1]
+    .trim()
+    .replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3')
 }
 
-describe('the shell colours', () => {
+it("the shell's colours are app.css's, in both themes", () => {
   const style = inline('style')
-  const cases: [string, string, string | undefined, string | undefined][] = [
-    ['light :root', ':root {', undefined, undefined],
-    [
-      'dark by preference',
-      ":root:not([data-theme='light'])",
-      '@media (prefers-color-scheme: dark)',
-      '@media (prefers-color-scheme: dark)',
-    ],
-    ['dark by choice', ":root[data-theme='dark']", undefined, undefined],
-    ['light by choice', ":root[data-theme='light']", undefined, undefined],
-  ]
-  it("the shell's colours are app.css's, in both themes", () => {
-    for (const [, selector, cssScope, shellScope] of cases) {
-      const want = declarations(css, selector, cssScope)
-      const got = declarations(style, selector, shellScope)
-      for (const name of ['--bg', '--ink', '--muted']) {
-        expect(got[name], `${selector} ${name}`).toBe(want[name])
-      }
-    }
-  })
+  const names = {
+    '--boot-bg': '--background',
+    '--boot-ink': '--foreground',
+    '--boot-muted': '--muted-foreground',
+  }
+  for (const [shell, app] of [
+    [/:root\s*$/, /:root\s*$/],
+    [/:root\.dark\s*$/, /\.dark\s*$/],
+  ])
+    for (const [ours, theirs] of Object.entries(names))
+      expect(valueIn(style, shell, ours), `${shell} ${ours}`).toBe(
+        valueIn(css, app, theirs),
+      )
+})
+
+it('the shell names no custom property app.css uses', () => {
+  const named = [...inline('style').matchAll(/(--[\w-]+)\s*:/g)].map(
+    (m) => m[1],
+  )
+  expect(named).not.toEqual([])
+  expect(named.filter((name) => css.includes(name + ':'))).toEqual([])
 })
 
 describe('the theme script', () => {
   const script = inline('script')
-  const run = (storage: unknown) => {
-    new Function('localStorage', script)(storage)
+  const run = (storage: unknown, system: 'light' | 'dark' = 'light') => {
+    new Function('localStorage', 'matchMedia', script)(storage, () => ({
+      matches: system === 'dark',
+    }))
   }
-  beforeEach(() => {
-    delete document.documentElement.dataset.theme
+  const dark = () => document.documentElement.classList.contains('dark')
+  beforeEach(() => document.documentElement.classList.remove('dark'))
+
+  it('applies a stored choice, whatever the system says', () => {
+    run({ getItem: () => 'dark' }, 'light')
+    expect(dark()).toBe(true)
+    run({ getItem: () => 'light' }, 'dark')
+    expect(dark()).toBe(false)
   })
 
-  it('applies a stored choice', () => {
-    for (const choice of ['light', 'dark']) {
-      delete document.documentElement.dataset.theme
-      run({ getItem: () => choice })
-      expect(document.documentElement.dataset.theme).toBe(choice)
-    }
-  })
-
-  it('ignores anything else', () => {
+  it('follows the system for anything else', () => {
     for (const value of [null, '', 'system', 'blue']) {
-      run({ getItem: () => value })
-      expect(document.documentElement.dataset.theme).toBeUndefined()
+      run({ getItem: () => value }, 'dark')
+      expect(dark()).toBe(true)
+      run({ getItem: () => value }, 'light')
+      expect(dark()).toBe(false)
     }
   })
 
   it('survives storage that throws', () => {
-    expect(() =>
-      run({
-        getItem: () => {
-          throw new Error('blocked')
-        },
-      }),
-    ).not.toThrow()
-    expect(document.documentElement.dataset.theme).toBeUndefined()
+    const blocked = {
+      getItem: () => {
+        throw new Error('blocked')
+      },
+    }
+    expect(() => run(blocked, 'dark')).not.toThrow()
+    expect(dark()).toBe(true)
   })
 
   it('the theme script leaks no global', () => {
     // a script's top-level `var` is a global of the context it runs in
     const context = createContext({
       localStorage: { getItem: () => 'dark' },
-      document: { documentElement: { dataset: {} } },
+      matchMedia: () => ({ matches: false }),
+      document: { documentElement: { classList: { toggle: () => {} } } },
     })
     const before = Object.keys(context)
     runInContext(script, context)

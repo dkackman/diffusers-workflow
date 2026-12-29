@@ -1,9 +1,13 @@
 <script lang="ts">
-  // One job in the Jobs list: its picture, workflow, prompt and note, the
-  // chips that say where it stands, and under them its id, which never
-  // truncates - it is what tells two runs of one workflow apart. The same
-  // cover slot and "<time> · <id>" line as the Overview's job rows.
-  import { ChevronDown, ChevronUp, ChevronsUp } from '@lucide/svelte'
+  import * as Table from '../kit/table'
+  import { Badge } from '../kit/badge'
+  import IconButton from '../ui/IconButton.svelte'
+  // One job, a row of the Jobs table: its picture, state, workflow, prompt and
+  // note, the tags that say where it came from, and under them its id, which
+  // never truncates - it is what tells two runs of one workflow apart.
+  import ChevronDown from '@lucide/svelte/icons/chevron-down'
+  import ChevronUp from '@lucide/svelte/icons/chevron-up'
+  import ChevronsUp from '@lucide/svelte/icons/chevrons-up'
   import { formatDuration, formatExact } from '../format'
   import Time from '../ui/Time.svelte'
   import { holdKind, holdText } from '../progress'
@@ -36,7 +40,7 @@
     /** The run's proof, listed in this job's workspace; null draws the
      * empty slot, and undefined (another workspace's job) draws none */
     proof: GalleryFile | null | undefined
-    onmove: (e: MouseEvent, id: string, way: 'up' | 'down' | 'front') => void
+    onmove: (id: string, way: 'up' | 'down' | 'front') => void
     /** The job whose move is in flight: it is busy, and no move starts
      * until it ends (a click is dropped), so every move button says so */
     busyId?: string | null
@@ -67,131 +71,147 @@
   const promptLine = $derived(firstLine(prompt))
   const noteLine = $derived(firstLine(job.note ?? ''))
   const hold = $derived(job.waiting_for ? holdKind(job.waiting_for) : null)
+  const holdWords = $derived(
+    hold === 'host_ram'
+      ? 'host RAM'
+      : hold === 'cards_busy'
+        ? 'cards busy'
+        : hold === 'card_busy'
+          ? 'card busy'
+          : 'held',
+  )
+  // Where the job came from and ran, each a tag with its own hover
+  const tags = $derived(
+    [
+      job.run_version && {
+        text: `v${job.run_version}`,
+        title: versionTitle(job.run_version),
+      },
+      job.rerun_of && { text: 'rerun', title: `a rerun of ${job.rerun_of}` },
+      job.request && {
+        text: requestLabel,
+        title: `request ${job.request}${job.item ? `, item ${job.item}` : ''}`,
+      },
+      showWorkspace && { text: job.workspace, title: 'workspace' },
+      job.device && { text: job.device, title: 'the card this job ran on' },
+      job.acknowledged === 'bound' && {
+        text: 'acknowledged',
+        title: 'queued with a cost acknowledgement bound to the validated plan',
+      },
+      job.queue_position !== undefined && {
+        text: `#${job.queue_position + 1}`,
+        title: 'position in the waiting queue',
+      },
+    ].filter((tag) => !!tag),
+  )
+  // The moves that go somewhere from where the job stands
+  const moves = $derived.by(() => {
+    const at = job.queue_position
+    if (at === undefined) return []
+    return [
+      ...(at > 0
+        ? [
+            {
+              way: 'front' as const,
+              icon: ChevronsUp,
+              tip: 'run this job next',
+              words: 'to the front of the queue',
+            },
+            {
+              way: 'up' as const,
+              icon: ChevronUp,
+              tip: 'move up one place',
+              words: 'up one place',
+            },
+          ]
+        : []),
+      ...(at < queueSize - 1
+        ? [
+            {
+              way: 'down' as const,
+              icon: ChevronDown,
+              tip: 'move down one place',
+              words: 'down one place',
+            },
+          ]
+        : []),
+    ]
+  })
 </script>
 
-<a
-  class={[
-    'row plain',
-    { historical: job.historical, 'row-live': job.status === 'running' },
-  ]}
-  href={wsHref(job.workspace, 'jobs', job.id)}
+<Table.Row
+  class={job.status === 'running' ? 'jobrow row-live' : 'jobrow'}
   title={job.historical
     ? 'finished before this server started - loaded from history'
-    : ''}
+    : undefined}
 >
-  <span class="proof">
-    {#if proof !== undefined}
-      <ItemProof
-        output={proof && { name: proof.name, kind: proof.kind }}
-        state={job.status}
-        workspace={job.workspace}
-        alt=""
-        size="cover"
-      />
-    {/if}
-  </span>
-  <span class="state">
-    <StatusChip status={job.status} />
-    {#if percent !== null}
-      <span class="pct" title="how far its denoise loop is">{percent}%</span>
-    {/if}
-  </span>
-  <span class="namecol">
-    <span class="name">
-      {workflowName(job)}
-      {#if job.run_version}
-        <span class="wschip muted" title={versionTitle(job.run_version)}>
-          v{job.run_version}
-        </span>
+  <Table.Cell class="c-proof">
+    <div class="proof">
+      {#if proof !== undefined}
+        <ItemProof
+          output={proof && { name: proof.name, kind: proof.kind }}
+          state={job.status}
+          workspace={job.workspace}
+          alt=""
+          size="cover"
+        />
       {/if}
-      {#if job.rerun_of}
-        <span class="wschip muted" title="a rerun of {job.rerun_of}">
-          rerun
-        </span>
-      {/if}
-      {#if job.request}
-        <span
-          class="wschip muted"
-          title="request {job.request}{job.item ? `, item ${job.item}` : ''}"
-        >
-          {requestLabel}
-        </span>
-      {/if}
-      {#if showWorkspace}
-        <span class="wschip muted" title="workspace">{job.workspace}</span>
-      {/if}
-      {#if job.device}
-        <span class="wschip muted" title="the card this job ran on">
-          {job.device}
-        </span>
-      {/if}
-      {#if job.acknowledged === 'bound'}
-        <span
-          class="wschip muted"
-          title="queued with a cost acknowledgement bound to the validated plan"
-        >
-          acknowledged
-        </span>
-      {/if}
-      {#if job.queue_position !== undefined}
-        <span class="qpos" title="position in the waiting queue">
-          #{job.queue_position + 1}
-        </span>
-        {#if queueSize > 1}
+    </div>
+  </Table.Cell>
+  <Table.Cell class="c-job">
+    <div class="namecol">
+      <div class="name">
+        <a class="jobname" href={wsHref(job.workspace, 'jobs', job.id)}>
+          {workflowName(job)}
+        </a>
+        {#each tags as tag (tag.title)}
+          <div title={tag.title}>
+            <Badge variant="outline" class="text-muted-foreground font-normal">
+              {tag.text}
+            </Badge>
+          </div>
+        {/each}
+        {#if moves.length}
           <span class="qmove">
-            {#if job.queue_position > 0}
-              <button
-                class="quiet icon"
-                onclick={(e) => onmove(e, job.id, 'front')}
-                title="run this job next"
+            {#each moves as { way, icon, tip, words } (way)}
+              <IconButton
+                {icon}
+                title={tip}
+                onclick={() => onmove(job.id, way)}
                 aria-busy={busyId === job.id}
                 aria-disabled={busyId !== null}
-                aria-label="move {job.id} to the front of the queue"
-              >
-                <ChevronsUp size={13} />
-              </button>
-              <button
-                class="quiet icon"
-                onclick={(e) => onmove(e, job.id, 'up')}
-                title="move up one place"
-                aria-busy={busyId === job.id}
-                aria-disabled={busyId !== null}
-                aria-label="move {job.id} up one place"
-              >
-                <ChevronUp size={13} />
-              </button>
-            {/if}
-            {#if job.queue_position < queueSize - 1}
-              <button
-                class="quiet icon"
-                onclick={(e) => onmove(e, job.id, 'down')}
-                title="move down one place"
-                aria-busy={busyId === job.id}
-                aria-disabled={busyId !== null}
-                aria-label="move {job.id} down one place"
-              >
-                <ChevronDown size={13} />
-              </button>
-            {/if}
+                label="move {job.id} {words}"
+              />
+            {/each}
           </span>
         {/if}
+      </div>
+      <div class="details">
+        {#if promptLine}
+          <span class="line prompt" title={prompt}>{promptLine}</span>
+        {/if}
+        {#if noteLine}
+          <span class="line note" title={job.note ?? ''}>{noteLine}</span>
+        {/if}
+        {#if job.reason}
+          <span class="line reason" title={job.reason}>{job.reason}</span>
+        {/if}
+        <code class="jobid">{job.id}</code>
+      </div>
+    </div>
+  </Table.Cell>
+  <Table.Cell class="c-state">
+    <div class="state">
+      <StatusChip status={job.status} />
+      {#if percent !== null}
+        <span class="num" title="how far its denoise loop is">{percent}%</span>
       {/if}
-    </span>
-    {#if promptLine}
-      <span class="line prompt muted" title={prompt}>{promptLine}</span>
-    {/if}
-    {#if noteLine}
-      <span class="line note" title={job.note ?? ''}>{noteLine}</span>
-    {/if}
-    {#if job.reason}
-      <span class="line reason muted" title={job.reason}>{job.reason}</span>
-    {/if}
-    <code class="muted jobid">{job.id}</code>
-  </span>
-  <span class="timing">
+    </div>
+  </Table.Cell>
+  <Table.Cell class="c-started">
     {#if job.status === 'queued'}
       <span
-        class="muted started"
+        class="started"
         title={job.created_at
           ? `queued ${formatExact(job.created_at)} - time spent waiting for a card`
           : 'time spent waiting for a card'}
@@ -199,87 +219,63 @@
         waiting {wait === null ? '' : formatDuration(wait)}
       </span>
       {#if job.waiting_for}
-        <span class="muted" title={holdText(job.waiting_for)}>
-          · {hold === 'host_ram'
-            ? 'host RAM'
-            : hold === 'cards_busy'
-              ? 'cards busy'
-              : hold === 'card_busy'
-                ? 'card busy'
-                : 'held'}
-        </span>
+        <span title={holdText(job.waiting_for)}>· {holdWords}</span>
       {/if}
     {:else}
-      <span class="muted started" title={times}>
+      <span class="started" title={times}>
         {#if job.started_at}<Time
             at={job.started_at}
             title={times}
           />{:else}—{/if}
       </span>
     {/if}
-    <span class="muted dur">{duration}</span>
-  </span>
-</a>
+  </Table.Cell>
+  <Table.Cell class="c-took">
+    <span class="num">{duration}</span>
+  </Table.Cell>
+</Table.Row>
 
 <style>
-  .row {
-    display: grid;
-    grid-template-columns: 48px 90px minmax(0, 1fr) auto;
-    grid-template-areas: 'proof state text timing';
-    gap: 1rem;
-    align-items: center;
-  }
   .proof {
-    grid-area: proof;
-    width: 48px;
+    width: 36px;
   }
   .state {
-    grid-area: state;
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.2rem;
+    align-items: center;
+    gap: var(--space-2);
   }
   .namecol {
-    grid-area: text;
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
     min-width: 0;
   }
-  .timing {
-    grid-area: timing;
+  .name {
     display: flex;
-    gap: 0.6rem;
-    white-space: nowrap;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+    overflow-wrap: anywhere;
   }
-  /* The rows are one line each wherever they are; the id is the one line
-     that is never cut, so it is what tells same-workflow rows apart */
-  @media (max-width: 560px) {
-    .row {
-      grid-template-columns: 48px minmax(0, 1fr);
-      grid-template-areas:
-        'proof state'
-        'proof text'
-        '. timing';
-      gap: 0.2rem 0.7rem;
-      align-items: start;
-    }
-    .state {
-      flex-direction: row;
-      align-items: center;
-    }
+  .jobname {
+    font-weight: 500;
   }
-  .row.historical {
-    opacity: 0.72;
+  .jobname:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
   }
-  .pct {
-    font-family: var(--font-mono);
-    font-size: var(--t-xs);
-    font-variant-numeric: tabular-nums;
+  /* What it was asked, its note and why it stopped share one line, each
+     giving way in turn; the id is the one that is never cut */
+  .details {
+    display: flex;
+    min-width: 0;
+    color: var(--muted-foreground);
+    font-size: var(--text-xs);
+    line-height: 1.5;
+  }
+  .details > :global(* + *)::before {
+    content: '·';
+    padding: 0 var(--space-1);
   }
   .line {
-    font-size: var(--t-xs);
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -287,47 +283,52 @@
   .note {
     font-style: italic;
   }
-  .jobid {
-    font-size: var(--t-xs);
-    white-space: nowrap;
+  .jobid,
+  .started {
     flex: none;
-  }
-  /* A workflow name is what the engine resolved to run this job */
-  .name {
-    font-family: var(--font-mono);
-    font-size: var(--t-sm);
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .started,
-  .dur {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: var(--t-xs);
-  }
-  .qpos,
-  .wschip {
-    font-family: var(--font-mono);
-    font-size: var(--t-xs);
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    padding: 0 0.3rem;
-  }
-  .qpos {
-    color: var(--muted);
-    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .qmove {
     display: inline-flex;
-    gap: 0.1rem;
   }
-  .icon {
-    display: inline-flex;
-    padding: 0.15rem 0.3rem;
+  :global(tr.jobrow > :is(.c-started, .c-took)) {
+    color: var(--muted-foreground);
+  }
+  :global(tr.jobrow > :is(.c-started, .c-took)) {
+    white-space: nowrap;
+  }
+  :global(tr.jobrow > .c-took) {
+    text-align: right;
+  }
+  /* Takes what the other columns leave, so the long lines cut */
+  :global(tr.jobrow > .c-job) {
+    width: 100%;
+    max-width: 0;
+  }
+  /* A phone has no room for five columns: when and how long go under the
+     name (the page hides the headings) */
+  @media (max-width: 671px) {
+    :global(tr.jobrow) {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      border-bottom: 1px solid var(--border);
+    }
+    :global(tr.jobrow > td) {
+      padding-block: var(--space-1);
+    }
+    :global(tr.jobrow > .c-proof) {
+      grid-row: 1 / span 2;
+    }
+    :global(tr.jobrow > .c-job) {
+      width: auto;
+      max-width: none;
+    }
+    :global(tr.jobrow > .c-started) {
+      grid-column: 2;
+      font-size: var(--text-xs);
+    }
+    :global(tr.jobrow > .c-took) {
+      font-size: var(--text-xs);
+    }
   }
 </style>

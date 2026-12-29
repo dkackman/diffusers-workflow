@@ -65,7 +65,9 @@ C's source is **A**, not B.
      opening trimmed off C), or no video reference. The whole clip risks C
      copying A's mouth motion, costs about 4.4x a pass, and pulls C back to
      A's angle. Measures and the window recipe: `dw:minimax-h3`'s
-     `references/cuts.md`, *Visual memory at a cut*.
+     `references/cuts.md`, *Visual memory at a cut*. The rule is about finished
+     takes: a silent grey block-out goes in whole, for its camera
+     (`minimax-h3/references/blockout.md`).
 4. `concat_videos` A, B, C in **story order**. Both seams are real picture
    cuts, so their `hard_cut` record is honest.
 5. Check the re-entry by comparing A's last frame with C's first
@@ -273,5 +275,9 @@ them.
   `stills_to_video`; it joins like any other clip.
 - A title or lower third over the footage is `text_overlay` on the clip or the
   finished cut, timed with `start_seconds`, `end_seconds` and `fade_seconds`.
+- Captions are one `text_overlay` on the finished cut, its `captions` a list of
+  `{text, start, end}` in seconds or a whole `transcribe_audio` result with
+  `timestamps`. Read the transcript first, and pass a corrected list when the
+  words matter.
 - These are separate shots, so `concat_videos` is the assembly, not a splice:
   "never splice a re-rolled segment into a chain" still holds for chains.

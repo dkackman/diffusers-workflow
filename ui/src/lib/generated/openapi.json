@@ -2771,6 +2771,17 @@
             ],
             "title": "Step Index"
           },
+          "time_left": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobTimeLeft"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Time left for the whole job. Null until one of its repeated pieces has finished, for a job with none, while a pipeline step or composed workflow with no measured pace is still ahead, and on a failed job."
+          },
           "total_steps": {
             "anyOf": [
               {
@@ -2793,7 +2804,8 @@
           "seconds_in_phase",
           "seconds_since_event",
           "denoise_step",
-          "denoise_total_steps"
+          "denoise_total_steps",
+          "time_left"
         ],
         "title": "JobProgress",
         "type": "object"
@@ -3159,6 +3171,52 @@
           "acknowledged"
         ],
         "title": "JobSummary",
+        "type": "object"
+      },
+      "JobTimeLeft": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "description": "The pieces it is paced by: a chained take's segments, a for_each list's members or a step's iterations.",
+            "enum": [
+              "segments",
+              "members",
+              "iterations"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "finished": {
+            "title": "Finished",
+            "type": "integer"
+          },
+          "not_counted": {
+            "description": "Utility tasks not yet finished whose time is not in `seconds`.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Counted",
+            "type": "array"
+          },
+          "seconds": {
+            "description": "What the job has left at the pace of its own finished pieces, model loading left out; never 0. It can fall when a step turns out to be reused.",
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "total": {
+            "description": "The pieces this run renders: segments kept from an earlier run, segments past stop_after and reused members are not counted.",
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seconds",
+          "basis",
+          "finished",
+          "total",
+          "not_counted"
+        ],
+        "title": "JobTimeLeft",
         "type": "object"
       },
       "JobWorkflow": {
@@ -8106,6 +8164,13 @@
             "title": "Image Processors",
             "type": "array"
           },
+          "summaries": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Summaries",
+            "type": "object"
+          },
           "video_processors": {
             "items": {
               "type": "string"
@@ -8118,6 +8183,7 @@
           "commands",
           "image_processors",
           "video_processors",
+          "summaries",
           "assessment"
         ],
         "title": "TaskList",
@@ -8919,6 +8985,48 @@
         "title": "WorkspaceDeleted",
         "type": "object"
       },
+      "WorkspaceFolders": {
+        "additionalProperties": false,
+        "properties": {
+          "placed": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Every placed workspace's folder; '' is outside every folder.",
+            "title": "Placed",
+            "type": "object"
+          }
+        },
+        "required": [
+          "placed"
+        ],
+        "title": "WorkspaceFolders",
+        "type": "object"
+      },
+      "WorkspaceFoldersRequest": {
+        "properties": {
+          "place": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "Folder by workspace name: '' takes the workspace out of its folder, null forgets it was ever placed",
+            "title": "Place",
+            "type": "object"
+          }
+        },
+        "required": [
+          "place"
+        ],
+        "title": "WorkspaceFoldersRequest",
+        "type": "object"
+      },
       "WorkspaceInfo": {
         "additionalProperties": false,
         "properties": {
@@ -8952,6 +9060,11 @@
           "default": {
             "title": "Default",
             "type": "boolean"
+          },
+          "folder": {
+            "description": "The sidebar folder it is filed in; '' when it was taken out of one. Absent when it was never placed; listings only.",
+            "title": "Folder",
+            "type": "string"
           },
           "mtime": {
             "description": "The newest mtime of its folders and their direct entries; times=true only.",
@@ -13895,6 +14008,45 @@
           }
         },
         "summary": "Get Workflow Variables"
+      }
+    },
+    "/api/workspace-folders": {
+      "patch": {
+        "description": "File workspaces in the sidebar's folders, all in one write. Display\nonly: nothing on disk moves. A folder exists while a workspace is in it,\nso placing one creates it and placing its workspaces elsewhere renames\nit. The default workspace is never filed (400).",
+        "operationId": "place_in_folders_api_workspace_folders_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceFoldersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceFolders"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Place In Folders"
       }
     },
     "/api/workspaces": {

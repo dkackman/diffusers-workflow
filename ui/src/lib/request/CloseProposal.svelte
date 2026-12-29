@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { Button } from '../kit/button'
+  import Box from '../ui/Box.svelte'
+  import TextField from '../ui/TextField.svelte'
   import { tick } from 'svelte'
   import { ApiError } from '../api'
   import { action } from '../action.svelte'
@@ -41,7 +44,7 @@
 
   let asking = $state(false)
   let note = $state('')
-  let field = $state<HTMLInputElement>()
+  let field = $state<HTMLInputElement | null>(null)
 
   async function ask() {
     asking = true
@@ -90,8 +93,7 @@
 </script>
 
 {#if pending}
-  <div
-    class="panel warn-edge proposal"
+  <Box
     role="region"
     aria-label="The agent's proposal to close this request"
     data-testid="close-proposal"
@@ -107,37 +109,40 @@
           decline()
         }}
       >
-        <input
-          bind:this={field}
+        <TextField
+          hideLabel
+          label="Why it stays open, for the agent (optional)"
+          bind:ref={field}
           bind:value={note}
           {onkeydown}
           maxlength={NOTE_MAX}
           placeholder="Why it stays open (optional)"
-          aria-label="Why it stays open, for the agent (optional)"
         />
-        <button type="submit" disabled={declining.busy}>Keep open</button>
-        <button
-          type="button"
-          class="quiet"
+        <Button size="sm" type="submit" disabled={declining.busy}>
+          Keep open
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
           disabled={declining.busy}
           onclick={cancel}
         >
           Cancel
-        </button>
+        </Button>
       </form>
     {:else}
       <div class="answer">
-        <button
-          type="button"
+        <Button
+          size="sm"
           disabled={closing}
           onclick={() => onclose(pending.state)}
         >
           Close
-        </button>
-        <button type="button" onclick={ask}>Keep open</button>
+        </Button>
+        <Button variant="outline" size="sm" onclick={ask}>Keep open</Button>
       </div>
     {/if}
-  </div>
+  </Box>
 {:else if declined}
   <p class="muted kept" data-testid="close-declined">
     {declined.note
@@ -147,15 +152,8 @@
 {/if}
 
 <style>
-  .proposal {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-3);
-  }
   .said {
-    margin: 0;
+    margin: 0 0 var(--space-3);
     min-width: 0;
     overflow-wrap: anywhere;
   }
@@ -168,12 +166,9 @@
     align-items: center;
     gap: var(--space-2);
   }
-  .answer input {
-    min-width: 16rem;
-  }
+
   .kept {
     margin: 0;
-    font-size: var(--t-sm);
     overflow-wrap: anywhere;
   }
 </style>

@@ -1,173 +1,13 @@
-/* The shared component classes: the toggle chip, the form grid, data
-   tables, panel lists, file tiles and grids, the status text tones
-   (.bad/.warn/.good/.hint) and the full-window sheet - what several
-   components share that is not a token, a base element or an overlay
-   frame (app.css). Loaded straight after frames.css (main.ts),
-   whose tokens they read. The one multi-select filter chip is here; a
-   choice of one from a few is Segmented.svelte. */
+/* The two things the kit has no component for, that several places share:
+   a produced file as a tile, and the full-window sheet that shows one
+   large. Loaded straight after frames.css (main.ts). */
 
-/* A chip that is on or off: a trait, a role, Starred, a prompt's tag. The
-   pill outline; `.on` (set with aria-pressed) fills it with ink. */
-button.togglechip {
-  background: none;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--muted);
-  font-size: var(--t-xs);
-  font-weight: 500;
-  padding: 0.05rem 0.55rem;
-  cursor: pointer;
-}
-button.togglechip:hover {
-  color: var(--ink);
-  border-color: var(--muted);
-  filter: none;
-}
-button.togglechip.on {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--panel);
-}
-
-/* A label/field form grid: the label in a track, the field beside it.
-   `--label-w` sets the track (default minmax(140px, 40%)); `.withaction`
-   adds a trailing auto track for a row's button; `.top` aligns a row to its
-   field's first line (a tall field, a field with hints) rather than its
-   middle. Collapses to one column, the label above its field, on the width
-   its panel gets (every `.panel` is a container, app.css). */
-.formgrid {
-  display: grid;
-  grid-template-columns: var(--label-w, minmax(140px, 40%)) minmax(0, 1fr);
-  gap: var(--space-2) var(--space-3);
-  align-items: center;
-}
-.formgrid.withaction {
-  grid-template-columns: var(--label-w, minmax(140px, 40%)) minmax(0, 1fr) auto;
-}
-.formgrid.top {
-  align-items: start;
-}
-.formgrid > label {
-  font-weight: 600;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-.formgrid.top > label {
-  padding-top: 0.4rem;
-}
-@container (max-width: 400px) {
-  .formgrid,
-  .formgrid.withaction {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1) var(--space-2);
-  }
-  .formgrid.withaction {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .formgrid.withaction > label {
-    grid-column: 1 / -1;
-  }
-  .formgrid.top > label {
-    padding-top: 0;
-  }
-}
-
-/* A table of records: a row rule, a quiet header. `.tablewrap` scrolls it
-   on its own rather than the page; `.dense` is the mono, tight one the
-   event log is. */
-.tablewrap {
-  overflow-x: auto;
-}
-table.datatable {
-  width: 100%;
-  border-collapse: collapse;
-}
-table.datatable th {
-  text-align: left;
-  font-size: var(--t-xs);
-  font-weight: 600;
-  color: var(--muted);
-  padding: 0.2rem var(--space-2) 0.2rem 0;
-  border-bottom: 1px solid var(--line);
-}
-table.datatable td {
-  padding: var(--space-1) var(--space-2) var(--space-1) 0;
-  border-bottom: 1px solid var(--line);
-}
-table.datatable > tbody > tr:last-child > td {
-  border-bottom: none;
-}
-table.datatable.dense {
-  font-family: var(--font-mono);
-  font-size: var(--t-xs);
-}
-table.datatable.dense th,
-table.datatable.dense td {
-  padding: 0.15rem 0.6rem 0.15rem 0;
-  vertical-align: top;
-}
-table.datatable.dense th,
-table.datatable.dense td {
-  border-bottom: none;
-}
-
-/* Colour and nothing else: say what a line means; layout stays with the
-   place that uses it */
-.error,
-.bad {
-  color: var(--bad);
-}
-.warn {
-  color: var(--warn);
-}
-.good {
-  color: var(--good);
-}
-.hint {
-  color: var(--muted);
-  font-size: var(--t-sm);
-}
-
-/* A panel's heading with an icon beside it */
-.panel > h2 {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-/* A list of rows on a panel (Jobs, Requests): the row's padding, radius and
-   hover, and the name column's stack. Each page sets its own tracks and the
-   width it collapses at. */
-.panel.list {
-  padding: 0.3rem;
-}
-.panel.list > .row {
-  padding: 0.55rem 0.8rem;
-  border-radius: var(--radius-1);
-  color: var(--ink);
-}
-.panel.list > .row:hover {
-  background: var(--panel-2);
-}
-.panel.list .namecol {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
-}
-
-/* The editors' "unsaved" marker, beside the Save button's dirty dot */
-.chip.unsaved {
-  background: color-mix(in srgb, var(--warn) 22%, transparent);
-  color: var(--warn);
-}
-
-/* A file as a tile (OutputTile.svelte): the picture on --panel-2, letterboxed
-   and never cropped, a caption under a rule, the marks in a corner row.
-   Three looks that never pass for each other: hover tints the panel, the
-   open file (`.active`) is an accent outline clear of the edge, a ticked
-   one (`.picked`) keeps its ink edge (an outer ring so the picture cannot
-   cover it). `tile-<size>` sets the frame. */
+/* A file as a tile (OutputTile.svelte): the picture on a grey, letterboxed
+   and never cropped, a caption under it, the marks in a corner row.
+   The frame is the picture's, so the caption sits on the page. Three looks
+   that never pass for each other: hover darkens the frame's edge, the open
+   file (`.active`) is an outline clear of it, a ticked one (`.picked`) an
+   ink ring against it. `tile-<size>` sets the frame. */
 .filetile {
   position: relative;
   display: flex;
@@ -175,13 +15,8 @@ table.datatable.dense td {
   min-width: 0;
   width: 100%;
   padding: 0;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-frame);
-  overflow: hidden;
-  color: var(--muted);
-  font-size: var(--t-xs);
-  font-weight: 500;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
   text-align: left;
   text-decoration: none;
 }
@@ -189,18 +24,23 @@ a.filetile,
 button.filetile {
   cursor: pointer;
 }
-a.filetile:hover,
-button.filetile:hover {
-  background: color-mix(in srgb, var(--ink) 6%, var(--panel));
-  filter: none;
+a.filetile:hover .tile-media,
+button.filetile:hover .tile-media {
+  border-color: var(--ring);
 }
-.filetile.active {
-  outline: 2px solid var(--accent);
+.filetile:focus-visible {
+  outline: none;
+}
+.filetile:focus-visible .tile-media {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent);
+}
+.filetile.active .tile-media {
+  outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
-.filetile.picked {
-  border-color: var(--ink);
-  box-shadow: 0 0 0 1px var(--ink);
+.filetile.picked .tile-media {
+  border-color: var(--foreground);
+  box-shadow: 0 0 0 1px var(--foreground);
 }
 .filetile.dim {
   opacity: 0.45;
@@ -230,8 +70,28 @@ button.filetile:hover {
   flex: none;
   width: 32px;
 }
+/* A thing of the library as a card that is a link: its picture, when it has
+   one, is the card's top edge */
+a.card {
+  display: block;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+a.card:hover {
+  border-color: var(--ring);
+}
+.card .tile-media {
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+.tile-row .tile-media,
+.tile-mini .tile-media {
+  border-radius: var(--radius-md);
+}
 .tile-row .tile-glyph {
-  font-size: var(--t-sm);
+  font-size: var(--text-sm);
 }
 .tile-row .tile-sound,
 .tile-row .tile-text {
@@ -249,7 +109,9 @@ button.filetile:hover {
   display: grid;
   place-items: center;
   aspect-ratio: 1;
-  background: var(--panel-2);
+  background: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
   overflow: hidden;
   font-family: var(--font-mono);
 }
@@ -269,7 +131,7 @@ button.filetile:hover {
 }
 .tile-glyph {
   display: inline-flex;
-  font-size: var(--t-lg);
+  font-size: var(--text-lg);
   line-height: 1;
 }
 .tile-sound,
@@ -291,12 +153,12 @@ button.filetile:hover {
   white-space: nowrap;
 }
 .tile-length {
-  color: var(--ink);
+  color: var(--foreground);
 }
 .tile-excerpt {
   max-width: 100%;
   overflow: hidden;
-  color: var(--ink);
+  color: var(--foreground);
   text-align: left;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -311,17 +173,16 @@ button.filetile:hover {
   position: absolute;
   right: var(--space-2);
   bottom: var(--space-2);
-  padding: 0 0.3rem;
-  border-radius: 0.2rem;
-  background: color-mix(in srgb, var(--ink) 65%, transparent);
-  color: var(--panel);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--scrim);
+  color: var(--on-scrim);
 }
 .tile-caption {
   display: block;
-  padding: 0.3rem 0.45rem;
-  border-top: 1px solid var(--line);
+  padding-top: var(--space-1);
   font-family: var(--font-mono);
-  color: var(--ink);
+  color: var(--foreground);
   overflow: hidden;
 }
 .caption-line .tile-caption {
@@ -339,30 +200,29 @@ button.filetile:hover {
 }
 .tile-marks {
   position: absolute;
-  top: var(--space-1);
-  right: var(--space-1);
+  top: var(--space-2);
+  right: var(--space-2);
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.2rem;
+  gap: var(--space-1);
   max-width: calc(100% - 2rem);
 }
 .tile-mark {
   display: inline-flex;
-  padding: 0.15rem;
-  border-radius: 0.2rem;
-  background: var(--panel);
-  color: var(--muted);
+  padding: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--muted-foreground);
 }
 .tile-mark.here {
-  padding: 0.1rem 0.35rem;
-  background: var(--ink);
-  color: var(--panel);
-  font-size: var(--t-xs);
+  padding: var(--space-0) var(--space-1);
+  background: var(--foreground);
+  color: var(--card);
+  font-size: var(--text-xs);
 }
 .tile-meta {
   display: block;
-  padding: 0 0.45rem 0.3rem;
 }
 
 /* A flattened list's entry (a search, Newest) keeps its leaf as the name and
@@ -372,23 +232,10 @@ button.filetile:hover {
   display: block;
   font-weight: 400;
   font-family: var(--font-mono);
-  font-size: var(--t-xs);
+  font-size: var(--text-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* A question (ConfirmDialog) is asked over the sheet that asked it: the
-   viewer's delete and Save as asset. Its portal can sit before that
-   sheet's on <body>, where one layer would leave it underneath */
-.ui-ask {
-  z-index: var(--layer-ask);
-}
-/* A toast stays pressable over a modal sheet (an Undo for a star made in
-   the viewer): Bits makes <body> inert to the pointer while one is open,
-   and Modal does not take a press on a toast for one outside it */
-[data-sonner-toaster] {
-  pointer-events: auto;
 }
 
 /* One file shown large (MediaViewer.svelte, through Modal's `fill`): the
@@ -396,17 +243,16 @@ button.filetile:hover {
    the page's aside a 22rem column beside the stage from 900px and below it
    under that. Nothing scrolls at fit: the stage takes what the bar leaves
    and the file is bounded by it (`.media-fit`, MediaBody.svelte). */
-.ui-sheet-fill {
+.viewer-sheet {
   inset: 0;
-  top: 0;
-  left: 0;
-  transform: none;
-  width: 100vw;
-  height: 100dvh;
-  min-width: 0;
-  max-width: none;
-  border-radius: 0;
+  translate: none;
+  gap: 0;
   padding: 0;
+  border-radius: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -418,7 +264,7 @@ button.filetile:hover {
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 }
 .viewer-bar .viewer-name {
   flex: 1 1 8rem;
@@ -430,48 +276,22 @@ button.filetile:hover {
 .viewer-bar > * {
   flex-shrink: 0;
 }
-.viewer-bar > .viewer-name,
-.viewer-bar > .refchip {
+.viewer-bar > .viewer-name {
   flex-shrink: 1;
   min-width: 0;
 }
-.viewer-bar .refchip code {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.viewer-size {
-  min-width: 3.2rem;
-  font-variant-numeric: tabular-nums;
-}
-/* The page's actions in the phone bar's More menu (portalled, so here): one
-   per line, an icon button showing its aria-label beside its icon */
-.ui-popover:has(> .viewer-more) {
-  width: min(17rem, 80vw);
-}
+/* The page's actions in the phone bar's More menu: one per line, an icon
+   button showing its name beside its icon */
 .viewer-more {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 0.15rem;
 }
-.viewer-more > button,
-.viewer-more > a {
+.viewer-more [data-slot='button'] {
+  width: 100%;
   justify-content: flex-start;
-  gap: 0.45rem;
-  text-align: left;
 }
-.viewer-more svg {
-  flex-shrink: 0;
-}
-.viewer-more > .icon[aria-label]::after {
+.viewer-more [data-slot='button'][aria-label]::after {
   content: attr(aria-label);
-}
-.viewer-more > .refchip {
-  padding: 0.3rem 0.45rem;
-}
-.viewer-more .refchip code {
-  overflow-wrap: anywhere;
 }
 .viewer-body {
   flex: 1 1 auto;
@@ -511,7 +331,7 @@ button.filetile:hover {
   max-height: 40dvh;
   overflow-y: auto;
   padding: var(--space-3);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
 }
 @media (min-width: 900px) {
   .viewer-body.has-aside {
@@ -521,7 +341,7 @@ button.filetile:hover {
   .viewer-aside {
     max-height: none;
     border-top: none;
-    border-left: 1px solid var(--line);
+    border-left: 1px solid var(--border);
   }
 }
 .media-fit {
@@ -537,35 +357,6 @@ button.filetile:hover {
   padding: var(--space-3);
   overflow: auto;
   white-space: pre-wrap;
-}
-
-/* A menu is as wide as its words (Popover's `menu`): a .panel is a size
-   container, whose width never follows its content */
-.ui-popover-menu {
-  container-type: normal;
-}
-
-/* The row a list page opens with: title, count and controls */
-.pagehead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.8rem;
-  margin-bottom: var(--space-4);
-}
-.pagehead.baseline {
-  align-items: baseline;
-}
-
-/* Words for a screen reader only: a live region's announcement, the name
-   of a column of icons */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
 }
 
 /* Prose stays inside a comfortable measure wherever it runs long. */

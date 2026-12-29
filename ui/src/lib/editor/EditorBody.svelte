@@ -36,7 +36,7 @@
     height="560px"
     {schema}
   />
-  <p class="muted hint">{hint}</p>
+  <p class="hint">{hint}</p>
 {:else}
   <div class={['editwrap', { splitcols: view === 'split' }]}>
     <div class="formcol">
@@ -57,10 +57,15 @@
 {/if}
 
 <style>
+  .formcol {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
   .editwrap.splitcols {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(360px, 44%);
-    gap: 1.1rem;
+    gap: var(--space-4);
     align-items: start;
   }
   .jsoncol {

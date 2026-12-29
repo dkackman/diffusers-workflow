@@ -49,6 +49,6 @@
   }
 </script>
 
-<Modal bind:open label="Enhance the prompt" size="wide">
+<Modal bind:open label="Enhance the prompt" size="lg">
   <EnhancePanel {enhancer} onuse={use} />
 </Modal>

@@ -1,0 +1,321 @@
+{
+  "id": "RemovalArmsSideBySide",
+  "summary": "#2284: a source clip and five object-removal arms, labelled, in one silent clip.",
+  "description": "Feature #2277 stage 2 (#2284): the source and five removal arms, two to a row at 832x480 each with a label strip above, on the CPU. Every clip must have 124 frames; one of another size is scaled to fill its tile. It is for looking at: bench/removal_arms_score.py does the measuring. Record: bench/records/vanish-anything.md.",
+  "variables": {
+    "source": "asset:bench/2017/edit-remove-turbines/source-124.mp4",
+    "source_label": "source",
+    "arm_1": "output:VanishAnything/20261227-175942-257375f5/final/vanish-0.0.mp4",
+    "arm_1_label": "Vanish-Anything, seed 0",
+    "arm_2": "output:VanishAnything/20261227-185307-ad3a75d0/final/vanish-0.0.mp4",
+    "arm_2_label": "Vanish-Anything, seed 1",
+    "arm_3": "output:VanishAnythingControl/20261227-190410-4692e622/final/vanish-control-0.0.mp4",
+    "arm_3_label": "same prompt, no LoRA, seed 0",
+    "arm_4": "output:RemoveObjectPerFrame/20261227-191732-335f7e41/final/remove-object-0.0.mp4",
+    "arm_4_label": "remove_object, frame by frame",
+    "arm_5": "output:bench/probe-viggle-edit/20261219-164658-6051b014/final/viggle-edit-0.0.mp4",
+    "arm_5_label": "Viggle edit r128"
+  },
+  "steps": [
+    {
+      "name": "board",
+      "task": {
+        "command": "text_card",
+        "arguments": {
+          "width": 1664,
+          "height": 1560,
+          "device": "cpu"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "source_title",
+      "task": {
+        "command": "text_overlay",
+        "arguments": {
+          "media": "previous_result:board",
+          "text": "variable:source_label",
+          "font_size": 26,
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "w": 0.5,
+            "h": 0.025641
+          },
+          "device": "cpu"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "arm_1_title",
+      "task": {
+        "command": "text_overlay",
+        "arguments": {
+          "media": "previous_result:source_title",
+          "text": "variable:arm_1_label",
+          "font_size": 26,
+          "position": {
+            "x": 0.5,
+            "y": 0.0,
+            "w": 0.5,
+            "h": 0.025641
+          },
+          "device": "cpu"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "arm_2_title",
+      "task": {
+        "command": "text_overlay",
+        "arguments": {
+          "media": "previous_result:arm_1_title",
+          "text": "variable:arm_2_label",
+          "font_size": 26,
+          "position": {
+            "x": 0.0,
+            "y": 0.333333,
+            "w": 0.5,
+            "h": 0.025641
+          },
+          "device": "cpu"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "arm_3_title",
+      "task": {
+        "command": "text_overlay",
+        "arguments": {
+          "media": "previous_result:arm_2_title",
+          "text": "variable:arm_3_label",
+          "font_size": 26,
+          "position": {
+            "x": 0.5,
+            "y": 0.333333,
+            "w": 0.5,
+            "h": 0.025641
+          },
+          "device": "cpu"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "arm_4_title",
+      "task": {
+        "command": "text_overlay",
+        "arguments": {
+          "media": "previous_result:arm_3_title",
+          "text": "variable:arm_4_label",
+          "font_size": 26,
+          "position": {
+            "x": 0.0,
+            "y": 0.666667,
+            "w": 0.5,
+            "h": 0.025641
+          },
+          "device": "cpu"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "arm_5_title",
+      "task": {
+        "command": "text_overlay",
+        "arguments": {
+          "media": "previous_result:arm_4_title",
+          "text": "variable:arm_5_label",
+          "font_size": 26,
+          "position": {
+            "x": 0.5,
+            "y": 0.666667,
+            "w": 0.5,
+            "h": 0.025641
+          },
+          "device": "cpu"
+        }
+      },
+      "result": {
+        "content_type": "image/png",
+        "save": false
+      }
+    },
+    {
+      "name": "canvas",
+      "task": {
+        "command": "stills_to_video",
+        "arguments": {
+          "images": [
+            "previous_result:arm_5_title"
+          ],
+          "durations": [
+            5.1667
+          ],
+          "fps": 24
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "source_tile",
+      "task": {
+        "command": "paste_into_box",
+        "arguments": {
+          "generated": "previous_result:canvas",
+          "source": "variable:source",
+          "content_box": {
+            "x": 0,
+            "y": 40,
+            "w": 832,
+            "h": 480
+          },
+          "feather": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "arm_1_tile",
+      "task": {
+        "command": "paste_into_box",
+        "arguments": {
+          "generated": "previous_result:source_tile",
+          "source": "variable:arm_1",
+          "content_box": {
+            "x": 832,
+            "y": 40,
+            "w": 832,
+            "h": 480
+          },
+          "feather": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "arm_2_tile",
+      "task": {
+        "command": "paste_into_box",
+        "arguments": {
+          "generated": "previous_result:arm_1_tile",
+          "source": "variable:arm_2",
+          "content_box": {
+            "x": 0,
+            "y": 560,
+            "w": 832,
+            "h": 480
+          },
+          "feather": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "arm_3_tile",
+      "task": {
+        "command": "paste_into_box",
+        "arguments": {
+          "generated": "previous_result:arm_2_tile",
+          "source": "variable:arm_3",
+          "content_box": {
+            "x": 832,
+            "y": 560,
+            "w": 832,
+            "h": 480
+          },
+          "feather": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "arm_4_tile",
+      "task": {
+        "command": "paste_into_box",
+        "arguments": {
+          "generated": "previous_result:arm_3_tile",
+          "source": "variable:arm_4",
+          "content_box": {
+            "x": 0,
+            "y": 1080,
+            "w": 832,
+            "h": 480
+          },
+          "feather": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "save": false
+      }
+    },
+    {
+      "name": "arm_5_tile",
+      "task": {
+        "command": "paste_into_box",
+        "arguments": {
+          "generated": "previous_result:arm_4_tile",
+          "source": "variable:arm_5",
+          "content_box": {
+            "x": 832,
+            "y": 1080,
+            "w": 832,
+            "h": 480
+          },
+          "feather": 0
+        }
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "fps": 24,
+        "subfolder": "final",
+        "file_base_name": "side-by-side"
+      }
+    }
+  ]
+}

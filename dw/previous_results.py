@@ -32,7 +32,7 @@ def argument_seed(arguments, default=None):
     return default
 
 
-def get_iterations(argument_template, previous_results):
+def get_iterations(argument_template, previous_results, base_dir=None):
     """Generate argument combinations using previous task results.
 
     Takes a template of arguments and expands any references to previous results
@@ -41,6 +41,8 @@ def get_iterations(argument_template, previous_results):
     Args:
         argument_template: Dict or list containing argument definitions
         previous_results: Dict of results from previously executed steps
+        base_dir: The workflow file's directory, which its own files may be
+            read from
 
     Returns:
         List of argument dictionaries, one for each possible combination
@@ -61,7 +63,7 @@ def get_iterations(argument_template, previous_results):
                     )
                 )
             elif isinstance(entry, dict):
-                iterations.extend(get_iterations(entry, previous_results))
+                iterations.extend(get_iterations(entry, previous_results, base_dir))
             else:
                 iterations.append(entry)
             if len(iterations) > MAX_ITERATIONS:
@@ -135,7 +137,7 @@ def get_iterations(argument_template, previous_results):
 
         # Now that the media exists, build the objects that were waiting for it -
         # a reference constructed from a step's output rather than from a file
-        iterations.append(build_objects(arguments))
+        iterations.append(build_objects(arguments, base_dir))
 
     logger.debug(f"Generated {len(iterations)} argument combinations")
     return iterations

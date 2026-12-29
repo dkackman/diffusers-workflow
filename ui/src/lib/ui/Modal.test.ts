@@ -14,7 +14,7 @@ afterEach(() => cleanup())
 it('is a modal dialog with focus inside, holding a layer', async () => {
   render(KeyboardHelp, { open: true })
   const dialog = await screen.findByRole('dialog', {
-    name: 'keyboard shortcuts',
+    name: 'Keyboard shortcuts',
   })
   expect(dialog.getAttribute('aria-modal')).toBe('true')
   await waitFor(() =>
@@ -26,24 +26,21 @@ it('is a modal dialog with focus inside, holding a layer', async () => {
 it('closes on Escape and releases its layer', async () => {
   render(KeyboardHelp, { open: true })
   const dialog = await screen.findByRole('dialog', {
-    name: 'keyboard shortcuts',
+    name: 'Keyboard shortcuts',
   })
   await fireEvent.keyDown(dialog, { key: 'Escape' })
   await waitFor(() =>
     expect(
-      screen.queryByRole('dialog', { name: 'keyboard shortcuts' }),
+      screen.queryByRole('dialog', { name: 'Keyboard shortcuts' }),
     ).toBeNull(),
   )
   await waitFor(() => expect(overlayOpen()).toBe(false))
 })
 
-it("a dialog's size is one class on its panel", async () => {
+it('a dialog takes its size', async () => {
   render(KeyboardHelp, { open: true })
   const dialog = await screen.findByRole('dialog', {
-    name: 'keyboard shortcuts',
+    name: 'Keyboard shortcuts',
   })
-  const sized = document.querySelectorAll('[class*="ui-sheet-"]')
-  expect(sized).toHaveLength(1)
-  expect(sized[0].classList).toContain('ui-sheet-wide')
-  expect(dialog).not.toBeNull()
+  expect(dialog.className).toContain('sm:max-w-md')
 })

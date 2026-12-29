@@ -1,16 +1,15 @@
 <script lang="ts" generics="T extends string">
   import type { Component } from 'svelte'
+  import { ToggleGroup, ToggleGroupItem } from '../kit/toggle-group'
 
   // One choice from a few, side by side: the editor's view, a step's detail
-  // level, the shape filter, a picker's tabs. The chosen option is the accent
-  // outline and says so to a screen reader (aria-pressed). A chip that
-  // several can hold at once is `.togglechip` (patterns.css), not this.
+  // level, the shape filter, a picker's tabs. A tag that several can hold at
+  // once is the kit's Toggle, not this.
   let {
     options,
     value,
     onselect,
     label,
-    size = 'md',
   }: {
     options: {
       value: T
@@ -21,53 +20,31 @@
     value: NoInfer<T>
     onselect: (value: NoInfer<T>) => void
     label: string
-    size?: 'sm' | 'md'
   } = $props()
 </script>
 
-<div
-  class={['segmented', { sm: size === 'sm' }]}
-  role="group"
-  aria-label={label}
->
-  {#each options as option (option.value)}
-    <button
-      class="quiet withicon"
-      aria-pressed={value === option.value}
-      onclick={() => onselect(option.value)}
-      title={option.title}
-    >
-      {#if option.icon}<option.icon size={14} />{/if}{option.label}
-    </button>
-  {/each}
+<!-- More choices than the window is wide scroll by themselves. One is always
+     on: a press on it changes nothing. `multiple` with one held, so each reads as
+     a pressed button; `single` reads as radio buttons -->
+<div class="max-w-full overflow-x-auto">
+  <ToggleGroup
+    type="multiple"
+    variant="outline"
+    size="sm"
+    aria-label={label}
+    bind:value={
+      () => [value] as string[],
+      (to) => {
+        const picked = to.find((v) => v !== value)
+        if (picked) onselect(picked as T)
+      }
+    }
+  >
+    {#each options as option (option.value)}
+      <ToggleGroupItem value={option.value} title={option.title}>
+        {#if option.icon}<option.icon />{/if}
+        {option.label}
+      </ToggleGroupItem>
+    {/each}
+  </ToggleGroup>
 </div>
-
-<style>
-  .segmented {
-    display: inline-flex;
-    flex-wrap: wrap;
-    max-width: 100%;
-  }
-  .segmented button {
-    border-radius: 0;
-  }
-  .segmented.sm button {
-    padding: 0.2rem 0.55rem;
-    font-size: var(--t-xs);
-  }
-  .segmented button:first-child {
-    border-radius: var(--radius-1) 0 0 var(--radius-1);
-  }
-  .segmented button:last-child {
-    border-radius: 0 var(--radius-1) var(--radius-1) 0;
-  }
-  .segmented button + button {
-    margin-left: -1px;
-  }
-  .segmented button[aria-pressed='true'] {
-    border-color: var(--accent);
-    color: var(--accent);
-    position: relative;
-    z-index: 1;
-  }
-</style>

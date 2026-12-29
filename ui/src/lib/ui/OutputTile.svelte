@@ -8,7 +8,11 @@
   // glyph and first lines, read once when the tile is first seen. The look
   // is `.filetile` in patterns.css; the glyphs are media.ts's.
   import type { Snippet } from 'svelte'
-  import { Film, Image, Pencil, Play, Star } from '@lucide/svelte'
+  import Film from '@lucide/svelte/icons/film'
+  import ImageIcon from '@lucide/svelte/icons/image'
+  import Pencil from '@lucide/svelte/icons/pencil'
+  import Play from '@lucide/svelte/icons/play'
+  import Star from '@lucide/svelte/icons/star'
   import { formatDuration } from '../format'
   import { hasPicture, kindGlyph, type MediaFile } from '../media'
   import TextExcerpt from './TextExcerpt.svelte'
@@ -75,9 +79,9 @@
     {#if kindGlyph(file.kind)}
       {kindGlyph(file.kind)}
     {:else if file.kind === 'video'}
-      <Film size={20} strokeWidth={1.5} />
+      <Film size={20} />
     {:else}
-      <Image size={20} strokeWidth={1.5} />
+      <ImageIcon size={20} />
     {/if}
   </span>
 {/snippet}
@@ -117,7 +121,7 @@
       <!-- The badge says it plays; a shadowed name has no URL, since the
            server serves the file that won, so it is its film glyph alone -->
       {#if file.url}
-        <span class="videobadge" aria-hidden="true"><Play size={11} /></span>
+        <span class="videobadge" aria-hidden="true"><Play /></span>
       {/if}
       {#if duration}<span class="tile-time">{duration}</span>{/if}
     {/if}
@@ -134,12 +138,12 @@
           title={noteLine}
           aria-label="Has a note"
         >
-          <Pencil size={11} />
+          <Pencil />
         </span>
       {/if}
       {#if file.starred}
         <span class="tile-mark star-mark" aria-label="Starred">
-          <Star size={11} fill="currentColor" />
+          <Star fill="currentColor" />
         </span>
       {/if}
     </span>

@@ -41,7 +41,6 @@ from .argument_objects import (  # noqa: F401 - re-exported
     object_from_result,
     media_arguments,
     validate_media_location,
-    resolve_relative_path,
 )
 
 logger = logging.getLogger("dw")

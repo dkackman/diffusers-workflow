@@ -1,30 +1,7 @@
-/* The contact-sheet frame and the pickable tile: the global rules for
-   wherever the app shows something a workflow produced, and the state a
-   row, tile or card shows (`.row-live`, `.row-changed`). Loaded straight
-   after app.css (main.ts), whose tokens these read. */
+/* What a row, tile or card shows beside what it is: that it is a clip, that
+   it is running (`.row-live`), that it just changed (`.row-changed`). Loaded
+   straight after app.css (main.ts). */
 
-/* A contact-sheet frame. Every place the app shows something a workflow
-   produced - a catalog card's proof, a workflow's recent outputs, a job's
-   results, a gallery tile - uses this, so a picture reads the same wherever
-   it turns up. The picture fills the frame edge to edge: no inner padding
-   and no rounding on the image itself, which is what makes it read as a
-   proof on a sheet rather than as another rounded card. Set the size on
-   the frame; the media inside always fills it. */
-.frame {
-  display: block;
-  position: relative;
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-frame);
-  overflow: hidden;
-}
-.frame > img,
-.frame > video {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
 /* Marks a still as a video's first frame: grids show a clip as its
    thumbnail, never as a <video>, and this is what says it plays. Sits in the
    corner of the nearest positioned ancestor. */
@@ -38,67 +15,33 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--ink) 65%, transparent);
-  color: var(--panel);
+  background: var(--scrim);
+  color: var(--on-scrim);
   pointer-events: none;
 }
 
-/* The frame is only ever the picture, so any interactive frame gets its
-   affordance from the border rather than from a colour wash over it */
-a.frame:hover,
-button.frame:hover {
-  border-color: var(--ink);
-  filter: none;
-}
-
-/* A contact sheet whose tiles can be ticked for a bulk action - the gallery
-   and the assets page. The selection logic is picks.svelte.ts and the bar is
-   BulkBar.svelte; these are the two rules that have to reach a tile the page
-   itself lays out, so they live here rather than twice in scoped styles. */
+/* Holds a tile and what sits over its corner (PickBox.svelte) */
 .cellwrap {
   position: relative;
 }
-.cellwrap .pick {
-  position: absolute;
-  top: 0.4rem;
-  left: 0.4rem;
-  z-index: 1;
-  margin: 0;
-  width: auto;
-  cursor: pointer;
-  /* It sits over the picture rather than over a padded panel, so it needs
-     its own ground to stay findable against a dark image */
-  outline: 2px solid var(--panel);
-  /* Out of the way until it is wanted: hovering the tile, focusing the box
-     itself, or the tile being ticked at all brings it back */
-  opacity: 0;
-}
-.cellwrap:hover .pick,
-.cellwrap .pick:focus-visible,
-.cellwrap .pick:checked {
-  opacity: 1;
-}
-/* Ticked (`.picked` here) is the user's own state: the tile inside draws
-   it, as OutputTile's ink edge (`.filetile.picked`, patterns.css). */
 
-/* Machine state on a list row, so a page's own file needs no --live:
+/* Machine state on a list row, so a page's own file names no colour:
    the row the machine is on now (a running job, an item being rendered),
-   the one you came to find; and a row a quiet reload changed (`.row-changed`,
-   frames.css). The tripled class outranks a page's
+   the one you came to find; and a row a quiet reload changed (`.row-changed`). The tripled class outranks a page's
    scoped `.row:hover`, which sits at (0,3,0) */
 .row-live {
-  background: color-mix(in srgb, var(--live) 10%, transparent);
-  box-shadow: inset 2px 0 0 var(--live);
+  background: color-mix(in srgb, var(--running) 10%, transparent);
+  box-shadow: inset 2px 0 0 var(--running);
 }
 a.row-live.row-live.row-live:hover {
-  background: color-mix(in srgb, var(--live) 16%, transparent);
+  background: color-mix(in srgb, var(--running) 16%, transparent);
 }
 
 /* A row, tile or card a quiet reload changed (`.row-changed`): the bar is an
    overlay that sits over the host's children, so a tile's picture or a
    card's frame cannot cover it, and never a box-shadow, so `.row-live`'s
    inset bar stays beside it. A ticked tile keeps its own edge.
-   `--live` over a 1px `--bg` edge reads over a bright picture. The
+   The running colour over a 1px page-coloured edge reads over a bright picture. The
    resource clears the class and sets it again when a row changes twice,
    which restarts the fade. */
 .row-changed {
@@ -109,8 +52,8 @@ a.row-live.row-live.row-live:hover {
   position: absolute;
   inset: 0 auto 0 0;
   width: 3px;
-  background: var(--live);
-  box-shadow: 1px 0 0 var(--bg);
+  background: var(--running);
+  box-shadow: 1px 0 0 var(--background);
   pointer-events: none;
   animation: dw-changed-fade 4s ease-in forwards;
 }
@@ -122,5 +65,12 @@ a.row-live.row-live.row-live:hover {
 @media (prefers-reduced-motion: reduce) {
   .row-changed::after {
     animation: none;
+  }
+}
+
+/* What is running breathes: the flow view's active step and segment */
+@keyframes dw-pulse {
+  50% {
+    opacity: 0.35;
   }
 }

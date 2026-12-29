@@ -145,13 +145,13 @@ test("each sidebar section's tab title and h1 are its sidebar label", async ({
   }
   await page.goto('/#/ws/default/jobs')
   const items = await page
-    .locator('aside a[title]')
+    .locator('#sidebar a[title]')
     .evaluateAll((links) =>
       links.map((a) => [a.getAttribute('href')!, a.getAttribute('title')!]),
     )
   expect(items.length).toBe(14)
   for (const [href, label] of items) {
-    await page.locator(`aside a[title][href="${href}"]`).click()
+    await page.locator(`#sidebar a[title][href="${href}"]`).click()
     await expect(page).toHaveURL(
       new RegExp(`${href.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}$`),
     )
@@ -351,7 +351,7 @@ test('deleting a starred file says it is starred and asks in danger', async ({
   await expect(dialog).toContainText('It is starred.')
   await expect(
     dialog.getByRole('button', { name: 'Delete', exact: true }),
-  ).toHaveClass(/danger/)
+  ).toHaveAttribute('data-variant', 'destructive')
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await expect(dialog).toBeHidden()
   expect(await galleryNames(request)).toContain(name)

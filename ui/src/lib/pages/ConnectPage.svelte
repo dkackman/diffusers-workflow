@@ -1,9 +1,16 @@
 <script lang="ts">
-  import { Globe, Plug, ShieldCheck, TriangleAlert } from '@lucide/svelte'
+  import Notice from '../ui/Notice.svelte'
   import { api } from '../api'
-  import CopyButton from '../CopyButton.svelte'
+  import * as RadioGroup from '../kit/radio-group'
+  import * as Table from '../kit/table'
+  import CodeBox from '../ui/CodeBox.svelte'
+  import CopyButton from '../ui/CopyButton.svelte'
+  import Fact from '../ui/Fact.svelte'
+  import Facts from '../ui/Facts.svelte'
+  import SelectField from '../ui/SelectField.svelte'
   import { resource } from '../resource.svelte'
   import { serverAddress } from '../serverAddress.svelte'
+  import Panel from '../Panel.svelte'
   import LoadState from '../ui/LoadState.svelte'
   import PageHeader from '../ui/PageHeader.svelte'
   import {
@@ -33,16 +40,18 @@
 <LoadState of={read} label="the server details" />
 
 {#if info}
-  <div class="panel">
-    <h2>Binding</h2>
-    <dl class="kv">
-      <dt>Bind host</dt>
-      <dd><code>{info.bind_host}</code></dd>
-      <dt>Port</dt>
-      <dd><code>{info.port}</code></dd>
-      <dt>Wildcard</dt>
-      <dd>{info.wildcard_bind ? 'yes' : 'no'}</dd>
-    </dl>
+  <Panel title="Binding">
+    <Facts>
+      <Fact term="Bind host">
+        <code>{info.bind_host}</code>
+      </Fact>
+      <Fact term="Port">
+        <code>{info.port}</code>
+      </Fact>
+      <Fact term="Wildcard">
+        {info.wildcard_bind ? 'yes' : 'no'}
+      </Fact>
+    </Facts>
     <p class="muted note">
       {#if info.wildcard_bind}
         A wildcard bind is reachable on every address listed below.
@@ -54,10 +63,9 @@
         This server answers on {info.bind_host} only.
       {/if}
     </p>
-  </div>
+  </Panel>
 
-  <div class="panel">
-    <h2>Addresses</h2>
+  <Panel title="Addresses">
     {#if proxied}
       <p class="muted">
         You reached this server at <code>{origin}</code>, through a proxy or
@@ -73,88 +81,88 @@
         No non-loopback address — this machine is reachable only from itself.
       </p>
     {:else}
-      <div class="tablewrap">
-        <table class="datatable">
-          <thead>
-            <tr>
-              <th></th>
-              <th>address</th>
-              <th>family</th>
-              <th>interface</th>
-              <th>url</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
+      <RadioGroup.Root
+        value={address}
+        aria-label="address the snippets below use"
+        onValueChange={(to) => (where.selected = to)}
+      >
+        <Table.Root class="addresses">
+          <Table.Header>
+            <Table.Row>
+              <Table.Head></Table.Head>
+              <Table.Head>address</Table.Head>
+              <Table.Head>family</Table.Head>
+              <Table.Head>interface</Table.Head>
+              <Table.Head>url</Table.Head>
+              <Table.Head></Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
             {#each addresses as entry (entry.address)}
-              <tr class={{ chosen: entry.address === address }}>
-                <td>
-                  <input
-                    type="radio"
-                    name="address"
+              <Table.Row class={{ chosen: entry.address === address }}>
+                <Table.Cell>
+                  <RadioGroup.Item
                     value={entry.address}
-                    checked={entry.address === address}
-                    onchange={() => (where.selected = entry.address)}
                     aria-label="use {addressLabel(entry)} in the snippets below"
                   />
-                </td>
-                <td><code>{entry.address}</code></td>
-                <td class="muted">{entry.family}</td>
-                <td class="muted">{entry.interface}</td>
-                <td><code>{browserUrl(entry.address, port)}</code></td>
-                <td>
+                </Table.Cell>
+                <Table.Cell><code>{entry.address}</code></Table.Cell>
+                <Table.Cell class="muted">{entry.family}</Table.Cell>
+                <Table.Cell class="muted">{entry.interface}</Table.Cell>
+                <Table.Cell>
+                  <code>{browserUrl(entry.address, port)}</code>
+                </Table.Cell>
+                <Table.Cell>
                   <CopyButton
                     text={browserUrl(entry.address, port)}
-                    title="copy {browserUrl(entry.address, port)}"
+                    label="copy {browserUrl(entry.address, port)}"
                   />
-                </td>
-              </tr>
+                </Table.Cell>
+              </Table.Row>
             {/each}
-          </tbody>
-        </table>
-      </div>
+          </Table.Body>
+        </Table.Root>
+      </RadioGroup.Root>
     {/if}
-  </div>
+  </Panel>
 
-  <div class={['panel', { 'warn-edge': isUnauthenticatedPublicBind(info) }]}>
-    <h2><ShieldCheck size={15} />Authentication</h2>
-    <dl class="kv">
-      <dt>Token required</dt>
-      <dd>{info.auth_required ? 'yes' : 'no'}</dd>
-    </dl>
+  <Panel title="Authentication">
+    <Facts>
+      <Fact term="Token required">
+        {info.auth_required ? 'yes' : 'no'}
+      </Fact>
+    </Facts>
     {#if isUnauthenticatedPublicBind(info)}
-      <p class="warn">
-        <TriangleAlert size={14} />
-        No token is set and this server is bound beyond loopback: anyone who can reach
-        this address can run workflows on this GPU.
-      </p>
+      <Notice
+        kind="warning"
+        title="No token is set"
+        subtitle="This server is bound beyond loopback: anyone who can reach this address can run workflows on this GPU."
+      />
     {:else if info.auth_required}
       <p class="muted note">
         The token is never displayed here. It lives in the server's environment;
         the browser keeps its own copy in <code>localStorage</code>.
       </p>
     {/if}
-  </div>
+  </Panel>
 
-  <div class="panel">
-    <h2><Plug size={15} />MCP</h2>
+  <Panel title="MCP">
     {#if info.mcp.mounted}
-      <dl class="kv">
-        <dt>Mounted</dt>
-        <dd>yes</dd>
-        <dt>Path</dt>
-        <dd><code>{info.mcp.path}</code></dd>
+      <Facts>
+        <Fact term="Mounted">yes</Fact>
+        <Fact term="Path">
+          <code>{info.mcp.path}</code>
+        </Fact>
         {#if base}
-          <dt>Endpoint</dt>
-          <dd>
+          <Fact term="Endpoint">
             <code>{mcpUrlAt(base, mcpPath)}</code>
             <CopyButton
               text={mcpUrlAt(base, mcpPath)}
-              title="copy the MCP endpoint URL"
+              label="copy the MCP endpoint URL"
             />
-          </dd>
+          </Fact>
         {/if}
-      </dl>
+      </Facts>
     {:else}
       <p class="muted">
         Not mounted. Restart the server with --mcp (<code>
@@ -162,22 +170,23 @@
         </code>) to serve the MCP tools at <code>{info.mcp.path}</code>.
       </p>
     {/if}
-  </div>
+  </Panel>
 
-  <div class="panel">
-    <h2><Globe size={15} />Connect from another machine</h2>
+  <Panel title="Connect from another machine">
     {#if loopback && !proxied}
       <p class="muted">
         Only this machine can reach this server. To use it from another, restart
         it bound to the network, with a token:
       </p>
-      <div class="snippet">
-        <code>{bindSnippet()}</code>
-        <CopyButton text={bindSnippet()} title="copy the restart command" />
-      </div>
+      <CodeBox code={bindSnippet()} copyLabel="copy the restart command" />
       <p class="muted note">
         Reaching it through ssh -L is the safer way: see
-        <a href={REMOTE_GUIDE} target="_blank" rel="noopener noreferrer">
+        <a
+          class="link"
+          href={REMOTE_GUIDE}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           How to use dw from another machine
         </a>
       </p>
@@ -188,24 +197,18 @@
       </p>
     {:else}
       {#if !proxied && addresses.length > 1}
-        <label class="picker">
-          Address
-          <select
-            value={address}
-            onchange={(e) => (where.selected = e.currentTarget.value)}
-          >
-            {#each addresses as entry (entry.address)}
-              <option value={entry.address}>{addressLabel(entry)}</option>
-            {/each}
-          </select>
-        </label>
+        <SelectField
+          label="Address"
+          bind:value={() => address, (to) => (where.selected = to)}
+        >
+          {#each addresses as entry (entry.address)}
+            <option value={entry.address}>{addressLabel(entry)}</option>
+          {/each}
+        </SelectField>
       {/if}
 
       <h3>Browser</h3>
-      <div class="snippet">
-        <code>{base}</code>
-        <CopyButton text={base} title="copy the browser URL" />
-      </div>
+      <CodeBox code={base} copyLabel="copy the browser URL" />
       {#if info.auth_required}
         <p class="muted note">
           Paste the token once via the key icon; it is kept in that browser.
@@ -214,15 +217,10 @@
 
       <h3>Claude Code</h3>
       {#if info.mcp.mounted}
-        <div class="snippet">
-          <code>
-            {mcpAddCommandAt(base, mcpPath, info.auth_required)}
-          </code>
-          <CopyButton
-            text={mcpAddCommandAt(base, mcpPath, info.auth_required)}
-            title="copy the claude mcp add command"
-          />
-        </div>
+        <CodeBox
+          code={mcpAddCommandAt(base, mcpPath, info.auth_required)}
+          copyLabel="copy the claude mcp add command"
+        />
         {#if info.auth_required}
           <p class="muted note">
             Replace <code>&lt;token&gt;</code> with the server's API token.
@@ -235,46 +233,19 @@
         </p>
       {/if}
     {/if}
-  </div>
+  </Panel>
 {/if}
 
 <style>
-  .panel {
-    margin-bottom: 0.8rem;
+  /* Scrolls in its own frame on a phone rather than breaking an address */
+  :global(.addresses) {
+    min-width: 40rem;
   }
   h3 {
-    margin: 0.9rem 0 0.35rem;
-    font-size: 0.85rem;
-    color: var(--muted);
+    margin: var(--space-4) 0 var(--space-2);
   }
   .note {
-    margin: 0.6rem 0 0;
+    margin-top: var(--space-2);
     max-width: 80ch;
-    font-size: 0.85rem;
-  }
-  .warn {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    max-width: 80ch;
-  }
-  .snippet {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-  }
-  .snippet code {
-    overflow-wrap: anywhere;
-  }
-  .picker {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.85rem;
-    color: var(--muted);
-  }
-  tr.chosen code {
-    color: var(--accent);
   }
 </style>

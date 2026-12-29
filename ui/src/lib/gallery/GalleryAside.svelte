@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button } from '../kit/button'
   // What the Gallery adds under a file's recipe in the viewer (RecipePanel's
   // `children`, handed its one read): the file's role, run and size, the
   // note on it or on its job, the findings, and the notes for the agent.
@@ -84,9 +85,9 @@
       label="Your note on this job"
       onsaved={() => noteSaved('run')}
     />
-    <button type="button" class="bare" onclick={() => (ownNote = true)}>
+    <Button variant="ghost" size="sm" onclick={() => (ownNote = true)}>
       Note this file
-    </button>
+    </Button>
   {:else}
     <NoteEditor
       note={ownNote ? null : meta.note}
@@ -109,7 +110,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    font-size: var(--t-sm);
+    font-size: var(--text-sm);
     min-width: 0;
   }
   .facts {

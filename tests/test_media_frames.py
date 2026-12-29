@@ -21,8 +21,15 @@ def write_ramp_mp4(path, frames=24, fps=6, width=32, height=16):
 
     container = av.open(str(path), "w")
     stream = container.add_stream("libx264", rate=fps)
-    stream.width, stream.height, stream.pix_fmt = width, height, "yuv420p"
-    stream.options = {"crf": "0", "preset": "ultrafast"}  # lossless, so grey survives
+    (
+        stream.codec_context.width,
+        stream.codec_context.height,
+        stream.codec_context.pix_fmt,
+    ) = width, height, "yuv420p"
+    stream.codec_context.options = {
+        "crf": "0",
+        "preset": "ultrafast",
+    }  # lossless, so grey survives
     for index in range(frames):
         pixels = numpy.full((height, width, 3), (index % 26) * 10, numpy.uint8)
         frame = av.VideoFrame.from_ndarray(pixels, format="rgb24")
@@ -42,8 +49,12 @@ def write_shifted_ramp_mp4(path, frames=60, fps=6, width=32, height=16, offset=5
 
     container = av.open(str(path), "w")
     stream = container.add_stream("libx264", rate=fps)
-    stream.width, stream.height, stream.pix_fmt = width, height, "yuv420p"
-    stream.options = {"crf": "0", "preset": "ultrafast", "g": "10"}
+    (
+        stream.codec_context.width,
+        stream.codec_context.height,
+        stream.codec_context.pix_fmt,
+    ) = width, height, "yuv420p"
+    stream.codec_context.options = {"crf": "0", "preset": "ultrafast", "g": "10"}
 
     def shifted(packets):
         for packet in packets:
@@ -73,8 +84,12 @@ def write_split_mp4(path, frames=12, fps=6, width=64, height=32, left=50, right=
 
     container = av.open(str(path), "w")
     stream = container.add_stream("libx264", rate=fps)
-    stream.width, stream.height, stream.pix_fmt = width, height, "yuv420p"
-    stream.options = {"crf": "0", "preset": "ultrafast"}
+    (
+        stream.codec_context.width,
+        stream.codec_context.height,
+        stream.codec_context.pix_fmt,
+    ) = width, height, "yuv420p"
+    stream.codec_context.options = {"crf": "0", "preset": "ultrafast"}
     half = width // 2
     pixels = numpy.empty((height, width, 3), numpy.uint8)
     pixels[:, :half] = left

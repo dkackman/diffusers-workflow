@@ -52,7 +52,8 @@ function props(
     ongo: vi.fn(),
   }
 }
-const chip = (container: HTMLElement) => container.querySelector('.row .chip')
+const chip = (container: HTMLElement) =>
+  container.querySelector<HTMLElement>('.row [data-testid="item-chip"]')
 const title = (name: string) => screen.getByRole('button', { name })
 const image = { name: 'shot/a.png', kind: 'image' as const }
 const withOutput = (
@@ -77,8 +78,8 @@ it('a done item shows its result as the proof, linked to the job', () => {
   )
   expect(proof.closest('a')?.classList.contains('filetile')).toBe(true)
   expect(proof.closest('a')?.classList.contains('tile-strip')).toBe(true)
-  expect(chip(container)?.textContent).toBe('done')
-  expect(chip(container)?.classList.contains('succeeded')).toBe(true)
+  expect(chip(container)?.textContent?.trim()).toBe('done')
+  expect(chip(container)?.dataset.tone).toBe('succeeded')
   // measured minutes, so no tilde
   expect(container.querySelector('.figure')?.textContent).toBe('6.3 min')
   expect(title('Opening shot').getAttribute('aria-expanded')).toBe('false')
@@ -106,8 +107,8 @@ it('a ready item says ready, with its estimate and an empty slot', () => {
     RequestItem,
     props([item('a', { ready: true, estimate_minutes: 6 })]),
   )
-  expect(chip(container)?.textContent).toBe('ready')
-  expect(chip(container)?.classList.contains('ready')).toBe(true)
+  expect(chip(container)?.textContent?.trim()).toBe('ready')
+  expect(chip(container)?.dataset.tone).toBe('ready')
   expect(container.querySelector('.figure')?.textContent).toBe(
     'est. about 6 min',
   )
@@ -129,7 +130,7 @@ it('a waiting item names what it waits on, each a way to that row', async () => 
     item('cut', { title: 'The cut', depends_on: ['shot', 'score'] }),
   ])
   const { container } = render(RequestItem, given)
-  expect(chip(container)?.textContent).toBe('waiting')
+  expect(chip(container)?.textContent?.trim()).toBe('waiting')
   const line = container.querySelector('.main .sub') as HTMLElement
   expect(line.textContent?.replace(/\s+/g, ' ')).toContain(
     'waits on Shot 3 (failed), Score (planned)',
@@ -161,7 +162,7 @@ it('says only the agent can run an item with no stored workflow', () => {
     RequestItem,
     props([item('a', { workflow: null })]),
   )
-  expect(chip(container)?.textContent).toBe('planned')
+  expect(chip(container)?.textContent?.trim()).toBe('planned')
   expect(
     screen.getByText('No stored workflow. Only the agent can run this.'),
   ).toBeTruthy()
@@ -181,13 +182,13 @@ it('a running item is the live row, open, with a way to its job', () => {
   expect(container.querySelector('.row')?.classList.contains('row-live')).toBe(
     true,
   )
-  expect(chip(container)?.textContent).toBe('running')
+  expect(chip(container)?.textContent?.trim()).toBe('running')
   expect(container.querySelector('.figure')?.textContent).toBe('2 min so far')
   expect(
     screen.getByRole('link', { name: 'Open job' }).getAttribute('href'),
   ).toBe('#/ws/studio/jobs/job-now')
   expect(title('Shot 3').getAttribute('aria-expanded')).toBe('true')
-  expect(container.querySelector('.proofcell .pulse-dot')).toBeTruthy()
+  expect(container.querySelector('.proofcell .running')).toBeTruthy()
 })
 
 const twoTakes = (over: Partial<LedgerItem> = {}) =>
@@ -215,18 +216,18 @@ it('with several takes and none accepted, opens and marks the latest as the resu
     container.querySelector('.main')?.textContent?.replace(/\s+/g, ' '),
   ).toContain('3 takes latest, none accepted')
   const takes = [...container.querySelectorAll('.strip .tile')]
-  expect(takes.map((t) => t.querySelector('.n')?.textContent)).toEqual([
-    'take 1',
-    'take 2',
-    'take 3',
-  ])
+  expect(
+    takes.map((t) => t.querySelector('.caption a')?.textContent?.trim()),
+  ).toEqual(['take 1', 'take 2', 'take 3'])
   expect(takes[2].querySelector('.mark')?.textContent?.trim()).toBe(
     'latest take',
   )
   expect(takes[0].querySelector('.mark')).toBeNull()
   // a take that made nothing is a slot with its status in words
   expect(takes[1].querySelector('.slot')).toBeTruthy()
-  expect(takes[1].querySelector('.chip')?.textContent).toBe('failed')
+  expect(
+    takes[1].querySelector('[data-slot=status]')?.textContent?.trim(),
+  ).toBe('failed')
   expect(takes[0].querySelector('.note')?.textContent).toBe('first pass')
   expect(takes[0].querySelector('a')?.getAttribute('href')).toBe(
     '#/ws/studio/jobs/j1',
@@ -279,7 +280,7 @@ it('a failed item says none of its takes succeeded; a cancelled one is not faile
       }),
     ]),
   )
-  expect(chip(failed.container)?.classList.contains('failed')).toBe(true)
+  expect(chip(failed.container)?.dataset.tone).toBe('failed')
   expect(screen.getByText('2 takes, none succeeded')).toBeTruthy()
   cleanup()
   const { container } = render(
@@ -288,8 +289,8 @@ it('a failed item says none of its takes succeeded; a cancelled one is not faile
       item('a', { status: 'failed', attempts: [attempt('j1', 'cancelled')] }),
     ]),
   )
-  expect(chip(container)?.textContent).toBe('cancelled')
-  expect(chip(container)?.classList.contains('failed')).toBe(false)
+  expect(chip(container)?.textContent?.trim()).toBe('cancelled')
+  expect(chip(container)?.dataset.tone).not.toBe('failed')
 })
 
 it('a dropped item is struck, keeps its note, and offers no way to edit one', async () => {
@@ -307,7 +308,7 @@ it('a dropped item is struck, keeps its note, and offers no way to edit one', as
   expect(container.querySelector('li')?.classList.contains('dropped')).toBe(
     true,
   )
-  expect(chip(container)?.textContent).toBe('dropped')
+  expect(chip(container)?.textContent?.trim()).toBe('dropped')
   await fireEvent.click(title('Cut scene'))
   expect(
     within(container.querySelector('.more') as HTMLElement).getByText(
@@ -472,7 +473,10 @@ it('each good take can be accepted, and says which one is', async () => {
     'false',
     'false',
   ])
-  expect(buttons.map((b) => b.textContent)).toEqual(['Accept', 'Accept'])
+  expect(buttons.map((b) => b.textContent?.trim())).toEqual([
+    'Accept',
+    'Accept',
+  ])
   await fireEvent.click(buttons[0])
   expect(onaccept).toHaveBeenCalledWith(expect.objectContaining({ n: 1 }), 'j1')
 })
@@ -488,7 +492,7 @@ it('pressing the accepted take clears the choice', async () => {
     name: 'Accept take 1 for Shot 3',
   })
   expect(accepted.getAttribute('aria-pressed')).toBe('true')
-  expect(accepted.textContent).toBe('Accepted')
+  expect(accepted.textContent?.trim()).toBe('Accepted')
   await fireEvent.click(accepted)
   expect(onaccept).toHaveBeenCalledWith(expect.objectContaining({ n: 1 }), null)
 })
@@ -561,7 +565,7 @@ it('"Note this take" adds the take and its file to the new note, once', async ()
   const chips = screen
     .getByRole('list', { name: 'What the note is about' })
     .querySelectorAll('.ref')
-  expect([...chips].map((c) => c.textContent)).toEqual([
+  expect([...chips].map((c) => c.textContent?.trim())).toEqual([
     'take 1 · shot3-take1.png',
     'take 3',
   ])
@@ -661,7 +665,9 @@ it('marks a held row with a chip: its countdown, a note left, or time up', () =>
     })
   const chip = (state: 'holding' | 'redirected' | 'due') => {
     const { container, unmount } = render(RequestItem, props([hold(state)]))
-    const text = container.querySelector('.chip.held')?.textContent
+    const text = container
+      .querySelector('[data-testid="item-held"]')
+      ?.textContent?.trim()
     unmount()
     return text
   }
@@ -669,7 +675,7 @@ it('marks a held row with a chip: its countdown, a note left, or time up', () =>
   expect(chip('redirected')).toBe('on hold: note left')
   expect(chip('due')).toBe('review time up')
   const { container } = render(RequestItem, props([item('a')]))
-  expect(container.querySelector('.chip.held')).toBeNull()
+  expect(container.querySelector('[data-testid="item-held"]')).toBeNull()
 })
 
 const proofOf = (n: number) => ({
@@ -856,7 +862,10 @@ it('the bound references of a new note outlive a read', async () => {
   const chips = screen
     .getByRole('list', { name: 'What the note is about' })
     .querySelectorAll('.ref')
-  expect([...chips].map((c) => c.textContent)).toEqual(['take 1', 'take 2'])
+  expect([...chips].map((c) => c.textContent?.trim())).toEqual([
+    'take 1',
+    'take 2',
+  ])
 })
 
 it('the reason line is one clamped line that carries its full text', () => {

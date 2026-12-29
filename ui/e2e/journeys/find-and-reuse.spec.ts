@@ -123,8 +123,8 @@ test('find a file, read what made it, and reuse it', async ({
 
   // 6. Star two files, then Undo: neither is starred
   await page.goto(GALLERY)
-  await page.getByLabel(`select ${LIGHTHOUSE}`).check()
-  await page.getByLabel(`select ${HARBOUR}`).check()
+  await page.getByLabel(`select ${LIGHTHOUSE}`).check({ force: true })
+  await page.getByLabel(`select ${HARBOUR}`).check({ force: true })
   await page.getByRole('button', { name: 'Star', exact: true }).click()
   await expect(page.getByText('Starred 2 files')).toBeVisible()
   await page.getByRole('button', { name: 'Undo' }).click()

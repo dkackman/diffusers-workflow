@@ -28,6 +28,9 @@ export const workspace = $state<{
   /** When each workspace last changed (unix seconds), by name: its newest
    * workflow, asset folder or run, as `times=true` measures it */
   changed: Record<string, number>
+  /** The sidebar folder each workspace is filed in, by name; '' is one a
+   * person took out of a folder, absent one never placed (wsGroups.ts) */
+  placed: Record<string, string>
 }>({
   current: DEFAULT_WORKSPACE,
   names: undefined,
@@ -36,4 +39,5 @@ export const workspace = $state<{
   usage: {},
   notes: {},
   changed: {},
+  placed: {},
 })

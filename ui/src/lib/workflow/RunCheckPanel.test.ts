@@ -26,14 +26,19 @@ it('a check that failed leads with plain words, the engine text folded behind De
       author: [],
     },
   })
-  const title = screen.getByRole('alert').querySelector('.title')
+  const title = screen
+    .getByRole('alert')
+    .querySelector('[data-slot=notice-title]')
   expect(title?.textContent).toBe(
     "Couldn't check these values: The server hit an error",
   )
   expect(title?.textContent).not.toContain('Traceback')
-  const details = container.querySelector('details') as HTMLDetailsElement
-  expect(details.open).toBe(false)
-  expect(details.querySelector('pre')?.textContent).toBe(raw)
+  expect(
+    screen
+      .getByRole('button', { name: 'Engine detail' })
+      .getAttribute('aria-expanded'),
+  ).toBe('false')
+  expect(container.querySelector('pre')?.textContent).toBe(raw)
 })
 
 it('no failed check, no findings list', () => {

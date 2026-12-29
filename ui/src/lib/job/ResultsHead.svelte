@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { Button } from '../kit/button'
   // The Results panel's head: Compare, which opens up to four of the job's
   // pictures and clips side by side, finals first, and Download all, every
   // file the job wrote as one archive
-  import { Archive, Columns2 } from '@lucide/svelte'
+  import Archive from '@lucide/svelte/icons/archive'
+  import Columns2 from '@lucide/svelte/icons/columns-2'
   import { action } from '../action.svelte'
   import { api } from '../api'
   import { hasPicture, type MediaFile } from '../media'
@@ -50,25 +52,22 @@
 <div class="resultshead">
   <h2>Results</h2>
   {#if comparable.length >= 2}
-    <button
-      type="button"
-      class="quiet withicon"
-      title={compareTitle}
-      onclick={compare}
-    >
-      <Columns2 size={14} />Compare
-    </button>
+    <Button variant="outline" size="sm" title={compareTitle} onclick={compare}>
+      <Columns2 />
+      Compare
+    </Button>
   {/if}
   {#if files.length}
-    <button
-      type="button"
-      class="quiet withicon"
+    <Button
+      variant="outline"
+      size="sm"
       title="download every file this job wrote, as one archive"
       disabled={downloading.busy}
       onclick={() => downloading.run(files)}
     >
-      <Archive size={14} />Download all
-    </button>
+      <Archive />
+      Download all
+    </Button>
   {/if}
 </div>
 

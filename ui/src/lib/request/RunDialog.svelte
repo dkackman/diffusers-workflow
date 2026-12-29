@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { TriangleAlert } from '@lucide/svelte'
+  import { Button } from '../kit/button'
+  import CheckField from '../ui/CheckField.svelte'
+  import SkeletonLines from '../ui/SkeletonLines.svelte'
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert'
   import StatusChip from '../ui/StatusChip.svelte'
   import { api } from '../api'
   import { formatMinutes } from '../format'
@@ -8,7 +11,6 @@
   import { notify } from '../toast'
   import Details from '../ui/Details.svelte'
   import Modal from '../ui/Modal.svelte'
-  import Skeleton from '../ui/Skeleton.svelte'
   import type { PlanState } from './itemState'
   import { listening } from './listening.svelte'
   import {
@@ -56,7 +58,6 @@
   void queue.price()
 
   let open = $state(true)
-  let cancel = $state<HTMLButtonElement>()
   let told = false
   function closed() {
     if (told) return
@@ -147,15 +148,14 @@
   <li class="runrow" data-testid="run-row" data-key={item.key}>
     <div class="who">
       {#if !run.single}
-        <input
-          type="checkbox"
-          checked={row.ticked && !stale}
-          onchange={(event) => (row.ticked = event.currentTarget.checked)}
+        <CheckField
+          hideLabel
+          label="Run {item.title}"
+          bind:checked={() => row.ticked && !stale, (on) => (row.ticked = on)}
           disabled={!!stale ||
             row.state !== 'priced' ||
             queue.started ||
             queue.busy}
-          aria-label="Run {item.title}"
         />
       {/if}
       <span class="name">{item.title}</span>
@@ -164,29 +164,25 @@
     </div>
     {#if stale}
       <p class="stale warn" role="status">
-        <TriangleAlert size={13} aria-hidden="true" />
+        <TriangleAlert />
         <span>{stale}</span>
       </p>
     {/if}
     {#if hold}
       <p class={['held', { warn: hold.tone === 'warn' }]}>
-        {#if hold.tone === 'warn'}<TriangleAlert
-            size={13}
-            aria-hidden="true"
-          />{/if}
+        {#if hold.tone === 'warn'}<TriangleAlert />{/if}
         <span>{hold.text}</span>
       </p>
     {/if}
     <div class="quote">
       {#if row.state === 'pricing'}
-        <Skeleton lines={1} label="pricing {item.title}" />
+        <div role="status" aria-label="pricing {item.title}">
+          <SkeletonLines />
+        </div>
       {:else}
         {const line = $derived(quote(row))}
         <p class={{ warn: line.tone === 'warn' }}>
-          {#if line.tone === 'warn'}<TriangleAlert
-              size={13}
-              aria-hidden="true"
-            />{/if}
+          {#if line.tone === 'warn'}<TriangleAlert />{/if}
           <span>{line.text}</span>
         </p>
         {#if line.detail}<Details
@@ -195,7 +191,7 @@
           />{/if}
         {#if row.verdict}
           <p class={['verdict', { warn: row.verdict.tone === 'warn' }]}>
-            <TriangleAlert size={13} aria-hidden="true" />
+            <TriangleAlert />
             <span>
               {row.verdict.text}{#if row.verdict.remedy}
                 {row.verdict.remedy}{/if}
@@ -205,10 +201,7 @@
         {#if row.plan}
           {#each planNotes(row.plan) as note (note.text)}
             <p class={{ warn: note.tone === 'warn' }}>
-              {#if note.tone === 'warn'}<TriangleAlert
-                  size={13}
-                  aria-hidden="true"
-                />{/if}
+              {#if note.tone === 'warn'}<TriangleAlert />{/if}
               <span>{note.text}</span>
             </p>
           {/each}
@@ -221,19 +214,19 @@
     {:else if row.state === 'queued' && row.job}
       <p class="outcome" role="status">
         <StatusChip status="queued" />
-        <a href={wsHref(workspace, 'jobs', row.job)}>Open job</a>
+        <a class="link" href={wsHref(workspace, 'jobs', row.job)}>Open job</a>
       </p>
     {:else if row.state === 'repriced'}
       <p class="outcome" role="alert">
         <span>The price moved. {now(row)}</span>
-        <button
-          type="button"
-          class="quiet"
+        <Button
+          variant="outline"
+          size="sm"
           disabled={queue.busy || !!stale}
           onclick={() => queue.accept(item.key)}
         >
           Run at this price
-        </button>
+        </Button>
       </p>
     {:else if row.state === 'failed'}
       <div class="outcome bad" role="alert">
@@ -244,16 +237,7 @@
   </li>
 {/snippet}
 
-<Modal
-  bind:open
-  label={heading}
-  size="large"
-  onopenfocus={(event) => {
-    event.preventDefault()
-    cancel?.focus()
-  }}
->
-  <h2>{heading}</h2>
+<Modal bind:open label={heading} size="lg" focus="[data-cancel]">
   <div class="body">
     {#if rows.length}
       {#if firstRows.length}
@@ -300,45 +284,27 @@
     {#if run.retake}<p class="after">{run.retake}</p>{/if}
     {#if afterwards}<p class="after">Afterwards: {afterwards}</p>{/if}
   </div>
-  <div class="ui-actions">
-    <button
-      type="button"
-      class="bare"
-      bind:this={cancel}
-      onclick={() => (open = false)}
-    >
+  {#snippet footer()}
+    <Button variant="secondary" data-cancel onclick={() => (open = false)}>
       {queue.queued.length ? 'Close' : 'Cancel'}
-    </button>
-    <button
-      type="button"
+    </Button>
+    <Button
       disabled={!queue.settled || queue.busy || n === 0}
       onclick={() => queue.submit()}
     >
       {queue.busy ? 'Queuing…' : `Run ${n} ${n === 1 ? 'job' : 'jobs'}`}
-    </button>
-  </div>
+    </Button>
+  {/snippet}
 </Modal>
 
 <style>
-  h2 {
-    font-family: var(--font-sans);
-    font-size: var(--t-md);
-    margin: 0 0 var(--space-3);
-    overflow-wrap: anywhere;
-  }
   h3 {
-    font-family: var(--font-sans);
-    font-size: var(--t-sm);
     margin: 0 0 var(--space-1);
   }
   .body {
-    overflow-y: auto;
-    min-height: 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    margin-bottom: var(--space-4);
-    font-size: var(--t-sm);
   }
   ul {
     list-style: none;
@@ -347,6 +313,7 @@
   }
   p {
     margin: 0;
+    font-size: var(--text-sm);
   }
   .runrow {
     display: flex;
@@ -355,26 +322,21 @@
     padding: var(--space-2) 0;
   }
   .runrow + .runrow {
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--border);
   }
   .who {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
+    align-items: center;
     gap: 0 var(--space-2);
   }
-  .who input {
-    align-self: center;
-    flex: none;
-    width: auto;
-    margin: 0;
-  }
+
   .name {
     font-weight: 600;
     overflow-wrap: anywhere;
   }
   .who code {
-    font-size: var(--t-xs);
+    font-size: var(--text-xs);
   }
   .flow {
     margin-left: auto;
@@ -382,7 +344,7 @@
   .quote {
     display: flex;
     flex-direction: column;
-    gap: 0.1rem;
+    gap: var(--space-0);
   }
   .quote p,
   .outcome {
@@ -409,30 +371,22 @@
   .outcome p {
     margin: 0;
   }
-  .outcome button {
-    padding: 0.2rem 0.6rem;
-  }
+
   .total {
     font-weight: 600;
     text-align: right;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--border);
     padding-top: var(--space-2);
   }
   .wont li {
-    color: var(--muted);
-    padding: 0.1rem 0;
+    color: var(--muted-foreground);
+    padding: var(--space-0) 0;
   }
   .wont .name {
-    color: var(--ink);
+    color: var(--foreground);
     font-weight: 500;
   }
   .after {
-    color: var(--muted);
-  }
-  @media (pointer: coarse) {
-    .who input {
-      width: 24px;
-      height: 24px;
-    }
+    color: var(--muted-foreground);
   }
 </style>

@@ -1,7 +1,7 @@
 """The LoRA catalog over the HTTP API: list by base or workflow, save a
 promoted trial, and the opt-in Hub search."""
 
-from dw_mcp.client import api_path, coerce_json_object
+from dw_mcp.client import api_path, coerce_json_object, libraries_by_origin
 
 
 def list_loras(client, model=None, workflow=None, status=None, tag=None):
@@ -15,7 +15,7 @@ def list_loras(client, model=None, workflow=None, status=None, tag=None):
         )
         if value is not None
     }
-    return client.get_json("/api/loras", params=params)
+    return libraries_by_origin(client.get_json("/api/loras", params=params))
 
 
 def save_lora(client, name, entry):

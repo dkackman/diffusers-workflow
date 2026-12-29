@@ -110,8 +110,8 @@ async function choose(key: string, entryName: string) {
   await fireEvent.click(
     within(row(key)).getByRole('button', { name: /^More actions for/ }),
   )
-  const list = await screen.findByRole('dialog')
-  await fireEvent.click(within(list).getByRole('button', { name: entryName }))
+  const list = await screen.findByRole('menu')
+  await fireEvent.click(within(list).getByRole('menuitem', { name: entryName }))
 }
 const undo = () => world.notify.undo.mock.calls.at(-1)?.[1]()
 
@@ -124,7 +124,7 @@ it('accepts a take at once, and the toast takes it back', async () => {
   await fireEvent.click(first)
   // at once: before the server has answered
   expect(first.getAttribute('aria-pressed')).toBe('true')
-  expect(first.textContent).toBe('Accepted')
+  expect(first.textContent?.trim()).toBe('Accepted')
   expect(world.notify.undo).toHaveBeenCalledWith(
     'Accepted take 1 for Cast sheet',
     expect.any(Function),
@@ -290,6 +290,7 @@ it('an item nothing was run for is deleted by the drop, and Restore brings it ba
     's4',
   ])
   // the page still holds it, among the dropped
+  await fireEvent.click(screen.getByRole('button', { name: /^Dropped/ }))
   await fireEvent.click(
     within(row('cut')).getByRole('button', { name: 'Restore' }),
   )
@@ -318,6 +319,7 @@ it('a dropped item restored on a fresh page goes last, and the page says what it
   )
   world.ledger = fakeLedger(held)
   await start()
+  await fireEvent.click(screen.getByRole('button', { name: /^Dropped/ }))
   await fireEvent.click(
     within(row('old')).getByRole('button', { name: 'Restore' }),
   )
@@ -626,7 +628,7 @@ it('the one filled button runs what is ready, through the priced dialog', async 
   await start()
   const run = screen.getByRole('button', { name: 'Run 1…' })
   // the page's only filled button
-  expect(run.className).toBe('')
+  expect(run.dataset.variant).toBe('default')
   await fireEvent.click(run)
   const dialog = await screen.findByRole('dialog', {
     name: 'Run what can run now',
@@ -656,7 +658,9 @@ it('the one filled button runs what is ready, through the priced dialog', async 
   // and the page reads the request again at once, not at the next refresh
   await waitFor(() => expect(world.ledger.gets).toBe(reads + 1))
   // nothing on the page said queued before the server did
-  expect(row('s4').querySelector('.chip')?.textContent).toBe('ready')
+  expect(
+    row('s4').querySelector('[data-testid="item-chip"]')?.textContent?.trim(),
+  ).toBe('ready')
 })
 
 it('a ready row has Run…, a done one Another take… on the row and in its menu; a waiting one neither', async () => {
@@ -710,8 +714,8 @@ const headerMenu = async (entryName: string) => {
   await fireEvent.click(
     screen.getByRole('button', { name: 'More actions for this request' }),
   )
-  const list = await screen.findByRole('dialog')
-  await fireEvent.click(within(list).getByRole('button', { name: entryName }))
+  const list = await screen.findByRole('menu')
+  await fireEvent.click(within(list).getByRole('menuitem', { name: entryName }))
 }
 
 it('Mark done and Reopen write the state, with why', async () => {
@@ -724,7 +728,11 @@ it('Mark done and Reopen write the state, with why', async () => {
     revision: 3,
   })
   await waitFor(() =>
-    expect(document.querySelector('.reqhead .tag')?.textContent).toBe('done'),
+    expect(
+      document
+        .querySelector('.reqhead [data-testid="state-tag"]')
+        ?.textContent?.trim(),
+    ).toBe('done'),
   )
   await headerMenu('Reopen')
   await saved(5)
@@ -760,8 +768,8 @@ it('an open request has no Delete, and a declined confirm deletes nothing', asyn
   await fireEvent.click(
     screen.getByRole('button', { name: 'More actions for this request' }),
   )
-  const list = await screen.findByRole('dialog')
-  expect(within(list).queryByRole('button', { name: 'Delete…' })).toBeNull()
+  const list = await screen.findByRole('menu')
+  expect(within(list).queryByRole('menuitem', { name: 'Delete…' })).toBeNull()
   cleanup()
   document.body.innerHTML = ''
   const closed = make()
@@ -822,12 +830,16 @@ it('a revised item shows its result, why, and Run take 2 beside it; its dependen
   priced()
   await start()
   const a = row('a')
-  expect(a.querySelector('.chip')?.textContent).toBe('revised')
+  expect(
+    a.querySelector('[data-testid="item-chip"]')?.textContent?.trim(),
+  ).toBe('revised')
   expect(a.querySelector('img')).toBeTruthy()
   expect(
     within(a).getByText('The prompt board-01 changed since take 1.'),
   ).toBeTruthy()
-  expect(row('b').querySelector('.chip')?.textContent).toBe('waiting')
+  expect(
+    row('b').querySelector('[data-testid="item-chip"]')?.textContent?.trim(),
+  ).toBe('waiting')
   await fireEvent.click(within(a).getByRole('button', { name: 'Run take 2…' }))
   const dialog = await screen.findByRole('dialog', {
     name: 'Run another take of Board A',
@@ -905,7 +917,9 @@ it('Run what can run now lists a revised item, and Keep this take makes it done'
     arguments: { seed: 7 },
   })
   await waitFor(() =>
-    expect(row('a').querySelector('.chip')?.textContent).toBe('done'),
+    expect(
+      row('a').querySelector('[data-testid="item-chip"]')?.textContent?.trim(),
+    ).toBe('done'),
   )
   expect(
     within(row('a')).queryByRole('button', { name: 'Keep this take' }),
@@ -1056,7 +1070,7 @@ it('a closed request has no grips, Accept, Run or drop', async () => {
   expect(screen.queryByRole('button', { name: /^Reorder / })).toBeNull()
   expect(screen.queryByRole('button', { name: /^Accept/ })).toBeNull()
   expect(
-    screen.queryByRole('button', { name: /^Run|^Another take/ }),
+    screen.queryByRole('button', { name: /^Run\b|^Another take/ }),
   ).toBeNull()
   expect(
     screen.queryByRole('button', { name: 'Add a note for the agent' }),
@@ -1067,13 +1081,13 @@ it('a closed request has no grips, Accept, Run or drop', async () => {
   await fireEvent.click(
     within(row('cast')).getByRole('button', { name: /^More actions for/ }),
   )
-  const list = await screen.findByRole('dialog')
-  expect(
-    within(list)
-      .getAllByRole('link')
-      .map((a) => a.textContent),
-  ).toEqual(['Its jobs', 'Its outputs'])
-  expect(within(list).queryByRole('button')).toBeNull()
+  const list = await screen.findByRole('menu')
+  const entries = within(list).getAllByRole('menuitem')
+  expect(entries.map((a) => a.textContent?.trim())).toEqual([
+    'Its jobs',
+    'Its outputs',
+  ])
+  expect(entries.every((a) => a.matches('a[href]'))).toBe(true)
 })
 
 it('the closed line names its state', async () => {
@@ -1135,10 +1149,10 @@ it('the header menu still offers Reopen on a closed request', async () => {
   await fireEvent.click(
     screen.getByRole('button', { name: 'More actions for this request' }),
   )
-  const list = await screen.findByRole('dialog')
+  const list = await screen.findByRole('menu')
   expect(
     within(list)
-      .getAllByRole('button')
+      .getAllByRole('menuitem')
       .map((b) => b.textContent?.trim()),
   ).toEqual(['Reopen', 'Delete…'])
 })
