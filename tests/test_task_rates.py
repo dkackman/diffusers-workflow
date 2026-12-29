@@ -72,6 +72,8 @@ class TestTheRegistry:
         for command in (
             "apply_lut",
             "film_grain",
+            "grade",
+            "sharpen",
             "export_timeline",
             "text_card",
             "text_overlay",
@@ -98,6 +100,8 @@ class TestTheRegistry:
         ("reverse_video", {"clip": "a.wav"}),
         ("punch_in", {"clip": "a.wav", "zoom": 1.5}),
         ("shake_video", {"clip": "a.wav"}),
+        ("sharpen", {"media": "a.wav", "amount": 0.5}),
+        ("grade", {"media": "a.wav", "exposure": 0.2}),
     ],
 )
 def test_the_editing_commands_price_a_workflow(tmp_path, command, arguments):

@@ -55,6 +55,7 @@ def load_media(media):
 
 @register_command(
     "grade",
+    cost={"fixed_seconds": 1, "per_input_second": 1.2},
     implementation="dw.tasks.grade.grade_image",
     summary=(
         "Adjust exposure, contrast, tonal range (highlights, shadows, whites, "
@@ -127,6 +128,7 @@ MEDIA_DESCRIPTION = (
 
 @register_command(
     "sharpen",
+    cost={"fixed_seconds": 1, "per_input_second": 0.7},
     implementation="dw.tasks.finish.sharpen_image",
     summary="Sharpen an image or a video with an unsharp mask.",
     parameter_descriptions={"media": MEDIA_DESCRIPTION},
