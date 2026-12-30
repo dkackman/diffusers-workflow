@@ -1,6 +1,6 @@
 {
     "id": "MiniMaxH3Ref2VA",
-    "description": "Conditioning on identity rather than on frames. The 'ref2va' workflow takes a 'references' list of typed reference objects - here an image that fixes a subject's appearance and an audio clip that fixes their voice - which the prompt then addresses by name, so the model is told what to preserve instead of where to start. Also shows 'residency: on_demand' on the VAEs: components called only a handful of times rest in system memory and are moved to the device around each call, leaving room for the transformer. Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
+    "description": "Conditioning on identity rather than on frames. The 'ref2va' workflow takes a 'references' list of typed reference objects - here an image that fixes a subject's appearance and an audio clip that fixes their voice - which the prompt then addresses by name, so the model is told what to preserve instead of where to start. Also shows 'residency: on_demand' on the VAEs: components called only a handful of times rest in system memory and are moved to the device around each call, leaving room for the transformer. `transformer_build` picks the transformer's weights: `sdnq` (the default) quantizes MiniMax's own to `weights_dtype` as it loads; `comfy_int8` loads ComfyUI's ready-made int8 file, `diffusion_models/minimax_h3_ref2va_int8_convrot.safetensors` from Comfy-Org/MiniMax-H3 on the Hugging Face Hub (34 GB, at a pinned commit), a conversion of the same model under the same license. Then `weights_dtype` sets only the text encoder. It needs CUDA, diffusers 0.44 or newer and comfy-kitchen 0.2.41 or newer. It takes less time per pass than SDNQ int4 but more host memory (`host_ram_gb`), measured in bench/records/h3-comfy-int8.md. The same seed gives a different clip on each build. Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
     "license": "Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
     "summary": "H3 video with audio conditioned on identity: an image fixes the subject's look, an audio clip their voice.",
     "cost": [
@@ -23,7 +23,9 @@
             }
         }
     ],
+    "host_ram_gb": "variable:host_ram_gb",
     "cost_drivers": [
+        "transformer_build",
         "num_frames",
         "num_inference_steps",
         "width",
@@ -60,12 +62,26 @@
         "lora_model_name": "lightx2v/Minimax-h3-Turbo",
         "lora_weight_name": "minimax_h3_ref2v_turbo_8step_v1.0_768p_bf16.safetensors",
         "lora_adapter_name": "turbo",
+        "transformer_build": "sdnq",
+        "use_comfy_transformer": false,
+        "host_ram_gb": null,
         "weights_dtype": "{int4}",
         "seed": null,
         "attention_backend": "sparse",
         "sparse_tau": 0.5,
         "sparse_topk": 0.15,
         "cache": null
+    },
+    "presets": {
+        "transformer_build": {
+            "sdnq": {
+                "use_comfy_transformer": false
+            },
+            "comfy_int8": {
+                "use_comfy_transformer": true,
+                "host_ram_gb": 50
+            }
+        }
     },
     "variable_constraints": {
         "num_frames": {
@@ -193,6 +209,28 @@
                 "from_pretrained_arguments": {
                     "model_name": "MiniMaxAI/MiniMax-H3",
                     "workflow": "ref2va"
+                },
+                "transformer_ref": {
+                    "enabled": "variable:use_comfy_transformer",
+                    "configuration": {
+                        "component_type": "MiniMaxH3Transformer3DModel"
+                    },
+                    "quantization_config": {
+                        "configuration": {
+                            "config_type": "ComfyQuantizationConfig"
+                        },
+                        "arguments": {
+                            "compute_dtype": "torch.bfloat16"
+                        }
+                    },
+                    "from_pretrained_arguments": {
+                        "from_single_file": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_ref2va_int8_convrot.safetensors",
+                        "revision": "3f57e8291d2ef846f9a074b1b76d2767db434abe",
+                        "config": "MiniMaxAI/MiniMax-H3",
+                        "config_revision": "12253298adb81e36757eabebb81d2ba1c0cc70cc",
+                        "subfolder": "transformer",
+                        "torch_dtype": "torch.bfloat16"
+                    }
                 },
                 "loras": [
                     {

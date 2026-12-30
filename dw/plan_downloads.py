@@ -49,9 +49,11 @@ from .hub_cache import (
 from .hub_downloads import _spec_label
 from .hub_outage import hub_file_url
 from .component_load import SPEC_FIELDS, folder_source, per_component
+from .component_switch import settle_component_switches
 from .quantized_cache import _cached_file, _hub_cache_dir
 from . import references
 from .plan_children import collect_task_weights, is_url, sub_workflow_paths
+from .presets import effective_variables
 from .realize import read_sub_workflow
 
 logger = logging.getLogger("dw")
@@ -286,7 +288,7 @@ def _walk(expanded, base_dir, workflow_dir):
     found = (names, variants, urls, files, partials, whole, skips, folders, revisions)
     _collect_sources(expanded, *found)
     collect_task_weights(expanded, names, files, urls, whole)
-    for path, _arguments in sub_workflow_paths(expanded):
+    for path, arguments in sub_workflow_paths(expanded):
         raw = read_sub_workflow(path, base_dir, workflow_dir)
         if raw is None:
             continue
@@ -294,6 +296,8 @@ def _walk(expanded, base_dir, workflow_dir):
             child = json.loads(raw)
         except ValueError:
             continue
+        # a component the child's own switch leaves out is not fetched
+        child = settle_component_switches(child, effective_variables(child, arguments))
         _collect_sources(child, *found)
         collect_task_weights(child, names, files, urls, whole)
     whole.update(folder[0] for folder in folders if folder[0] in names)

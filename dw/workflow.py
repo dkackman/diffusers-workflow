@@ -17,6 +17,7 @@ from .subfolders import step_subfolder
 from . import references
 from . import validation
 from . import workflow_run
+from .component_switch import settle_component_switches
 from .workflow_preferences import PreferenceResolution
 from .step_cache import borrowed_pipeline_keys
 from .runs import activate_output_root, deactivate_output_root
@@ -484,6 +485,10 @@ class Workflow(PreferenceResolution):
             # replace_variables returns a new structure rather than mutating
             # in place, so the result must be captured here
             definition = replace_variables(definition, variables)
+        else:
+            # what replace_variables does with a component's `enabled`, for a
+            # definition with no variables to substitute
+            definition = settle_component_switches(definition)
         # A chain step's `frame_snap` may name the declared constraint
         # rather than repeating its numbers, so a template states the rule
         # once (#96)

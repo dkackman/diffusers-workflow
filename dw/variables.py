@@ -1,6 +1,7 @@
 import copy
 import logging
 from . import references
+from .component_switch import ENABLED_KEY, has_switch, is_component_block, settled
 from .references import (
     FROM_ARGUMENTS_KEY,
     FROM_FILE_KEY,
@@ -85,7 +86,9 @@ def replace_variables(data, variables):
         variables: Dictionary of variable names and their values
     Returns:
         A new structure with "variable:name" references replaced. Any part of `data`
-        that isn't a dict/list/reference string is returned as-is.
+        that isn't a dict/list/reference string is returned as-is. A component
+        block's `enabled` switch is applied on the way (dw/component_switch.py),
+        so one that is off is not in the result.
     """
     if variables is None:
         return data
@@ -131,12 +134,24 @@ def replace_variables(data, variables):
                 # A composed child's `seed` is held as null before this pass
                 # (dw/workflow.py: hold_null_seed_arguments), so the child
                 # takes the parent's run seed rather than its own default.
-                if resolved is None and k not in MEDIA_SOURCE_KEYS:
+                #
+                # A component's `enabled` is held as null too: dropped, it
+                # would read as a block with no switch, which is on.
+                if (
+                    resolved is None
+                    and k not in MEDIA_SOURCE_KEYS
+                    and not (k == ENABLED_KEY and is_component_block(data))
+                ):
                     continue
                 result[k] = resolved
             else:
                 # Recursively process nested structures in dictionary values
-                result[k] = replace_variables(v, variables)
+                value = replace_variables(v, variables)
+                if has_switch(k, value):
+                    value = settled(value)
+                    if value is None:
+                        continue
+                result[k] = value
         return result
 
     # Scalars (and anything else) pass through unchanged and shared. Every dict

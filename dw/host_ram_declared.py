@@ -34,6 +34,7 @@ from types import SimpleNamespace
 from . import get_device_type, quantized_cache
 from .arguments import realize_args
 from .component_load import choose_names
+from .component_switch import settle_component_switches
 from .hub_outage import resolve_commit
 from .pipeline_processors.config_objects import (
     create_quantization_config,
@@ -101,6 +102,8 @@ def _quantized_loads(definition, variables):
         pipeline = step.get("pipeline") if isinstance(step, dict) else None
         if not isinstance(pipeline, dict):
             continue
+        # a component this run switched off is neither sized nor counted
+        pipeline = settle_component_switches(pipeline, variables)
         try:
             yield from _modular_loads(pipeline, variables)
         except Exception as e:

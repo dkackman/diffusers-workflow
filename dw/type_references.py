@@ -25,6 +25,7 @@ from .introspection import (
     list_pipelines,
     unknown_pipeline_components,
 )
+from .quantizer_requirements import missing_from_diffusers
 from .security import InvalidInputError, UntrustedWorkflowError
 from .type_helpers import NON_TYPE_KEYS, accepts_dtype, load_type_from_name
 
@@ -89,6 +90,9 @@ def _type_reference_error(key, value, path):
     except UntrustedWorkflowError as e:
         return {"path": path, "message": str(e), "refusal": e}
     except (ImportError, AttributeError, ValueError):
+        if missing_from_diffusers(value):
+            # quantizer_requirement_errors says which release has it
+            return None
         class_name = value.rsplit(".", 1)[-1]
         suggestions = difflib.get_close_matches(
             class_name, _type_reference_candidates(key), n=3, cutoff=0.6

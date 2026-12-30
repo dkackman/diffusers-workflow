@@ -105,7 +105,9 @@ from .type_references import (
     single_file_loader_errors,
     unbraced_type_warnings,
 )
+from .component_switch import component_switch_errors
 from .presets import preset_errors
+from .quantizer_requirements import quantizer_requirement_errors
 from .plan_pricing import first_at_shape_errors
 from .step_passes import per_step_errors
 from .variable_constraints import (
@@ -542,6 +544,19 @@ ERROR_CHECKS = [
     Check(
         "component_types",
         lambda c: component_type_errors(c.expanded, c.source_indices),
+    ),
+    # A component's `enabled` that is not a boolean (dw/component_switch.py)
+    Check(
+        "component_switches",
+        lambda c: component_switch_errors(c.expanded, c.source_indices),
+    ),
+    # A quantization config this server's device or diffusers can't load
+    # (dw/quantizer_requirements.py)
+    Check(
+        "quantizer_requirements",
+        lambda c: quantizer_requirement_errors(
+            c.expanded, c.definition, c.device_type, c.source_indices
+        ),
     ),
     # A `configuration.components` entry its component_type does not
     # register (dw/type_references.py, #442)

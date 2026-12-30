@@ -1328,6 +1328,14 @@
         "pipeline_component": {
             "type": "object",
             "properties": {
+                "enabled": {
+                    "description": "Whether this component is declared at all: true, false, or a 'variable:' holding one. False drops the block before anything reads it, so the pipeline loads its own component, as if the block were not written. Defaults to true.",
+                    "type": [
+                        "boolean",
+                        "string"
+                    ],
+                    "pattern": "^variable:"
+                },
                 "configuration": {
                     "type": "object",
                     "properties": {

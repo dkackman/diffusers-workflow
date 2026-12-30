@@ -44,6 +44,7 @@ from .pipeline_h3 import H3Arguments, latent_anchor_source  # noqa: F401 - re-ex
 from .progress import reported_blocks, reported_progress_bars
 from .timing import denoise_start_hook, first_pass_field, is_compiled, mark
 from .remote import remote_text_encoder
+from ..component_switch import ENABLED_KEY, has_switch, not_a_boolean
 from ..trust import (
     require_trusted_block,
     require_trusted_call_arguments,
@@ -860,6 +861,11 @@ class Pipeline(H3Arguments):
         component_definition = self.pipeline_definition.get(component_name, None)
 
         if component_definition is not None:
+            if has_switch(component_name, component_definition):
+                # a boolean switch was applied before the run reached a load
+                raise ValueError(
+                    not_a_boolean(component_name, component_definition[ENABLED_KEY])
+                )
             logger.info(f"Loading component: {component_name}")
             component_configuration = component_definition.get("configuration", None)
             if component_configuration is not None:
