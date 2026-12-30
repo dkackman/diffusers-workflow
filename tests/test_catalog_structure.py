@@ -823,7 +823,10 @@ COMPACT_BUDGET = 17_990
 # anchors, and the three-key off-switch needs the names listed.
 # Then to 1_725 (measured 1_692) on 2026-12-14 for assemble-and-score's
 # bed_audio and bed_dbfs (#1967 stage 1, #1974): an external bed, levelled.
-FILTERED_BUDGET = 1_725
+# Then to 1_760 (measured 1_743) on 2026-12-30 for #2334 stage D (#2341):
+# `transformer_build` and `use_comfy_transformer` on dialogue-short and
+# music-video.
+FILTERED_BUDGET = 1_760
 
 
 def _tokens(payload):

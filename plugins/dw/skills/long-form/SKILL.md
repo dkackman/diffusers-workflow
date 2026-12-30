@@ -187,9 +187,9 @@ Recipes: `references/audio.md`.
 
 ## 6. Quality, speed and cost
 
-Defaults favour quality. `references/quality-and-speed.md` has the measured
-costs and the dials: `tier`, and `transformer_build` when `best` needs more
-RAM than the host has. Quote `plan.estimate`, never these.
+Defaults favour quality. `references/quality-and-speed.md` has measured
+costs and the dials: `tier`; `transformer_build` when the host lacks
+RAM for `best`. Quote `plan.estimate`, never these.
 
 ## Run and judge
 
