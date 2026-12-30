@@ -1,0 +1,82 @@
+[
+  {
+    "name": "astronaut--K-mb-v",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-verbatim.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2325/astronaut-mirror-blur.png",
+      "mask": "asset:uploads/probe-2325/astronaut-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "cat--K-mb-v",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-verbatim.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2325/cat-mirror-blur.png",
+      "mask": "asset:uploads/probe-2325/cat-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "dog--K-mb-v",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-verbatim.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2325/dog-mirror-blur.png",
+      "mask": "asset:uploads/probe-2325/dog-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "mug--K-mb-v",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-verbatim.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2325/mug-mirror-blur.png",
+      "mask": "asset:uploads/probe-2325/mug-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "astronaut--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2325/astronaut-grey.png",
+      "mask": "asset:uploads/probe-2325/astronaut-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "cat--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2325/cat-grey.png",
+      "mask": "asset:uploads/probe-2325/cat-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "dog--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2325/dog-grey.png",
+      "mask": "asset:uploads/probe-2325/dog-mask.png"
+    },
+    "seed": 2012
+  },
+  {
+    "name": "mug--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2325/mug-grey.png",
+      "mask": "asset:uploads/probe-2325/mug-mask.png"
+    },
+    "seed": 2012
+  }
+]

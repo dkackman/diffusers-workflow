@@ -1,0 +1,109 @@
+{
+    "id": "BenchOutpaintKleinLora",
+    "summary": "#2325 outpaint probe: grey-padded canvas through the Klein edit with the outpaint LoRA, composited over the canvas.",
+    "description": "Stage #2336 of #2325, the K-lora arm: outpaint-klein-verbatim.json on the solid #808080 pad with ausboss/FLUX-3-Image-Klein-Outpaint-LoRA (revision pinned, strength 1.5) and its card's instruction, both as the card gives them. Same 1 MP resize_area reference, 16-step edit (raw kept, intermediate) and feather-8 composite_masked (final). The LoRA's license is accepted for this private probe only. bench/outpaint_score.py scores both images.",
+    "variables": {
+        "instruction": "Outpaint the image: replace the solid gray areas with a seamless continuation of the scene, keeping the existing picture unchanged.",
+        "canvas": "asset:uploads/probe-2325/dog-grey.png",
+        "mask": "asset:uploads/probe-2325/dog-mask.png",
+        "seed": 2012
+    },
+    "seed": "variable:seed",
+    "steps": [
+        {
+            "name": "reference",
+            "task": {
+                "command": "resize_area",
+                "arguments": {
+                    "image": {
+                        "location": "variable:canvas"
+                    },
+                    "megapixels": 1.048576
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "edit",
+            "pipeline": {
+                "configuration": {
+                    "component_type": "ModularPipeline",
+                    "remove_blocks": [
+                        "prompt_upsampler"
+                    ],
+                    "load_components": {
+                        "names": [
+                            "text_encoder",
+                            "tokenizer",
+                            "transformer",
+                            "vae"
+                        ],
+                        "dtype": "torch.bfloat16"
+                    },
+                    "components": {
+                        "transformer": {
+                            "device": "cuda"
+                        },
+                        "text_encoder": {
+                            "device": "cuda"
+                        },
+                        "vae": {
+                            "device": "cuda",
+                            "enable_tiling": true
+                        }
+                    }
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "black-forest-labs/flux-3-image-klein"
+                },
+                "loras": [
+                    {
+                        "model_name": "ausboss/FLUX-3-Image-Klein-Outpaint-LoRA",
+                        "weight_name": "flux-3-image-klein-outpaint.safetensors",
+                        "revision": "b12111c044be18b2004875270e735c27ff5524c4",
+                        "adapter_name": "outpaint",
+                        "scale": 1.5
+                    }
+                ],
+                "arguments": {
+                    "prompt": "variable:instruction",
+                    "image": [
+                        "previous_result:reference"
+                    ],
+                    "num_inference_steps": 16,
+                    "output": "images"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "embed_metadata": true,
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "composite",
+            "task": {
+                "command": "composite_masked",
+                "arguments": {
+                    "image": {
+                        "location": "variable:canvas"
+                    },
+                    "generated": "previous_result:edit",
+                    "mask": {
+                        "media_type": "image",
+                        "location": "variable:mask"
+                    },
+                    "feather": 8
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "embed_metadata": true,
+                "subfolder": "final"
+            }
+        }
+    ]
+}
