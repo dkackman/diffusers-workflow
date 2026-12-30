@@ -434,6 +434,12 @@ arguments - or when a bad argument leaves them all unfolded - the default
 bundle applies, so a run with no arguments and one passing the selector's
 default are the same run, with the same fingerprint.
 
+A workflow may have several selectors. Their bundles apply in the order
+`presets` lists them, so where two set the same variable the later selector
+wins. Keep the bundles apart where you can. The one overlap the catalog allows
+is `host_ram_gb`: a template with both `tier` and `transformer_build` lists
+`transformer_build` last, because the build it picks decides the host RAM.
+
 Everything that judges or prices a run sees the bundle's values: validation,
 substitution, the estimate (the curated `cost` counts as measured at the
 default bundle), the fingerprint, the VRAM projection, the host-RAM
@@ -594,8 +600,9 @@ declare theirs, the same sentence their `description` ends with.
 
 ### Declaring host RAM
 
-A top-level `host_ram_gb` (a number, or `variable:` set per tier by a
-`presets.tier` bundle) declares the host RAM a run needs. The server holds a
+A top-level `host_ram_gb` (a number, or a `variable:` that a preset bundle
+sets, per `tier` or per `transformer_build`) declares the host RAM a run needs.
+A variable left at null declares nothing. The server holds a
 job while that, with a margin, does not fit beside the jobs already running
 on the host - including another dw.serve's - and a larger observed peak wins
 over it. Validate and submit refuse a run whose declared need exceeds the
@@ -2094,6 +2101,32 @@ Only the backend is translated. A device index survives when the backend matches
 `cuda:1` on a single-GPU CUDA box is an error; when the backend does not match, the index
 is dropped and the warning says so. `"device": "cpu"` is never translated, since pinning
 a step to the CPU is how a GPU-specific problem gets ruled out.
+
+### Switching a declared component on and off
+
+A component block may carry `enabled`: `true`, `false`, or a `variable:` that
+holds one. `false` drops the block before anything reads it, so the load, the
+download plan, the memory history and the caches are those of a workflow that
+never declared it. `true`, or no `enabled` at all, uses the block.
+
+```json
+"variables": { "build": "own", "use_file": false },
+"presets": {
+    "build": { "own": { "use_file": false }, "file": { "use_file": true } }
+},
+...
+"transformer": {
+    "enabled": "variable:use_file",
+    "configuration": { "component_type": "FluxTransformer2DModel" },
+    "from_pretrained_arguments": { "from_single_file": "https://huggingface.co/..." }
+}
+```
+
+Any other value, null included, is refused at
+`steps[i].pipeline.<component>.enabled`. The step's own `pipeline` block has no
+switch. `transformer_build` on
+[reference-to-video.json](../workflows/templates/minimax/reference-to-video.json)
+is a working example.
 
 ### Modular Pipelines
 

@@ -157,6 +157,22 @@ long-form templates declare it per `tier` as `host_ram_gb` (51, or 69 for the
 int8 `best` tier), so a 64GB host refuses `best` before it loads rather than
 OOM-killing it.
 
+`reference-to-video` can also load ComfyUI's ready-made int8 transformer, with
+`transformer_build=comfy_int8` (CUDA and diffusers 0.44 or newer; a 34 GB
+download). `weights_dtype` then sets only the text encoder. Measured on a 3090 at
+1344x768, 124 frames, 9 steps, model already loaded
+(`bench/records/h3-comfy-int8.md`):
+
+| Transformer | Text encoder | Seconds per pass | Host peak |
+| ----------- | ------------ | ---------------- | --------- |
+| SDNQ int4 (default) | int4 | 38.5 | 29 GB |
+| SDNQ int8 | int8 | 40.8 | 67 GB |
+| ComfyUI int8 | int4 | 33.0 | 41 GB |
+| ComfyUI int8 | int8 | 32.8 | 51 GB |
+
+It declares `host_ram_gb` 50, the int8 text encoder's figure. The same seed gives
+a different clip on each build, so keep a draft and its final on one.
+
 Ref2VA reaches 1344x768 too: the canvas isn't tied to the FL2VA 768p checkpoint, only
 its shift/alpha pairing is. The trade-off is frame count, not a config change:
 VAE decode memory scales with `width * height * num_frames`, so the same 24GB budget

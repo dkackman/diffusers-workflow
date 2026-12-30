@@ -23,6 +23,7 @@ from dw.arguments import (
     is_escaped,
 )
 from dw.kernel_availability import is_kernel_availability_fault
+from dw.quantizer_requirements import missing_from_diffusers
 from dw.type_helpers import NON_TYPE_KEYS, load_type_from_name
 from dw.workflow import workflow_from_file
 
@@ -205,6 +206,9 @@ def test_example_type_references_resolve(example_file):
         definition = json.load(file)
 
     for key, name in type_references(definition):
+        if missing_from_diffusers(name):
+            # Validation refuses this one with the release that has it
+            continue
         try:
             load_type_from_name(name)
         except Exception as error:

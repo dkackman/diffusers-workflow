@@ -125,6 +125,42 @@ file.
 
 **Example:** [flux-gguf.json](../workflows/models/flux-gguf.json)
 
+## ComfyUI int8
+
+Loads a transformer that ComfyUI has already quantized to int8, from its single file:
+
+```json
+"transformer_ref": {
+    "configuration": { "component_type": "MiniMaxH3Transformer3DModel" },
+    "quantization_config": {
+        "configuration": { "config_type": "ComfyQuantizationConfig" },
+        "arguments": { "compute_dtype": "torch.bfloat16" }
+    },
+    "from_pretrained_arguments": {
+        "from_single_file": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_ref2va_int8_convrot.safetensors",
+        "revision": "<commit of the file's repo>",
+        "config": "MiniMaxAI/MiniMax-H3",
+        "config_revision": "<commit of the config's repo>",
+        "subfolder": "transformer",
+        "torch_dtype": "torch.bfloat16"
+    }
+}
+```
+
+- It needs CUDA, diffusers 0.44.0 or newer, and `comfy-kitchen`, which dw installs.
+  `validate_workflow` refuses it on a server without CUDA or with an older diffusers, and
+  names the preset value to use instead when a preset switched the component on.
+- Keep `blob/main/` in the URL and pin the file with `revision`: diffusers doesn't read a
+  commit out of the URL. The file holds weights only, so `config` names the repo with the
+  model's configuration, and `config_revision` pins that.
+- There is no dtype to choose, since the file is already int8. A `weights_dtype` in the same
+  workflow reaches only the components SDNQ quantizes.
+- The same seed gives a different result than the SDNQ build of the same model.
+
+**Example:** [reference-to-video.json](../workflows/templates/minimax/reference-to-video.json)
+with `transformer_build=comfy_int8`. Measurements against SDNQ are in
+`bench/records/h3-comfy-int8.md`.
+
 ## SDNQ (SD.Next Quantization)
 
 SDNQ quantizes a component on the fly as it loads, or loads a pre-quantized model as a
@@ -283,5 +319,6 @@ The class is imported dynamically (`dw/trust.py` gates it). A config class outsi
 | BitsAndBytes | Yes | No | No |
 | TorchAO | Yes | Partial | No |
 | GGUF | Yes | Yes | Yes |
+| ComfyUI int8 | Yes | No | No |
 | SDNQ (load) | Yes | Yes | Yes |
 | SDNQ (optimize) | Yes | No | No |

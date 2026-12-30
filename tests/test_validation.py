@@ -222,6 +222,8 @@ ERROR_ORDER = [
     "task_remote_code",
     "pipeline_remote_code",
     "component_types",
+    "component_switches",
+    "quantizer_requirements",
     "component_names",
     "single_file_loaders",
     "constraints",

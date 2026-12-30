@@ -51,6 +51,17 @@ shift the LoRA names.
   1344x768 from the start, not at 544 and upscaled.
 - **Draft then final**: pick the path by target and render a cheap draft
   before the final. See *Ramp* below.
+- **Transformer build** (`transformer_build`, on
+  `templates/minimax/reference-to-video` only): `comfy_int8` loads ComfyUI's
+  ready-made int8 transformer in place of `sdnq`, the default. At 1344x768 it
+  took 7-20% less time per pass than SDNQ int8 and about 16 GB less host RAM
+  (51 GB against 67); Don judged its clips as good as SDNQ int8's or better.
+  Against SDNQ int4 it is faster (33 s a pass against 38.5) but takes more host
+  RAM (41-51 GB against 29). `weights_dtype` then sets only the text encoder.
+  It needs CUDA and diffusers 0.44 or newer (`validate_workflow` refuses it
+  otherwise: use `sdnq`), and its first run downloads 34 GB. **The same seed
+  gives a different clip on each build**, so a draft and its final use the same
+  one. The rungs above were all measured on `sdnq`.
 - **Submit freely**: the server holds a second heavy job, queued with
   `waiting_for`, until host RAM frees.
 - **Frame ceiling** at 1344x768 with 4 references is 124; 141 was refused

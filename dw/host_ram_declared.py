@@ -70,15 +70,13 @@ def with_margin(peak_mb):
 def declared_mb(definition, arguments=None):
     """The host RAM (MB) the definition declares for the run (`host_ram_gb`,
     a number or a `variable:` reference a presets bundle sets), or None when
-    it declares none or the figure does not resolve to a positive number
-    (#1227)."""
+    it declares none (a null variable is none) or the figure does not resolve
+    to a positive number (#1227)."""
     if not isinstance(definition, dict) or "host_ram_gb" not in definition:
         return None
-    variables = effective_variables(definition, arguments)
-    try:
-        value = replace_variables({"v": definition["host_ram_gb"]}, variables)["v"]
-    except VariableNotFoundError:
-        return None
+    value = _resolved(
+        definition["host_ram_gb"], effective_variables(definition, arguments)
+    )
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
         return None
     return float(value) * 1024.0

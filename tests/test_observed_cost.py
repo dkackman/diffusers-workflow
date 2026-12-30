@@ -759,6 +759,7 @@ TEXT_DRIVER_EXTRAS = {
     "workflows/templates/minimax/chain-video-continuity.json": {"tier"},
     "workflows/templates/minimax/dialogue-short.json": {"tier"},
     "workflows/templates/minimax/music-video.json": {"tier"},
+    "workflows/templates/minimax/reference-to-video.json": {"transformer_build"},
     "workflows/templates/minimax/narrated-take.json": {
         "continuity",
         "shot",
@@ -836,7 +837,9 @@ class TestTheCatalogsDriversAreReal:
         continuity, shot and anchor are likewise short-list choices: a guide
         chain measured 13.5 min against last_frame's 9.6. The long-form
         templates' `tier` (draft, standard, best) is one too: it selects a
-        bundle of canvas, steps and weights (bench/records/tiers.md)."""
+        bundle of canvas, steps and weights (bench/records/tiers.md). So is
+        `transformer_build`, which picks whose int8 or int4 weights run
+        (#2340, bench/records/h3-comfy-int8.md)."""
         never = {"seed", "prompt", "negative_prompt"}
         for path in sorted(
             glob.glob(
