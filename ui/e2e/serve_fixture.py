@@ -361,31 +361,45 @@ ledger.put_request(
 # done with two succeeded takes and neither accepted; `shot` failed once;
 # `cut` waits on `shot`; `title` has never run and waits on nothing, so it
 # is ready; `score` failed once and nothing depends on it. `title` runs
-# `e2e-title`, a workflow of one text task - no model, nothing to download,
+# `e2e-title`, a workflow of small tasks - no model, nothing to download,
 # done in a second or two - so the run dialog's job can really be queued.
 EDIT_ID = "e2e-board"
-# The `title` items run `e2e-title`, the same workflow under a name of its
-# own. A task-only workflow that has run is quoted from its history, and
-# other specs queue `e2e-card` on this one server - so a quote read off
-# `e2e-card` depends on which specs ran first. Nothing queues `e2e-title`
-# before the run dialog's own submit, so until then it has no figure.
-for card_name, card_id in (("e2e-card", "E2ECard"), ("e2e-title", "E2ETitle")):
+# The `title` items run `e2e-title`, the same card under a name of its own. A
+# task-only workflow is priced from its commands' declared rates (#1619, #2331)
+# and, once run, from its history, so to have "no figure" it also measures a
+# card it draws with `get_image_size`, which runs no model and declares no rate.
+# A quote read off `e2e-card` would depend on which specs ran first; nothing
+# queues `e2e-title` before the run dialog's own submit.
+card_step = {
+    "name": "card",
+    "task": {"command": "compose_text", "arguments": {"parts": ["variable:line"]}},
+    "result": {"content_type": "text/plain"},
+}
+unrated_steps = [
+    {
+        "name": "art",
+        "task": {"command": "text_card", "arguments": {"text": "variable:line"}},
+    },
+    {
+        "name": "size",
+        "task": {
+            "command": "get_image_size",
+            "arguments": {"image": "previous_result:art"},
+        },
+        "result": {"content_type": "application/json"},
+    },
+]
+for card_name, card_id, steps in (
+    ("e2e-card", "E2ECard", [card_step]),
+    ("e2e-title", "E2ETitle", [card_step, *unrated_steps]),
+):
     with open(os.path.join(scratch, "workflows", f"{card_name}.json"), "w") as handle:
         json.dump(
             {
                 "id": card_id,
                 "description": "A title card as one line of text.",
                 "variables": {"line": "Title card"},
-                "steps": [
-                    {
-                        "name": "card",
-                        "task": {
-                            "command": "compose_text",
-                            "arguments": {"parts": ["variable:line"]},
-                        },
-                        "result": {"content_type": "text/plain"},
-                    }
-                ],
+                "steps": steps,
             },
             handle,
         )

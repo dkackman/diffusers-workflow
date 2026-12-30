@@ -58,6 +58,11 @@ On a host with transparent huge page `defrag=madvise`, numpy's request for huge
 pages could hold up video decode and save for minutes. Set `NUMPY_MADVISE_HUGEPAGE=1`
 to keep the old behavior. macOS and Windows are unchanged.
 
+dw now sets `IMAGEIO_FFMPEG_NO_PREVENT_SIGINT=1` unless you have set it yourself.
+With anyio 4.17, starting ffmpeg could freeze and hang the read or write of a
+video for good; it was seen in the test suite, not on a server. On Linux and
+macOS, Ctrl-C in a terminal now reaches ffmpeg as well as dw.
+
 - **`templates/interpolate-frames` takes your clip.** It used to generate a
   video with Mochi, which diffusers 0.44 deprecates, and smooth that. It now
   smooths the clip given as `clip`; `prompt` and `seed` are gone. The result
