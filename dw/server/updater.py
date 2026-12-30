@@ -45,7 +45,10 @@ FALLBACK_RELEASE_FLOOR = "0.44.0"
 
 # dw/server/updater.py -> dw/server -> dw -> repo root
 _PYPROJECT_PATH = Path(__file__).resolve().parents[2] / "pyproject.toml"
-_RELEASE_FLOOR_PATTERN = re.compile(r'"diffusers>=([0-9][0-9.]*[0-9]|[0-9])"')
+# The floor may carry `.dev0`, to admit git HEAD; the release is what precedes it
+_RELEASE_FLOOR_PATTERN = re.compile(
+    r'"diffusers>=([0-9][0-9.]*[0-9]|[0-9])(?:\.dev[0-9]+)?"'
+)
 
 
 def release_floor():

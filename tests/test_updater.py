@@ -93,11 +93,22 @@ class TestReleaseFloor:
         import re
         from pathlib import Path
 
+        from packaging.requirements import Requirement
+
+        from dw.server.updater import FALLBACK_RELEASE_FLOOR
+
         pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
         text = pyproject.read_text()
-        match = re.search(r'"diffusers>=([0-9][0-9.]*[0-9]|[0-9])"', text)
+        match = re.search(r'"(diffusers>=[^"]+)"', text)
         assert match, "pyproject.toml should pin a diffusers floor"
-        assert release_floor() == match.group(1)
+        # A published release, which `pip install diffusers==<floor>` can find
+        assert re.fullmatch(r"[0-9]+(\.[0-9]+)+", release_floor())
+        assert release_floor() == FALLBACK_RELEASE_FLOOR
+        # The floor admits that release and the git HEAD that led up to it, so
+        # an install never swaps a host's git build for the release
+        specifier = Requirement(match.group(1)).specifier
+        assert specifier.contains(release_floor())
+        assert specifier.contains(f"{release_floor()}.dev0", prereleases=True)
 
     def test_transformers_requirement_refuses_5170(self):
         """5.17.0 broke every generate_speech call (#232). Whether it is kept
