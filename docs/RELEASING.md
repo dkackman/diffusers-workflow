@@ -58,6 +58,10 @@ On a host with transparent huge page `defrag=madvise`, numpy's request for huge
 pages could hold up video decode and save for minutes. Set `NUMPY_MADVISE_HUGEPAGE=1`
 to keep the old behavior. macOS and Windows are unchanged.
 
+dw now sets `IMAGEIO_FFMPEG_NO_PREVENT_SIGINT=1` unless you have set it yourself.
+With anyio 4.17, starting ffmpeg could freeze and hang the read or write of a
+video for good. Ctrl-C in a terminal now reaches ffmpeg as well as dw.
+
 ### 0.29.0
 
 <!-- Drafted from v0.28.0..develop at release prep (2026-12-28). Paste into the GitHub release body once the tag has published: gh release edit v0.29.0 --notes-file ... -->

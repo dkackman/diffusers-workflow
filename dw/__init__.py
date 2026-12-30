@@ -64,6 +64,20 @@ def _set_numpy_hugepage_default(environ, platform):
 _set_numpy_hugepage_default(os.environ, sys.platform)
 
 
+def _set_ffmpeg_start_default(environ):
+    """Start ffmpeg without running Python in the forked child, keeping any
+    value already set.
+
+    imageio-ffmpeg otherwise passes a `preexec_fn`, and with one the child runs
+    every library's at-fork hooks before it becomes ffmpeg. With anyio 4.17,
+    which adds such a hook, the child froze and its parent waited on it for
+    good (#2342). The cost: Ctrl-C in a terminal reaches ffmpeg too."""
+    environ.setdefault("IMAGEIO_FFMPEG_NO_PREVENT_SIGINT", "1")
+
+
+_set_ffmpeg_start_default(os.environ)
+
+
 def _inductor_cache_dir_default(environ):
     """Where torch.compile keeps its on-disk cache.
 
