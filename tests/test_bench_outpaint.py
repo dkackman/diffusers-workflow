@@ -167,6 +167,45 @@ def test_correction_ignores_moved_content():
     assert np.abs(field + 6).max() < 0.5
 
 
+@pytest.mark.parametrize(
+    ("anchor", "aspect", "box"),
+    [
+        ("left", "16:9", [0, 0, 320, 320]),
+        ("right", "16:9", [256, 0, 576, 320]),
+        ("top", "9:16", [0, 0, 320, 320]),
+        ("bottom", "9:16", [0, 256, 320, 576]),
+    ],
+)
+def test_an_anchor_extends_a_single_side(tmp_path, monkeypatch, anchor, aspect, box):
+    """The CLI's pads: all of the pad on the side away from the anchor, in every
+    file, and the source untouched in its box."""
+    source = np.random.default_rng(1).integers(0, 255, (320, 320, 3), np.uint8)
+    Image.fromarray(source).save(tmp_path / "s.png")
+    argv = ["outpaint_pad.py", "--source", str(tmp_path / "s.png"), "--name", "s"]
+    argv += ["--aspect", aspect, "--anchor", anchor, "--out", str(tmp_path / "pads")]
+    monkeypatch.setattr(sys, "argv", argv)
+    op.main()
+    record = json.loads((tmp_path / "pads" / "s.json").read_text())
+    assert record["box"] == box and record["anchor"] == anchor
+    x0, y0, x1, y1 = box
+    inside = np.zeros(record["canvas_size"][::-1], bool)
+    inside[y0:y1, x0:x1] = True
+    pads = {
+        kind: np.asarray(Image.open(tmp_path / "pads" / record["files"][kind]))
+        for kind in ("mask", "grey", "mirror-blur")
+    }
+    assert ((pads["mask"] == 0) == inside).all()
+    assert (pads["grey"][~inside] == op.GREY).all()
+    for kind in ("grey", "mirror-blur"):
+        assert (pads[kind][y0:y1, x0:x1] == source).all()
+
+
+def test_the_source_is_centred_by_default_and_a_bad_anchor_is_an_error():
+    assert op.canvas_geometry(320, 320, (16, 9))[2] == (128, 0, 448, 320)
+    with pytest.raises(ValueError, match="anchor 'middle'"):
+        op.canvas_geometry(320, 320, (16, 9), "middle")
+
+
 def test_the_grey_pad_is_exactly_128(tmp_path):
     source = Image.fromarray(_whole()).crop((0, 0, 320, 240))
     path = tmp_path / "s.png"
