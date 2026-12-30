@@ -53,7 +53,7 @@ Else compose from `list_tasks` (the `workflows` guide's authoring section).
 - Ref2VA reaches 1344x768 too (`recipes` guide, MiniMax-H3). There the 24 GB ceiling drops with each reference: 243 frames at one, 209 two, 175 three, 141 four. `validate_workflow` refuses the largest `for_each` shot over budget.
 - Steps are the LoRA's passes plus one (5 for the 4-step default, 9 for 8-step): the scheduler counts the terminal zero, so `denoise_total_steps` reports 4. A null `lora_model_name` drops the LoRA; raise steps and shifts too. Not Pika H3 Flex (`pika-h3`, opt-in): single clips, 6 passes, no steps or shift - `references/pika-flex.md`.
 - Dialogue shots (any `<d>` line) drop the turbo LoRA, which digitizes voices (~+4 dB high band): `lora_model_name: null`, `num_inference_steps: 12`, `video_shift: 12.0`, `audio_shift: 3.0`; int4 stays fine without it.
-- Nothing carries between generations except a passed reference, a held track or a `guides` clip. Identity rides on a picture, voice timbre on an audio clip, motion/camera on a video tail, score across cuts under concat.
+- Nothing carries between generations except a passed reference, a held track or a `guides` clip. Identity rides on a picture, voice timbre on an audio clip (no `<d>`: its words replay), motion/camera on a video tail, score across cuts under concat.
 - Lip sync to supplied audio: an audio reference alone, as the `match_audio` chains pass it, can sing beats off the track; `music-video` holds each slice as well by default, and the chains' `hold_audio` variable adds a hold (`references/cuts.md`).
 - Guidance-distilled: no `guidance_scale`, no negative prompt.
 - Portraits and boards: `portrait_workflow` (`preference:text_to_image` at tier `standard`, not the run's); a workflow name swaps it.
@@ -84,7 +84,7 @@ A wanted look (clay, paper): `references/style.md`. Film-term camera or look: th
 
 ## Run and judge
 
-1. `validate_workflow` first: free, catches rejected arguments.
+1. `validate_workflow` first (free).
 2. Quote `plan.estimate` (warm minutes; a first load or `downloads_required` adds). `basis` `unknown`: give the shape: a 124-frame turbo clip is a few minutes on 24 GB, 345 frames three times that, an image reference twice a turbo clip, a video reference ~4x again (768 canvas), a chain times its segments. Once approved, `run_workflow` with `acknowledged_cost` = the plan's `{fingerprint, minutes, downloads}`.
 3. `wait_for_job` with `timeout_seconds` = the estimate plus a margin (`timeout_capped`/`timeout_applied_seconds`: the grant). Call again while `still_running` or on a client "timed out", then `get_job`. Silence is no hang (encode ~6 s img, ~50 s video; 1st pass 165-508 s; `references/watching-a-run.md`). `subfolder` `final` is the deliverable (`episode`, `music_video`, `voyage`), `intermediate` the scratch.
 4. Judge: `get_output_frames(count=12)` for a clip's shape, `seams=true` (later shots' start frames) for a cut's joins - a character changing between shots (same portraits), a portrait's framing imposed on every shot - `at` late in a chain for drift sharpening to noise, and `get_output_audio` for a voice-over without affect. To confirm lines, run `templates/check-script` with them as `lines` (each `<d>` block's contents, markup and all, not the unspoken prose between them) and read its `findings` with `get_output_text`. `unscripted_speech` babble: mute `at.regions`; `shot_dead_air`: room tone; per take, `assess_output(name, probe="analyze_held_frames")`. Then `get_gallery_metadata`: hand over the gallery `url`.
