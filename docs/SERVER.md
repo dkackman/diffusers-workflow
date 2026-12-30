@@ -770,8 +770,9 @@ or another, nor when it has no figure, nor where host RAM cannot be read
 detail and summaries carry `waiting_for` - that message - only while held. `waiting_for` also appears (`queued behind N running job(s) on every card`) while every card is busy.
 An observed or fitted figure never refuses a submit; it only delays a start,
 and the OOM ranking is the backstop for a wrong projection. A workflow's
-declared `host_ram_gb` (a number or a `variable:` a `presets.tier` bundle
-sets) is a floor under the projection, and the one figure that refuses:
+declared `host_ram_gb` (a number or a `variable:` a `presets` bundle
+sets, per `tier` or `transformer_build`; a null one declares nothing) is a
+floor under the projection, and the one figure that refuses:
 validate and submit fail at `host_ram_gb` when it, with the margin, exceeds
 the host's total RAM - the H3 `best` tier's 69 GB on a 64 GB machine. A child a
 `workflow` step composes is checked the same way, with the arguments the step
