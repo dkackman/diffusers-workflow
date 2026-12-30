@@ -205,8 +205,8 @@ Each takes an `image`. The detector's own parameters go beside it in `arguments`
 | `resize_bucket` | Snap to closest model-native aspect ratio | `resolution`, `ratios`, `alignment` |
 | `crop_square` | Center crop to square | |
 | `recenter_crop` | Re-frame around a chosen point at a chosen scale, so a series of images registers on one feature; the window may run off the source | `center_x`, `center_y`, `crop`, `width`, `height`, `fill` |
-| `add_border_and_mask` | Add a black border, as fractions of each side, and its mask; returns `{bordered_image, mask}` | `zoom_all`, `zoom_left`, `zoom_right`, `zoom_up`, `zoom_down`, `overlap` |
-| `add_border_and_mask_with_size` | Fit inside `width` x `height`, bordered to that size, with its mask | `width`, `height`, `overlap` |
+| `add_border_and_mask` | Put the picture, unscaled, on a larger canvas, with the mask of the border; returns `{bordered_image, mask}`. The `zoom_*` arguments add to each side as a fraction of the picture. `aspect` (`16:9`; empty for none) grows the canvas to the smallest one of that shape, the picture centred; with `zoom_*` too, those are added first. On its own, a picture that already has the shape is an error: nothing to extend. `fill` is `black` (default) or `grey` (#808080). Each canvas side is rounded up to a multiple of 16, so the picture is never cut. An unknown `fill` or a malformed `aspect` is refused at validate | `zoom_all`, `zoom_left`, `zoom_right`, `zoom_up`, `zoom_down`, `overlap`, `fill`, `aspect` |
+| `add_border_and_mask_with_size` | Fit inside `width` x `height`, each rounded up to a multiple of 16, with a black border to that size and its mask | `width`, `height`, `overlap` |
 | `strip_exif` | Remove all EXIF/metadata from image | |
 | `add_watermark` | Add visible text watermark | `text`, `position`, `opacity`, `font_size`, `color`, `margin` |
 | `get_image_size` | Return `{width, height}` dict | |
@@ -3948,10 +3948,13 @@ Put a prompted inpainter's output back into its source through the mask. An inpa
 | `mask` | Yes | White where the generated image is kept, black where the source is |
 | `feather` | No | Pixels of blend outside the grown mask, a whole number 0 or above (default: 8); 0 is a hard edge |
 | `dilate` | No | Pixels to grow the mask by before the feather, a whole number 0 or above (default: 0) |
+| `match_tone` | No | `true` corrects the generated image's tone to the source's before the paste (default: `false`) |
 
 **The mask** is read as [`remove_object`](#object-removal) reads it: grayscale, binarized at 128, resized (nearest) to the source, so a [`segment`](#object-segmentation) mask chains with no `invert`. An all-black mask gives the source back unchanged, with a warning in the job's events.
 
 **The output** is RGB at the source's size. The generated image's weight is 1 inside the grown mask and falls linearly to 0 across `feather` pixels outside it; every pixel further out is the source's own bytes. A negative or fractional `feather` or `dilate` is refused at validation.
+
+**Matching the tone.** A model that repaints the whole picture can bring it back slightly brighter, darker or tinted, and the paste then leaves a band at the join. This shows most on an outpaint, where the join crosses open sky or a wall. With `match_tone: true` the step compares the two images outside the grown mask, where both show the original picture, smooths the difference and adds it to the generated image before the paste. Places where the two differ by a lot count as content that moved and are left out. If nothing outside the mask matches, the job gets a warning and the paste is uncorrected. The source's own pixels stay exact either way. It corrects tone only: a picture that came back shifted or resized still shows at the join. Anything but `true` or `false` is refused at validation.
 
 **Examples:** `inpaint.json`, `segment-and-inpaint.json` and `models/z-image-inpaint.json` end with this step, the inpainter's raw output saved under `intermediate` and the composite under `final`.
 

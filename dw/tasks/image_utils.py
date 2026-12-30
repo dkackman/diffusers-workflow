@@ -10,6 +10,7 @@ from ..task_problems import (
     INGREDIENTS_LAYOUTS,
     ingredients_background,
 )
+from . import borders
 from .borders import add_border_and_mask, add_border_and_mask_with_size
 from .model_cache import cached_model
 from . import background_remover
@@ -647,8 +648,15 @@ register_processor_rules(
 )
 
 
-for _processor in ("add_border_and_mask", "add_border_and_mask_with_size"):
-    register_processor_rules(_processor, outputs=("bordered_image", "mask"))
+register_processor_rules(
+    "add_border_and_mask",
+    choices={"fill": tuple(borders.FILLS)},
+    static_check=borders.border_errors,
+    outputs=("bordered_image", "mask"),
+)
+register_processor_rules(
+    "add_border_and_mask_with_size", outputs=("bordered_image", "mask")
+)
 
 
 def image_processor_target(processor):
