@@ -2,15 +2,15 @@
 
 Measured 2026-12-30 by claude-opus-5-6 via anthropic, on lem (2x RTX 3090 24 GB, 126 GB host RAM; develop @ b421a59d). Every job is in workspace `bench`.
 
-**Verdict: the machine half of the bar is met, with one limit; the look and sound are Don's to judge, and that verdict is pending.**
+**Verdict: pass, with one limit (*Two at once*). Don judged the look and sound on 2026-12-30: ComfyUI int8 is as good as or better than SDNQ int8. Stages C and D of #2334 can go ahead.**
 
 | Bar | Result |
 |---|---|
-| Every ComfyUI job finishes | Met: 9 of 9 finished. One more was cancelled by hand (see *Two at once*). |
+| Every ComfyUI job finishes | Met: 9 of 9 finished. Of the int8 text encoder pair, one was cancelled by hand while running and one before it started (see *Two at once*). |
 | No slower than SDNQ int8 | Met in every group: 7 to 20% less time per pass. |
 | Host peak at least 10 GB lower than SDNQ int8 | Met: 16.1 GB lower warm by dw's own figure, and 16 to 21 GB lower by the host's free memory. dw's figure for a *cold* job shows only 4 to 8 GB; *Host memory* says why. |
 | Two at once finish without a memory stall | Met with the int4 text encoder. With the int8 text encoder (the bench workflow's default) dw does not run two at once on this host: it queues the second. |
-| Don sees and hears nothing worse | Pending. The clips are under *For Don*. |
+| Don sees and hears nothing worse | Met: asked whether ComfyUI looks or sounds worse in the five clips under *For Don*, he answered "No, it's as good or better." |
 
 Against today's default, SDNQ int4, ComfyUI int8 is faster (about 33 s a pass against 38.5) but needs more host memory (about 41 to 51 GB warm against 29).
 
