@@ -49,6 +49,7 @@ EXEMPT = {
     "reframe-2087.md": "a LoRA load check with no template yet: it picks S3's configuration, and #2087's later stages own any skill change (S2, #2096)",
     "aitoolkit-lora-load.md": "an engine-question probe across Klein, LTX-2.5 and H3: does an ai-toolkit-saved LoRA load; its verdict settles #2040 stage 2, which owns any skill change (#2042)",
     "h3-gguf.md": "an engine-question probe: GGUF ref2va fails its first forward, so no intent changes; Don closed the probe on it (#2014 Q5 (a), #2031)",
+    "h3-comfy-int8.md": "an engine-question probe with no template change; its look verdict is Don's and pending, and it settles #2334's stage C (stage A, #2338)",
     "seam-flash.md": "an engine-question measurement with no template; its verdict settles #1833's plan (stage A, #1834)",
     "h3-image.md": "MiniMax H3-Image stills: a family with no intents index",
     "h3-image-ostris-vae.md": "MiniMax H3-Image stills (no intents index): a VAE A/B Don judged no visible win, so #1782 shipped nothing",

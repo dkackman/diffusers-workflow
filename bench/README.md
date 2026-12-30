@@ -108,6 +108,8 @@ A new `records/*.md` owes its row in a family's `plugins/dw/skills/<family>/refe
 
 `blender -b -P bench/blockout/room.py` renders the block-out room: one grey scene, three hand-held cameras, a clip and an empty-room still each, into `bench/blockout/outputs/`. Run with plain Python it prints the framing instead, and `bench/blockout/preview.py OUT_DIR` draws the views without Blender. `bench/workflows/blockout-two.json` runs the pilot's three arms on the reverse camera, and S7 ran arms A and C on all three cameras at two seeds. The counts missed the gate, and Don accepted arm C as an optional technique: `plugins/dw/skills/minimax-h3/references/blockout.md`. The record is `records/blockout-ref2va.md` (#2089, #2260, #2261, #2273, #2286).
 
+`bench/workflows/h3-comfy-int8-ref2va.json` runs H3 reference-to-video with ComfyUI's int8 transformer in place of the SDNQ one. Pass `checkpoint_path` a file already on the server, since the default downloads 34 GB; `weights_dtype` reaches only the text encoder. At 1344x768 it took less time per pass than SDNQ int8 in every group and about 16 GB less host memory. Two at once needed the int4 text encoder on a 126 GB host. Don's verdict on the clips is pending. The record is `records/h3-comfy-int8.md` (#2334, #2338).
+
 ## Measures
 
 `python bench/driver.py measure <record>` re-measures a record's succeeded runs; `report` prints them as a table. Each run's `measures`:
