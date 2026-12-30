@@ -1518,3 +1518,22 @@ def test_the_sound_effect_templates_name_the_level_that_works():
         path = os.path.join(REPO_ROOT, "workflows", "templates", name)
         description = json.load(open(path, encoding="utf-8"))["description"]
         assert "rms_dbfs" in description and "room-bed" in description, name
+
+
+def test_a_timbre_reference_without_a_quoted_line_warns_of_replay():
+    """A spoken recording given as a timbre reference gets spoken back when the
+    prompt quotes no line (#2350), so such a template's description says so."""
+    checked = []
+    for path in sorted(
+        glob.glob("workflows/templates/minimax/*.json", root_dir=REPO_ROOT)
+    ):
+        with open(os.path.join(REPO_ROOT, path), encoding="utf-8") as handle:
+            definition = json.load(handle)
+        prompt = definition.get("variables", {}).get("prompt")
+        if not isinstance(prompt, str) or "voice timbre reference" not in prompt:
+            continue
+        if "<d>" in prompt:
+            continue
+        checked.append(os.path.basename(path))
+        assert "the recording's own words" in definition["description"], path
+    assert "chain-video-continuity.json" in checked

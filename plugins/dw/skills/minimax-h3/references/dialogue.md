@@ -144,6 +144,11 @@ scored blind. Job ids are the evidence.
   spoken clip isn't safe as a timbre reference, so check the transcript.
   The same run re-staged the board (a wider shot), so it can't serve a match
   cut.
+- **With no `<d>` line, the clip's words are what gets spoken** (#2350):
+  `templates/minimax/chain-video-continuity` on its default kind of prompt (a
+  voice described, no line quoted, the audio marked timbre-only) spoke the
+  recording's opening words in both segments (job 0c5d84483459; one seed,
+  `comfy_int8`). Whether a quoted line stops it in a chain isn't measured.
 - **fl2va with `hold_audio` lip-syncs to held speech**, not only to song
   (cccd0d55b81c).
 - **One 345-frame take works as a voice booth:** five `<d>` blocks, all
