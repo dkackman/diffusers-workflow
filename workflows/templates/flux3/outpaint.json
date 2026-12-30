@@ -1,0 +1,128 @@
+{
+    "id": "Flux3KleinOutpaint",
+    "summary": "Widen a picture to a new shape (default 16:9) with FLUX 3 Klein; the original pixels are kept.",
+    "description": "Extends a picture beyond its edges and keeps the original pixels. By default it widens to 16:9 with the picture centred. To widen by hand instead, set aspect to an empty string and give zoom_left, zoom_right, zoom_up or zoom_down, each a share of the picture's own width or height (0.3 adds 30%). An aspect the picture already has is refused before Klein loads. The new area is padded in grey, FLUX 3 Image Klein redraws the canvas with the outpaint LoRA, and the result is matched to the original's tone and pasted around it, so only the 8 pixels nearest the join are blended. Limits: the original should cover about 45 to 93% of the finished canvas; to add more than that, run it twice. Klein draws at about 1 MP, so the new area is softer around a larger picture. If one seed fails, try another. The model may add objects of its own. The instruction is the LoRA card's own text; describing the new area through it is untested. To describe the new area in a prompt, use templates/outpaint (FLUX.1 Fill). Family rules (16 steps, no guidance, component placement, the gated license) are as in text-to-image.json.",
+    "license": "Licensed under the FLUX Kommunity License (the FLUX 3 Image Klein weights and the outpaint LoRA), which grants non-commercial use, plus commercial use of outputs below US$5M annual revenue; read it before use.",
+    "cost_drivers": [
+        "image"
+    ],
+    "variables": {
+        "image": {
+            "location": "https://huggingface.co/datasets/huggingface/documentation-images/resolve/main/diffusers/astronaut.jpg"
+        },
+        "aspect": "16:9",
+        "zoom_left": 0.0,
+        "zoom_right": 0.0,
+        "zoom_up": 0.0,
+        "zoom_down": 0.0,
+        "instruction": "Outpaint the image: replace the solid gray areas with a seamless continuation of the scene, keeping the existing picture unchanged.",
+        "seed": 2345
+    },
+    "seed": "variable:seed",
+    "steps": [
+        {
+            "name": "pad",
+            "task": {
+                "command": "add_border_and_mask",
+                "arguments": {
+                    "image": "variable:image",
+                    "aspect": "variable:aspect",
+                    "zoom_left": "variable:zoom_left",
+                    "zoom_right": "variable:zoom_right",
+                    "zoom_up": "variable:zoom_up",
+                    "zoom_down": "variable:zoom_down",
+                    "fill": "grey"
+                }
+            }
+        },
+        {
+            "name": "reference",
+            "task": {
+                "command": "resize_area",
+                "arguments": {
+                    "image": "previous_result:pad.bordered_image",
+                    "megapixels": 1.048576
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "edit",
+            "pipeline": {
+                "configuration": {
+                    "component_type": "ModularPipeline",
+                    "remove_blocks": [
+                        "prompt_upsampler"
+                    ],
+                    "load_components": {
+                        "names": [
+                            "text_encoder",
+                            "tokenizer",
+                            "transformer",
+                            "vae"
+                        ],
+                        "dtype": "torch.bfloat16"
+                    },
+                    "components": {
+                        "transformer": {
+                            "device": "cuda"
+                        },
+                        "text_encoder": {
+                            "device": "cuda"
+                        },
+                        "vae": {
+                            "device": "cuda",
+                            "enable_tiling": true
+                        }
+                    }
+                },
+                "from_pretrained_arguments": {
+                    "model_name": "black-forest-labs/flux-3-image-klein"
+                },
+                "loras": [
+                    {
+                        "model_name": "ausboss/FLUX-3-Image-Klein-Outpaint-LoRA",
+                        "weight_name": "flux-3-image-klein-outpaint.safetensors",
+                        "revision": "b12111c044be18b2004875270e735c27ff5524c4",
+                        "adapter_name": "outpaint",
+                        "scale": 1.5
+                    }
+                ],
+                "arguments": {
+                    "prompt": "variable:instruction",
+                    "image": [
+                        "previous_result:reference"
+                    ],
+                    "num_inference_steps": 16,
+                    "output": "images"
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "embed_metadata": true,
+                "subfolder": "intermediate"
+            }
+        },
+        {
+            "name": "composite",
+            "task": {
+                "command": "composite_masked",
+                "arguments": {
+                    "image": "previous_result:pad.bordered_image",
+                    "generated": "previous_result:edit",
+                    "mask": "previous_result:pad.mask",
+                    "feather": 8,
+                    "match_tone": true
+                }
+            },
+            "result": {
+                "content_type": "image/png",
+                "embed_metadata": true,
+                "subfolder": "final"
+            }
+        }
+    ]
+}

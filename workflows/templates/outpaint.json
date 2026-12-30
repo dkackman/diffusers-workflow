@@ -5,7 +5,7 @@
         "seed": null
     },
     "id": "FluxOutpaint",
-    "description": "Extends an image beyond its borders: adds a border mask, then fills it with FLUX.1 Fill dev.",
+    "description": "Extends an image beyond its borders from a prompt describing the new area (FLUX.1 Fill dev). It adds a border mask, then fills it. To widen a picture to a shape such as 16:9 without writing a prompt, use templates/flux3/outpaint.",
     "seed": "variable:seed",
     "steps": [
         {

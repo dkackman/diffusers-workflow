@@ -84,6 +84,10 @@ macOS, Ctrl-C in a terminal now reaches ffmpeg as well as dw.
 - `composite_masked` has `match_tone`: it corrects the generated image's tone to
   the source's before the paste, so a small shift in brightness or colour leaves
   no band at the join. It is off by default.
+- `templates/flux3/outpaint` widens a picture to 16:9, another shape or by an
+  amount per side, with FLUX 3 Klein and an outpaint LoRA, and keeps the original
+  pixels. `templates/outpaint` (FLUX.1 Fill) stays for describing the new area in
+  a prompt.
 
 ### 0.29.0
 

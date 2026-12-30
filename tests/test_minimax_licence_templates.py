@@ -185,5 +185,6 @@ def test_model_entry_declares_its_license():
 
 
 @pytest.mark.parametrize("name", sorted(n for n in CATALOG if n not in LICENSED))
-def test_unlicensed_workflow_declares_no_license(name):
-    assert "license" not in CATALOG[name], name
+def test_unlicensed_workflow_declares_no_minimax_license(name):
+    # Another family's licence is its own (flux3/outpaint, #2348)
+    assert "MiniMax" not in CATALOG[name].get("license", ""), name

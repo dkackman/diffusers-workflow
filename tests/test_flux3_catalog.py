@@ -216,6 +216,7 @@ KLEIN_DEFINITIONS = [
     "workflows/templates/flux3/layout-boxes.json",
     "workflows/templates/flux3/upsample-then-generate.json",
     "workflows/templates/flux3/typography.json",
+    "workflows/templates/flux3/outpaint.json",
     "workflows/models/flux3-klein.json",
 ]
 
@@ -253,10 +254,121 @@ def test_the_typography_suffix_is_the_one_the_lettering_a_b_measured():
     assert vae["enable_tiling"] is True
 
 
-@pytest.mark.parametrize("name", ["image-edit.json", "multi-reference.json"])
+@pytest.mark.parametrize(
+    "name", ["image-edit.json", "multi-reference.json", "outpaint.json"]
+)
 def test_reference_edit_tiles_the_vae_encode(name):
     # A 4.2 MP reference OOMs Klein's VAE encode on a 24 GB card untiled (#1996)
     definition = load(os.path.join(TEMPLATES, name))
-    edit = definition["steps"][-1]
+    (edit,) = klein_steps(definition)
     vae = edit["pipeline"]["configuration"]["components"]["vae"]
     assert vae["enable_tiling"] is True
+
+
+OUTPAINT = os.path.join(TEMPLATES, "outpaint.json")
+
+
+def outpaint_step(name):
+    return next(s for s in load(OUTPAINT)["steps"] if s["name"] == name)
+
+
+def run_outpaint_task(name, **values):
+    """Run one of the template's task steps on the CPU, with the arguments it
+    declares: each `variable:`/`previous_result:` is looked up in `values`,
+    then in the template's defaults."""
+    from dw.tasks.task import Task
+
+    defaults = load(OUTPAINT)["variables"]
+    definition = outpaint_step(name)["task"]
+    arguments = {}
+    for key, value in definition["arguments"].items():
+        if isinstance(value, str) and ":" in value:
+            source = value.split(":", 1)[1]
+            value = values[source] if source in values else defaults[source]
+        arguments[key] = value
+    return Task(definition, "cpu").run(arguments)
+
+
+def test_outpaint_runs_the_recipe_the_record_measured():
+    """#2348: the Klein step is the one bench/records/klein-outpaint.md judged"""
+    bench = os.path.join(ROOT, "bench", "workflows", "outpaint-klein-lora.json")
+    measured = load(bench)
+    definition = load(OUTPAINT)
+    (edit,) = klein_steps(definition)
+    assert edit == klein_steps(measured)[0]
+    assert (
+        definition["variables"]["instruction"] == measured["variables"]["instruction"]
+    )
+    (lora,) = edit["pipeline"]["loras"]
+    assert lora["revision"] == "b12111c044be18b2004875270e735c27ff5524c4"
+    assert lora["scale"] == 1.5
+    reference = outpaint_step("reference")["task"]
+    assert reference["command"] == "resize_area"
+    assert reference["arguments"]["megapixels"] == 1.048576
+
+
+def test_outpaint_states_its_license_and_which_template_to_pick():
+    from dw.plan_licenses import plan_licenses
+
+    definition = load(OUTPAINT)
+    (license_text,) = plan_licenses(definition, [])
+    assert "FLUX Kommunity License" in license_text
+    assert "templates/outpaint" in definition["description"]
+    assert "45 to 93%" in definition["description"]
+    other = load(os.path.join(ROOT, "workflows", "templates", "outpaint.json"))
+    assert "templates/flux3/outpaint" in other["description"]
+
+
+def test_outpaint_takes_a_fraction_for_each_side():
+    # An integer default types the variable as an integer, and 0.3 is refused
+    variables = load(OUTPAINT)["variables"]
+    for side in ("left", "right", "up", "down"):
+        assert isinstance(variables[f"zoom_{side}"], float)
+
+
+@pytest.mark.parametrize(
+    "size,values,canvas",
+    [
+        ((1000, 1000), {}, (1792, 1008)),
+        ((1000, 1000), {"aspect": "", "zoom_left": 0.3}, (1312, 1008)),
+    ],
+)
+def test_outpaint_keeps_the_original_and_leaves_no_grey(size, values, canvas):
+    """The template's own task steps, with a stand-in for Klein's output: a
+    1 MP image whose tone is off by a constant."""
+    import numpy
+    from PIL import Image
+
+    # A smooth picture: the tone correction compares it with a resized copy
+    x, y = numpy.meshgrid(numpy.arange(size[0]), numpy.arange(size[1]))
+    pixels = numpy.stack([60 + x // 10, 60 + y // 10, 200 - x // 10], axis=-1)
+    source = Image.fromarray(pixels.astype("uint8"))
+    pad = run_outpaint_task("pad", image=source, **values)
+    bordered, mask = pad["bordered_image"], pad["mask"]
+    assert bordered.size == canvas
+
+    padded = {"pad.bordered_image": bordered, "pad.mask": mask}
+    reference = run_outpaint_task("reference", **padded)
+    assert reference.width * reference.height <= 1048576
+    left, top, right, bottom = Image.eval(mask, lambda v: 255 - v).getbbox()
+    assert (right - left, bottom - top) == size
+
+    grid = numpy.asarray(reference).astype(int)
+    grey = (grid == 128).all(axis=-1)
+    grid[grey] = (30, 90, 160)
+    generated = Image.fromarray(numpy.clip(grid + 6, 0, 255).astype("uint8"))
+    final = run_outpaint_task("composite", edit=generated, **padded)
+    assert final.size == canvas
+    result = numpy.asarray(final)
+    inside = (slice(top + 9, bottom - 9), slice(left + 9, right - 9))
+    assert (result[inside] == numpy.asarray(bordered)[inside]).all()
+    assert not (result == 128).all(axis=-1)[numpy.asarray(mask) == 255].any()
+
+
+def test_outpaint_refuses_a_picture_already_that_shape_before_klein():
+    from PIL import Image
+
+    names = [s["name"] for s in load(OUTPAINT)["steps"]]
+    assert names.index("pad") < names.index("edit")
+    with pytest.raises(ValueError, match="already"):
+        run_outpaint_task("pad", image=Image.new("RGB", (1920, 1080)))

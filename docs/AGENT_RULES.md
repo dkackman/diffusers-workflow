@@ -32,6 +32,8 @@ evidence.
   `templates/flux3/upsample-then-generate`, not `templates/flux3/text-to-image`:
   the upsampler writes the caption, then Klein draws from it. Use
   `text-to-image` only for a caption that is already written in full.
+- To widen a picture to a shape, run `templates/flux3/outpaint`; to describe
+  the new area in a prompt, run `templates/outpaint`.
 - 16 steps, no guidance and no negative prompt: leave `num_inference_steps` at
   16, and add no `guidance_scale` or `negative_prompt` to a workflow you write.
 - Every component carries an explicit `device`. One left unplaced keeps the

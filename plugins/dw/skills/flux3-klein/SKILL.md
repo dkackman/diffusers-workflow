@@ -45,6 +45,9 @@ This skill is written for dw `0.30.0-alpha.1`; `get_server_info`'s `plugin` says
 - **One photo to change**: `templates/flux3/image-edit`, an `instruction`
   and an `image`. The upsampler sees the same picture as the pipeline. With
   no width or height the output is 1 MP at the reference's aspect ratio.
+- **A picture made wider or taller** ("make this 16:9"):
+  `templates/flux3/outpaint`, an `image` and an `aspect`, or `aspect: ""` and
+  an amount per side. See *Widening a picture* below.
 - **Several pictures combined** ("the dog from this one on that mug"):
   `templates/flux3/multi-reference`, an `instruction` and `images` in order.
   The first reference sets the aspect ratio.
@@ -54,8 +57,8 @@ This skill is written for dw `0.30.0-alpha.1`; `get_server_info`'s `plugin` says
   yet, so the caption is written by hand.
 - **Words in the picture** (a title card, sign, poster or label):
   `templates/flux3/typography`. See *Words in the picture* below.
-- **The base (non-distilled) checkpoint, guidance, LoRA, fp8 or NVFP4**: not
-  in the catalog. Say so rather than improvising.
+- **The base (non-distilled) checkpoint, guidance, any LoRA but the outpaint
+  one, fp8 or NVFP4**: not in the catalog. Say so rather than improvising.
 
 Input media must be on the server: `upload_asset`, then `asset:` in the
 argument, or `output:` for an earlier run's file.
@@ -75,8 +78,8 @@ argument, or `output:` for an earlier run's file.
   the pipeline checks that ceiling. Everything resident leaves under 2 GB
   spare at 1024x1024. At 2048x2048 a 24 GB card runs out of memory in the
   VAE decode unless the VAE sets `enable_tiling: true`. Tiled, it was measured
-  at 21.8 GiB peak and under a minute with no seams (only `typography` sets
-  it). Above 2048 is unmeasured.
+  at 21.8 GiB peak and under a minute with no seams (`typography` sets it).
+  Above 2048 is unmeasured.
 - Up to 10 references. That is BFL's training limit, and the pipeline does
   not enforce it: an 11th reference runs, outside what the model learned.
 - In a caption written by hand, name references `<ref_image_0>`,
@@ -106,6 +109,23 @@ default does. The suffix is in the template; don't add your own. Its VAE
 decodes in tiles, so `width=2048 height=2048` fits a 24 GB card. Read every
 word back at full resolution with `get_output_image`, since a near-miss
 letter is easy to overlook in a thumbnail.
+
+## Widening a picture
+
+`templates/flux3/outpaint` runs the edit with a pinned outpaint LoRA, then
+pastes the original back, so its pixels don't change beyond an 8-pixel blend
+at the join. It runs no upsampler: leave `instruction` at its default, the
+LoRA card's own text. Steering the new area through it is untested. When the
+user wants to say what goes there, `templates/outpaint` (FLUX.1 Fill) takes a
+prompt.
+
+- The original should cover about 45 to 93% of the finished canvas. To add
+  more, run it twice, the second time on the first result.
+- Klein draws at about 1 MP, so the new area is softer than a larger
+  original.
+- Look at the joins and the new area with `get_output_image`. The model may
+  add objects of its own. If a seed fails, try another.
+- A picture that already has the shape is refused before Klein loads.
 
 ## Prompts
 

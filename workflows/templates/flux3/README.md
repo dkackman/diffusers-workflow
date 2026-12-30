@@ -39,6 +39,7 @@ Read them in this order and each introduces one new idea on top of the last.
 | [multi-reference.json](multi-reference.json) | Several references, in order. A caption written by hand names them `<ref_image_0>`, `<ref_image_1>` and so on (zero-based). The first reference sets the aspect ratio. BFL trained on up to 10; the pipeline does not enforce that, so more than 10 run but are outside what the model learned. Two references ran in 45 s on an RTX 3090 (2.6 s/step, references add tokens), also peaking at 22.1GB reserved |
 | [layout-boxes.json](layout-boxes.json) | Placement by box. Elements are tagged `<id>` in the prose, and a JSON table gives each id a `[top, left, bottom, right]` box on a 0 to 1000 grid. Boxes are hints, not masks: a small boxed element may not appear, and elements can run past their box |
 | [typography.json](typography.json) | Words in the picture. A `compose_text` step appends the typography suffix measured in the #1945 lettering A/B (`bench/records/ideogram4.md`) to a prose prompt that quotes every word, and Klein draws from that, with no upsampler. The VAE sets `enable_tiling: true`, so 2048x2048 fits a 24GB card: 0.9 min cold and 0.8 min warm on an RTX 3090, 21.8GiB peak reserved, with no seams through the lettering |
+| [outpaint.json](outpaint.json) | Widening a picture to a shape (16:9 by default) or by an amount per side, with the original pixels kept. The new area is padded in grey, the canvas is scaled to 1 MP as Klein's reference, and the edit runs with ausboss's [outpaint LoRA](https://huggingface.co/ausboss/FLUX-3-Image-Klein-Outpaint-LoRA) at a pinned revision and strength 1.5, on the LoRA card's own instruction, with no upsampler. `composite_masked` then matches the tone and pastes the original back. The original should cover about 45 to 93% of the canvas. 42 s cold and about 25 s warm on an RTX 3090. Measured in `bench/records/klein-outpaint.md` |
 
 ## dw craft, not vendor guidance
 
@@ -74,5 +75,5 @@ thinking mode off, which BFL's usage assumes.
 These follow-ups are dated 2026-10-15 and are in the audit's reading order:
 - The base (non-distilled) checkpoint with classifier-free guidance, which needs the modular `guider` to be reachable from a workflow.
 - Upsampled layout boxes from a short request (BFL's `t2i_bbox`), which need BFL's box planning and reconciling code.
-- LoRA, the fp8 and NVFP4 checkpoints (fused only on Ada and Blackwell cards), and a measurement on Apple Silicon.
+- Any LoRA other than outpaint.json's, the fp8 and NVFP4 checkpoints (fused only on Ada and Blackwell cards), and a measurement on Apple Silicon.
 - Re-pinning the system prompts when diffusers PR #15058, which carries them, merges.

@@ -1260,6 +1260,13 @@ class TestFlux3KleinSkill:
         assert "`flux3_klein_upsample`" in text
         assert "`flux3_klein_upsample_edit`" in text
 
+    def test_the_skill_routes_a_wider_picture_and_states_its_limits(self):
+        # #2348: the coverage range is the LoRA's trained one; `templates/outpaint`
+        # is the one that takes a prompt for the new area.
+        text = flux3_text()
+        assert "`templates/flux3/outpaint`" in text and "`templates/outpaint`" in text
+        assert "45 to 93%" in text
+
     def test_the_skill_starts_with_the_server(self):
         text = flux3_text()
         assert text.index("get_server_info") < text.index("list_workflows")

@@ -27,6 +27,7 @@ machine.
 | Make a picture on the model this server prefers | [preferred/text-to-image](templates/preferred/text-to-image.json) | |
 | Get a detailed picture from a short request | [flux3/upsample-then-generate](templates/flux3/upsample-then-generate.json) | |
 | Edit a picture by instruction | [flux3/image-edit](templates/flux3/image-edit.json) | |
+| Widen a picture to 16:9 or another shape | [flux3/outpaint](templates/flux3/outpaint.json) | |
 | Combine several reference pictures | [flux3/multi-reference](templates/flux3/multi-reference.json) | |
 | Make a set of one subject, varied one way at a time | [consistent-set](templates/consistent-set.json) | 11.5 |
 | Repaint a masked area | [inpaint](templates/inpaint.json) | |

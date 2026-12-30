@@ -683,6 +683,9 @@ TEMPLATE_PIPELINE_KEYS = {
     "flux3/multi-reference.json": {
         "edit": "7538e376c40c6ebcca9ec9fccd707c2d7f40744b4428de6ce29d64792d960ca0"
     },
+    "flux3/outpaint.json": {
+        "edit": "87de46f55aec65c542e53d25d416269394ad8eec8e373ecd0af4f1ee818641ec"
+    },
     "flux3/text-to-image.json": {
         "text_to_image": "af1014c287ace2f22907a6a91d05107d5874f22f6aeb066c58c639c0243d6a66"
     },
