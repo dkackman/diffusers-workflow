@@ -6082,7 +6082,13 @@
                 "type": "number"
               }
             ],
+            "description": "With `tempered`: the raw observed figure before the blend. With `observed_runs`: the cold median of this machine's own runs at this run's cost drivers, reported beside a declared per-step price that stays the quote.",
             "title": "Observed Minutes"
+          },
+          "observed_runs": {
+            "description": "How many cold runs `observed_minutes` is read from, beside a declared per-step price. Absent when this machine has none at these cost drivers.",
+            "title": "Observed Runs",
+            "type": "integer"
           },
           "partial": {
             "title": "Partial",

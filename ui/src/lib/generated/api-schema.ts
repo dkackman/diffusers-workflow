@@ -5015,8 +5015,16 @@ export interface components {
             measured_on: string | null;
             /** Minutes */
             minutes: number | null;
-            /** Observed Minutes */
+            /**
+             * Observed Minutes
+             * @description With `tempered`: the raw observed figure before the blend. With `observed_runs`: the cold median of this machine's own runs at this run's cost drivers, reported beside a declared per-step price that stays the quote.
+             */
             observed_minutes?: number;
+            /**
+             * Observed Runs
+             * @description How many cold runs `observed_minutes` is read from, beside a declared per-step price. Absent when this machine has none at these cost drivers.
+             */
+            observed_runs?: number;
             /** Partial */
             partial: boolean;
             /**

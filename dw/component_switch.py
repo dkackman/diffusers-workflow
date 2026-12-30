@@ -14,8 +14,9 @@ declares no variables, and for a reader that wants the blocks a run would load
 with their other references as written.
 
 Any other value - a null, a string - stays where it is: a switch that can't be
-read is refused (`component_switch_errors`; the loader refuses it too), never
-guessed. A step's own `pipeline` block has no switch.
+read is refused (`component_switch_errors`; the loader and the schema refuse it
+too), never guessed, and each says so in `not_a_boolean`'s words. A step's own
+`pipeline` block has no switch.
 """
 
 from . import references

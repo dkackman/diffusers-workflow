@@ -1142,7 +1142,8 @@ it has one, otherwise from the workflow's `cost` block. Quote `minutes`;
 | `unpriced` | What contributed nothing: the workflow's own id when its own steps went unpriced, else each composed child's path. With `minutes` `null` it still names the composed children that left it unpriced (`partial` is then `false`). `[]` when nothing did |
 | `cached_minutes` | The share of `minutes` the caller would actually wait for once the cached steps are subtracted: `minutes` × (`steps` − `cached_steps`) / `steps`. Equal to `minutes` when nothing is cached, `0.0` when everything is, `null` when either figure is `null` |
 | `tempered` | `true` when a thin `observed` history was blended toward a curated figure (*Thin history* below); absent otherwise |
-| `observed_minutes` | With `tempered`: the raw observed figure before the blend - the same number `list_workflows` reports as `observed_minutes` |
+| `observed_minutes` | With `tempered`: the raw observed figure before the blend - the same number `list_workflows` reports as `observed_minutes`. With `observed_runs`: the cold median of this server's own runs at this run's `cost_drivers`, reported beside a declared per-step price that stays the quote |
+| `observed_runs` | How many cold runs that figure is read from; only beside a declared per-step price, and absent when the server has none at these `cost_drivers` |
 | `curated_minutes` | With `tempered`: the figure it blended toward |
 | `low_confidence` | `true` when the figure is an approximation: scaled from another setting, measured at another setting of a driver nothing scales (`differs`), inherited from a template with differences, or thin history with nothing to blend toward. Validate warns when an `inherited` figure is, and never refuses; tell the user the figure is rough |
 | `scaled` | What the figure was re-priced along, in words: steps, canvas, frames or a `scales_with` driver moved off the defaults it was measured at; a checked chain's worst case; for `inherited`, more pipeline steps or frames than the template's run; for a task-only workflow priced from declared task rates, `task rates: ` and each step's fixed seconds plus seconds per input second over its input's length |
@@ -1232,7 +1233,10 @@ it has one, otherwise from the workflow's `cost` block. Quote `minutes`;
   `per_step` (`dialogue-short`, `reference-to-video`; `dw/plan_pricing.py`,
   #1908) is never quoted from this box's observed history: the observed,
   frames-rescale, tempered and borrowed-bucket paths above are skipped, since
-  a bucket does not split by what each shot renders. Each pipeline call costs
+  a bucket does not split by what each shot renders. The cold median of the
+  run's own bucket is reported beside the price, as `observed_minutes` and
+  `observed_runs`, and moves nothing: a run at another `transformer_build`
+  reads its own build's history there (#2340). Each pipeline call costs
   `(setup_s + steps x step_s) / 60` minutes, `step_s = max(1 s, (seconds_at +
   per_frame_s x frames + per_reference_s x references) x canvas area /
   measured_at area)`, `references` being the image references in the list

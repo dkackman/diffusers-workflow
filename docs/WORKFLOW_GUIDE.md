@@ -864,7 +864,9 @@ by the source, and `validate_workflow` names the entries to add or drop.
      minutes for shapes this card has not run. A workflow declaring
      `cost[].per_step` is `derived` from that declared price over its steps,
      frames, image references and canvas, never from observed history; a
-     voice reference is not counted (#1908, #1959).
+     voice reference is not counted (#1908, #1959). Any history this box has
+     at the run's own drivers is beside it, in `observed_minutes` and
+     `observed_runs` (#2340).
    - `inherited` - an inline workflow priced from this box's runs of the
      catalog template with the same pipeline (`inherited_from`): say it is an
      approximation, and relay the warning if offload, quantization or frame
@@ -1333,7 +1335,8 @@ pipeline step's `for_each`) is priced entry by entry and summed, `setup_s`
 charged per entry, since each is its own pipeline call; an entry without the
 field takes the run's value. `fit` records the source of the
 coefficients. A workflow declaring `per_step` is never quoted from this box's
-observed history, and the basis is `derived`; a `first_at_shape` term is still
+observed history (its own runs are only reported beside the price, as
+`observed_minutes` and `observed_runs`), and the basis is `derived`; a `first_at_shape` term is still
 added on top, and a composed child named in `includes` is priced on top of the
 per-step figure, which covers only the workflow's own passes. A declared
 `cost_drivers` variable moved from its default that the formula does not read

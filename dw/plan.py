@@ -352,6 +352,7 @@ def _hybrid_unpriced(expanded, estimate):
     unpriced = {
         key: None for key in estimate if key == "minutes" or key.endswith("_minutes")
     }
+    estimate = {k: v for k, v in estimate.items() if k != "observed_runs"}
     return {
         **estimate,
         **unpriced,

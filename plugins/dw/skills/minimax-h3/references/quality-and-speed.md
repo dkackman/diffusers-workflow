@@ -204,7 +204,9 @@ final. For `dialogue-short` and `reference-to-video` the quote is a declared
 per-step price (#1908), not observed history or a proportional scaling of
 frames: each shot costs `setup_s` (150 s) plus its steps times a step time
 that grows with its frames, its reference count and its canvas, and the shots
-are summed. It is `derived`, whatever this box has run. It is fitted on image
+are summed. It is `derived`, whatever this box has run; what it has run at the same
+drivers, `transformer_build` included, is beside it in `observed_minutes` and
+`observed_runs`. It is fitted on image
 references, so only image references with a source set are counted; a voice
 reference (about 4 s a step) is not (#1959). Other templates scale by
 steps, canvas and frames (#866), but not by

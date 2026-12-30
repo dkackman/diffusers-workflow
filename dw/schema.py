@@ -4,6 +4,8 @@ from jsonschema import validate, ValidationError
 from jsonschema.exceptions import best_match
 from jsonschema.validators import validator_for
 
+from .component_switch import not_a_boolean
+
 
 def validate_data(data, schema):
     try:
@@ -71,7 +73,12 @@ def _only_unknown_property(keys):
 def error_message(error):
     """The message an agent can act on for one schema violation.
 
-    Only `additionalProperties` is rewritten. jsonschema says "Additional
+    A component's `enabled` that is no boolean gets the switch owner's own
+    sentence (`dw/component_switch.py`): the schema marks it `componentSwitch`,
+    and jsonschema would name the pattern a string failed, not the boolean
+    that was wanted (#2340).
+
+    Otherwise only `additionalProperties` is rewritten. jsonschema says "Additional
     properties are not allowed ('when' was unexpected)", which does not say
     what the object *does* take - and the whole point of closing these
     objects is that an invented key ('when', 'retry') or a mistyped real one
@@ -84,7 +91,10 @@ def error_message(error):
         # through that shape's own 'type'/'required' rather than through
         # additionalProperties, and jsonschema then reports the shape rather
         # than the key. The schema carries the sentence to say instead (#123)
-        explanation = (error.schema or {}).get("unknownPropertyMessage")
+        schema = error.schema or {}
+        if schema.get("componentSwitch") and len(error.absolute_path) > 1:
+            return not_a_boolean(error.absolute_path[-2], error.instance)
+        explanation = schema.get("unknownPropertyMessage")
         if explanation and error.absolute_path:
             return f'unknown property "{error.absolute_path[-1]}" - {explanation}'
         return error.message
