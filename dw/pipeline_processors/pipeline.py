@@ -32,6 +32,7 @@ from .components import (
 from .placement import (
     apply_mps_rope_precision,
     apply_attention_slicing,
+    kept_off_by_pipeline,
     place_component,
 )
 from .h3_rules import (
@@ -888,6 +889,12 @@ class Pipeline(H3Arguments):
                     component_configuration,
                     component_from_pretrained_arguments,
                     device,
+                    kept_off=kept_off_by_pipeline(
+                        self.configuration,
+                        component_name,
+                        component_configuration,
+                        device,
+                    ),
                 )
 
                 logger.debug(f"Loaded optional component: {component_name}")

@@ -412,6 +412,7 @@ def load_component(
     reused_components=None,
     defer_placement=False,
     declared_components=(),
+    kept_off=(),
 ):
     """Load and configure a pipeline or component.
 
@@ -425,6 +426,8 @@ def load_component(
             place_component once it has finished altering the weights
         declared_components: Names of the components this step's own definition
             loaded into from_pretrained_arguments (a declared transformer block)
+        kept_off: What of a declared component its pipeline's settings keep off
+            the device (placement.kept_off_by_pipeline)
     """
     component_type = configuration["component_type"]
     component = None
@@ -450,7 +453,7 @@ def load_component(
 
     model_name = None
     try:
-        with loading_device(configuration):
+        with loading_device(configuration, kept_off):
             # Load from model name
             if "model_name" in from_pretrained_arguments:
                 model_name = from_pretrained_arguments.pop("model_name")
@@ -488,9 +491,19 @@ def load_component(
                     f"Loading {component_name} from single file: {from_single_file}"
                 )
                 emit_phase("loading", detail=f"{component_name}: {from_single_file}")
-                component = component_type.from_single_file(
-                    from_single_file, **from_pretrained_arguments
+                model_name = hub_outage.single_file_repo(
+                    from_single_file, from_pretrained_arguments
                 )
+                with download_watch.watch(
+                    model_name,
+                    cache_dir=from_pretrained_arguments.get("cache_dir"),
+                ):
+                    component = hub_outage.from_single_file_or_cached(
+                        component_name,
+                        component_type,
+                        from_single_file,
+                        from_pretrained_arguments,
+                    )
 
             # Create new component
             else:
@@ -513,7 +526,12 @@ def load_component(
             return component
 
         return place_component(
-            component, component_name, configuration, device, components_manager
+            component,
+            component_name,
+            configuration,
+            device,
+            components_manager,
+            kept_off,
         )
 
     except WorkflowCancelled:

@@ -1762,7 +1762,8 @@ For components the pipeline loads itself — which is all of a modular pipeline'
 - A `components` block that group offloads anything, or marks anything `on_demand`,
   already keeps the pipeline itself off the device - the components are placed
   individually, so moving the whole pipeline would load it in full before the hooks and
-  wrappers exist. Nothing extra is needed for that.
+  wrappers exist. A component declared in a block of its own that these settings cover
+  loads in system memory for the same reason. Nothing extra is needed for that.
 
 `preserve_device_placement` covers the case that is left: a component loaded already
 placed, which must not be moved afterwards. A `device_map` load or a quantization that

@@ -165,7 +165,7 @@ def test_the_cause_chain_decides_on_the_standard_path():
 
 
 class _Model:
-    """`from_pretrained` that fails as asked, recording each call."""
+    """Loads that fail as asked, recording each call."""
 
     calls = []
     online_error = None
@@ -180,14 +180,14 @@ class _Model:
             return cls()
         raise cls.online_error
 
+    from_single_file = from_pretrained
+
 
 @pytest.fixture
 def model(monkeypatch):
     monkeypatch.setattr(_Model, "calls", [])
     monkeypatch.setattr(_Model, "offline_error", None)
-    monkeypatch.setattr(
-        hub_outage, "_cached_commit", lambda repo, revision, sub, cache: "c0ffee"
-    )
+    monkeypatch.setattr(hub_outage, "_cached_commit", lambda *where: "c0ffee")
     return _Model
 
 
@@ -465,9 +465,7 @@ class _OfflinePipe:
 
 @pytest.fixture
 def no_commit(monkeypatch):
-    monkeypatch.setattr(
-        hub_outage, "_cached_commit", lambda repo, revision, sub, cache: "c0ffee"
-    )
+    monkeypatch.setattr(hub_outage, "_cached_commit", lambda *where: "c0ffee")
 
 
 def test_a_modular_load_retries_only_the_unreachable_cache_only(no_commit):
@@ -541,12 +539,12 @@ def real_outage():
     return json.loads(done.stdout.strip().splitlines()[-1])
 
 
-@pytest.mark.parametrize("path", ["standard", "modular"])
+@pytest.mark.parametrize("path", ["standard", "modular", "single-file"])
 def test_a_real_hub_outage_loads_a_cached_sharded_model(real_outage, path):
     assert real_outage[f"{path} dwtest/tiny"] == {"loaded": True, "error": None}
 
 
-@pytest.mark.parametrize("path", ["standard", "modular"])
+@pytest.mark.parametrize("path", ["standard", "modular", "single-file"])
 def test_a_real_hub_outage_names_a_model_not_in_the_cache(real_outage, path):
     outcome = real_outage[f"{path} dwtest/missing"]
     assert not outcome["loaded"]
@@ -558,6 +556,8 @@ def test_a_real_hub_outage_names_a_model_not_in_the_cache(real_outage, path):
 
 
 def test_a_real_hub_outage_warns_with_the_cached_commit(real_outage):
+    # The two sharded loads. The single file has no unguarded Hub call, so
+    # huggingface_hub reads it from the cache itself and nothing is retried
     assert (
         real_outage["warnings"]
         == [
@@ -594,3 +594,81 @@ def test_load_component_retries_an_unreachable_hub_from_the_cache(model):
     assert isinstance(loaded[0], _Model)
     assert model.calls[-1].get("local_files_only") is True
     assert [w["kind"] for w in warnings] == ["hub_unreachable_cached"]
+
+
+_CHECKPOINT = "https://huggingface.co/org/repo/blob/main/split/model.safetensors"
+
+
+def _load_single_file(model, checkpoint, **arguments):
+    from dw.pipeline_processors.components import load_component
+
+    return load_component(
+        "transformer",
+        {"component_type": model},
+        {"from_single_file": checkpoint, **arguments},
+        "cpu",
+    )
+
+
+def test_a_single_file_load_retries_an_unreachable_hub_from_the_cache(model):
+    model.online_error = _as_huggingface_hub_raises(_connect_error())
+    loaded = []
+    warnings = _warnings(
+        lambda: loaded.append(_load_single_file(model, _CHECKPOINT, revision="v2"))
+    )
+    assert isinstance(loaded[0], _Model)
+    assert [call.get("local_files_only") for call in model.calls] == [None, True]
+    (warning,) = warnings
+    assert warning["kind"] == "hub_unreachable_cached"
+    assert (warning["component"], warning["repo"]) == ("transformer", "org/repo")
+    assert "org/repo at v2 (cached commit c0ffee" in warning["message"]
+
+
+def test_a_single_file_not_in_the_cache_names_its_repo(model):
+    model.online_error = _as_huggingface_hub_raises(_connect_error())
+    model.offline_error = LocalEntryNotFoundError("not cached")
+    with pytest.raises(hub_outage.NotCachedError) as raised:
+        _load_single_file(model, _CHECKPOINT)
+    assert "`org/repo` at `main` is not fully in the local cache" in str(raised.value)
+
+
+def test_a_single_file_failure_that_is_no_outage_is_not_retried(model):
+    model.online_error = ValueError("weights appear to be missing")
+    with pytest.raises(ValueError, match="appear to be missing"):
+        _load_single_file(model, _CHECKPOINT)
+    assert len(model.calls) == 1
+
+
+def test_a_local_single_file_names_the_repo_its_config_comes_from(model, tmp_path):
+    model.online_error = _as_huggingface_hub_raises(_connect_error())
+    (warning,) = _warnings(
+        lambda: _load_single_file(
+            model,
+            str(tmp_path / "model.safetensors"),
+            config="org/base",
+            config_revision="v3",
+        )
+    )
+    assert warning["repo"] == "org/base"
+    assert "org/base at v3" in warning["message"]
+
+
+def test_a_single_file_commit_is_read_by_the_checkpoint(tmp_path):
+    # The repo has no config.json for the commit to be read by
+    commit = "b" * 40
+    root = tmp_path / "models--org--repo"
+    checkpoint = root / "snapshots" / commit / "split" / "model.safetensors"
+    checkpoint.parent.mkdir(parents=True)
+    checkpoint.write_bytes(b"")
+    (root / "refs").mkdir()
+    (root / "refs" / "main").write_text(commit)
+    (warning,) = _warnings(
+        lambda: hub_outage.report_cached(
+            "transformer",
+            "org/repo",
+            None,
+            cache_dir=str(tmp_path),
+            filename="split/model.safetensors",
+        )
+    )
+    assert warning["commit"] == commit

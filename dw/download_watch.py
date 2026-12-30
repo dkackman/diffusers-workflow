@@ -1,4 +1,7 @@
-"""Makes a `from_pretrained` download visible on the run's event stream (#343).
+"""Makes a component load's Hub download visible on the run's event stream (#343).
+
+"Load" is `from_pretrained` or `from_single_file`; what is said of the first below
+holds for both.
 
 `from_pretrained` downloads with no hook of its own, and a pull that runs
 long looks identical to a hang: the phase-stall watchdog (dw/events.py) has
@@ -59,7 +62,10 @@ EMIT_INTERVAL_SECONDS = 5.0
 
 def is_watchable_repo_id(name):
     """Whether name is shaped like a Hugging Face repo id - a local path or
-    checkout is not something a cache directory watch means anything for."""
+    checkout, or None for a load that reads no repo, is not something a cache
+    directory watch means anything for."""
+    if name is None:
+        return False
     try:
         validate_repo_id(name)
         return True

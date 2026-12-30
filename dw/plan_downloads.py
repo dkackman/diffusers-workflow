@@ -47,6 +47,7 @@ from .hub_cache import (
     scan_models,
 )
 from .hub_downloads import _spec_label
+from .hub_outage import hub_file_url
 from .component_load import SPEC_FIELDS, folder_source, per_component
 from .quantized_cache import _cached_file, _hub_cache_dir
 from . import references
@@ -162,24 +163,6 @@ def downloads_required(expanded, base_dir, workflow_dir, cache_dir, lookup_sizes
             }
         )
     return required
-
-
-def _hub_file_url(url):
-    """`(repo, filename)` the loader reads a `from_single_file` URL as, else
-    None. The split is diffusers' own (`_extract_repo_id_and_weights_name`,
-    imported here as `_load_bytes` imports its selection), never a second
-    parser: it is what `from_single_file` runs on the string."""
-    try:
-        from diffusers.loaders.single_file_utils import (
-            _extract_repo_id_and_weights_name,
-        )
-
-        repo, filename = _extract_repo_id_and_weights_name(url)
-    except Exception:
-        return None
-    if isinstance(repo, str) and isinstance(filename, str) and filename:
-        return repo, filename
-    return None
 
 
 def _whole_entry(name, present, variant, skip, revision, cache_dir, lookup_sizes):
@@ -404,7 +387,7 @@ def _collect_sources(
                 # A Hub file URL is one file of its repo, at the step's own
                 # `revision` (what the loader passes), so a cached file is
                 # no download and an uncached one carries its repo (#2045)
-                hub = _hub_file_url(single) if files is not None else None
+                hub = hub_file_url(single) if files is not None else None
                 if hub is not None:
                     key = (*hub, _pinned(source.get(REVISION_KEY)))
                     if key not in files:

@@ -2121,9 +2121,9 @@ class TestDownloadsRequired:
             _extract_repo_id_and_weights_name,
         )
 
-        from dw.plan_downloads import _hub_file_url
+        from dw.hub_outage import hub_file_url
 
-        assert _hub_file_url(url) == _extract_repo_id_and_weights_name(url)
+        assert hub_file_url(url) == _extract_repo_id_and_weights_name(url)
 
     def test_a_url_on_another_host_stays_a_url_entry(self, plan):
         spec = definition()

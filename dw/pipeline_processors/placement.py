@@ -323,7 +323,74 @@ def has_component_group_offload(configuration):
     )
 
 
-def loading_device(configuration):
+# kept_off_by_pipeline's answer for a component kept off the device whole
+WHOLE_COMPONENT = ("",)
+
+# A declared component's own settings that say where it goes
+_OWN_PLACEMENT = ("device", "offload", "group_offload", "preserve_device_placement")
+
+
+def _rests_off_device(settings):
+    """Whether a 'components' entry keeps what it names off the device."""
+    device = settings.get("device")
+    return (
+        settings.get("group_offload") is not None
+        or settings.get("residency") == "on_demand"
+        or (device is not None and get_device_type(device) == "cpu")
+    )
+
+
+def kept_off_by_pipeline(
+    pipeline_configuration, component_name, component_configuration, device
+):
+    """What of a declared component its pipeline's settings keep off the device.
+
+    A component a step declares in a block of its own loads before the pipeline
+    does, from its own configuration, but the pipeline places it: through its
+    own offload settings, or the 'components' entry naming it. Moved to the
+    device as it loads, it is resident in full before any of them applies.
+
+    A sibling's entry does not count: that stops the pipeline from being moved,
+    so a declared component nothing keeps off has to be moved as it loads. A
+    placement the component's own block sets wins.
+
+    Returns:
+        WHOLE_COMPONENT, the dotted paths inside the component that entries
+        like 'text_encoder.model' keep off, or () when it goes to the device
+    """
+    if get_device_type(device) == "cpu" or any(
+        component_configuration.get(key) for key in _OWN_PLACEMENT
+    ):
+        return ()
+    if (
+        pipeline_configuration.get("offload") is not None
+        or pipeline_configuration.get("group_offload") is not None
+        or auto_cpu_offload_active(pipeline_configuration, device)
+    ):
+        return WHOLE_COMPONENT
+    paths = []
+    for name, settings in (pipeline_configuration.get("components") or {}).items():
+        root, _, path = name.partition(".")
+        if root == component_name and _rests_off_device(settings or {}):
+            paths.append(path)
+    return WHOLE_COMPONENT if "" in paths else tuple(paths)
+
+
+def _move_except(module, kept_off, device):
+    """Move a module to the device, all but the dotted paths in `kept_off`."""
+    if not kept_off:
+        module.to(device)
+        return
+    if "" in kept_off:
+        return
+    # Its own tensors only: torch's `to` always takes the children along
+    module._apply(lambda tensor: tensor.to(device), recurse=False)
+    for name, child in module.named_children():
+        inside = [path.partition(".") for path in kept_off]
+        _move_except(child, [rest for root, _, rest in inside if root == name], device)
+
+
+def loading_device(configuration, kept_off=()):
     """The device a component's weights are materialized on while it loads.
 
     Offloading brings each part of a model onto the device only while it runs, so the
@@ -333,6 +400,8 @@ def loading_device(configuration):
 
     Args:
         configuration: Configuration of the component being loaded
+        kept_off: What of it its pipeline keeps off the device
+            (kept_off_by_pipeline)
 
     Returns:
         A context manager active for the duration of the load
@@ -341,6 +410,7 @@ def loading_device(configuration):
         configuration.get("offload", None) is not None
         or configuration.get("group_offload", None) is not None
         or has_component_group_offload(configuration)
+        or bool(kept_off)
     )
 
     if offloads:
@@ -351,7 +421,12 @@ def loading_device(configuration):
 
 
 def place_component(
-    component, component_name, configuration, device, components_manager=None
+    component,
+    component_name,
+    configuration,
+    device,
+    components_manager=None,
+    kept_off=(),
 ):
     """Give a loaded component its offloading hooks and its device.
 
@@ -376,6 +451,8 @@ def place_component(
         configuration: The component's configuration block
         device: Device the component runs on
         components_manager: The modular pipeline's components manager, if it has one
+        kept_off: What of a declared component its pipeline keeps off the device
+            (kept_off_by_pipeline) - left where it loaded, for the pipeline to place
 
     Returns:
         The placed component
@@ -459,6 +536,9 @@ def place_component(
         logger.info(
             f"components configure group offloading - not moving pipeline to {device}"
         )
+    elif kept_off:
+        logger.info(f"The pipeline's settings place {component_name} - not moving it")
+        _move_except(component, kept_off, device)
     elif hasattr(component, "to") and not preserve_device_placement:
         logger.debug(f"Moving {component_name} to device: {device}")
         component = component.to(device)

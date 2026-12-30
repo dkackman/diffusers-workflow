@@ -1400,3 +1400,109 @@ class TestRemoveBlocks:
     def test_a_pipeline_with_no_block_graph_is_an_error(self):
         with pytest.raises(ValueError, match="only supported on modular pipelines"):
             remove_pipeline_blocks({"remove_blocks": ["x"]}, StandardLike())
+
+
+class _Inner(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.weight = torch.nn.Parameter(torch.empty(1))
+        self.model = torch.nn.Linear(1, 1)
+        self.head = torch.nn.Linear(1, 1)
+
+
+class _Declared(_Inner):
+    """A component with real weights that notes the device it loaded on."""
+
+    @classmethod
+    def from_pretrained(cls, model_name, **kwargs):
+        component = cls()
+        component.loaded_on = component.weight.device.type
+        return component
+
+
+class TestDeclaredComponentPlacement:
+    """A component a step declares in a block of its own goes where the
+    pipeline's settings put it (#2339). `meta` stands for the accelerator, so
+    real modules really move."""
+
+    @pytest.fixture(autouse=True)
+    def _devices_are_present(self, all_backends_available):
+        """`meta` has to reach the placement code untranslated."""
+
+    def load(self, pipeline_configuration, **own):
+        definition = {
+            "configuration": {
+                "component_type": SpeccedModular,
+                **pipeline_configuration,
+            },
+            "from_pretrained_arguments": {"model_name": "some/repo"},
+            "transformer": {
+                "configuration": {"component_type": _Declared, **own},
+                "from_pretrained_arguments": {"model_name": "some/other"},
+            },
+        }
+        pipeline = Pipeline(definition, 0, "meta")
+        # A run makes its device torch's default, so a load lands on it
+        with torch.device("meta"):
+            return pipeline.populate_from_pretrained_arguments("meta", {})[
+                "transformer"
+            ]
+
+    @staticmethod
+    def devices(component):
+        return {
+            name: parameter.device.type
+            for name, parameter in component.named_parameters()
+        }
+
+    @pytest.mark.parametrize(
+        "settings",
+        [
+            {"offload": "model"},
+            {"offload": "sequential"},
+            {"group_offload": {"offload_type": "leaf_level"}},
+            {"components_manager": {"enable_auto_cpu_offload": True}},
+            {"components": {"transformer": {"group_offload": {}}}},
+            {"components": {"transformer": {"residency": "on_demand"}}},
+            {"components": {"transformer": {"device": "cpu"}}},
+        ],
+        ids=str,
+    )
+    def test_a_setting_that_covers_it_leaves_it_in_system_memory(self, settings):
+        component = self.load(settings)
+        assert component.loaded_on == "cpu"
+        assert set(self.devices(component).values()) == {"cpu"}
+
+    @pytest.mark.parametrize(
+        "settings",
+        [
+            {},
+            {"components": {"transformer": {"vae_tiling": True}}},
+            {"components": {"text_encoder": {"group_offload": {}}}},
+        ],
+        ids=str,
+    )
+    def test_nothing_that_covers_it_loads_it_on_the_device(self, settings):
+        component = self.load(settings)
+        assert component.loaded_on == "meta"
+        assert set(self.devices(component).values()) == {"meta"}
+
+    def test_an_entry_for_part_of_it_keeps_only_that_part_off(self):
+        component = self.load({"components": {"transformer.model": {"device": "cpu"}}})
+        assert component.loaded_on == "cpu"
+        assert self.devices(component) == {
+            "weight": "meta",
+            "model.weight": "cpu",
+            "model.bias": "cpu",
+            "head.weight": "meta",
+            "head.bias": "meta",
+        }
+
+    def test_preserve_device_placement_still_wins(self):
+        component = self.load({"offload": "model"}, preserve_device_placement=True)
+        # As before: loaded on the device and left alone
+        assert component.loaded_on == "meta"
+
+    def test_its_own_device_still_wins(self):
+        component = self.load({"offload": "model"}, device="meta")
+        assert set(self.devices(component).values()) == {"meta"}

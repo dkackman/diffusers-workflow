@@ -119,6 +119,10 @@ The component's `from_pretrained_arguments` names the file with `from_single_fil
 }
 ```
 
+A single-file load behaves as any other: its download shows progress in the job's events,
+cancelling the job stops it, and when the Hub can't be reached the load uses the cached
+file.
+
 **Example:** [flux-gguf.json](../workflows/models/flux-gguf.json)
 
 ## SDNQ (SD.Next Quantization)
@@ -249,7 +253,11 @@ naming it, before any block's weights load. For a generic `ModularPipeline` the 
 from the pipeline and blocks its repository's `modular_model_index.json` names (config
 files only); a repository with remote code or blocks of its own is checked once the
 pipeline is built instead. The step's `components.<name>` settings
-still apply to the declared component, since it is this step's own load. The block's
+still apply to the declared component, since it is this step's own load. When they give it
+`group_offload`, `residency: "on_demand"` or `device: "cpu"`, or the pipeline sets
+`offload` or `group_offload`, the component loads in system memory instead of whole on the
+device; it needs no `preserve_device_placement`. The same holds for a component declared on
+a standard pipeline. The block's
 `subfolder` is the repository's folder, not the component name: a modular repository's
 `modular_model_index.json` can map a name elsewhere (MiniMax-H3-Image's `transformer`
 lives in `transformer_diffusers`, its `vae` in `vae_diffusers`).

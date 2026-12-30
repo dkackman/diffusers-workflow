@@ -24,9 +24,12 @@ warning, `dw.quantized_cache`'s key and the download plan share - here, below
 Two callers: `component_load.load_checked` (the modular path, where diffusers
 swallows the exception and only its logged text is left, so the test reads
 that text, whole) and `pipeline_processors.components.load_component` (the
-standard path, where the exception itself is tested along its cause chain).
+standard path, `from_pretrained` or `from_single_file`, where the exception
+itself is tested along its cause chain). `hub_file_url`, which says what repo
+and file a `from_single_file` URL is, is shared with `dw.plan_downloads`.
 """
 
+import functools
 import importlib
 import logging
 import os
@@ -218,11 +221,13 @@ def _in_folder(subfolder, name):
     return f"{subfolder}/{name}" if subfolder else name
 
 
-def resolve_commit(model_name, revision=None, cache_dir=None, subfolder=None):
+def resolve_commit(
+    model_name, revision=None, cache_dir=None, subfolder=None, filename="config.json"
+):
     """The commit `revision` names in the hub cache, read offline: the
-    snapshot in which huggingface_hub finds `<subfolder>/config.json` for
+    snapshot in which huggingface_hub finds `<subfolder>/<filename>` for
     it. None when the cache holds no such snapshot."""
-    filename = _in_folder(subfolder, "config.json")
+    filename = _in_folder(subfolder, filename)
     path = _cached_file(model_name, filename, revision or "main", cache_dir)
     if path is None:
         return None
@@ -230,16 +235,25 @@ def resolve_commit(model_name, revision=None, cache_dir=None, subfolder=None):
     return commit if _COMMIT_PATTERN.match(commit) else None
 
 
-def _cached_commit(repo, revision, subfolder, cache_dir):
+def _cached_commit(repo, revision, subfolder, cache_dir, filename):
     try:
-        return resolve_commit(repo, revision, cache_dir, subfolder)
+        return resolve_commit(repo, revision, cache_dir, subfolder, filename)
     except Exception:
         return None
 
 
-def report_cached(component, repo, revision, subfolder=None, cache_dir=None):
-    """The job warning for a component the retry loaded from the cache."""
-    commit = _cached_commit(repo, revision, subfolder, cache_dir)
+def report_cached(
+    component,
+    repo,
+    revision,
+    subfolder=None,
+    cache_dir=None,
+    filename="config.json",
+):
+    """The job warning for a component the retry loaded from the cache.
+    `filename` is the file its commit is read by: a single-file checkpoint's
+    repo often has no config.json, so there it is the checkpoint."""
+    commit = _cached_commit(repo, revision, subfolder, cache_dir, filename)
     emit_warning(
         f"The Hugging Face Hub was unreachable: {component} loaded from the local "
         f"cache, {repo} at {revision or 'main'} (cached commit "
@@ -252,36 +266,89 @@ def report_cached(component, repo, revision, subfolder=None, cache_dir=None):
     )
 
 
-def from_pretrained_or_cached(component_name, component_type, model_name, arguments):
-    """`component_type.from_pretrained(model_name, **arguments)`, retried once
-    from the local cache when it failed because the Hub could not be reached."""
+def hub_file_url(url):
+    """`(repo, filename)` the loader reads a `from_single_file` URL as, else
+    None. The split is diffusers' own (`_extract_repo_id_and_weights_name`,
+    imported here because it pulls the loaders in), never a second parser: it
+    is what `from_single_file` runs on the string."""
     try:
-        return component_type.from_pretrained(model_name, **arguments)
+        from diffusers.loaders.single_file_utils import (
+            _extract_repo_id_and_weights_name,
+        )
+
+        repo, filename = _extract_repo_id_and_weights_name(url)
+    except Exception:
+        return None
+    if isinstance(repo, str) and isinstance(filename, str) and filename:
+        return repo, filename
+    return None
+
+
+def _load_or_cached(component_name, load, arguments, repo, revision, **cached):
+    """`load(**arguments)`, retried once from the local cache when it failed
+    because the Hub could not be reached. `repo` and `revision` are what the
+    warning and the failure name; `cached` is where `report_cached` finds the
+    commit the retry loaded."""
+    try:
+        return load(**arguments)
     except Exception as error:
         if arguments.get("local_files_only") or not is_connection_error(error):
             raise
-        revision = arguments.get("revision")
         logger.warning(
             f"The Hub was unreachable loading {component_name} ({error}); "
             "retrying from the local cache"
         )
         try:
-            component = component_type.from_pretrained(
-                model_name, **{**arguments, "local_files_only": True}
-            )
+            component = load(**{**arguments, "local_files_only": True})
         except OSError as missing:
             # huggingface_hub's LocalEntryNotFoundError, diffusers' and
             # transformers' EnvironmentError: a file the load needs isn't
             # on disk. Anything else (an OOM, say) is its own failure
             logger.debug(f"Cache retry of {component_name} failed: {missing}")
-            raise NotCachedError(
-                not_cached_message(model_name, revision, missing)
-            ) from error
-        report_cached(
-            component_name,
-            model_name,
-            revision,
-            arguments.get("subfolder"),
-            arguments.get("cache_dir"),
-        )
+            raise NotCachedError(not_cached_message(repo, revision, missing)) from error
+        report_cached(component_name, repo, revision, **cached)
         return component
+
+
+def from_pretrained_or_cached(component_name, component_type, model_name, arguments):
+    """`component_type.from_pretrained(model_name, **arguments)`, with the
+    cache-only retry."""
+    return _load_or_cached(
+        component_name,
+        functools.partial(component_type.from_pretrained, model_name),
+        arguments,
+        model_name,
+        arguments.get("revision"),
+        subfolder=arguments.get("subfolder"),
+        cache_dir=arguments.get("cache_dir"),
+    )
+
+
+def single_file_repo(checkpoint, arguments):
+    """The Hub repo a `from_single_file` load reads: the checkpoint URL's, else
+    (a file on this machine) the `config` repo beside it. None for neither."""
+    hub_file = hub_file_url(checkpoint)
+    return hub_file[0] if hub_file else arguments.get("config")
+
+
+def from_single_file_or_cached(component_name, component_type, checkpoint, arguments):
+    """`component_type.from_single_file(checkpoint, **arguments)`, with the
+    cache-only retry. diffusers hands `local_files_only` to the checkpoint's
+    download and to its `config` repo's, so the retry covers both."""
+    hub_file = hub_file_url(checkpoint)
+    if hub_file:
+        revision = arguments.get("revision")
+        cached = {"filename": hub_file[1], "cache_dir": arguments.get("cache_dir")}
+    else:
+        # Only the config is fetched, at its own revision, and diffusers reads
+        # it from the default cache whatever `cache_dir` says
+        revision = arguments.get("config_revision")
+        cached = {"subfolder": arguments.get("subfolder")}
+    return _load_or_cached(
+        component_name,
+        functools.partial(component_type.from_single_file, checkpoint),
+        arguments,
+        single_file_repo(checkpoint, arguments) or checkpoint,
+        revision,
+        **cached,
+    )

@@ -5,8 +5,9 @@ huggingface_hub reads them at import.
 It saves a tiny sharded AutoencoderKL into a fresh Hugging Face cache as
 `dwtest/tiny` (pinned commit `aaaa...`), points the Hub at a closed local
 port, and loads `dwtest/tiny` and the never-cached `dwtest/missing` through
-both of dw's load paths - `from_pretrained` (standard) and a modular block's
-`load_components` (`component_load.load_checked`). Nothing is mocked but the
+each of dw's load paths - `from_pretrained` (standard), a modular block's
+`load_components` (`component_load.load_checked`) and `from_single_file`, whose
+checkpoint and `config` are both in the repo. Nothing is mocked but the
 waits between huggingface_hub's retries (46 s of sleep). It prints
 one JSON object: per path and repo, whether it loaded or the error it raised,
 and the warnings the run emitted.
@@ -38,7 +39,9 @@ def _seed_cache(cache, model):
     root = pathlib.Path(cache) / "models--dwtest--tiny"
     # Sharded on purpose: diffusers' sharded path is the one that calls the
     # Hub unguarded (hub_utils `model_info()`)
-    model.save_pretrained(root / "snapshots" / COMMIT / "vae", max_shard_size="20KB")
+    snapshot = root / "snapshots" / COMMIT
+    model.save_pretrained(snapshot / "vae", max_shard_size="20KB")
+    model.save_pretrained(snapshot / "whole")
     (root / "refs").mkdir()
     (root / "refs" / "main").write_text(COMMIT)
 
@@ -112,6 +115,15 @@ def main():
             )
         )
         result[f"modular {repo}"] = _outcome(modular(repo))
+        result[f"single-file {repo}"] = _outcome(
+            lambda: hub_outage.from_single_file_or_cached(
+                "vae",
+                AutoencoderKL,
+                f"https://huggingface.co/{repo}/blob/main/whole/"
+                "diffusion_pytorch_model.safetensors",
+                {"config": repo, "subfolder": "vae"},
+            )
+        )
     result["warnings"] = [
         {key: event.get(key) for key in ("kind", "component", "repo", "commit")}
         for event in events

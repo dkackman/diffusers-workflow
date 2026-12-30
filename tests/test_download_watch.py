@@ -32,7 +32,12 @@ from huggingface_hub.utils.tqdm import tqdm as hub_tqdm
 from dw import download_watch
 from dw import events as events_module
 from dw.download_watch import format_progress
-from dw.events import RunContext, WorkflowCancelled
+from dw.events import (
+    RunContext,
+    WorkflowCancelled,
+    activate_context,
+    deactivate_context,
+)
 
 REPO_ID = "some-org/some-model"
 
@@ -303,3 +308,66 @@ def test_a_non_progress_event_does_not_reset_the_watchdog():
             context.exit_run()
     assert _stalls(events)
     assert all("counts_as_progress" not in e for e in events)
+
+
+def _load_single_file(events, download, cache_dir):
+    """A `from_single_file` component load on a run, through the engine's own
+    entry point; `download(context)` stands for the bytes diffusers fetches."""
+    from dw.pipeline_processors.components import load_component
+
+    context = RunContext(on_event=events.append)
+
+    class Model:
+        @classmethod
+        def from_single_file(cls, checkpoint, **kwargs):
+            download(context)
+            return cls()
+
+    token = activate_context(context)
+    with _fast_watchdog():
+        context.enter_run()
+        try:
+            return load_component(
+                "transformer",
+                {"component_type": Model},
+                {
+                    "from_single_file": f"https://huggingface.co/{REPO_ID}"
+                    "/blob/main/model.safetensors",
+                    "cache_dir": cache_dir,
+                },
+                "cpu",
+            )
+        finally:
+            context.exit_run()
+            deactivate_context(token)
+
+
+def test_a_single_file_load_reports_its_download(tmp_path):
+    events = []
+
+    def download(_context):
+        reporter = _reporter(1000)
+        for step in range(1, 11):
+            reporter.update_progress(_group_report(step * 100, 0, 1000), [])
+            time.sleep(0.03)
+
+    _load_single_file(events, download, str(tmp_path))
+    progress = _progress(events)
+    assert progress, "a single-file download must report progress"
+    assert {event["repo_id"] for event in progress} == {REPO_ID}
+
+
+def test_cancel_stops_a_single_file_load(tmp_path):
+    def download(context):
+        bar = hub_tqdm(total=10, unit="B", disable=True)
+        bar.update(1)
+        context.cancel()
+        bar.update(1)
+
+    with pytest.raises(WorkflowCancelled):
+        _load_single_file([], download, str(tmp_path))
+
+
+def test_a_load_that_reads_no_repo_is_not_watched():
+    # A single file on this machine, with no `config` repo beside it
+    assert download_watch.watch(None) is download_watch._NULL_WATCH
