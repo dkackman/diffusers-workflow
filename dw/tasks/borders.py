@@ -76,10 +76,11 @@ def add_border_and_mask(
     fill="black",
     aspect="",
 ):
-    """Put a picture, unscaled, on a larger canvas, with the mask of the border.
+    """Put a picture, unscaled, on a larger canvas, each side rounded up to a
+    multiple of 16 so the picture is never cut, with the mask of the border.
 
-    Each canvas side is rounded up to a multiple of 16. That remainder goes to
-    the right and bottom, or is split evenly when `aspect` is given.
+    The rounding's remainder goes to the right and bottom, or is split evenly
+    when `aspect` is given.
 
     Args:
         image: The picture to extend
