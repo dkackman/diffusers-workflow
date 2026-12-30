@@ -1,6 +1,6 @@
 {
   "id": "ChangeSpeed",
-  "description": "Plays a clip that is already rendered slower or faster, on the CPU. 'clip' is the video: an 'output:' or 'asset:' ref. 'speed' is how many times as fast: 0.5 is half speed (twice as long), 2 is double, from 0.1 to 10. The sound is stretched with the picture and keeps its pitch; 'keep_pitch' false lowers or raises it like a tape. A slowed clip repeats frames; 'in_between' \"blend\" mixes neighbours instead. For smooth slow motion, write a workflow that runs the interpolate_frames task with multiplier 2 first, then change_speed on its result with its 'fps' set to the film's rate; interpolating drops the sound, so pair the slowed original's sound back with pair_audio.",
+  "description": "Plays a clip that is already rendered slower or faster, on the CPU. 'clip' is the video: an 'output:' or 'asset:' ref. 'speed' is how many times as fast: 0.5 is half speed (twice as long), 2 is double, from 0.1 to 10. The sound is stretched with the picture and keeps its pitch; 'keep_pitch' false lowers or raises it like a tape. A slowed clip repeats frames; 'in_between' \"blend\" mixes neighbours instead. For smooth slow motion, run templates/interpolate-frames first, then this on its result with 'fps' set to the film's rate; interpolating drops the sound, so pair the slowed original's sound back with pair_audio.",
   "summary": "Slow down or speed up a finished clip, its sound with it, keeping the pitch or not. CPU only.",
   "variables": {
     "clip": "asset:clip.mp4",

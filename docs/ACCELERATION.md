@@ -125,7 +125,7 @@ TaylorSeer keeps per-block state on the GPU that no `vram_estimate` charges, so 
 
 ### FasterCache
 
-Experimental and video-oriented (CogVideoX, for example); uses FFT frequency decomposition. dw wires diffusers' `current_timestep_callback` to the pipeline, so no other parameter is needed for basic use:
+Experimental and video-oriented (CogVideoX, for example); uses FFT frequency decomposition. It needs a pipeline that passes the timestep to diffusers' `cache_context`, as diffusers' own cacheable pipelines do; one that doesn't fails at the first step with ``FasterCache requires `cache_context(name, timestep=...)` ``. No other parameter is needed for basic use:
 
 ```json
 "cache": {
@@ -392,6 +392,7 @@ Set at import unless already in the environment. Export your own value to overri
 | `PYTORCH_CUDA_ALLOC_CONF` | `expandable_segments:True` | Lets the CUDA allocator grow segments instead of fragmenting fixed-size ones. Multi-step workflows churn differently-shaped allocations; fragmentation is what OOMs a card that nominally has room |
 | `HF_ENABLE_PARALLEL_LOADING` | `true`, `false` on macOS | Loads sharded checkpoints in parallel. Off on macOS: concurrent loader threads copying onto MPS segfaulted a quantized load |
 | `NUMPY_MADVISE_HUGEPAGE` | `0` on Linux, unset elsewhere | Stops numpy asking for huge pages on large arrays. On a host with transparent huge page `defrag=madvise` that request can stall in memory compaction, which held up video decode and save for minutes. Set `1` to have numpy ask for them |
+| `IMAGEIO_FFMPEG_NO_PREVENT_SIGINT` | `1` | Starts ffmpeg without running Python in the forked child, which could freeze there and hang the read or write of a video for good. On Linux and macOS, Ctrl-C in a terminal then reaches ffmpeg too. Set `0` for imageio-ffmpeg's own behavior |
 | `PYTORCH_MPS_HIGH_WATERMARK_RATIO` | `0.0` | MPS only: use all available unified memory |
 | `SDNQ_TRITON_MM_BLOCK_SIZE_M_LIST`, `..._N_LIST`, `..._K_LIST`, `SDNQ_TRITON_MM_GROUP_SIZE_M_LIST`, `SDNQ_TRITON_MM_NUM_STAGES_LIST` | `64`, `128`, `64`, `8`, `4` (CUDA builds of torch only) | Pins SDNQ's Triton matmul to one config, so no autotune runs inside a denoise step. Applies to every SDNQ-quantized model. Set comma-separated lists of your own to autotune again |
 | `TORCHINDUCTOR_CACHE_DIR` | `$XDG_CACHE_HOME/dw/torchinductor` (`~/.cache/dw/torchinductor`) | Keeps `torch.compile`'s on-disk cache across reboots (Inductor's own default is under `/tmp`). A cache hit skips codegen and kernel builds, the bulk of a cold compile; entries are per shape. Listed as `inductor` by `GET /api/caches`, cleared with `DELETE /api/caches/inductor` |
@@ -402,7 +403,7 @@ For faster downloads, optionally `pip install hf_transfer` and set `HF_HUB_ENABL
 
 One row per model family in the scope below, one column per backend: 24 GB CUDA (lem, RTX 3090), Apple Silicon (mini-ai, M5 Pro 64 GB) and CPU. Every cell is one of **runs** (the catalog's minutes), **runs slowly** (a measured time), **does not run** (measured), **does not run (by rule, untested)** (a skill or doc rule, no run behind it) or **no record**. Each names its source and the condition that makes it run. Apple Silicon figures marked "observed" are the mini-ai server's own `observed_minutes` (the cold median of its finished runs, model load included) from `list_workflows`.
 
-**Scope.** The table covers the headline families the plugin carries skills for, every family a `workflows/models/` checkpoint loads, and Stable Diffusion 1.5 as the small baseline. A checkpoint that is a variant of a family with a row is in that row: `flux-gguf`, `flux-torchao` and `flux-dev-compile` under FLUX.1 dev, `z-image-sdnq` and `z-image-inpaint` under Z-Image Turbo, `qwen-image-2.1-edit` under Qwen-Image 2.1, `flux3-klein` and `minimax-h3-image` under their families. It is not every catalog family: Pika H3 Flex, SDXL, SD 2.1 ControlNet, FLUX.1 schnell, Mochi, Wan 2.2, HunyuanVideo, Qwen-Image 20B and the audio and utility families (MMAudio, Audio8-TTS, Whisper-class transcription, Marigold) are left out. Marigold depth and normals (about 0.05 min) and MMAudio sound effects (about 0.2 min) have one observed run each on mini-ai.
+**Scope.** The table covers the headline families the plugin carries skills for, every family a `workflows/models/` checkpoint loads, and Stable Diffusion 1.5 as the small baseline. A checkpoint that is a variant of a family with a row is in that row: `flux-gguf`, `flux-torchao` and `flux-dev-compile` under FLUX.1 dev, `z-image-sdnq` and `z-image-inpaint` under Z-Image Turbo, `qwen-image-2.1-edit` under Qwen-Image 2.1, `flux3-klein` and `minimax-h3-image` under their families. It is not every catalog family: Pika H3 Flex, SDXL, SD 2.1 ControlNet, FLUX.1 schnell, Wan 2.2, HunyuanVideo, Qwen-Image 20B and the audio and utility families (MMAudio, Audio8-TTS, Whisper-class transcription, Marigold) are left out. Marigold depth and normals (about 0.05 min) and MMAudio sound effects (about 0.2 min) have one observed run each on mini-ai.
 
 | Family | 24 GB CUDA | Apple Silicon | CPU |
 | ------ | ---------- | ------------- | --- |

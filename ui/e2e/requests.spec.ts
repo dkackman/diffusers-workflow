@@ -709,8 +709,9 @@ test('the run dialog prices what is ready, says what will not run, and spends no
   const row = dialog.locator('[data-testid="run-row"][data-key="title"]')
   await expect(row).toContainText('Title card')
   await expect(row.locator('.flow')).toHaveText('e2e-title')
-  // the server's own quote: a task-only workflow that has never run (the
-  // fixture keeps `e2e-title` for this) has no figure, and says so, the engine's reason one click away
+  // the server's own quote: a task-only workflow that has never run and has a
+  // command with no declared rate (the fixture's `e2e-title`, through
+  // `get_image_size`) has no figure, and says so, the engine's reason one click away
   await expect(row.locator('.quote')).toContainText(
     'No time estimate for this workflow.',
   )
@@ -864,7 +865,7 @@ test('running a ready item queues a job bound to its quote, and the job appears 
   const stored = await ledger(request)
   const item = stored.items.find((i: Stored) => i.key === 'title')
   expect(item.attempts.map((a: { job: string }) => a.job)).toEqual([job.id])
-  // a text task with no model: it finishes, and the page follows it there
+  // small tasks with no model: they finish, and the page follows the job there
   await expect(title.getByTestId('item-chip')).toHaveText('done', {
     timeout: 25_000,
   })

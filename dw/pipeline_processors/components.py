@@ -968,17 +968,6 @@ def enable_cache_on_transformer(pipeline, cache_config, distilled_explicit=False
         )
         return
 
-    # FasterCache decides skipping from the pipeline's current timestep. The
-    # callback is a callable, which workflow JSON cannot express, and diffusers
-    # calls it unconditionally on every denoiser forward - left None, the first
-    # inference step dies. Wire it to the pipeline here, where both exist
-    if (
-        cache_config.__class__.__name__ == "FasterCacheConfig"
-        and getattr(cache_config, "current_timestep_callback", None) is None
-    ):
-        logger.debug("Wiring FasterCache current_timestep_callback to the pipeline")
-        cache_config.current_timestep_callback = lambda: pipeline._current_timestep
-
     # FasterCache assumes a cond/uncond batch of 2. A guidance-distilled
     # transformer embeds guidance instead of batching CFG, so its config says
     # so (guidance_embeds); infer the flag unless the workflow set it
