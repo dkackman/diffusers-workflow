@@ -1,5 +1,6 @@
-"""`transformer_build` on the reference-to-video template, and the refusal of a
-quantization config this server can't load (#2340)."""
+"""`transformer_build` on the reference-to-video template (#2340) and the chained
+and composed ones (#2341), and the refusal of a quantization config this server
+can't load (#2340)."""
 
 import json
 import re
@@ -115,6 +116,164 @@ class TestTheTemplate:
             "same seed gives a different clip on each build",
         ):
             assert phrase in text, phrase
+
+
+class TestTheChainedAndComposedTemplates:
+    """The same selector, with the same settings, on six more templates (#2341)."""
+
+    TIERED = (
+        "chain-matched-and-aligned",
+        "chain-matched-to-audio",
+        "chain-video-continuity",
+        "dialogue-short",
+        "music-video",
+    )
+    ALL = (*TIERED, "composable-references")
+    # `every` runs a check on all six, `tiered` on the five with a `tier`
+    every = pytest.mark.parametrize("name", ALL)
+    tiered = pytest.mark.parametrize("name", TIERED)
+
+    @staticmethod
+    def path(name):
+        return TEMPLATE.with_name(f"{name}.json")
+
+    def definition(self, name):
+        return json.loads(self.path(name).read_text(encoding="utf-8"))
+
+    def workflow(self, name, definition=None, output_dir="."):
+        definition = definition or self.definition(name)
+        return Workflow(definition, str(output_dir), str(self.path(name)))
+
+    @staticmethod
+    def ref2va(definition):
+        """The pipeline block of each step that loads the Ref2VA model."""
+        found = []
+        for step in definition["steps"]:
+            source = step.get("pipeline", {}).get("from_pretrained_arguments", {})
+            if source.get("workflow") == "ref2va":
+                found.append(step["pipeline"])
+        return found
+
+    def without_the_selector(self, name):
+        definition = self.definition(name)
+        for pipeline in self.ref2va(definition):
+            del pipeline["transformer_ref"]
+        del definition["presets"]["transformer_build"]
+        for variable in ("transformer_build", "use_comfy_transformer"):
+            del definition["variables"][variable]
+        definition["cost_drivers"].remove("transformer_build")
+        return definition
+
+    def test_these_are_all_the_templates_that_offer_it(self):
+        offering = {
+            path.stem
+            for path in (ROOT / "workflows").rglob("*.json")
+            if "transformer_build"
+            in json.loads(path.read_text(encoding="utf-8")).get("variables", {})
+        }
+        assert offering == {TEMPLATE.stem, *self.ALL}
+
+    @every
+    def test_the_settings_are_reference_to_videos(self, name):
+        definition, reference = self.definition(name), template()
+        assert preset_errors(definition) == []
+        assert (
+            definition["presets"]["transformer_build"]
+            == reference["presets"]["transformer_build"]
+        )
+        for variable in ("transformer_build", "use_comfy_transformer"):
+            assert definition["variables"][variable] == reference["variables"][variable]
+        (pipeline,) = self.ref2va(definition)
+        (expected,) = self.ref2va(reference)
+        assert pipeline["transformer_ref"] == expected["transformer_ref"]
+        assert "transformer_build" in definition["cost_drivers"]
+
+    @every
+    def test_the_default_run_is_unchanged(self, name):
+        plain = self.without_the_selector(name)
+        steps = self.workflow(name).expanded_definition({})["steps"]
+        assert steps == self.workflow(name, plain).expanded_definition({})["steps"]
+        assert memory_key(self.definition(name), {}) == memory_key(plain, {})
+        assert declared_mb(self.definition(name), {}) == declared_mb(plain, {})
+
+    @every
+    def test_the_comfy_build_reaches_every_ref2va_step(self, name):
+        expanded = self.workflow(name).expanded_definition(COMFY)
+        blocks = [p["transformer_ref"] for p in self.ref2va(expanded)]
+        assert blocks
+        for block in blocks:
+            assert block == pipeline_for(COMFY)["transformer_ref"]
+
+    @every
+    def test_both_builds_validate(self, name, server, tmp_path):
+        server("cuda", True)
+        for arguments in ({}, {"transformer_build": "sdnq"}, COMFY):
+            workflow = self.workflow(name, output_dir=tmp_path)
+            assert workflow.validation_errors(arguments) == [], arguments
+
+    @every
+    def test_no_cuda_refuses_the_comfy_build_only(self, name, server, tmp_path):
+        server("mps", True)
+
+        def refusals(arguments):
+            found = self.workflow(name, output_dir=tmp_path).validation_errors(
+                arguments
+            )
+            return [e["message"] for e in found if CLASS in e["message"]]
+
+        assert refusals({}) == []
+        assert refusals(COMFY)
+        for message in refusals(COMFY):
+            assert 'use transformer_build="sdnq"' in message
+
+    @tiered
+    def test_the_build_decides_the_host_ram_over_the_tier(self, name):
+        definition = self.definition(name)
+        assert list(definition["presets"]) == ["tier", "transformer_build"]
+        best = {"tier": "best"}
+        assert declared_mb(definition, {}) == 51 * 1024
+        assert declared_mb(definition, best) == 69 * 1024
+        assert (
+            declared_mb(definition, {**best, "transformer_build": "sdnq"}) == 69 * 1024
+        )
+        for tier in ("draft", "standard", "best"):
+            assert declared_mb(definition, {**COMFY, "tier": tier}) == 50 * 1024
+        explicit = {**best, **COMFY, "host_ram_gb": 60}
+        assert declared_mb(definition, explicit) == 60 * 1024
+
+    @tiered
+    def test_the_build_leaves_the_rest_of_the_tier_alone(self, name):
+        definition = self.definition(name)
+        sdnq = effective_variables(definition, {"tier": "best"})
+        comfy = effective_variables(definition, {"tier": "best", **COMFY})
+        assert {key for key in sdnq if sdnq[key] != comfy[key]} == {
+            "transformer_build",
+            "use_comfy_transformer",
+            "host_ram_gb",
+        }
+
+    def test_without_a_tier_only_the_comfy_build_declares_host_ram(self):
+        definition = self.definition("composable-references")
+        assert declared_mb(definition, {}) is None
+        assert declared_mb(definition, COMFY) == 50 * 1024
+        assert declared_mb(definition, {**COMFY, "host_ram_gb": 60}) == 60 * 1024
+
+    @every
+    def test_each_build_keeps_its_own_history(self, name):
+        definition = self.definition(name)
+        assert memory_key(definition, {}) != memory_key(definition, COMFY)
+        assert _bucket_key(definition, {}) != _bucket_key(definition, COMFY)
+
+    @every
+    def test_the_text_is_reference_to_videos(self, name):
+        def said(text):
+            start = text.index("`transformer_build` picks")
+            end = "different clip on each build."
+            return text[start : text.index(end) + len(end)]
+
+        assert said(self.definition(name)["description"]) == said(
+            template()["description"]
+        )
 
 
 class TestTheRefusals:

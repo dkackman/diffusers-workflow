@@ -1,11 +1,12 @@
 {
     "id": "MiniMaxH3Ref2VAChained",
-    "description": "Letting a supplied asset decide how long the chain runs. 'match_audio' derives the segment count from the duration of the audio reference instead of a fixed number, slicing it into frame-aligned per-segment chunks so each segment is conditioned on its own slice and the final video is muxed against the original track. Continuity is still carried as a frame, but into a 'references' list rather than a plain image argument - the carry-over adapts to the pipeline argument it lands in. 'keep_segments' (default false) saves each segment as a playable mp4 beside the take and keeps it, naming it on the take's shots. 'repair-segment' re-renders a segment as an fl2va guide render with no references, so it cannot hold this chain's subject or (on a matched track) its lip sync: it is for the guide chain, 'chained-segments'. `tier` (default 'standard') moves canvas, steps and weights together through 'presets', measured on the long-form bench (bench/records/tiers.md); any variable you pass still wins. 'draft' is 5 steps (the 8-step LoRA at its 4-step setting) on the standard canvas and weights, about 40% less wall time. 'standard' is the template's own defaults (960x544, int4). 'best' is 1344x768, the Ref2VA LoRA's own canvas, on int8 weights, about 1.3x standard's wall time; it re-stages, so it is a render of its own, not a final of the draft. Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
+    "description": "Letting a supplied asset decide how long the chain runs. 'match_audio' derives the segment count from the duration of the audio reference instead of a fixed number, slicing it into frame-aligned per-segment chunks so each segment is conditioned on its own slice and the final video is muxed against the original track. Continuity is still carried as a frame, but into a 'references' list rather than a plain image argument - the carry-over adapts to the pipeline argument it lands in. 'keep_segments' (default false) saves each segment as a playable mp4 beside the take and keeps it, naming it on the take's shots. 'repair-segment' re-renders a segment as an fl2va guide render with no references, so it cannot hold this chain's subject or (on a matched track) its lip sync: it is for the guide chain, 'chained-segments'. `tier` (default 'standard') moves canvas, steps and weights together through 'presets', measured on the long-form bench (bench/records/tiers.md); any variable you pass still wins. 'draft' is 5 steps (the 8-step LoRA at its 4-step setting) on the standard canvas and weights, about 40% less wall time. 'standard' is the template's own defaults (960x544, int4). 'best' is 1344x768, the Ref2VA LoRA's own canvas, on int8 weights, about 1.3x standard's wall time; it re-stages, so it is a render of its own, not a final of the draft. `transformer_build` picks the transformer's weights: `sdnq` (the default) quantizes MiniMax's own to `weights_dtype` as it loads; `comfy_int8` loads ComfyUI's ready-made int8 file, `diffusion_models/minimax_h3_ref2va_int8_convrot.safetensors` from Comfy-Org/MiniMax-H3 on the Hugging Face Hub (34 GB, at a pinned commit), a conversion of the same model under the same license. Then `weights_dtype` sets only the text encoder. It needs CUDA, diffusers 0.44 or newer and comfy-kitchen 0.2.41 or newer. It takes less time per pass than SDNQ int4 but more host memory (`host_ram_gb`), measured in bench/records/h3-comfy-int8.md. The same seed gives a different clip on each build. Under it every `tier` declares the same 50 GB of host memory. Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
     "license": "Licensed under the MiniMax H3 Community License, which grants use only outside the European Union, the United Kingdom, the Republic of Korea and the United States (its §V.4 covers Outputs too); read it before use.",
     "summary": "A long H3 clip whose length a supplied audio track sets, chained segment by segment and muxed against it.",
     "host_ram_gb": "variable:host_ram_gb",
     "cost_drivers": [
         "tier",
+        "transformer_build",
         "num_frames",
         "num_inference_steps",
         "width",
@@ -29,6 +30,8 @@
     },
     "variables": {
         "tier": "standard",
+        "transformer_build": "sdnq",
+        "use_comfy_transformer": false,
         "host_ram_gb": 51,
         "keep_segments": false,
         "prompt": "subject_definitions:\n<Subject 1> is the astronaut in <Picture 1>, in a white hard-shell suit with a gold-mirrored visor, an orange chest harness and a soft-sided life-support pack.\n<Audio 1> is the speech track <Subject 1> (S1) is lip-synchronised to: a recorded male voiceover, mid-range in pitch, measured and formal in delivery.\n\nsummary:\n[reference generation + audio reuse] The target video shows <Subject 1> delivering the speech carried by <Audio 1> directly to camera in the setting of <Picture 1>, in one continuous take.\n\nretention_analysis:\n<Subject 1> (appears in [Shot 1]): fully_preserved - the suit, visor, harness and proportions of <Picture 1> are kept exactly, with the head and shoulders newly animated to speak.\n<Audio 1>: partially_copy - the segment of the recording covering this part of the timeline is reused as <Subject 1>'s speech, and his mouth is synchronised to it.\n\ndetailed_description:\nThe target video is in realistic photographic style. [Shot 1] A medium close-up frames <Subject 1> from the chest up, centred and facing camera, in the setting of <Picture 1>, held as one continuous shot. Warm low sunlight rakes across the left of the suit and reflects off the gold visor as a long soft highlight; the background sits well behind in shallow focus. <Subject 1> (S1) speaks continuously in a measured, formal male voice, his jaw and lips moving in natural synchronisation with <Audio 1> behind the open visor, pausing only where the recording pauses. Between phrases he shifts his weight very slightly and his head drifts a few degrees off centre and back, keeping his eyes on the lens. The camera holds a static shot throughout.\n\noverall_soundscape:\nA broad, open outdoor room tone with a steady low wind moving across the microphone. The suit fabric and harness give a dry creak as he shifts his weight, and a faint regulator hiss cycles quietly under the speech from the first frame to the last.\n\nnon_diegetic_music:\nA slow, sparse orchestral bed of sustained low strings under a single held horn note, mixed well beneath the voice at an even level throughout, with no build and no resolution.",
@@ -75,6 +78,15 @@
                 "num_inference_steps": 9,
                 "weights_dtype": "{int8}",
                 "host_ram_gb": 69
+            }
+        },
+        "transformer_build": {
+            "sdnq": {
+                "use_comfy_transformer": false
+            },
+            "comfy_int8": {
+                "use_comfy_transformer": true,
+                "host_ram_gb": 50
             }
         }
     },
@@ -204,6 +216,28 @@
                 "from_pretrained_arguments": {
                     "model_name": "MiniMaxAI/MiniMax-H3",
                     "workflow": "ref2va"
+                },
+                "transformer_ref": {
+                    "enabled": "variable:use_comfy_transformer",
+                    "configuration": {
+                        "component_type": "MiniMaxH3Transformer3DModel"
+                    },
+                    "quantization_config": {
+                        "configuration": {
+                            "config_type": "ComfyQuantizationConfig"
+                        },
+                        "arguments": {
+                            "compute_dtype": "torch.bfloat16"
+                        }
+                    },
+                    "from_pretrained_arguments": {
+                        "from_single_file": "https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_ref2va_int8_convrot.safetensors",
+                        "revision": "3f57e8291d2ef846f9a074b1b76d2767db434abe",
+                        "config": "MiniMaxAI/MiniMax-H3",
+                        "config_revision": "12253298adb81e36757eabebb81d2ba1c0cc70cc",
+                        "subfolder": "transformer",
+                        "torch_dtype": "torch.bfloat16"
+                    }
                 },
                 "chain": {
                     "match_audio": true,

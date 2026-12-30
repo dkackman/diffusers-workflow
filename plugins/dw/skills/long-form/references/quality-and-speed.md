@@ -73,6 +73,19 @@ Defaults favour quality. A speedup with no marked loss becomes a default.
   frames. `best` re-stages, so it is a
   render of its own, not a promotion. LTX chains have no tier: their
   schedule is fixed, and the step up is `ltx2/upscale-clip`.
+- **The transformer build** (`transformer_build`, measured on single clips in
+  `bench/records/h3-comfy-int8.md`) is on the three `chain-*` templates,
+  `dialogue-short` and `music-video`, not on `chained-segments`. `sdnq` is
+  the default. `comfy_int8` loads ComfyUI's ready-made int8 transformer: at
+  1344x768 with the int8 text encoder of `tier: best` it peaked at 51 GB of
+  host RAM against SDNQ int8's 67, at 7-20% less time per pass. It declares
+  `host_ram_gb` 50 under every `tier`, so pass it with `tier: best` on a host
+  too small for that tier's 69. Two jobs with the int4 text encoder ran at
+  once on a 128 GB box; the pair with the int8 one queued, so don't promise
+  two `best` jobs together. At `draft` and `standard` it is faster than SDNQ
+  int4 but takes more host RAM. It needs CUDA and diffusers 0.44 or newer,
+  and its first run downloads 34 GB. **The same seed gives a different take
+  on each build**: keep one build from draft to final.
 - **LTX-2.5 parity** (Task 23, `bench/records/ltx.md`): measured.
   `last_frame` stays the `templates/ltx2/chained-segments` default. Cap an
   LTX take at about 15-20 s (3-4 segments), then cut and start the next

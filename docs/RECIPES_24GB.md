@@ -173,6 +173,11 @@ download). `weights_dtype` then sets only the text encoder. Measured on a 3090 a
 It declares `host_ram_gb` 50, the int8 text encoder's figure. The same seed gives
 a different clip on each build, so keep a draft and its final on one.
 
+The same selector is on `composable-references`, `chain-matched-to-audio`,
+`chain-matched-and-aligned`, `chain-video-continuity`, `dialogue-short` and `music-video`. On those
+with a `tier`, its 50 GB replaces the tier's figure, so `tier=best` with
+`transformer_build=comfy_int8` fits a host that refuses `best` alone.
+
 Ref2VA reaches 1344x768 too: the canvas isn't tied to the FL2VA 768p checkpoint, only
 its shift/alpha pairing is. The trade-off is frame count, not a config change:
 VAE decode memory scales with `width * height * num_frames`, so the same 24GB budget

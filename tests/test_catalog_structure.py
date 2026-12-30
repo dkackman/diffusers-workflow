@@ -808,7 +808,10 @@ def test_image_to_video_validates_its_hold_audio_variable(value, refused):
 # Then to 17_920 (measured 17_894, 2026-12-30) for #2325 stage C (#2348):
 # `flux3/outpaint`, one new entry, unpriced, whose eight variable names cost
 # about as much as its summary.
-COMPACT_BUDGET = 17_920
+# Then to 17_990 (measured 17_967, 2026-12-30) for #2334 stage D (#2341):
+# `transformer_build` and `use_comfy_transformer` on six more H3 templates;
+# the listing carries every variable name.
+COMPACT_BUDGET = 17_990
 # The shape=sequence listing to 1_650 (measured 1_642) for
 # `minimax/replace-performer` (#1374), the catalog's only sequence that recasts
 # a take.

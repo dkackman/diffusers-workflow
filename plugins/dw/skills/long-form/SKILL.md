@@ -188,8 +188,8 @@ Recipes: `references/audio.md`.
 ## 6. Quality, speed and cost
 
 Defaults favour quality. `references/quality-and-speed.md` has the measured
-costs, what is still being measured, and the dial. Quote `plan.estimate`
-from `validate_workflow`, never these.
+costs and the dials: `tier`, and `transformer_build` when `best` needs more
+RAM than the host has. Quote `plan.estimate`, never these.
 
 ## Run and judge
 

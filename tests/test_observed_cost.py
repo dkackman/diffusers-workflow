@@ -754,12 +754,22 @@ TEXT_DRIVER_EXTRAS = {
         "anchor",
         "tier",
     },
-    "workflows/templates/minimax/chain-matched-and-aligned.json": {"tier"},
-    "workflows/templates/minimax/chain-matched-to-audio.json": {"tier"},
-    "workflows/templates/minimax/chain-video-continuity.json": {"tier"},
-    "workflows/templates/minimax/dialogue-short.json": {"tier"},
-    "workflows/templates/minimax/music-video.json": {"tier"},
+    "workflows/templates/minimax/chain-matched-and-aligned.json": {
+        "tier",
+        "transformer_build",
+    },
+    "workflows/templates/minimax/chain-matched-to-audio.json": {
+        "tier",
+        "transformer_build",
+    },
+    "workflows/templates/minimax/chain-video-continuity.json": {
+        "tier",
+        "transformer_build",
+    },
+    "workflows/templates/minimax/dialogue-short.json": {"tier", "transformer_build"},
+    "workflows/templates/minimax/music-video.json": {"tier", "transformer_build"},
     "workflows/templates/minimax/reference-to-video.json": {"transformer_build"},
+    "workflows/templates/minimax/composable-references.json": {"transformer_build"},
     "workflows/templates/minimax/narrated-take.json": {
         "continuity",
         "shot",

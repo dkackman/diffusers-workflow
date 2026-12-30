@@ -51,8 +51,11 @@ shift the LoRA names.
   1344x768 from the start, not at 544 and upscaled.
 - **Draft then final**: pick the path by target and render a cheap draft
   before the final. See *Ramp* below.
-- **Transformer build** (`transformer_build`, on
-  `templates/minimax/reference-to-video` only): `comfy_int8` loads ComfyUI's
+- **Transformer build** (`transformer_build`, on these minimax
+  templates: `reference-to-video`, `composable-references`,
+  `chain-matched-and-aligned`, `chain-matched-to-audio`,
+  `chain-video-continuity`, `dialogue-short`, `music-video`):
+  `comfy_int8` loads ComfyUI's
   ready-made int8 transformer in place of `sdnq`, the default. At 1344x768 it
   took 7-20% less time per pass than SDNQ int8 and about 16 GB less host RAM
   (51 GB against 67); Don judged its clips as good as SDNQ int8's or better.

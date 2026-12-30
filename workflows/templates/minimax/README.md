@@ -194,6 +194,12 @@ standard's wall time; it re-stages, so it is a render of its own, not a final
 of the draft. It declares 69 GB of host RAM (`host_ram_gb`, 51 for the other
 two), so a 64 GB host refuses it up front.
 
+`transformer_build` (default `sdnq`) is on the Ref2VA ones of these, and on
+`reference-to-video` and `composable-references`. `comfy_int8` loads ComfyUI's
+ready-made int8 transformer instead (CUDA, diffusers 0.44 or newer, a 34 GB
+download) and declares 50 GB of host RAM whatever the `tier`. The same seed
+gives a different clip on each build (`bench/records/h3-comfy-int8.md`).
+
 ## Going long: cuts (digital shorts)
 
 Chained generation fights drift; a scene cut erases it. Each shot in these
