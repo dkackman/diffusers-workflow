@@ -1,0 +1,162 @@
+[
+  {
+    "name": "astronaut-s2345--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2325/astronaut-grey.png",
+      "mask": "asset:uploads/probe-2325/astronaut-mask.png"
+    },
+    "seed": 2345
+  },
+  {
+    "name": "astronaut-s7101--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2325/astronaut-grey.png",
+      "mask": "asset:uploads/probe-2325/astronaut-mask.png"
+    },
+    "seed": 7101
+  },
+  {
+    "name": "cat-s2345--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2325/cat-grey.png",
+      "mask": "asset:uploads/probe-2325/cat-mask.png"
+    },
+    "seed": 2345
+  },
+  {
+    "name": "cat-s7101--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2325/cat-grey.png",
+      "mask": "asset:uploads/probe-2325/cat-mask.png"
+    },
+    "seed": 7101
+  },
+  {
+    "name": "dog-s2345--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2325/dog-grey.png",
+      "mask": "asset:uploads/probe-2325/dog-mask.png"
+    },
+    "seed": 2345
+  },
+  {
+    "name": "dog-s7101--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2325/dog-grey.png",
+      "mask": "asset:uploads/probe-2325/dog-mask.png"
+    },
+    "seed": 7101
+  },
+  {
+    "name": "mug-s2345--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2325/mug-grey.png",
+      "mask": "asset:uploads/probe-2325/mug-mask.png"
+    },
+    "seed": 2345
+  },
+  {
+    "name": "mug-s7101--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:uploads/probe-2325/mug-grey.png",
+      "mask": "asset:uploads/probe-2325/mug-mask.png"
+    },
+    "seed": 7101
+  },
+  {
+    "name": "man-s2345--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:probe-2325/man-grey.png",
+      "mask": "asset:probe-2325/man-mask.png"
+    },
+    "seed": 2345
+  },
+  {
+    "name": "man-s7101--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:probe-2325/man-grey.png",
+      "mask": "asset:probe-2325/man-mask.png"
+    },
+    "seed": 7101
+  },
+  {
+    "name": "deluge-s2345--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:probe-2325/deluge-grey.png",
+      "mask": "asset:probe-2325/deluge-mask.png"
+    },
+    "seed": 2345
+  },
+  {
+    "name": "deluge-s7101--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:probe-2325/deluge-grey.png",
+      "mask": "asset:probe-2325/deluge-mask.png"
+    },
+    "seed": 7101
+  },
+  {
+    "name": "lighthouse-s2345--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:probe-2325/lighthouse-grey.png",
+      "mask": "asset:probe-2325/lighthouse-mask.png"
+    },
+    "seed": 2345
+  },
+  {
+    "name": "lighthouse-s7101--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:probe-2325/lighthouse-grey.png",
+      "mask": "asset:probe-2325/lighthouse-mask.png"
+    },
+    "seed": 7101
+  },
+  {
+    "name": "fox-s2345--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:probe-2325/fox-grey.png",
+      "mask": "asset:probe-2325/fox-mask.png"
+    },
+    "seed": 2345
+  },
+  {
+    "name": "fox-s7101--K-lora",
+    "scene": "s1-static",
+    "workflow": "outpaint-klein-lora.json",
+    "arguments": {
+      "canvas": "asset:probe-2325/fox-grey.png",
+      "mask": "asset:probe-2325/fox-mask.png"
+    },
+    "seed": 7101
+  }
+]
