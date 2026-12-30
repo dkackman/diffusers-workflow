@@ -1,6 +1,31 @@
 # A declared task rate for `interpolate_frames` (#2333)
 
-Status: proposed, waiting on a ruling.
+Status: **declined 2026-12-29** (issue #2333, closed not planned).
+`interpolate_frames` gets no rate, and `cost=` is still refused on a
+device-consuming command. A workflow that uses it is priced from its own run
+history after its first success.
+
+Why it was declined:
+
+- The approved #1619 plan excludes pricing a command that runs a model, and
+  the #2331 ruling upheld that for `matte_video`.
+- #2331's second reopen trigger is not met: the only timing is one 2x run at
+  one length and one frame size.
+- The gap is small: the reported run took 15 s, was accepted with
+  `minutes: null`, and succeeded.
+
+Correction to the design below: the proposed rate leaves out frame size. RIFE
+runs on the whole padded frame (`dw/tasks/interpolate_frames.py`), so a 1080p
+clip has about four times the pixels of the clip that was timed, and a rate
+with a 2x margin could quote low there. That is read from the code, not timed.
+
+Reopen if either happens:
+
+- a report from real work (not a QA probe) where a missing
+  `interpolate_frames` or `matte_video` price led to a wrong quote or a
+  blocked run;
+- `interpolate_frames` timings at two or more clip lengths, two or more frame
+  sizes, and 2x, 4x and 8x, showing that one formula fits.
 
 ## The gap
 
@@ -13,7 +38,7 @@ frame-rate doubling step, no cost block and no run history answers
 The #1619 plan excluded commands that run a model, and the registry refuses
 `cost=` on a `consumes_device=True` command (`dw/tasks/registry.py`
 `_checked_cost`). The ruling on #2331 upheld that for `matte_video`
-(`2331-matte-video-task-rate.md`) and named a reopen trigger: "a second
+(`../2331-matte-video-task-rate.md`) and named a reopen trigger: "a second
 fixed-model command turns up with a measured, frame-proportional time". This
 report is offered as that trigger. It is from a QA run, not from real work.
 

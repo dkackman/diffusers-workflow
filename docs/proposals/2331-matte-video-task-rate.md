@@ -6,10 +6,13 @@ commands that consume no device was built (#2331).
 
 Reopen if either happens:
 
-- a report from real work (not a QA probe) where the missing `matte_video`
-  price led to a wrong quote or a blocked run;
-- a second fixed-model command turns up with a measured, frame-proportional
-  time, so the exemption would serve more than one command.
+- a report from real work (not a QA probe) where a missing
+  `interpolate_frames` or `matte_video` price led to a wrong quote or a
+  blocked run;
+- `interpolate_frames` timings at two or more clip lengths, two or more frame
+  sizes, and 2x, 4x and 8x, showing that one formula fits. This replaces "a
+  second fixed-model command with a measured, frame-proportional time", per
+  the ruling on #2333 (`declined/interpolate-frames-task-rate.md`).
 
 ## The gap
 
