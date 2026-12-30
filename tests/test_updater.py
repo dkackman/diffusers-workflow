@@ -93,11 +93,50 @@ class TestReleaseFloor:
         import re
         from pathlib import Path
 
+        from packaging.requirements import Requirement
+        from packaging.version import Version
+
+        from dw.server.updater import _RELEASE_FLOOR_PATTERN, FALLBACK_RELEASE_FLOOR
+
         pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
         text = pyproject.read_text()
-        match = re.search(r'"diffusers>=([0-9][0-9.]*[0-9]|[0-9])"', text)
+        match = re.search(r'"(diffusers>=[^"]+)"', text)
         assert match, "pyproject.toml should pin a diffusers floor"
-        assert release_floor() == match.group(1)
+        specifier = Requirement(match.group(1)).specifier
+        (floor,) = specifier
+        # The release itself, which `pip install diffusers==<floor>` can find
+        release = Version(floor.version).base_version
+        assert FALLBACK_RELEASE_FLOOR == release
+        # Read from the file, not the fallback that a failed match would give
+        assert _RELEASE_FLOOR_PATTERN.search(text).group(1) == release
+        assert release_floor() == release
+        # The floor admits that release and the git HEAD that led up to it, so
+        # an install never swaps a host's git build for the release
+        assert specifier.contains(release_floor())
+        assert specifier.contains(f"{release_floor()}.dev0", prereleases=True)
+
+    @pytest.mark.parametrize(
+        "requirement, installed, expected",
+        [
+            ("diffusers>=0.44.0.dev0", "0.44.0", None),
+            ("diffusers>=0.44.0.dev0", "0.45.0.dev0", None),
+            ("diffusers>=0.44.0.dev0", "0.45.0", "diffusers>=0.45.0.dev0"),
+            ("safetensors>=0.8.0", "0.9.0", "safetensors>=0.9.0"),
+            ("safetensors>=0.8.0", "0.8.0", None),
+        ],
+    )
+    def test_refreshing_the_floors_keeps_a_dev_floor_a_dev_floor(
+        self, monkeypatch, requirement, installed, expected
+    ):
+        import importlib.util
+        from pathlib import Path
+
+        path = Path(__file__).resolve().parents[1] / "scripts/refresh_dep_floors.py"
+        spec = importlib.util.spec_from_file_location("refresh_dep_floors", path)
+        script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(script)
+        monkeypatch.setattr(script, "version", lambda name: installed)
+        assert script.refreshed(requirement) == expected
 
     def test_transformers_requirement_refuses_5170(self):
         """5.17.0 broke every generate_speech call (#232). Whether it is kept

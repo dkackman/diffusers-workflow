@@ -63,6 +63,16 @@ With anyio 4.17, starting ffmpeg could freeze and hang the read or write of a
 video for good; it was seen in the test suite, not on a server. On Linux and
 macOS, Ctrl-C in a terminal now reaches ffmpeg as well as dw.
 
+- **`templates/interpolate-frames` takes your clip.** It used to generate a
+  video with Mochi, which diffusers 0.44 deprecates, and smooth that. It now
+  smooths the clip given as `clip`; `prompt` and `seed` are gone. The result
+  plays at the clip's own rate times `multiplier`, not always at 60 fps.
+- **diffusers floor raised to 0.44.0** (was 0.43.0). The FasterCache step cache
+  needs it: diffusers' pipelines now hand the cache its timestep, so dw no
+  longer sets the callback that diffusers 0.45 removes. "Revert to a
+  known-good release" now installs 0.44.0. A git build of diffusers from before
+  2026-11-17 passes the floor but lacks this: update it before using FasterCache.
+
 ### 0.29.0
 
 <!-- Drafted from v0.28.0..develop at release prep (2026-12-28). Paste into the GitHub release body once the tag has published: gh release edit v0.29.0 --notes-file ... -->

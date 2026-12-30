@@ -6,7 +6,8 @@ after upgrading packages, review the diff, commit.
 
 Floors only move forward - a floor newer than the installed version is
 left alone (the venv is behind, not the pyproject). Specifiers other than
->= (markers, extras, exact pins) keep everything but the floor.
+>= (markers, extras, exact pins) keep everything but the floor. A floor written
+`X.dev0`, to admit the git builds that lead up to X, stays written that way.
 
     python scripts/refresh_dep_floors.py
 """
@@ -33,12 +34,12 @@ def refreshed(requirement_text):
         installed = Version(version(requirement.name))
     except (PackageNotFoundError, InvalidVersion):
         return None
-    if installed.is_prerelease or installed <= Version(floors[0].version):
+    floor = Version(floors[0].version)
+    if installed.is_prerelease or installed <= Version(floor.base_version):
         # A git/dev install is not a floor; neither is a venv that's behind
         return None
-    return requirement_text.replace(
-        f">={floors[0].version}", f">={installed.public}", 1
-    )
+    raised = f"{installed.public}.dev0" if floor.is_devrelease else installed.public
+    return requirement_text.replace(f">={floors[0].version}", f">={raised}", 1)
 
 
 def main():
