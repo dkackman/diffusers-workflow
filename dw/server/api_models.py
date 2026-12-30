@@ -759,7 +759,16 @@ class PlanEstimate(ApiModel):
     runs: int | None
     cached_minutes: int | float | None
     tempered: bool = sometimes()
-    observed_minutes: int | float = sometimes()
+    observed_minutes: int | float = sometimes(
+        "With `tempered`: the raw observed figure before the blend. With "
+        "`observed_runs`: the cold median of this machine's own runs at this "
+        "run's cost drivers, reported beside a declared per-step price that "
+        "stays the quote."
+    )
+    observed_runs: int = sometimes(
+        "How many cold runs `observed_minutes` is read from, beside a declared "
+        "per-step price. Absent when this machine has none at these cost drivers."
+    )
     curated_minutes: int | float = sometimes()
     low_confidence: bool = sometimes()
     inherited_from: str = sometimes(

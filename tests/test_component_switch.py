@@ -171,9 +171,15 @@ def test_a_variable_holding_no_boolean_is_refused(definition, arguments):
     assert "must be true or false" in error["message"]
 
 
-@pytest.mark.parametrize("value", ["yes", "", 0, 1, None, [], {}])
+@pytest.mark.parametrize("value", ["yes", "false", "", 0, 1, None, [], {}])
 def test_a_literal_that_is_no_boolean_is_refused(value):
-    assert Workflow(workflow_with(value), ".", "switch.json").validation_errors({})
+    (error,) = Workflow(workflow_with(value), ".", "switch.json").validation_errors({})
+    assert error["path"] == "steps[0].pipeline.transformer.enabled"
+    assert (
+        "'enabled' of component 'transformer' must be true or false"
+        in (error["message"])
+    )
+    assert error["message"].endswith(f"not {value!r}")
 
 
 def test_the_loader_refuses_a_switch_nothing_settled():

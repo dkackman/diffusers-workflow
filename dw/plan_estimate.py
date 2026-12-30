@@ -6,7 +6,9 @@ curated figure (`_tempered`) and rolling composed children in
 (`_rolled_up_estimate`). `_observed_block` reads the history a run's own
 arguments have, and where that is missing or thin scales the default-drivers
 bucket (`_scaled_observed`) or borrows the nearest run that loaded the weights
-(`_nearest_observed`). `_unpriced_reason` says why a run has no figure.
+(`_nearest_observed`). `_beside_the_price` reports a run's own history beside
+a declared per-step price, which it never replaces. `_unpriced_reason` says why
+a run has no figure.
 
 `dw/plan.py` calls this module to build the plan, and this module never
 imports `dw.plan` back. Nothing here knows a model.
@@ -439,11 +441,14 @@ def estimate(
     caller's own arguments fall in, so a resized list falls back to the
     curated figure rather than quoting the default list's minutes (#154).
     A composed child is not added to it: an observed run is the whole run,
-    children included, already measured.
+    children included, already measured. Beside a declared `per_step` price,
+    which is always the quote, it is only reported (`_beside_the_price`).
     """
+    beside = {}
     if declares_per_step(definition, device):
         # A declared per-step price is the quote: this box's whole-job
         # history does not split by what each shot renders (#1908)
+        beside = _beside_the_price(observed, definition, expanded, device)
         observed = None
     measured = _with_worst_case(
         _observed(observed, device), definition, expanded, device
@@ -537,7 +542,31 @@ def estimate(
         reason = _unpriced_reason(definition)
         if reason:
             result["unpriced_reason"] = reason
-    return result
+    return {**result, **beside}
+
+
+def _beside_the_price(observed, definition, expanded, device):
+    """What this box measured for this run's own cost drivers, as the fields
+    reported beside a declared `per_step` price: `observed_minutes` and
+    `observed_runs`, named as a workflow listing names them (#2340). The price
+    was fitted at one setting of a driver it does not read (a transformer
+    build, a weights dtype), so without these a run at another setting has a
+    history no caller can see.
+
+    Only the run's own bucket counts. Nothing is reported for history scaled
+    from other drivers, inherited from a template, or of a shot list whose
+    entries render something else than this one's (#796)."""
+    if not isinstance(observed, dict):
+        return {}
+    if observed.get("scaled") or observed.get("inherited_from"):
+        return {}
+    measured = _observed(observed, device)
+    if measured is None or _entry_cost_field_shifted(definition, expanded):
+        return {}
+    return {
+        "observed_minutes": measured["minutes"],
+        "observed_runs": measured["runs"],
+    }
 
 
 def _unpriced_reason(definition):

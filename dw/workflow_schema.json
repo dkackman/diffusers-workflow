@@ -1334,7 +1334,8 @@
                         "boolean",
                         "string"
                     ],
-                    "pattern": "^variable:"
+                    "pattern": "^variable:",
+                    "componentSwitch": true
                 },
                 "configuration": {
                     "type": "object",

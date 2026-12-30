@@ -106,6 +106,52 @@ class TestBasis:
             assert word in answer["scaled"]
 
 
+class TestHistoryBesideThePrice:
+    """#2340: the price stays the quote, and what this box measured at the
+    run's own drivers is reported next to it."""
+
+    BUILDS = {"sdnq": observed(minutes=3.0, runs=77), "comfy_int8": None}
+
+    def planned(self, plan, history, spec=None, **arguments):  # noqa: F811
+        def lookup(args):
+            return history.get(args.get("transformer_build", "sdnq"))
+
+        spec = spec or load(REFERENCE)
+        return plan(spec, arguments=arguments, observed=lookup)["estimate"]
+
+    def test_each_build_reports_its_own(self, plan):  # noqa: F811
+        history = {**self.BUILDS, "comfy_int8": observed(minutes=3.4, runs=1)}
+        comfy = self.planned(plan, history, transformer_build="comfy_int8")
+        sdnq = self.planned(plan, history)
+        assert (comfy["observed_minutes"], comfy["observed_runs"]) == (3.4, 1)
+        assert (sdnq["observed_minutes"], sdnq["observed_runs"]) == (3.0, 77)
+
+    def test_the_quote_is_unmoved(self, plan):  # noqa: F811
+        answer = self.planned(plan, self.BUILDS)
+        bare = quote(plan, load(REFERENCE))
+        assert {
+            key: value
+            for key, value in answer.items()
+            if key not in ("observed_minutes", "observed_runs")
+        } == bare
+
+    @pytest.mark.parametrize(
+        "own", [None, observed(minutes=2.0, runs=4, warm=True), observed(device="mps")]
+    )
+    def test_no_cold_run_of_its_own_reports_nothing(self, plan, own):  # noqa: F811
+        # The default build's 77 runs are never offered in its place
+        history = {**self.BUILDS, "comfy_int8": own}
+        answer = self.planned(
+            plan, history, transformer_build="comfy_int8", num_inference_steps=20
+        )
+        assert "observed_minutes" not in answer
+        assert "observed_runs" not in answer
+
+    def test_inherited_history_is_not_its_own(self, plan):  # noqa: F811
+        inherited = {**observed(), "inherited_from": "templates/x"}
+        assert "observed_runs" not in self.planned(plan, {"sdnq": inherited})
+
+
 class TestShotList:
     """The per_step part of a shot list is the sum of its entries priced
     alone, because setup is charged per entry. The z-image `draw_character`
