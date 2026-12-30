@@ -114,9 +114,13 @@ def _handle_my_task(task, arguments, previous_pipelines):
   declare one; a workflow with an undeclared command stays unpriced, its
   `unpriced_reason` naming it. Every other command declares one, except
   `batch_decode_post_process`, which needs an earlier pipeline and so is never
-  in a task-only workflow. A list input, or a glob or URL, has no probed
-  length, so such a command is priced on its fixed seconds. `RegistryTable("cost")` reads them;
-  `tests/test_task_rates.py` pins the price.
+  in a task-only workflow. Lengths are probed only for media arguments (named
+  like media, or in `media_arguments`). A list in one, such as
+  `concat_videos`' `videos`, is priced on the summed length of the entries that
+  probe. A list in any other argument (`crossfade_audio`'s `audios`), a still,
+  a glob or a URL has no probed length; a step with nothing else to measure is
+  priced on its command's fixed seconds. `RegistryTable("cost")` reads the
+  rates; `tests/test_task_rates.py` pins the price.
 
 `TASK_ARGUMENT_DOMAINS`, `TASK_ARGUMENT_CHOICES`, `TASK_STATIC_CHECKS`,
 `TASK_WHOLE_NUMBER_ARGUMENTS` and `TASK_MEDIA_ARGUMENTS` are read-only views of
