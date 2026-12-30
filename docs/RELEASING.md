@@ -72,6 +72,18 @@ macOS, Ctrl-C in a terminal now reaches ffmpeg as well as dw.
   longer sets the callback that diffusers 0.45 removes. "Revert to a
   known-good release" now installs 0.44.0. A git build of diffusers from before
   2026-11-17 passes the floor but lacks this: update it before using FasterCache.
+- **Border canvases no longer cut into the picture, and their sizes change.**
+  `add_border_and_mask` and `add_border_and_mask_with_size` now round each side
+  up to a multiple of 16. They used to round to the nearest 32, which could drop
+  the picture's outer rows and columns: a 1000x1000 picture with no border came
+  out at 992x992, and now comes out at 1008x1008. `templates/outpaint` and other
+  workflows using these tasks may give a slightly different size than before.
+- `add_border_and_mask` can extend a picture to a shape: `aspect` (`16:9`) picks
+  the smallest canvas that holds it, centred. `fill` makes the border `black`
+  (as before) or `grey`.
+- `composite_masked` has `match_tone`: it corrects the generated image's tone to
+  the source's before the paste, so a small shift in brightness or colour leaves
+  no band at the join. It is off by default.
 
 ### 0.29.0
 

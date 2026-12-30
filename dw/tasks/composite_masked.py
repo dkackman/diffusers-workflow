@@ -12,6 +12,11 @@ The mask is read as `remove_object` reads it (`prepare_mask`: binarized at
 128, resized nearest, grown by `dilate`), so a `segment` mask chains with no
 `invert`. The weight of the generated image is 1 inside the grown mask and
 falls to 0 over `feather` pixels outside it.
+
+An editing model can bring the whole picture back slightly off in tone, which
+leaves a band at the join. `match_tone` (#2347) measures that offset where both
+images show the original picture, outside the grown mask, and takes it out of
+the generated image before the paste (`tone_field`).
 """
 
 import logging
@@ -20,6 +25,7 @@ import numpy
 from PIL import Image
 
 from ..events import emit_log, emit_warning
+from ..references import DEFERRED, is_ref
 from ..task_domains import NON_NEGATIVE, check_arguments, whole_number
 from .registry import register_command
 from .remove_object import mask_is_empty, prepare_mask
@@ -32,6 +38,42 @@ EMPTY_MASK_WARNING = (
     "composite_masked: the mask is all black, so nothing of the generated "
     "image is kept; the source image is returned unchanged."
 )
+
+NO_TONE_WARNING = (
+    "composite_masked: 'match_tone' found nothing outside the mask where the "
+    "generated image matches the source, so its tone was not corrected."
+)
+
+# tone_field: a difference this far (0-255) from the median is content that
+# moved, not tone; the blur's sigma as a share of the shorter side, and its
+# floor; the wider blur's multiple of it, and the weight under which it takes over
+TONE_MOVED = 24.0
+TONE_SIGMA_SIDE = 0.04
+TONE_SIGMA_MIN = 4.0
+TONE_WIDER = 4
+TONE_THIN = 0.02
+
+
+def match_tone_problems(match_tone=None):
+    """[(argument, message)] for a `match_tone` that is not true or false. A
+    string "false" would read as on; it is refused rather than guessed at."""
+    if match_tone is None or isinstance(match_tone, bool):
+        return []
+    return [
+        (
+            "match_tone",
+            f"composite_masked needs 'match_tone' as true or false, got {match_tone!r}",
+        )
+    ]
+
+
+def composite_masked_errors(arguments):
+    """[(argument, message)] for the rules a literal workflow can break before
+    it runs, past the registration's domains (`match_tone_problems`)."""
+    match_tone = arguments.get("match_tone")
+    if is_ref(DEFERRED, match_tone):
+        return []
+    return match_tone_problems(match_tone)
 
 
 def _as_image(value, name):
@@ -65,8 +107,52 @@ def mask_weights(mask, feather):
     return weights.astype(numpy.float32)
 
 
+def tone_field(generated, source, known):
+    """The smooth per-channel offset (float, 0-255) that takes `generated` to
+    the tone of `source`, over the whole frame, or None when nothing matches.
+
+    Both are RGB arrays of one size; `known` is True where both show the
+    original picture. There, source minus generated is the tone offset, except
+    where it is more than TONE_MOVED from its median in any channel: content
+    that moved. The rest is blurred, weighted by what was kept. Where a blur
+    finds little to average (deep in the mask, inside a left-out patch) one
+    TONE_WIDER times as wide takes over, and past that the mean."""
+    import cv2
+
+    diff = source.astype(numpy.float32) - generated.astype(numpy.float32)
+    if not known.any():
+        return None
+    moved = numpy.abs(diff - numpy.median(diff[known], axis=0)).max(axis=2)
+    kept = known & (moved <= TONE_MOVED)
+    if not kept.any():
+        return None
+    weight = kept.astype(numpy.float32)
+    offset = diff * weight[..., None]
+
+    sigma = max(TONE_SIGMA_MIN, TONE_SIGMA_SIDE * min(kept.shape))
+    field = numpy.broadcast_to(diff[kept].mean(axis=0), diff.shape)
+    for width in (sigma * TONE_WIDER, sigma):
+        total, seen = (
+            cv2.GaussianBlur(part, (0, 0), width, borderType=cv2.BORDER_CONSTANT)
+            for part in (offset, weight)
+        )
+        field = (total + TONE_THIN * field) / (seen + TONE_THIN)[..., None]
+    return field
+
+
+def add_field(pixels, field):
+    """`pixels` (RGB uint8) with a `tone_field` added, rounded and clipped."""
+    corrected = numpy.rint(pixels.astype(numpy.float32) + field)
+    return corrected.clip(0, 255).astype(numpy.uint8)
+
+
 def composite_masked(
-    image, generated, mask, feather=DEFAULT_FEATHER, dilate=DEFAULT_DILATE
+    image,
+    generated,
+    mask,
+    feather=DEFAULT_FEATHER,
+    dilate=DEFAULT_DILATE,
+    match_tone=False,
 ):
     """Keep the source outside a mask and the generated image inside it.
 
@@ -81,6 +167,10 @@ def composite_masked(
             above (default 8); 0 is a hard edge
         dilate: Pixels to grow the mask by before the feather, a whole number
             0 or above (default 0)
+        match_tone: True corrects the generated image's tone to the source's
+            before the paste, measured outside the grown mask, where both show
+            the original picture (default False). Where nothing there matches,
+            it warns and pastes uncorrected
 
     Returns:
         RGB PIL Image the source's size; every pixel beyond the grown mask
@@ -91,6 +181,8 @@ def composite_masked(
     feather = DEFAULT_FEATHER if feather is None else feather
     dilate = DEFAULT_DILATE if dilate is None else dilate
     check_arguments("composite_masked", feather=feather, dilate=dilate)
+    for _, message in match_tone_problems(match_tone):
+        raise ValueError(message)
 
     source = _as_image(image, "image").convert("RGB")
     mask_image = _as_image(mask, "mask")
@@ -106,6 +198,13 @@ def composite_masked(
 
     source_pixels = numpy.asarray(source)
     generated_pixels = numpy.asarray(generated)
+    if match_tone:
+        known = numpy.asarray(grown) == 0
+        field = tone_field(generated_pixels, source_pixels, known)
+        if field is None:
+            emit_warning(NO_TONE_WARNING)
+        else:
+            generated_pixels = add_field(generated_pixels, field)
     blended = numpy.rint(
         generated_pixels * weights + source_pixels * (1.0 - weights)
     ).astype(numpy.uint8)
@@ -147,9 +246,17 @@ def composite_masked(
             "Pixels to grow the mask by before the feather, a whole number 0 "
             "or above, default 0."
         ),
+        "match_tone": (
+            "True corrects the generated image's tone to the source's before "
+            "the paste, so a slightly different brightness or colour leaves no "
+            "band at the join: for an outpaint, or a model that repaints the "
+            "whole picture. Measured outside the mask; where nothing there "
+            "matches, it warns and pastes uncorrected. Default false."
+        ),
     },
     domains={"feather": NON_NEGATIVE, "dilate": NON_NEGATIVE},
     whole_numbers=("feather", "dilate"),
+    static_check=composite_masked_errors,
     media_arguments=("generated", "mask"),
     still_arguments=("generated", "mask"),
     cost={"fixed_seconds": 1, "per_input_second": 0},

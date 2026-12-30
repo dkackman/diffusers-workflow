@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw
 from dw.task_domains import task_argument_errors
 from dw.tasks.composite_masked import (
     EMPTY_MASK_WARNING,
+    NO_TONE_WARNING,
     composite_masked,
     mask_weights,
 )
@@ -147,6 +148,114 @@ class TestEmptyMask:
         assert out.tobytes() == src.tobytes()
 
 
+CANVAS = (320, 192)
+PAD = (224, 0, 319, 191)
+
+
+def picture():
+    """A smooth-textured picture, away from black and white."""
+    rng = np.random.default_rng(2347)
+    small = Image.fromarray(rng.integers(90, 150, (16, 27, 3), dtype=np.uint8))
+    return np.asarray(small.resize(CANVAS, Image.BICUBIC))
+
+
+def shaded(pixels, offset):
+    return Image.fromarray(np.rint(pixels + offset).clip(0, 255).astype(np.uint8))
+
+
+class TestMatchTone:
+    """An outpaint: the pad on the right is generated, the rest came back with
+    its tone shifted."""
+
+    # along the join: what lies past it takes the tone measured beside it
+    RAMP = np.linspace(-4, 8, CANVAS[1])[:, None, None] * np.array([1.0, 0.5, -0.5])
+
+    def composite(self, offset, **kwargs):
+        whole = picture()
+        gen = kwargs.pop("generated", None) or shaded(whole, offset)
+        mask = box_mask(CANVAS, PAD)
+        out = composite_masked(Image.fromarray(whole), gen, mask, **kwargs)
+        return whole, np.asarray(gen), np.asarray(out)
+
+    @pytest.mark.parametrize(
+        "offset", [6.0, -9.0, 5 + RAMP], ids=["up", "down", "ramp"]
+    )
+    def test_an_offset_and_a_gradient_are_removed(self, offset):
+        pad = np.s_[:, PAD[0] :]
+        whole, _, off = self.composite(offset)
+        _, _, on = self.composite(offset, match_tone=True)
+        assert np.abs(off[pad].astype(int) - whole[pad]).mean() > 3
+        assert np.abs(on[pad].astype(int) - whole[pad]).mean() < 1.5
+        # and at the join itself, where a band would show
+        join = np.s_[:, PAD[0] : PAD[0] + 16]
+        assert (
+            np.abs((on[join].astype(int) - whole[join]).mean(axis=(0, 1))).max() < 0.5
+        )
+
+    def test_the_source_stays_exact_past_the_feather(self):
+        whole, _, out = self.composite(6.0, match_tone=True)
+        assert np.array_equal(out[:, : PAD[0] - 8], whole[:, : PAD[0] - 8])
+
+    def test_moved_content_is_ignored(self):
+        whole = picture()
+        moved = np.array(shaded(whole, 6.0))
+        moved[60:130, 130:215] = 255  # beside the join, not in the source
+        _, _, out = self.composite(
+            None, generated=Image.fromarray(moved), match_tone=True
+        )
+        pad = np.s_[:, PAD[0] :]
+        assert np.abs(out[pad].astype(int) - whole[pad]).max() <= 1
+
+    def test_what_is_painted_in_the_mask_is_not_measured(self):
+        whole = picture()
+        painted = np.array(shaded(whole, 6.0))
+        painted[:, PAD[0] :] = 40
+        _, _, out = self.composite(
+            None, generated=Image.fromarray(painted), match_tone=True
+        )
+        assert np.abs(out[:, PAD[0] :].astype(int) - 34).max() <= 1
+
+    def test_off_pastes_the_generated_as_it_came(self):
+        _, gen, default = self.composite(6.0)
+        _, _, off = self.composite(6.0, match_tone=False)
+        assert np.array_equal(default, off)
+        assert np.array_equal(default[:, PAD[0] :], gen[:, PAD[0] :])
+
+    @pytest.mark.parametrize("why", ["unlike", "all white"])
+    def test_nothing_matching_warns_and_pastes_uncorrected(self, why):
+        src = Image.fromarray(picture())
+        gen, mask = shaded(picture(), 6.0), Image.new("L", CANVAS, 255)
+        if why == "unlike":
+            # half the frame far brighter, half far darker: the median is neither
+            half = np.where(np.arange(CANVAS[0])[None, :, None] % 2, 80, -80)
+            gen, mask = shaded(picture(), half), box_mask(CANVAS, PAD)
+        plain = composite_masked(src, gen, mask)
+        with mock.patch("dw.tasks.composite_masked.emit_warning") as warn:
+            out = composite_masked(src, gen, mask, match_tone=True)
+        warn.assert_called_once_with(NO_TONE_WARNING)
+        assert out.tobytes() == plain.tobytes()
+
+    def test_the_task_runs_it(self):
+        src, mask = Image.fromarray(picture()), box_mask(CANVAS, PAD)
+        gen = shaded(picture(), 6.0)
+        out = run_task(
+            {"image": src, "generated": gen, "mask": mask, "match_tone": True}
+        )
+        direct = composite_masked(src, gen, mask, match_tone=True)
+        assert out.tobytes() == direct.tobytes()
+
+    @pytest.mark.parametrize("value", ["true", "false", 1, 0, 0.5])
+    def test_a_non_boolean_is_refused(self, value):
+        errors = task_argument_errors({"steps": [step({"match_tone": value})]})
+        assert [e["path"] for e in errors] == ["steps[0].task.arguments.match_tone"]
+        with pytest.raises(ValueError, match="match_tone"):
+            composite_masked(source(), generated(), box_mask(), match_tone=value)
+
+    @pytest.mark.parametrize("value", [True, False, "variable:tone"])
+    def test_a_boolean_or_a_reference_is_clean(self, value):
+        assert task_argument_errors({"steps": [step({"match_tone": value})]}) == []
+
+
 class TestTheCommand:
     def test_the_task_runs_and_drops_the_device(self):
         out = run_task(
@@ -214,6 +323,7 @@ class TestRegistration:
         assert {"image", "generated", "mask", "feather", "dilate"} <= set(params)
         assert params["feather"]["default"] == 8
         assert params["dilate"]["default"] == 0
+        assert params["match_tone"]["default"] is False
 
     def test_it_declares_a_cost_and_runs_no_model(self):
         from dw.tasks.registry import RegistryTable

@@ -1,10 +1,110 @@
+"""
+Outpaint canvases: a picture on a larger canvas, and the mask of what to paint.
+
+`add_border_and_mask` extends each side by a fraction of the picture, grows the
+canvas to an aspect ratio, or both; `add_border_and_mask_with_size` fits the
+picture inside a given size. Every canvas side is rounded UP to a multiple of
+`CANVAS_MULTIPLE`, so a canvas never cuts into its picture (#2347).
+"""
+
+import re
+
 from PIL import Image
+
+from ..references import DEFERRED, is_ref
+from ..task_domains import choice_errors
+
+COMMAND = "add_border_and_mask"
+CANVAS_MULTIPLE = 16
+FILLS = {"black": (0, 0, 0), "grey": (128, 128, 128)}
+
+
+def _round_up(size):
+    """The next whole multiple of CANVAS_MULTIPLE at or above `size`."""
+    return -int(-size // CANVAS_MULTIPLE) * CANVAS_MULTIPLE
+
+
+def parse_aspect(aspect):
+    """(width, height) of an `aspect` such as "16:9", None for none (empty or
+    None), or ValueError worded as the command's refusal. The one parse, shared
+    by the static check and the run."""
+    if aspect is None or aspect == "":
+        return None
+    match = isinstance(aspect, str) and re.fullmatch(
+        r"\s*([0-9]+)\s*:\s*([0-9]+)\s*", aspect
+    )
+    ratio = (int(match[1]), int(match[2])) if match else (0, 0)
+    if 0 in ratio:
+        raise ValueError(
+            f"{COMMAND} needs 'aspect' as two whole numbers above 0 joined by a "
+            f"colon, like 16:9, or empty for none, got {aspect!r}"
+        )
+    return ratio
+
+
+def border_errors(arguments):
+    """[(argument, message)] for the add_border_and_mask rules a literal
+    workflow can break before it runs: `fill` outside its choices, and an
+    `aspect` that is not a ratio."""
+    errors = choice_errors(COMMAND, arguments)
+    aspect = arguments.get("aspect")
+    if not is_ref(DEFERRED, aspect):
+        try:
+            parse_aspect(aspect)
+        except ValueError as error:
+            errors.append(("aspect", str(error)))
+    return errors
+
+
+def _grown_to(width, height, ratio):
+    """The smallest size of shape `ratio` that holds width x height. Whole
+    number arithmetic, so an exact shape grows by nothing."""
+    across, down = ratio
+    if width * down < height * across:
+        return -(-height * across // down), height
+    return width, -(-width * down // across)
 
 
 def add_border_and_mask(
-    image, zoom_all=1.0, zoom_left=0, zoom_right=0, zoom_up=0, zoom_down=0, overlap=0
+    image,
+    zoom_all=1.0,
+    zoom_left=0,
+    zoom_right=0,
+    zoom_up=0,
+    zoom_down=0,
+    overlap=0,
+    fill="black",
+    aspect="",
 ):
-    """Adds a black border around the image with individual side control and mask overlap"""
+    """Put a picture, unscaled, on a larger canvas, with the mask of the border.
+
+    Each canvas side is rounded up to a multiple of 16. That remainder goes to
+    the right and bottom, or is split evenly when `aspect` is given.
+
+    Args:
+        image: The picture to extend
+        zoom_all: Total size relative to the picture, added evenly to all
+            sides: 2.0 is twice as wide and high (default 1.0, nothing)
+        zoom_left: Border on the left, as a fraction of the picture's width
+        zoom_right: Border on the right, as a fraction of the picture's width
+        zoom_up: Border on top, as a fraction of the picture's height
+        zoom_down: Border at the bottom, as a fraction of the picture's height
+        overlap: How far the mask reaches into the picture from each edge, as
+            a fraction of its size
+        fill: The border's colour: 'black' (default) or 'grey' (#808080)
+        aspect: Grow the canvas to this shape, like 16:9 or 9:16: the smallest
+            one that holds the picture, centred. Empty (default) for none.
+            With zoom_* too, those are added first. On its own, a picture that
+            already has the shape is an error: there is nothing to extend
+
+    Returns:
+        Dictionary with 'bordered_image' and 'mask' (white over the border)
+    """
+    if fill not in FILLS:
+        raise ValueError(
+            f"{COMMAND} needs 'fill' as one of {list(FILLS)}, got {fill!r}"
+        )
+    ratio = parse_aspect(aspect)
     orig_width, orig_height = image.size
 
     # Calculate padding for each side (in pixels)
@@ -27,15 +127,28 @@ def add_border_and_mask(
         top_pad += int(orig_height * extra_each_side)
         bottom_pad += int(orig_height * extra_each_side)
 
-    # Calculate new dimensions (ensure they're multiples of 32)
-    new_width = 32 * round((orig_width + left_pad + right_pad) / 32)
-    new_height = 32 * round((orig_height + top_pad + bottom_pad) / 32)
+    width = orig_width + left_pad + right_pad
+    height = orig_height + top_pad + bottom_pad
+    paste_x, paste_y = left_pad, top_pad
+    if ratio is None:
+        new_width, new_height = _round_up(width), _round_up(height)
+    else:
+        grown = _grown_to(width, height, ratio)
+        # A pixel or less is the ratio's own rounding (1366x768 is 16:9)
+        if (width, height) == image.size and (
+            grown[0] - width <= 1 and grown[1] - height <= 1
+        ):
+            raise ValueError(
+                f"{COMMAND}: the picture is {width}x{height}, already "
+                f"{aspect.strip()}, so there is nothing to extend - give another "
+                "'aspect', or extend a side with zoom_left, zoom_right, zoom_up "
+                "or zoom_down"
+            )
+        new_width, new_height = _round_up(grown[0]), _round_up(grown[1])
+        paste_x += (new_width - width) // 2
+        paste_y += (new_height - height) // 2
 
-    # Create new image with black border
-    bordered_image = Image.new("RGB", (new_width, new_height), (0, 0, 0))
-    # Paste original image in position
-    paste_x = left_pad
-    paste_y = top_pad
+    bordered_image = Image.new("RGB", (new_width, new_height), FILLS[fill])
     bordered_image.paste(image, (paste_x, paste_y))
 
     # Create mask (white where the border is, black where the original image was)
@@ -57,7 +170,8 @@ def add_border_and_mask(
 def add_border_and_mask_with_size(image, width, height, overlap=0):
     """
     Resizes the original image to fit within the target dimensions while maintaining
-    its aspect ratio, then adds borders as needed to reach the exact target size.
+    its aspect ratio, then adds black borders as needed to reach the target size,
+    each side rounded up to a multiple of 16.
 
     Args:
         image: PIL Image object
@@ -68,9 +182,8 @@ def add_border_and_mask_with_size(image, width, height, overlap=0):
     Returns:
         Dictionary with 'bordered_image' and 'mask'
     """
-    # Ensure width and height are multiples of 32
-    width = 32 * round(width / 32)
-    height = 32 * round(height / 32)
+    width = _round_up(width)
+    height = _round_up(height)
 
     # Get original dimensions
     orig_width, orig_height = image.size
