@@ -45,7 +45,8 @@ dependencies = [
     # install.sh layers on (and the web UI's System page can install). It is
     # written with `.dev0` because git HEAD goes on calling itself X.dev0 for a
     # while after X is released, and pip ranks that below X: a bare `>=X` would
-    # replace a host's git build with the release
+    # replace a host's git build with the release. pip then also accepts a
+    # release candidate of a later version, though diffusers publishes none
     "diffusers>=0.44.0.dev0",
     # The floor is past 5.17.0, whose TextToAudioPipeline.preprocess called
     # BatchEncoding.to(dtype=...) and broke every generate_speech call (#169,

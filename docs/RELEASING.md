@@ -65,7 +65,8 @@ to keep the old behavior. macOS and Windows are unchanged.
 - **diffusers floor raised to 0.44.0** (was 0.43.0). The FasterCache step cache
   needs it: diffusers' pipelines now hand the cache its timestep, so dw no
   longer sets the callback that diffusers 0.45 removes. "Revert to a
-  known-good release" now installs 0.44.0.
+  known-good release" now installs 0.44.0. A git build of diffusers from before
+  2026-11-17 passes the floor but lacks this: update it before using FasterCache.
 
 ### 0.29.0
 
