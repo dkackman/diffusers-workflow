@@ -5,8 +5,8 @@ A workflow's top-level `host_ram_gb` (a number, or a `variable:` a
 `presets` bundle sets, per `tier` or `transformer_build`; a null one declares
 nothing) is the figure; `with_margin` is the margin the host-RAM gate keeps
 over any projected peak. Admission refuses a run whose declaration plus margin
-exceeds the machine's total RAM (`host_too_small`), and a `preference:` resolution skips a target for the same verdict
-(dw/preferences.py), so the two never disagree.
+exceeds the machine's total RAM (`host_too_small`), and a `preference:`
+resolution skips a target for the same verdict (dw/preferences.py), so the two never disagree.
 
 One need is read off the run instead of declared (#1905): on Apple silicon a
 component SDNQ quantizes as it loads is held whole, unquantized, in the memory
