@@ -1387,6 +1387,7 @@ that is already on the server as `output:<name>` or `asset:<name>`.
 | Resize or letterbox a clip; crop a still | `templates/recenter-crop` (still) | `fit_to_model`; `recenter_crop` |
 | Grade, add grain, sharpen, steady | | `grade`, `apply_lut`, `film_grain`, `sharpen`, `stabilize_video` |
 | Slow down, speed up | `templates/change-speed` | `change_speed` |
+| Smoother motion, a higher frame rate (GPU) | `templates/interpolate-frames` | `interpolate_frames` |
 | Play backwards | `templates/reverse-clip` | `reverse_video` |
 | Punch in, push in or pull out | `templates/punch-in` | `punch_in` |
 | Camera shake, or a jolt at an impact | `templates/camera-shake` | `shake_video` |

@@ -4689,13 +4689,15 @@ No frame is blended across a hard cut: the frames between the two shots repeat t
     "task": {
         "command": "interpolate_frames",
         "arguments": {
-            "video": "previous_result:generate_video",
+            "video": "asset:clip.mp4",
             "multiplier": 2
         }
     },
-    "result": { "content_type": "video/mp4", "fps": 60 }
+    "result": { "content_type": "video/mp4" }
 }
 ```
+
+The result plays at the source's fps times `multiplier`, so leave `fps` off the `result`. Frames that carry no rate of their own, such as a pipeline's bare frame list, need it there: their own rate times `multiplier`.
 
 | Argument | Required | Description |
 | -------- | -------- | ----------- |
@@ -4739,7 +4741,7 @@ is still over the mark, reroll the take.
 
 The IFNet v4.13 architecture is vendored; the weights download on first use. A validate's `downloads_required` lists the `model_name` / `filename` file when it is not cached.
 
-**Example:** [interpolate-frames.json](../workflows/templates/interpolate-frames.json) — Generate video with Mochi, then 2x interpolate from 30fps to 60fps.
+**Example:** [interpolate-frames.json](../workflows/templates/interpolate-frames.json) — Raise a finished clip's frame rate 2x, 4x or 8x at the same length. The result is silent.
 
 ## Metadata Embedding
 

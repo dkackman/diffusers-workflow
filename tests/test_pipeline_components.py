@@ -75,33 +75,20 @@ class TestDeclaredComponentNames:
 
 
 class TestFasterCacheWiring:
-    """FasterCache needs a current-timestep callback JSON cannot express"""
+    """What dw sets on a FasterCache config, and what it leaves to diffusers"""
 
-    def test_callback_is_wired_to_the_pipeline(self):
+    def test_the_deprecated_timestep_callback_is_not_set(self):
+        """diffusers removes `current_timestep_callback` in 0.45: its pipelines
+        pass the timestep through `cache_context(name, timestep=...)`"""
         from diffusers import FasterCacheConfig
 
         config = FasterCacheConfig()
-        assert config.current_timestep_callback is None
-
         pipeline = MagicMock()
-        pipeline._current_timestep = 17
 
         enable_cache_on_transformer(pipeline, config)
 
         pipeline.transformer.enable_cache.assert_called_once_with(config)
-        assert config.current_timestep_callback() == 17
-
-    def test_an_explicit_callback_is_left_alone(self):
-        from diffusers import FasterCacheConfig
-
-        def callback():
-            return 3
-
-        config = FasterCacheConfig(current_timestep_callback=callback)
-
-        enable_cache_on_transformer(MagicMock(), config)
-
-        assert config.current_timestep_callback is callback
+        assert getattr(config, "current_timestep_callback", None) is None
 
     def test_guidance_embeds_infers_distilled(self):
         from diffusers import FasterCacheConfig

@@ -1,54 +1,26 @@
 {
-    "id": "InterpolateFrames",
-    "description": "Generates a short Mochi video, then smooths it by interpolating extra frames between the generated ones.",
-    "variables": {
-        "prompt": "A cat walking across a sunlit room",
-        "multiplier": 2,
-        "seed": null
-    },
-    "seed": "variable:seed",
-    "steps": [
-        {
-            "name": "generate_video",
-            "pipeline": {
-                "configuration": {
-                    "offload": "sequential",
-                    "component_type": "MochiPipeline",
-                    "vae": {
-                        "enable_tiling": true,
-                        "enable_slicing": true
-                    }
-                },
-                "from_pretrained_arguments": {
-                    "model_name": "genmo/mochi-1-preview",
-                    "variant": "bf16",
-                    "torch_dtype": "torch.bfloat16"
-                },
-                "arguments": {
-                    "prompt": "variable:prompt",
-                    "num_frames": 85
-                }
-            },
-            "result": {
-                "content_type": "video/mp4",
-                "save": false,
-                "fps": 30
-            }
-        },
-        {
-            "name": "interpolate",
-            "task": {
-                "command": "interpolate_frames",
-                "arguments": {
-                    "video": "previous_result:generate_video",
-                    "multiplier": "variable:multiplier"
-                }
-            },
-            "result": {
-                "content_type": "video/mp4",
-                "fps": 60,
-                "subfolder": "final"
-            }
+  "id": "InterpolateFrames",
+  "description": "Makes the motion of a clip that is already rendered smoother, by drawing new frames between its own with RIFE. 'clip' is the video: an 'output:' or 'asset:' ref. 'multiplier' is how many times the frame rate goes up: 2, 4 or 8. The clip keeps its length, so 24 fps at 2 plays at 48 fps. Nothing is blended across a hard cut. The result is silent: put the clip's own sound back with pair_audio. For slow motion, run change_speed on the result with its fps set to the clip's own rate. Runs on the GPU.",
+  "summary": "Raise a finished clip's frame rate 2x, 4x or 8x for smoother motion. The result is silent.",
+  "shape": "utility",
+  "variables": {
+    "clip": "asset:clip.mp4",
+    "multiplier": 2
+  },
+  "steps": [
+    {
+      "name": "interpolate",
+      "task": {
+        "command": "interpolate_frames",
+        "arguments": {
+          "video": "variable:clip",
+          "multiplier": "variable:multiplier"
         }
-    ]
+      },
+      "result": {
+        "content_type": "video/mp4",
+        "subfolder": "final"
+      }
+    }
+  ]
 }
