@@ -4697,7 +4697,7 @@ No frame is blended across a hard cut: the frames between the two shots repeat t
 }
 ```
 
-The result plays at the source's fps times `multiplier`, so leave `fps` off the `result`. Frames that carry no rate of their own, such as a pipeline's bare frame list, need it there.
+The result plays at the source's fps times `multiplier`, so leave `fps` off the `result`. Frames that carry no rate of their own, such as a pipeline's bare frame list, need it there: their own rate times `multiplier`.
 
 | Argument | Required | Description |
 | -------- | -------- | ----------- |
