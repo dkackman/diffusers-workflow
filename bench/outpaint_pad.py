@@ -1,4 +1,4 @@
-"""Outpaint probe pads (#2024, feature #2012 plan v1): CPU only.
+"""Outpaint probe pads (#2024, feature #2012; the grey pad #2336): CPU only.
 
 For a source still and a target aspect it writes the inputs every arm of the
 probe runs on:
@@ -9,6 +9,8 @@ probe runs on:
   scaled linearly with the canvas's side (by sqrt(canvas pixels / 1 MP)), so
   the softness is the same fraction of the frame at any size;
 - `<name>-flat.png`: the source's mean colour, original pasted at the box;
+- `<name>-grey.png`: solid `GREY` (#808080), original pasted at the box, the pad
+  the Klein outpaint LoRA was trained to replace;
 - `<name>-mask.png`: white on the pad, black on the original - the polarity
   `add_border_and_mask` returns and `composite_masked` reads;
 - `<name>-source.png`: the source as RGB, the reference the scorer measures
@@ -41,6 +43,7 @@ from PIL import Image, ImageFilter
 
 GRID = 16
 BLUR_RADIUS = 42.0
+GREY = 128
 ONE_MP = 1_000_000
 
 # The probe's four sources: licence-clear stills the repo's templates already
@@ -135,7 +138,7 @@ def _paste(canvas: NDArray[Any], src: NDArray[Any], box) -> NDArray[Any]:
 
 
 def make_pads(source: Image.Image, aspect: tuple[int, int]) -> dict[str, Any]:
-    """The mirror-blur and flat canvases, the border mask and the record."""
+    """The mirror-blur, flat and grey canvases, the border mask and the record."""
     src_img = source.convert("RGB")
     src = np.asarray(src_img)
     h, w = src.shape[:2]
@@ -148,6 +151,7 @@ def make_pads(source: Image.Image, aspect: tuple[int, int]) -> dict[str, Any]:
 
     colour = mean_colour(src)
     flat = _paste(np.full((ch, cw, 3), colour, dtype=np.uint8), src, box)
+    grey = _paste(np.full((ch, cw, 3), GREY, dtype=np.uint8), src, box)
 
     mask = np.full((ch, cw), 255, dtype=np.uint8)
     x0, y0, x1, y1 = box
@@ -165,6 +169,7 @@ def make_pads(source: Image.Image, aspect: tuple[int, int]) -> dict[str, Any]:
         "source": src_img,
         "mirror-blur": Image.fromarray(mirror_blur),
         "flat": Image.fromarray(flat),
+        "grey": Image.fromarray(grey),
         "mask": Image.fromarray(mask, "L"),
         "record": record,
     }
@@ -176,7 +181,7 @@ def write_pads(
     out.mkdir(parents=True, exist_ok=True)
     pads = make_pads(Image.open(source_path), aspect)
     files = {}
-    for kind in ("source", "mirror-blur", "flat", "mask"):
+    for kind in ("source", "mirror-blur", "flat", "grey", "mask"):
         files[kind] = f"{name}-{kind}.png"
         pads[kind].save(out / files[kind])
     record = {"name": name, "source_file": source_path.name, **pads["record"]}

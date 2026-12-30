@@ -51,7 +51,12 @@ A PyPI install gets released `diffusers`, which may lag the newest pipelines; in
 
 GitHub generates notes from commits at tag time. The sections below are the hand-written notes: the newest is drafted at release prep and pasted into the GitHub release body once the tag has published (`gh release edit v<version> --notes-file ...`). Items a branch's author wants the next note to name go in a new section at the top.
 
-### Next
+### 0.30.0
+
+On Linux, dw now sets `NUMPY_MADVISE_HUGEPAGE=0` unless you have set it yourself.
+On a host with transparent huge page `defrag=madvise`, numpy's request for huge
+pages could hold up video decode and save for minutes. Set `NUMPY_MADVISE_HUGEPAGE=1`
+to keep the old behavior. macOS and Windows are unchanged.
 
 - **`templates/interpolate-frames` takes your clip.** It used to generate a
   video with Mochi, which diffusers 0.44 deprecates, and smooth that. It now

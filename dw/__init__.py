@@ -50,6 +50,20 @@ if "HF_ENABLE_PARALLEL_LOADING" not in os.environ:
     os.environ["HF_ENABLE_PARALLEL_LOADING"] = _parallel_loading_default(sys.platform)
 
 
+def _set_numpy_hugepage_default(environ, platform):
+    """NUMPY_MADVISE_HUGEPAGE=0 on Linux, keeping any value already set.
+
+    numpy otherwise asks for huge pages on large arrays, which on a Linux host
+    with THP defrag=madvise can stall in memory compaction: video decode and
+    save held up for minutes (#2226, #2337). numpy reads the variable once, at
+    its first import, so nothing may import numpy above this call."""
+    if platform == "linux":
+        environ.setdefault("NUMPY_MADVISE_HUGEPAGE", "0")
+
+
+_set_numpy_hugepage_default(os.environ, sys.platform)
+
+
 def _inductor_cache_dir_default(environ):
     """Where torch.compile keeps its on-disk cache.
 

@@ -1,4 +1,4 @@
-"""Outpaint probe scorer (#2024, feature #2012 plan v1): CPU only.
+"""Outpaint probe scorer (#2024, feature #2012; tone step and shift #2336): CPU only.
 
 Scores every arm's output against the pads `bench/outpaint_pad.py` wrote, and
 draws one contact sheet. Per source it reads `<pads>/<source>.json` and
@@ -27,15 +27,33 @@ Per output:
    frame;
 4. **haze** - Laplacian variance in the pad (beyond `SEAM_GAP` of the box)
    over the Laplacian variance inside the box. Near 1 the pad is as sharp as
-   the source; far below 1 it is soft.
+   the source; far below 1 it is soft;
+5. **tone** - the tonal band `seam` can't see (Don's #2012 verdict). Each box
+   edge with pad beyond it is cut into `TONE_SEGMENT` px segments; a segment's
+   step is the mean L* of the band `TONE_BAND` px outside the edge minus the
+   same band inside it. It is taken on the composite and on the *uncorrected*
+   raw output (canvas size), and the difference is the step the paste added: a
+   brightness edge the scene itself has is in both, and cancels. Per edge:
+   `mean`, `worst` (the segment furthest from 0, sign kept) and `composite`
+   (the mean without the control). An edge whose `mean` is `TONE_T` or more
+   from 0 is flagged. A corrected arm (`<arm>-corr`, bench/outpaint_tone.py)
+   is still read against `<arm>`'s raw;
+6. **shift** - on the raw output at canvas size: how far the picture moved
+   inside the box, px, by phase correlation on each quadrant of it. The worst
+   quadrant is reported, so a zoom shows as well as a slide. A quadrant whose
+   correlation peak is under `SHIFT_RESPONSE` has no shift to read (a blank
+   wall) and is listed as unread.
 
 It also checks what the stage's acceptance asks of a composite: the canvas's
 size, and the box (inset by the composite's feather, 8 px) byte-identical to
 the source.
 
 Run: venv/bin/python bench/outpaint_score.py --pads DIR --outputs DIR [--out DIR]
-writes `outpaint-2012.json` and `outpaint-2012-sheet.png` into `--out`
-(default `--outputs`) and prints the markdown table.
+    [--arms K-mb-v,K-lora] [--name outpaint-2325]
+writes `<name>.json` and `<name>-sheet.png` (a thumbnail row per source, then
+each padded box edge at full size) into `--out` (default `--outputs`) and prints
+the markdown table. An arm outside `ARMS`, asked for or found among the
+outputs, is an error.
 """
 
 from __future__ import annotations
@@ -50,7 +68,18 @@ import numpy as np
 from numpy.typing import NDArray
 from PIL import Image, ImageDraw
 
-ARMS = ("K-mb-u", "K-mb-v", "K-flat-u", "K-flat-v", "Z-base", "Fill")
+CORRECTED = "-corr"  # an arm's tone-corrected twin (bench/outpaint_tone.py)
+ARMS = (
+    "K-mb-u",
+    "K-mb-v",
+    "K-mb-v" + CORRECTED,
+    "K-flat-u",
+    "K-flat-v",
+    "K-lora",
+    "K-lora" + CORRECTED,
+    "Z-base",
+    "Fill",
+)
 INSET = 8  # drift inset; also composite_masked's default feather
 PSNR_CAP = 100.0
 BAND = 4
@@ -60,6 +89,11 @@ SEAM_GAP = 16
 EDGE_T = 60.0
 FLAT_T = 2.0
 FRAME_FLAG = 0.5
+TONE_BAND = (8, 40)  # px from the edge; the near end clears the composite's feather
+TONE_SEGMENT = 64
+TONE_T = 1.0  # L*
+SHIFT_RESPONSE = 0.05
+STRIP = 160  # px across a box edge in the sheet's full-size crops
 THUMB_H = 320
 LABEL_H = 22
 PAD = 6
@@ -148,6 +182,81 @@ def seam(composite: NDArray[Any], box) -> dict[str, Any]:
             continue
         per_edge[name] = round(edge / max(float(np.median(refs)), 1e-6), 3)
     return {"seam": max(per_edge.values()) if per_edge else None, "edges": per_edge}
+
+
+def _lightness(rgb: NDArray[Any]) -> NDArray[Any]:
+    """CIE L*, 0-100."""
+    lab = cv2.cvtColor(rgb.astype(np.float32) / 255.0, cv2.COLOR_RGB2LAB)
+    return lab[..., 0].astype(np.float64)
+
+
+def _segments(span: tuple[int, int]) -> list[tuple[int, int]]:
+    """`TONE_SEGMENT` px pieces of the edge; a short remainder joins the last."""
+    s0, s1 = span
+    count = max(1, (s1 - s0) // TONE_SEGMENT)
+    starts = [s0 + i * TONE_SEGMENT for i in range(count)]
+    return list(zip(starts, starts[1:] + [s1]))
+
+
+def _edge_steps(light: NDArray[Any], axis, at, span, inward) -> NDArray[Any]:
+    """Outside band minus inside band, per segment of one box edge."""
+    near, far = TONE_BAND
+    across = light if axis == "x" else light.T
+    low, high = across[:, max(0, at - far) : at - near], across[:, at + near : at + far]
+    outside, inside = (low, high) if inward > 0 else (high, low)
+    return np.array(
+        [outside[a:b].mean() - inside[a:b].mean() for a, b in _segments(span)]
+    )
+
+
+def tone_step(
+    composite: NDArray[Any], control: NDArray[Any], box
+) -> dict[str, dict[str, float]]:
+    """Per box edge, the L* step in `composite` that `control` (the uncorrected
+    raw output, already canvas-sized) doesn't have."""
+    comp_l, control_l = _lightness(composite), _lightness(control)
+    ch, cw = comp_l.shape
+    out = {}
+    for name, *edge in _edges(box, (cw, ch)):
+        plain = _edge_steps(comp_l, *edge)
+        added = plain - _edge_steps(control_l, *edge)
+        out[name] = {
+            "mean": round(float(added.mean()), 2),
+            "worst": round(float(added[np.abs(added).argmax()]), 2),
+            "composite": round(float(plain.mean()), 2),
+        }
+    return out
+
+
+def tone_flags(tone: dict[str, dict[str, float]]) -> list[str]:
+    return [name for name, edge in tone.items() if abs(edge["mean"]) >= TONE_T]
+
+
+def picture_shift(raw: NDArray[Any], source: NDArray[Any], box) -> dict[str, Any]:
+    """How far `raw` (already canvas-sized) moved the picture inside the box."""
+    x0, y0, x1, y1 = box
+    a, b = _grey(source), _grey(raw[y0:y1, x0:x1])
+    h, w = a.shape
+    quadrants, unread = {}, []
+    for name, rows, cols in (
+        ("top-left", slice(0, h // 2), slice(0, w // 2)),
+        ("top-right", slice(0, h // 2), slice(w // 2, w)),
+        ("bottom-left", slice(h // 2, h), slice(0, w // 2)),
+        ("bottom-right", slice(h // 2, h), slice(w // 2, w)),
+    ):
+        qa, qb = a[rows, cols], b[rows, cols]
+        window = cv2.createHanningWindow((qa.shape[1], qa.shape[0]), cv2.CV_64F)
+        (dx, dy), response = cv2.phaseCorrelate(qa - qa.mean(), qb - qb.mean(), window)
+        px = round(float(np.hypot(dx, dy)), 2)
+        quadrants[name] = {"px": px, "response": round(float(response), 3)}
+        if response < SHIFT_RESPONSE:
+            unread.append(name)
+    read = [q["px"] for n, q in quadrants.items() if n not in unread]
+    return {
+        "px": max(read) if read else None,
+        "unread": unread,
+        "quadrants": quadrants,
+    }
 
 
 def _longest_run(flags: NDArray[Any]) -> int:
@@ -240,10 +349,12 @@ def score(
     box = tuple(record["box"])
     canvas = tuple(record["canvas_size"])
     row: dict[str, Any] = {"source": name, "arm": arm}
+    control_path = _find(outputs, name, arm.removesuffix(CORRECTED), "raw")
     if raw_path is not None:
         raw = _rgb(raw_path)
         row["raw_size"] = [raw.shape[1], raw.shape[0]]
         row["drift"] = centre_drift(_to_size(raw, canvas), source, box)
+        row["shift"] = picture_shift(_to_size(raw, canvas), source, box)
     if comp_path is not None:
         comp = _rgb(comp_path)
         row["composite_size"] = [comp.shape[1], comp.shape[0]]
@@ -253,7 +364,54 @@ def score(
             row.update(seam(comp, box))
             row.update(frame(comp, box))
             row["haze"] = haze(comp, box)
+            if control_path is not None:
+                control = _to_size(_rgb(control_path), canvas)
+                row["tone"] = tone_step(comp, control, box)
+                row["tone_flagged"] = tone_flags(row["tone"])
     return row
+
+
+def edge_strips(record: dict[str, Any], outputs: Path, arms: list[str]) -> Image.Image:
+    """Every padded box edge of one source at full size, `STRIP` px across it
+    and its whole length, one crop per arm. Vertical edges stand side by side,
+    horizontal ones are stacked. Black ticks outside a crop mark the edge."""
+    half = STRIP // 2
+    crops = []
+    for name, axis, at, (s0, s1), _ in _edges(record["box"], record["canvas_size"]):
+        lo = (at - half, s0) if axis == "x" else (s0, at - half)
+        hi = (at + half, s1) if axis == "x" else (s1, at + half)
+        for arm in arms:
+            comp = _find(outputs, record["name"], arm, "composite")
+            if comp is not None:
+                crop = Image.open(comp).convert("RGB").crop((*lo, *hi))
+                crops.append((f"{name} {arm}", axis, crop))
+    cells = []
+    for label, axis, crop in crops:
+        cell = Image.new(
+            "RGB", (crop.width + 2 * PAD, crop.height + LABEL_H + 2 * PAD), "white"
+        )
+        draw = ImageDraw.Draw(cell)
+        draw.text((PAD, 2), f"{record['name']} {label}", fill="black")
+        cell.paste(crop, (PAD, LABEL_H + PAD))
+        if axis == "x":
+            x, bottom = PAD + half, LABEL_H + PAD + crop.height
+            draw.line((x, LABEL_H, x, LABEL_H + PAD - 1), fill="black")
+            draw.line((x, bottom, x, bottom + PAD), fill="black")
+        else:
+            y, right = LABEL_H + PAD + half, PAD + crop.width
+            draw.line((0, y, PAD - 1, y), fill="black")
+            draw.line((right, y, right + PAD, y), fill="black")
+        cells.append(cell)
+    beside = bool(crops) and crops[0][1] == "x"
+    step = [c.width if beside else c.height for c in cells]
+    across = max((c.height if beside else c.width for c in cells), default=1)
+    size = (sum(step), across) if beside else (across, max(1, sum(step)))
+    out = Image.new("RGB", size, "white")
+    at = 0
+    for cell, s in zip(cells, step):
+        out.paste(cell, (at, 0) if beside else (0, at))
+        at += s
+    return out
 
 
 def contact_sheet(
@@ -264,13 +422,16 @@ def contact_sheet(
     arms: list[str],
 ) -> None:
     """One row per source, columns: the mirror-blur canvas, then each arm's
-    composite, every cell scaled to `THUMB_H` px high."""
+    composite, every cell scaled to `THUMB_H` px high. Below them, each
+    source's `edge_strips`."""
     cols = ["canvas"] + arms
     widths = [
         max(round(r["canvas_size"][0] * THUMB_H / r["canvas_size"][1]) for r in records)
     ] * len(cols)
-    w = sum(widths) + PAD * (len(cols) + 1)
+    strips = [edge_strips(r, outputs, arms) for r in records]
+    w = max(sum(widths) + PAD * (len(cols) + 1), *(s.width for s in strips))
     h = LABEL_H + len(records) * (THUMB_H + LABEL_H + PAD) + PAD
+    h += sum(s.height + PAD for s in strips)
     sheet = Image.new("RGB", (w, h), (255, 255, 255))
     draw = ImageDraw.Draw(sheet)
     x = PAD
@@ -301,17 +462,34 @@ def contact_sheet(
                 sheet.paste(im, (x, y))
             x += cw + PAD
         y += THUMB_H + PAD
+    for strip in strips:
+        sheet.paste(strip, (0, y))
+        y += strip.height + PAD
     sheet.save(path)
 
 
 def table(rows: list[dict[str, Any]]) -> str:
     head = (
         "| source | arm | size ok | box identical | drift MAE | drift PSNR | seam | "
-        "frame (edge / flat) | haze |\n|---|---|---|---|---|---|---|---|---|\n"
+        "frame (edge / flat) | haze | shift px | tone step L*: mean (worst; "
+        "composite only) |\n|---|---|---|---|---|---|---|---|---|---|---|\n"
     )
 
     def f(v, spec):
         return "-" if v is None else format(v, spec)
+
+    def shift(s):
+        if s is None:
+            return "-"
+        note = f" ({len(s['unread'])} of 4 unread)" if s["unread"] else ""
+        return f(s["px"], ".1f") + note
+
+    def tone(r):
+        return "<br>".join(
+            f"{n} {e['mean']:+.1f} ({e['worst']:+.1f}; {e['composite']:+.1f})"
+            + (" **flagged**" if n in r["tone_flagged"] else "")
+            for n, e in r.get("tone", {}).items()
+        )
 
     lines = []
     for r in rows:
@@ -321,7 +499,8 @@ def table(rows: list[dict[str, Any]]) -> str:
             f"{r.get('box_identical', '-')} | {f(d.get('mae'), '.2f')} | "
             f"{f(d.get('psnr'), '.2f')} | {f(r.get('seam'), '.2f')} | "
             f"{f(r.get('frame'), '.2f')} ({f(r.get('frame_edge'), '.2f')} / "
-            f"{f(r.get('frame_flat'), '.2f')}) | {f(r.get('haze'), '.2f')} |"
+            f"{f(r.get('frame_flat'), '.2f')}) | {f(r.get('haze'), '.2f')} | "
+            f"{shift(r.get('shift'))} | {tone(r) or '-'} |"
         )
     return head + "\n".join(lines) + "\n"
 
@@ -335,25 +514,40 @@ def load_records(pads: Path) -> list[dict[str, Any]]:
     return records
 
 
+def check_arms(asked: list[str], outputs: Path) -> None:
+    """Refuse an arm `ARMS` doesn't list, asked for or among the outputs."""
+    found = {p.name.split("--")[1] for p in outputs.glob("*--*--*.*")}
+    unknown = sorted((set(asked) | found) - set(ARMS))
+    if unknown:
+        raise ValueError(f"unknown arm {', '.join(unknown)}; one of {', '.join(ARMS)}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--pads", type=Path, required=True)
     ap.add_argument("--outputs", type=Path, required=True)
     ap.add_argument("--out", type=Path)
+    ap.add_argument("--arms", help="comma-separated; default every arm with outputs")
+    ap.add_argument("--name", default="outpaint-2012", help="output file stem")
     args = ap.parse_args()
+    asked = args.arms.split(",") if args.arms else list(ARMS)
+    try:
+        check_arms(asked, args.outputs)
+    except ValueError as exc:
+        ap.error(str(exc))
     out = args.out or args.outputs
     out.mkdir(parents=True, exist_ok=True)
     records = load_records(args.pads)
     rows = []
     for rec in records:
-        for arm in ARMS:
+        for arm in asked:
             row = score(rec, args.pads, args.outputs, arm)
             if row is not None:
                 rows.append(row)
-    arms = [a for a in ARMS if any(r["arm"] == a for r in rows)]
-    (out / "outpaint-2012.json").write_text(json.dumps(rows, indent=2) + "\n")
+    arms = [a for a in asked if any(r["arm"] == a for r in rows)]
+    (out / f"{args.name}.json").write_text(json.dumps(rows, indent=2) + "\n")
     contact_sheet(
-        out / "outpaint-2012-sheet.png", records, args.pads, args.outputs, arms
+        out / f"{args.name}-sheet.png", records, args.pads, args.outputs, arms
     )
     print(table(rows), end="")
 

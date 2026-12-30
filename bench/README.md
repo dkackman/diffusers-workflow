@@ -131,6 +131,8 @@ The split says *where* a measure changes, not whether a viewer sees the change: 
 
 **Face scores:** a face-score margin must clear the encode floor in `records/face-encode-floor.md` (0.016 on the median, 0.030 on the min, a lower bound; a first-encode H3 clip has shown 0.045 on a minimum, #1400, so 0.030 is not enough margin for H3 output), and an in-job score (frames in memory) is compared only with other in-job scores, never with a score of the saved file (#1420).
 
-## Outpaint probe (#2012)
+## Outpaint probes (#2012, #2325)
 
 `bench/outpaint_pad.py --src-dir DIR --out PADS` writes each source's mirror-blur and flat canvases and its mask (the arms in `bench/arms/outpaint-2012.json` read them as `uploads/probe-2012/` assets; the `probe-2012` workspace was deleted from lem on 2026-12-26, so upload the pads again before a rerun); `bench/outpaint_score.py --pads PADS --outputs OUTS` scores the `<source>--<arm>--raw|composite` files for centre drift, seam, frame and haze, and writes `outpaint-2012.json` and a contact sheet.
+
+For #2325 the pad script also writes a flat `#808080` canvas (the Klein outpaint LoRA's pad), `bench/outpaint_tone.py --pads PADS --outputs OUTS --arm K-mb-v` writes that arm's tone-corrected `-corr` files on the CPU, and the scorer adds the tone step at each box edge and how far the picture moved. Name its arms and output with `--arms K-mb-v,K-mb-v-corr,K-lora,K-lora-corr --name outpaint-2325`. The renders are `bench/arms/outpaint-2325.json`; the results of both probes, and why the tone step's threshold is not to be trusted, are in `records/klein-outpaint.md`.

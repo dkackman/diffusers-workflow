@@ -87,6 +87,7 @@ EXEMPT = {
     "face-performance-ref2va.md": "an MCP probe with no template; its gate settles whether #2203's prompt pattern gets a plan (stage 1, #2214)",
     "2245-upscale-seams.md": "an upscaler seam measurement with no template change; whether its steps are visible is Don's call, and it feeds #2245's plan v2 (stage 1, #2258)",
     "2292-resolve-parts.md": "a hand-made timeline for a DaVinci Resolve import check, no model and no template; Don chose instructions only, which long-form's references/run-and-repair.md carries (#2291, stages #2292 and #2297)",
+    "klein-outpaint.md": "an MCP and CPU probe with no template change; its measure failed its check, so Don's eye settles #2325's build-or-not (stage A, #2336)",
 }
 
 
