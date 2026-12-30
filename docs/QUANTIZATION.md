@@ -255,9 +255,10 @@ files only); a repository with remote code or blocks of its own is checked once 
 pipeline is built instead. The step's `components.<name>` settings
 still apply to the declared component, since it is this step's own load. When they give it
 `group_offload`, `residency: "on_demand"` or `device: "cpu"`, or the pipeline sets
-`offload` or `group_offload`, the component loads in system memory instead of whole on the
-device; it needs no `preserve_device_placement`. The same holds for a component declared on
-a standard pipeline. The block's
+`offload`, `group_offload` or `components_manager.enable_auto_cpu_offload`, the component
+loads in system memory instead of whole on the device; it needs no
+`preserve_device_placement`. The same holds for a component declared on a standard
+pipeline. The block's
 `subfolder` is the repository's folder, not the component name: a modular repository's
 `modular_model_index.json` can map a name elsewhere (MiniMax-H3-Image's `transformer`
 lives in `transformer_diffusers`, its `vae` in `vae_diffusers`).
