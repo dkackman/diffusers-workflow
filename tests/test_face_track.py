@@ -169,7 +169,7 @@ class TestTracking:
 # side's square except MIDDLE.
 SMALL_LEFT = det(20, 100, 16, 16, 0.95)
 LARGE_RIGHT = det(250, 100, 30, 30, 0.7)
-MIDDLE = det(150, 110, 20, 20, 0.6)
+MIDDLE = det(150, 110, 20, 20, 0.75)
 
 
 class TestSelect:
@@ -216,6 +216,21 @@ class TestSelect:
         dets = [LARGE_RIGHT, SMALL_LEFT, MIDDLE]
         assert ft.select_face(dets, "confident", W, H) == max(dets, key=lambda d: d[4])
 
+    @pytest.mark.parametrize("select", ft.FACE_SELECT_CHOICES)
+    def test_a_weak_false_face_never_starts_the_track(self, select):
+        """#2330: YuNet's own rows for frame 0 of the wide shot - the face,
+        and a torso it scores just over the floor, bigger and lower."""
+        face = [435.32, 25.18, 130.55, 134.74, 0.93]
+        torso = [319.78, 281.67, 173.98, 270.78, 0.6]
+        assert ft.select_face([face, torso], select, 960, 544) == face
+        frames, _ = ft.track_faces([[face, torso]] * 3, 960, {}, 0.6, 0.95, select, 544)
+        assert [f["box"] for f in frames] == [face[:4]] * 3
+        assert [f["confidence"] for f in frames] == [0.93] * 3
+
+    def test_a_frame_without_a_match_has_no_confidence(self):
+        frames, _ = ft.track_faces([[SMALL_LEFT], [], []], W, {}, 0.06, 0.12)
+        assert [f["confidence"] for f in frames] == [SMALL_LEFT[4], None, None]
+
     def test_select_is_applied_again_at_a_reset(self):
         # left at the start; at the shot start at frame 3 the faces swap
         # sides, and the track starts again on the left face, not the nearest
@@ -244,7 +259,12 @@ class TestLost:
             assert entry["state"] == "held"
             assert entry["box"] == LARGE_RIGHT[:4]
         for entry in frames[lost_at:]:
-            assert entry == {"box": None, "strength": 0.0, "state": "lost"}
+            assert entry == {
+                "box": None,
+                "strength": 0.0,
+                "state": "lost",
+                "confidence": None,
+            }
         assert ft.lost_ranges(frames) == [{"start": lost_at, "end": len(frames) - 1}]
         assert resets == [{"frame": lost_at, "reason": "lost", "detail": None}]
 

@@ -467,7 +467,8 @@ def _handle_stabilize_video(task, arguments, previous_pipelines):
             "Which face a track starts on, at frame 0 and at each shot start "
             "or cut: largest (the biggest box; the default), centre (nearest "
             "the frame centre), left, right, or confident (the detector's "
-            "highest score)."
+            "highest score). Only detections scoring within 0.25 of that "
+            "frame's best are considered."
         ),
         "detector_repo": "Hugging Face repo holding the YuNet face detector.",
         "detector_file": "The .onnx file in detector_repo.",

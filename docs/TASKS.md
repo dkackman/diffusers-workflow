@@ -1627,7 +1627,7 @@ face-detail pass that needs the face large and still:
 | `gate_full` | No | Face width over frame width at or below which strength is 1. Default `0.06` |
 | `gate_zero` | No | Face width over frame width at or above which strength is 0; must exceed `gate_full`. Default `0.12` |
 | `min_confidence` | No | Detections scoring below this are ignored; below `1`. Default `0.6` |
-| `select` | No | Which face the track follows when a clip shows several: `largest` (biggest box, ties to the more confident), `centre` (nearest the frame centre), `left` or `right` (smallest or largest centre x), `confident` (highest detector score). Applied only where a track starts. Default `largest` |
+| `select` | No | Which face the track follows when a clip shows several: `largest` (biggest box, ties to the more confident), `centre` (nearest the frame centre), `left` or `right` (smallest or largest centre x), `confident` (highest detector score). Applied only where a track starts, and only among detections scoring within 0.25 of that frame's best, so a weak false face (a torso scoring 0.6 beside a face at 0.93) is not taken for being bigger. Default `largest` |
 | `modulus` | No | The crop count is padded to `modulus * n + remainder` frames - the frame grid of the model the crops feed. At least `1`. Default `8` |
 | `remainder` | No | The padded count's remainder, `0` up to `modulus - 1`. Default `1` |
 | `multiple` | No | `crop_size` must be a multiple of this - the model's frame-size step. At least `1`. Default `32` |
@@ -1695,7 +1695,7 @@ JSON record saved as its own `.json` file, read as
 | `crop_frames` | Frames in `crops`, including the padding |
 | `face_found` | Whether any frame had a face |
 | `message` | Present only when no face was found |
-| `frames` | One entry per source frame: `box` (the smoothed `[x, y, w, h]`, or null), `crop` (the `[x, y, side, side]` square cut), `strength`, and `state` (`tracked`, `held`, `lost` or `none`) |
+| `frames` | One entry per source frame: `box` (the smoothed `[x, y, w, h]`, or null), `confidence` (the detector score matched on that frame; null when none was, as on a held or lost frame - read it to choose `min_confidence`), `crop` (the `[x, y, side, side]` square cut), `strength`, and `state` (`tracked`, `held`, `lost` or `none`) |
 | `lost` | `[{start, end}]`, the inclusive frame ranges whose state is `lost` |
 | `resets` | `[{frame, reason, detail}]` where the track restarted; `reason` is `shot`, `cut` or `lost`; a `cut`'s `detail` is `{histogram_correlation, frame_change}` |
 

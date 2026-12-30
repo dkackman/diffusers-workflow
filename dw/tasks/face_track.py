@@ -12,10 +12,11 @@ the whole frame and on four overlapping tiles enlarged 2x, so a face only a few
 dozen pixels wide is still seen; the tiles' detections are merged by
 non-maximum suppression. One track is kept: it starts on the face `select`
 names (the largest by default; or nearest the centre, leftmost, rightmost, or
-most confident), each later frame's detection is matched to it by overlap,
-confidence and distance, the box is smoothed by an exponential moving average,
-and a frame the detector misses holds the last box at a decaying strength for
-a few frames. Past that the track is lost - no box, strength 0, so those frames
+most confident) among those scoring near the frame's best, each later frame's
+detection is matched to it by overlap, confidence and distance, the box is
+smoothed by an exponential moving average, and a frame the detector misses
+holds the last box at a decaying strength for a
+few frames. Past that the track is lost - no box, strength 0, so those frames
 keep the source - and it never jumps to another face: it is picked up again
 only by a face near where it was lost, or by the only face of a frame in a
 segment that has never shown two. The track starts again, by `select`, at each
@@ -103,6 +104,11 @@ MATCH_DISTANCE = 1.5  # centre distance, in face widths, a match may move
 # pick its face up again - twice MATCH_DISTANCE, as the face moved in the gap
 REACQUIRE_DISTANCE = 3.0
 DEFAULT_SELECT = FACE_SELECT_CHOICES[0]
+# A track starts only on a detection scoring within this much of the frame's
+# best: YuNet calls a torso a face at just over the floor, and a box that big
+# would win `largest` over the real face beside it (#2330: 0.60-0.69 against
+# 0.91-0.94)
+START_SCORE_MARGIN = 0.25
 
 # How far a clip's frame rate may sit from a requested `fps`: 23.976 passes
 # for 23.98 but not for 24
@@ -216,6 +222,9 @@ def _match(box, detections):
 def select_face(detections, select, frame_width, frame_height=None):
     """The detection a track starts on, by the `select` rule, or None.
 
+    Only detections scoring within START_SCORE_MARGIN of the frame's best are
+    in the running, whatever the rule.
+
     largest: the biggest box area, ties to the higher score; centre: the
     centre nearest the frame's (horizontal distance only when the height is
     unknown); left / right: the smallest / largest centre x; confident: the
@@ -223,6 +232,8 @@ def select_face(detections, select, frame_width, frame_height=None):
     """
     if not detections:
         return None
+    floor = max(d[4] for d in detections) - START_SCORE_MARGIN
+    detections = [d for d in detections if d[4] >= floor]
     if select == "confident":
         return max(detections, key=lambda d: d[4])
     if select == "left":
@@ -300,7 +311,8 @@ def track_faces(
         frame_height: Source height in pixels, for `select="centre"`
     Returns:
         (frames, resets): a dict per frame with "box" (smoothed, or None),
-        "strength" and "state" ("tracked", "held", "lost", "none"), and the
+        "confidence" (the score of the detection matched on that frame, or
+        None), "strength" and "state" ("tracked", "held", "lost", "none"), and the
         list of resets that happened, each {frame, reason, detail}
     """
     frames, resets = [], []
@@ -340,13 +352,17 @@ def track_faces(
         else:
             state = "lost" if lost_box is not None else "none"
 
+        confidence = None if match is None else round(float(match[4]), 4)
         if box is None:
-            frames.append({"box": None, "strength": 0.0, "state": state})
+            frames.append(
+                {"box": None, "confidence": None, "strength": 0.0, "state": state}
+            )
         else:
             strength = hold * gate_strength(box[2], frame_width, gate_full, gate_zero)
             frames.append(
                 {
                     "box": [round(v, 2) for v in box],
+                    "confidence": confidence,
                     "strength": round(strength, 4),
                     "state": state,
                 }
