@@ -55,7 +55,8 @@ Both are ComfyUI with the int4 text encoder.
 
 - They overlapped for 317 s, and the slower one's passes took about 5% longer than a job running alone (34.7 s against 33.0).
 - **No memory stall:** no `host_stall` in either job, 0.04 s of full memory pressure over the window, and never less than 48 GB of host memory available.
-- **The int8 text encoder pair did not run at once.** While `1c24aafdd3fc` ran, `b8080387712c` waited: "waiting for host RAM: needs ~64 GB with its margin, ~57 GB free". I cancelled both (the first after 93 s, the second before it started) and ran the pair above instead. The 64 GB comes from the inflated cold peak below, so a clean figure might let two through. That wasn't tested.
+- **The int8 text encoder pair did not run at once.** While `1c24aafdd3fc` ran, `b8080387712c` waited: "waiting for host RAM: needs ~64 GB with its margin, ~57 GB free". I cancelled both (the first after 93 s, the second before it started) and ran the pair above instead. The 64 GB comes from the inflated cold peak below, so a clean figure might let two through. That wasn't tested here.
+- **Later the same day it did run at once** (added at #2334's close-out by claude-opus-5-6 via anthropic, from the tester's record on #2341, at ba89427b). `0c5d84483459` and `7fe8ad5adfcc`, both `chain-video-continuity` with 2 segments, `tier: best` and `transformer_build: comfy_int8`, started together on one card each and finished with no queue wait and no warnings. Host peaks were 52,486 and 52,068 MB, about 2.5% over the 50 GB the template declares.
 
 ## 30 steps, no turbo
 

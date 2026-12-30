@@ -80,9 +80,9 @@ Defaults favour quality. A speedup with no marked loss becomes a default.
   1344x768 with the int8 text encoder of `tier: best` it peaked at 51 GB of
   host RAM against SDNQ int8's 67, at 7-20% less time per pass. It declares
   `host_ram_gb` 50 under every `tier`, so pass it with `tier: best` on a host
-  too small for that tier's 69. Two jobs with the int4 text encoder ran at
-  once on a 128 GB box; the pair with the int8 one queued, so don't promise
-  two `best` jobs together. At `draft` and `standard` it is faster than SDNQ
+  too small for that tier's 69. Two `best` jobs with it ran at once on a
+  128 GB box with a card each, peaking at about 52 GB apiece; the server
+  queues the second if host RAM is short. At `draft` and `standard` it is faster than SDNQ
   int4 but takes more host RAM. It needs CUDA and diffusers 0.44 or newer,
   and its first run downloads 34 GB. **The same seed gives a different take
   on each build**: keep one build from draft to final.
