@@ -70,8 +70,9 @@ def _set_ffmpeg_start_default(environ):
 
     imageio-ffmpeg otherwise passes a `preexec_fn`, and with one the child runs
     every library's at-fork hooks before it becomes ffmpeg. With anyio 4.17,
-    which adds such a hook, the child froze and its parent waited on it for
-    good (#2342). The cost: Ctrl-C in a terminal reaches ffmpeg too."""
+    which adds such a hook, CI's suite hung waiting on that child, and without
+    the `preexec_fn` it did not (#2342). The cost, except on Windows, where
+    this changes nothing: Ctrl-C in a terminal reaches ffmpeg too."""
     environ.setdefault("IMAGEIO_FFMPEG_NO_PREVENT_SIGINT", "1")
 
 

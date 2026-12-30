@@ -1,9 +1,9 @@
 """imageio-ffmpeg starts ffmpeg with no `preexec_fn` (#2342).
 
 With one, the forked child runs Python before it becomes ffmpeg, at-fork hooks
-included, and with anyio 4.17 it froze there: the CI suite hung on the first
-video read that followed server tests. The freeze needs the whole suite's
-threads to show, so what is pinned here is that no Python runs in the child.
+included. With anyio 4.17 the CI suite hung waiting on that child, and without
+the `preexec_fn` it did not. A smaller run did not reproduce the hang, so what
+is pinned here is that no Python runs in the child.
 """
 
 import os
