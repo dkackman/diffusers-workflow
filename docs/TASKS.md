@@ -4689,13 +4689,15 @@ No frame is blended across a hard cut: the frames between the two shots repeat t
     "task": {
         "command": "interpolate_frames",
         "arguments": {
-            "video": "previous_result:generate_video",
+            "video": "asset:clip.mp4",
             "multiplier": 2
         }
     },
-    "result": { "content_type": "video/mp4", "fps": 60 }
+    "result": { "content_type": "video/mp4" }
 }
 ```
+
+The result plays at the source's fps times `multiplier`, so leave `fps` off the `result`. Frames that carry no rate of their own, such as a pipeline's bare frame list, need it there.
 
 | Argument | Required | Description |
 | -------- | -------- | ----------- |

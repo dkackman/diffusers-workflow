@@ -55,6 +55,22 @@ class TestInterpolateFrames:
         assert len(result.frames) == 5
         assert all(isinstance(f, Image.Image) for f in result.frames)
 
+    @pytest.mark.parametrize("multiplier", [2, 4, 8])
+    @patch("dw.tasks.interpolate_frames._load_rife_model")
+    def test_the_result_plays_at_the_source_rate_times_the_multiplier(
+        self, mock_load, multiplier
+    ):
+        """What templates/interpolate-frames promises: same length, more frames."""
+        from dw.media_types import FrameList
+        from dw.tasks.interpolate_frames import interpolate_frames
+
+        mock_load.return_value = MagicMock(side_effect=lambda a, b: a)
+
+        clip = FrameList(_make_test_frames(3), fps=24)
+        result = interpolate_frames(clip, multiplier=multiplier)
+
+        assert result.fps == 24 * multiplier
+
     @patch("dw.tasks.interpolate_frames._load_rife_model")
     def test_4x_quadruples_frame_count(self, mock_load):
         """4x multiplier should run two passes of 2x."""

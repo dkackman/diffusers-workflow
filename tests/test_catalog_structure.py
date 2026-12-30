@@ -177,6 +177,7 @@ UTILITIES = {
     "workflows/templates/split-takes.json",
     "workflows/templates/face-drift-check.json",
     "workflows/templates/image-processors.json",
+    "workflows/templates/interpolate-frames.json",
     "workflows/templates/layer-sounds.json",
     "workflows/templates/matte-video.json",
     "workflows/templates/minimax/music-video-cuts.json",

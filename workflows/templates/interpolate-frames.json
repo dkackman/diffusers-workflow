@@ -1,7 +1,8 @@
 {
   "id": "InterpolateFrames",
-  "description": "Makes the motion of a clip that is already rendered smoother, by drawing new frames between its own with RIFE. 'clip' is the video: an 'output:' or 'asset:' ref. 'multiplier' is how many times the frame rate goes up: 2, 4 or 8. The clip keeps its length, so 24 fps at 2 plays at 48 fps. Nothing is blended across a hard cut. The result is silent: put the clip's own sound back with pair_audio. For slow motion, run change_speed on the result.",
+  "description": "Makes the motion of a clip that is already rendered smoother, by drawing new frames between its own with RIFE. 'clip' is the video: an 'output:' or 'asset:' ref. 'multiplier' is how many times the frame rate goes up: 2, 4 or 8. The clip keeps its length, so 24 fps at 2 plays at 48 fps. Nothing is blended across a hard cut. The result is silent: put the clip's own sound back with pair_audio. For slow motion, run change_speed on the result with its fps set to the clip's own rate.",
   "summary": "Raise a finished clip's frame rate 2x, 4x or 8x for smoother motion. The result is silent.",
+  "shape": "utility",
   "variables": {
     "clip": "asset:clip.mp4",
     "multiplier": 2
