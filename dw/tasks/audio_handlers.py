@@ -149,6 +149,7 @@ def _handle_pair_audio(task, arguments, previous_pipelines):
 
 @register_command(
     "crossfade_audio",
+    cost={"fixed_seconds": 4, "per_input_second": 0},
     implementation="dw.tasks.audio_utils.crossfade_audio",
     domains={"crossfade_ms": NON_NEGATIVE, "sample_rate": POSITIVE},
 )
@@ -194,6 +195,7 @@ def _handle_loop_audio(task, arguments, previous_pipelines):
 
 @register_command(
     "find_loop_bed",
+    cost={"fixed_seconds": 1, "per_input_second": 0.025},
     implementation="dw.tasks.loop_bed.find_loop_bed",
     returns="json",
     domains={
@@ -238,6 +240,7 @@ def _handle_mix_audio(task, arguments, previous_pipelines):
 
 @register_command(
     "compress_audio",
+    cost={"fixed_seconds": 1, "per_input_second": 0.04},
     implementation="dw.tasks.audio_dynamics.compress_audio",
     domains={
         "threshold_dbfs": FINITE,
@@ -271,6 +274,7 @@ def _handle_filter_audio(task, arguments, previous_pipelines):
 
 @register_command(
     "analyze_audio",
+    cost={"fixed_seconds": 1, "per_input_second": 0.02},
     implementation="dw.tasks.audio_dynamics.analyze_audio",
     domains={"sample_rate": POSITIVE},
     outputs=(
@@ -292,6 +296,7 @@ def _handle_analyze_audio(task, arguments, previous_pipelines):
 
 @register_command(
     "analyze_shots",
+    cost={"fixed_seconds": 1, "per_input_second": 0.1},
     implementation="dw.tasks.assess.analyze_shots",
     returns="json",
     assessment=True,
@@ -314,6 +319,7 @@ def _handle_analyze_shots(task, arguments, previous_pipelines):
 
 @register_command(
     "analyze_seams",
+    cost={"fixed_seconds": 1, "per_input_second": 0.1},
     implementation="dw.tasks.assess.analyze_seams",
     returns="json",
     assessment=True,
@@ -335,6 +341,7 @@ def _handle_analyze_seams(task, arguments, previous_pipelines):
 
 @register_command(
     "analyze_sync_drift",
+    cost={"fixed_seconds": 1, "per_input_second": 0.1},
     implementation="dw.tasks.assess.analyze_sync_drift",
     returns="json",
     assessment=True,
@@ -359,6 +366,7 @@ def _handle_analyze_sync_drift(task, arguments, previous_pipelines):
 
 @register_command(
     "analyze_held_frames",
+    cost={"fixed_seconds": 1, "per_input_second": 0.25},
     implementation="dw.tasks.held_frames.analyze_held_frames",
     returns="json",
     assessment=True,

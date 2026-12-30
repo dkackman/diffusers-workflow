@@ -1,6 +1,15 @@
 # A declared task rate for `matte_video` (#2331)
 
-Status: waiting on Don. Nothing here is built.
+Status: declined for `matte_video` (ruled 2026-12-29). `matte_video` gets no
+rate, and `cost=` is still refused on a device-consuming command. The sweep of
+commands that consume no device was built (#2331).
+
+Reopen if either happens:
+
+- a report from real work (not a QA probe) where the missing `matte_video`
+  price led to a wrong quote or a blocked run;
+- a second fixed-model command turns up with a measured, frame-proportional
+  time, so the exemption would serve more than one command.
 
 ## The gap
 

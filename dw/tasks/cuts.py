@@ -914,6 +914,7 @@ def plan_cuts(
 @register_command(
     COMMAND,
     implementation="dw.tasks.cuts.plan_cuts",
+    cost={"fixed_seconds": 1, "per_input_second": 0},
     returns="json",
     domains={
         "fps": POSITIVE,

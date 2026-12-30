@@ -380,6 +380,7 @@ def detect_cuts(video, max_frames=345):
 
 @register_command(
     COMMAND,
+    cost={"fixed_seconds": 1, "per_input_second": 0.6},
     implementation="dw.tasks.scene_cuts.detect_cuts",
     returns="json",
     domains={"max_frames": POSITIVE},

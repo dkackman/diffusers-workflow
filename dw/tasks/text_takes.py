@@ -216,6 +216,7 @@ def _register():
 
     @register_command(
         "split_takes",
+        cost={"fixed_seconds": 1, "per_input_second": 0},
         implementation="dw.tasks.text_takes.split_takes_task",
         returns="json",
         domains={"max_seconds": POSITIVE, "words_per_second": POSITIVE},

@@ -90,6 +90,7 @@ def task_command_info(command_name):
 # Command handler functions
 @register_command(
     "qr_code",
+    cost={"fixed_seconds": 1, "per_input_second": 0},
     implementation="dw.tasks.qr_code.get_qrcode_image",
     domains={"height": FINITE, "width": FINITE},
     whole_numbers=("height", "width"),
@@ -100,14 +101,22 @@ def _handle_qr_code(task, arguments, previous_pipelines):
     return get_qrcode_image(**arguments)
 
 
-@register_command("gather_images", implementation="dw.tasks.gather.gather_images")
+@register_command(
+    "gather_images",
+    cost={"fixed_seconds": 2, "per_input_second": 0},
+    implementation="dw.tasks.gather.gather_images",
+)
 def _handle_gather_images(task, arguments, previous_pipelines):
     """Gather multiple images"""
     logger.debug("Gathering images")
     return gather_images(**arguments)
 
 
-@register_command("gather_videos", implementation="dw.tasks.gather.gather_videos")
+@register_command(
+    "gather_videos",
+    cost={"fixed_seconds": 16, "per_input_second": 0},
+    implementation="dw.tasks.gather.gather_videos",
+)
 def _handle_gather_videos(task, arguments, previous_pipelines):
     """Gather multiple videos"""
     logger.debug("Gathering videos")
@@ -115,7 +124,7 @@ def _handle_gather_videos(task, arguments, previous_pipelines):
 
 
 # gather_inputs passes its whole dict through unchanged - free-form by design
-@register_command("gather_inputs")
+@register_command("gather_inputs", cost={"fixed_seconds": 1, "per_input_second": 0})
 def _handle_gather_inputs(task, arguments, previous_pipelines):
     """Pass values through unchanged, to name them in one step for later steps to
     read: it takes any keys in `arguments`, or a list in `inputs`. With
@@ -126,7 +135,11 @@ def _handle_gather_inputs(task, arguments, previous_pipelines):
     return gather_inputs(arguments)
 
 
-@register_command("compose_text", implementation="dw.tasks.compose_text.compose_text")
+@register_command(
+    "compose_text",
+    cost={"fixed_seconds": 1, "per_input_second": 0},
+    implementation="dw.tasks.compose_text.compose_text",
+)
 def _handle_compose_text(task, arguments, previous_pipelines):
     """Join parts written once into one block of text"""
     logger.debug("Composing text")
@@ -135,7 +148,11 @@ def _handle_compose_text(task, arguments, previous_pipelines):
     return compose_text(**arguments)
 
 
-@register_command("select", implementation="dw.tasks.select.select")
+@register_command(
+    "select",
+    cost={"fixed_seconds": 1, "per_input_second": 0},
+    implementation="dw.tasks.select.select",
+)
 def _handle_select(task, arguments, previous_pipelines):
     """Reduce a list of candidates to one by a deterministic rule"""
     logger.debug("Selecting")
@@ -145,7 +162,9 @@ def _handle_select(task, arguments, previous_pipelines):
 
 
 @register_command(
-    "format_chat_message", implementation="dw.tasks.format_messages.format_chat_message"
+    "format_chat_message",
+    cost={"fixed_seconds": 1, "per_input_second": 0},
+    implementation="dw.tasks.format_messages.format_chat_message",
 )
 def _handle_format_chat_message(task, arguments, previous_pipelines):
     """Format chat message for LLM input"""
@@ -154,7 +173,9 @@ def _handle_format_chat_message(task, arguments, previous_pipelines):
 
 
 @register_command(
-    "get_dict_value", implementation="dw.tasks.format_messages.get_dict_value"
+    "get_dict_value",
+    cost={"fixed_seconds": 1, "per_input_second": 0},
+    implementation="dw.tasks.format_messages.get_dict_value",
 )
 def _handle_get_dict_value(task, arguments, previous_pipelines):
     """Extract value from dictionary"""
@@ -163,7 +184,9 @@ def _handle_get_dict_value(task, arguments, previous_pipelines):
 
 
 @register_command(
-    "extract_sections", implementation="dw.tasks.text_sections.extract_sections"
+    "extract_sections",
+    cost={"fixed_seconds": 1, "per_input_second": 0},
+    implementation="dw.tasks.text_sections.extract_sections",
 )
 def _handle_extract_sections(task, arguments, previous_pipelines):
     """Reduce generated text to a known set of labelled sections"""

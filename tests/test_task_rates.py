@@ -1,6 +1,7 @@
 """#1619: a task-only workflow is priced from its commands' declared rates
 (`register_command(cost=...)`), scaled by its input media's real length."""
 
+import inspect
 import wave
 from unittest.mock import patch
 
@@ -12,6 +13,7 @@ import dw.plan_downloads
 from dw.plan import build_plan
 from dw.task_rate_pricing import task_rate_price
 from dw.server.observed_cost import observed_for
+from dw.tasks import registry
 from dw.tasks.registry import RegistryTable, register_command
 from dw.workflow import workflow_from_definition
 
@@ -82,6 +84,18 @@ class TestTheRegistry:
 
     def test_a_model_command_declares_none(self):
         assert "separate_stems" not in RATES
+        assert "matte_video" not in RATES
+
+    def test_every_command_that_runs_no_model_declares_one(self):
+        """#2331: an unmeasured one stays out. batch_decode_post_process needs
+        an earlier pipeline, so it is never in a task-only workflow."""
+        unrated = {
+            name
+            for name, handler in registry._COMMAND_REGISTRY.items()
+            # register_command wraps a command that consumes no device
+            if name not in RATES and "_func" in inspect.signature(handler).parameters
+        }
+        assert unrated == {"batch_decode_post_process"}
 
 
 @pytest.mark.parametrize(
@@ -102,6 +116,12 @@ class TestTheRegistry:
         ("shake_video", {"clip": "a.wav"}),
         ("sharpen", {"media": "a.wav", "amount": 0.5}),
         ("grade", {"media": "a.wav", "exposure": 0.2}),
+        ("analyze_shots", {"video": "a.wav"}),
+        ("stabilize_video", {"clip": "a.wav"}),
+        ("loop_frames", {"video": "a.wav", "num_frames": 48}),
+        ("compress_audio", {"audio": "a.wav"}),
+        ("measure_sync", {"audio": "a.wav", "reference": "a.wav"}),
+        ("replace_cuts", {"video": "a.wav"}),
     ],
 )
 def test_the_editing_commands_price_a_workflow(tmp_path, command, arguments):
@@ -222,6 +242,12 @@ class TestThePrice:
             "no declared rate: separate_stems"
         )
         assert "film_grain" not in estimate["unpriced_reason"].split(" - ")[0]
+
+    def test_a_text_only_step_prices_at_its_fixed_seconds(self, tmp_path):
+        estimate = plan_for(tmp_path, [step("write", "compose_text", parts=["a"])])
+        assert estimate["minutes"] == expected_minutes(
+            RATES["compose_text"]["fixed_seconds"]
+        )
 
     def test_a_pipeline_workflow_is_not_task_priced(self):
         assert task_rate_price({"steps": [{"name": "p", "pipeline": {}}]}) is None

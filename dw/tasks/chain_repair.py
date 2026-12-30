@@ -790,6 +790,7 @@ _WHOLE = ("segment", "num_frames", "head_frames", "tail_frames", "width", "heigh
 
 @register_command(
     COMMAND,
+    cost={"fixed_seconds": 1, "per_input_second": 0.07},
     implementation="dw.tasks.chain_repair.chain_repair_cut",
     domains={name: POSITIVE for name in _WHOLE},
     whole_numbers=_WHOLE,
@@ -826,6 +827,7 @@ def _handle_chain_repair_cut(task, arguments, previous_pipelines):
 
 @register_command(
     SPLICE,
+    cost={"fixed_seconds": 1, "per_input_second": 0.5},
     implementation="dw.tasks.chain_repair.chain_repair_splice",
     domains={
         "segment": POSITIVE,

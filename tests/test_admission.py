@@ -875,6 +875,11 @@ def test_one_request_probes_a_file_once_across_errors_and_warnings(
         return real_open(file, *args, **kwargs)
 
     monkeypatch.setattr(av, "open", counting_open)
+    # The plan's task-rate price reads lengths with a cache of its own; the
+    # claim here is the error and warning passes'
+    monkeypatch.setattr(
+        "dw.plan_estimate.task_rate_price", lambda *args, **kwargs: None
+    )
     with server() as client:
         answer = client.post(
             "/api/validate?sizes=false", json={"workflow": workflow}

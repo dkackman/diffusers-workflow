@@ -301,6 +301,7 @@ def analyze_beats(
 
 @register_command(
     COMMAND,
+    cost={"fixed_seconds": 1, "per_input_second": 0.02},
     implementation="dw.tasks.beats.analyze_beats",
     returns="json",
     domains={

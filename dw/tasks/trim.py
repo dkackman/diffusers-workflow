@@ -412,6 +412,7 @@ def replace_cuts(video, clips, cuts):
 
 @register_command(
     REPLACE,
+    cost={"fixed_seconds": 1, "per_input_second": 0.5},
     implementation="dw.tasks.trim.replace_cuts",
     static_check=replace_cuts_errors,
 )

@@ -112,7 +112,10 @@ def _handle_my_task(task, arguments, previous_pipelines):
   `low_confidence`; docs/SERVER.md *Bases*) when it has no cost block and no
   runs here. A command that consumes a device runs a model, and may not
   declare one; a workflow with an undeclared command stays unpriced, its
-  `unpriced_reason` naming it. `RegistryTable("cost")` reads them;
+  `unpriced_reason` naming it. Every other command declares one, except
+  `batch_decode_post_process`, which needs an earlier pipeline and so is never
+  in a task-only workflow. A list input, or a glob or URL, has no probed
+  length, so such a command is priced on its fixed seconds. `RegistryTable("cost")` reads them;
   `tests/test_task_rates.py` pins the price.
 
 `TASK_ARGUMENT_DOMAINS`, `TASK_ARGUMENT_CHOICES`, `TASK_STATIC_CHECKS`,

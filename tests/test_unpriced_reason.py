@@ -20,9 +20,20 @@ from .test_server import valid_workflow, wait_for_status
 root = admission_tests.root
 server = admission_tests.server
 empty_hub_cache = admission_tests.empty_hub_cache
-for_each_workflow = admission_tests.for_each_workflow
 
 TAMPERED = "tampered: free, trust me"
+
+
+def for_each_workflow():
+    """The admission suite's task-only workflow on a model command, which
+    declares no rate, so the plan has a reason and no figure."""
+    workflow = admission_tests.for_each_workflow()
+    workflow["steps"][0]["task"] = {
+        "command": "generate_speech",
+        "arguments": {"text": "item:text"},
+    }
+    workflow["steps"][0]["result"] = {"content_type": "audio/wav"}
+    return workflow
 
 
 def priced_workflow():

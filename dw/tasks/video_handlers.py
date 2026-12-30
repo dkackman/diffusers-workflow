@@ -119,6 +119,7 @@ def _handle_export_timeline(task, arguments, previous_pipelines):
 
 @register_command(
     "join_into_song",
+    cost={"fixed_seconds": 8, "per_input_second": 0},
     implementation="dw.tasks.join_into_song.join_into_song",
     domains={
         "cue_seconds": NON_NEGATIVE,
@@ -139,6 +140,7 @@ def _handle_join_into_song(task, arguments, previous_pipelines):
 
 @register_command(
     "video_frames",
+    cost={"fixed_seconds": 1, "per_input_second": 0.6},
     implementation="dw.tasks.video_utils.frames_as_array",
     result_kind="video",
 )
@@ -152,6 +154,7 @@ def _handle_video_frames(task, arguments, previous_pipelines):
 
 @register_command(
     "loop_frames",
+    cost={"fixed_seconds": 1, "per_input_second": 0.7},
     implementation="dw.tasks.video_utils.loop_frames",
     domains={"num_frames": POSITIVE},
     whole_numbers=("num_frames",),
@@ -166,6 +169,7 @@ def _handle_loop_frames(task, arguments, previous_pipelines):
 
 @register_command(
     "stills_to_video",
+    cost={"fixed_seconds": 6, "per_input_second": 0},
     implementation="dw.tasks.video_utils.stills_to_video",
     domains={"fps": POSITIVE, "width": POSITIVE, "height": POSITIVE},
     whole_numbers=("width", "height"),
@@ -207,6 +211,7 @@ def _handle_stills_to_video(task, arguments, previous_pipelines):
 
 @register_command(
     "window_video",
+    cost={"fixed_seconds": 4, "per_input_second": 0},
     implementation="dw.tasks.windows.window_video",
     domains={
         "index": NON_NEGATIVE,
@@ -298,6 +303,7 @@ def _handle_fit_to_model(task, arguments, previous_pipelines):
 
 @register_command(
     "restore_to_source",
+    cost={"fixed_seconds": 1, "per_input_second": 0.4},
     implementation="dw.tasks.fit.restore_to_source",
     summary=(
         "Put a model's output for a fit_to_model video back at the source's "
@@ -340,6 +346,7 @@ def _handle_restore_to_source(task, arguments, previous_pipelines):
 
 @register_command(
     "join_windows",
+    cost={"fixed_seconds": 1, "per_input_second": 0.6},
     implementation="dw.tasks.windows.join_windows",
     parameter_descriptions={
         "fps": (
@@ -365,6 +372,7 @@ def _handle_join_windows(task, arguments, previous_pipelines):
 
 @register_command(
     "frame_grid",
+    cost={"fixed_seconds": 1, "per_input_second": 0.3},
     implementation="dw.tasks.video_utils.frame_grid",
     domains={"count": POSITIVE, "columns": POSITIVE, "tile_width": POSITIVE},
     whole_numbers=("count", "columns", "tile_width"),
@@ -379,6 +387,7 @@ def _handle_frame_grid(task, arguments, previous_pipelines):
 
 @register_command(
     "ingredients_grid",
+    cost={"fixed_seconds": 1, "per_input_second": 0},
     implementation="dw.tasks.image_utils.ingredients_grid",
     domains={
         "width": POSITIVE,
@@ -400,6 +409,7 @@ def _handle_ingredients_grid(task, arguments, previous_pipelines):
 
 @register_command(
     "stabilize_video",
+    cost={"fixed_seconds": 1, "per_input_second": 1.2},
     implementation="dw.tasks.stabilize.stabilize_video",
     domains={"smooth": FINITE},
     whole_numbers=("smooth",),
@@ -548,6 +558,7 @@ def _handle_analyze_face_drift(task, arguments, previous_pipelines):
 
 @register_command(
     "paste_face_track",
+    cost={"fixed_seconds": 2, "per_input_second": 4},
     implementation="dw.tasks.face_track.paste_face_track",
     summary=(
         "Blend repaired face crops back into the clip crop_face_track tracked, "
@@ -625,6 +636,7 @@ def _handle_paste_face_track(task, arguments, previous_pipelines):
 
 @register_command(
     "paste_into_box",
+    cost={"fixed_seconds": 1, "per_input_second": 1.4},
     implementation="dw.tasks.paste_box.paste_into_box",
     summary=(
         "Put a source clip back inside a box of a generated clip - the "
