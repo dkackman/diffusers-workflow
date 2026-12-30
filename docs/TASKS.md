@@ -4739,7 +4739,7 @@ is still over the mark, reroll the take.
 
 The IFNet v4.13 architecture is vendored; the weights download on first use. A validate's `downloads_required` lists the `model_name` / `filename` file when it is not cached.
 
-**Example:** [interpolate-frames.json](../workflows/templates/interpolate-frames.json) — Generate video with Mochi, then 2x interpolate from 30fps to 60fps.
+**Example:** [interpolate-frames.json](../workflows/templates/interpolate-frames.json) — Raise a finished clip's frame rate 2x, 4x or 8x at the same length. The result is silent.
 
 ## Metadata Embedding
 

@@ -715,9 +715,7 @@ TEMPLATE_PIPELINE_KEYS = {
     "inpaint.json": {
         "fill": "8ece64de576884be947f5af07c5713b92d3a1e641035434ef805629f12ae8c77"
     },
-    "interpolate-frames.json": {
-        "generate_video": "e35d0272e90c76b6730987d5c60a8dfda18290ef71276eb72246e1468ad16dfb"
-    },
+    "interpolate-frames.json": {},
     "ip-adapter.json": {
         "main": "a67c769c0ee881e36aa15b62f8226a233c1e4b93542a8caaf5eab5715cb9f556"
     },

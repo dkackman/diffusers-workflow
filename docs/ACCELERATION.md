@@ -125,7 +125,7 @@ TaylorSeer keeps per-block state on the GPU that no `vram_estimate` charges, so 
 
 ### FasterCache
 
-Experimental and video-oriented (CogVideoX, for example); uses FFT frequency decomposition. dw wires diffusers' `current_timestep_callback` to the pipeline, so no other parameter is needed for basic use:
+Experimental and video-oriented (CogVideoX, for example); uses FFT frequency decomposition. It needs a pipeline that passes the timestep to diffusers' `cache_context`, as diffusers' own cacheable pipelines do; one that doesn't fails at the first step with ``FasterCache requires `cache_context(name, timestep=...)` ``. No other parameter is needed for basic use:
 
 ```json
 "cache": {
