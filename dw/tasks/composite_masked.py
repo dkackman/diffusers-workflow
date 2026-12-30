@@ -16,7 +16,9 @@ falls to 0 over `feather` pixels outside it.
 An editing model can bring the whole picture back slightly off in tone, which
 leaves a band at the join. `match_tone` (#2347) measures that offset where both
 images show the original picture, outside the grown mask, and takes it out of
-the generated image before the paste (`tone_field`).
+the generated image before the paste (`tone_field`). It is an offset, added:
+a gain (an exposure change) moves bright and dark areas by different amounts,
+and the mask gets the amount measured on the picture beside it.
 """
 
 import logging
@@ -251,7 +253,9 @@ def composite_masked(
             "the paste, so a slightly different brightness or colour leaves no "
             "band at the join: for an outpaint, or a model that repaints the "
             "whole picture. Measured outside the mask; where nothing there "
-            "matches, it warns and pastes uncorrected. Default false."
+            "matches, it warns and pastes uncorrected. It adds the difference "
+            "measured beside the join, so an exposure or contrast change is "
+            "only partly undone. Default false."
         ),
     },
     domains={"feather": NON_NEGATIVE, "dilate": NON_NEGATIVE},

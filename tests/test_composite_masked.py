@@ -178,7 +178,9 @@ class TestMatchTone:
         return whole, np.asarray(gen), np.asarray(out)
 
     @pytest.mark.parametrize(
-        "offset", [6.0, -9.0, 5 + RAMP], ids=["up", "down", "ramp"]
+        "offset",
+        [6.0, -9.0, -24.0, 5 + RAMP],
+        ids=["up", "down", "far down", "ramp"],
     )
     def test_an_offset_and_a_gradient_are_removed(self, offset):
         pad = np.s_[:, PAD[0] :]

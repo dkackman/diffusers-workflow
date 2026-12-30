@@ -267,3 +267,4 @@ class TestBorderDispatch:
         assert list(params["fill"]["choices"]) == ["black", "grey"]
         assert params["aspect"]["default"] == ""
         assert "16:9" in params["aspect"]["description"]
+        assert "rounded up to a multiple of 16" in described["summary"]
