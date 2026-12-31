@@ -64,13 +64,25 @@ def mask_share(mask_image):
     return binary.histogram()[255] / (binary.width * binary.height)
 
 
-def warn_large_mask(mask_image):
-    """Warn when the mask covers more of the frame than the remover suits -
-    often a `segment` that matched something else than the object asked for."""
-    share = mask_share(mask_image)
+def resolve_dilate(dilate):
+    """`dilate` as the whole number the fill uses: the default for None,
+    refused below 0."""
+    dilate = whole_number(dilate, "dilate", "remove_object")
+    dilate = DEFAULT_DILATE if dilate is None else dilate
+    check_argument("remove_object", "dilate", dilate)
+    return dilate
+
+
+def warn_large_mask(mask_image, size, dilate):
+    """Warn when the area the fill covers on an image of `size` - the mask
+    after `prepare_mask` has grown it - is more of the frame than the remover
+    suits, often a `segment` that matched something else than the object asked
+    for."""
+    share = mask_share(prepare_mask(mask_image, size, resolve_dilate(dilate)))
     if share > LARGE_MASK_SHARE:
         emit_warning(
-            f"remove_object: the mask covers {share:.0%} of the frame, and this "
+            f"remove_object: the fill (the mask grown by dilate) covers "
+            f"{share:.0%} of the frame, and this "
             f"suits small to medium objects. Check that the mask is the object "
             f"you meant to erase.",
             kind="large_mask",
@@ -195,9 +207,7 @@ def remove_object(
         PIL Image the size of the input; pixels outside the dilated mask are
         the input's own
     """
-    dilate = whole_number(dilate, "dilate", "remove_object")
-    dilate = DEFAULT_DILATE if dilate is None else dilate
-    check_argument("remove_object", "dilate", dilate)
+    dilate = resolve_dilate(dilate)
     model_name, weight_name, _ = remover_source(
         {"model_name": model_name, "weight_name": weight_name}
     )

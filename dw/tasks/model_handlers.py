@@ -245,6 +245,7 @@ def _handle_remove_object(task, arguments, previous_pipelines):
     mask_image = arguments.pop("mask_image")
     from ..events import emit_warning
     from .remove_object import (
+        DEFAULT_DILATE,
         EMPTY_MASK_WARNING,
         mask_is_empty,
         remove_object,
@@ -256,12 +257,16 @@ def _handle_remove_object(task, arguments, previous_pipelines):
         emit_warning(EMPTY_MASK_WARNING)
         return per_frame(image, lambda frame: frame)
 
-    warn_large_mask(mask_image)
     device = task.device_for(arguments)
-    return per_frame(
-        image,
-        lambda frame: remove_object(frame, mask_image, device=device, **arguments),
-    )
+    dilate = arguments.get("dilate", DEFAULT_DILATE)
+
+    def clean(frame, index):
+        # Judged on the first frame's size, so a video warns once
+        if index == 0:
+            warn_large_mask(mask_image, frame.size, dilate)
+        return remove_object(frame, mask_image, device=device, **arguments)
+
+    return per_frame(image, clean, indexed=True)
 
 
 def _interpolate_exclusive_errors(arguments):

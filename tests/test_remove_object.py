@@ -356,7 +356,7 @@ class TestRegistration:
 class TestLargeMaskWarning:
     """#2354: a mask of a whole person was erased with no word about it."""
 
-    def _warned(self, monkeypatch, width):
+    def _warned(self, monkeypatch, width, frames=None, mask_size=100, **arguments):
         from dw import events
         from dw.tasks.task import _COMMAND_REGISTRY
 
@@ -364,20 +364,41 @@ class TestLargeMaskWarning:
         context = events.RunContext()
         context.emit = lambda event, **data: seen.append(data.get("kind"))
         monkeypatch.setattr(events, "get_context", lambda: context)
-        mask = Image.new("L", (100, 100), 0)
-        mask.paste(255, (0, 0, width, 100))
+        mask = Image.new("L", (mask_size, mask_size), 0)
+        mask.paste(255, (0, 0, width, mask_size))
+        image = Image.new("RGB", (100, 100))
         task = mock.MagicMock()
         task.device_for.return_value = "cpu"
         with mock.patch(
             "dw.tasks.remove_object.remove_object", side_effect=lambda f, m, **k: f
         ):
             _COMMAND_REGISTRY["remove_object"](
-                task, {"image": Image.new("RGB", (100, 100)), "mask_image": mask}, {}
+                task,
+                {
+                    "image": [image] * frames if frames else image,
+                    "mask_image": mask,
+                    **arguments,
+                },
+                {},
             )
-        return "large_mask" in seen
+        return seen.count("large_mask")
 
     def test_over_a_quarter_of_the_frame_warns(self, monkeypatch):
         assert self._warned(monkeypatch, 28)
 
     def test_a_small_object_does_not(self, monkeypatch):
-        assert not self._warned(monkeypatch, 20)
+        assert not self._warned(monkeypatch, 10)
+
+    def test_the_share_is_of_the_dilated_mask(self, monkeypatch):
+        """#2355: 24% of the frame before a 12 px dilation, 36% filled."""
+        assert self._warned(monkeypatch, 24, dilate=12)
+        assert not self._warned(monkeypatch, 24, dilate=0)
+
+    def test_the_default_dilate_counts(self, monkeypatch):
+        assert self._warned(monkeypatch, 20)
+
+    def test_dilate_is_in_image_pixels_for_a_resized_mask(self, monkeypatch):
+        assert self._warned(monkeypatch, 96, mask_size=400, dilate=12)
+
+    def test_a_video_warns_once(self, monkeypatch):
+        assert self._warned(monkeypatch, 24, frames=3, dilate="12") == 1
