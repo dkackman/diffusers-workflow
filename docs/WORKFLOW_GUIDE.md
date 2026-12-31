@@ -598,6 +598,12 @@ string once. It is documentation: it never changes the fingerprint or busts an
 acknowledgement. The catalog's MiniMax H3, H3-Image and Pika-H3 workflows
 declare theirs, the same sentence their `description` ends with.
 
+A task step needs no `license` of its own: a command that loads weights with
+their own terms declares them, and `plan.licenses` carries the line -
+`generate_sound_effects`, `matte_video`, `remove_background` (by its
+`model_name`) and `track_people` with `backend: "sam3"`. A step that is elided
+adds none.
+
 ### Declaring host RAM
 
 A top-level `host_ram_gb` (a number, or a `variable:` that a preset bundle

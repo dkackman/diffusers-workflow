@@ -113,6 +113,20 @@ def sam3_source(arguments):
     return argument_or_default(arguments, "sam3_model_name", DEFAULT_SAM3_MODEL)
 
 
+# What `plan.licenses` quotes for backend "sam3"; the DINO+SAM2 path is Apache-2.0
+SAM3_LICENSE = (
+    "SAM 3 (facebook/sam3): the SAM License, not Apache; it bars ITAR-controlled, "
+    "military, nuclear, espionage and weapons use."
+)
+
+
+def license_terms(arguments):
+    """SAM 3's terms when the step loads it, for `plan.licenses`."""
+    if arguments.get("backend") == BACKEND_SAM3 and required_weights(arguments):
+        return SAM3_LICENSE
+    return None
+
+
 def required_weights(arguments):
     """The repos a track_people step loads, for the plan (dw/tasks/weights.py):
     the detector and SAM2, or with backend "sam3" SAM 3's one repo - none
@@ -718,6 +732,7 @@ def _warn_about(cuts, max_people, backend=BACKEND_DINO):
     implementation="dw.tasks.person_track.track_people",
     consumes_device=True,
     required_weights="dw.tasks.person_track.required_weights",
+    license_terms="dw.tasks.person_track.license_terms",
     summary=(
         "Follow each person through a clip as their own mask video "
         "(person-1, person-2, ... by size), with a numbered contact sheet."

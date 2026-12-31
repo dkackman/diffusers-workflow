@@ -42,6 +42,13 @@ BEN3_FILE = "ben3.onnx"
 BEN3_REVISION = "65375e59851e9ce58ca5033bfa44f4ff75aa00d5"
 RMBG_REPO = "briaai/RMBG-2.0"
 
+# What `plan.licenses` quotes for each choice
+BEN3_LICENSE = (
+    "PramaLLC BEN3 (matting): MIT code with a DINOv3-licensed encoder; the "
+    "DINOv3 License bars military, weapons, nuclear and trade-controlled use."
+)
+RMBG_LICENSE = "BRIA RMBG-2.0 (background removal): CC BY-NC 4.0, non-commercial."
+
 # BEN3's ONNX graph: a square input in [0, 1], no normalisation
 BEN3_SIZE = 1024
 BEN3_INPUT = "images"
@@ -60,6 +67,11 @@ def required_weights(arguments):
     if model_choice(arguments) == BEN3:
         return file_entries(BEN3_REPO, BEN3_FILE, revision=BEN3_REVISION)
     return repo_entries(RMBG_REPO)
+
+
+def license_terms(arguments):
+    """The chosen model's terms, for `plan.licenses`."""
+    return BEN3_LICENSE if model_choice(arguments) == BEN3 else RMBG_LICENSE
 
 
 def remove_background_errors(arguments):

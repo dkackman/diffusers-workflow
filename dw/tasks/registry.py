@@ -135,6 +135,7 @@ def _command_rules(
     media_alternatives=None,
     result_kind=None,
     outputs=(),
+    license_terms=None,
 ):
     """The value rules a command registers with, each only when given.
 
@@ -171,6 +172,10 @@ def _command_rules(
             listed in the plan's `downloads_required` (`dw/tasks/weights.py`,
             #975). A string, so the plan path imports the module only for a
             workflow that has the command
+        license_terms: Dotted path to the task module's
+            `license_terms(arguments)` - the sentence stating the terms of the
+            weights this call loads, or None when they carry none worth
+            quoting. Relayed in `plan.licenses` (`dw/plan_licenses.py`, #2356)
         cost: {"fixed_seconds": F, "per_input_second": R} - the declared rate
             a task-only workflow's plan prices this command at before it has
             run history of its own (`dw/task_rate_pricing.py` `task_rate_price`,
@@ -211,6 +216,8 @@ def _command_rules(
         rules["static_check"] = static_check
     if required_weights:
         rules["required_weights"] = required_weights
+    if license_terms:
+        rules["license_terms"] = license_terms
     if cost is not None:
         rules["cost"] = cost
     return rules
@@ -291,6 +298,7 @@ def register_command(
     media_alternatives=None,
     result_kind=None,
     outputs=(),
+    license_terms=None,
 ):
     """
     Decorator to register a command handler function.
@@ -328,8 +336,8 @@ def register_command(
             extensionless file
         domains, choices, static_check, media_arguments, still_arguments,
         weight_file_arguments, whole_numbers, required_weights, cost,
-        media_alternatives, result_kind, outputs: The command's value
-            rules - each is described on `_command_rules`
+        media_alternatives, result_kind, outputs, license_terms: The
+            command's value rules - each is described on `_command_rules`
 
     Returns:
         Decorator function
@@ -346,6 +354,7 @@ def register_command(
         media_alternatives,
         result_kind,
         outputs,
+        license_terms,
     ) | _named_arguments(
         media_arguments=media_arguments,
         still_arguments=still_arguments,
@@ -385,7 +394,12 @@ def register_command(
 
 
 def register_processor_rules(
-    processor, choices=None, static_check=None, media_alternatives=None, outputs=()
+    processor,
+    choices=None,
+    static_check=None,
+    media_alternatives=None,
+    outputs=(),
+    license_terms=None,
 ):
     """Declare the value rules of an image processor - a name
     `process_image` dispatches (dw/tasks/image_utils.py) rather than a
@@ -394,7 +408,14 @@ def register_processor_rules(
     and a media kind it refuses for the command that takes it (#2052).
     What it fetches stays with `register_weights_fallback`."""
     _COMMAND_RULES[processor] = _command_rules(
-        None, None, choices, static_check, None, media_alternatives, outputs=outputs
+        None,
+        None,
+        choices,
+        static_check,
+        None,
+        media_alternatives,
+        outputs=outputs,
+        license_terms=license_terms,
     )
 
 
@@ -430,3 +451,16 @@ def required_weights_hook(command):
         if hook is not None:
             return hook
     return None
+
+
+def license_terms_hook(command):
+    """The `license_terms(arguments)` callable `command` - a registered command
+    or an image processor - declared, or None."""
+    if not isinstance(command, str):
+        return None
+    importlib.import_module(_REGISTERING_MODULE)
+    path = _COMMAND_RULES.get(command, {}).get("license_terms")
+    if path is None:
+        return None
+    module_path, _, name = path.rpartition(".")
+    return getattr(importlib.import_module(module_path), name)

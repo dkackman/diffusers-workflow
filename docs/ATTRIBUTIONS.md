@@ -31,7 +31,9 @@ The wheel and the image carry both licence texts in `dw/server/ui/licenses/`.
 
 Most weights are named only by their catalog entry. These are listed here as
 well, because their terms are narrower than this repository's licence and
-apply to anything generated with them.
+apply to anything generated with them. A validate's `plan.licenses` quotes a
+task command's terms from its module's `license_terms`, so a change to one of
+those rows here changes that sentence too.
 
 | Weights | Used by | Licence |
 |---|---|---|

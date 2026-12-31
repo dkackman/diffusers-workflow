@@ -36,6 +36,11 @@ def required_weights(arguments):
     return background_remover.required_weights({"model_name": background_remover.BEN3})
 
 
+def license_terms(arguments=None):
+    """BEN3's terms, for `plan.licenses`."""
+    return background_remover.BEN3_LICENSE
+
+
 def _frames_and_fps(video):
     """(an iterable of PIL frames, fps) for a file or an earlier step's
     clip. A file is decoded a frame at a time."""
@@ -81,6 +86,7 @@ def matte_video(video, device=None):
     implementation="dw.tasks.matte_video.matte_video",
     consumes_device=True,
     required_weights="dw.tasks.matte_video.required_weights",
+    license_terms="dw.tasks.matte_video.license_terms",
     result_content_type="video/mp4",
     media_alternatives={"video": {"image": "remove_background"}},
 )

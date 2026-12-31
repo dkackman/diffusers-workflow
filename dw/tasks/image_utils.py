@@ -645,6 +645,7 @@ register_processor_rules(
     choices={"model_name": background_remover.MODEL_CHOICES},
     static_check=background_remover.remove_background_errors,
     media_alternatives={"image": {"video": "matte_video"}},
+    license_terms="dw.tasks.background_remover.license_terms",
 )
 
 

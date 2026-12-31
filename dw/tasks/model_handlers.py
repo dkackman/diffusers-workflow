@@ -544,6 +544,7 @@ def _handle_speech_generation(task, arguments, previous_pipelines):
     implementation="dw.tasks.sound_effects.generate_sound_effects",
     consumes_device=True,
     required_weights="dw.tasks.sound_effects.required_weights",
+    license_terms="dw.tasks.sound_effects.license_terms",
     summary=(
         "Sound effects (MMAudio large 44.1 kHz v2) for a video clip, a text "
         "prompt, or both, as a 44.1 kHz mono track; pair_audio muxes it back "

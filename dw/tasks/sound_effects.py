@@ -83,6 +83,11 @@ LICENCE_NOTE = (
 )
 
 
+def license_terms(arguments=None):
+    """The terms of the weights every call loads, for `plan.licenses`."""
+    return LICENCE_NOTE
+
+
 def required_weights(arguments=None):
     """Every file the task reads, each pinned (dw/tasks/weights.py): the
     MMAudio network and Synchformer, K6's audio_vae/ and vocoder/ config and

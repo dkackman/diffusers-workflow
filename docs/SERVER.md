@@ -1054,7 +1054,7 @@ invalid answer carries no `plan` key.
 | `downloads_required` | What the run must fetch first (*Downloads* below); `[]` when nothing |
 | `estimate` | The run's minutes and what they rest on (*Estimate* below) |
 | `host_memory` | `{projected_mb, basis, runs}` (plus `inherited_from` when `basis` is `inherited`, and `concurrent` on a multi-card host), the run's projected host-RAM peak (*Host memory* below); absent when there is no figure |
-| `licenses` | The terms the models the run loads are licensed under, as the catalog declares them in each workflow's top-level `license`: the root's, then every composed or preference-resolved child's, each distinct string once. Quote them with the estimate. Absent when none is declared |
+| `licenses` | The terms the models the run loads are licensed under: each workflow's top-level `license`, then what its task steps declare for the weights they load (`generate_sound_effects`, `matte_video`, `remove_background`, `track_people` with `backend: "sam3"`), the root's first, then every composed or preference-resolved child's, each distinct string once. Quote them with the estimate. Absent when none is declared |
 
 **Fingerprint.** Taken over the realized, expanded definition after elision,
 with each `prompt:` inlined, the seed and every key that cannot change the

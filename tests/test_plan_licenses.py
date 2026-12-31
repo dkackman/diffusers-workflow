@@ -15,6 +15,7 @@ import pytest
 from dw import preferences
 from dw.plan import build_plan
 from dw.preferences import Host
+from dw.tasks import background_remover, person_track, sound_effects
 from dw.workflow import workflow_from_definition
 
 from tests.test_examples import REPO_ROOT
@@ -175,3 +176,74 @@ class TestSchema:
     @pytest.mark.parametrize("value", [42, "", ["terms"], None])
     def test_anything_else_is_refused(self, value, tmp_path):
         assert license_errors(workflow("w", license=value), tmp_path)
+
+
+def command_step(name, command, arguments=None, save=True):
+    step = {"name": name, "task": {"command": command, "arguments": arguments or {}}}
+    if save:
+        step["result"] = {"content_type": "video/mp4"}
+    return step
+
+
+class TestTaskCommandTerms:
+    """A task step loads weights no workflow declares terms for (#2356)."""
+
+    def lines(self, tmp_path, *steps, **extra):
+        return plan(workflow("root", list(steps), **extra), tmp_path).get(
+            "licenses", []
+        )
+
+    def test_sound_effects_in_a_multi_task_workflow(self, tmp_path):
+        steps = (
+            command_step(
+                "sfx",
+                "generate_sound_effects",
+                {"video": "asset:clip.mp4", "prompt": "rain"},
+            ),
+            command_step("level", "normalize_audio", {"audio": "previous_result:sfx"}),
+        )
+        assert self.lines(tmp_path, *steps) == [sound_effects.LICENCE_NOTE]
+
+    @pytest.mark.parametrize(
+        "command, arguments, expected",
+        [
+            ("remove_background", {}, background_remover.BEN3_LICENSE),
+            (
+                "remove_background",
+                {"model_name": "rmbg-2.0"},
+                background_remover.RMBG_LICENSE,
+            ),
+            ("matte_video", {}, background_remover.BEN3_LICENSE),
+            ("track_people", {"backend": "sam3"}, person_track.SAM3_LICENSE),
+        ],
+    )
+    def test_each_command_by_its_arguments(
+        self, tmp_path, command, arguments, expected
+    ):
+        step = command_step("own", command, arguments)
+        assert self.lines(tmp_path, step) == [expected]
+
+    @pytest.mark.parametrize("arguments", [{}, {"backend": "sam3", "max_people": 0}])
+    def test_track_people_without_sam3_adds_none(self, tmp_path, arguments):
+        step = command_step("own", "track_people", arguments)
+        assert self.lines(tmp_path, step) == []
+
+    def test_a_variable_picks_the_model(self, tmp_path):
+        step = command_step(
+            "cut", "remove_background", {"model_name": "variable:matting"}
+        )
+        spec = workflow("root", [step], variables={"matting": "ben3"})
+        answer = plan(spec, tmp_path, arguments={"matting": "rmbg-2.0"})
+        assert answer["licenses"] == [background_remover.RMBG_LICENSE]
+
+    def test_a_childs_task_follows_the_roots_license_and_is_deduped(self, tmp_path):
+        sfx = command_step("sfx", "generate_sound_effects", {"prompt": "rain"})
+        write(tmp_path, "child.json", workflow("child", [sfx]))
+        lines = self.lines(tmp_path, sfx, *compose("child.json"), license="Root terms.")
+        assert lines == ["Root terms.", sound_effects.LICENCE_NOTE]
+
+    def test_an_elided_step_adds_none(self, tmp_path):
+        unread = command_step(
+            "sfx", "generate_sound_effects", {"prompt": "rain"}, save=False
+        )
+        assert self.lines(tmp_path, unread, task_step("last")) == []
