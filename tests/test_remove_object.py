@@ -351,3 +351,33 @@ class TestRegistration:
         assert params["dilate"]["default"] == 8
         assert params["model_name"]["default"] == DEFAULT_REMOVER_REPO
         assert params["weight_name"]["default"] == DEFAULT_REMOVER_WEIGHTS
+
+
+class TestLargeMaskWarning:
+    """#2354: a mask of a whole person was erased with no word about it."""
+
+    def _warned(self, monkeypatch, width):
+        from dw import events
+        from dw.tasks.task import _COMMAND_REGISTRY
+
+        seen = []
+        context = events.RunContext()
+        context.emit = lambda event, **data: seen.append(data.get("kind"))
+        monkeypatch.setattr(events, "get_context", lambda: context)
+        mask = Image.new("L", (100, 100), 0)
+        mask.paste(255, (0, 0, width, 100))
+        task = mock.MagicMock()
+        task.device_for.return_value = "cpu"
+        with mock.patch(
+            "dw.tasks.remove_object.remove_object", side_effect=lambda f, m, **k: f
+        ):
+            _COMMAND_REGISTRY["remove_object"](
+                task, {"image": Image.new("RGB", (100, 100)), "mask_image": mask}, {}
+            )
+        return "large_mask" in seen
+
+    def test_over_a_quarter_of_the_frame_warns(self, monkeypatch):
+        assert self._warned(monkeypatch, 28)
+
+    def test_a_small_object_does_not(self, monkeypatch):
+        assert not self._warned(monkeypatch, 20)

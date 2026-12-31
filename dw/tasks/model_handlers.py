@@ -184,12 +184,19 @@ def _handle_segment(task, arguments, previous_pipelines):
     logger.debug("Segmenting image")
     image = arguments.pop("image")
     prompt = arguments.pop("prompt")
-    from .segment import segment_image
+    from .segment import report_matches, segment_with_record
 
     device = task.device_for(arguments)
-    return per_frame(
-        image, lambda frame: segment_image(frame, prompt, device=device, **arguments)
-    )
+    records = []
+
+    def mask_of(frame):
+        mask, record = segment_with_record(frame, prompt, device=device, **arguments)
+        records.append(record)
+        return mask
+
+    masks = per_frame(image, mask_of)
+    report_matches(prompt, records)
+    return masks
 
 
 @register_command(
@@ -199,8 +206,9 @@ def _handle_segment(task, arguments, previous_pipelines):
     required_weights="dw.tasks.remove_object.required_weights",
     summary=(
         "Erase what a mask covers and fill the hole from the surrounding "
-        "texture, with no prompt (LaMa). Suits small to medium objects; an "
-        "image or video frames, one still mask applied to every frame."
+        "texture, with no prompt (LaMa). Suits small to medium objects (a mask "
+        "over a quarter of the frame warns); an image or video frames, one "
+        "still mask applied to every frame."
     ),
     parameter_descriptions={
         "image": (
@@ -236,13 +244,19 @@ def _handle_remove_object(task, arguments, previous_pipelines):
     image = arguments.pop("image")
     mask_image = arguments.pop("mask_image")
     from ..events import emit_warning
-    from .remove_object import EMPTY_MASK_WARNING, mask_is_empty, remove_object
+    from .remove_object import (
+        EMPTY_MASK_WARNING,
+        mask_is_empty,
+        remove_object,
+        warn_large_mask,
+    )
 
     if mask_is_empty(mask_image):
         # Checked once here, so a video warns once rather than per frame
         emit_warning(EMPTY_MASK_WARNING)
         return per_frame(image, lambda frame: frame)
 
+    warn_large_mask(mask_image)
     device = task.device_for(arguments)
     return per_frame(
         image,

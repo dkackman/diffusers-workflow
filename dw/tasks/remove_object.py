@@ -39,6 +39,10 @@ EMPTY_MASK_WARNING = (
 )
 
 
+# A mask over this share of the frame is past what LaMa suits
+LARGE_MASK_SHARE = 0.25
+
+
 def binarize_mask(mask_image):
     """The mask as an L image of 0 (keep) and 255 (fill), thresholded at 128."""
     if not isinstance(mask_image, Image.Image):
@@ -52,6 +56,27 @@ def binarize_mask(mask_image):
 def mask_is_empty(mask_image):
     """True when no pixel of the mask reads as fill - nothing to remove."""
     return binarize_mask(mask_image).getbbox() is None
+
+
+def mask_share(mask_image):
+    """The share of the mask's pixels that read as fill, 0 to 1."""
+    binary = binarize_mask(mask_image)
+    return binary.histogram()[255] / (binary.width * binary.height)
+
+
+def warn_large_mask(mask_image):
+    """Warn when the mask covers more of the frame than the remover suits -
+    often a `segment` that matched something else than the object asked for."""
+    share = mask_share(mask_image)
+    if share > LARGE_MASK_SHARE:
+        emit_warning(
+            f"remove_object: the mask covers {share:.0%} of the frame, and this "
+            f"suits small to medium objects. Check that the mask is the object "
+            f"you meant to erase.",
+            kind="large_mask",
+            command="remove_object",
+            mask_share=round(share, 4),
+        )
 
 
 def prepare_mask(mask_image, size, dilate=DEFAULT_DILATE):

@@ -3674,6 +3674,8 @@ A validate's `downloads_required` lists `IDEA-Research/grounding-dino-base` and 
 
 Returns a grayscale PIL Image (mode "L"): white (255) for detected objects, black (0) for background. Of SAM2's three proposals per detected box, segment keeps the one SAM2 rates best, usually the whole object. To erase what it found, pass the mask to [`remove_object`](#object-removal), which chains with no `invert`. To paint something new in its place, pass it to a prompted inpainter such as FluxFillPipeline, then [`composite_masked`](#composite-into-a-mask) to keep everything outside the mask as the source's own pixels, at the source's size.
 
+**What matched.** Each `segment` step adds one `log` event to the job: `boxes`, `detections` (each label's best `score` and `box`, with a `count`), `frames`, `frames_matched` and `mask_share` (the returned mask's share of the frame, the largest over a video's frames). The detector can match a different thing with confidence when the object is not in the frame, so read `mask_share` or look at the mask. A warning (`doubtful_match`) is added when the best score is under 0.35 or no label covers a whole phrase of the prompt.
+
 **Examples:**
 
 - [segment.json](../workflows/templates/segment.json) — Segment an object from an image
@@ -3905,7 +3907,7 @@ Erase what a mask covers and fill the hole from the surrounding texture, with no
 | `model_name` | No | Hugging Face repo id of the weights, never a local path (default: `michaelgold/big-lama`, at a pinned revision) |
 | `weight_name` | No | The `.safetensors` file in that repo (default: `big-lama.safetensors`) |
 
-**The mask.** White means fill, the polarity [`segment`](#object-segmentation) returns, so `segment` → `remove_object` chains with no `invert`. The mask is converted to grayscale and binarized at 128 (at or above is fill). A mask of a different size from the image is resized to it (nearest). An all-black mask, as `segment` returns when it finds nothing, gives the image back unchanged with a warning in the job's events, and loads no model.
+**The mask.** White means fill, the polarity [`segment`](#object-segmentation) returns, so `segment` → `remove_object` chains with no `invert`. The mask is converted to grayscale and binarized at 128 (at or above is fill). A mask of a different size from the image is resized to it (nearest). An all-black mask, as `segment` returns when it finds nothing, gives the image back unchanged with a warning in the job's events, and loads no model. A mask over 25% of the frame is filled as asked, with a warning (`large_mask`).
 
 **`dilate`.** LaMa fills cleanly only when the mask overshoots the object's edge, and a `segment` mask is tight to it. The default 8 px suits a segmented object. Raise it (16 to 24) for a soft edge, a shadow or a glow around the object. Use 0 only for a hand-drawn mask that already has a margin.
 

@@ -1,4 +1,5 @@
 from unittest.mock import patch, MagicMock
+import pytest
 import torch
 import numpy as np
 from PIL import Image
@@ -295,3 +296,81 @@ class TestGroundingDinoQuery:
 
     def test_a_query_already_in_form_is_unchanged(self):
         assert self._query_for("a cat. a dog.") == "a cat. a dog."
+
+
+def _capture_events(monkeypatch):
+    from dw import events
+
+    seen = []
+    context = events.RunContext()
+    context.emit = lambda event, **data: seen.append((event, data))
+    monkeypatch.setattr(events, "get_context", lambda: context)
+    return seen
+
+
+class TestSegmentReport:
+    """#2354: the command says what it matched; a mask alone says nothing."""
+
+    def _run(self, monkeypatch, prompt, labels, scores, image=None):
+        from dw.tasks.task import _COMMAND_REGISTRY
+
+        seen = _capture_events(monkeypatch)
+        boxes = torch.tensor([[100.0, 100.0, 300.0, 300.0]] * len(labels)).reshape(
+            -1, 4
+        )
+        found = {"boxes": boxes, "scores": torch.tensor(scores), "labels": labels}
+        sam_proc, sam_model = MagicMock(), MagicMock()
+        sam_proc.return_value = _make_batch_encoding(
+            {"original_sizes": torch.tensor([[480, 640]])}
+        )
+        post = torch.zeros(len(labels), 3, 480, 640)
+        post[:, :, :, :320] = 1.0
+        sam_proc.post_process_masks.return_value = [post]
+        sam_model.return_value = MagicMock(iou_scores=torch.ones(1, len(labels), 3))
+        task = MagicMock()
+        task.device_for.return_value = "cpu"
+        with (
+            patch("dw.tasks.segment.detect_boxes", return_value=found),
+            patch("dw.tasks.segment.cached_model", return_value=(sam_proc, sam_model)),
+        ):
+            _COMMAND_REGISTRY["segment"](
+                task,
+                {"image": image or _make_test_image(), "prompt": prompt},
+                {},
+            )
+        logs = [data for event, data in seen if event == "log"]
+        warnings = [data for event, data in seen if event == "warning"]
+        return logs, warnings
+
+    def test_the_log_carries_labels_scores_and_mask_share(self, monkeypatch):
+        logs, warnings = self._run(
+            monkeypatch, "billhook blade", ["billhook blade"], [0.69]
+        )
+        assert len(logs) == 1
+        assert logs[0]["boxes"] == 1
+        assert logs[0]["detections"][0]["label"] == "billhook blade"
+        assert logs[0]["detections"][0]["score"] == 0.69
+        assert logs[0]["mask_share"] == 0.5
+        assert warnings == []
+
+    def test_nothing_found_is_logged(self, monkeypatch):
+        logs, warnings = self._run(monkeypatch, "billhook", [], [])
+        assert logs[0]["boxes"] == 0
+        assert logs[0]["mask_share"] == 0
+        assert warnings == []
+
+    @pytest.mark.parametrize(
+        "prompt,label,score",
+        [("billhook blade", "blade", 0.9), ("cat", "cat", 0.32)],
+    )
+    def test_a_doubtful_match_warns(self, monkeypatch, prompt, label, score):
+        _, warnings = self._run(monkeypatch, prompt, [label], [score])
+        assert [w["kind"] for w in warnings] == ["doubtful_match"]
+
+    @pytest.mark.parametrize(
+        "prompt,label",
+        [("the red cup", "red cup"), ("t-shirt", "t - shirt"), ("cat. dog.", "dog")],
+    )
+    def test_a_whole_phrase_does_not_warn(self, monkeypatch, prompt, label):
+        _, warnings = self._run(monkeypatch, prompt, [label], [0.9])
+        assert warnings == []
