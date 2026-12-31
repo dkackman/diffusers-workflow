@@ -8,6 +8,7 @@ to pull a single frame out of any of them, always as a PIL image.
 """
 
 import logging
+import os
 import re
 
 import numpy
@@ -88,12 +89,30 @@ class VideoFileReference:
     public shape: only _realize_lazy_frame_arguments builds one, for a
     task's 'video' argument, and the tasks that take a file-based 'video' -
     get_frame and its kin, the probes, trim_video, find_loop_bed and
-    window_video - read it."""
+    window_video - read it.
 
-    __slots__ = ("path",)
+    Equal by path and the file's size and modification time as they were when
+    it was built, which is what the step cache compares: identity equality made
+    every step reading a video file a miss on an unchanged rerun (#2353), and
+    the path alone would serve a stale hit for a file replaced under its name."""
+
+    __slots__ = ("path", "stamp")
 
     def __init__(self, path):
         self.path = path
+        try:
+            status = os.stat(path)
+            self.stamp = (status.st_size, status.st_mtime_ns)
+        except OSError:
+            self.stamp = None
+
+    def __eq__(self, other):
+        if not isinstance(other, VideoFileReference):
+            return NotImplemented
+        return (self.path, self.stamp) == (other.path, other.stamp)
+
+    def __hash__(self):
+        return hash((self.path, self.stamp))
 
 
 def get_frame(video, frame_index=0):

@@ -80,6 +80,7 @@ import torch
 from PIL import Image
 
 from . import references
+from .media_types import AudioTrack, AudioVideo
 
 logger = logging.getLogger("dw")
 
@@ -512,6 +513,8 @@ def deep_equal(a, b):
     that made every for_each member carrying an image/audio/video reference
     an unconditional cache miss - identical inputs included (#253). These
     checks give those types real value equality before the generic fallback.
+    A video loaded with its soundtrack is an AudioVideo and a generated track
+    an AudioTrack, plain objects compared attribute by attribute (#2353).
     """
     if a is b:
         return True
@@ -531,6 +534,8 @@ def deep_equal(a, b):
             and a.dtype == b.dtype
             and bool(torch.equal(a.cpu(), b.cpu()))
         )
+    if isinstance(a, (AudioVideo, AudioTrack)):
+        return deep_equal(vars(a), vars(b))
     if dataclasses.is_dataclass(a) and not isinstance(a, type):
         return all(
             deep_equal(getattr(a, f.name), getattr(b, f.name))

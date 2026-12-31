@@ -8,10 +8,13 @@ import os
 from unittest.mock import MagicMock, patch
 
 import pytest
-
+import torch
+from diffusers.utils.export_utils import encode_video
+from PIL import Image
 
 from dw.events import RunContext
-from dw.step_cache import step_cache
+from dw.media_types import AudioVideo
+from dw.step_cache import deep_equal, step_cache
 from dw.step import Step
 from dw.pipeline_processors import adapters
 from dw.pipeline_processors.config_objects import get_group_offload_configuration
@@ -1409,3 +1412,80 @@ def test_a_reused_step_keeps_its_role_on_the_job_manifest(tmp_path):
     assert second["reused"] is True
     assert second["files"] == first["files"]
     assert second["role"] == first["role"] == "final"
+
+
+def _frame_of_a_file_def(video_path):
+    """A task step reading a video file, and a task step reading its frame -
+    #2353's `get_last_frame` over an asset, run for real."""
+    return {
+        "id": "test_step_cache_video_file",
+        "seed": 42,
+        "steps": [
+            {
+                "name": "frame",
+                "task": {
+                    "command": "get_last_frame",
+                    "arguments": {"video": str(video_path)},
+                },
+                "result": {"content_type": "image/png", "save": False},
+            },
+            {
+                "name": "again",
+                "task": {
+                    "command": "get_frame",
+                    "arguments": {"video": str(video_path), "frame_index": 0},
+                },
+                "result": {"content_type": "image/png"},
+            },
+            {
+                "name": "downstream",
+                "task": {
+                    "command": "resize_center_crop",
+                    "arguments": {
+                        "image": "previous_result:frame",
+                        "width": 8,
+                        "height": 8,
+                    },
+                },
+                "result": {"content_type": "image/png"},
+            },
+        ],
+    }
+
+
+def _write_clip(path, level):
+    frames = [Image.new("RGB", (16, 16), (level, 0, 0)) for _ in range(4)]
+    encode_video(frames, fps=4, output_path=str(path))
+
+
+def test_an_unchanged_video_file_argument_hits_and_a_replaced_one_misses(tmp_path):
+    step_cache.clear()
+    clip = tmp_path / "clip.mp4"
+    _write_clip(clip, 200)
+    outputs = str(tmp_path / "outputs")
+    workflow = Workflow(_frame_of_a_file_def(clip), outputs, "test.json")
+
+    workflow.run({})
+    assert workflow_probes.cache_hits(workflow, {}) == [
+        "frame",
+        "again",
+        "downstream",
+    ]
+
+    # Same name, different file: the path alone must not make it a hit
+    _write_clip(clip, 40)
+    os.utime(clip, ns=(1, 1))
+    assert workflow_probes.cache_hits(workflow, {}) == []
+
+
+@pytest.mark.parametrize("level,equal", [(0.25, True), (0.5, False)])
+def test_a_clip_loaded_with_its_soundtrack_compares_by_value(level, equal):
+    def clip(audio_level):
+        return AudioVideo(
+            [Image.new("RGB", (4, 4))],
+            torch.full((1, 16), audio_level),
+            8000,
+            fps=4,
+        )
+
+    assert deep_equal(clip(0.25), clip(level)) is equal
