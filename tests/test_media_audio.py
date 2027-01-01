@@ -17,6 +17,7 @@ from dw.media import (
     media_duration,
     projected_wav_base64_size,
 )
+from tests.av_helpers import ContainerProxy, counted_decodes
 from tests.test_media_info import write_mp4, write_wav
 
 
@@ -104,30 +105,18 @@ def test_an_excerpt_does_not_decode_unnecessary_frames(tmp_path):
     entire file: only frames up to the excerpt end should be yielded by
     container.decode(). This pins the bug where break only exits the inner
     chunk loop, leaving the outer frame loop running to EOF."""
-    import av
-
     # Create a 20-second WAV file - long enough to see the difference
     write_wav(tmp_path / "long.wav", seconds=20.0)
 
-    # Count frames decoded by wrapping the decode method
-    frame_count = [0]  # Use list to capture in nested function
-
-    original_decode = av.container.InputContainer.decode
-
-    def counting_decode(self, *args, **kwargs):
-        for frame in original_decode(self, *args, **kwargs):
-            frame_count[0] += 1
-            yield frame
-
-    # Patch and extract a 0.5s excerpt starting at 1.0s
-    with mock.patch.object(av.container.InputContainer, "decode", counting_decode):
+    # Extract a 0.5s excerpt starting at 1.0s
+    with counted_decodes() as decodes:
         extract_audio(str(tmp_path / "long.wav"), start=1.0, duration=0.5)
 
     # With 8 kHz sample rate and ~1024-sample chunks, 0.5s is ~4 chunks
     # from one frame. The full file has 20s = 160000 samples = ~156 frames.
-    # If the bug exists, frame_count would be 150+; if fixed, should be ~5-10.
-    assert frame_count[0] < 50, (
-        f"Decoded {frame_count[0]} frames for a 0.5s excerpt from a 20s file; "
+    # If the bug exists, the count would be 150+; if fixed, should be ~5-10.
+    assert 0 < decodes.frames < 50, (
+        f"Decoded {decodes.frames} frames for a 0.5s excerpt from a 20s file; "
         "expected < 50 (likely bug: outer loop not breaking at stop)"
     )
 
@@ -208,28 +197,32 @@ def test_the_resampler_is_flushed_for_an_excerpt_too(tmp_path):
     """The resampler was flushed only for a whole-track request, so an
     excerpt whose last samples the resampler still held ended short. Flush
     always; what the flush yields past `stop` is dropped."""
-    from av.audio.resampler import AudioResampler
+    import av
+
+    import dw.media as media
 
     write_wav(tmp_path / "score.wav", seconds=4.0)
     flushed = []
-    original = AudioResampler.resample
+    real_resampler = media.AudioResampler
 
-    def observing(self, frame):
-        chunks = original(self, frame)
-        if frame is None:
-            flushed.append(True)
-            import av
+    class Observing:
+        def __init__(self, **kwargs):
+            self._inner = real_resampler(**kwargs)
 
-            # pretend the resampler held a whole second more than it did:
-            # only what fits before `stop` may come back
-            extra = av.AudioFrame.from_ndarray(
-                numpy.zeros((1, 8000 * 2), "<i2"), format="s16", layout="stereo"
-            )
-            extra.sample_rate = 8000
-            return list(chunks) + [extra]
-        return chunks
+        def resample(self, frame):
+            chunks = self._inner.resample(frame)
+            if frame is None:
+                flushed.append(True)
+                # pretend the resampler held a whole second more than it did:
+                # only what fits before `stop` may come back
+                extra = av.AudioFrame.from_ndarray(
+                    numpy.zeros((1, 8000 * 2), "<i2"), format="s16", layout="stereo"
+                )
+                extra.sample_rate = 8000
+                return list(chunks) + [extra]
+            return chunks
 
-    with mock.patch.object(AudioResampler, "resample", observing):
+    with mock.patch.object(media, "AudioResampler", Observing):
         data, info = extract_audio(str(tmp_path / "score.wav"), start=1.0, duration=0.5)
 
     assert flushed == [True]
@@ -241,23 +234,14 @@ def test_audio_shape_projects_a_whole_track_wav_without_decoding(tmp_path):
     """The gallery route sizes a whole-track answer from the headers before
     deciding to extract it: 2 s at 8 kHz stereo 16-bit is 64000 PCM bytes,
     which base64 makes 4 * ceil(64000 / 3)."""
-    import av
-
     write_mp4(tmp_path / "shot.mp4", frames=12, fps=6)
     write_mp4(tmp_path / "mute.mp4", frames=12, fps=6, with_audio=False)
 
-    called = []
-    original_decode = av.container.InputContainer.decode
-
-    def counting_decode(self, *args, **kwargs):
-        called.append(True)
-        yield from original_decode(self, *args, **kwargs)
-
-    with mock.patch.object(av.container.InputContainer, "decode", counting_decode):
+    with counted_decodes() as decodes:
         shape = audio_shape(str(tmp_path / "shot.mp4"))
         assert audio_shape(str(tmp_path / "mute.mp4")) is None
 
-    assert called == []
+    assert decodes.calls == 0
     assert shape["sample_rate"] == 8000 and shape["channels"] == 2
     assert shape["duration_seconds"] == pytest.approx(2.0, abs=0.1)
     projected = projected_wav_base64_size(shape)
@@ -270,20 +254,7 @@ def stripping_pts(real_open):
     """Wrap av.open so every decoded frame loses its pts - the shape of a
     raw stream, which the fallback clock has to handle."""
 
-    class Container:
-        def __init__(self, inner):
-            self._inner = inner
-
-        def __getattr__(self, name):
-            return getattr(self._inner, name)
-
-        def __enter__(self):
-            self._inner.__enter__()
-            return self
-
-        def __exit__(self, *exc):
-            return self._inner.__exit__(*exc)
-
+    class Container(ContainerProxy):
         def decode(self, *args, **kwargs):
             for frame in self._inner.decode(*args, **kwargs):
                 frame.pts = None
