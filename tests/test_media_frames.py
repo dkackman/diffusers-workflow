@@ -12,6 +12,7 @@ from dw.media_frames import (
     resolve_crop_box,
     seam_tiles,
 )
+from tests.av_helpers import counted_decodes
 
 
 def write_ramp_mp4(path, frames=24, fps=6, width=32, height=16):
@@ -248,9 +249,6 @@ def test_seam_tiles_wanted_skips_decoding_the_other_seams(tmp_path):
     clip (write_shifted_ramp_mp4's g=10) is what lets `wanted` actually
     skip the decode work between the seam it wasn't asked for and the one
     it was."""
-    import av
-    from unittest import mock
-
     write_shifted_ramp_mp4(tmp_path / "ramp.mp4", frames=60, fps=6, offset=0)
     path = str(tmp_path / "ramp.mp4")
 
@@ -259,27 +257,13 @@ def test_seam_tiles_wanted_skips_decoding_the_other_seams(tmp_path):
     assert [t["label"] for t in tiles] == ["seam 2: b | c"]
     assert [t["frame"] for t in tiles] == [50]
 
-    original_decode = av.container.InputContainer.decode
-
-    def counting(counter):
-        def decode(self, *args, **kwargs):
-            for frame in original_decode(self, *args, **kwargs):
-                counter[0] += 1
-                yield frame
-
-        return decode
-
-    full_count = [0]
-    with mock.patch.object(av.container.InputContainer, "decode", counting(full_count)):
+    with counted_decodes() as full:
         seam_tiles(path, boundaries=[10, 50], names=["a", "b", "c"])
 
-    filtered_count = [0]
-    with mock.patch.object(
-        av.container.InputContainer, "decode", counting(filtered_count)
-    ):
+    with counted_decodes() as filtered:
         seam_tiles(path, boundaries=[10, 50], names=["a", "b", "c"], wanted={2})
 
-    assert filtered_count[0] < full_count[0]
+    assert 0 < filtered.frames < full.frames
 
 
 def test_frames_at_reuses_a_given_shape(tmp_path, monkeypatch):

@@ -7,6 +7,7 @@ from dw.server import job_prompts as job_prompts_mod
 from dw.server import outputs
 from dw.server.job_prompts import job_prompts, run_prompts
 from dw.server.outputs import PROMPT_TEXT_MAX, prompt_text
+from tests.av_helpers import counted_decodes
 
 RUN = "20261122-000000-aaaaaaaa"
 OTHER_RUN = "20261122-000001-bbbbbbbb"
@@ -146,13 +147,11 @@ def test_a_rewritten_file_is_probed_again(
 
 
 def test_a_media_listing_reads_the_header_and_never_decodes(
-    gallery_client, output_root, write_run, monkeypatch
+    gallery_client, output_root, write_run
 ):
     """`media=true` reads each clip's length from its container header
     (`media_duration`): the figure `probe_media` reports as
     `duration_seconds`, without decoding the soundtrack or the picture."""
-    import av
-
     import dw.media
     from tests.test_media_info import write_mp4, write_wav
 
@@ -170,21 +169,14 @@ def test_a_media_listing_reads_the_header_and_never_decodes(
         for name in ("a.mp4", "b.wav")
     }
     outputs._duration_at.cache_clear()
-    decoded = []
-    real_decode = av.container.InputContainer.decode
-
-    def counting_decode(self, *args, **kwargs):
-        decoded.append(True)
-        yield from real_decode(self, *args, **kwargs)
-
-    monkeypatch.setattr(av.container.InputContainer, "decode", counting_decode)
-
-    files = gallery_client.get("/api/gallery", params={"media": "true"}).json()["files"]
+    with counted_decodes() as decodes:
+        listing = gallery_client.get("/api/gallery", params={"media": "true"}).json()
+    files = listing["files"]
 
     assert {os.path.basename(f["name"]): f["duration_seconds"] for f in files} == (
         expected
     )
-    assert decoded == []
+    assert decodes.calls == 0
 
 
 def test_a_shared_run_id_takes_the_newest_job(gallery_client):

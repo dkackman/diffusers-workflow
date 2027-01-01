@@ -8,6 +8,7 @@ import numpy
 import pytest
 
 from dw.media import probe_media, probe_metadata
+from tests.av_helpers import ContainerProxy, counted_decodes, opened_as
 
 
 def write_wav(path, seconds=2.0, sample_rate=8000, amplitude=0.5):
@@ -462,24 +463,19 @@ class TestProbeMetadata:
 
         assert probe_metadata(str(tmp_path / "notes.txt")) is None
 
-    def test_it_never_calls_container_decode(self, tmp_path, monkeypatch):
+    def test_it_never_calls_container_decode(self, tmp_path):
         # Neither branch - header count present (mp4) or counted by
         # demuxing (mkv) - may call decode: that is the whole point of a
-        # metadata-only probe. Patched on the av class itself (not a
-        # string "dw..." target), so any call anywhere raises.
-        import av
-
-        def _boom(self, *args, **kwargs):
-            raise AssertionError("probe_metadata must not decode")
-
-        monkeypatch.setattr(av.container.InputContainer, "decode", _boom)
-
+        # metadata-only probe. Counted rather than made to raise: a raise
+        # could be swallowed by the probe's own fallback.
         write_mp4(tmp_path / "shot.mp4", frames=12, fps=6, with_audio=True)
         write_mp4(tmp_path / "shot.mkv", frames=12, fps=6, with_audio=True)
 
-        info_mp4 = probe_metadata(str(tmp_path / "shot.mp4"))
-        info_mkv = probe_metadata(str(tmp_path / "shot.mkv"))
+        with counted_decodes() as decodes:
+            info_mp4 = probe_metadata(str(tmp_path / "shot.mp4"))
+            info_mkv = probe_metadata(str(tmp_path / "shot.mkv"))
 
+        assert decodes.calls == 0
         assert info_mp4["frame_count"] == 12
         assert info_mkv["frame_count"] == 12
 
@@ -519,34 +515,28 @@ class TestProbeMetadata:
 
         assert info["frame_count"] == 12
 
-    def test_a_demux_failure_falls_back_to_a_decode(self, tmp_path, monkeypatch):
+    def test_a_demux_failure_falls_back_to_a_decode(self, tmp_path):
         # A demux that raises partway through must not silently drop
         # frame_count when probe_media could still supply it (review round
-        # 1, B9) - it falls back to a real decode instead. `decode()` itself
-        # calls `demux()` internally (proven empirically), so the fake only
-        # breaks the *first* call - probe_metadata's own attempt - and lets
-        # every later one (probe_media's fallback decode, on a freshly
-        # opened container) run for real; otherwise no fallback could ever
-        # succeed, decode and demux failing together.
-        import av
-
-        orig_demux = av.container.InputContainer.demux
+        # 1, B9) - it falls back to a real decode instead. Only the *first*
+        # call breaks - probe_metadata's own attempt - and any later one runs
+        # for real.
         state = {"failed_once": False}
 
-        def _boom_once(self, *args, **kwargs):
-            if not state["failed_once"]:
-                state["failed_once"] = True
-                raise RuntimeError("demux exploded")
-            return orig_demux(self, *args, **kwargs)
-
-        monkeypatch.setattr(av.container.InputContainer, "demux", _boom_once)
+        class FailsOnce(ContainerProxy):
+            def demux(self, *args, **kwargs):
+                if not state["failed_once"]:
+                    state["failed_once"] = True
+                    raise RuntimeError("demux exploded")
+                return self._inner.demux(*args, **kwargs)
 
         path = tmp_path / "shot.mkv"
         write_mp4(path, frames=12, fps=6, width=32, height=16)
 
-        info = probe_metadata(str(path))
+        with opened_as(FailsOnce), counted_decodes() as decodes:
+            info = probe_metadata(str(path))
 
-        assert state["failed_once"]
+        assert state["failed_once"] and decodes.calls
         assert info["frame_count"] == 12
 
 

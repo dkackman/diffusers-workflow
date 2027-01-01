@@ -49,7 +49,11 @@ def server(monkeypatch):
         if has_class:
             monkeypatch.setattr(diffusers, CLASS, type(CLASS, (), {}), raising=False)
         elif hasattr(diffusers, CLASS):
+            # diffusers imports a name again when it is next asked for, unless
+            # the name is out of its lazy index too
+            monkeypatch.delitem(diffusers._class_to_module, CLASS)
             monkeypatch.delattr(diffusers, CLASS)
+            assert not hasattr(diffusers, CLASS)
 
     return build
 

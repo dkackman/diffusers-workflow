@@ -15,6 +15,7 @@ from dw.server.jobs import JobManager
 from dw.server.job_record import TERMINAL_STATES
 from dw.worker_manager import WorkerManager
 from dw.server.app import create_app
+from tests.av_helpers import counted_decodes
 
 
 def valid_workflow(job_id="server_test"):
@@ -1963,9 +1964,7 @@ def test_gallery_audio_serving_a_whole_file_does_not_decode_it(server, tmp_path)
     """The "nothing to extract" fast path used to call probe_media for one
     header, which decodes the whole track to measure its level (#193 review).
     A four-minute mp3 must not pay for that decode just to answer duration."""
-    import av
     from tests.test_media_info import write_wav
-    from unittest import mock
 
     with server(success_script) as client:
         outputs = tmp_path / "outputs"
@@ -1976,19 +1975,12 @@ def test_gallery_audio_serving_a_whole_file_does_not_decode_it(server, tmp_path)
         # here rather than made to raise - a raise inside the decode loop is
         # swallowed by probe_media's own except-and-degrade path and would
         # never surface as a test failure.
-        called = []
-        original_decode = av.container.InputContainer.decode
-
-        def counting_decode(self, *args, **kwargs):
-            called.append(True)
-            yield from original_decode(self, *args, **kwargs)
-
-        with mock.patch.object(av.container.InputContainer, "decode", counting_decode):
+        with counted_decodes() as decodes:
             response = client.get("/api/gallery/score-gen.0-0.0.wav/audio")
 
         assert response.status_code == 200
         assert float(response.headers["x-dw-duration"]) == pytest.approx(1.0, abs=0.05)
-        assert called == [], "serving a whole audio file decoded it"
+        assert decodes.calls == 0, "serving a whole audio file decoded it"
 
 
 def test_gallery_audio_refuses_to_extract_a_whole_track_over_the_inline_cap(
@@ -1998,8 +1990,6 @@ def test_gallery_audio_refuses_to_extract_a_whole_track_over_the_inline_cap(
     entire WAV before the MCP side refused it. The route projects the WAV
     size from the container's headers first and answers 413 - naming
     `start`/`duration` - without decoding a frame (#193 review)."""
-    import av
-    from unittest import mock
     from tests.test_media_info import write_mp4
 
     with server(success_script) as client:
@@ -2007,28 +1997,22 @@ def test_gallery_audio_refuses_to_extract_a_whole_track_over_the_inline_cap(
         # 100 s at 8 kHz stereo 16-bit is 3.2 MB of PCM, 4.27 MB as base64
         write_mp4(outputs / "long-gen.0-0.0.mp4", frames=100, fps=1)
 
-        called = []
-        original_decode = av.container.InputContainer.decode
-
-        def counting_decode(self, *args, **kwargs):
-            called.append(True)
-            yield from original_decode(self, *args, **kwargs)
-
-        with mock.patch.object(av.container.InputContainer, "decode", counting_decode):
+        with counted_decodes() as decodes:
             response = client.get("/api/gallery/long-gen.0-0.0.mp4/audio")
 
         assert response.status_code == 413
         detail = response.json()["detail"]
         assert "start" in detail and "duration" in detail
-        assert called == [], "a refused whole-track request decoded the file"
+        assert decodes.calls == 0, "a refused whole-track request decoded the file"
 
         # an excerpt of the same file is still served
-        with mock.patch.object(av.container.InputContainer, "decode", counting_decode):
+        with counted_decodes() as decodes:
             excerpt = client.get(
                 "/api/gallery/long-gen.0-0.0.mp4/audio",
                 params={"start": 10, "duration": 1},
             )
         assert excerpt.status_code == 200
+        assert decodes.calls
 
 
 def test_gallery_audio_cuts_an_excerpt_and_names_it(server, tmp_path):
@@ -2703,30 +2687,20 @@ def test_gallery_metadata_hashes_the_decoded_audio(server, tmp_path):
             assert key not in mute
 
 
-def test_gallery_listing_never_computes_the_pcm_hash(server, tmp_path, monkeypatch):
+def test_gallery_listing_never_computes_the_pcm_hash(server, tmp_path):
     """list_gallery media=true reads every file on the page: it must not
     pay for the hash only get_gallery_metadata reports (#1139) - nor for
     any decode, since its length is the container header's."""
-    import av
-
     from dw.server import outputs as outputs_module
     from tests.test_media_info import write_wav
 
-    calls = []
-    real_decode = av.container.InputContainer.decode
-
-    def counting_decode(self, *args, **kwargs):
-        calls.append(True)
-        yield from real_decode(self, *args, **kwargs)
-
     outputs_module._duration_at.cache_clear()
-    monkeypatch.setattr(av.container.InputContainer, "decode", counting_decode)
-    with server(success_script) as client:
+    with server(success_script) as client, counted_decodes() as decodes:
         write_wav(tmp_path / "outputs" / "score-gen.0-0.0.wav", seconds=1.0)
 
         listing = client.get("/api/gallery", params={"media": "true"}).json()
 
-        assert calls == []
+        assert decodes.calls == 0
         assert listing["files"][0]["duration_seconds"] == pytest.approx(1.0)
         for entry in listing["files"]:
             assert "pcm_sha256" not in entry
@@ -7741,8 +7715,6 @@ def test_gallery_audio_refuses_an_excerpt_over_the_inline_cap_before_decoding(
     excerpt whose own length projects over the cap has to be refused the
     same way, not decoded and encoded server-side for the client to refuse
     on content-length (#193 review)."""
-    import av
-    from unittest import mock
     from tests.test_media_info import write_mp4
 
     with server(success_script) as client:
@@ -7750,14 +7722,7 @@ def test_gallery_audio_refuses_an_excerpt_over_the_inline_cap_before_decoding(
         # 100 s at 8 kHz stereo 16-bit is 3.2 MB of PCM, 4.27 MB as base64
         write_mp4(outputs / "long-gen.0-0.0.mp4", frames=100, fps=1)
 
-        called = []
-        original_decode = av.container.InputContainer.decode
-
-        def counting_decode(self, *args, **kwargs):
-            called.append(True)
-            yield from original_decode(self, *args, **kwargs)
-
-        with mock.patch.object(av.container.InputContainer, "decode", counting_decode):
+        with counted_decodes() as decodes:
             response = client.get(
                 "/api/gallery/long-gen.0-0.0.mp4/audio",
                 params={"start": 0, "duration": 100},
@@ -7765,7 +7730,7 @@ def test_gallery_audio_refuses_an_excerpt_over_the_inline_cap_before_decoding(
 
         assert response.status_code == 413
         assert "duration" in response.json()["detail"]
-        assert called == [], "a refused excerpt decoded the file"
+        assert decodes.calls == 0, "a refused excerpt decoded the file"
 
 
 def test_gallery_audio_serves_a_whole_wav_as_audio_wav_whatever_mimetypes_says(
