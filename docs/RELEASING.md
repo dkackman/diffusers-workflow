@@ -88,9 +88,9 @@ macOS, Ctrl-C in a terminal now reaches ffmpeg as well as dw.
   amount per side, with FLUX 3 Klein and an outpaint LoRA, and keeps the original
   pixels. `templates/outpaint` (FLUX.1 Fill) stays for describing the new area in
   a prompt.
-- A workflow or prompt file the server cannot read, and a job whose stored prompt
-  is broken, now name the file or the `prompt:` reference in the error instead of
-  its full path on the server; the server log has the path. The Overview page no
+- Opening a workflow or prompt file the server cannot read, and running a job whose
+  stored prompt is broken, now name the file or the `prompt:` reference in the error
+  instead of its full path on the server; the server log has the path. The Overview page no
   longer shows the workspace's folder.
 
 ### 0.29.0

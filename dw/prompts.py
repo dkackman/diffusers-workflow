@@ -145,7 +145,7 @@ def fetch_prompt(reference, prompt_dir=None, base_dir=None):
     try:
         text = load_prompt(path)["text"]
     except (OSError, ValueError) as error:
-        logger.error("Cannot use prompt %s from %s: %s", reference, path, error)
+        logger.warning("Cannot use prompt %s from %s: %s", reference, path, error)
         # A failed job reports this message and its traceback to clients, and
         # an OSError's own text holds the path - so it is not chained
         raise ValueError(
