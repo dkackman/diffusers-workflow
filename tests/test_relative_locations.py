@@ -17,6 +17,7 @@ from .test_restart_tombstones import (
 )
 from .test_server import valid_workflow, wait_for_status
 from .test_server_library_path import make_server  # noqa: F401 - a fixture
+from .test_worker_execute import _drain, _make_worker, snapshot_command
 
 
 def assert_no_location(text, *directories):
@@ -353,3 +354,113 @@ def test_a_prompt_save_over_a_link_out(server, tmp_path):
     assert response.status_code == 404, response.text
     assert_no_location(response.text, tmp_path)
     assert target.read_text() == "{}"
+
+
+# ------------------------------------------- opening a file that cannot be read
+
+unreadable_files = pytest.mark.skipif(
+    os.name == "nt" or getattr(os, "geteuid", lambda: 1)() == 0,
+    reason="needs a file its owner cannot read",
+)
+
+
+@unreadable_files
+@pytest.mark.parametrize(
+    "method, route, kind",
+    [
+        ("GET", "/api/workflows/qa/shut", "workflow"),
+        ("GET", "/api/workflows/qa/shut/variables", "workflow"),
+        ("PATCH", "/api/workflows/qa/shut", "workflow"),
+        ("GET", "/api/prompts/qa/shut", "prompt"),
+    ],
+)
+def test_opening_an_unreadable_file(server, tmp_path, caplog, method, route, kind):
+    root = {"workflow": server.workspace.workflows, "prompt": server.prompt_dir}[kind]
+    path = os.path.join(root, "qa", "shut.json")
+    os.makedirs(os.path.dirname(path))
+    with open(path, "w") as file:
+        json.dump(valid_workflow(), file)
+    os.chmod(path, 0)
+    body = {"json": {}} if method == "PATCH" else {}
+    with caplog.at_level("WARNING", logger="dw"):
+        response = server.client.request(method, route, **body)
+    assert response.status_code == 500, response.text
+    assert_no_location(response.text, tmp_path, os.getcwd())
+    assert response.json()["detail"] == (
+        f"Could not read {kind}: Permission denied: 'shut.json'"
+    )
+    assert os.path.realpath(path) in caplog.text
+    assert "Permission denied" in caplog.text
+
+
+@pytest.mark.parametrize("kind", ["workflow", "prompt"])
+def test_opening_a_malformed_file_says_what_is_wrong(server, tmp_path, kind):
+    root = {"workflow": server.workspace.workflows, "prompt": server.prompt_dir}[kind]
+    with open(os.path.join(root, "torn.json"), "w") as file:
+        file.write("not json {")
+    response = server.client.get(f"/api/{kind}s/torn")
+    assert response.status_code == 500, response.text
+    assert_no_location(response.text, tmp_path)
+    assert "Expecting value: line 1" in response.json()["detail"]
+
+
+# ------------------------------------------------ a run's prompt that is broken
+
+
+@pytest.mark.parametrize(
+    "state, said",
+    [
+        ("torn", "not valid JSON"),
+        ("invalid", "not a valid prompt"),
+        ("undecodable", "can't decode"),
+        pytest.param("shut", "Permission denied", marks=unreadable_files),
+    ],
+)
+def test_a_job_whose_prompt_cannot_be_used(tmp_path, monkeypatch, caplog, state, said):
+    """The real engine and the real worker handler: the run resolves the
+    reference itself, so what it says of the file is what the job reports."""
+    library = tmp_path / "ws" / "prompts"
+    (library / "cast").mkdir(parents=True)
+    path = library / "cast" / "fox.json"
+    path.write_bytes(
+        {
+            "torn": b"not json {",
+            "invalid": b'{"description": "no text"}',
+            "undecodable": b'{"text": "\xff"}',
+            "shut": b'{"text": "a fox"}',
+        }[state]
+    )
+    if state == "shut":
+        path.chmod(0)
+    monkeypatch.setenv("DW_PROMPT_DIR", str(library))
+    workflows = tmp_path / "ws" / "workflows"
+    workflows.mkdir()
+    definition = {
+        "id": "reads_a_prompt",
+        "steps": [
+            {
+                "name": "say",
+                "task": {
+                    "command": "compose_text",
+                    "arguments": {"text": "prompt:cast/fox"},
+                },
+                "result": {"content_type": "text/plain"},
+            }
+        ],
+    }
+    worker = _make_worker()
+    with caplog.at_level("INFO", logger="dw"):
+        worker._handle_execute(
+            snapshot_command(
+                file_spec=str(workflows / "say.json"),
+                definition=definition,
+                workflow_dir=str(workflows),
+                output_dir=str(tmp_path / "ws" / "outputs"),
+            )
+        )
+    messages = _drain(worker.result_queue)
+    error = next(m for m in messages if m["type"] == "error")
+    assert "cast/fox" in error["message"] and said in error["message"]
+    for message in messages:
+        assert_no_location(json.dumps(message, default=str), library)
+    assert str(path) in caplog.text and said in caplog.text

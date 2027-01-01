@@ -140,13 +140,6 @@
       )
       .slice(0, WORKFLOWS),
   )
-  const directory = $derived(
-    workspace.root
-      ? name === DEFAULT_WORKSPACE
-        ? workspace.root
-        : `${workspace.root}/${name}`
-      : null,
-  )
   const hidden = $derived(hiddenWorkspaces.names.includes(name))
   const usage = $derived(workspace.usage[name])
   function reloadWorkspaces() {
@@ -155,7 +148,7 @@
   }
 </script>
 
-<PageHeader title={name} secondary={directory ?? undefined} />
+<PageHeader title={name} />
 {#if workflows.status !== 'loading'}
   <FirstRunCard link={firstRunLink(workflows.data?.listing ?? null, name)} />
 {/if}

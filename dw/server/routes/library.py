@@ -44,6 +44,7 @@ from ... import references, validation
 from ...security import (
     InvalidInputError,
     SecurityError,
+    failure_reason,
     validate_prompt_reference,
 )
 from ...workflow import Workflow
@@ -463,6 +464,15 @@ def list_builtin_workflows():
     return {"workflows": [f"{name}.json" for name in workflow_names(builtin_root())]}
 
 
+def _could_not_read(kind, path, error):
+    """The 500 for a listed file that will not open or parse: its reason and
+    the file's own name, the whole path kept for the log."""
+    logger.warning("Could not read %s %s: %s", kind, path, error)
+    return HTTPException(
+        status_code=500, detail=f"Could not read {kind}: {failure_reason(error)}"
+    )
+
+
 # A save reads nothing, but a patch reads the stored version, merges and
 # writes it back: one lock across both, so a save landing between a
 # patch's read and its write is not silently overwritten
@@ -597,7 +607,7 @@ def patch_workflow(
             with open(path, "r") as file:
                 current = json.load(file)
         except (OSError, json.JSONDecodeError) as e:
-            raise HTTPException(status_code=500, detail=f"Could not read workflow: {e}")
+            raise _could_not_read("workflow", path, e)
         path, saved = _write_validated(
             http_request, ws, name, merge_patch(current, patch)
         )
@@ -688,7 +698,7 @@ def get_workflow_variables(
             data = file.read()
         definition = json.loads(data)
     except (OSError, ValueError) as e:
-        raise HTTPException(status_code=500, detail=f"Could not read workflow: {e}")
+        raise _could_not_read("workflow", path, e)
 
     def preview(value, path):
         if isinstance(value, str) and len(value) > VARIABLE_VALUE_PREVIEW:
@@ -745,7 +755,7 @@ def get_workflow(
             data = file.read()
         definition = json.loads(data)
     except (OSError, ValueError) as e:
-        raise HTTPException(status_code=500, detail=f"Could not read workflow: {e}")
+        raise _could_not_read("workflow", path, e)
     # Which root it came from and whether a save would land here or
     # copy elsewhere - the editor reads these to offer save-in-place
     # only for a writable source, save-a-copy otherwise
@@ -948,7 +958,7 @@ def get_prompt(request: Request, name: str):
             },
         )
     except (OSError, ValueError) as e:
-        raise HTTPException(status_code=500, detail=f"Could not read prompt: {e}")
+        raise _could_not_read("prompt", path, e)
 
 
 class EnhanceRequest(BaseModel):
