@@ -151,6 +151,22 @@ it('sets the tab title to the workspace name', async () => {
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('studio')
 })
 
+it.each(['studio', 'default'])(
+  "does not show the %s workspace's folder on the server",
+  async (name) => {
+    location.hash = `#/ws/${name}/overview`
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    withShell()
+    render(OverviewPage)
+    await waitFor(() => expect(workspace.root).toBe('/ws'))
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(name),
+    )
+    expect(document.body.textContent).not.toContain('/ws')
+    expect(document.querySelector('[title*="/ws"]')).toBeNull()
+  },
+)
+
 it('an empty workspace shows empty states, not empty frames', async () => {
   render(OverviewPage)
   await waitFor(() =>

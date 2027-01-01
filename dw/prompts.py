@@ -21,7 +21,7 @@ from .library import (
     PROMPTS_KIND,
     library_path_from_env,
 )
-from .security import SecurityError, validate_prompt_reference
+from .security import SecurityError, failure_reason, validate_prompt_reference
 from .workspace import PROMPTS_SUBDIR, discover_library
 
 logger = logging.getLogger("dw")
@@ -109,17 +109,18 @@ def load_prompt(path):
         The prompt as a dict
 
     Raises:
-        ValueError: If the file is not JSON or does not match the prompt schema
+        ValueError: If the file is not JSON or does not match the prompt
+            schema. It says what is wrong, not which file: the caller names it
     """
     try:
         with open(path, "r", encoding="utf-8") as file:
             data = json.load(file)
     except json.JSONDecodeError as error:
-        raise ValueError(f"Prompt file {path} is not valid JSON: {error}") from error
+        raise ValueError(f"not valid JSON: {error}") from error
 
     status, message = validate_data(data, load_schema("prompt"))
     if not status:
-        raise ValueError(f"Prompt file {path} is not a valid prompt: {message}")
+        raise ValueError(f"not a valid prompt: {message}")
 
     return data
 
@@ -141,7 +142,15 @@ def fetch_prompt(reference, prompt_dir=None, base_dir=None):
             a reference
     """
     path = resolve_prompt_reference(reference, prompt_dir, base_dir)
-    text = load_prompt(path)["text"]
+    try:
+        text = load_prompt(path)["text"]
+    except (OSError, ValueError) as error:
+        logger.warning("Cannot use prompt %s from %s: %s", reference, path, error)
+        # A failed job reports this message and its traceback to clients, and
+        # an OSError's own text holds the path - so it is not chained
+        raise ValueError(
+            f"Prompt '{reference}' cannot be used: {failure_reason(error)}"
+        ) from None
 
     # Arguments are realized more than once, and iteration expansion scans the
     # realized template - text that begins like a reference would be treated
